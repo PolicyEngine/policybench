@@ -5877,6 +5877,28 @@ def test_projection_preserves_registered_summation_and_pooling(
     )
 
 
+REGISTERED_ANCHOR_URL = "https://github.com/PolicyEngine/policybench-v2-anchors.git"
+UNREGISTERED_ANCHOR_URL = "https://github.com/example/unregistered.git"
+
+
+@pytest.fixture
+def anchor_git_config(tmp_path, monkeypatch):
+    """Git reads the clone's own config and this empty global file, and no
+    system or command-line config unless a test adds some."""
+    settings = tmp_path / "global.gitconfig"
+    settings.write_text("")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for name in list(os.environ):
+        if name in (
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+        ) or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            monkeypatch.delenv(name)
+    return settings
+
+
 @pytest.mark.parametrize("kind", ["calculator", "web"])
 @pytest.mark.parametrize(
     "origin",
@@ -5890,7 +5912,9 @@ def test_projection_preserves_registered_summation_and_pooling(
         for suffix in ("", ".git")
     ],
 )
-def test_anchor_clone_accepts_registered_branch_and_origin(tmp_path, kind, origin):
+def test_anchor_clone_accepts_registered_branch_and_origin(
+    tmp_path, anchor_git_config, kind, origin
+):
     repo = synthetic_anchor_clone(tmp_path, kind)
     subprocess.run(
         ["git", "-C", str(repo), "remote", "set-url", "origin", origin], check=True
@@ -5918,7 +5942,9 @@ def test_anchor_clone_accepts_registered_branch_and_origin(tmp_path, kind, origi
         "missing-value",
     ],
 )
-def test_anchor_clone_refuses_unregistered_metadata(tmp_path, kind, fault):
+def test_anchor_clone_refuses_unregistered_metadata(
+    tmp_path, anchor_git_config, kind, fault
+):
     repo = synthetic_anchor_clone(tmp_path, kind)
     command = [sys.executable, "anchor.py", "--repo", str(repo)]
     expected_ref = {
@@ -5975,6 +6001,159 @@ def test_anchor_clone_refuses_unregistered_metadata(tmp_path, kind, fault):
     except (IndexError, OSError) as error:
         raised = error
     assert raised is None and problems == [expected], rule
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize(
+    "route",
+    [
+        "pushurl",
+        "second-pushurl",
+        "push-instead-of",
+        "instead-of",
+        "first-of-two-urls",
+        "global-push-instead-of",
+        "system-push-instead-of",
+        "command-line-pushurl",
+        "pushurl-without-url",
+    ],
+)
+def test_anchor_clone_refuses_push_urls_outside_the_registered_repository(
+    tmp_path, monkeypatch, anchor_git_config, kind, route
+):
+    """The anchor command pushes to origin's push URLs as Git resolves them.
+    Every route but the last leaves remote.origin.url on the registered
+    repository while the push also or only goes to another one; the last
+    pushes there but gives origin no fetch URL."""
+    repo = synthetic_anchor_clone(tmp_path, kind)
+
+    def git_config(*args):
+        subprocess.run(["git", "-C", str(repo), "config", *args], check=True)
+
+    if route == "pushurl":
+        git_config("remote.origin.pushurl", UNREGISTERED_ANCHOR_URL)
+    elif route == "second-pushurl":
+        git_config("--add", "remote.origin.pushurl", REGISTERED_ANCHOR_URL)
+        git_config("--add", "remote.origin.pushurl", UNREGISTERED_ANCHOR_URL)
+    elif route == "push-instead-of":
+        git_config(
+            f"url.{UNREGISTERED_ANCHOR_URL}.pushInsteadOf", REGISTERED_ANCHOR_URL
+        )
+    elif route == "instead-of":
+        git_config(f"url.{UNREGISTERED_ANCHOR_URL}.insteadOf", REGISTERED_ANCHOR_URL)
+    elif route == "first-of-two-urls":
+        git_config("--replace-all", "remote.origin.url", UNREGISTERED_ANCHOR_URL)
+        git_config("--add", "remote.origin.url", REGISTERED_ANCHOR_URL)
+    elif route == "global-push-instead-of":
+        git_config(
+            "--file",
+            str(anchor_git_config),
+            f"url.{UNREGISTERED_ANCHOR_URL}.pushInsteadOf",
+            REGISTERED_ANCHOR_URL,
+        )
+    elif route == "system-push-instead-of":
+        system = tmp_path / "system.gitconfig"
+        git_config(
+            "--file",
+            str(system),
+            f"url.{UNREGISTERED_ANCHOR_URL}.pushInsteadOf",
+            REGISTERED_ANCHOR_URL,
+        )
+        monkeypatch.delenv("GIT_CONFIG_NOSYSTEM")
+        monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(system))
+    elif route == "command-line-pushurl":
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "remote.origin.pushurl")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", UNREGISTERED_ANCHOR_URL)
+    else:
+        git_config("--unset-all", "remote.origin.url")
+        git_config("remote.origin.pushurl", REGISTERED_ANCHOR_URL)
+    configured = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "remote.origin.url"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert configured == (
+        "" if route == "pushurl-without-url" else REGISTERED_ANCHOR_URL
+    ), "each route keeps the configured origin URL, so it alone cannot refuse"
+    assert cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES[kind]
+    ) == [
+        f"the anchor clone {repo}: origin must name "
+        "PolicyEngine/policybench-v2-anchors over SSH or HTTPS"
+    ], "anchor clone push and fetch URLs name the registered repository rule"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize(
+    "route",
+    [
+        "ssh-pushurl",
+        "global-ssh-push-instead-of",
+        "global-ssh-instead-of",
+        "pushurl-overrides-push-instead-of",
+    ],
+)
+def test_anchor_clone_accepts_push_urls_that_resolve_to_the_registered_repository(
+    tmp_path, anchor_git_config, kind, route
+):
+    """Rewrites and push URLs that still reach only the registered repository
+    pass; the last route works because Git ignores pushInsteadOf for a remote
+    with an explicit pushurl."""
+    repo = synthetic_anchor_clone(tmp_path, kind)
+
+    def git_config(*args):
+        subprocess.run(["git", "-C", str(repo), "config", *args], check=True)
+
+    if route == "ssh-pushurl":
+        git_config(
+            "remote.origin.pushurl",
+            "git@github.com:PolicyEngine/policybench-v2-anchors.git",
+        )
+    elif route == "global-ssh-push-instead-of":
+        git_config(
+            "--file",
+            str(anchor_git_config),
+            "url.git@github.com:.pushInsteadOf",
+            "https://github.com/",
+        )
+    elif route == "global-ssh-instead-of":
+        git_config(
+            "--file",
+            str(anchor_git_config),
+            "url.git@github.com:.insteadOf",
+            "https://github.com/",
+        )
+    else:
+        git_config("remote.origin.pushurl", REGISTERED_ANCHOR_URL)
+        git_config(
+            f"url.{UNREGISTERED_ANCHOR_URL}.pushInsteadOf", REGISTERED_ANCHOR_URL
+        )
+    assert (
+        cr.anchor_clone_problems(["anchor", "--repo", str(repo)], cr.STAGES[kind]) == []
+    ), "anchor clone push and fetch URLs name the registered repository rule"
+
+
+def test_anchor_clone_refuses_an_empty_url_listing(tmp_path, monkeypatch):
+    """A listing that names no URL refuses; an empty set is a subset of any."""
+    repo = tmp_path / "clone"
+    answers = {
+        ("rev-parse", "--is-inside-work-tree"): "true\n",
+        ("rev-parse", "--verify", "HEAD^{commit}"): "0" * 40 + "\n",
+        ("symbolic-ref", "--quiet", "HEAD"): "refs/heads/anchors/v2-confirmatory\n",
+    }
+
+    def run(command, **kwargs):
+        stdout = answers.get(tuple(command[3:]), "")
+        return subprocess.CompletedProcess(command, 0, stdout, "")
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    assert cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    ) == [
+        f"the anchor clone {repo}: origin must name "
+        "PolicyEngine/policybench-v2-anchors over SSH or HTTPS"
+    ], "anchor clone push and fetch URLs name the registered repository rule"
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])

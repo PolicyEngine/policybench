@@ -2969,7 +2969,6 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
             problems.append(
                 f"the anchor clone {repo}: checked-out branch must be {expected}"
             )
-        origin = git("config", "--get", "remote.origin.url")
         accepted = {
             f"{prefix}{ANCHOR_REPOSITORY}{suffix}"
             for prefix in (
@@ -2979,7 +2978,24 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
             )
             for suffix in ("", ".git")
         }
-        if origin.returncode or origin.stdout.strip() not in accepted:
+        # The anchor command inherits this process's environment and runs
+        # `git push origin HEAD`. That push reaches exactly the URLs that
+        # `git remote get-url --push --all origin` lists here, once Git has
+        # applied origin's pushurl values and any insteadOf or pushInsteadOf
+        # rule from repository, global, system or command-line config, so
+        # remote.origin.url can name the registered repository while the
+        # push goes elsewhere. Without --push the command lists the fetch
+        # URLs. Every URL in both lists must name the registered repository.
+        listings = [
+            git("remote", "get-url", *direction, "--all", "origin")
+            for direction in ((), ("--push",))
+        ]
+        if any(
+            listing.returncode
+            or not listing.stdout.splitlines()
+            or not set(listing.stdout.splitlines()) <= accepted
+            for listing in listings
+        ):
             problems.append(
                 f"the anchor clone {repo}: origin must name {ANCHOR_REPOSITORY} "
                 "over SSH or HTTPS"
