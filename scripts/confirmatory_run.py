@@ -2684,6 +2684,22 @@ def _web_preflight(design: dict) -> list[str]:
             )
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
         problems.append(f"the web runs roots are invalid: {error}")
+    # Each calculator manifest records the sha256 of the design file bytes its
+    # stage ran, and calculator.sha256 pins the bytes of the linked design. A
+    # linked design edited after its stage ran is not the design that ran, and
+    # the report refuses it in check_calculator_manifest_design_binding. The
+    # restart binding applied to every registered calculator model refuses it
+    # here too, before any provider call. calculator_evidence below separately
+    # requires exactly one manifest per model.
+    try:
+        problems.extend(
+            f"linked calculator: {problem}"
+            for problem in restart_manifest_problems(
+                calculator, STAGES["calculator"], link["sha256"]
+            )
+        )
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
+        problems.append(f"the linked calculator manifests cannot be read: {error}")
     try:
         calculator_costs = calculator_evidence(calculator)
         costs = list(calculator_costs)

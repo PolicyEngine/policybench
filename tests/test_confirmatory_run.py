@@ -2976,8 +2976,7 @@ def test_preflight_requires_expected_costs_to_match_the_development_projection(
     for field in ("expected_costs", "reserves"):
         changed[field] = {model: value * 2 for model, value in changed[field].items()}
     if kind == "linked":
-        path.write_text(json.dumps(changed))
-        design["calculator"]["sha256"] = cr.sha256_file(path)
+        relink_calculator(w, design, changed)
     problems = cr.preflight(design, models)
     assert problems and all(
         "development projection gives" in problem for problem in problems
@@ -3056,8 +3055,7 @@ def test_development_projection_accepts_its_tolerance_and_refuses_the_next_float
             m: 3 * c / cr.HOUSEHOLDS for m, c in changed["expected_costs"].items()
         }
         if kind == "linked":
-            path.write_text(json.dumps(changed))
-            design["calculator"]["sha256"] = cr.sha256_file(path)
+            relink_calculator(w, design, changed)
         problems = cr.preflight(design, models)
         assert (problems == []) is accepted, (
             "development projection uses the inclusive one-microdollar tolerance"
@@ -3130,7 +3128,7 @@ def test_web_development_projection_counts_the_other_board_when_one_is_a_file(tm
 def test_web_preflight_spend_declarations_require_nonboolean_numbers(
     world, tmp_path, monkeypatch, linked
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     target = calculator if linked else design
@@ -3138,8 +3136,7 @@ def test_web_preflight_spend_declarations_require_nonboolean_numbers(
     for value in (str(original), False):
         target["spent_before"] = value
         if linked:
-            path.write_text(json.dumps(calculator))
-            design["calculator"]["sha256"] = cr.sha256_file(path)
+            relink_calculator(w, design, calculator)
         problems = cr.web_preflight(design)
         assert any("must be a nonboolean number" in problem for problem in problems), (
             "web floor declarations require nonboolean numbers before conversion"
@@ -3187,8 +3184,7 @@ def test_web_spent_before_covers_calculator_declaration_and_all_saved_costs(
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     calculator["spent_before"] = 6.0
-    path.write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, calculator)
     final = next(Path(design["no_tools"]["runs"]).rglob("households/*.json"))
     record = json.loads(final.read_text())
     record["totals"]["cost_usd"] = 1.0
@@ -3205,8 +3201,7 @@ def test_web_spent_before_covers_calculator_declaration_and_all_saved_costs(
         "web spent_before accepts the complete $94 declared-and-recorded floor"
     )
     calculator["spent_before"] = 0.0
-    path.write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, calculator)
     design["spent_before"] = 88.0
     problems = cr.preflight(design, cr.WEB_MODELS)
     assert len(problems) == 2 and "recorded spend $89.0" in problems[1], (
@@ -3220,12 +3215,11 @@ def test_web_spent_before_covers_calculator_declaration_and_all_saved_costs(
 def test_linked_calculator_spent_before_covers_its_own_no_tools_floor(
     world, tmp_path, monkeypatch
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     calculator["spent_before"] = 0.0
-    path.write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, calculator)
     final = next(Path(design["no_tools"]["runs"]).rglob("households/*.json"))
     record = json.loads(final.read_text())
     record["totals"]["cost_usd"] = 1.0
@@ -3241,8 +3235,7 @@ def test_linked_calculator_spent_before_covers_its_own_no_tools_floor(
         (math.nextafter(1.0 - 1e-6, -math.inf), False),
     ):
         calculator["spent_before"] = amount
-        path.write_text(json.dumps(calculator))
-        design["calculator"]["sha256"] = cr.sha256_file(path)
+        relink_calculator(w, design, calculator)
         problems = cr.preflight(design, cr.WEB_MODELS)
         assert (problems == []) is accepted, (
             "the linked calculator floor uses the inclusive one-microdollar tolerance"
@@ -3269,8 +3262,7 @@ def test_design_money_containers_have_exactly_the_registered_model_keys(
         else:
             changed[field] = fault
         if kind == "linked":
-            path.write_text(json.dumps(changed))
-            design["calculator"]["sha256"] = cr.sha256_file(path)
+            relink_calculator(w, design, changed)
         else:
             design = changed
         problems = cr.preflight(design, models)
@@ -3298,8 +3290,7 @@ def test_design_money_values_are_numbers_before_conversion(
         changed = copy.deepcopy(original)
         changed[field][model] = value
         if kind == "linked":
-            path.write_text(json.dumps(changed))
-            design["calculator"]["sha256"] = cr.sha256_file(path)
+            relink_calculator(w, design, changed)
         else:
             design = changed
         problems = cr.preflight(design, models)
@@ -3331,8 +3322,7 @@ def test_design_money_scalars_refuse_malformed_values_without_raising(
         changed = copy.deepcopy(original)
         changed[field] = value
         if kind == "linked":
-            path.write_text(json.dumps(changed))
-            design["calculator"]["sha256"] = cr.sha256_file(path)
+            relink_calculator(w, design, changed)
         else:
             design = changed
         raised, problems = None, []
@@ -3419,12 +3409,11 @@ def test_calculator_preflight_requires_the_registered_150_dollar_cap(
 def test_linked_calculator_design_requires_the_registered_150_dollar_cap(
     world, tmp_path, monkeypatch
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     calculator["overall_cap"] = 270.0
-    path.write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, calculator)
     assert cr.preflight(design, cr.WEB_MODELS) == [
         "the linked calculator design's overall_cap must be 150"
     ], "the web preflight also fixes its linked calculator cap at $150"
@@ -3433,14 +3422,13 @@ def test_linked_calculator_design_requires_the_registered_150_dollar_cap(
 def test_linked_calculator_design_refuses_a_start_at_its_175_dollar_ceiling(
     world, tmp_path, monkeypatch
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     design["spent_before"] = 200.0
     for spent, refused in ((174.99, False), (175.0, True), (175.01, True)):
         calculator["spent_before"] = spent
-        path.write_text(json.dumps(calculator))
-        design["calculator"]["sha256"] = cr.sha256_file(path)
+        relink_calculator(w, design, calculator)
         assert cr.preflight(design, cr.WEB_MODELS) == (
             [
                 "linked calculator: spent_before must be finite "
@@ -3455,15 +3443,14 @@ def test_linked_calculator_design_refuses_a_start_at_its_175_dollar_ceiling(
 def test_linked_calculator_design_requires_registered_allocations(
     world, tmp_path, monkeypatch, field
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     model = cr.CHEAP[0]
     calculator[field][model] = (
         0.0 if field == "expected_costs" else calculator[field][model] + 0.1
     )
-    path.write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, calculator)
     problems = cr.preflight(design, cr.WEB_MODELS)
     assert len(problems) == 1 and problems[0].startswith("linked calculator: "), (
         "a linked calculator design must use its registered allocations"
@@ -3754,6 +3741,36 @@ def rewrite_calculator_anchors(w, anchors):
     pushes.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
 
 
+def relink_calculator(w, design, changed):
+    """Write an edited linked calculator design as the design its stage ran.
+
+    Each calculator manifest records the sha256 of the design bytes its stage
+    ran, and the web link pins the linked design's bytes. Tests of another
+    linked rule rebind the manifests, and the anchors that cover them, to the
+    edited bytes. test_web_preflight_binds_each_linked_calculator_manifest
+    checks the binding rule alone.
+    """
+    assert Path(changed["runs"]) == w.runs(), "the linked design names this stage"
+    data = json.dumps(changed).encode("utf-8")
+    Path(design["calculator"]["path"]).write_bytes(data)
+    design["calculator"]["sha256"] = cr.sha256_bytes(data)
+    anchors = [
+        json.loads(line)
+        for line in (w.runs() / "anchors.jsonl").read_text().splitlines()
+    ]
+    for model in cr.STAGES["calculator"].models:
+        for manifest in sorted((w.runs() / model).glob("manifest-*.json")):
+            old = cr.sha256_file(manifest)
+            value = json.loads(manifest.read_text())
+            value["design_sha256"] = design["calculator"]["sha256"]
+            manifest.write_text(json.dumps(value, indent=2))
+            new = cr.sha256_file(manifest)
+            for anchor in anchors:
+                if anchor["models"][model].get("manifest") == old:
+                    anchor["models"][model]["manifest"] = new
+    rewrite_calculator_anchors(w, anchors)
+
+
 def rewrite_calculator_log(w, model, name, rows):
     """Update a changed log's anchor prefixes and final pushed snapshot too."""
     path = w.runs() / model / name
@@ -3833,11 +3850,41 @@ def test_web_preflight_refuses_each_calculator_design_link_fault_alone(
     assert len(problems) == 1 and "calculator design" in problems[0]
 
 
+def test_web_preflight_binds_each_linked_calculator_manifest(
+    world, tmp_path, monkeypatch
+):
+    """The web link must pin the calculator design bytes its stage ran."""
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
+    path = Path(design["calculator"]["path"])
+    data = path.read_bytes()
+    manifests = sorted(
+        manifest
+        for model in cr.STAGES["calculator"].models
+        for manifest in (Path(w.design["runs"]) / model).glob("manifest-*.json")
+    )
+    assert len(manifests) == len(cr.STAGES["calculator"].models), (
+        "one manifest per calculator model fixture"
+    )
+    # Equal JSON in other bytes passes every other linked rule, but the
+    # calculator stage ran the original bytes.
+    path.write_bytes(data + b"\n")
+    design["calculator"]["sha256"] = cr.sha256_file(path)
+    assert json.loads(path.read_bytes()) == json.loads(data)
+    assert sorted(cr.web_preflight(design)) == sorted(
+        f"linked calculator: {manifest}: design_sha256 is missing or differs "
+        "from the design file"
+        for manifest in manifests
+    ), "linked calculator manifest binding rule"
+    path.write_bytes(data)
+    design["calculator"]["sha256"] = cr.sha256_file(path)
+    assert cr.web_preflight(design) == [], "linked calculator manifest binding rule"
+
+
 @pytest.mark.parametrize("field", cr.SHARED_STAGE_FIELDS + cr.WEB_SCORING_FIELDS)
 def test_web_preflight_refuses_each_shared_input_difference_alone(
     world, tmp_path, monkeypatch, field
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     prior = json.loads(path.read_text())
     # Change only the linked design's field: the web inputs stay independently valid.
@@ -3846,8 +3893,7 @@ def test_web_preflight_refuses_each_shared_input_difference_alone(
         if field in ("eligible_pool", "no_tools")
         else (["different"] if field == "draw_order" else "different")
     )
-    path.write_text(json.dumps(prior))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, prior)
     assert f"web and calculator designs differ in {field}" in cr.web_preflight(design)
 
 
@@ -4281,8 +4327,7 @@ def test_web_preflight_counts_all_attempts_stubs_and_late_spend_in_one_fsum(
     w, design = complete_web_design(world, tmp_path, monkeypatch)
     calculator = json.loads(Path(design["calculator"]["path"]).read_text())
     calculator["spent_before"] = 0.0
-    Path(design["calculator"]["path"]).write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(Path(design["calculator"]["path"]))
+    relink_calculator(w, design, calculator)
     # A flat sum retains tiny costs that per-model subtotals would round away.
     monkeypatch.setattr(cr, "calculator_evidence", lambda _: [1e16, 1.0, 1.0])
     design["spent_before"] = 1e16
@@ -5505,8 +5550,7 @@ def test_preflight_refuses_the_presence_of_each_rehearsal_option(
     target = json.loads(path.read_text()) if kind == "linked" else design
     target[field] = value
     if kind == "linked":
-        path.write_text(json.dumps(target))
-        design["calculator"]["sha256"] = cr.sha256_file(path)
+        relink_calculator(w, design, target)
     prefix = "linked calculator: " if kind == "linked" else ""
     assert cr.preflight(design, models) == [
         prefix + f"the confirmatory design cannot contain the rehearsal option {field}"
@@ -5516,15 +5560,14 @@ def test_preflight_refuses_the_presence_of_each_rehearsal_option(
 def test_web_preflight_refuses_a_linked_development_root_difference_alone(
     world, tmp_path, monkeypatch
 ):
-    _, design = complete_web_design(world, tmp_path, monkeypatch)
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     calculator["development_runs"] = str(tmp_path / "other-development-runs")
     synthetic_development_tree(
         Path(calculator["development_runs"]), "calculator", calculator["expected_costs"]
     )
-    path.write_text(json.dumps(calculator))
-    design["calculator"]["sha256"] = cr.sha256_file(path)
+    relink_calculator(w, design, calculator)
     assert cr.preflight(design, cr.WEB_MODELS) == [
         "web and calculator designs differ in development_runs"
     ], "linked calculator and web designs must share their development root"
@@ -5560,8 +5603,7 @@ def test_preflight_refuses_negative_allocations_even_inside_formula_tolerances(
     ):
         target[field][model] = value
         if kind == "linked":
-            path.write_text(json.dumps(target))
-            design["calculator"]["sha256"] = cr.sha256_file(path)
+            relink_calculator(w, design, target)
         assert cr.preflight(design, models) == want, (
             "allocations must be nonnegative even inside their formula tolerance; "
             "signed zero is allowed"
@@ -5869,8 +5911,7 @@ def test_projection_preserves_registered_summation_and_pooling(
         m: 3 * c / cr.HOUSEHOLDS for m, c in target["expected_costs"].items()
     }
     if kind == "linked":
-        link.write_text(json.dumps(target))
-        design["calculator"]["sha256"] = cr.sha256_file(link)
+        relink_calculator(w, design, target)
     assert cr.preflight(design, models) == [], (
         "development projections preserve registered sum, fsum, pooled means "
         "and literal 120, 7 and 2 multipliers"
