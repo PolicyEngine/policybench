@@ -894,6 +894,46 @@ def test_a_two_second_wall_clock_step_keeps_the_run_procedure(
     )
 
 
+def test_host_coverage_contains_runner_readings_after_a_wall_clock_step_back(
+    tmp_path, monkeypatch
+):
+    """The host log's start and end are runner clock readings. A two-second
+    step back after the run's startup reading, with no recovery before the
+    end, cannot end its coverage before it starts or before a later attempt.
+    The report refuses both (differential test_any_runner_run_passes_the_report
+    found it on 2026-11-08, in a run shorter than the step)."""
+    monkeypatch.setattr(cr, "_clock_last", 0.0)
+    base = time.time() + 1000.0
+    stepped = threading.Event()
+    lock = threading.Lock()
+    ticks = [0]
+
+    def wall():
+        with lock:
+            ticks[0] += 1
+            return base + ticks[0] * 1e-6 - (2.0 if stepped.is_set() else 0.0)
+
+    monkeypatch.setattr(time, "time", wall)
+    host = cr.HostLog(
+        tmp_path,
+        timezone=TZ,
+        interval=60.0,
+        read_load=lambda: (1.0, 2.0, 3.0),
+        read_pressure=lambda: 1,
+        read_guard=lambda: "",
+        read_power=lambda: "",
+    )
+    startup = cr.clock()  # Run.execute reads the clock once the host log exists
+    stepped.set()
+    attempt = cr.clock()
+    host.close()
+    meta = json.loads((tmp_path / "host.json").read_text())
+    assert meta["start"] < startup < attempt < meta["end"], (
+        "host coverage contains every runner reading rule: "
+        f"{meta}, startup {startup}, attempt {attempt}"
+    )
+
+
 def test_the_ceiling_crosses_at_its_amount_and_stays_crossed():
     ceiling = cr.Ceiling(1.0, 0.25)
     ceiling.add(0.5)

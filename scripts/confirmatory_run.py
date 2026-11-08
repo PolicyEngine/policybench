@@ -760,7 +760,14 @@ class HostLog:
     """The host log, written every `interval` seconds, and the host evidence an
     attempt's class reads: the guard's pauses, the power log's sleeps, the
     host log's gaps and its memory-pressure samples. A sample whose pressure
-    could not be read is no sample: the silence around it is a gap."""
+    could not be read is no sample: the silence around it is a gap.
+
+    The log's start and end are readings of `clock()`, the runner's ordered
+    clock, so the coverage they bound contains every attempt, stop, admission
+    decision and ceiling crossing the runner times between them. The report
+    refuses an attempt outside that coverage, and coverage that ends before it
+    starts. Raw wall-clock readings would give both after a step back near the
+    run's end."""
 
     def __init__(
         self,
@@ -788,7 +795,7 @@ class HostLog:
         self.failure: str | None = None  # the sampler's last error
         self.failing_since: float | None = None  # failed samples since then
         self._head, self._lines = HOST_SEED, 0  # the log's hash chain
-        self.start = time.time()
+        self.start = clock()
         self.written = self.start  # the last sample written
         self.end: float | None = None
         self._write_meta()
@@ -970,7 +977,7 @@ class HostLog:
         except Exception as error:
             self.failure = f"{type(error).__name__}: {error}"
         with self._cond:
-            self.end = time.time()
+            self.end = clock()
         self._write_meta()
         since, zone = self.start - EXCERPT_LEAD, ZoneInfo(self.timezone)
         try:
