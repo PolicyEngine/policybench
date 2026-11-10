@@ -98,7 +98,7 @@ this runner on fakes and checks that its records pass the report.
 
 The runner runs the treatment harness's code. It refuses to start unless its
 ``tool_pilot_argon.py``, ``policybench`` package and fix module are the
-treatment commit's (c0a2885b), its tree is clean at the design's run commit,
+treatment commit's (3583f528), its tree is clean at the design's run commit,
 the machine is on AC power with the lid open, and the runs folder holds no
 records: a run is never resumed. ``--workers`` must equal the design's
 engine workers per model. A Gemini web model also requires the exact LiteLLM
@@ -147,7 +147,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 import tool_pilot_argon as pilot  # noqa: E402
 
-TREATMENT_COMMIT = "c0a2885bfc8f5df59a93458230c445befb986dcb"
+TREATMENT_COMMIT = "3583f528760a7b116cdfa73a908ea3132ef02295"
 ANCHOR_REPOSITORY = "PolicyEngine/policybench-v2-anchors"
 ANCHOR_REFS = {
     "calculator": "refs/heads/anchors/v2-confirmatory",
