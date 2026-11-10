@@ -100,12 +100,13 @@ GUIDELINE_YEAR_REASON = (
     "engine applies all year"
 )
 # The grid's expected differences pending d2754, by name: all from July 2026
-# programs (no grid income falls in a guideline-year gap).
+# programs (no grid income falls in a guideline-year gap). CT and NE at 160%
+# are not among them: the engine gives that household SNAP ($288 for 2026, the
+# minimum benefit), so it is categorically eligible for free meals in every
+# reading.
 GRID_EXPECTED_DIFFERENCES = {
-    ("CT", 1.60): JULY_2026_REASONS["CT"],
     ("CT", 2.50): JULY_2026_REASONS["CT"],
     ("SC", 2.50): JULY_2026_REASONS["SC"],
-    ("NE", 1.60): JULY_2026_REASONS["NE"],
     ("SD", 1.60): JULY_2026_REASONS["SD"],
     ("HI", 2.50): JULY_2026_REASONS["HI"],
 }
