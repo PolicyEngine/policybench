@@ -3391,14 +3391,27 @@ def test_relocation_keeps_litellms_block_order_with_thinking_and_nested_searches
     assert second_kinds[b_call + 1] == ("web_search_tool_result", "srvtoolu_b")
 
 
-def test_the_meal_wording_names_breakfast_and_lunch():
+def test_the_meal_wording_counts_one_free_meal_and_each_state_route():
+    """d2727: one free meal is enough, and the definition names each kind of
+    state program the engine counts (universal breakfast, one-meal copay
+    coverage, a higher income limit), with the school taking part in each."""
     text = pilot.v2_pilot_text(
         "- free_school_meals_eligible: whether PolicyEngine returns positive annual "
         "free school meal support for the household (1 if yes, 0 if no; "
         "reduced-price meals do not count as 1)"
     )
-    assert "both breakfast and lunch free for all students" in text
-    assert "reduced-price charge for both breakfast and lunch" in text
+    assert "in every state school-meal program open to it" in text
+    assert "answer 1 if breakfast or lunch, or both, is at no charge" in text
+    assert "makes breakfast, or breakfast and lunch, free for all students" in text
+    assert (
+        "makes breakfast, lunch or both free for students who qualify for "
+        "reduced-price meals" in text
+    )
+    assert "makes meals free up to an income limit above the federal one" in text
+    assert "PolicyEngine" not in text
+    # d2754 (Max's call) holds the date and guideline-year conventions.
+    assert "January 1, 2026" not in text
+    assert "poverty guidelines" not in text
 
 
 def _labeled_household():

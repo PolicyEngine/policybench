@@ -414,17 +414,35 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 # (Medicaid, CHIP, free and reduced-price school meals; d1705) rewritten in
 # neutral terms. It is a pilot stand-in for the v2 prompts, not the v2 board
 # wording. Each rewrite states the convention the reference follows where the
-# law alone would not settle it, read from policyengine-us 2.41.0, which the
+# law alone would not settle it, read from policyengine-us 2.41.0 (Medicaid,
+# CHIP and reduced-price meals) and 2.90.4 (free meals, d2727), which the
 # convention reform leaves untouched for these outputs:
 # - is_in_k12_school treats everyone aged 5 to 17 as a K-12 student, and
 #   school_meal_net_subsidy is zero without one.
-# - school_meal_tier is free at or under 130% of poverty, with categorical
-#   eligibility, in a universal-free-meals state (CA, CO, MA, ME, MI, MN, NM,
-#   NY and VT in 2026), or where the state pays the reduced-price copay (NC);
-#   reduced price up to 185%. Both parameters describe breakfast and lunch
-#   together (state_universal_free_meals: "free breakfast and lunch to all
-#   students"), so the wording says so: a breakfast-only program is not free
-#   meals here.
+# - free_school_meals is positive when the breakfast tier or the lunch tier is
+#   free, so one free meal is enough. school_meal_tier makes both meals free at
+#   or under the higher of 130% of the poverty guideline and the state's
+#   free-meal limit, with categorical eligibility, in a universal-free-meals
+#   state, or up to 185% where the state pays the reduced-price copay for both
+#   meals; school_meal_breakfast_tier adds universal free breakfast and
+#   breakfast-only copay coverage, and school_meal_lunch_tier lunch-only copay
+#   coverage. FREE_MEAL_STATES_2026 and FREE_MEAL_INCOME_LIMITS_2026 below
+#   record each state parameter as the engine reads it for 2026. Before d2727
+#   (Max, 2026-11-10) the wording counted only programs that cover breakfast
+#   and lunch together, so it missed universal free breakfast (AR, DC, DE,
+#   PA), one-meal copay coverage (NH breakfast, UT lunch) and the higher
+#   limits (ND, NJ, OR). The law each of those parameters cites supports its
+#   2026 value; the d2727 record quotes it.
+# - The engine reads every parameter at 2026-01-01 for the whole year and does
+#   not model partial-year starts, so programs that begin with school year
+#   2026-27 (CT and SC breakfast; CT, NE and SD copay; HI's 300% limit) are
+#   not in 2026. It compares 2026 income with the 2026 HHS poverty guideline,
+#   where schools apply July-to-June guidelines (state_free_income_limit.yaml
+#   says so), and it assumes a school covered by every state program, without
+#   opt-in, request, community eligibility or funding conditions. The wording
+#   states the last as a fact about the household's school. The first two are
+#   engine conventions the law contradicts in part, so they wait on Max
+#   (d2754); until he rules, the wording leaves them out.
 # - is_chip_eligible_child excludes anyone Medicaid-eligible, and chip_category
 #   includes CHIP coverage of pregnant women.
 # - is_medicaid_eligible counts medicaid_category's groups (children, adults,
@@ -463,12 +481,14 @@ V2_PILOT_DEFINITIONS = (
         ),
         "whether the household's children get free school meals in 2026: treat "
         "everyone aged 5 to 17 as attending a public K-12 school that takes part "
-        "in the National School Lunch and School Breakfast Programs, and count "
-        "meals at no charge to the family, whether through federal free-meal "
-        "eligibility or a state program that makes both breakfast and lunch free "
-        "for all students or pays the reduced-price charge for both breakfast and "
-        "lunch (1 if yes, 0 if no; 0 if no one is aged 5 to 17; reduced-price "
-        "meals do not count as 1)",
+        "in the National School Lunch and School Breakfast Programs and in every "
+        "state school-meal program open to it, and answer 1 if breakfast or "
+        "lunch, or both, is at no charge to the family, whether through federal "
+        "free-meal eligibility or through a state program that makes breakfast, "
+        "or breakfast and lunch, free for all students, makes breakfast, lunch or "
+        "both free for students who qualify for reduced-price meals, or makes "
+        "meals free up to an income limit above the federal one (1 if yes, 0 if "
+        "no; 0 if no one is aged 5 to 17; reduced-price meals do not count as 1)",
     ),
     (
         re.compile(
@@ -484,6 +504,32 @@ V2_PILOT_DEFINITIONS = (
         "count as 1)",
     ),
 )
+# The engine's school-meal state parameters behind the free-meals definition,
+# as policyengine-us 2.90.4 reads them for 2026 (at 2026-01-01; d2727). The
+# definition names no state; tests/test_v2_free_meal_definition.py holds these
+# sets to the installed engine and checks the definition's words against the
+# reference on a grid of households.
+FREE_MEAL_DEFINITION_ENGINE = "2.90.4"
+FREE_MEAL_STATES_2026 = {
+    # Free breakfast and lunch for all students.
+    "state_universal_free_meals": frozenset(
+        {"CA", "CO", "MA", "ME", "MI", "MN", "NM", "NY", "VT"}
+    ),
+    # Free breakfast for all students.
+    "state_universal_free_breakfast": frozenset({"AR", "DC", "DE", "PA"}),
+    # Breakfast and lunch free for students who qualify for reduced price.
+    "state_covers_reduced_price_copay": frozenset(
+        "AR AZ CO DC DE HI LA MD ME MN NC NJ NM OH OR PA RI SC TX VT WA".split()
+    ),
+    # Breakfast only, or lunch only, free for them.
+    "state_covers_reduced_price_copay_breakfast_only": frozenset({"NH"}),
+    "state_covers_reduced_price_copay_lunch_only": frozenset({"UT"}),
+}
+# Free meals up to this share of the poverty guideline, above the federal 130%.
+FREE_MEAL_INCOME_LIMITS_2026 = {
+    "state_free_income_limit": {"ND": 2.25, "NJ": 2.24, "OR": 3.0},
+    "state_free_income_limit_breakfast_only": {},
+}
 # d1029 (Max, 2026-11-01): the US income tax outputs cover the head and spouse's
 # return only. The reference has no second tax unit, so a dependent's own return
 # is in no reference, and household sets drop households where a dependent has
