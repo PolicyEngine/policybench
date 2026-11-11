@@ -774,19 +774,27 @@ def test_the_batch_simulation_is_the_reference_path():
 # (d) ----------------------------------------------------------------------------
 
 
-def _probe(field, amount: float, wages: float = 100_000.0, state: str = "TX"):
+def _probe(
+    field,
+    amount: float,
+    wages: float = 100_000.0,
+    state: str = "TX",
+    beside: dict | None = None,
+):
     """A household of one adult and a child aged 10, with ``field`` stated on
-    the entity the engine defines it for; None if the engine has no such
-    variable."""
-    person_inputs, groups = {}, {"tax_unit": {}, "spm_unit": {}, "household": {}}
+    the entity the engine defines it for (and the adult's ``beside`` inputs);
+    None if the engine has no such variable."""
+    person_inputs = dict(beside or {})
+    groups = {"tax_unit": {}, "spm_unit": {}, "household": {}}
     if field is not None:
         variable = reference_system().variables.get(hs.RENAME.get(field, field))
         if variable is None:
             return None
         entity = variable.entity.key
         (person_inputs if entity == "person" else groups[entity])[field] = amount
+    suffix = "".join(f"_with_{name}" for name in sorted(beside or {}))
     return Scenario(
-        id=f"probe_{field}_{wages:.0f}",
+        id=f"probe_{field}_{wages:.0f}{suffix}",
         state=state,
         filing_status=None,
         adults=[Person("adult1", 40, wages, person_inputs)],
@@ -798,10 +806,12 @@ def _probe(field, amount: float, wages: float = 100_000.0, state: str = "TX"):
 
 
 def test_the_rules_field_table_is_the_engines():
-    """Each field the rule classes, stated alone at $1,000 beside $100,000 of
-    wages (and, for the inputs a stated parent overrides, beside none): the
-    engine's school-meal income and Head Start income move exactly as the
-    rule's counted income and Head Start income do."""
+    """Each field the rule classes, stated at $1,000 beside $100,000 of wages
+    and beside none, and each input a stated parent overrides, stated beside
+    that parent: the engine's school-meal income and Head Start income move
+    exactly as the rule's counted income and Head Start income do. Every
+    person states employment_income (Scenario.to_pe_household), so the
+    employment_income_before_lsr probes are overridden ones already."""
     from policybench.scenarios import PE_DROPPED_INPUTS
 
     p = parameters()
@@ -818,14 +828,20 @@ def test_the_rules_field_table_is_the_engines():
                 missing.append(field)
             else:
                 probes.append((base, scenario))
+        for child, parent in sorted(rule.OVERRIDDEN_BY.items()):
+            with_parent = _probe(parent, 1_000.0, wages)
+            both = _probe(child, 1_000.0, wages, beside={parent: 1_000.0})
+            if with_parent is not None and both is not None:
+                probes.append((with_parent, both))
     dropped = set().union(*PE_DROPPED_INPUTS.values())
     assert set(missing) <= dropped, sorted(set(missing) - dropped)
-    scenarios = [scenario for _, scenario in probes]
-    values = dict(zip((s.id for s in scenarios), simulate(scenarios)))
+    unique = {s.id: s for pair in probes for s in pair}
+    values = dict(zip(unique, simulate(list(unique.values()))))
     for base, scenario in probes:
         b, v = values[base.id], values[scenario.id]
-        if base.adults[0].employment_income:
-            assert b["snap"] == 0 and b["tanf"] == 0 and v["snap"] == 0 and v["tanf"] == 0
+        adult = base.adults[0]
+        if adult.inputs.get("employment_income", adult.employment_income) > 10_000:
+            assert b["snap"] == 0 and b["tanf"] == 0, ("SNAP or TANF", base.id)
         facts_base = rule.facts_from_scenario(scenario_to_dict(base), p)
         facts = rule.facts_from_scenario(scenario_to_dict(scenario), p)
         # Computed benefits (SSI, TANF, UI) are not stated fields: take them
@@ -965,27 +981,48 @@ def test_outside_the_rule_the_words_and_the_engine_agree_for_drawn_households(sc
 
 
 def test_at_each_limit_exactly_the_engine_is_inclusive():
-    """Wages-only households at 130%, 185% and each state limit exactly, in
-    states with no July 2026 program and none the engine leaves out: the engine
-    gives the words' July-to-December answer (the 2026 guideline the engine
-    uses all year)."""
-    scenarios, values = grid()
+    """A parent and a child aged 10 with wages at 130%, 185% and the state's
+    free limit of the 2026 guideline exactly, in each state with no July 2026
+    program and none the engine leaves out, and with SNAP not taken up, so no
+    categorical route decides the answer: the engine gives the words'
+    July-to-December answer (the 2026 guideline the engine uses all year).
+    The engine compares a float32 ratio with float32 limits
+    (school_meal_tier.py); the words compare the stated amount with the limit
+    in dollars."""
     omitted = set().union(*(set(v) for v in LAW_ENGINE_OMITS.values()))
-    checked = 0
-    for scenario, value in zip(scenarios, values):
-        kind, state, share = scenario.id.split("_")
-        if kind != "wages" or state in JULY_STATES | omitted:
+    scenarios = []
+    for state in STATES:
+        if state in JULY_STATES | omitted:
             continue
-        limits = {FEDERAL_FREE, FEDERAL_REDUCED, law_limit(state, False)}
-        if float(share) not in limits or value["snap"] > 0 or value["tanf"] > 0:
+        g = guideline(2026, state, 2)
+        for share in sorted({FEDERAL_FREE, FEDERAL_REDUCED, law_limit(state, False)} - {0.0}):
+            wages = round(share * g, 2)
+            # The setup is the case it claims: the wages sit at the limit.
+            assert wages <= share * g and share * g - wages < 0.005, (state, share)
+            scenarios.append(
+                Scenario(
+                    id=f"limit_{state}_{share:.2f}",
+                    state=state,
+                    filing_status=None,
+                    adults=[Person("adult1", 40, wages)],
+                    children=[Person("child1", 10, 0.0)],
+                    spm_unit_inputs={"takes_up_snap_if_eligible": False},
+                )
+            )
+    checked = 0
+    for scenario, value in zip(scenarios, simulate(scenarios)):
+        assert value["snap"] == 0, scenario.id
+        if value["tanf"] > 0:
             continue
         income = law_income(scenario, value)
-        case = Case(state, 2, False, True, False, income, income)
+        case = Case(scenario.state, 2, False, True, False, income, income)
         engine = engine_answers(value)
         for output in OUTPUTS:
             assert by_the_words(output, case, ("july_to_december",)) == {engine[output]}, (
                 scenario.id,
                 output,
+                engine[output],
             )
         checked += 1
-    assert checked >= 40
+    report("limits", {"households": len(scenarios), "checked": checked})
+    assert checked >= 40, (checked, len(scenarios))
