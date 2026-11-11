@@ -473,11 +473,14 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   scripts/school_meal_state_records.json; a jurisdiction whose record no
 #   survey has completed has its cells excluded wherever an unlisted program
 #   could change the answer; its school-meal income leaves out income the law
-#   counts and counts income the law may leave out (educational assistance,
-#   a minor's irregular earnings); and it spreads a Head Start child's
-#   categorical eligibility over the household. The rule excludes only the
-#   cells its clauses reach, not every cell some reading of the law could
-#   move.
+#   counts, counts income the law may leave out (educational assistance, a
+#   child's irregular earnings) and nets a business or rental loss the
+#   Eligibility Manual lists as zero; it has no route for direct
+#   certification with Medicaid, which FNS's demonstrations run in 44 states
+#   on Medicaid's income; it reads a child stated as having been in foster
+#   care as one now; and it spreads a Head Start child's categorical
+#   eligibility over the household. The rule excludes only the cells its
+#   clauses reach, not every cell some reading of the law could move.
 # - is_chip_eligible_child excludes anyone Medicaid-eligible, and chip_category
 #   includes CHIP coverage of pregnant women.
 # - is_medicaid_eligible counts medicaid_category's groups (children, adults,
