@@ -1,46 +1,66 @@
 """The free and reduced-price school-meal definitions against policyengine-us
 2.90.4, the engine the study's references come from (d2727, d2758).
 
-The words. by_the_words() reads the two v2-pilot definitions from lists of
-state programs recorded here with their legal citations (LAW_2026,
-LAW_FROM_JULY_2026, LAW_ENGINE_OMITS), not from the engine's parameters. Each
-citation says "opened" when the d2727 record or its check read the law (the
-texts are in evidence/d2727/sources and runs/d2727-free-meals/check.md) and
-"engine-cited" when it is the reference 2.90.4's parameter file gives and no
-one in the d2727 record opened it; for those entries, agreement with the law
-rests on the engine's own citation trace. The words give a set of answers,
-one for each reading the facts and the law leave open: January to June 2026
-(school year 2025-26: the 2025 HHS poverty guideline and the programs then in
-force) and July to December (school year 2026-27: the 2026 guideline and the
-programs that start then), each with and without the programs the law has and
-the engine leaves out (Georgia's and Virginia's reduced-price coverage,
-Washington's K-4 schools), at the income the law counts (7 CFR
-245.6(a)(5)(ii)). The words count no Head Start route for anyone aged 5 to
-17, because the definition treats them as K-12 students.
+The words. by_the_words() answers the two v2-pilot definitions from two
+readings recorded here and in scripts/school_meal_state_records.json, not
+from the engine's school-meal income or the rule's ranges:
+
+- Income: LAW_READING gives each stated field the law's treatment with its
+  citation (7 CFR 245.6(a)(5)(ii) and the USDA Eligibility Manual for School
+  Meals, June 29, 2017 edition, the newest the record could open): counted in
+  full, open (anywhere from zero to the stated amount: the law counts it only
+  in part or only in some cases), excluded, or not income. A negative
+  self-employment, farm or rental amount counts as zero (Manual p. 28). A
+  person under 18 has earnings counted only from regular employment (Manual
+  pp. 29-30), so theirs are open. The engine supplies only what no stated
+  fact gives: its computed SSI, TANF and modeled unemployment compensation,
+  and SNAP and TANF for categorical eligibility. Where SSI is possible, state
+  supplementary payments leave the top of the range open.
+- States: the records file lists each jurisdiction's programs with citations.
+  A program a school joins or must join applies; one a school must meet a
+  condition to join (MD's breakfast program at 40% schools, OR's 70% sites,
+  WA's K-4 schools, GA's and VA's budget programs) applies in one reading and
+  not in another; and a jurisdiction whose record is not complete (until the
+  51-jurisdiction survey lands, every one) may have a program the record does
+  not list, so the words also read it with breakfast and lunch free for all.
+  "complete" mode reads every record as complete, which tests the clauses
+  that name a program; the real mode tests the rule as it stands.
+
+Each reading gives an answer for January to June 2026 (school year 2025-26:
+the 2025 HHS poverty guideline and that year's programs) and July to December
+(2026-27). A child stated as having been in foster care is read both as a
+foster child now (7 CFR 245.2: placed by a court or a State agency) and as a
+former one, who qualifies by income. The words count no Head Start route for
+anyone aged 5 to 17, whom the definitions treat as K-12 students, and no
+Community Eligibility Provision or Provision 2 or 3, which the definitions'
+school does not use (from d2758 round 3).
 
 The rule. scripts/school_meal_exclusions.py (d2758) excludes each cell where a
-reading the law leaves open can part from the engine.
+reading among those its clauses list can part from the engine.
 
-(a) The law lists equal the engine's parameters at 2026-01-01 and at
-    2026-07-01 but for LAW_ENGINE_OMITS; the guidelines are the engine's; no
-    other state parameter feeds the tiers; the sets the source comment
-    records (FREE_MEAL_STATES_2026) are the engine's.
-(b) A grid: every state and D.C.; incomes at 100% to 300% of the 2026
-    guideline, each federal and state limit exactly among them; five kinds of
-    household (wages only; a child aged 4 beside one aged 10, with rental
+(a) The records' programs the engine models equal its parameters at
+    2026-01-01 and 2026-07-01; the programs the records say it leaves out are
+    not in them; the guidelines are the engine's; no other state parameter
+    feeds the tiers; the sets the source comment records are the engine's.
+(b) A grid: every state and D.C.; incomes at 100% to 350% of the 2026
+    guideline, each federal and state limit exactly among them; seven kinds
+    of household (wages only; a child aged 4 beside one aged 10, with rental
     income; child support; alimony, which the engine leaves out; a sibling
-    aged 18). For both outputs, every cell the rule keeps has the engine's
-    answer as the words' only answer, and every cell it excludes meets the
-    condition of each clause it names. Named cells hold each clause to a case.
+    aged 18; educational assistance, which the law excludes in whole or part;
+    a child stated as having been in foster care beside a sibling). In both
+    modes, for both outputs, every cell the rule keeps has the engine's answer
+    as the words' only answer, and every cell it excludes meets the condition
+    of each clause it names. Named cells hold each clause to a case.
 (c) The batch simulation gives the reference path's answer, household by
-    household, on a sample of the grid and of each set in (e) (a
-    differential test). Only households that state the same formula
-    variables share a batch, since policyengine-core turns a variable
-    stated for one household into an input for every household in the
-    simulation; a regression test holds that.
+    household, on a sample of the grid and of each set in (e). Only
+    households that state the same formula variables share a batch, since
+    policyengine-core turns a variable stated for one household into an
+    input for every household in the simulation; a regression test holds
+    that.
 (d) The rule's field table against the engine: each counted field moves the
-    engine's school-meal income by its amount and each other field leaves it
-    alone; the Head Start income fields; SSI under the rule's cap; no modeled
+    engine's school-meal income by its amount (at +$1,000, and at -$1,000
+    for the fields that can be losses) and each other field leaves it alone;
+    the Head Start income fields; SSI under the rule's cap; no modeled
     unemployment compensation where the rule finds none.
 (e) The study's development households and the board's 100: the check of (b).
 (f) Hypothesis: drawn households through the same check.
@@ -54,6 +74,8 @@ fails under any other version, so a moved study pin cannot pass silently.
 
 from __future__ import annotations
 
+import collections
+import dataclasses
 import importlib.metadata
 import json
 import math
@@ -112,8 +134,9 @@ STATES = (
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
     "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
 ).split()
+MODES = ("real", "complete")
 
-# The law ---------------------------------------------------------------------
+# The law: income ------------------------------------------------------------
 
 # 42 U.S.C. 1758(b)(1)(A): free meals at or below 130% of the poverty
 # guideline, reduced-price meals at or below 185%; schools apply the
@@ -126,127 +149,202 @@ GUIDELINES = {
     2025: {"CONTIGUOUS_US": (15_650, 5_500), "AK": (19_550, 6_880), "HI": (17_990, 6_330)},
     2026: {"CONTIGUOUS_US": (15_960, 5_680), "AK": (19_950, 7_100), "HI": (18_360, 6_530)},
 }
-OPENED = "opened"
-CITED = "engine-cited"
-KINDS = (
-    "universal_meals",  # breakfast and lunch free for all students
-    "universal_breakfast",  # breakfast free for all students
-    "copay_both",  # both meals free for students who qualify for reduced price
-    "copay_breakfast",  # breakfast only
-    "copay_lunch",  # lunch only
+
+COUNTED = "counted"
+OPEN = "open"
+EXCLUDED = "excluded"
+NOT_INCOME = "not income"
+CFR = "7 CFR 245.6(a)(5)(ii)"
+# The Eligibility Manual for School Meals (FNS, June 29, 2017; SP 36-2017),
+# printed page numbers; evidence/d2727/sources/usda-eligibility-manual-2017.
+MANUAL = "Manual"
+_EARNINGS = (COUNTED, f"{CFR} 'earnings, wages'; {MANUAL} p. 26")
+_BUSINESS = (COUNTED, f"{MANUAL} pp. 26-28: net income from self-owned business, including farms; a loss is zero")
+_INVEST = (COUNTED, f"{CFR} 'investments'; {MANUAL} p. 26 investment income, earned interest")
+_SUPPORT = (COUNTED, f"{CFR} 'support payments'; {MANUAL} pp. 26, 29")
+_SOCIAL = (COUNTED, f"{CFR} 'social security'; {MANUAL} pp. 26, 29")
+_PENSION = (COUNTED, f"{CFR} 'pensions'; {MANUAL} p. 26")
+_WITHDRAWN = (COUNTED, f"{CFR}: 'cash amounts received or withdrawn from any source, including savings, investments'; {MANUAL} p. 26")
+_PART_OF = (OPEN, "stated apart from an amount it may be part of; the prompt does not say")
+_LUMP = f"{MANUAL} p. 26 counts regular payments; p. 32 does not count lump sums"
+# The law's reading of each stated amount (persons and groups alike).
+LAW_READING = {
+    "employment_income": _EARNINGS,
+    "employment_income_before_lsr": _EARNINGS,
+    "self_employment_income": _BUSINESS,
+    "self_employment_income_before_lsr": _BUSINESS,
+    "sstb_self_employment_income": _BUSINESS,
+    "sstb_self_employment_income_before_lsr": _BUSINESS,
+    "farm_operations_income": _BUSINESS,
+    "farm_rent_income": (COUNTED, f"{MANUAL} p. 27: gross receipts include money from the rental of land; a loss is zero (p. 28)"),
+    "rental_income": (COUNTED, f"{MANUAL} pp. 26, 28: net rental income, treated like self-employment; a loss is zero"),
+    "qualified_dividend_income": _INVEST,
+    "non_qualified_dividend_income": _INVEST,
+    "taxable_interest_income": _INVEST,
+    "tax_exempt_interest_income": _INVEST,
+    "child_support_received": _SUPPORT,
+    "alimony_income": _SUPPORT,
+    "social_security_dependents": _SOCIAL,
+    "social_security_disability": _SOCIAL,
+    "social_security_retirement": _SOCIAL,
+    "social_security_survivors": _SOCIAL,
+    "general_assistance": (COUNTED, f"{CFR} 'welfare'; {MANUAL} p. 26 regular cash assistance from State or local governments"),
+    "taxable_private_pension_income": _PENSION,
+    "taxable_public_pension_income": _PENSION,
+    "tax_exempt_private_pension_income": _PENSION,
+    "tax_exempt_public_pension_income": _PENSION,
+    "taxable_ira_distributions": _WITHDRAWN,
+    "taxable_401k_distributions": _WITHDRAWN,
+    "taxable_sep_distributions": _WITHDRAWN,
+    "taxable_403b_distributions": _WITHDRAWN,
+    "keogh_distributions": _WITHDRAWN,
+    "tax_exempt_ira_distributions": _WITHDRAWN,
+    "tax_exempt_401k_distributions": _WITHDRAWN,
+    "tax_exempt_sep_distributions": _WITHDRAWN,
+    "tax_exempt_403b_distributions": _WITHDRAWN,
+    "unemployment_compensation": (COUNTED, f"{CFR} 'unemployment compensation'; {MANUAL} p. 26"),
+    "strike_benefits": (COUNTED, f"{MANUAL} p. 26 strike benefits"),
+    "workers_compensation": (COUNTED, f"{MANUAL} p. 26 worker's compensation"),
+    "disability_benefits": (COUNTED, f"{MANUAL} p. 26 private pensions or disability benefits"),
+    "estate_income": (COUNTED, f"{MANUAL} p. 26 income from trusts or estates"),
+    "pfml_benefits": (COUNTED, f"{CFR} 'other cash income'"),
+    # Open: counted only in part or only in some cases.
+    "educational_assistance": (OPEN, f"20 U.S.C. 1087uu; {MANUAL} pp. 30-31: student aid not available to pay for meals is excluded"),
+    "veterans_benefits": (OPEN, f"{MANUAL} p. 26 counts veterans' benefits; p. 30 adopts 20 CFR 416 App. to Subpart K, which excludes VA payments for children with spina bifida or certain birth defects (V(k), V(l))"),
+    "financial_assistance": (OPEN, _LUMP),
+    "gi_cash_assistance": (OPEN, _LUMP),
+    "miscellaneous_income": (OPEN, _LUMP),
+    "survivor_benefits": (OPEN, f"{MANUAL} p. 26 counts pensions and annuities; p. 32 does not count lump sums such as insurance payouts"),
+    "military_service_income": (OPEN, f"{MANUAL} pp. 26, 28, 32: military pay counts, but not combat pay, FSSA or privatized housing allowances"),
+    "military_basic_pay": (OPEN, f"{MANUAL} pp. 26, 28, 32"),
+    "long_term_capital_gains": (OPEN, f"{MANUAL} names no capital gains; p. 32 does not count lump sums"),
+    "short_term_capital_gains": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "non_sch_d_capital_gains": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "section_1202_gain": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "collectibles_gain_or_loss": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "long_term_capital_gains_on_collectibles": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "long_term_capital_gains_on_small_business_stock": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "schedule_d_capital_gain_distributions": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
+    "partnership_s_corp_income": (OPEN, f"{MANUAL} p. 26 counts net business income; a partner's share need not be paid out"),
+    "partnership_income": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
+    "s_corp_income": (OPEN, f"{MANUAL} p. 26; a shareholder's share need not be paid out"),
+    "partnership_se_income": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
+    "partnership_self_employment_net_earnings": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
+    "passive_partnership_s_corp_income": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
+    "qualified_bdc_income": (OPEN, f"{MANUAL} p. 26 investment income; it may repeat dividends stated elsewhere"),
+    "qualified_reit_and_ptp_income": (OPEN, f"{MANUAL} p. 26 investment income; it may repeat dividends stated elsewhere"),
+    "salt_refund_income": (OPEN, "a tax refund; the Manual names none"),
+    "debt_relief": (OPEN, "cancelled debt is not cash received; the Manual names none"),
+    "gambling_winnings": (OPEN, f"{MANUAL} p. 30 infrequent earnings, p. 32 lump sums"),
+    "illicit_income": (OPEN, f"{CFR} 'other cash income'; the Manual names none"),
+    "taxable_roth_conversions": (OPEN, "a conversion is not cash received; the Manual names none"),
+    "ssi_reported": (OPEN, f"{MANUAL} p. 26 counts SSI; the test adds the engine's computed SSI too"),
+    "state_or_federal_salary": _PART_OF,
+    "taxable_federal_pension_income": _PART_OF,
+    "csrs_retirement_pay": _PART_OF,
+    "military_retirement_pay": _PART_OF,
+    "military_retirement_pay_survivors": _PART_OF,
+    "pension_survivors": _PART_OF,
+    "total_disability_payments": _PART_OF,
+    "passive_estate_income": _PART_OF,
+    "eitc_passive_income_also_in_earned_income": _PART_OF,
+    "s770_active_fica_income": _PART_OF,
+    "s770_passive_se_income": _PART_OF,
+    "farm_income": _PART_OF,
+    "tip_income": _PART_OF,
+    "fsla_overtime_premium": _PART_OF,
+    "ga_rla_hourly_component_overtime": _PART_OF,
+    # Excluded.
+    "spm_unit_energy_subsidy": (EXCLUDED, f"{MANUAL} p. 32: Low-income Home Energy Assistance Act payments"),
+    "fdpir": (NOT_INCOME, "a categorical route (7 CFR 245.2), not income"),
+}
+# Amounts that are not income: expenses (Manual p. 29: money a household pays
+# out is not excluded from its income), assets (only cash withdrawn counts),
+# wage rates, hours and weeks.
+LAW_READING.update(
+    {
+        name: (NOT_INCOME, "an expense, asset, rate, hours or weeks")
+        for name in (
+            "alimony_expense auto_loan_balance auto_loan_interest bank_account_assets "
+            "bond_assets charitable_cash_donations charitable_non_cash_donations "
+            "child_support_expense domestic_production_ald educator_expense "
+            "employer_sponsored_insurance_premiums first_home_mortgage_balance "
+            "first_home_mortgage_interest health_insurance_premiums "
+            "health_insurance_premiums_without_medicare_part_b health_savings_account_ald "
+            "home_mortgage_interest hourly_wage hours_worked_last_week "
+            "household_vehicles_value investment_interest_expense "
+            "nj_unemployment_insurance_weeks_claimed other_health_insurance_premiums "
+            "other_medical_expenses over_the_counter_health_expenses "
+            "pre_subsidy_care_expenses pre_subsidy_rent "
+            "qualified_passenger_vehicle_loan_interest real_estate_taxes "
+            "roth_401k_contributions_desired roth_ira_contributions_desired "
+            "second_home_mortgage_balance second_home_mortgage_interest "
+            "selected_marketplace_plan_benchmark_ratio "
+            "self_employed_pension_contributions_desired "
+            "spm_unit_pre_subsidy_childcare_expenses "
+            "sstb_unadjusted_basis_qualified_property stock_assets student_loan_interest "
+            "traditional_401k_contributions_desired traditional_ira_contributions_desired "
+            "unadjusted_basis_qualified_property unreimbursed_business_employee_expenses "
+            "ut_ui_weeks_unemployed w2_wages_from_qualified_business weeks_unemployed"
+        ).split()
+    }
 )
-# State programs in force for all of 2026. Each: state -> (citation, status).
-LAW_2026 = {
-    "universal_meals": {
-        "CA": ("Cal. Educ. Code 49501.5 (AB 130, 2021)", CITED),
-        "CO": ("C.R.S. 22-82.9-204 (HB 22-1414); opt-in", CITED),
-        "MA": ("M.G.L. c. 69, 1C(a)(1) (St. 2023, c. 28)", CITED),
-        "ME": ("20-A M.R.S. 6602(1)(H)-(I)", CITED),
-        "MI": ("MCL 388.1630d", CITED),
-        "MN": ("Minn. Stat. 124D.111, subd. 1c", CITED),
-        "NM": ("N.M. Stat. 22-13C-4(A)", CITED),
-        "NY": ("Education Law 915-a (L. 2025, ch. 56)", CITED),
-        "VT": ("16 V.S.A. 1264(a)(1)(B), 4017", CITED),
-    },
-    "universal_breakfast": {
-        "AR": ("A.C.A. 6-18-722(f) (Act 123 of 2025)", OPENED),
-        "DC": ("D.C. Code 38-822.03(a)(1)", OPENED),
-        "DE": ("14 Del. C. 4137C(b), (d) (85 Del. Laws c. 110; c. 65, sec. 33)", OPENED),
-        # The statute pays schools "to the extent funds are available"; the
-        # breakfast-free fact rests on the state's announcements (check F5).
-        "PA": ("24 P.S. 13-1337.1(c.2) (Act 33 of 2023)", OPENED),
-    },
-    "copay_both": {
-        "AR": ("A.C.A. 6-18-722(b)(1), (e)(2) (Act 656 of 2023)", CITED),
-        "AZ": ("Laws 2025, ch. 233, sec. 31 and Laws 2026, ch. 126, sec. 31 (one-time grants)", CITED),
-        "CO": ("C.R.S. 22-82.7-104(1), 22-82.9-105(1)", CITED),
-        "DC": ("D.C. Code 38-822.03(b)(1)", CITED),
-        "DE": ("14 Del. C. 4137A(b)", CITED),
-        "HI": ("HRS 302A-404(b) (Act 139, SLH 2025)", CITED),
-        "LA": ("La. R.S. 17:192(B)(3)", CITED),
-        "MD": ("Md. Code, Educ. 7-602(d)-(e)", CITED),
-        "ME": ("20-A M.R.S. 6602(1)(B), (D)", CITED),
-        "MN": ("Minn. Stat. 124D.111, subds. 1, 4; 124D.1158", CITED),
-        "NC": ("N.C. Gen. Stat. 115C-264(a1) (S.L. 2025-89)", CITED),
-        "NJ": ("N.J.S.A. 18A:33-21.1 (P.L.2019, c.445)", CITED),
-        "NM": ("Laws 2020, ch. 12 (HB 10), secs. 1(B), 2", CITED),
-        "OH": ("Ohio Rev. Code 3313.819(B)", CITED),
-        "OR": ("ORS 327.531, 327.535(6)", CITED),
-        "PA": ("24 P.S. 13-1337.1(c.2) (Act 33 of 2023)", CITED),
-        "RI": ("R.I. Gen. Laws 16-8-10, 16-8-10.1(a)", CITED),
-        "SC": ("Provisos 1.109 (FY2025-26) and 1.103(A) (FY2026-27)", CITED),
-        "TX": ("General Appropriations Act 2026-27, Art. VI, TDA riders 29, 31", CITED),
-        "VT": ("16 V.S.A. 1264(c)", CITED),
-        "WA": ("RCW 28A.235.160(7)", CITED),
-    },
-    "copay_breakfast": {
-        # A reimbursement a school applies for (check N2); the wording's
-        # participation statement takes the school as joining.
-        "NH": ("RSA 189:11-a, VII(b)", OPENED),
-    },
-    "copay_lunch": {
-        "UT": ("Utah Code 53F-2-423(1)(b), (2)", OPENED),
-    },
-    # Free meals up to this share of the guideline: state -> (share, citation,
-    # status).
-    "free_limit": {
-        "ND": (2.25, "N.D. H.B. 1013 (2025), sec. 12", OPENED),
-        "NJ": (2.24, "N.J.S.A. 18A:33-14a; P.L.2025, c.74 (FY2026)", OPENED),
-        "OR": (3.0, "ORS 327.531(2)(a) (HB 2536, 2021)", OPENED),
-    },
+# A loss here counts as zero (Manual p. 28).
+LOSS_IS_ZERO = frozenset(
+    {
+        "self_employment_income",
+        "self_employment_income_before_lsr",
+        "sstb_self_employment_income",
+        "sstb_self_employment_income_before_lsr",
+        "farm_operations_income",
+        "farm_rent_income",
+        "rental_income",
+    }
+)
+# Earnings: a person under 18 has them counted only from full-time or regular
+# part-time employment, and infrequent earnings are not counted (Manual pp.
+# 29-30), so a minor's stated earnings are open.
+EARNINGS = frozenset(
+    {
+        "employment_income",
+        "employment_income_before_lsr",
+        "self_employment_income",
+        "self_employment_income_before_lsr",
+        "sstb_self_employment_income",
+        "sstb_self_employment_income_before_lsr",
+    }
+)
+# A part of another stated amount adds nothing when one of those is stated
+# (the prompt's label or the engine's documentation says so).
+PARTS = {
+    "tip_income": ("employment_income",),
+    "fsla_overtime_premium": ("employment_income",),
+    "ga_rla_hourly_component_overtime": ("employment_income",),
+    "schedule_d_capital_gain_distributions": ("long_term_capital_gains",),
+    "long_term_capital_gains_on_collectibles": ("long_term_capital_gains",),
+    "long_term_capital_gains_on_small_business_stock": ("long_term_capital_gains",),
+    "partnership_self_employment_net_earnings": ("partnership_income", "partnership_s_corp_income"),
+    "partnership_se_income": ("partnership_income", "partnership_s_corp_income"),
+    "partnership_income": ("partnership_s_corp_income",),
+    "s_corp_income": ("partnership_s_corp_income",),
+    "passive_partnership_s_corp_income": ("partnership_s_corp_income", "partnership_income", "s_corp_income"),
+    "farm_income": ("farm_operations_income",),
+    "military_basic_pay": ("military_service_income",),
 }
-# Programs that begin with school year 2026-27 (or on 2026-07-01).
-LAW_FROM_JULY_2026 = {
-    "universal_breakfast": {
-        "CT": ("P.A. 26-68, RISE funds (CSDE Operational Memorandum 13-26)", OPENED),
-        "SC": ("FY2026-27 Appropriations Act, Part IB, Proviso 1.103(B)", OPENED),
-    },
-    "copay_both": {
-        "CT": ("P.A. 26-68, RISE funds (CSDE Operational Memorandum 13-26)", OPENED),
-        "NE": ("Neb. Rev. Stat. 79-10,139.04 (LB966, 2026)", OPENED),
-        "SD": ("2026 S.D. Sess. Laws ch. 84 (HB 1082), secs. 2-3", OPENED),
-    },
-    "free_limit": {
-        "HI": (3.0, "HRS 302A-404(c) (Act 139, SLH 2025)", OPENED),
-    },
+# An input the engine ignores when its parent is stated: the prompt shows
+# both, so the law may count it or not.
+BESIDE_PARENT = {
+    "employment_income_before_lsr": "employment_income",
+    "self_employment_income_before_lsr": "self_employment_income",
+    "sstb_self_employment_income_before_lsr": "sstb_self_employment_income",
 }
-# Programs in law for 2026 that policyengine-us 2.90.4 leaves out (the rule's
-# F3, F4 and F6). Each may or may not reach the household's school, so the
-# words take each both ways.
-LAW_ENGINE_OMITS = {
-    "copay_both": {
-        "GA": ("HB 68 (FY2026), item 155.4; the engine keeps GA false by reviewer decision", OPENED),
-        "VA": ("2026 Appropriation Act, Item 125, para. 39: 'to reduce or eliminate'", OPENED),
-    },
-    "universal_meals": {
-        "WA": ("RCW 28A.235.135: public schools serving grades K-4 with 30% or more eligible students", OPENED),
-    },
-}
-# The income the law counts, for the fields the grid states (7 CFR
-# 245.6(a)(5)(ii): "earnings, wages, welfare, pensions, support payments,
-# unemployment compensation, social security and other cash income").
-LAW_INCOME_FIELDS = {
-    "employment_income": "earnings, wages",
-    "rental_income": "other cash income",
-    "child_support_received": "support payments",
-    "alimony_income": "support payments",
-}
-# Computed benefits the law counts as income (welfare, SSI, unemployment).
+# Computed benefits the law counts (SSI, welfare, unemployment
+# compensation); the test takes their amounts from the engine.
 COMPUTED_INCOME = ("tanf", "ssi", "total_unemployment_compensation")
-# Stated inputs a computed total passes through: total_unemployment_compensation
-# returns a nonzero stated unemployment_compensation in place of the modeled
-# amount (variables/household/income/person/total_unemployment_compensation.py).
-STATED_PARTS = {"unemployment_compensation": "total_unemployment_compensation"}
-ENGINE_NAMES = {
-    "universal_meals": "state_universal_free_meals",
-    "universal_breakfast": "state_universal_free_breakfast",
-    "copay_both": "state_covers_reduced_price_copay",
-    "copay_breakfast": "state_covers_reduced_price_copay_breakfast_only",
-    "copay_lunch": "state_covers_reduced_price_copay_lunch_only",
-}
-ENGINE_LIMIT_NAMES = ("state_free_income_limit", "state_free_income_limit_breakfast_only")
-JULY_STATES = frozenset().union(*(set(v) for v in LAW_FROM_JULY_2026.values()))
 STATUS_FLAGS = ("was_in_foster_care", "is_runaway_child", "is_migratory_child")
+# 42 U.S.C. 1382c(a)(1)(A): aged is 65 or older.
+SSI_AGE = 65
+SSI_FLAGS = ("is_blind", "meets_ssi_disability_criteria", "receives_ssi")
 
 
 def guideline(year: int, state: str, size: int) -> int:
@@ -254,43 +352,160 @@ def guideline(year: int, state: str, size: int) -> int:
     return first + extra * (size - 1)
 
 
-def law_states(kind: str, july: bool) -> set[str]:
-    states = set(LAW_2026[kind])
-    if july:
-        states |= set(LAW_FROM_JULY_2026.get(kind, {}))
-    return states
+def _stated(value) -> bool:
+    return value is not None and value is not False and value != 0
 
 
-def law_limit(state: str, july: bool) -> float:
-    entries = [LAW_2026["free_limit"].get(state)]
-    if july:
-        entries.append(LAW_FROM_JULY_2026["free_limit"].get(state))
-    return max((entry[0] for entry in entries if entry), default=0.0)
+def law_income_range(data: dict, value: dict) -> tuple[float, float]:
+    """The income the law counts for a household, as a range, from the
+    stated facts by LAW_READING and the engine's computed benefits."""
+    low = high = 0.0
+    ssi_possible = False
+    stated_ui = 0.0
+    people = _people(data)
+
+    def add(name, amount, own, minor):
+        nonlocal low, high
+        if isinstance(amount, bool) or name == "age":
+            return
+        assert name in LAW_READING, f"the test has no law reading for {name}"
+        if name in PARTS and any(_stated(own.get(p)) for p in PARTS[name]):
+            return
+        treatment, _ = LAW_READING[name]
+        if treatment in (NOT_INCOME, EXCLUDED):
+            return
+        amount = float(amount)
+        if name in LOSS_IS_ZERO:
+            amount = max(0.0, amount)
+        if treatment == OPEN or (name in EARNINGS and minor) or (
+            name in BESIDE_PARENT and _stated(own.get(BESIDE_PARENT[name]))
+        ):
+            low += min(0.0, amount)
+            high += max(0.0, amount)
+        else:
+            low += amount
+            high += amount
+
+    for person in people:
+        own = {"employment_income": person.get("employment_income", 0.0)}
+        own.update(person.get("inputs") or {})
+        minor = int(person["age"]) < 18
+        for name, amount in own.items():
+            add(name, amount, own, minor)
+        stated_ui += float(own.get("unemployment_compensation", 0.0) or 0.0)
+        if own.get("takes_up_ssi_if_eligible") is not False and (
+            int(person["age"]) >= SSI_AGE
+            or any(own.get(flag) is True for flag in SSI_FLAGS)
+            or _stated(own.get("ssi_reported"))
+        ):
+            ssi_possible = True
+    groups = _groups(data)
+    for name, amount in groups.items():
+        add(name, amount, groups, False)
+    computed = value["ssi"] + value["tanf"] + value["total_unemployment_compensation"] - stated_ui
+    low += computed
+    high += computed
+    if ssi_possible:
+        # 42 U.S.C. 1382e: a state supplement, which the law counts too.
+        high = math.inf
+    return low, high
 
 
-def law_options(state: str, july: bool) -> list[dict[str, bool]]:
-    options = [{kind: state in law_states(kind, july) for kind in KINDS}]
-    for kind, states in LAW_ENGINE_OMITS.items():
-        if state in states:
-            options += [{**option, kind: True} for option in options]
-    return options
+# The law: state programs -------------------------------------------------------
+
+RECORDS_PATH = ROOT / "scripts" / "school_meal_state_records.json"
+RECORDS = json.loads(RECORDS_PATH.read_text(encoding="utf-8"))
+JURISDICTIONS = RECORDS["jurisdictions"]
+KINDS = (
+    "universal_meals",  # breakfast and lunch free for all students
+    "universal_breakfast",  # breakfast free for all students
+    "copay_both",  # both meals free for students who qualify for reduced price
+    "copay_breakfast",  # breakfast only
+    "copay_lunch",  # lunch only
+)
+LIMIT_KINDS = ("free_limit", "free_limit_breakfast")
+ENGINE_NAMES = {
+    "universal_meals": "state_universal_free_meals",
+    "universal_breakfast": "state_universal_free_breakfast",
+    "copay_both": "state_covers_reduced_price_copay",
+    "copay_breakfast": "state_covers_reduced_price_copay_breakfast_only",
+    "copay_lunch": "state_covers_reduced_price_copay_lunch_only",
+    "free_limit": "state_free_income_limit",
+    "free_limit_breakfast": "state_free_income_limit_breakfast_only",
+}
+SCHOOL_YEAR = {False: "2025-26", True: "2026-27"}
+PARTICIPATION = ("all", "opt-in", "condition")
 
 
-def meals_by_the_words(income: float, g: float, option: dict, limit: float):
+def programs_in(state: str, july: bool) -> list[dict]:
+    return [p for p in JURISDICTIONS[state]["programs"] if SCHOOL_YEAR[july] in p["periods"]]
+
+
+def _with(option: dict, program: dict) -> dict:
+    if program["kind"] in LIMIT_KINDS:
+        return {**option, program["kind"]: max(option[program["kind"]], program["share"])}
+    return {**option, program["kind"]: True}
+
+
+def law_options(state: str, july: bool, complete: bool) -> list[dict]:
+    """The readings of a state's programs the law leaves open for the
+    definitions' school: each program it joins or must join applies; one a
+    school must meet a condition to join applies in one reading and not in
+    another; and where the record is not complete, a program it does not list
+    may make breakfast and lunch free for all students."""
+    options = [{**dict.fromkeys(KINDS, False), **dict.fromkeys(LIMIT_KINDS, 0.0)}]
+    for program in programs_in(state, july):
+        if program["participation"] == "condition":
+            options = options + [_with(option, program) for option in options]
+        else:
+            options = [_with(option, program) for option in options]
+    if not (complete or JURISDICTIONS[state]["complete"]):
+        options = options + [{**option, "universal_meals": True} for option in options]
+    unique = []
+    for option in options:
+        if option not in unique:
+            unique.append(option)
+    return unique
+
+
+def toggling_states() -> set[str]:
+    """States with a program a school must meet a condition to join, or one
+    the engine does not model."""
+    return {
+        state
+        for state, record in JURISDICTIONS.items()
+        for p in record["programs"]
+        if p["participation"] == "condition" or p["engine"] is None
+    }
+
+
+JULY_STATES = frozenset(
+    state
+    for state, record in JURISDICTIONS.items()
+    for p in record["programs"]
+    if p["engine"] is not None and p["periods"] == [SCHOOL_YEAR[True]]
+)
+
+
+def meals_by_the_words(income: float, g: float, option: dict):
     """Breakfast and lunch under the definition's routes: federal free meals
-    (130%), federal reduced price (185%), a state's higher free limit, universal
-    meals or breakfast, and coverage of the reduced price for both meals or
-    one."""
+    (130%), federal reduced price (185%), a state's higher free limit (for
+    both meals or breakfast), universal meals or breakfast, and coverage of
+    the reduced price for both meals or one."""
     if income <= FEDERAL_FREE * g:
         federal = FREE
     elif income <= FEDERAL_REDUCED * g:
         federal = REDUCED
     else:
         federal = PAID
-    higher_limit = limit > 0 and income <= limit * g
-    common = federal == FREE or higher_limit or option["universal_meals"]
+    higher = option["free_limit"] > 0 and income <= option["free_limit"] * g
+    higher_breakfast = (
+        option["free_limit_breakfast"] > 0 and income <= option["free_limit_breakfast"] * g
+    )
+    common = federal == FREE or higher or option["universal_meals"]
     breakfast_free = (
         common
+        or higher_breakfast
         or option["universal_breakfast"]
         or (federal == REDUCED and (option["copay_both"] or option["copay_breakfast"]))
     )
@@ -305,44 +520,59 @@ def meals_by_the_words(income: float, g: float, option: dict, limit: float):
 
 @dataclass(frozen=True)
 class Case:
-    """What the words read: the state and size, whether a school-age child has
-    a status of their own (foster, runaway, migrant) or not, categorical
-    eligibility for the whole family (SNAP, TANF, FDPIR, homelessness), and the
-    range of the income the law counts."""
+    """What the words read: the state and size; whether a child aged 5 to 17
+    has a status of their own other than foster care (runaway, migrant), has
+    only a foster-care status, or has none; categorical eligibility for the
+    whole family (SNAP, TANF, FDPIR, homelessness); and the range of the
+    income the law counts."""
 
     state: str
     size: int
-    flagged: bool
-    unflagged: bool
+    status: bool
+    foster: bool
+    plain: bool
     categorical: bool
     low: float
     high: float
 
 
-def by_the_words(output: str, case: Case, periods=("january_to_june", "july_to_december")):
-    if not (case.flagged or case.unflagged):
+def by_the_words(
+    output: str,
+    case: Case,
+    periods=("january_to_june", "july_to_december"),
+    complete: bool = False,
+):
+    if not (case.status or case.foster or case.plain):
         return {0}
     if case.categorical:
         return {int(output == FREE_OUTPUT)}
     answers = set()
+    # A foster child now is categorically eligible; a former one is not.
+    foster_readings = (True, False) if case.foster else (True,)
     for period in periods:
         july = period == "july_to_december"
         g = guideline(2026 if july else 2025, case.state, case.size)
-        limit = law_limit(case.state, july)
-        cuts = {FEDERAL_FREE * g, FEDERAL_REDUCED * g} | ({limit * g} if limit else set())
-        incomes = {case.low, case.high}
-        for cut in cuts:
-            if case.low <= cut <= case.high:
-                incomes.add(cut)
-            if case.low <= cut < case.high:
-                incomes.add(min(cut + 0.01, case.high))
-        for option in law_options(case.state, july):
+        for option in law_options(case.state, july, complete):
+            cuts = {FEDERAL_FREE * g, FEDERAL_REDUCED * g} | {
+                option[kind] * g for kind in LIMIT_KINDS if option[kind]
+            }
+            incomes = {case.low, case.high} - {math.inf}
+            if case.high == math.inf:
+                incomes.add(max(cuts) + 1)
+            for cut in cuts:
+                if case.low <= cut <= case.high:
+                    incomes.add(cut)
+                if case.low <= cut < case.high:
+                    incomes.add(min(cut + 0.01, case.high))
             for income in incomes:
-                meals = meals_by_the_words(income, g, option, limit)
-                if output == FREE_OUTPUT:
-                    answers.add(int(case.flagged or (case.unflagged and FREE in meals)))
-                else:
-                    answers.add(int(case.unflagged and REDUCED in meals))
+                meals = meals_by_the_words(income, g, option)
+                for foster_now in foster_readings:
+                    categorical = case.status or (case.foster and foster_now)
+                    by_income = case.plain or (case.foster and not foster_now)
+                    if output == FREE_OUTPUT:
+                        answers.add(int(categorical or (by_income and FREE in meals)))
+                    else:
+                        answers.add(int(by_income and REDUCED in meals))
     return answers
 
 
@@ -367,6 +597,24 @@ def reference_system():
 @lru_cache(maxsize=1)
 def parameters():
     return rule.load_parameters()
+
+
+@lru_cache(maxsize=2)
+def rule_parameters(mode: str):
+    """The rule's parameters: as they stand, or with every state record read
+    as complete."""
+    p = parameters()
+    if mode == "real" or not hasattr(p, "records"):
+        # A rule without state records (before d2758 round 3) has no
+        # default to drop.
+        return p
+    return dataclasses.replace(
+        p,
+        records={
+            state: dataclasses.replace(record, complete=True)
+            for state, record in p.records.items()
+        },
+    )
 
 
 def _formula_inputs(situation: dict) -> frozenset:
@@ -480,20 +728,25 @@ def stated_categorical(data: dict) -> bool:
     )
 
 
-def school_age_flags(data: dict) -> tuple[bool, bool]:
-    flagged = unflagged = False
+def school_age_flags(data: dict) -> tuple[bool, bool, bool]:
+    """(a status other than foster care, foster care only, no status) among
+    those aged 5 to 17."""
+    status = foster = plain = False
     for person in _people(data):
         if 5 <= int(person["age"]) <= 17:
-            status = any((person.get("inputs") or {}).get(f) is True for f in STATUS_FLAGS)
-            flagged |= status
-            unflagged |= not status
-    return flagged, unflagged
+            inputs = person.get("inputs") or {}
+            other = any(inputs.get(f) is True for f in STATUS_FLAGS[1:])
+            status |= other
+            foster |= not other and inputs.get("was_in_foster_care") is True
+            plain |= not other and inputs.get("was_in_foster_care") is not True
+    return status, foster, plain
 
 
 def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
     """Whether each clause's trigger is in the household: read from the stated
-    facts (state, ages, fields) and, for the income clauses, the income range
-    the rule takes (its counted income, the SSI cap, left-out and loss amounts)."""
+    facts (state, ages, fields), the state records and, for the income
+    clauses, the income range the rule takes (its counted income, the SSI
+    cap, left-out, open and loss amounts)."""
     p = parameters()
     state = data["state"]
     size = len(_people(data))
@@ -504,15 +757,18 @@ def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
     ]
     cap = facts.ssi_people * 12 * p.ssi_individual_monthly
     engine_high = math.inf if facts.modeled_ui else facts.counted + cap
-    law_low = facts.counted + min(0.0, facts.left_out_low)
+    open_low = getattr(facts, "open_low", 0.0)
+    open_high = getattr(facts, "open_high", 0.0)
+    law_low = facts.counted + min(0.0, facts.left_out_low) + open_low
     law_high = (
         math.inf
         if (facts.modeled_ui or facts.ssi_people)
-        else facts.counted + cap + facts.left_out_high - facts.counted_losses
+        else facts.counted + cap + facts.left_out_high + open_high - facts.counted_losses
     )
-    shares = {FEDERAL_FREE, FEDERAL_REDUCED} | {
-        law_limit(state, july) for july in (False, True)
-    }
+    shares = {FEDERAL_FREE, FEDERAL_REDUCED}
+    for july in (False, True):
+        for option in law_options(state, july, True):
+            shares |= {option[kind] for kind in LIMIT_KINDS}
     engine = p.programs(state, rule.JANUARY)
     shares |= {engine.free_limit, engine.free_limit_breakfast}
     shares.discard(0.0)
@@ -535,13 +791,23 @@ def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
         facts.head_start_age
         and any(abs(facts.head_start_income - limit) <= 1 for limit in head_start_limits)
     )
-    return {
+    open_stated = any(
+        name in LAW_READING
+        and not isinstance(value, bool)
+        and value
+        and (
+            LAW_READING[name][0] in (OPEN, EXCLUDED)
+            or (name in EARNINGS and person_age < 18)
+        )
+        for person, person_age in zip(persons, ages)
+        for name, value in person.items()
+    )
+    conditions = {
         "guideline-year": gap,
         "program-date": state in JULY_STATES,
-        "F3": state == "GA",
-        "F4": state == "VA",
-        "F6": state == "WA",
+        "UNRECORDED": not JURISDICTIONS[state]["complete"],
         "F2": bool(facts.left_out_fields) or facts.ssi_people > 0,
+        "U1": open_stated,
         "LOSS": any(
             name in rule.COUNTED and isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0
             for person in persons
@@ -549,8 +815,15 @@ def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
         ),
         "F1": any(3 <= age < 6 for age in ages),
         "F1-status": any(person.get(flag) is True for person in persons for flag in STATUS_FLAGS),
+        "FOSTER": any(
+            5 <= age <= 17 and person.get("was_in_foster_care") is True
+            for person, age in zip(persons, ages)
+        ),
         "N5": near,
     }
+    for program in JURISDICTIONS[state]["programs"]:
+        conditions[program["id"]] = True
+    return conditions
 
 
 @dataclass
@@ -563,33 +836,50 @@ class Checked:
     categorical: bool
 
 
-def check_households(dicts, values, law_ranges) -> list[Checked]:
+def check_households(dicts, values, law_ranges, mode: str):
     """For each household and output: the engine's answer, the words' answers
-    and the rule's clauses. Fails if the rule keeps a cell whose words have
-    another answer, or names a clause whose trigger the household lacks."""
-    p = parameters()
-    checked = []
+    and the rule's clauses, in one mode. Returns the checked cells and every
+    problem: a cell the rule keeps whose words have another answer, or a
+    clause the rule names whose trigger the household lacks."""
+    p = rule_parameters(mode)
+    complete = mode == "complete"
+    checked, problems = [], []
     for data, value, (low, high) in zip(dicts, values, law_ranges):
         facts = rule.facts_from_scenario(data, p)
-        flagged, unflagged = school_age_flags(data)
+        status, foster, plain = school_age_flags(data)
         categorical = (
             stated_categorical(data) or value["snap"] > 0 or value["tanf"] > 0
         )
-        case = Case(data["state"], len(_people(data)), flagged, unflagged, categorical, low, high)
+        case = Case(
+            data["state"], len(_people(data)), status, foster, plain, categorical, low, high
+        )
         engine = engine_answers(value)
         conditions = clause_conditions(data, facts)
         for output in OUTPUTS:
             found = rule.causes(facts, p, output)
-            words = by_the_words(output, case)
-            if not found:
-                assert words == {engine[output]}, (data["id"], output, engine[output], words, case)
+            words = by_the_words(output, case, complete=complete)
+            if not found and words != {engine[output]}:
+                problems.append(("kept", data["id"], output, engine[output], sorted(words)))
             for subset in found:
-                missing = [name for name in subset if not conditions[name]]
-                assert not missing, (data["id"], output, subset, missing)
+                missing = [name for name in subset if not conditions.get(name, False)]
+                if missing:
+                    problems.append(("clause", data["id"], output, subset, missing))
             checked.append(
                 Checked(str(data["id"]), output, engine[output], words, found, categorical)
             )
-    return checked
+    return checked, problems
+
+
+def assert_no_problems(problems, label: str) -> None:
+    """Every problem at once, counted by state and kind, so one run names them all."""
+    if problems:
+        by = collections.Counter(
+            (kind, str(sid).rsplit("_", 1)[0], output[:4]) for kind, sid, output, *_ in problems
+        )
+        raise AssertionError(
+            f"{label}: {len(problems)} problems; by (kind, household, output): "
+            f"{dict(sorted(by.items())[:60])}; first: {problems[:20]}"
+        )
 
 
 def report(name: str, payload) -> None:
@@ -604,15 +894,20 @@ def summarize(checked: list[Checked]) -> dict:
     for output in OUTPUTS:
         rows = [c for c in checked if c.output == output]
         excluded = [c for c in rows if c.causes]
+        names = sorted({name for c in excluded for s in c.causes for name in s})
         out[output] = {
             "cells": len(rows),
             "excluded": len(excluded),
-            "excluded_where_the_words_agree": sum(
-                1 for c in excluded if c.words == {c.engine}
+            # The words agree because the engine makes the household
+            # categorical (SNAP or TANF), which the rule does not read...
+            "excluded_engine_categorical": sum(1 for c in excluded if c.categorical),
+            # ...or because no reading parts from the engine here.
+            "excluded_readings_agree": sum(
+                1 for c in excluded if not c.categorical and c.words == {c.engine}
             ),
             "by_clause": {
                 name: sum(1 for c in excluded if any(name in s for s in c.causes))
-                for name in rule.FACTORS
+                for name in names
             },
         }
     return out
@@ -633,30 +928,51 @@ def _limits_on(node) -> dict[str, float]:
     return {state: float(node[state]) for state in STATES if float(node[state]) > 0}
 
 
-def test_every_law_entry_has_a_citation():
-    for table in (LAW_2026, LAW_FROM_JULY_2026, LAW_ENGINE_OMITS):
-        for kind, entries in table.items():
-            assert kind in KINDS or kind == "free_limit", kind
-            for state, entry in entries.items():
-                assert state in STATES, (kind, state)
-                assert entry[-1] in (OPENED, CITED), (kind, state)
-                assert entry[-2].strip(), (kind, state)
-    for kind, entries in LAW_ENGINE_OMITS.items():
-        assert not set(entries) & law_states(kind, True), kind
+def test_every_record_is_well_formed():
+    assert sorted(JURISDICTIONS) == sorted(STATES)
+    ids = []
+    for state, record in JURISDICTIONS.items():
+        assert isinstance(record["complete"], bool), state
+        assert record["source"].strip(), state
+        for p in record["programs"]:
+            ids.append(p["id"])
+            assert p["kind"] in KINDS + LIMIT_KINDS, (state, p)
+            assert (p["share"] is not None) == (p["kind"] in LIMIT_KINDS), (state, p)
+            assert p["citation"].strip() and p["name"].strip(), (state, p)
+            assert p["cited"] in ("opened", "engine-cited"), (state, p)
+            assert p["participation"] in PARTICIPATION, (state, p)
+            assert bool(p["condition"]) == (p["participation"] == "condition"), (state, p)
+            assert p["periods"] and set(p["periods"]) <= set(SCHOOL_YEAR.values()), (state, p)
+            assert p["engine"] in (None, ENGINE_NAMES[p["kind"]]), (state, p)
+            if p["engine"] is None:
+                assert p["engine_note"], (state, p)
+    assert len(ids) == len(set(ids)), "program ids repeat"
 
 
 @pytest.mark.parametrize("instant,july", [("2026-01-01", False), ("2026-07-01", True)])
-def test_the_law_lists_are_the_engines_but_for_the_omitted_programs(instant, july):
+def test_the_records_programs_the_engine_models_are_its_parameters(instant, july):
     meals = _parameters_at(instant)
     for kind, name in ENGINE_NAMES.items():
-        engine = _states_on(getattr(meals, name))
-        assert engine == law_states(kind, july), (instant, kind)
-        assert not engine & set(LAW_ENGINE_OMITS.get(kind, {})), (instant, kind)
-    limits = _limits_on(meals.state_free_income_limit)
-    assert limits == pytest.approx(
-        {state: law_limit(state, july) for state in STATES if law_limit(state, july)}
-    ), instant
-    assert _limits_on(meals.state_free_income_limit_breakfast_only) == {}, instant
+        modeled = [
+            (state, p)
+            for state in STATES
+            for p in programs_in(state, july)
+            if p["kind"] == kind and p["engine"] is not None
+        ]
+        left_out = {
+            state for state in STATES for p in programs_in(state, july)
+            if p["kind"] == kind and p["engine"] is None
+        }
+        node = getattr(meals, name)
+        if kind in LIMIT_KINDS:
+            assert _limits_on(node) == pytest.approx(
+                {state: p["share"] for state, p in modeled}
+            ), (instant, kind)
+            engine = set(_limits_on(node))
+        else:
+            engine = _states_on(node)
+            assert engine == {state for state, _ in modeled}, (instant, kind)
+        assert not engine & left_out, (instant, kind)
     assert float(meals.income.limit.FREE) == pytest.approx(FEDERAL_FREE)
     assert float(meals.income.limit.REDUCED) == pytest.approx(FEDERAL_REDUCED)
 
@@ -672,7 +988,7 @@ def test_the_source_comments_recorded_sets_are_the_engines_for_2026():
 def test_no_other_state_parameter_feeds_the_school_meal_tiers():
     meals = _parameters_at("2026-01-01")
     found = {name for name in meals._children if name.startswith("state_")}
-    assert found == set(ENGINE_NAMES.values()) | set(ENGINE_LIMIT_NAMES)
+    assert found == set(ENGINE_NAMES.values())
     assert set(rule.STATE_PARAMETERS) == found
 
 
@@ -688,21 +1004,32 @@ def test_the_guidelines_are_the_engines():
             assert p.guideline(year, state, 3) == guideline(year, state, 3)
 
 
+def test_every_field_the_rule_classes_has_a_law_reading():
+    fields = set(rule.COUNTED) | rule.LEFT_OUT | set(rule.COMPONENTS) | rule.NOT_INCOME
+    assert not fields - set(LAW_READING), sorted(fields - set(LAW_READING))
+    for name, (treatment, citation) in LAW_READING.items():
+        assert treatment in (COUNTED, OPEN, EXCLUDED, NOT_INCOME), name
+        assert citation.strip(), name
+
+
 # (b) ----------------------------------------------------------------------------
 
-SHARES = (1.00, 1.30, 1.60, 1.85, 2.00, 2.24, 2.25, 2.50, 3.00)
-# Each kind of household: the children's ages, and how its income splits.
+SHARES = (1.00, 1.30, 1.60, 1.85, 2.00, 2.24, 2.25, 2.50, 3.00, 3.50)
+# Each kind of household: the children's ages, how its income splits, and
+# inputs stated on the first child.
 KINDS_OF_HOUSEHOLD = {
-    "wages": ((10,), {"employment_income": 1.0}),
-    "preschool": ((4, 10), {"employment_income": 0.6, "rental_income": 0.4}),
-    "support": ((10,), {"employment_income": 0.5, "child_support_received": 0.5}),
-    "alimony": ((10,), {"employment_income": 0.7, "alimony_income": 0.3}),
-    "older": ((10, 18), {"employment_income": 1.0}),
+    "wages": ((10,), {"employment_income": 1.0}, {}),
+    "preschool": ((4, 10), {"employment_income": 0.6, "rental_income": 0.4}, {}),
+    "support": ((10,), {"employment_income": 0.5, "child_support_received": 0.5}, {}),
+    "alimony": ((10,), {"employment_income": 0.7, "alimony_income": 0.3}, {}),
+    "older": ((10, 18), {"employment_income": 1.0}, {}),
+    "eduaid": ((10,), {"employment_income": 0.8, "educational_assistance": 0.2}, {}),
+    "foster": ((10, 12), {"employment_income": 1.0}, {"was_in_foster_care": True}),
 }
 
 
 def grid_household(kind: str, state: str, share: float) -> Scenario:
-    ages, parts = KINDS_OF_HOUSEHOLD[kind]
+    ages, parts, child_inputs = KINDS_OF_HOUSEHOLD[kind]
     total = share * guideline(2026, state, 1 + len(ages))
     amounts = {field: round(total * part, 2) for field, part in parts.items()}
     # Wages take the rounding remainder, so the parts add to the total.
@@ -715,18 +1042,11 @@ def grid_household(kind: str, state: str, share: float) -> Scenario:
         state=state,
         filing_status=None,
         adults=[Person("adult1", 40, amounts["employment_income"], inputs)],
-        children=[Person(f"child{i}", age, 0.0) for i, age in enumerate(ages, start=1)],
+        children=[
+            Person(f"child{i}", age, 0.0, dict(child_inputs) if i == 1 else {})
+            for i, age in enumerate(ages, start=1)
+        ],
     )
-
-
-def law_income(scenario: Scenario, value: dict) -> float:
-    stated = 0.0
-    for person in scenario.all_people:
-        stated += person.employment_income
-        for field, amount in person.inputs.items():
-            assert field in LAW_INCOME_FIELDS, field
-            stated += float(amount)
-    return stated + sum(value[name] for name in COMPUTED_INCOME)
 
 
 @lru_cache(maxsize=1)
@@ -740,41 +1060,64 @@ def grid():
     return scenarios, simulate(scenarios)
 
 
-@lru_cache(maxsize=1)
-def grid_checked():
+@lru_cache(maxsize=2)
+def grid_checked(mode: str):
     scenarios, values = grid()
     dicts = [scenario_to_dict(s) for s in scenarios]
-    ranges = [(law_income(s, v),) * 2 for s, v in zip(scenarios, values)]
-    return {c.scenario_id + "|" + c.output: c for c in check_households(dicts, values, ranges)}
+    ranges = [law_income_range(d, v) for d, v in zip(dicts, values)]
+    checked, problems = check_households(dicts, values, ranges, mode)
+    return {c.scenario_id + "|" + c.output: c for c in checked}, problems
 
 
-def test_the_engine_leaves_out_alimony_and_counts_the_rest():
+def test_the_engine_counts_the_grids_stated_income_but_alimony():
     scenarios, values = grid()
     for scenario, value in zip(scenarios, values):
-        alimony = sum(p.inputs.get("alimony_income", 0.0) for p in scenario.all_people)
+        stated = sum(
+            person.employment_income
+            + sum(v for f, v in person.inputs.items() if not isinstance(v, bool) and f != "alimony_income")
+            for person in scenario.all_people
+        )
+        computed = sum(value[name] for name in COMPUTED_INCOME)
         assert value["school_meal_countable_income"] == pytest.approx(
-            law_income(scenario, value) - alimony, abs=0.02
+            stated + computed, abs=0.02
         ), scenario.id
 
 
-def test_outside_the_rule_the_words_and_the_engine_agree_on_the_grid():
-    checked = list(grid_checked().values())
+@pytest.mark.parametrize("mode", MODES)
+def test_outside_the_rule_the_words_and_the_engine_agree_on_the_grid(mode):
+    cells, problems = grid_checked(mode)
+    checked = list(cells.values())
     assert len(checked) == 2 * len(STATES) * len(SHARES) * len(KINDS_OF_HOUSEHOLD)
     summary = summarize(checked)
-    report("grid", summary)
-    # The rule keeps most of the grid: it is not a blanket exclusion.
-    for output in OUTPUTS:
-        assert summary[output]["excluded"] < summary[output]["cells"] / 2, summary
+    report("grid" if mode == "real" else "grid-complete", summary)
+    assert_no_problems(problems, f"grid ({mode})")
+    if mode == "complete":
+        # With every record read as complete, the rule keeps most of the grid:
+        # it is not a blanket exclusion.
+        for output in OUTPUTS:
+            assert summary[output]["excluded"] < summary[output]["cells"] / 2, summary
 
 
 NAMED = {
-    # (household, output): the rule's clause sets.
+    # (household, output): the rule's clause sets, every record read as
+    # complete.
     ("wages_GA_1.60", FREE_OUTPUT): [("F3",)],
     ("wages_GA_1.60", REDUCED_OUTPUT): [("F3",)],
     ("wages_VA_1.60", FREE_OUTPUT): [("F4",)],
     ("wages_VA_1.60", REDUCED_OUTPUT): [("F4",)],
     ("wages_WA_2.50", FREE_OUTPUT): [("F6",)],
     ("wages_WA_2.50", REDUCED_OUTPUT): [],
+    ("wages_MD_2.50", FREE_OUTPUT): [("U2",)],
+    ("wages_MD_2.50", REDUCED_OUTPUT): [],
+    ("wages_OR_3.50", FREE_OUTPUT): [("U3",)],
+    ("wages_OR_2.50", FREE_OUTPUT): [],
+    ("eduaid_AL_1.60", FREE_OUTPUT): [("U1",)],
+    ("eduaid_AL_1.60", REDUCED_OUTPUT): [("U1",)],
+    ("eduaid_AL_2.50", FREE_OUTPUT): [],
+    ("foster_AL_2.50", FREE_OUTPUT): [("FOSTER",)],
+    ("foster_AL_1.60", FREE_OUTPUT): [("FOSTER",)],
+    ("foster_AL_2.50", REDUCED_OUTPUT): [],
+    ("foster_AL_1.60", REDUCED_OUTPUT): [("F1-status",)],
     ("wages_CT_2.50", FREE_OUTPUT): [("program-date",)],
     ("wages_SD_1.60", FREE_OUTPUT): [("program-date",)],
     ("wages_HI_2.50", FREE_OUTPUT): [("program-date",)],
@@ -792,11 +1135,26 @@ NAMED = {
 @pytest.mark.parametrize("key", sorted(NAMED), ids=lambda k: f"{k[0]}-{k[1][:4]}")
 def test_named_cells(key):
     household, output = key
-    checked = grid_checked()[f"{household}|{output}"]
+    checked = grid_checked("complete")[0][f"{household}|{output}"]
     assert checked.causes == NAMED[key], (key, checked)
     if NAMED[key] and not checked.categorical:
         # The exclusion is real: some reading of the words parts from the engine.
         assert checked.words != {checked.engine}, checked
+
+
+@pytest.mark.parametrize(
+    "household,output",
+    [("wages_AL_2.50", FREE_OUTPUT), ("wages_AL_1.60", REDUCED_OUTPUT), ("wages_TX_2.50", FREE_OUTPUT)],
+)
+def test_an_incomplete_record_is_unrecorded(household, output):
+    """Where a state's record is not complete, the free output's 0 and the
+    reduced output's 1 can be moved by a program the record does not list."""
+    checked = grid_checked("real")[0][f"{household}|{output}"]
+    state = household.split("_")[1]
+    if JURISDICTIONS[state]["complete"]:
+        assert all("UNRECORDED" not in s for s in checked.causes), checked
+    else:
+        assert ("UNRECORDED",) in checked.causes, checked
 
 
 # (c) ----------------------------------------------------------------------------
@@ -828,6 +1186,13 @@ def test_a_stated_formula_variable_does_not_reach_another_household():
 
 # (d) ----------------------------------------------------------------------------
 
+# Fields stated at -$1,000 too: the losses the rule nets (LOSS).
+LOSS_PROBES = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "rental_income",
+)
+
 
 def _probe(
     field,
@@ -848,8 +1213,9 @@ def _probe(
         entity = variable.entity.key
         (person_inputs if entity == "person" else groups[entity])[field] = amount
     suffix = "".join(f"_with_{name}" for name in sorted(beside or {}))
+    sign = "minus_" if amount < 0 else ""
     return Scenario(
-        id=f"probe_{field}_{wages:.0f}{suffix}",
+        id=f"probe_{field}_{sign}{wages:.0f}{suffix}",
         state=state,
         filing_status=None,
         adults=[Person("adult1", 40, wages, person_inputs)],
@@ -862,11 +1228,12 @@ def _probe(
 
 def test_the_rules_field_table_is_the_engines():
     """Each field the rule classes, stated at $1,000 beside $100,000 of wages
-    and beside none, and each input a stated parent overrides, stated beside
-    that parent: the engine's school-meal income and Head Start income move
-    exactly as the rule's counted income and Head Start income do. Every
-    person states employment_income (Scenario.to_pe_household), so the
-    employment_income_before_lsr probes are overridden ones already."""
+    and beside none (and the loss fields at -$1,000), and each input a stated
+    parent overrides, stated beside that parent: the engine's school-meal
+    income and Head Start income move exactly as the rule's counted income
+    and Head Start income do. Every person states employment_income
+    (Scenario.to_pe_household), so the employment_income_before_lsr probes
+    are overridden ones already."""
     from policybench.scenarios import PE_DROPPED_INPUTS
 
     p = parameters()
@@ -883,6 +1250,8 @@ def test_the_rules_field_table_is_the_engines():
                 missing.append(field)
             else:
                 probes.append((base, scenario))
+        for field in LOSS_PROBES:
+            probes.append((base, _probe(field, -1_000.0, wages)))
         for child, parent in sorted(rule.OVERRIDDEN_BY.items()):
             with_parent = _probe(parent, 1_000.0, wages)
             both = _probe(child, 1_000.0, wages, beside={parent: 1_000.0})
@@ -903,12 +1272,13 @@ def test_the_rules_field_table_is_the_engines():
         # Computed benefits (SSI, TANF, UI) are not stated fields: take them
         # out of the engine's income before comparing.
         computed = sum(v[name] - b[name] for name in COMPUTED_INCOME)
-        # A stated part of a computed total is a stated field, which the rule
-        # counts: take only the rest as computed.
-        for part in STATED_PARTS:
-            computed -= scenario.adults[0].inputs.get(part, 0.0) - base.adults[
-                0
-            ].inputs.get(part, 0.0)
+        # A stated unemployment_compensation is what
+        # total_unemployment_compensation returns
+        # (variables/household/income/person/total_unemployment_compensation.py),
+        # a stated field the rule counts: take only the rest as computed.
+        computed -= scenario.adults[0].inputs.get(
+            "unemployment_compensation", 0.0
+        ) - base.adults[0].inputs.get("unemployment_compensation", 0.0)
         moved = v["school_meal_countable_income"] - b["school_meal_countable_income"]
         expected = facts.counted - facts_base.counted
         if abs(moved - computed - expected) > 0.01:
@@ -939,7 +1309,7 @@ def test_ssi_stays_under_the_rules_cap():
 
 def test_no_modeled_unemployment_compensation_where_the_rule_finds_none():
     p = parameters()
-    scenarios, expected = [], []
+    scenarios = []
     for state in STATES:
         for weeks in sorted({w for _, w in rule.MODELED_UI_WEEKS.values()}):
             scenario = Scenario(
@@ -972,32 +1342,19 @@ def _study_sets() -> list[Path]:
     return paths
 
 
-def real_law_range(facts: rule.Facts, value: dict) -> tuple[float, float]:
-    """The law's income for a household whose fields the field table classes:
-    the engine's school-meal income plus the left-out amounts (each between
-    zero and its stated amount), losses netted or not, and state supplementary
-    payments, unbounded, where SSI is possible."""
-    engine = value["school_meal_countable_income"]
-    low = engine + facts.left_out_low
-    high = engine + facts.left_out_high - facts.counted_losses
-    if facts.ssi_people:
-        high = math.inf
-    return low, high
-
-
 @pytest.mark.parametrize("path", _study_sets(), ids=lambda p: p.name)
 def test_outside_the_rule_the_words_and_the_engine_agree_for_study_households(path):
     dicts = rule.load_set(path)
     scenarios = [scenario_from_dict(d) for d in dicts]
     values = simulate(scenarios)
-    p = parameters()
-    ranges = [
-        real_law_range(rule.facts_from_scenario(d, p), v) for d, v in zip(dicts, values)
-    ]
-    checked = check_households(dicts, values, ranges)
-    summary = summarize(checked)
-    report(f"set-{path.name}", summary)
-    assert len(checked) == 2 * len(dicts)
+    ranges = [law_income_range(d, v) for d, v in zip(dicts, values)]
+    all_problems = []
+    for mode in MODES:
+        checked, problems = check_households(dicts, values, ranges, mode)
+        report(f"set-{path.name}" + ("" if mode == "real" else "-complete"), summarize(checked))
+        assert len(checked) == 2 * len(dicts)
+        all_problems += [(mode, *problem) for problem in problems]
+    assert not all_problems, all_problems[:40]
     # A differential sample: the batches give the reference path's answers.
     for index in range(0, len(scenarios), 10):
         engine = engine_answers(values[index])
@@ -1021,16 +1378,30 @@ def drawn_households(draw):
     else:
         share = draw(st.integers(0, 350)) / 100
     total = share * guideline(2026, state, size)
-    kind = draw(st.sampled_from(("employment_income", "rental_income", "child_support_received", "alimony_income")))
+    kind = draw(
+        st.sampled_from(
+            (
+                "employment_income",
+                "rental_income",
+                "child_support_received",
+                "alimony_income",
+                "educational_assistance",
+            )
+        )
+    )
     part = draw(st.sampled_from((0.0, 0.25, 0.5)))
     inputs = {kind: round(total * part, 2)} if kind != "employment_income" and part else {}
     wages = round(total - sum(inputs.values()), 2)
+    foster = draw(st.booleans()) and draw(st.booleans())
     return Scenario(
         id=f"drawn_{state}_{share}",
         state=state,
         filing_status=None,
         adults=[Person("adult1", 40, wages, inputs)],
-        children=[Person(f"child{i}", age, 0.0) for i, age in enumerate(ages, start=1)],
+        children=[
+            Person(f"child{i}", age, 0.0, {"was_in_foster_care": True} if foster and i == 1 else {})
+            for i, age in enumerate(ages, start=1)
+        ],
     )
 
 
@@ -1045,8 +1416,11 @@ def test_outside_the_rule_the_words_and_the_engine_agree_for_drawn_households(sc
     value = simulate([scenario])[0]
     for output in OUTPUTS:
         assert reference_value(scenario, output) == engine_answers(value)[output]
-    income = law_income(scenario, value)
-    check_households([scenario_to_dict(scenario)], [value], [(income, income)])
+    data = scenario_to_dict(scenario)
+    income = law_income_range(data, value)
+    for mode in MODES:
+        _, problems = check_households([data], [value], [income], mode)
+        assert not problems, (mode, problems)
 
 
 # (g) ----------------------------------------------------------------------------
@@ -1055,19 +1429,20 @@ def test_outside_the_rule_the_words_and_the_engine_agree_for_drawn_households(sc
 def test_at_each_limit_exactly_the_engine_is_inclusive():
     """A parent and a child aged 10 with wages at 130%, 185% and the state's
     free limit of the 2026 guideline exactly, in each state with no July 2026
-    program and none the engine leaves out, and with SNAP not taken up, so no
-    categorical route decides the answer: the engine gives the words'
-    July-to-December answer (the 2026 guideline the engine uses all year).
+    program and none a school must meet a condition to join or the engine
+    leaves out, and with SNAP not taken up, so no categorical route decides
+    the answer: the engine gives the words' July-to-December answer (the
+    2026 guideline the engine uses all year), every record read as complete.
     The engine compares a float32 ratio with float32 limits
     (school_meal_tier.py); the words compare the stated amount with the limit
     in dollars."""
-    omitted = set().union(*(set(v) for v in LAW_ENGINE_OMITS.values()))
     scenarios = []
     for state in STATES:
-        if state in JULY_STATES | omitted:
+        if state in JULY_STATES | toggling_states():
             continue
         g = guideline(2026, state, 2)
-        for share in sorted({FEDERAL_FREE, FEDERAL_REDUCED, law_limit(state, False)} - {0.0}):
+        (option,) = law_options(state, False, True)
+        for share in sorted({FEDERAL_FREE, FEDERAL_REDUCED, option["free_limit"]} - {0.0}):
             wages = round(share * g, 2)
             # The setup is the case it claims: the wages sit at the limit.
             assert wages <= share * g and share * g - wages < 0.005, (state, share)
@@ -1086,15 +1461,12 @@ def test_at_each_limit_exactly_the_engine_is_inclusive():
         assert value["snap"] == 0, scenario.id
         if value["tanf"] > 0:
             continue
-        income = law_income(scenario, value)
-        case = Case(scenario.state, 2, False, True, False, income, income)
+        low, high = law_income_range(scenario_to_dict(scenario), value)
+        case = Case(scenario.state, 2, False, False, True, False, low, high)
         engine = engine_answers(value)
         for output in OUTPUTS:
-            assert by_the_words(output, case, ("july_to_december",)) == {engine[output]}, (
-                scenario.id,
-                output,
-                engine[output],
-            )
+            words = by_the_words(output, case, ("july_to_december",), complete=True)
+            assert words == {engine[output]}, (scenario.id, output, engine[output])
         checked += 1
     report("limits", {"households": len(scenarios), "checked": checked})
     assert checked >= 40, (checked, len(scenarios))

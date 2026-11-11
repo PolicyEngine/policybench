@@ -1,0 +1,1093 @@
+{
+ "about": "d2758 state school-meal records: for each of the 50 states and D.C., every state program that serves school meals free beyond the federal rules, its citation, whether every school must take part ('all'), schools choose to join ('opt-in') or a school must meet a condition ('condition'), the school years it covers in 2026 ('2025-26' is January to June, '2026-27' July to December), and the policyengine-us 2.90.4 parameter that models it (null if none). 'complete' is true only when a survey record vouches that the list is every such program; until then scripts/school_meal_exclusions.py treats the jurisdiction as if it had a program the engine does not model (clause UNRECORDED). 'cited' says whether the d2727 record opened the law ('opened') or rests on the engine's own citation ('engine-cited'). A program the engine models with participation 'all' or 'opt-in' records the participation the d2727 record or the engine's parameter file gives; the survey rereads each.",
+ "survey": {
+  "status": "pending",
+  "folder": "evidence/d2727/state-survey",
+  "table": null,
+  "table_sha256": null
+ },
+ "jurisdictions": {
+  "AL": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "AK": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "AZ": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "AZ-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Laws 2025, ch. 233, sec. 31 and Laws 2026, ch. 126, sec. 31 (one-time grants)",
+     "cited": "engine-cited",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "AR": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "AR-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "A.C.A. 6-18-722(f) (Act 123 of 2025)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null
+    },
+    {
+     "id": "AR-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "A.C.A. 6-18-722(b)(1), (e)(2) (Act 656 of 2023)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "CA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "CA-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "Cal. Educ. Code 49501.5 (AB 130, 2021)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    }
+   ]
+  },
+  "CO": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "CO-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "C.R.S. 22-82.9-204 (HB 22-1414)",
+     "cited": "engine-cited",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    },
+    {
+     "id": "CO-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "C.R.S. 22-82.7-104(1), 22-82.9-105(1)",
+     "cited": "engine-cited",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "CT": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "CT-breakfast-july",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "P.A. 26-68, RISE funds (CSDE Operational Memorandum 13-26)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null
+    },
+    {
+     "id": "CT-copay-july",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "P.A. 26-68, RISE funds (CSDE Operational Memorandum 13-26)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "DE": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "DE-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "14 Del. C. 4137C(b), (d) (85 Del. Laws c. 110; c. 65, sec. 33)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null
+    },
+    {
+     "id": "DE-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "14 Del. C. 4137A(b)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "DC": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "DC-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "D.C. Code 38-822.03(a)(1)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null
+    },
+    {
+     "id": "DC-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "D.C. Code 38-822.03(b)(1)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "FL": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "GA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "F3",
+     "kind": "copay_both",
+     "share": null,
+     "name": "reduced-price breakfast and lunch paid from the state budget",
+     "citation": "HB 68 (FY2026), item 155.4; FY2027 noted in HB 974",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "paid from each year's appropriation; the record did not settle whether it reaches every school's reduced-price charge",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine keeps GA false by reviewer decision (state_covers_reduced_price_copay.yaml:210-217)"
+    }
+   ]
+  },
+  "HI": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "HI-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "HRS 302A-404(b) (Act 139, SLH 2025)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    },
+    {
+     "id": "HI-limit-july",
+     "kind": "free_limit",
+     "share": 3.0,
+     "name": "free meals up to a state income limit",
+     "citation": "HRS 302A-404(c) (Act 139, SLH 2025)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null
+    }
+   ]
+  },
+  "ID": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "IL": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "IN": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "IA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "KS": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "KY": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "LA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "LA-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "La. R.S. 17:192(B)(3)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "ME": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "ME-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "20-A M.R.S. 6602(1)(H)-(I)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    },
+    {
+     "id": "ME-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "20-A M.R.S. 6602(1)(B), (D)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "MD": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "MD-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Md. Code, Educ. 7-602(d)-(e)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    },
+    {
+     "id": "U2",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "Maryland Meals for Achievement In-Classroom Breakfast Program",
+     "citation": "Md. Code, Educ. 7-704(a)(2), (d)(1), (d)(3)-(4), (f)(1), (g)(1), (j); price: Charles County Public Schools (Southern Maryland News Net, 2025-08-25), breakfast free at its 32 MMFA schools for SY 2025-26",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "schools apply through their county board, must have at least 40% of students eligible for free or reduced-price meals, and are selected by the Department; at a participating school all students may take part 'regardless of family income'",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has no MD universal breakfast (state_universal_free_breakfast.yaml:134-135)"
+    }
+   ]
+  },
+  "MA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "MA-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "M.G.L. c. 69, 1C(a)(1) (St. 2023, c. 28)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    }
+   ]
+  },
+  "MI": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "MI-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "MCL 388.1630d",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    }
+   ]
+  },
+  "MN": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "MN-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "Minn. Stat. 124D.111, subd. 1c",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    },
+    {
+     "id": "MN-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Minn. Stat. 124D.111, subds. 1, 4; 124D.1158",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "MS": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "MO": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "MT": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "NE": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "NE-copay-july",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Neb. Rev. Stat. 79-10,139.04 (LB966, 2026)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "NV": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "NH": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "NH-copay-breakfast",
+     "kind": "copay_breakfast",
+     "share": null,
+     "name": "breakfast free for students who qualify for reduced-price meals",
+     "citation": "RSA 189:11-a, VII(b); a reimbursement a school applies for",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay_breakfast_only",
+     "engine_note": null
+    }
+   ]
+  },
+  "NJ": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "NJ-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "N.J.S.A. 18A:33-21.1 (P.L.2019, c.445)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    },
+    {
+     "id": "NJ-limit",
+     "kind": "free_limit",
+     "share": 2.24,
+     "name": "free meals up to a state income limit",
+     "citation": "N.J.S.A. 18A:33-14a; P.L.2025, c.74 (FY2026)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null
+    }
+   ]
+  },
+  "NM": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "NM-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "N.M. Stat. 22-13C-4(A)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    },
+    {
+     "id": "NM-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Laws 2020, ch. 12 (HB 10), secs. 1(B), 2",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "NY": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "NY-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "Education Law 915-a (L. 2025, ch. 56)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    }
+   ]
+  },
+  "NC": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "NC-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "N.C. Gen. Stat. 115C-264(a1) (S.L. 2025-89)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "ND": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "ND-limit",
+     "kind": "free_limit",
+     "share": 2.25,
+     "name": "free meals up to a state income limit",
+     "citation": "N.D. H.B. 1013 (2025), sec. 12",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null
+    }
+   ]
+  },
+  "OH": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "OH-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Ohio Rev. Code 3313.819(B)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "OK": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "OR": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "OR-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "ORS 327.531, 327.535(6)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    },
+    {
+     "id": "OR-limit",
+     "kind": "free_limit",
+     "share": 3.0,
+     "name": "free meals up to a state income limit",
+     "citation": "ORS 327.531(2)(a) (HB 2536, 2021); schools outside the Community Eligibility Provision",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null
+    },
+    {
+     "id": "U3",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "breakfast free to all students at high-eligibility school sites",
+     "citation": "ORS 327.535(8)(a), (b)(B), (d)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a school site where 70% or more of students are eligible students, unless 70% or more of its eligible students already regularly eat breakfast there",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine notes it as not modeled (state_free_income_limit.yaml:213-214)"
+    }
+   ]
+  },
+  "PA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "PA-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "24 P.S. 13-1337.1(c.2) (Act 33 of 2023); pays schools 'to the extent funds are available'",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null
+    },
+    {
+     "id": "PA-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "24 P.S. 13-1337.1(c.2) (Act 33 of 2023)",
+     "cited": "engine-cited",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "RI": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "RI-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "R.I. Gen. Laws 16-8-10, 16-8-10.1(a)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "SC": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "SC-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Provisos 1.109 (FY2025-26) and 1.103(A) (FY2026-27)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    },
+    {
+     "id": "SC-breakfast-july",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "FY2026-27 Appropriations Act, Part IB, Proviso 1.103(B)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null
+    }
+   ]
+  },
+  "SD": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "SD-copay-july",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "2026 S.D. Sess. Laws ch. 84 (HB 1082), secs. 2-3",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "TN": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "TX": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "TX-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "General Appropriations Act 2026-27, Art. VI, TDA riders 29, 31",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "UT": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "UT-copay-lunch",
+     "kind": "copay_lunch",
+     "share": null,
+     "name": "lunch free for students who qualify for reduced-price meals",
+     "citation": "Utah Code 53F-2-423(1)(b), (2)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay_lunch_only",
+     "engine_note": null
+    }
+   ]
+  },
+  "VT": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "VT-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "16 V.S.A. 1264(a)(1)(B), 4017",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null
+    },
+    {
+     "id": "VT-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "16 V.S.A. 1264(c)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    }
+   ]
+  },
+  "VA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "F4",
+     "kind": "copay_both",
+     "share": null,
+     "name": "funds for school divisions to reduce or eliminate the reduced-price charge",
+     "citation": "2026 Appropriation Act, Item 125, para. 39",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a school division uses the funds 'to reduce or eliminate' the charge",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine keeps VA false as a modeling choice (state_covers_reduced_price_copay.yaml:643-652)"
+    }
+   ]
+  },
+  "WA": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": [
+    {
+     "id": "WA-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "RCW 28A.235.160(7)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null
+    },
+    {
+     "id": "F6",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch at qualifying K-4 schools",
+     "citation": "RCW 28A.235.135",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a public school that serves any of grades K-4 and has 30% or more of its students eligible for free or reduced-price meals",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has WA false (state_universal_free_meals.yaml:321-322)"
+    }
+   ]
+  },
+  "WV": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "WI": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  },
+  "WY": {
+   "complete": false,
+   "source": "d2727 and d2758 record, rounds 1-3 (runs/d2727-free-meals); the 51-jurisdiction survey has not landed",
+   "programs": []
+  }
+ }
+}
