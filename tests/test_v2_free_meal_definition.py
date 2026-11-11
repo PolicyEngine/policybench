@@ -32,8 +32,12 @@ reading the law leaves open can part from the engine.
     aged 18). For both outputs, every cell the rule keeps has the engine's
     answer as the words' only answer, and every cell it excludes meets the
     condition of each clause it names. Named cells hold each clause to a case.
-(c) The batch simulation the grid uses gives the reference path's answer,
-    household by household, on a sample (a differential test).
+(c) The batch simulation gives the reference path's answer, household by
+    household, on a sample of the grid and of each set in (e) (a
+    differential test). Only households that state the same formula
+    variables share a batch, since policyengine-core turns a variable
+    stated for one household into an input for every household in the
+    simulation; a regression test holds that.
 (d) The rule's field table against the engine: each counted field moves the
     engine's school-meal income by its amount and each other field leaves it
     alone; the Head Start income fields; SSI under the rule's cap; no modeled
@@ -361,15 +365,50 @@ def parameters():
     return rule.load_parameters()
 
 
+def _formula_inputs(situation: dict) -> frozenset:
+    """The variables with a formula (or adds or subtracts) that a situation
+    states, with their periods. policyengine-core makes a variable stated for
+    any entity an input for that entity's whole population, with the default
+    value elsewhere (simulation_builder.py add_variable_value and
+    finalize_variables_init), so a household that states such a variable
+    would replace the formula of every household batched with it. A pure
+    input left unstated takes its default anyway."""
+    variables = reference_system().variables
+    stated = set()
+    for plural in ("people", *GROUPS):
+        for data in situation[plural].values():
+            for name, value in data.items():
+                if name == "members":
+                    continue
+                variable = variables.get(name)
+                if variable is None or not variable.is_input_variable():
+                    periods = tuple(sorted(value)) if isinstance(value, dict) else ()
+                    stated.add((name, periods))
+    return frozenset(stated)
+
+
 def simulate(scenarios, variables=ENGINE_VARIABLES) -> list[dict[str, float]]:
-    """One simulation of many households, each under its own prefix; returns
-    each variable summed over each household's entities."""
+    """Each household's variables, summed over its entities. Households that
+    state the same formula variables share one simulation, each under its
+    own prefix, so each gets what its own simulation gives."""
+    situations = [hs.situation_for(scenario) for scenario in scenarios]
+    batches: dict[frozenset, list[int]] = {}
+    for index, situation in enumerate(situations):
+        batches.setdefault(_formula_inputs(situation), []).append(index)
+    out: list = [None] * len(scenarios)
+    for indices in batches.values():
+        values = _simulate_batch([situations[i] for i in indices], variables)
+        for index, value in zip(indices, values):
+            out[index] = value
+    return out
+
+
+def _simulate_batch(situations, variables) -> list[dict[str, float]]:
     from policyengine_us import Simulation
 
     merged = {"people": {}, **{group: {} for group in GROUPS}}
-    for index, scenario in enumerate(scenarios):
+    for index, situation in enumerate(situations):
         prefix = f"s{index}_"
-        situation = hs.situation_for(scenario)
         for name, data in situation["people"].items():
             merged["people"][prefix + name] = data
         for group in GROUPS:
@@ -379,7 +418,7 @@ def simulate(scenarios, variables=ENGINE_VARIABLES) -> list[dict[str, float]]:
                     "members": [prefix + member for member in data["members"]],
                 }
     simulation = Simulation(tax_benefit_system=reference_system(), situation=merged)
-    out = [dict.fromkeys(variables, 0.0) for _ in scenarios]
+    out = [dict.fromkeys(variables, 0.0) for _ in situations]
     for variable in variables:
         values = simulation.calculate(variable, hs.YEAR)
         entity = reference_system().variables[variable].entity.key
@@ -771,6 +810,18 @@ def test_the_batch_simulation_is_the_reference_path():
             )
 
 
+def test_a_stated_formula_variable_does_not_reach_another_household():
+    """Self-employment income stated beside one household's
+    self_employment_income_before_lsr: batched, each household keeps what
+    its own simulation gives."""
+    alone = _probe("self_employment_income_before_lsr", 1_000.0)
+    other = _probe("self_employment_income", 5_000.0)
+    together = simulate([alone, other])
+    assert together[0] == simulate([alone])[0]
+    assert together[1] == simulate([other])[0]
+    assert together[0]["school_meal_countable_income"] == pytest.approx(101_000.0)
+
+
 # (d) ----------------------------------------------------------------------------
 
 
@@ -934,6 +985,14 @@ def test_outside_the_rule_the_words_and_the_engine_agree_for_study_households(pa
     summary = summarize(checked)
     report(f"set-{path.name}", summary)
     assert len(checked) == 2 * len(dicts)
+    # A differential sample: the batches give the reference path's answers.
+    for index in range(0, len(scenarios), 10):
+        engine = engine_answers(values[index])
+        for output in OUTPUTS:
+            assert reference_value(scenarios[index], output) == engine[output], (
+                scenarios[index].id,
+                output,
+            )
 
 
 # (f) ----------------------------------------------------------------------------
