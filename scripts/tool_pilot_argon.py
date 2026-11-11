@@ -440,12 +440,23 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   VII(b)) is a reimbursement a school applies for, whose appropriation the
 #   record did not open.
 # - The engine assumes a school covered by every state program it counts,
-#   without opt-in, request, community eligibility or funding conditions. The
-#   wording states that the school joins every state program that public
-#   schools in its state may choose to join, which settles the opt-in
-#   programs the engine counts (NH, CO, AZ, PA, ND) its way. It no longer says
+#   without opt-in, request, community eligibility or funding conditions
+#   (state_covers_reduced_price_copay.yaml:11-15), and its tier reads only
+#   income, categorical eligibility and the state parameters, no school's
+#   provision (school_meal_tier.py:32-67). Both definitions state the
+#   same school: it joins every state program that public schools in its
+#   state may choose to join, which settles the opt-in programs the engine
+#   counts (NH, CO, AZ, PA, ND) its way, and it does not operate the
+#   Community Eligibility Provision or Provision 2 or 3, under which a school
+#   serves every student's meals free (7 CFR 245.9(b), (d), (f)); the d2758
+#   recheck found the earlier words could be read to bring those schools in,
+#   and the reduced-price definition, without the school sentence, could be
+#   read to leave the opt-in programs out (N4'). The words no longer say
 #   "every state school-meal program open to it", which also pulled in
-#   programs the engine leaves out (d2727 check, F6).
+#   programs the engine leaves out (d2727 check, F6). "May choose to join"
+#   still reaches programs a school joins only on a condition the engine does
+#   not model (GA, VA, WA K-4, MD Meals for Achievement, OR 70% sites); the
+#   rule below excludes the cells they can touch.
 # - Where the engine parts from the law, the wording does not follow it.
 #   d2758 (Max, 2026-11-11; it replaced d2754) excludes instead, by a rule
 #   that reads only the stated facts and the engine's parameter files
@@ -455,10 +466,18 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   and SD copay; HI's 300% limit) are not in its 2026; it compares 2026
 #   income with the 2026 HHS poverty guideline, where schools apply
 #   July-to-June guidelines (state_free_income_limit.yaml says so); it leaves
-#   out Georgia's and Virginia's reduced-price programs and Washington's
-#   free meals at qualifying K-4 schools; its school-meal income leaves out
-#   income the law counts; and it spreads a Head Start child's categorical
-#   eligibility over the household.
+#   out the state programs the d2727 check and its rechecks found (Georgia's
+#   and Virginia's reduced-price programs, Washington's free meals at
+#   qualifying K-4 schools, Maryland's Meals for Achievement breakfast and
+#   Oregon's breakfast at 70% sites), which the rule reads from
+#   scripts/school_meal_state_records.json; a jurisdiction whose record no
+#   survey has completed has its cells excluded wherever an unlisted program
+#   could change the answer; its school-meal income leaves out income the law
+#   counts and counts income the law may leave out (educational assistance,
+#   a minor's irregular earnings); and it spreads a Head Start child's
+#   categorical eligibility over the household. The rule excludes only the
+#   cells its clauses reach, not every cell some reading of the law could
+#   move.
 # - is_chip_eligible_child excludes anyone Medicaid-eligible, and chip_category
 #   includes CHIP coverage of pregnant women.
 # - is_medicaid_eligible counts medicaid_category's groups (children, adults,
@@ -495,13 +514,14 @@ V2_PILOT_DEFINITIONS = (
             r"for the household \(1 if yes, 0 if no; reduced-price meals do not "
             r"count as 1\)"
         ),
-        "whether the household's children get free school meals in 2026: treat "
-        "everyone aged 5 to 17 as attending a public K-12 school that takes part "
-        "in the National School Lunch and School Breakfast Programs and in every "
-        "state school-meal program that public schools in its state may choose "
-        "to join, and answer 1 if breakfast or lunch, or both, is at no charge to "
-        "the family, whether through federal "
-        "free-meal eligibility or through a state program that makes breakfast, "
+        "whether the household's children get free school meals in 2026: "
+        "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
+        "part in the National School Lunch and School Breakfast Programs and in "
+        "every state school-meal program that public schools in its state may "
+        "choose to join, and that does not operate the Community Eligibility "
+        "Provision or Provision 2 or 3; "
+        "answer 1 if breakfast or lunch, or both, is at no charge to the family, "
+        "whether through federal free-meal eligibility or through a state program that makes breakfast, "
         "or breakfast and lunch, free for all students, makes breakfast, lunch or "
         "both free for students who qualify for reduced-price meals, or makes "
         "meals free up to an income limit above the federal one (1 if yes, 0 if "
@@ -515,7 +535,10 @@ V2_PILOT_DEFINITIONS = (
         ),
         "whether the household's children get reduced-price school meals in 2026: "
         "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
-        "part in the National School Lunch and School Breakfast Programs, and "
+        "part in the National School Lunch and School Breakfast Programs and in "
+        "every state school-meal program that public schools in its state may "
+        "choose to join, and that does not operate the Community Eligibility "
+        "Provision or Provision 2 or 3; "
         "count meals at the federal reduced price that no state program makes "
         "free (1 if yes, 0 if no; 0 if no one is aged 5 to 17; free meals do not "
         "count as 1)",

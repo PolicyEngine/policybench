@@ -3422,6 +3422,45 @@ def test_the_meal_wording_counts_one_free_meal_and_each_state_route():
     assert "poverty guidelines" not in text
 
 
+SCHOOL_SENTENCE = (
+    "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
+    "part in the National School Lunch and School Breakfast Programs and in "
+    "every state school-meal program that public schools in its state may "
+    "choose to join, and that does not operate the Community Eligibility "
+    "Provision or Provision 2 or 3; "
+)
+
+
+def test_both_meal_definitions_state_the_same_school():
+    """d2758 round 3: the reduced-price definition states the free one's
+    school, so neither can be read as leaving out the opt-in programs the
+    engine counts (N4'), and both leave out a school that serves every
+    student free under the Community Eligibility Provision or Provision 2 or
+    3 (7 CFR 245.9(b), (d), (f)), which the engine does not model."""
+    free = pilot.v2_pilot_text(
+        "- free_school_meals_eligible: whether PolicyEngine returns positive annual "
+        "free school meal support for the household (1 if yes, 0 if no; "
+        "reduced-price meals do not count as 1)"
+    )
+    reduced = pilot.v2_pilot_text(
+        "- reduced_price_school_meals_eligible: whether PolicyEngine returns "
+        "positive annual reduced-price school meal support for the household (1 "
+        "if yes, 0 if no; free meals do not count as 1)"
+    )
+    for text in (free, reduced):
+        assert text.count(SCHOOL_SENTENCE) == 1, text
+        assert "PolicyEngine" not in text
+    assert (
+        SCHOOL_SENTENCE + "answer 1 if breakfast or lunch, or both, is at no charge"
+        in free
+    )
+    assert (
+        SCHOOL_SENTENCE + "count meals at the federal reduced price that no state "
+        "program makes free (1 if yes, 0 if no; 0 if no one is aged 5 to 17; free "
+        "meals do not count as 1)" in reduced
+    )
+
+
 def _labeled_household():
     """scenario_000 holding every input the v2 labels rewrite."""
     board = pilot.load_board()
