@@ -67,6 +67,38 @@ engine does not model. The clauses, each with its finding:
   self-employment income as zero, does not reduce wages by a business loss
   and treats rental income the same way; the rule takes a loss between
   netted and zero.
+- DCM: direct certification with Medicaid. FNS's demonstrations under
+  section 18(c) of the National School Lunch Act (42 U.S.C. 1769(c)) let
+  states certify children free when the family income Medicaid records is at
+  or under 130% of the poverty level and reduced price at or under 185%
+  (Eligibility Manual pp. 36-37; FNS's page, updated 2026-09-10, puts the
+  states at 44 and names no list the rule can read, so the rule takes every
+  state). Medicaid counts MAGI-based income (42 CFR 435.603(e): the Internal
+  Revenue Code's modified adjusted gross income, 26 U.S.C. 36B(d)(2)(B), with
+  a lump sum counted only in the month received, (e)(1), and scholarships
+  used for education left out, (e)(2)) of the child's household (435.603(d):
+  not the income of a child not expected to file, (d)(2)(i)) on that
+  household's family size (435.603(b): a pregnant woman counts as one or two
+  for the others in her household, at state option), and a state subtracts
+  five points of the poverty level in some determinations ((d)(4)); the text
+  read is in evidence/d2727/sources/ecfr-42-cfr-435-603. The engine models
+  none of this. The rule bounds the Medicaid ratio with the stated facts. From
+  below: income MAGI counts in full (DCM_COUNTED), counted at the
+  self-employment share where self-employment tax applies and with a loss in
+  full; every other stated income only where it is a loss; every stated
+  amount that may be a deduction in computing adjusted gross income (26
+  U.S.C. 62(a), evidence/d2727/sources/usc-26-62) or a pre-tax reduction of
+  wages taken off (all of NOT_INCOME but DCM_NOT_DEDUCTIONS); a child's income
+  only where it is a loss; each adult other than the head and spouse in or
+  out of the child's household; one more member for each pregnant member;
+  the 2026 guideline and the five points. From above: every stated income in
+  full but what MAGI never counts (DCM_NOT_COUNTED), no deduction, a loss as
+  zero, each other adult in or out, no extra member, the 2025 guideline, no
+  disregard, and no bound where the engine computes unemployment
+  compensation. A reading has the children certified free where the lower
+  bound is at or under 130%, and reduced price where the range meets 130% to
+  185%. The stated annual amounts are read as a steady rate (Medicaid counts
+  current monthly income, 435.603(h)), and a pregnancy as one expected child.
 - F1: the engine counts is_head_start_eligible
   (school_meals/categorical_eligibility.yaml) over the whole SPM unit, so a
   member aged 3 to 5 who passes Head Start's own income test (on Head Start
@@ -279,6 +311,136 @@ MINOR_EARNINGS = frozenset(
 MINOR_REASON = (
     "a child's earnings: Manual p. 29 counts them only from regular employment, "
     "p. 30 excludes infrequent earnings"
+)
+
+# Direct certification with Medicaid (DCM; see the module docstring): the
+# shares of the poverty level (Eligibility Manual p. 37) and the stated inputs
+# whose amounts Medicaid's MAGI-based income counts (42 CFR 435.603(e); 26
+# U.S.C. 36B(d)(2)(B)(ii) and (iii) add tax-exempt interest and the untaxed
+# part of Social Security to adjusted gross income; the "taxable" inputs are
+# taxable by their names; 26 U.S.C. 61 was not opened for the other entries).
+# Self-employment, farm and partnership income enters the lower bound at 92%,
+# below what the deduction for half of self-employment tax leaves (at most
+# half of 15.3% of 92.35%; 164(f), not opened), and a loss in full.
+DCM_FREE_SHARE = 1.30
+DCM_REDUCED_SHARE = 1.85
+DCM_DISREGARD = 0.05  # 42 CFR 435.603(d)(4)
+DCM_COUNTED = {
+    "employment_income": 1.0,
+    "employment_income_before_lsr": 1.0,
+    "self_employment_income": 0.92,
+    "self_employment_income_before_lsr": 0.92,
+    "sstb_self_employment_income": 0.92,
+    "sstb_self_employment_income_before_lsr": 0.92,
+    "qualified_dividend_income": 1.0,
+    "non_qualified_dividend_income": 1.0,
+    "taxable_interest_income": 1.0,
+    "tax_exempt_interest_income": 1.0,
+    "social_security_dependents": 1.0,
+    "social_security_disability": 1.0,
+    "social_security_retirement": 1.0,
+    "social_security_survivors": 1.0,
+    "taxable_private_pension_income": 1.0,
+    "taxable_public_pension_income": 1.0,
+    "taxable_ira_distributions": 1.0,
+    "taxable_401k_distributions": 1.0,
+    "taxable_sep_distributions": 1.0,
+    "taxable_403b_distributions": 1.0,
+    "unemployment_compensation": 1.0,
+    "rental_income": 1.0,
+    "farm_rent_income": 1.0,
+    "farm_operations_income": 0.92,
+    "partnership_s_corp_income": 0.92,
+    "partnership_income": 0.92,
+    "s_corp_income": 0.92,
+}
+# Stated income MAGI never counts (the upper bound leaves it out): child
+# support received; pensions and distributions tax-exempt by their names;
+# workers' compensation (26 U.S.C. 104(a)(1), not opened); veterans' benefits
+# (38 U.S.C. 5301, not opened); SSI, which is not a social security benefit
+# under 26 U.S.C. 86(d) (not opened).
+DCM_NOT_COUNTED = frozenset(
+    {
+        "child_support_received",
+        "tax_exempt_private_pension_income",
+        "tax_exempt_public_pension_income",
+        "tax_exempt_ira_distributions",
+        "tax_exempt_401k_distributions",
+        "tax_exempt_sep_distributions",
+        "tax_exempt_403b_distributions",
+        "workers_compensation",
+        "veterans_benefits",
+        "ssi_reported",
+    }
+)
+# Stated amounts that do not lower adjusted gross income or wages: assets,
+# balances and values; rates, hours, weeks and ratios; Roth contributions
+# (made after tax); the qualified-business inputs, which are limits, not
+# amounts deducted; itemized or personal expenses (medical expenses,
+# mortgage interest, real estate taxes, investment interest, child support
+# paid, rent), which 26 U.S.C. 62(a) does not list (evidence/d2727/sources/
+# usc-26-62; nor does the engine's 2026 list, gov/irs/ald/deductions.yaml:
+# 70-84); the domestic production deduction, which 62(a) no longer lists; and
+# charitable gifts and car-loan interest, which a non-itemizer deducts from
+# adjusted gross income, not in computing it (26 U.S.C. 63(b)(4), 170(p), as
+# gov/irs/deductions/deductions_if_not_itemizing.yaml:12-14 and 26-33 read
+# them). Every other NOT_INCOME amount may lower Medicaid's income, health
+# premiums other than an employer plan's only for someone with self-employment
+# income (the self-employed health insurance deduction, deductions.yaml:78).
+DCM_NOT_DEDUCTIONS = frozenset(
+    {
+        "auto_loan_balance",
+        "bank_account_assets",
+        "bond_assets",
+        "first_home_mortgage_balance",
+        "second_home_mortgage_balance",
+        "household_vehicles_value",
+        "stock_assets",
+        "hourly_wage",
+        "hours_worked_last_week",
+        "weeks_unemployed",
+        "nj_unemployment_insurance_weeks_claimed",
+        "ut_ui_weeks_unemployed",
+        "selected_marketplace_plan_benchmark_ratio",
+        "roth_401k_contributions_desired",
+        "roth_ira_contributions_desired",
+        "unadjusted_basis_qualified_property",
+        "sstb_unadjusted_basis_qualified_property",
+        "w2_wages_from_qualified_business",
+        "other_medical_expenses",
+        "over_the_counter_health_expenses",
+        "home_mortgage_interest",
+        "first_home_mortgage_interest",
+        "second_home_mortgage_interest",
+        "real_estate_taxes",
+        "investment_interest_expense",
+        "child_support_expense",
+        "pre_subsidy_rent",
+        "charitable_cash_donations",
+        "charitable_non_cash_donations",
+        "auto_loan_interest",
+        "qualified_passenger_vehicle_loan_interest",
+        "domestic_production_ald",
+    }
+)
+DCM_SELF_EMPLOYED_ONLY = frozenset(
+    {
+        "health_insurance_premiums",
+        "health_insurance_premiums_without_medicare_part_b",
+        "other_health_insurance_premiums",
+    }
+)
+SELF_EMPLOYMENT_FIELDS = frozenset(
+    {
+        "self_employment_income",
+        "self_employment_income_before_lsr",
+        "sstb_self_employment_income",
+        "sstb_self_employment_income_before_lsr",
+        "partnership_self_employment_net_earnings",
+        "partnership_se_income",
+        "farm_operations_income",
+        "farm_income",
+    }
 )
 
 # Each modeled state UI program: its state and the stated input that sets its
@@ -541,6 +703,7 @@ FACTORS_AFTER_RECORDS = (
     "F2",
     "U1",
     "LOSS",
+    "DCM",
     "F1",
     "F1-status",
     "FOSTER",
@@ -583,6 +746,14 @@ CLAUSES = {
         "p. 28) lists a negative self-employment income as zero, does not "
         "reduce wages by a business loss and treats rental income the same way, "
         "so the rule takes a loss between netted and zero"
+    ),
+    "DCM": (
+        "DCM direct certification with Medicaid: FNS's demonstrations (42 U.S.C. "
+        "1769(c); Eligibility Manual pp. 36-37; 44 states, no list the rule "
+        "reads) certify children free at a Medicaid family income at or under "
+        "130% of the poverty level and reduced price at or under 185%; Medicaid "
+        "counts MAGI-based income (42 CFR 435.603(d), (e)), which the stated "
+        "facts put {range}, leaving out or taking off {fields}"
     ),
     "F1": (
         "F1 Head Start: a member aged 3 to 5 may be Head Start-eligible in the "
@@ -1015,6 +1186,12 @@ class Facts:
     # with a runaway or migrant status.
     foster_school_age: bool
     other_status_school_age: bool
+    # The lowest and highest Medicaid income ratios the stated facts allow
+    # (DCM), and the stated fields that put the lowest under the school-meal
+    # income.
+    dcm_ratio_min: float
+    dcm_ratio_max: float
+    dcm_fields: tuple[str, ...]
     ssi_people: int
     modeled_ui: bool
     head_start_age: bool
@@ -1025,6 +1202,110 @@ class Facts:
 
 def _people(scenario: dict) -> list[dict]:
     return list(scenario.get("adults", [])) + list(scenario.get("children", []))
+
+
+def _dcm_income(own: dict) -> tuple[float, float, set]:
+    """The least and the most MAGI-based income Medicaid can count for one
+    person (or the group inputs), and the fields that take the least under
+    the stated income."""
+    low = high = 0.0
+    fields = set()
+    self_employed = any(_stated(own.get(name)) for name in SELF_EMPLOYMENT_FIELDS)
+    for name, value in own.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value:
+            continue
+        amount = float(value)
+        if name in COMPONENTS and any(_stated(own.get(p)) for p in COMPONENTS[name]):
+            continue
+        overridden = name in OVERRIDDEN_BY and OVERRIDDEN_BY[name] in own
+        if name in DCM_COUNTED and not overridden:
+            low += amount * (DCM_COUNTED[name] if amount > 0 else 1.0)
+            high += max(0.0, amount)
+        elif name in NOT_INCOME:
+            if name in DCM_SELF_EMPLOYED_ONLY and not self_employed:
+                continue
+            if name not in DCM_NOT_DEDUCTIONS and amount > 0:
+                low -= amount
+                fields.add(name)
+        elif name in DCM_NOT_COUNTED:
+            continue
+        elif name != "fdpir":
+            low += min(0.0, amount)
+            high += max(0.0, amount)
+            fields.add(name)
+    return low, high, fields
+
+
+def _dcm_ratios(
+    scenario: dict, parameters: "RuleParameters", modeled_ui: bool
+) -> tuple[float, float, tuple]:
+    """The lowest ratio of Medicaid income to the 2026 guideline the stated
+    facts allow, less the five-point disregard, and the highest to the 2025
+    guideline: the head and spouse (or the first adult) and every child are
+    in the child's Medicaid household, a child adding income only where it is
+    a loss to the lowest; each other adult may or may not be; a pregnant
+    member adds one to the lowest."""
+    adults = list(scenario.get("adults", []))
+    if not adults:
+        return INF, INF, ()
+    core = [a for a in adults if (a.get("inputs") or {}).get("is_tax_unit_head") is True
+            or (a.get("inputs") or {}).get("is_tax_unit_spouse") is True]
+    if not core:
+        core = adults[:1]
+    others = [a for a in adults if all(a is not c for c in core)]
+    group = {}
+    for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
+        group.update(scenario.get(entity) or {})
+    base_low, base_high, fields = _dcm_income(group)
+
+    def own_of(person):
+        own = {"employment_income": person.get("employment_income", 0.0)}
+        own.update(person.get("inputs") or {})
+        return own
+
+    def part(person):
+        own = own_of(person)
+        low, high, named = _dcm_income(own)
+        return low, high, named, int(own.get("is_pregnant") is True)
+
+    for child in scenario.get("children", []):
+        low, high, named, pregnant = part(child)
+        base_low += min(0.0, low)
+        base_high += high
+        # A child's income is left out of the lowest, or counted as a loss.
+        fields |= {
+            name
+            for name, value in own_of(child).items()
+            if not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and value
+            and name not in NOT_INCOME
+        }
+    children = len(scenario.get("children", []))
+    child_pregnancies = sum(part(child)[3] for child in scenario.get("children", []))
+
+    lowest, highest = INF, -INF
+    for size in range(len(others) + 1):
+        for chosen in itertools.combinations(others, size):
+            low, high = base_low, base_high
+            members, extra = len(core) + len(chosen) + children, child_pregnancies
+            for person in [*core, *chosen]:
+                person_low, person_high, named, pregnant = part(person)
+                low += person_low
+                high += person_high
+                extra += pregnant
+                fields |= named
+            lowest = min(
+                lowest,
+                low / parameters.guideline(2026, scenario["state"], members + extra)
+                - DCM_DISREGARD,
+            )
+            highest = max(
+                highest, high / parameters.guideline(2025, scenario["state"], members)
+            )
+    if modeled_ui:
+        highest = INF
+    return lowest, highest, tuple(sorted(fields))
 
 
 def _stated(value) -> bool:
@@ -1158,6 +1439,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
     for name, value in group_inputs.items():
         classify(name, value, group_inputs)
 
+    dcm_low, dcm_high, dcm_fields = _dcm_ratios(scenario, parameters, modeled_ui)
     categorical = None
     for flag in ("receives_snap", "receives_tanf", "is_homeless"):
         if group_inputs.get(flag) is True:
@@ -1185,6 +1467,9 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         open_fields=tuple(sorted(open_fields)),
         foster_school_age=foster_only,
         other_status_school_age=other_status,
+        dcm_ratio_min=dcm_low,
+        dcm_ratio_max=dcm_high,
+        dcm_fields=dcm_fields,
         ssi_people=ssi_people,
         modeled_ui=modeled_ui,
         head_start_age=head_start_age,
@@ -1404,6 +1689,16 @@ def can_differ(
             )
         )
 
+    # DCM: a reading in which the children are certified free, or reduced
+    # price (then counted at the reduced-price limit unless their income
+    # makes them free).
+    dcm_free = "DCM" in factors and facts.dcm_ratio_min <= DCM_FREE_SHARE
+    dcm_reduced = (
+        "DCM" in factors
+        and facts.dcm_ratio_min <= DCM_REDUCED_SHARE
+        and facts.dcm_ratio_max > DCM_FREE_SHARE
+    )
+
     for head_start in _head_start_categorical(facts, parameters, factors, guideline):
         whole_unit = head_start or status_spread
         for shift in shifts:
@@ -1431,6 +1726,19 @@ def can_differ(
                             )
                             if law != engine:
                                 return True
+                            if dcm_free and engine != answer(
+                                output, law_point, programs, limits, children, True
+                            ):
+                                return True
+                            if dcm_reduced and engine != answer(
+                                output,
+                                min(law_point, limits.reduced),
+                                programs,
+                                limits,
+                                children,
+                                False,
+                            ):
+                                return True
     return False
 
 
@@ -1450,6 +1758,8 @@ def applicable_factors(facts: Facts, parameters: RuleParameters) -> tuple[str, .
         out.append("U1")
     if facts.loss_fields:
         out.append("LOSS")
+    if facts.dcm_ratio_min <= DCM_REDUCED_SHARE:
+        out.append("DCM")
     if facts.head_start_age:
         out.append("F1")
     if facts.any_status_flag:
@@ -1507,6 +1817,16 @@ def _clause_text(name: str, facts: Facts, parameters: RuleParameters) -> str:
         text = text.format(fields="; ".join(fields))
     if name == "LOSS":
         text = text.format(fields=", ".join(facts.loss_fields))
+    if name == "DCM":
+        text = text.format(
+            range=(
+                f"at {100 * facts.dcm_ratio_min:.1f}% of the 2026 guideline or more"
+                if facts.dcm_ratio_max == INF
+                else f"between {100 * facts.dcm_ratio_min:.1f}% of the 2026 guideline "
+                f"and {100 * facts.dcm_ratio_max:.1f}% of the 2025 one"
+            ),
+            fields=", ".join(facts.dcm_fields) or "nothing (the five-point disregard)",
+        )
     return text
 
 

@@ -26,6 +26,16 @@ from the engine's school-meal income or the rule's ranges:
   "complete" mode reads every record as complete, which tests the clauses
   that name a program; the real mode tests the rule as it stands.
 
+- Medicaid: MEDICAID_READING gives each stated field Medicaid's treatment
+  (42 CFR 435.603 and 26 U.S.C. 36B(d)(2)(B) and 62(a), whose text the record
+  saved): counted in its modified adjusted gross income (at 92% at the low end
+  where self-employment tax applies), open, never counted, a possible
+  deduction (for anyone, or only for the self-employed), or nothing. The
+  words read a direct certification with Medicaid (FNS's demonstrations,
+  Manual pp. 36-37; FNS names 44 states but not which, so any state) as
+  possible: free where the Medicaid ratio can be at or under 130%, reduced
+  price where it can fall from 130% to 185%, and none.
+
 Each reading gives an answer for January to June 2026 (school year 2025-26:
 the 2025 HHS poverty guideline and that year's programs) and July to December
 (2026-27). A child stated as having been in foster care is read both as a
@@ -42,10 +52,13 @@ reading among those its clauses list can part from the engine.
     2026-01-01 and 2026-07-01; the programs the records say it leaves out are
     not in them; the guidelines are the engine's; no other state parameter
     feeds the tiers; the sets the source comment records are the engine's.
+    Every stated field has a Medicaid reading, and the rule's Medicaid field
+    sets class each field as MEDICAID_READING does (a differential check).
 (b) A grid: every state and D.C.; incomes at 100% to 350% of the 2026
     guideline, each federal and state limit exactly among them; seven kinds
     of household (wages only; a child aged 4 beside one aged 10, with rental
-    income; child support; alimony, which the engine leaves out; a sibling
+    income; child support, which Medicaid never counts; alimony, which the
+    engine leaves out; a sibling
     aged 18; educational assistance, which the law excludes in whole or part;
     a child stated as having been in foster care beside a sibling). In both
     modes, for both outputs, every cell the rule keeps has the engine's answer
@@ -63,7 +76,8 @@ reading among those its clauses list can part from the engine.
     the Head Start income fields; SSI under the rule's cap; no modeled
     unemployment compensation where the rule finds none.
 (e) The study's development households and the board's 100: the check of (b).
-(f) Hypothesis: drawn households through the same check.
+(f) Hypothesis: drawn households, some with an amount that may lower
+    Medicaid's income, through the same check.
 (g) At each limit exactly, the engine gives the inclusive answer the words
     give ("at or below", "up to").
 
@@ -77,6 +91,7 @@ from __future__ import annotations
 import collections
 import dataclasses
 import importlib.metadata
+import itertools
 import json
 import math
 import os
@@ -489,17 +504,222 @@ JULY_STATES = frozenset(
 )
 
 
-def meals_by_the_words(income: float, g: float, option: dict):
+# The law: direct certification with Medicaid (DCM) -----------------------------
+
+# FNS's demonstrations under section 18(c) of the National School Lunch Act
+# (42 U.S.C. 1769(c); Manual pp. 36-37) certify children free when the family
+# income Medicaid has for them, "before expenses and deductions", is at or
+# under 130% of the poverty level, and reduced price at or under 185%. Medicaid
+# sums the MAGI-based income of the child's household (42 CFR 435.603(d), (e);
+# evidence/d2727/sources/ecfr-42-cfr-435-603): 26 U.S.C. 36B(d)(2)(B)'s
+# modified adjusted gross income (adjusted gross income plus tax-exempt
+# interest and untaxed Social Security; sources/usc-26-36b), a lump sum only
+# in its month ((e)(1)), no scholarship used for education ((e)(2)), and no
+# income of a child not expected to file ((d)(2)(i)). The words take each way
+# what the law leaves open: whether "before expenses and deductions" keeps the
+# deductions of 26 U.S.C. 62(a) (sources/usc-26-62); whether a state takes off
+# five points ((d)(4)); whether a pregnant woman counts as one or two for the
+# others ((b)); whether an adult other than a parent or spouse is in the
+# child's household ((f)); and whether Medicaid's poverty level is still
+# 2025's. Stated annual amounts are read as a steady monthly rate ((h)
+# counts current monthly income), and a pregnancy as one expected child.
+DCM_FREE = 1.30
+DCM_REDUCED = 1.85
+DCM_POINTS = 0.05
+MAGI = "MAGI"  # counted (at the low end, at the share given)
+MAGI_OPEN = "open"  # counted in some cases or months only
+MAGI_NEVER = "never counted"
+LOWERS = "may lower"  # a possible deduction from gross income or wages
+LOWERS_SE = "may lower if self-employed"
+NOTHING = "nothing"  # neither income nor a deduction
+# Net earnings from self-employment, farming or a partnership less the
+# deduction for half of self-employment tax (26 U.S.C. 164(f), 62(a)(1); not
+# opened): at most half of 15.3% of 92.35% comes off, so the low end counts
+# 92%.
+SE_SHARE = 0.92
+_IN_AGI = "in adjusted gross income (26 U.S.C. 61, not opened)"
+_SE = f"net earnings, less half of self-employment tax: {SE_SHARE:.0%} at the low end"
+MEDICAID_READING: dict[str, tuple[str, float, str]] = {
+    "employment_income": (MAGI, 1.0, _IN_AGI),
+    "employment_income_before_lsr": (MAGI, 1.0, _IN_AGI),
+    "self_employment_income": (MAGI, SE_SHARE, _SE),
+    "self_employment_income_before_lsr": (MAGI, SE_SHARE, _SE),
+    "sstb_self_employment_income": (MAGI, SE_SHARE, _SE),
+    "sstb_self_employment_income_before_lsr": (MAGI, SE_SHARE, _SE),
+    "farm_operations_income": (MAGI, SE_SHARE, _SE),
+    "partnership_s_corp_income": (MAGI, SE_SHARE, _SE + "; a partner's share counts whether or not paid out"),
+    "partnership_income": (MAGI, SE_SHARE, _SE),
+    "s_corp_income": (MAGI, SE_SHARE, "a shareholder's share counts whether or not paid out; 92% bounds it from below"),
+    "rental_income": (MAGI, 1.0, _IN_AGI + "; 62(a)(4) nets rental expenses"),
+    "farm_rent_income": (MAGI, 1.0, _IN_AGI),
+    "qualified_dividend_income": (MAGI, 1.0, _IN_AGI),
+    "non_qualified_dividend_income": (MAGI, 1.0, _IN_AGI),
+    "taxable_interest_income": (MAGI, 1.0, _IN_AGI),
+    "tax_exempt_interest_income": (MAGI, 1.0, "36B(d)(2)(B)(ii)"),
+    "social_security_dependents": (MAGI, 1.0, "36B(d)(2)(B)(iii) adds the untaxed part"),
+    "social_security_disability": (MAGI, 1.0, "36B(d)(2)(B)(iii)"),
+    "social_security_retirement": (MAGI, 1.0, "36B(d)(2)(B)(iii)"),
+    "social_security_survivors": (MAGI, 1.0, "36B(d)(2)(B)(iii)"),
+    "taxable_private_pension_income": (MAGI, 1.0, "taxable by its name"),
+    "taxable_public_pension_income": (MAGI, 1.0, "taxable by its name"),
+    "taxable_ira_distributions": (MAGI, 1.0, "taxable by its name"),
+    "taxable_401k_distributions": (MAGI, 1.0, "taxable by its name"),
+    "taxable_sep_distributions": (MAGI, 1.0, "taxable by its name"),
+    "taxable_403b_distributions": (MAGI, 1.0, "taxable by its name"),
+    "unemployment_compensation": (MAGI, 1.0, "26 U.S.C. 85 (not opened)"),
+    "child_support_received": (MAGI_NEVER, 0.0, "not gross income (not opened)"),
+    "tax_exempt_private_pension_income": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
+    "tax_exempt_public_pension_income": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
+    "tax_exempt_ira_distributions": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
+    "tax_exempt_401k_distributions": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
+    "tax_exempt_sep_distributions": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
+    "tax_exempt_403b_distributions": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
+    "workers_compensation": (MAGI_NEVER, 0.0, "26 U.S.C. 104(a)(1) (not opened)"),
+    "veterans_benefits": (MAGI_NEVER, 0.0, "38 U.S.C. 5301 (not opened)"),
+    "ssi_reported": (MAGI_NEVER, 0.0, "not a social security benefit under 26 U.S.C. 86(d) (not opened)"),
+    # Possible deductions from gross income (62(a)) or from wages.
+    "alimony_expense": (LOWERS, 0.0, "62(a)(10) before P.L. 115-97 11051(b)(2)(A) repealed it; the instrument's date is not stated"),
+    "educator_expense": (LOWERS, 0.0, "62(a)(2)(D)"),
+    "unreimbursed_business_employee_expenses": (LOWERS, 0.0, "62(a)(2)(B) to (E), for some employees"),
+    "self_employed_pension_contributions_desired": (LOWERS, 0.0, "62(a)(6)"),
+    "traditional_ira_contributions_desired": (LOWERS, 0.0, "62(a)(7)"),
+    "student_loan_interest": (LOWERS, 0.0, "62(a)(17)"),
+    "health_savings_account_ald": (LOWERS, 0.0, "62(a)(19)"),
+    "traditional_401k_contributions_desired": (LOWERS, 0.0, "an elective deferral comes out of taxable wages (not opened)"),
+    "employer_sponsored_insurance_premiums": (LOWERS, 0.0, "a premium paid through a cafeteria plan comes out of taxable wages (26 U.S.C. 125, not opened)"),
+    "pre_subsidy_care_expenses": (LOWERS, 0.0, "care paid through a dependent care assistance program comes out of taxable wages (26 U.S.C. 129, not opened)"),
+    "spm_unit_pre_subsidy_childcare_expenses": (LOWERS, 0.0, "as pre_subsidy_care_expenses"),
+    "health_insurance_premiums": (LOWERS_SE, 0.0, "the self-employed health insurance deduction (26 U.S.C. 162(l), not opened)"),
+    "health_insurance_premiums_without_medicare_part_b": (LOWERS_SE, 0.0, "as health_insurance_premiums"),
+    "other_health_insurance_premiums": (LOWERS_SE, 0.0, "as health_insurance_premiums"),
+}
+# Every other income field is open (a lump sum, (e)(1); a scholarship,
+# (e)(2); counted under some instruments or in some cases; or part of another
+# stated amount); every other amount that is not income is no deduction (62(a)
+# does not list it: assets, rates, itemized and personal expenses, Roth
+# contributions, gifts and car-loan interest, which a non-itemizer deducts from
+# adjusted gross income, and the domestic production deduction, which 62(a)
+# no longer lists).
+for _name, (_treatment, _) in LAW_READING.items():
+    if _name not in MEDICAID_READING:
+        MEDICAID_READING[_name] = (
+            (NOTHING, 0.0, "62(a) does not list it")
+            if _treatment == NOT_INCOME
+            else (MAGI_OPEN, 0.0, "counted in some cases or months only")
+        )
+# Whoever states one of these is self-employed for the premium deduction.
+SELF_EMPLOYED = frozenset(
+    {
+        "self_employment_income",
+        "self_employment_income_before_lsr",
+        "sstb_self_employment_income",
+        "sstb_self_employment_income_before_lsr",
+        "farm_operations_income",
+        "farm_income",
+        "partnership_se_income",
+        "partnership_self_employment_net_earnings",
+    }
+)
+
+
+def _own(person: dict) -> dict:
+    return {"employment_income": person.get("employment_income", 0.0), **(person.get("inputs") or {})}
+
+
+def medicaid_amounts(own: dict) -> tuple[float, float]:
+    """The least and most MAGI-based income one person (or the group inputs)
+    can have by MEDICAID_READING."""
+    low = high = 0.0
+    self_employed = any(_stated(own.get(name)) for name in SELF_EMPLOYED)
+    for name, amount in own.items():
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not amount:
+            continue
+        if name == "age" or (name in PARTS and any(_stated(own.get(p)) for p in PARTS[name])):
+            continue
+        assert name in MEDICAID_READING, f"the test has no Medicaid reading for {name}"
+        treatment, share, _ = MEDICAID_READING[name]
+        beside = name in BESIDE_PARENT and _stated(own.get(BESIDE_PARENT[name]))
+        if treatment == MAGI and not beside:
+            low += amount * share if amount > 0 else amount
+            high += max(0.0, amount)
+        elif treatment in (MAGI, MAGI_OPEN):
+            low += min(0.0, amount)
+            high += max(0.0, amount)
+        elif treatment == LOWERS or (treatment == LOWERS_SE and self_employed):
+            low -= max(0.0, amount)
+    return low, high
+
+
+def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
+    """The lowest and highest ratio of Medicaid household income to the
+    poverty guideline: the lowest on the 2026 guideline less five points,
+    every pregnant member adding one and each child adding only a loss; the
+    highest on the 2025 guideline, with each child's income (a child expected
+    to file) and no bound where the engine computes unemployment compensation
+    from stated weeks (paid in some weeks, at a monthly rate the year's total
+    does not show)."""
+    adults = list(data.get("adults", []))
+    children = list(data.get("children", []))
+    if not adults:
+        return math.inf, math.inf
+
+    def flagged(person, name):
+        return (person.get("inputs") or {}).get(name) is True
+
+    parents = [
+        a for a in adults if flagged(a, "is_tax_unit_head") or flagged(a, "is_tax_unit_spouse")
+    ] or adults[:1]
+    others = [a for a in adults if not any(a is p for p in parents)]
+    base_low, base_high = medicaid_amounts(_groups(data))
+    for child in children:
+        child_low, child_high = medicaid_amounts(_own(child))
+        base_low += min(0.0, child_low)
+        base_high += child_high
+    pregnant_children = sum(flagged(child, "is_pregnant") for child in children)
+    lowest, highest = math.inf, -math.inf
+    for count in range(len(others) + 1):
+        for chosen in itertools.combinations(others, count):
+            members = [*parents, *chosen]
+            amounts = [medicaid_amounts(_own(person)) for person in members]
+            size = len(members) + len(children)
+            extra = pregnant_children + sum(flagged(person, "is_pregnant") for person in members)
+            low = base_low + sum(a for a, _ in amounts)
+            high = base_high + sum(b for _, b in amounts)
+            lowest = min(lowest, low / guideline(2026, data["state"], size + extra) - DCM_POINTS)
+            highest = max(highest, high / guideline(2025, data["state"], size))
+    stated_ui = sum(float(_own(p).get("unemployment_compensation", 0.0) or 0.0) for p in adults + children)
+    if value["total_unemployment_compensation"] - stated_ui > 0.005:
+        highest = math.inf
+    return lowest, highest
+
+
+def dcm_statuses(low: float, high: float) -> list:
+    """Medicaid's certification in the readings: none (a state outside the
+    demonstrations, or a child not on Medicaid), free, or reduced price."""
+    out = [None]
+    if low <= DCM_FREE:
+        out.append(FREE)
+    if low <= DCM_REDUCED and high > DCM_FREE:
+        out.append(REDUCED)
+    return out
+
+
+def meals_by_the_words(income: float, g: float, option: dict, dcm=None):
     """Breakfast and lunch under the definition's routes: federal free meals
-    (130%), federal reduced price (185%), a state's higher free limit (for
-    both meals or breakfast), universal meals or breakfast, and coverage of
-    the reduced price for both meals or one."""
+    (130%), federal reduced price (185%), either by income or by Medicaid's
+    certification, a state's higher free limit (for both meals or
+    breakfast), universal meals or breakfast, and coverage of the reduced
+    price for both meals or one."""
     if income <= FEDERAL_FREE * g:
         federal = FREE
     elif income <= FEDERAL_REDUCED * g:
         federal = REDUCED
     else:
         federal = PAID
+    if dcm == FREE:
+        federal = FREE
+    elif dcm == REDUCED and federal == PAID:
+        federal = REDUCED
     higher = option["free_limit"] > 0 and income <= option["free_limit"] * g
     higher_breakfast = (
         option["free_limit_breakfast"] > 0 and income <= option["free_limit_breakfast"] * g
@@ -525,8 +745,8 @@ class Case:
     """What the words read: the state and size; whether a child aged 5 to 17
     has a status of their own other than foster care (runaway, migrant), has
     only a foster-care status, or has none; categorical eligibility for the
-    whole family (SNAP, TANF, FDPIR, homelessness); and the range of the
-    income the law counts."""
+    whole family (SNAP, TANF, FDPIR, homelessness); the range of the income
+    the law counts; and the range of the Medicaid ratio (none by default)."""
 
     state: str
     size: int
@@ -536,6 +756,8 @@ class Case:
     categorical: bool
     low: float
     high: float
+    medicaid_low: float = math.inf
+    medicaid_high: float = math.inf
 
 
 def by_the_words(
@@ -567,14 +789,15 @@ def by_the_words(
                 if case.low <= cut < case.high:
                     incomes.add(min(cut + 0.01, case.high))
             for income in incomes:
-                meals = meals_by_the_words(income, g, option)
-                for foster_now in foster_readings:
-                    categorical = case.status or (case.foster and foster_now)
-                    by_income = case.plain or (case.foster and not foster_now)
-                    if output == FREE_OUTPUT:
-                        answers.add(int(categorical or (by_income and FREE in meals)))
-                    else:
-                        answers.add(int(by_income and REDUCED in meals))
+                for dcm in dcm_statuses(case.medicaid_low, case.medicaid_high):
+                    meals = meals_by_the_words(income, g, option, dcm)
+                    for foster_now in foster_readings:
+                        categorical = case.status or (case.foster and foster_now)
+                        by_income = case.plain or (case.foster and not foster_now)
+                        if output == FREE_OUTPUT:
+                            answers.add(int(categorical or (by_income and FREE in meals)))
+                        else:
+                            answers.add(int(by_income and REDUCED in meals))
     return answers
 
 
@@ -742,11 +965,13 @@ def school_age_flags(data: dict) -> tuple[bool, bool, bool]:
     return status, foster, plain
 
 
-def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
+def clause_conditions(
+    data: dict, facts: rule.Facts, medicaid_low: float = math.inf
+) -> dict[str, bool]:
     """Whether each clause's trigger is in the household: read from the stated
-    facts (state, ages, fields), the state records and, for the income
-    clauses, the income range the rule takes (its counted income, the SSI
-    cap, left-out, open and loss amounts)."""
+    facts (state, ages, fields), the state records, the test's own Medicaid
+    ratio and, for the income clauses, the income range the rule takes (its
+    counted income, the SSI cap, left-out, open and loss amounts)."""
     p = parameters()
     state = data["state"]
     size = len(_people(data))
@@ -755,6 +980,7 @@ def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
         {"employment_income": person.get("employment_income", 0.0), **(person.get("inputs") or {})}
         for person in _people(data)
     ]
+    listed_child = [False] * len(data.get("adults", [])) + [True] * len(data.get("children", []))
     cap = facts.ssi_people * 12 * p.ssi_individual_monthly
     engine_high = math.inf if facts.modeled_ui else facts.counted + cap
     open_low = getattr(facts, "open_low", 0.0)
@@ -797,9 +1023,9 @@ def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
         and value
         and (
             LAW_READING[name][0] in (OPEN, EXCLUDED)
-            or (name in EARNINGS and person_age < 18)
+            or (name in EARNINGS and (person_age < 18 or child))
         )
-        for person, person_age in zip(persons, ages)
+        for person, person_age, child in zip(persons, ages, listed_child)
         for name, value in person.items()
     )
     conditions = {
@@ -808,6 +1034,7 @@ def clause_conditions(data: dict, facts: rule.Facts) -> dict[str, bool]:
         "UNRECORDED": not JURISDICTIONS[state]["complete"],
         "F2": bool(facts.left_out_fields) or facts.ssi_people > 0,
         "U1": open_stated,
+        "DCM": medicaid_low <= DCM_REDUCED,
         "LOSS": any(
             name in rule.COUNTED and isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0
             for person in persons
@@ -850,11 +1077,21 @@ def check_households(dicts, values, law_ranges, mode: str):
         categorical = (
             stated_categorical(data) or value["snap"] > 0 or value["tanf"] > 0
         )
+        medicaid_low, medicaid_high = medicaid_range(data, value)
         case = Case(
-            data["state"], len(_people(data)), status, foster, plain, categorical, low, high
+            data["state"],
+            len(_people(data)),
+            status,
+            foster,
+            plain,
+            categorical,
+            low,
+            high,
+            medicaid_low,
+            medicaid_high,
         )
         engine = engine_answers(value)
-        conditions = clause_conditions(data, facts)
+        conditions = clause_conditions(data, facts, medicaid_low)
         for output in OUTPUTS:
             found = rule.causes(facts, p, output)
             words = by_the_words(output, case, complete=complete)
@@ -1012,6 +1249,40 @@ def test_every_field_the_rule_classes_has_a_law_reading():
         assert citation.strip(), name
 
 
+def test_every_field_has_a_medicaid_reading_and_the_rule_classes_it_the_same():
+    """Differential: the rule's Medicaid field sets (DCM_COUNTED,
+    DCM_NOT_COUNTED, DCM_NOT_DEDUCTIONS, DCM_SELF_EMPLOYED_ONLY,
+    SELF_EMPLOYMENT_FIELDS) against this module's MEDICAID_READING, written
+    from the law's text."""
+    assert set(LAW_READING) <= set(MEDICAID_READING)
+    amounts = set(rule.COUNTED) | rule.LEFT_OUT | set(rule.COMPONENTS) | rule.NOT_INCOME
+    differences = []
+    for name, (treatment, share, citation) in MEDICAID_READING.items():
+        assert citation.strip(), name
+        expected = {
+            "counted share": rule.DCM_COUNTED.get(name),
+            "never": name in rule.DCM_NOT_COUNTED,
+            "lowers": name in rule.NOT_INCOME
+            and name not in rule.DCM_NOT_DEDUCTIONS
+            and name not in rule.DCM_SELF_EMPLOYED_ONLY,
+            "lowers if self-employed": name in rule.DCM_SELF_EMPLOYED_ONLY,
+            # The rule reads fdpir as a categorical route, not an amount.
+            "nothing": name in rule.DCM_NOT_DEDUCTIONS
+            or name not in amounts,
+        }
+        mine = {
+            "counted share": share if treatment == MAGI else None,
+            "never": treatment == MAGI_NEVER,
+            "lowers": treatment == LOWERS,
+            "lowers if self-employed": treatment == LOWERS_SE,
+            "nothing": treatment == NOTHING,
+        }
+        if mine != expected:
+            differences.append((name, treatment, expected))
+    assert not differences, differences
+    assert SELF_EMPLOYED == rule.SELF_EMPLOYMENT_FIELDS
+
+
 # (b) ----------------------------------------------------------------------------
 
 SHARES = (1.00, 1.30, 1.60, 1.85, 2.00, 2.24, 2.25, 2.50, 3.00, 3.50)
@@ -1111,8 +1382,17 @@ NAMED = {
     ("wages_MD_2.50", REDUCED_OUTPUT): [],
     ("wages_OR_3.50", FREE_OUTPUT): [("U3",)],
     ("wages_OR_2.50", FREE_OUTPUT): [],
-    ("eduaid_AL_1.60", FREE_OUTPUT): [("U1",)],
-    ("eduaid_AL_1.60", REDUCED_OUTPUT): [("U1",)],
+    # Medicaid leaves the aid out too (DCM).
+    ("eduaid_AL_1.60", FREE_OUTPUT): [("U1",), ("DCM",)],
+    ("eduaid_AL_1.60", REDUCED_OUTPUT): [("U1",), ("DCM",)],
+    # Child support is never Medicaid income: at 250% of the guideline,
+    # Medicaid's ratio runs from 120% to 128%, so it certifies free or not at
+    # all; at 300%, from 145% to 154%, so reduced price or not at all.
+    ("support_AL_2.50", FREE_OUTPUT): [("DCM",)],
+    ("support_AL_2.50", REDUCED_OUTPUT): [],
+    ("support_AL_3.00", FREE_OUTPUT): [],
+    ("support_AL_3.00", REDUCED_OUTPUT): [("DCM",)],
+    ("support_MD_3.00", FREE_OUTPUT): [("U2",), ("DCM",)],
     ("eduaid_AL_2.50", FREE_OUTPUT): [],
     ("foster_AL_2.50", FREE_OUTPUT): [("FOSTER",)],
     ("foster_AL_1.60", FREE_OUTPUT): [("FOSTER",)],
@@ -1392,6 +1672,18 @@ def drawn_households(draw):
     part = draw(st.sampled_from((0.0, 0.25, 0.5)))
     inputs = {kind: round(total * part, 2)} if kind != "employment_income" and part else {}
     wages = round(total - sum(inputs.values()), 2)
+    deduction = draw(
+        st.sampled_from(
+            (
+                None,
+                "traditional_401k_contributions_desired",
+                "other_health_insurance_premiums",
+                "charitable_cash_donations",
+            )
+        )
+    )
+    if deduction:
+        inputs[deduction] = round(0.2 * total, 2)
     foster = draw(st.booleans()) and draw(st.booleans())
     return Scenario(
         id=f"drawn_{state}_{share}",
@@ -1461,8 +1753,11 @@ def test_at_each_limit_exactly_the_engine_is_inclusive():
         assert value["snap"] == 0, scenario.id
         if value["tanf"] > 0:
             continue
-        low, high = law_income_range(scenario_to_dict(scenario), value)
-        case = Case(scenario.state, 2, False, False, True, False, low, high)
+        data = scenario_to_dict(scenario)
+        low, high = law_income_range(data, value)
+        case = Case(
+            scenario.state, 2, False, False, True, False, low, high, *medicaid_range(data, value)
+        )
         engine = engine_answers(value)
         for output in OUTPUTS:
             words = by_the_words(output, case, ("july_to_december",), complete=True)

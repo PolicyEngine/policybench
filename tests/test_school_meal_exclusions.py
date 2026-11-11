@@ -302,9 +302,11 @@ def test_income_the_law_may_not_count_in_full_is_u1():
     wages = 1.28 * g(2026)
     aid = 0.32 * g(2026)
     found = causes(wages=wages, adult_inputs={"educational_assistance": aid})
-    assert found == [("U1",)]
+    # Medicaid's income leaves the aid out too (DCM).
+    assert found == [("U1",), ("DCM",)]
     assert causes(REDUCED, wages=wages, adult_inputs={"educational_assistance": aid}) == [
-        ("U1",)
+        ("U1",),
+        ("DCM",),
     ]
     f = facts(wages=wages, adult_inputs={"educational_assistance": aid})
     assert f.counted == pytest.approx(wages + aid)
@@ -317,7 +319,8 @@ def test_income_the_law_may_not_count_in_full_is_u1():
     scenario["children"][1]["employment_income"] = 0.4 * g(2026, size=3)
     f = rule.facts_from_scenario(scenario, PARAMETERS)
     assert f.open_fields == ("employment_income",)
-    assert rule.causes(f, PARAMETERS, FREE) == [("U1",)]
+    # Medicaid leaves out the income of a child who need not file (DCM).
+    assert rule.causes(f, PARAMETERS, FREE) == [("U1",), ("DCM",)]
     # So are the earnings of a child aged 19 (Manual p. 29: "a child,
     # regardless of age").
     scenario["children"][1]["age"] = 19
@@ -329,6 +332,89 @@ def test_income_the_law_may_not_count_in_full_is_u1():
     f = rule.facts_from_scenario(scenario, PARAMETERS)
     assert f.open_fields == ()
     assert rule.causes(f, PARAMETERS, FREE) == []
+
+
+def test_direct_certification_with_medicaid_is_dcm():
+    # The five-point disregard alone: wages at 133% are 128% after it.
+    assert causes(wages=1.33 * g(2026)) == [("DCM",)]
+    assert causes(wages=1.40 * g(2026)) == []
+    assert causes(REDUCED, wages=1.40 * g(2026)) == []
+    # Child support counts for school meals, not for Medicaid: a household at
+    # 200% has Medicaid income at 160%, so its children may be certified for
+    # reduced-price meals (AL pays no copay, so the free output stays 0).
+    support = {"child_support_received": 0.4 * g(2026)}
+    f = facts(wages=1.6 * g(2026), adult_inputs=support)
+    assert f.dcm_ratio_min == pytest.approx(1.55)
+    # Child support is never MAGI: the highest ratio is the wages' on the
+    # 2025 guideline. Being a loss nowhere, it takes nothing off the lowest.
+    assert f.dcm_ratio_max == pytest.approx(1.6 * g(2026) / g(2025))
+    assert f.dcm_fields == ()
+    found = causes(REDUCED, wages=1.6 * g(2026), adult_inputs=support)
+    assert found == [("DCM",)]
+    assert causes(wages=1.6 * g(2026), adult_inputs=support) == []
+    text = rule.documentation(f, found, PARAMETERS)
+    assert "DCM direct certification with Medicaid" in text
+    assert "between 155.0% of the 2026 guideline and 163.7% of the 2025 one" in text
+    # Where even the highest Medicaid ratio is under 130%, Medicaid certifies
+    # the children free or not at all, so the reduced-price output stays 0.
+    mostly_support = {"child_support_received": 1.5 * g(2026)}
+    f = facts(wages=1.0 * g(2026), adult_inputs=mostly_support)
+    assert f.dcm_ratio_max < rule.DCM_FREE_SHARE
+    assert causes(wages=1.0 * g(2026), adult_inputs=mostly_support) == [("DCM",)]
+    assert causes(REDUCED, wages=1.0 * g(2026), adult_inputs=mostly_support) == []
+    # In a state that pays the reduced-price charge, that makes meals free
+    # (MD's universal breakfast, U2, can too once the engine's income passes
+    # 185%).
+    assert causes(state="MD", wages=1.6 * g(2026, "MD"), adult_inputs={
+        "child_support_received": 0.4 * g(2026, "MD")
+    }) == [("U2",), ("DCM",)]
+    # A traditional 401(k) contribution lowers wages for Medicaid; a gift to
+    # charity does not lower adjusted gross income.
+    assert causes(REDUCED, wages=2.0 * g(2026), adult_inputs={
+        "traditional_401k_contributions_desired": 0.3 * g(2026)
+    }) == [("DCM",)]
+    assert causes(REDUCED, wages=2.0 * g(2026), adult_inputs={
+        "charitable_cash_donations": 0.3 * g(2026)
+    }) == []
+    # Health premiums outside an employer plan are deducted only by the
+    # self-employed.
+    premiums = {"other_health_insurance_premiums": 0.6 * g(2026)}
+    assert causes(REDUCED, wages=2.5 * g(2026), adult_inputs=premiums) == []
+    assert causes(REDUCED, adult_inputs={"self_employment_income": 2.5 * g(2026)}) == []
+    assert causes(REDUCED, adult_inputs={
+        "self_employment_income": 2.5 * g(2026), **premiums
+    }) == [("DCM",)]
+
+
+def test_the_medicaid_household_may_leave_out_an_adult_other_than_the_head():
+    scenario = household(wages=1.2 * g(2026))
+    scenario["adults"][0]["inputs"]["is_tax_unit_head"] = True
+    scenario["adults"].append(
+        {"name": "adult2", "age": 70, "employment_income": 1.0 * g(2026, size=3), "inputs": {}}
+    )
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    with_grandparent = (1.2 * g(2026) + 1.0 * g(2026, size=3)) / g(2026, size=3)
+    assert f.dcm_ratio_min == pytest.approx(min(1.2, with_grandparent) - 0.05)
+    # A pregnant member adds one to the family size of the lowest ratio, a
+    # child as well as an adult; the highest ratio adds no one.
+    scenario = household(wages=1.4 * g(2026), adult_inputs={"is_pregnant": True})
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.dcm_ratio_min == pytest.approx(1.4 * g(2026) / g(2026, size=3) - 0.05)
+    assert f.dcm_ratio_max == pytest.approx(1.4 * g(2026) / g(2025))
+    scenario = household(wages=1.4 * g(2026), child_ages=(16,), child_inputs={"is_pregnant": True})
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.dcm_ratio_min == pytest.approx(1.4 * g(2026) / g(2026, size=3) - 0.05)
+    # A child's income counts only to the highest ratio (a child expected to
+    # file), and to the lowest only as a loss.
+    scenario = household(wages=1.4 * g(2026), child_ages=(16,))
+    scenario["children"][0]["employment_income"] = 0.2 * g(2026)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.dcm_ratio_min == pytest.approx(1.35)
+    assert f.dcm_ratio_max == pytest.approx(1.6 * g(2026) / g(2025))
+    scenario["children"][0]["inputs"]["self_employment_income"] = -0.3 * g(2026)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.dcm_ratio_min == pytest.approx(1.4 - 0.1 - 0.05)
+    assert f.dcm_fields == ("employment_income", "self_employment_income")
 
 
 def test_income_the_engine_leaves_out_is_f2():
@@ -463,6 +549,11 @@ def test_the_field_classes_do_not_overlap():
     assert set(rule.LAW_INCOME) == set(rule.SCHOOL_MEAL_SOURCES)
     assert rule.MINOR_EARNINGS <= set(rule.SCHOOL_MEAL_SOURCES)
     assert set(rule.factor_order(PARAMETERS)) >= set(rule.STATIC_FACTORS)
+    incomes = set(rule.COUNTED) | rule.LEFT_OUT | set(rule.COMPONENTS)
+    assert set(rule.DCM_COUNTED) <= incomes
+    assert rule.DCM_NOT_COUNTED <= incomes - set(rule.DCM_COUNTED)
+    assert rule.DCM_NOT_DEDUCTIONS <= rule.NOT_INCOME
+    assert rule.DCM_SELF_EMPLOYED_ONLY <= rule.NOT_INCOME - rule.DCM_NOT_DEDUCTIONS
     assert rule.HEAD_START_COUNTED <= set(rule.COUNTED) | rule.LEFT_OUT
     assert set(rule.OVERRIDDEN_BY) <= set(rule.COUNTED)
     assert set(rule.OVERRIDDEN_BY.values()) <= set(rule.COUNTED)
@@ -534,7 +625,9 @@ def test_load_parameters_refuses_other_files(tmp_path):
 
 # Clauses that only add law readings (programs, a wider law income, the
 # former-foster reading).
-ADDITIVE = ("F3", "F4", "F6", "U2", "U3", "UNRECORDED", "F2", "U1", "LOSS", "FOSTER")
+ADDITIVE = (
+    "F3", "F4", "F6", "U2", "U3", "UNRECORDED", "F2", "U1", "LOSS", "DCM", "FOSTER",
+)
 COUNTED_SAMPLE = (
     "rental_income",
     "social_security_retirement",
@@ -542,6 +635,12 @@ COUNTED_SAMPLE = (
     "educational_assistance",
 )
 LEFT_SAMPLE = ("alimony_income", "farm_operations_income", "short_term_capital_gains")
+DEDUCTION_SAMPLE = (
+    "traditional_401k_contributions_desired",
+    "employer_sponsored_insurance_premiums",
+    "other_health_insurance_premiums",
+    "charitable_cash_donations",
+)
 
 
 @st.composite
@@ -568,6 +667,10 @@ def drawn(draw):
         adult_inputs["was_in_foster_care"] = True
     if draw(st.booleans()):
         adult_inputs["weeks_unemployed"] = 10.0
+    if draw(st.booleans()):
+        adult_inputs[draw(st.sampled_from(DEDUCTION_SAMPLE))] = float(
+            draw(st.integers(0, 15_000))
+        )
     child_inputs = {}
     if draw(st.booleans()):
         child_inputs[draw(st.sampled_from(("was_in_foster_care", "is_runaway_child")))] = True
