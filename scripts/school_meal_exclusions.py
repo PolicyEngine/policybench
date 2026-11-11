@@ -14,10 +14,19 @@ exclusions format ({"exclusions": [{scenario_id, variable, documentation}]}).
 
 A cell is excluded when some reading among those its clauses list can give
 another answer than the engine for some value of what the stated facts leave
-open. Two clauses make a gap no one has found yet fall to exclusion: U1 takes
-every income source the law does not count in full as open, and UNRECORDED
-reads a state whose record no survey has completed as if it had a program the
-engine does not model. The clauses, each with its finding:
+open. For two kinds of gap, one no one has found yet falls to exclusion: an
+income source (U1 takes every source the engine counts as open unless a
+citation shows the law counts it in full, F2 takes every source it leaves out
+as open, and a stated field the tables do not class stops the rule), and a
+state program (UNRECORDED reads a state whose record no survey has completed
+as if it had a program the engine does not model). A third kind, a free meal
+beyond a student's own eligibility and state programs (the Community
+Eligibility Provision, Provisions 2 and 3, a non-pricing program, a
+district's own funds), the definitions' words leave out: their school makes
+meals free only through those. Any other gap counts only once a clause names
+it; the study's prep record (reviews/web-stage-r5-prep/FINDINGS.md, D1 round
+3) lists each rule of the law the definitions name and what covers it. The
+clauses, each with its finding:
 
 - guideline-year: 42 U.S.C. 1758(b)(1)(A) sets income guidelines for each
   July-to-June school year, so January to June 2026 use the 2025 HHS poverty
