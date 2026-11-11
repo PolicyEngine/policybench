@@ -4,16 +4,20 @@ Max ruled d2758 on 2026-11-11: exclude by rule the free and reduced-price
 school-meal cells of households that policyengine-us 2.90.4's gaps can touch,
 in place of prompt conventions that contradict the law. It replaces d2754.
 
-The rule reads two things only: the household's stated facts (the scenario a
-prompt renders) and the engine's parameter files, pinned below by SHA-256. It
-reads no reference and no model's answer, so it cannot select on outcomes. It
-covers both outputs, free_school_meals_eligible and
+The rule reads three things only: the household's stated facts (the scenario
+a prompt renders), the engine's parameter files and the state records file
+beside this script (school_meal_state_records.json), each pinned below by
+SHA-256. It reads no reference and no model's answer, so it cannot select on
+outcomes. It covers both outputs, free_school_meals_eligible and
 reduced_price_school_meals_eligible, and writes the study's supplementary
 exclusions format ({"exclusions": [{scenario_id, variable, documentation}]}).
 
-A cell is excluded when some reading the law leaves open can give another
-answer than the engine for some value of what the stated facts leave open.
-The readings, each a clause with its finding:
+A cell is excluded when some reading among those its clauses list can give
+another answer than the engine for some value of what the stated facts leave
+open. Two clauses make a gap no one has found yet fall to exclusion: U1 takes
+every income source the law does not count in full as open, and UNRECORDED
+reads a state whose record no survey has completed as if it had a program the
+engine does not model. The clauses, each with its finding:
 
 - guideline-year: 42 U.S.C. 1758(b)(1)(A) sets income guidelines for each
   July-to-June school year, so January to June 2026 use the 2025 HHS poverty
@@ -21,26 +25,43 @@ The readings, each a clause with its finding:
   guideline all year (gov/usda/school_meals/state_free_income_limit.yaml:6-9).
 - program-date: the parameter files date some programs within 2026 (CT, SC, NE,
   SD and HI from 2026-07-01); the engine reads every parameter at 2026-01-01.
-- F3 (GA): the FY2026 appropriation (HB 68, item 155.4) pays reduced-price
-  breakfast and lunch; the engine keeps GA false by reviewer decision
-  (state_covers_reduced_price_copay.yaml:210-217).
-- F4 (VA): Item 125, paragraph 39 funds divisions "to reduce or eliminate" the
-  reduced-price charge; the engine keeps VA false (:643-652).
-- F6 (WA): RCW 28A.235.135 makes breakfast and lunch free to every student of a
-  public school that serves any of grades K-4 and has 30% or more students
-  eligible for free or reduced-price meals; the engine has WA false
-  (state_universal_free_meals.yaml:321-322). The school is not stated, so the
-  clause reaches every WA household with someone aged 5 to 17.
-- F2: income the engine's school-meal income (income/sources.yaml) leaves out,
-  which 7 CFR 245.6(a)(5)(ii) counts or may count: support payments, farm,
-  estate and partnership income, workers' compensation, disability benefits,
-  capital gains and the rest of LEFT_OUT below, and state supplementary
-  payments, which the engine leaves out of school-meal income whenever SSI is
-  possible. Whether some of these are income is left open: the rule takes
-  each between zero and its stated amount.
-- LOSS: the engine nets counted losses (a rental or self-employment loss) into
-  school-meal income; whether a loss offsets other income for school meals was
-  not verified, so the rule takes it between netted and zero.
+- State programs, from the records: each program the engine does not model
+  adds a reading with it, and each it models that a school must meet a
+  condition to join adds a reading without it. The clause takes the
+  program's id: F3 (GA, the FY2026 appropriation for reduced-price meals),
+  F4 (VA, Item 125 para. 39), F6 (WA, RCW 28A.235.135: free meals at K-4
+  schools with 30% or more eligible students), U2 (MD, Meals for
+  Achievement, Md. Code, Educ. 7-704: free breakfast at schools with 40% or
+  more eligible students that the Department selects) and U3 (OR, ORS
+  327.535(8): free breakfast at school sites with 70% or more eligible
+  students). The school is not stated, so each conditioned program reaches
+  every household of its state with someone aged 5 to 17.
+- UNRECORDED: a state whose record is not complete (until the 51-jurisdiction
+  survey lands, every state) may have a program the record does not list. The
+  rule reads it with breakfast and lunch free for all students. A program the
+  definitions count can only make a meal free, so it can turn the free
+  output's 0 into 1 and the reduced output's 1 into 0 and nothing else; free
+  meals for all do both.
+- F2: income the engine's school-meal income (income/sources.yaml) leaves
+  out, which 7 CFR 245.6(a)(5)(ii) counts or may count: support payments,
+  farm, estate and partnership income, workers' compensation, disability
+  benefits, capital gains and the rest of LEFT_OUT below, and state
+  supplementary payments, which the engine leaves out of school-meal income
+  whenever SSI is possible. Whether some of these are income is left open:
+  the rule takes each between zero and its stated amount.
+- U1: income the engine counts that the law does not count in full. Every
+  source in the engine's list carries the law's reading in LAW_INCOME; a
+  source with no citation that the law counts it in full counts anywhere
+  from zero to its stated amount: educational assistance (20 U.S.C. 1087uu;
+  the USDA Eligibility Manual for School Meals, June 29, 2017, pp. 30-31),
+  veterans' benefits, cash from outside the household, guaranteed income,
+  miscellaneous income and survivor benefits, and the earnings of anyone
+  under 18 (counted only from regular employment, Manual pp. 29-30).
+- LOSS: the engine nets counted losses (a rental or self-employment loss)
+  into school-meal income. The Eligibility Manual (p. 28) lists a negative
+  self-employment income as zero, does not reduce wages by a business loss
+  and treats rental income the same way; the rule takes a loss between
+  netted and zero.
 - F1: the engine counts is_head_start_eligible
   (school_meals/categorical_eligibility.yaml) over the whole SPM unit, so a
   member aged 3 to 5 who passes Head Start's own income test (on Head Start
@@ -48,8 +69,16 @@ The readings, each a clause with its finding:
   and 42 U.S.C. 1758(b)(12)(A)(iii) cover only the child enrolled in Head Start.
 - F1-status: the engine also spreads a member's foster, runaway or migrant
   status over the unit; 7 CFR 245.2 covers that child.
+- FOSTER: the prompt states that a child "was in foster care", which a reader
+  can take as care that has ended; 7 CFR 245.2 makes a foster child one
+  formally placed by a court or a State agency, so a former foster child
+  qualifies by income. The engine's other programs read the same flag as
+  past care (former foster youth), so the label stays and the rule reads a
+  school-age child whose only status is foster care both ways.
 - N5: the engine compares a float32 ratio with float32 limits
-  (school_meal_tier.py:38-44); an income within $1 of a limit counts both ways.
+  (school_meal_tier.py:38-44); an income within $1 of a limit counts both
+  ways. This is a deliberate margin: the engine test found the engine
+  inclusive at every exact limit it tried.
 
 What the stated facts leave open: SNAP and TANF (computed; when either is
 positive both the engine and the law make every child free, so the rule takes
@@ -58,13 +87,18 @@ a person, gov/ssa/ssi/amount/individual.yaml), and modeled unemployment
 compensation (computed in AL, NY, OK and PA from weeks_unemployed when no
 compensation is stated; unbounded here). A household that states SNAP or TANF
 receipt, FDPIR, or homelessness is categorically eligible in law and in the
-engine, so none of its cells is excluded.
+engine, so none of its cells is excluded. Two of these margins exclude more
+than the law needs, and the rule keeps them (the round-2 check, O1 and O2):
+SSI counts as possible for anyone aged 65 or more, blind, disabled or
+receiving SSI, whatever their own income, and a state supplement is unbounded
+wherever SSI is possible.
 
 Every stated field must be in one of the tables below (COUNTED, LEFT_OUT,
 COMPONENTS, OVERRIDDEN_BY, NOT_INCOME and the flag sets); an unclassified one
-stops the rule. tests/test_school_meal_exclusions.py checks the logic,
-and tests/test_v2_free_meal_definition.py checks the field table against the
-engine and the words against the engine outside the rule.
+stops the rule. tests/test_school_meal_exclusions.py checks the logic, and
+tests/test_v2_free_meal_definition.py checks the field table against the
+engine and the words, read from the law and the records, against the engine
+outside the rule.
 """
 
 from __future__ import annotations
@@ -78,7 +112,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -127,6 +161,31 @@ STATE_PARAMETERS = (
     "state_free_income_limit",
     "state_free_income_limit_breakfast_only",
 )
+# The state records: one per jurisdiction, each listing the state programs
+# that serve meals free beyond the federal rules (school_meal_state_records.json
+# says what each field means).
+RECORDS_FILE = Path(__file__).resolve().with_name("school_meal_state_records.json")
+RECORDS_SHA256 = "feca5dc69bba41e559bc10fabe6ead399f4848e9e0111513714d586ab59a1b2a"
+JURISDICTIONS = (
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
+    "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
+).split()
+# Each kind of program a record can list, and the parameter that models it.
+KIND_PARAMETER = {
+    "universal_meals": "state_universal_free_meals",
+    "universal_breakfast": "state_universal_free_breakfast",
+    "copay_both": "state_covers_reduced_price_copay",
+    "copay_breakfast": "state_covers_reduced_price_copay_breakfast_only",
+    "copay_lunch": "state_covers_reduced_price_copay_lunch_only",
+    "free_limit": "state_free_income_limit",
+    "free_limit_breakfast": "state_free_income_limit_breakfast_only",
+}
+LIMIT_KINDS = ("free_limit", "free_limit_breakfast")
+# The school years a record's periods name, and the instant the engine reads
+# for each.
+SCHOOL_YEARS = {"2025-26": "2026-01-01", "2026-27": "2026-07-01"}
+PARTICIPATION = ("all", "opt-in", "condition")
+
 # The lists the field table below was written against; the rule stops if a
 # parameter file's list differs.
 SCHOOL_MEAL_SOURCES = (
@@ -171,6 +230,48 @@ HEAD_START_SOURCES = (
     "pension_income",
     "military_service_income",
 )
+# The law's reading of each source in the engine's school-meal income (an
+# allow-list, U1): "full" where a citation says the law counts it in full,
+# "open" otherwise, which the rule takes as anywhere from zero to the stated
+# amount. 7 CFR 245.6(a)(5)(ii) lists "earnings, wages, welfare, pensions,
+# support payments, unemployment compensation, social security and other cash
+# income"; "Manual" is the USDA Eligibility Manual for School Meals (FNS, June
+# 29, 2017, SP 36-2017, the newest edition the record could open; printed
+# pages).
+FULL, OPEN = "full", "open"
+CFR_INCOME = "7 CFR 245.6(a)(5)(ii)"
+LAW_INCOME = {
+    "employment_income": (FULL, f"{CFR_INCOME} 'earnings, wages'; Manual p. 26"),
+    "self_employment_income": (FULL, "Manual pp. 26-27: net income from self-owned business (a loss: LOSS)"),
+    "sstb_self_employment_income": (FULL, "Manual pp. 26-27: net income from self-owned business (a loss: LOSS)"),
+    "dividend_income": (FULL, f"{CFR_INCOME} 'investments'; Manual p. 26 investment income"),
+    "interest_income": (FULL, f"{CFR_INCOME} 'investments'; Manual p. 26 earned interest"),
+    "gi_cash_assistance": (OPEN, "Manual p. 26 counts regular cash payments and p. 32 not lump sums; a stated amount does not say which"),
+    "child_support_received": (FULL, f"{CFR_INCOME} 'support payments'; Manual pp. 26, 29"),
+    "social_security": (FULL, f"{CFR_INCOME} 'social security'; Manual pp. 26, 29"),
+    "ssi": (FULL, "Manual pp. 26, 29: Supplemental Security Income"),
+    "tanf": (FULL, f"{CFR_INCOME} 'welfare'"),
+    "general_assistance": (FULL, f"{CFR_INCOME} 'welfare'; Manual p. 26 regular cash assistance from State or local governments"),
+    "pension_income": (FULL, f"{CFR_INCOME} 'pensions'; Manual p. 26"),
+    "survivor_benefits": (OPEN, "Manual p. 26 counts pensions and annuities and p. 32 not lump sums such as insurance payouts"),
+    "financial_assistance": (OPEN, "Manual p. 26 counts regular cash payments from outside the household and p. 32 not lump sums"),
+    "miscellaneous_income": (OPEN, "26 CFR 1.61-14 items; Manual p. 26 counts money regularly available and p. 32 not lump sums"),
+    "veterans_benefits": (OPEN, "Manual p. 26 counts veterans' benefits; p. 30 adopts 20 CFR 416, App. to Subpart K, which excludes VA payments for children with spina bifida or certain birth defects (V(k), V(l))"),
+    "total_unemployment_compensation": (FULL, f"{CFR_INCOME} 'unemployment compensation'; Manual p. 26"),
+    "strike_benefits": (FULL, "Manual p. 26 strike benefits"),
+    "rental_income": (FULL, "Manual pp. 26, 28: net rental income (a loss: LOSS)"),
+    "retirement_distributions": (FULL, f"{CFR_INCOME}: cash withdrawn from savings and investments; Manual p. 26"),
+    "educational_assistance": (OPEN, "20 U.S.C. 1087uu; Manual pp. 30-31: student aid not available to pay for meals is excluded"),
+}
+# A person under 18 has earnings counted only from full-time or regular
+# part-time employment, and infrequent earnings are not counted (Manual pp.
+# 29-30), so a minor's earnings are open.
+MINOR_AGE = 18
+MINOR_EARNINGS = frozenset(
+    {"employment_income", "self_employment_income", "sstb_self_employment_income"}
+)
+MINOR_REASON = "a minor's earnings: Manual pp. 29-30 count only regular employment"
+
 # Each modeled state UI program: its state and the stated input that sets its
 # weeks (variables/gov/states/*/.../<program>.py; NJ and UT read their own
 # weeks inputs, default 0).
@@ -423,18 +524,20 @@ OTHER_FLAGS = frozenset(
     }
 )
 
-FACTORS = (
-    "guideline-year",
-    "program-date",
-    "F3",
-    "F4",
-    "F6",
+# The clause order; the records' program clauses (F3, F4, F6, U2, U3, ...) go
+# between program-date and UNRECORDED (factor_order).
+FACTORS_BEFORE_RECORDS = ("guideline-year", "program-date")
+FACTORS_AFTER_RECORDS = (
+    "UNRECORDED",
     "F2",
+    "U1",
     "LOSS",
     "F1",
     "F1-status",
+    "FOSTER",
     "N5",
 )
+STATIC_FACTORS = FACTORS_BEFORE_RECORDS + FACTORS_AFTER_RECORDS
 CLAUSES = {
     "guideline-year": (
         "guideline year: 42 U.S.C. 1758(b)(1)(A) sets the income guidelines for "
@@ -447,31 +550,30 @@ CLAUSES = {
         "2026 (CT, SC, NE, SD, HI from 2026-07-01) applies to part of the year; "
         "the engine reads every parameter at 2026-01-01"
     ),
-    "F3": (
-        "F3 Georgia: the FY2026 appropriation (HB 68, item 155.4) pays "
-        "reduced-price breakfast and lunch, and the engine notes FY2027 (HB 974); "
-        "the engine keeps GA false by reviewer decision "
-        "(state_covers_reduced_price_copay.yaml:210-217)"
-    ),
-    "F4": (
-        "F4 Virginia: Appropriation Act Item 125, paragraph 39 funds divisions "
-        "'to reduce or eliminate' the reduced-price charge; the engine keeps VA "
-        "false as a modeling choice (state_covers_reduced_price_copay.yaml:643-652)"
-    ),
-    "F6": (
-        "F6 Washington: RCW 28A.235.135 makes breakfast and lunch free to every "
-        "student of a public school serving any of grades K-4 with 30% or more "
-        "students eligible for free or reduced-price meals; the school is not "
-        "stated and the engine has WA false (state_universal_free_meals.yaml:321-322)"
+    "UNRECORDED": (
+        "UNRECORDED {state}: no survey has completed the record of {state}'s "
+        "school-meal programs (school_meal_state_records.json; the "
+        "51-jurisdiction survey, evidence/d2727/state-survey), so the rule reads "
+        "the state as if it had a program the engine does not model that makes "
+        "breakfast and lunch free for all students, the most any program the "
+        "definitions count can do"
     ),
     "F2": (
         "F2 income left out: the engine's school-meal income "
         "(income/sources.yaml) leaves out {fields}, which 7 CFR 245.6(a)(5)(ii) "
         "counts or may count"
     ),
+    "U1": (
+        "U1 income the law may not count in full: the engine counts {fields} in "
+        "school-meal income (income/sources.yaml), and the rule takes each "
+        "between zero and its stated amount"
+    ),
     "LOSS": (
         "counted loss: the engine nets {fields} below zero into school-meal "
-        "income; whether a loss offsets other income for school meals is open"
+        "income; the USDA Eligibility Manual for School Meals (June 29, 2017, "
+        "p. 28) lists a negative self-employment income as zero, does not "
+        "reduce wages by a business loss and treats rental income the same way, "
+        "so the rule takes a loss between netted and zero"
     ),
     "F1": (
         "F1 Head Start: a member aged 3 to 5 may be Head Start-eligible in the "
@@ -485,9 +587,17 @@ CLAUSES = {
         "status over the unit (school_meals/categorical_eligibility.yaml); "
         "7 CFR 245.2 covers that child"
     ),
+    "FOSTER": (
+        "FOSTER foster care now or before: the prompt says a child aged 5 to 17 "
+        "was in foster care; 7 CFR 245.2 makes a child categorically eligible "
+        "only as a foster child formally placed by a court or a State agency, so "
+        "a former foster child qualifies by income"
+    ),
     "N5": (
         "N5 limit: income within $1 of a limit, where the engine's float32 ratio "
-        "(school_meal_tier.py:38-44) can fall either side"
+        "(school_meal_tier.py:38-44) can fall either side; a deliberate margin, "
+        "since the engine test found the engine inclusive at each exact limit it "
+        "tried"
     ),
 }
 
@@ -563,6 +673,9 @@ class RuleParameters:
     ssi_individual_monthly: float
     ssi_aged_threshold: float
     sha256: dict
+    # State -> Record; a state with no record reads as not complete.
+    records: dict = field(default_factory=dict)
+    records_sha256: str = ""
 
     def programs(self, state: str, instant: str) -> Programs:
         def get(name):
@@ -596,6 +709,134 @@ class RuleParameters:
         return first + additional * (size - 1)
 
 
+@dataclass(frozen=True)
+class Program:
+    """A state program from the records."""
+
+    id: str
+    kind: str
+    share: float | None
+    name: str
+    citation: str
+    cited: str
+    participation: str
+    condition: str | None
+    periods: tuple[str, ...]
+    engine: str | None
+    engine_note: str | None
+
+    @property
+    def toggles(self) -> bool:
+        """Whether the law has a reading the engine lacks: the engine does not
+        model the program, or a school must meet a condition to join it."""
+        return self.engine is None or self.participation == "condition"
+
+
+@dataclass(frozen=True)
+class Record:
+    """A jurisdiction's record: its programs, and whether a survey vouches
+    that they are every program that serves meals free beyond the federal
+    rules."""
+
+    state: str
+    complete: bool
+    source: str
+    programs: tuple[Program, ...]
+
+
+def load_records(path: Path | None = None) -> tuple[dict, str]:
+    """Read the pinned records file; refuse any other or a malformed one."""
+    path = Path(path) if path is not None else RECORDS_FILE
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != RECORDS_SHA256:
+        raise ValueError(f"{path} is not the d2758 records file (sha256 {digest})")
+    raw = json.loads(data.decode("utf-8"))["jurisdictions"]
+    if sorted(raw) != sorted(JURISDICTIONS):
+        raise ValueError("the records do not cover the 50 states and D.C. exactly")
+    records, ids = {}, set()
+    for state, entry in raw.items():
+        programs = []
+        for item in entry["programs"]:
+            program = Program(
+                id=item["id"],
+                kind=item["kind"],
+                share=None if item["share"] is None else float(item["share"]),
+                name=item["name"],
+                citation=item["citation"],
+                cited=item["cited"],
+                participation=item["participation"],
+                condition=item["condition"],
+                periods=tuple(item["periods"]),
+                engine=item["engine"],
+                engine_note=item["engine_note"],
+            )
+            problems = [
+                program.kind not in KIND_PARAMETER,
+                (program.share is not None) != (program.kind in LIMIT_KINDS),
+                not program.citation.strip(),
+                program.cited not in ("opened", "engine-cited"),
+                program.participation not in PARTICIPATION,
+                bool(program.condition) != (program.participation == "condition"),
+                not program.periods or not set(program.periods) <= set(SCHOOL_YEARS),
+                program.engine not in (None, KIND_PARAMETER.get(program.kind)),
+                program.engine is None and not program.engine_note,
+                program.id in ids or program.id in STATIC_FACTORS,
+            ]
+            if any(problems):
+                raise ValueError(f"malformed record entry {state} {item}")
+            ids.add(program.id)
+            programs.append(program)
+        records[state] = Record(
+            state=state,
+            complete=bool(entry["complete"]),
+            source=entry["source"],
+            programs=tuple(programs),
+        )
+    return records, digest
+
+
+def check_records(records: dict, state: dict) -> None:
+    """The records' programs the engine models are exactly its parameters'
+    2026 values, and the programs they say it leaves out are not among them,
+    in every jurisdiction the records cover (load_records holds those to the
+    50 states and D.C.)."""
+    for kind, name in KIND_PARAMETER.items():
+        for year, instant in SCHOOL_YEARS.items():
+            engine = {}
+            for code in records:
+                value = _at(state[name][code], instant)
+                if value:
+                    engine[code] = value
+            modeled, left_out = {}, set()
+            for code, record in records.items():
+                for program in record.programs:
+                    if program.kind != kind or year not in program.periods:
+                        continue
+                    if program.engine is None:
+                        left_out.add(code)
+                    else:
+                        modeled[code] = program.share if kind in LIMIT_KINDS else True
+            if engine != modeled:
+                raise ValueError(
+                    f"the records' {kind} programs for {year} are {modeled}; the "
+                    f"engine's {name} is {engine}"
+                )
+            if left_out & set(engine):
+                raise ValueError(f"{name} models {left_out & set(engine)} in {year}")
+
+
+def factor_order(parameters: "RuleParameters") -> tuple[str, ...]:
+    """Every clause the rule can name, in order."""
+    ids = sorted(
+        program.id
+        for record in parameters.records.values()
+        for program in record.programs
+        if program.toggles
+    )
+    return FACTORS_BEFORE_RECORDS + tuple(ids) + FACTORS_AFTER_RECORDS
+
+
 def default_parameter_root() -> Path:
     spec = importlib.util.find_spec("policyengine_us")
     if spec is None or not spec.submodule_search_locations:
@@ -606,8 +847,11 @@ def default_parameter_root() -> Path:
     return Path(list(spec.submodule_search_locations)[0]) / "parameters"
 
 
-def load_parameters(root: Path | None = None) -> RuleParameters:
-    """Read the pinned parameter files; refuse any that differ from 2.90.4's."""
+def load_parameters(
+    root: Path | None = None, records_path: Path | None = None
+) -> RuleParameters:
+    """Read the pinned parameter files and records; refuse any that differ
+    from 2.90.4's, or records that do not match them."""
     root = Path(root) if root is not None else default_parameter_root()
     raw = {}
     sha = {}
@@ -693,6 +937,10 @@ def load_parameters(root: Path | None = None) -> RuleParameters:
     unknown = set(modeled) - set(MODELED_UI_WEEKS)
     if unknown:
         raise ValueError(f"modeled UI programs the rule does not know: {unknown}")
+    if set(LAW_INCOME) != set(SCHOOL_MEAL_SOURCES):
+        raise ValueError("LAW_INCOME must give the law's reading of every source")
+    records, records_sha256 = load_records(records_path)
+    check_records(records, state)
 
     return RuleParameters(
         state=state,
@@ -724,6 +972,8 @@ def load_parameters(root: Path | None = None) -> RuleParameters:
             JANUARY,
         ),
         sha256=sha,
+        records=records,
+        records_sha256=records_sha256,
     )
 
 
@@ -748,6 +998,14 @@ class Facts:
     left_out_low: float
     left_out_high: float
     left_out_fields: tuple[str, ...]
+    # What the law may take off (or add back to) counted income (U1).
+    open_low: float
+    open_high: float
+    open_fields: tuple[str, ...]
+    # A school-age child whose only status is foster care (FOSTER), and one
+    # with a runaway or migrant status.
+    foster_school_age: bool
+    other_status_school_age: bool
     ssi_people: int
     modeled_ui: bool
     head_start_age: bool
@@ -782,19 +1040,23 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
     left_low = 0.0
     left_high = 0.0
     left_fields = set()
+    open_low = 0.0
+    open_high = 0.0
+    open_fields = set()
     head_start_income = 0.0
     ssi_people = 0
     modeled_ui = False
     head_start_age = False
     school_age = flagged = unflagged = any_status = False
+    foster_only = other_status = False
     low_age, high_age = parameters.head_start_ages
     ui_programs = {
         MODELED_UI_WEEKS[program][0]: MODELED_UI_WEEKS[program][1]
         for program in parameters.modeled_ui
     }
 
-    def classify(name, value, own):
-        nonlocal counted, losses, left_low, left_high
+    def classify(name, value, own, minor=False):
+        nonlocal counted, losses, left_low, left_high, open_low, open_high
         if isinstance(value, bool):
             if name in (
                 SSI_STATUS_FLAGS
@@ -817,7 +1079,15 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
             return
         if name in COUNTED:
             counted += amount
-            if amount < 0:
+            source = COUNTED[name]
+            if LAW_INCOME[source][0] == OPEN or (minor and source in MINOR_EARNINGS):
+                # The law counts between nothing and the amount (U1); for a
+                # negative amount that reaches up to zero.
+                if amount:
+                    open_low += min(0.0, -amount)
+                    open_high += max(0.0, -amount)
+                    open_fields.add(name)
+            elif amount < 0:
                 losses += amount
                 loss_fields.add(name)
             return
@@ -841,7 +1111,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         own = {"employment_income": person.get("employment_income", 0.0)}
         own.update(person.get("inputs", {}))
         for name, value in own.items():
-            classify(name, value, own)
+            classify(name, value, own, minor=age < MINOR_AGE)
             overridden = name in OVERRIDDEN_BY and OVERRIDDEN_BY[name] in own
             if (
                 name in HEAD_START_COUNTED
@@ -850,11 +1120,16 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
             ):
                 head_start_income += float(value)
         status = any(own.get(flag) is True for flag in STATUS_FLAGS)
+        other = any(
+            own.get(flag) is True for flag in STATUS_FLAGS - {"was_in_foster_care"}
+        )
         any_status |= status
         if age in SCHOOL_AGES:
             school_age = True
             flagged |= status
             unflagged |= not status
+            other_status |= other
+            foster_only |= status and not other
         if low_age <= age < high_age:
             head_start_age = True
         if own.get("takes_up_ssi_if_eligible") is not False and (
@@ -895,6 +1170,11 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         left_out_low=left_low,
         left_out_high=left_high,
         left_out_fields=tuple(sorted(left_fields)),
+        open_low=open_low,
+        open_high=open_high,
+        open_fields=tuple(sorted(open_fields)),
+        foster_school_age=foster_only,
+        other_status_school_age=other_status,
         ssi_people=ssi_people,
         modeled_ui=modeled_ui,
         head_start_age=head_start_age,
@@ -1013,22 +1293,37 @@ def _plus(a, low: float, high: float):
 # The rule --------------------------------------------------------------------------
 
 
+def _toggle(programs: Programs, program: Program) -> Programs:
+    """The engine's programs with a record's program added (the engine does
+    not model it) or taken away (a school must meet a condition to join it)."""
+    on = program.engine is None
+    if program.kind in LIMIT_KINDS:
+        current = getattr(programs, program.kind)
+        return replace(programs, **{program.kind: max(current, program.share) if on else 0.0})
+    return replace(programs, **{program.kind: on})
+
+
 def _law_readings(facts: Facts, parameters: RuleParameters, factors) -> list:
     starts = {JANUARY, JULY}
     if "program-date" in factors:
         starts |= set(parameters.change_dates(facts.state))
+    record = parameters.records.get(facts.state)
+    toggles = [
+        program
+        for program in (record.programs if record else ())
+        if program.toggles and program.id in factors
+    ]
+    unrecorded = "UNRECORDED" in factors and not (record and record.complete)
     readings = []
     for start in sorted(starts):
         instant = start if "program-date" in factors else JANUARY
         year = 2025 if ("guideline-year" in factors and start < JULY) else 2026
         programs = parameters.programs(facts.state, instant)
         options = [programs]
-        if facts.state == "GA" and "F3" in factors:
-            options.append(replace(programs, copay_both=True))
-        if facts.state == "VA" and "F4" in factors:
-            options.append(replace(programs, copay_both=True))
-        if facts.state == "WA" and "F6" in factors:
-            options.append(replace(programs, universal_meals=True))
+        for program in toggles:
+            options = options + [_toggle(option, program) for option in options]
+        if unrecorded:
+            options = options + [replace(option, universal_meals=True) for option in options]
         guideline = parameters.guideline(year, facts.state, facts.size)
         for option in options:
             reading = (option, limits_for(option, guideline))
@@ -1062,11 +1357,11 @@ def _head_start_categorical(facts: Facts, parameters: RuleParameters, factors, g
 
 
 def can_differ(
-    facts: Facts, parameters: RuleParameters, output: str, factors=FACTORS
+    facts: Facts, parameters: RuleParameters, output: str, factors=None
 ) -> bool:
     """Whether a reading among those the factors allow can give another answer
     than the engine, for some value of what the stated facts leave open."""
-    factors = frozenset(factors)
+    factors = frozenset(factor_order(parameters) if factors is None else factors)
     if not facts.school_age or facts.categorical:
         return False
     guideline = parameters.guideline(2026, facts.state, facts.size)
@@ -1081,8 +1376,23 @@ def can_differ(
         high_extra = INF  # state supplementary payments
     if "LOSS" in factors:
         high_extra -= facts.counted_losses
+    if "U1" in factors:
+        low_extra += facts.open_low
+        high_extra += facts.open_high
     readings = _law_readings(facts, parameters, factors)
     status_spread = "F1-status" in factors and facts.any_status_flag
+    # The law's reading of the children: as stated, and (FOSTER) with a
+    # school-age child whose only status is foster care as a former foster
+    # child, who qualifies by income.
+    law_facts = [facts]
+    if "FOSTER" in factors and facts.foster_school_age:
+        law_facts.append(
+            replace(
+                facts,
+                flagged_school_age=facts.other_status_school_age,
+                unflagged_school_age=True,
+            )
+        )
 
     for head_start in _head_start_categorical(facts, parameters, factors, guideline):
         whole_unit = head_start or status_spread
@@ -1105,9 +1415,12 @@ def can_differ(
                     for law_piece, law_point in _pieces(limits.breakpoints()):
                         if _empty(_intersect(law_piece, law_incomes)):
                             continue
-                        law = answer(output, law_point, programs, limits, facts, False)
-                        if law != engine:
-                            return True
+                        for children in law_facts:
+                            law = answer(
+                                output, law_point, programs, limits, children, False
+                            )
+                            if law != engine:
+                                return True
     return False
 
 
@@ -1116,21 +1429,24 @@ def applicable_factors(facts: Facts, parameters: RuleParameters) -> tuple[str, .
     out = ["guideline-year", "N5"]
     if parameters.change_dates(facts.state):
         out.append("program-date")
-    if facts.state == "GA":
-        out.append("F3")
-    if facts.state == "VA":
-        out.append("F4")
-    if facts.state == "WA":
-        out.append("F6")
+    record = parameters.records.get(facts.state)
+    if record:
+        out += [program.id for program in record.programs if program.toggles]
+    if not (record and record.complete):
+        out.append("UNRECORDED")
     if facts.left_out_fields or facts.ssi_people:
         out.append("F2")
+    if facts.open_fields:
+        out.append("U1")
     if facts.loss_fields:
         out.append("LOSS")
     if facts.head_start_age:
         out.append("F1")
     if facts.any_status_flag:
         out.append("F1-status")
-    return tuple(f for f in FACTORS if f in out)
+    if facts.foster_school_age:
+        out.append("FOSTER")
+    return tuple(f for f in factor_order(parameters) if f in out)
 
 
 def causes(facts: Facts, parameters: RuleParameters, output: str) -> list[tuple[str, ...]]:
@@ -1148,26 +1464,53 @@ def causes(facts: Facts, parameters: RuleParameters, output: str) -> list[tuple[
     return found
 
 
-def _clause_text(name: str, facts: Facts) -> str:
+def _program_text(state: str, program: Program) -> str:
+    text = f"{program.id} {state} {program.name}: {program.citation}"
+    if program.condition:
+        text += f"; a school takes part only as {program.condition}"
+    if program.engine is None:
+        text += f"; {program.engine_note}"
+    else:
+        text += f"; the engine models it for every school ({program.engine})"
+    return text
+
+
+def _clause_text(name: str, facts: Facts, parameters: RuleParameters) -> str:
+    if name not in CLAUSES:
+        record = parameters.records[facts.state]
+        (program,) = [p for p in record.programs if p.id == name]
+        return _program_text(facts.state, program)
     text = CLAUSES[name]
+    if name == "UNRECORDED":
+        text = text.format(state=facts.state)
     if name == "F2":
         fields = list(facts.left_out_fields)
         if facts.ssi_people:
             fields.append("state supplementary payments (SSI is possible)")
         text = text.format(fields=", ".join(fields))
+    if name == "U1":
+        fields = []
+        for field_name in facts.open_fields:
+            source = COUNTED[field_name]
+            reading, reason = LAW_INCOME[source]
+            fields.append(f"{field_name} ({reason if reading == OPEN else MINOR_REASON})")
+        text = text.format(fields="; ".join(fields))
     if name == "LOSS":
         text = text.format(fields=", ".join(facts.loss_fields))
     return text
 
 
-def documentation(facts: Facts, found: list[tuple[str, ...]]) -> str:
+def documentation(
+    facts: Facts, found: list[tuple[str, ...]], parameters: RuleParameters
+) -> str:
     sets = "; or ".join(" + ".join(subset) for subset in found)
-    named = sorted({name for subset in found for name in subset}, key=FACTORS.index)
-    details = " | ".join(_clause_text(name, facts) for name in named)
+    order = factor_order(parameters)
+    named = sorted({name for subset in found for name in subset}, key=order.index)
+    details = " | ".join(_clause_text(name, facts, parameters) for name in named)
     return (
-        f"{RULE} rule (stated facts and policyengine-us {ENGINE_VERSION} parameter "
-        f"files only): some reading can give another answer than the engine through "
-        f"{sets}. {details}"
+        f"{RULE} rule (stated facts, policyengine-us {ENGINE_VERSION} parameter "
+        f"files and the state records only): some reading among those its clauses "
+        f"list can give another answer than the engine through {sets}. {details}"
     )
 
 
@@ -1182,7 +1525,7 @@ def exclusions(scenarios: list[dict], parameters: RuleParameters) -> list[dict]:
                     {
                         "scenario_id": facts.scenario_id,
                         "variable": output,
-                        "documentation": documentation(facts, found),
+                        "documentation": documentation(facts, found, parameters),
                         "rule": RULE,
                         "clauses": [list(subset) for subset in found],
                     }
@@ -1218,6 +1561,10 @@ def main(argv: list[str] | None = None) -> int:
         "engine": f"policyengine-us {ENGINE_VERSION}",
         "rule_sha256": hashlib.sha256(rule_path.read_bytes()).hexdigest(),
         "parameter_sha256": parameters.sha256,
+        "records_sha256": parameters.records_sha256,
+        "records_complete": sorted(
+            state for state, record in parameters.records.items() if record.complete
+        ),
         "households": len(scenarios),
         "exclusions": found,
     }

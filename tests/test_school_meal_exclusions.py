@@ -7,11 +7,12 @@ engine.
 Invariants (each a property test below):
 - With no clause allowed, the rule's engine and law readings coincide, so no
   cell is excluded: the rule's model of the engine agrees with itself.
-- Adding a clause that only adds law readings (GA, VA, WA, left-out income,
-  losses) to any set of clauses never takes an exclusion away. The
-  guideline-year, program-date, Head Start, status and float32 clauses replace
-  a reading rather than add one, so the rule judges a cell by all of its
-  applicable clauses together (causes() starts there).
+- Adding a clause that only adds law readings (the records' programs,
+  UNRECORDED, left-out and open income, losses, the former-foster reading) to
+  any set of clauses never takes an exclusion away. The guideline-year,
+  program-date, Head Start, status and float32 clauses replace a reading
+  rather than add one, so the rule judges a cell by all of its applicable
+  clauses together (causes() starts there).
 - A household with no one aged 5 to 17, or one that states SNAP or TANF
   receipt, FDPIR or homelessness, has no excluded cell.
 - Each set of clauses the rule reports excludes the cell on its own, and no
@@ -21,6 +22,7 @@ Invariants (each a property test below):
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import sys
 from pathlib import Path
@@ -63,8 +65,69 @@ STATE_PROGRAMS = {
     "CA": ((1, 1), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     "PA": ((0, 0), (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
     "HI": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 3.0), (0, 0)),
+    "OR": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (3.0, 3.0), (0, 0)),
+    # No record has been completed for TX here (UNRECORDED).
+    "TX": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
 }
 STATES = tuple(STATE_PROGRAMS)
+# Programs the engine does not model, or models though a school must meet a
+# condition to join them.
+UNMODELED = {
+    "GA": ("F3", "copay_both"),
+    "VA": ("F4", "copay_both"),
+    "WA": ("F6", "universal_meals"),
+    "MD": ("U2", "universal_breakfast"),
+    "OR": ("U3", "universal_breakfast"),
+}
+
+
+def make_records() -> dict:
+    """A record for each made-up state, complete but for TX: a program for
+    each parameter value the state has, and the programs in UNMODELED."""
+    kinds = list(rule.KIND_PARAMETER)
+    records = {}
+    for code, values in STATE_PROGRAMS.items():
+        programs = []
+        for kind, (january, july) in zip(kinds, values):
+            periods = tuple(
+                year for year, on in (("2025-26", january), ("2026-27", july)) if on
+            )
+            if periods:
+                limit = kind in rule.LIMIT_KINDS
+                programs.append(
+                    rule.Program(
+                        id=f"{code}-{kind}",
+                        kind=kind,
+                        share=float(july or january) if limit else None,
+                        name=kind,
+                        citation="made up",
+                        cited="opened",
+                        participation="all",
+                        condition=None,
+                        periods=periods,
+                        engine=rule.KIND_PARAMETER[kind],
+                        engine_note=None,
+                    )
+                )
+        if code in UNMODELED:
+            clause, kind = UNMODELED[code]
+            programs.append(
+                rule.Program(
+                    id=clause,
+                    kind=kind,
+                    share=None,
+                    name=kind,
+                    citation="made up",
+                    cited="opened",
+                    participation="condition",
+                    condition="a made-up condition",
+                    periods=("2025-26", "2026-27"),
+                    engine=None,
+                    engine_note="not modeled",
+                )
+            )
+        records[code] = rule.Record(code, code != "TX", "made up", tuple(programs))
+    return records
 
 
 def make_parameters() -> rule.RuleParameters:
@@ -99,6 +162,7 @@ def make_parameters() -> rule.RuleParameters:
         ssi_individual_monthly=994.0,
         ssi_aged_threshold=65.0,
         sha256={},
+        records=make_records(),
     )
 
 
@@ -205,6 +269,63 @@ def test_georgia_virginia_and_washington_alternatives():
     assert causes(state="GA", wages=1.0 * g(2026)) == []
 
 
+def test_maryland_and_oregon_breakfast_programs():
+    # U2: free breakfast at Meals for Achievement schools, at any income.
+    assert causes(state="MD", wages=2.5 * g(2026)) == [("U2",)]
+    assert causes(REDUCED, state="MD", wages=2.5 * g(2026)) == []
+    # U3: free breakfast at 70% sites; below OR's 300% limit the engine
+    # already gives free meals.
+    assert causes(state="OR", wages=3.5 * g(2026)) == [("U3",)]
+    assert causes(state="OR", wages=2.5 * g(2026)) == []
+
+
+def test_a_state_with_no_complete_record_is_unrecorded():
+    # A program the record does not list can make the free output 1 and the
+    # reduced output 0, and nothing else.
+    assert causes(state="TX", wages=2.5 * g(2026)) == [("UNRECORDED",)]
+    assert causes(REDUCED, state="TX", wages=1.6 * g(2026)) == [("UNRECORDED",)]
+    assert causes(state="TX", wages=1.0 * g(2026)) == []
+    assert causes(REDUCED, state="TX", wages=2.5 * g(2026)) == []
+    # A state missing from the records reads the same way.
+    bare = dataclasses.replace(
+        PARAMETERS,
+        records={k: v for k, v in PARAMETERS.records.items() if k != "AL"},
+    )
+    f = rule.facts_from_scenario(household(wages=2.5 * g(2026)), bare)
+    assert rule.causes(f, bare, FREE) == [("UNRECORDED",)]
+
+
+def test_income_the_law_may_not_count_in_full_is_u1():
+    # Educational assistance the engine counts and the law excludes in whole
+    # or part: wages at 128% of the guideline plus aid lifting the engine's
+    # income to 160%.
+    wages = 1.28 * g(2026)
+    aid = 0.32 * g(2026)
+    found = causes(wages=wages, adult_inputs={"educational_assistance": aid})
+    assert found == [("U1",)]
+    assert causes(REDUCED, wages=wages, adult_inputs={"educational_assistance": aid}) == [
+        ("U1",)
+    ]
+    f = facts(wages=wages, adult_inputs={"educational_assistance": aid})
+    assert f.counted == pytest.approx(wages + aid)
+    assert (f.open_low, f.open_high) == (pytest.approx(-aid), 0.0)
+    # Counted in full: social security.
+    assert causes(wages=wages, adult_inputs={"social_security_retirement": aid}) == []
+    # A minor's earnings are open (Manual pp. 29-30): a 16-year-old's wages
+    # lift the engine's income from 101% to 141% of the size-3 guideline.
+    scenario = household(wages=wages, child_ages=(10, 16))
+    scenario["children"][1]["employment_income"] = 0.4 * g(2026, size=3)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ("employment_income",)
+    assert rule.causes(f, PARAMETERS, FREE) == [("U1",)]
+    # An adult's wages are counted in full.
+    scenario["children"][1]["employment_income"] = 0.0
+    scenario["adults"][0]["employment_income"] = wages + 0.4 * g(2026, size=3)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ()
+    assert rule.causes(f, PARAMETERS, FREE) == []
+
+
 def test_income_the_engine_leaves_out_is_f2():
     found = causes(wages=0.0, adult_inputs={"alimony_income": 60_000.0})
     assert found == [("F2",)]
@@ -277,8 +398,13 @@ def test_possible_ssi_with_a_head_start_age_child_is_f1():
 def test_a_status_flag_off_the_school_age_child_is_f1_status():
     found = causes(wages=2.5 * g(2026), adult_inputs={"was_in_foster_care": True})
     assert found == [("F1-status",)]
-    # On the only school-age child, the law makes that child free too.
-    assert causes(wages=2.5 * g(2026), child_inputs={"was_in_foster_care": True}) == []
+    # On the only school-age child, the law makes that child free too, if
+    # the child is a foster child now; a former one qualifies by income.
+    assert causes(wages=2.5 * g(2026), child_inputs={"was_in_foster_care": True}) == [
+        ("FOSTER",)
+    ]
+    # A runaway child has no such second reading.
+    assert causes(wages=2.5 * g(2026), child_inputs={"is_runaway_child": True}) == []
 
 
 def test_an_income_at_an_engine_limit_is_n5_or_guideline_year():
@@ -329,6 +455,9 @@ def test_the_field_classes_do_not_overlap():
         | rule.OTHER_FLAGS
     )
     assert not flags & set().union(*classes.values())
+    assert set(rule.LAW_INCOME) == set(rule.SCHOOL_MEAL_SOURCES)
+    assert rule.MINOR_EARNINGS <= set(rule.SCHOOL_MEAL_SOURCES)
+    assert set(rule.factor_order(PARAMETERS)) >= set(rule.STATIC_FACTORS)
     assert rule.HEAD_START_COUNTED <= set(rule.COUNTED) | rule.LEFT_OUT
     assert set(rule.OVERRIDDEN_BY) <= set(rule.COUNTED)
     assert set(rule.OVERRIDDEN_BY.values()) <= set(rule.COUNTED)
@@ -341,18 +470,50 @@ def test_the_documentation_names_each_clause_and_the_left_out_fields():
     f = facts(state="GA", wages=1.6 * g(2026), adult_inputs={"alimony_income": 20_000.0})
     found = rule.causes(f, PARAMETERS, REDUCED)
     assert found == [("F3",), ("F2",)]
-    text = rule.documentation(f, found)
+    text = rule.documentation(f, found, PARAMETERS)
     assert text.startswith("d2758 rule")
     assert "F3; or F2" in text
-    for name in ("F3", "F2"):
-        assert rule.CLAUSES[name].split(":")[0] in text
+    assert "F3 GA copay_both: made up; a school takes part only as a made-up condition" in text
+    assert rule.CLAUSES["F2"].split(":")[0] in text
     assert "alimony_income" in text
-    assert "{fields}" not in text
+    assert "{fields}" not in text and "{state}" not in text
+    f = facts(state="TX", wages=1.28 * g(2026), adult_inputs={"educational_assistance": 0.32 * g(2026)})
+    found = rule.causes(f, PARAMETERS, FREE)
+    text = rule.documentation(f, found, PARAMETERS)
+    assert "UNRECORDED TX" in text and "20 U.S.C. 1087uu" in text
     entry = rule.exclusions([household(state="GA", wages=1.6 * g(2026))], PARAMETERS)
     assert {e["variable"] for e in entry} == set(rule.OUTPUTS)
     for e in entry:
         assert set(e) >= {"scenario_id", "variable", "documentation"}
         assert e["documentation"].strip()
+
+
+def test_the_records_must_match_the_engines_parameters():
+    rule.check_records(PARAMETERS.records, PARAMETERS.state)
+    records = dict(PARAMETERS.records)
+    records["AL"] = rule.Record(
+        "AL",
+        True,
+        "made up",
+        (
+            rule.Program(
+                "AL-x", "copay_both", None, "x", "made up", "opened", "all", None,
+                ("2025-26", "2026-27"), "state_covers_reduced_price_copay", None,
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="copay_both"):
+        rule.check_records(records, PARAMETERS.state)
+
+
+def test_load_records_refuses_other_files(tmp_path):
+    path = tmp_path / "records.json"
+    path.write_text(rule.RECORDS_FILE.read_text().replace('"complete": false', '"complete": true', 1))
+    with pytest.raises(ValueError, match="is not the d2758 records file"):
+        rule.load_records(path)
+    records, digest = rule.load_records()
+    assert digest == rule.RECORDS_SHA256
+    assert sorted(records) == sorted(rule.JURISDICTIONS)
 
 
 def test_load_parameters_refuses_other_files(tmp_path):
@@ -366,9 +527,15 @@ def test_load_parameters_refuses_other_files(tmp_path):
 
 # Properties -------------------------------------------------------------------
 
-# Clauses that only add law readings (programs or a wider law income).
-ADDITIVE = ("F3", "F4", "F6", "F2", "LOSS")
-COUNTED_SAMPLE = ("rental_income", "social_security_retirement", "veterans_benefits")
+# Clauses that only add law readings (programs, a wider law income, the
+# former-foster reading).
+ADDITIVE = ("F3", "F4", "F6", "U2", "U3", "UNRECORDED", "F2", "U1", "LOSS", "FOSTER")
+COUNTED_SAMPLE = (
+    "rental_income",
+    "social_security_retirement",
+    "veterans_benefits",
+    "educational_assistance",
+)
 LEFT_SAMPLE = ("alimony_income", "farm_operations_income", "short_term_capital_gains")
 
 
@@ -396,6 +563,11 @@ def drawn(draw):
         adult_inputs["was_in_foster_care"] = True
     if draw(st.booleans()):
         adult_inputs["weeks_unemployed"] = 10.0
+    child_inputs = {}
+    if draw(st.booleans()):
+        child_inputs[draw(st.sampled_from(("was_in_foster_care", "is_runaway_child")))] = True
+    if draw(st.booleans()):
+        child_inputs["employment_income"] = float(draw(st.integers(0, 15_000)))
     adult_age = draw(st.sampled_from((30, 40, 70)))
     return household(
         state=state,
@@ -403,6 +575,7 @@ def drawn(draw):
         child_ages=ages,
         adult_age=adult_age,
         adult_inputs=adult_inputs,
+        child_inputs=child_inputs,
     )
 
 
@@ -421,7 +594,7 @@ def test_with_no_clause_nothing_is_excluded(scenario, output):
 @given(
     drawn(),
     st.sampled_from(rule.OUTPUTS),
-    st.sets(st.sampled_from(rule.FACTORS)),
+    st.sets(st.sampled_from(rule.factor_order(PARAMETERS))),
     st.sets(st.sampled_from(ADDITIVE), min_size=1),
 )
 def test_an_added_reading_never_removes_an_exclusion(scenario, output, base, added):

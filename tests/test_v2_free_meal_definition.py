@@ -604,9 +604,7 @@ def rule_parameters(mode: str):
     """The rule's parameters: as they stand, or with every state record read
     as complete."""
     p = parameters()
-    if mode == "real" or not hasattr(p, "records"):
-        # A rule without state records (before d2758 round 3) has no
-        # default to drop.
+    if mode == "real":
         return p
     return dataclasses.replace(
         p,
