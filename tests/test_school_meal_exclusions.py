@@ -1,0 +1,498 @@
+"""The d2758 school-meal exclusion rule's logic, on parameters written here.
+
+These tests need no engine. tests/test_v2_free_meal_definition.py runs the
+rule on policyengine-us 2.90.4's own parameter files and holds it to the
+engine.
+
+Invariants (each a property test below):
+- With no clause allowed, the rule's engine and law readings coincide, so no
+  cell is excluded: the rule's model of the engine agrees with itself.
+- Adding a clause that only adds law readings (GA, VA, WA, left-out income,
+  losses) to any set of clauses never takes an exclusion away. The
+  guideline-year, program-date, Head Start, status and float32 clauses replace
+  a reading rather than add one, so the rule judges a cell by all of its
+  applicable clauses together (causes() starts there).
+- A household with no one aged 5 to 17, or one that states SNAP or TANF
+  receipt, FDPIR or homelessness, has no excluded cell.
+- Each set of clauses the rule reports excludes the cell on its own, and no
+  smaller set does.
+- The interval helpers agree with a brute-force check on a grid of points.
+"""
+
+from __future__ import annotations
+
+import itertools
+import sys
+from pathlib import Path
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import school_meal_exclusions as rule  # noqa: E402
+
+FREE = rule.FREE_OUTPUT
+REDUCED = rule.REDUCED_OUTPUT
+ALWAYS = (False,)
+
+
+def _series(january, july=None):
+    out = [("0000-01-01", january)]
+    if july is not None and july != january:
+        out.append((rule.JULY, july))
+    return out
+
+
+# A small set of made-up states, one for each kind of program the parameter
+# files can hold. These values exercise the logic only; the engine module
+# (tests/test_v2_free_meal_definition.py) runs the rule on 2.90.4's own files.
+STATE_PROGRAMS = {
+    #      universal meals, universal breakfast, copay both, breakfast, lunch,
+    #      free limit, breakfast limit; each (January, July)
+    "AL": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "GA": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "VA": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "WA": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "CT": ((0, 0), (0, 1), (0, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "MD": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "ND": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (2.25, 2.25), (0, 0)),
+    "NH": ((0, 0), (0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 0)),
+    "UT": ((0, 0), (0, 0), (0, 0), (0, 0), (1, 1), (0, 0), (0, 0)),
+    "CA": ((1, 1), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "PA": ((0, 0), (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
+    "HI": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 3.0), (0, 0)),
+}
+STATES = tuple(STATE_PROGRAMS)
+
+
+def make_parameters() -> rule.RuleParameters:
+    state = {}
+    for index, name in enumerate(rule.STATE_PARAMETERS):
+        state[name] = {}
+        for code, values in STATE_PROGRAMS.items():
+            january, july = values[index]
+            if "limit" in name:
+                state[name][code] = _series(float(january), float(july))
+            else:
+                state[name][code] = _series(bool(january), bool(july))
+    return rule.RuleParameters(
+        state=state,
+        federal={"FREE": [("2011-01-01", 1.3)], "REDUCED": [("2011-01-01", 1.85)]},
+        guidelines={
+            2025: {
+                "CONTIGUOUS_US": (15_650, 5_500),
+                "AK": (19_550, 6_880),
+                "HI": (17_990, 6_330),
+            },
+            2026: {
+                "CONTIGUOUS_US": (15_960, 5_680),
+                "AK": (19_950, 7_100),
+                "HI": (18_360, 6_530),
+            },
+        },
+        head_start_ages=(3.0, 6.0),
+        head_start_statutory=1.0,
+        head_start_discretionary=1.3,
+        modeled_ui=("al_ui", "nj_unemployment_insurance", "pa_uc"),
+        ssi_individual_monthly=994.0,
+        ssi_aged_threshold=65.0,
+        sha256={},
+    )
+
+
+PARAMETERS = make_parameters()
+
+
+def household(
+    state="AL",
+    wages=0.0,
+    child_ages=(10,),
+    adult_age=40,
+    adult_inputs=None,
+    child_inputs=None,
+    spm=None,
+    household_inputs=None,
+    hid="h",
+):
+    return {
+        "id": hid,
+        "country": "us",
+        "state": state,
+        "year": 2026,
+        "adults": [
+            {
+                "name": "adult1",
+                "age": adult_age,
+                "employment_income": float(wages),
+                "inputs": dict(adult_inputs or {}),
+            }
+        ],
+        "children": [
+            {
+                "name": f"child{i}",
+                "age": age,
+                "employment_income": 0.0,
+                "inputs": dict(child_inputs or {}) if i == 1 else {},
+            }
+            for i, age in enumerate(child_ages, start=1)
+        ],
+        "tax_unit_inputs": {},
+        "spm_unit_inputs": dict(spm or {}),
+        "household_inputs": dict(household_inputs or {}),
+    }
+
+
+def facts(**kwargs) -> rule.Facts:
+    return rule.facts_from_scenario(household(**kwargs), PARAMETERS)
+
+
+def causes(output=FREE, **kwargs):
+    return rule.causes(facts(**kwargs), PARAMETERS, output)
+
+
+def g(year, state="AL", size=2):
+    return PARAMETERS.guideline(year, state, size)
+
+
+# Examples: each clause alone -------------------------------------------------
+
+
+def test_income_between_the_two_guideline_years_limits_is_guideline_year():
+    # Size 2: 130% of the 2025 guideline ($27,495) is lower than 130% of the
+    # 2026 one ($28,132). Take the midpoint of the gap.
+    low, high = 1.30 * g(2025), 1.30 * g(2026)
+    assert low < high
+    found = causes(wages=(low + high) / 2)
+    assert ("guideline-year",) in found
+    assert all("guideline-year" in subset or "N5" in subset for subset in found)
+
+
+def test_an_income_clear_of_every_limit_is_not_excluded():
+    for share in (0.5, 1.1, 1.6, 2.1, 4.0):
+        wages = share * g(2026)
+        if any(abs(wages - s * g(y)) < 50 for s in (1.3, 1.85) for y in (2025, 2026)):
+            continue
+        assert causes(wages=wages) == [], share
+        assert causes(REDUCED, wages=wages) == [], share
+
+
+def test_a_july_program_is_program_date():
+    # CT adds universal breakfast and copay coverage from 2026-07-01.
+    found = causes(state="CT", wages=2.5 * g(2026))
+    assert found == [("program-date",)]
+    assert causes(REDUCED, state="CT", wages=2.5 * g(2026)) == []
+    # In the reduced band the July copay moves both outputs.
+    band = 1.6 * g(2026)
+    assert ("program-date",) in causes(state="CT", wages=band)
+    assert ("program-date",) in causes(REDUCED, state="CT", wages=band)
+
+
+def test_georgia_virginia_and_washington_alternatives():
+    band = 1.6 * g(2026)
+    assert causes(state="GA", wages=band) == [("F3",)]
+    assert causes(REDUCED, state="GA", wages=band) == [("F3",)]
+    assert causes(state="VA", wages=band) == [("F4",)]
+    assert causes(REDUCED, state="VA", wages=band) == [("F4",)]
+    # WA already pays the reduced-price charge, so K-4 universal meals move
+    # only the free output, and only above 185%.
+    assert causes(state="WA", wages=band) == []
+    assert causes(state="WA", wages=2.5 * g(2026)) == [("F6",)]
+    assert causes(REDUCED, state="WA", wages=2.5 * g(2026)) == []
+    # Outside the band (and the gaps) GA and VA are not excluded.
+    assert causes(state="GA", wages=2.5 * g(2026)) == []
+    assert causes(state="GA", wages=1.0 * g(2026)) == []
+
+
+def test_income_the_engine_leaves_out_is_f2():
+    found = causes(wages=0.0, adult_inputs={"alimony_income": 60_000.0})
+    assert found == [("F2",)]
+    # A part of a stated amount adds nothing: overtime inside wages.
+    assert (
+        causes(wages=1.0 * g(2026), adult_inputs={"fsla_overtime_premium": 30_000.0})
+        == []
+    )
+    # Without its parent it is left-out income.
+    assert causes(wages=0.0, adult_inputs={"fsla_overtime_premium": 60_000.0}) == [
+        ("F2",)
+    ]
+
+
+def test_an_input_a_stated_parent_overrides_is_left_out():
+    # employment_income is always stated, so the engine ignores
+    # employment_income_before_lsr; the law may count it.
+    f = facts(wages=10_000.0, adult_inputs={"employment_income_before_lsr": 5_000.0})
+    assert f.counted == 10_000.0
+    assert f.left_out_fields == ("employment_income_before_lsr",)
+    assert f.head_start_income == 10_000.0
+    # Without its parent, the engine adds it.
+    f = facts(adult_inputs={"self_employment_income_before_lsr": 5_000.0})
+    assert f.counted == 5_000.0 and f.left_out_fields == ()
+    assert f.head_start_income == 5_000.0
+    f = facts(
+        adult_inputs={
+            "self_employment_income": 7_000.0,
+            "self_employment_income_before_lsr": 5_000.0,
+        }
+    )
+    assert f.counted == 7_000.0 and f.head_start_income == 7_000.0
+    assert f.left_out_fields == ("self_employment_income_before_lsr",)
+
+
+def test_a_counted_loss_is_loss():
+    wages = 1.85 * g(2026) + 2_000
+    found = causes(REDUCED, wages=wages, adult_inputs={"rental_income": -4_000.0})
+    assert ("LOSS",) in found
+
+
+def test_a_head_start_age_child_beside_a_school_age_child_is_f1():
+    # Wages at 95% of the guideline (Head Start eligible), rental income lifting
+    # school-meal income to 168%: the engine gives free meals to the unit.
+    size3 = g(2026, size=3)
+    found = causes(
+        wages=0.95 * size3, child_ages=(4, 10), adult_inputs={"rental_income": 20_000}
+    )
+    assert found == [("F1",)]
+    assert causes(
+        REDUCED,
+        wages=0.95 * size3,
+        child_ages=(4, 10),
+        adult_inputs={"rental_income": 20_000},
+    ) == [("F1",)]
+    # A five-year-old is both Head Start age and school age.
+    assert causes(
+        wages=0.95 * g(2026), child_ages=(5,), adult_inputs={"rental_income": 20_000}
+    ) == [("F1",)]
+    # Head Start income above the guideline and no SSI: no spread.
+    assert causes(wages=1.6 * size3, child_ages=(4, 10)) == []
+
+
+def test_possible_ssi_with_a_head_start_age_child_is_f1():
+    size3 = g(2026, size=3)
+    found = causes(wages=1.7 * size3, child_ages=(4, 10), adult_age=70)
+    assert ("F1",) in found
+
+
+def test_a_status_flag_off_the_school_age_child_is_f1_status():
+    found = causes(wages=2.5 * g(2026), adult_inputs={"was_in_foster_care": True})
+    assert found == [("F1-status",)]
+    # On the only school-age child, the law makes that child free too.
+    assert causes(wages=2.5 * g(2026), child_inputs={"was_in_foster_care": True}) == []
+
+
+def test_an_income_at_an_engine_limit_is_n5_or_guideline_year():
+    found = causes(REDUCED, wages=1.85 * g(2026))
+    assert ("N5",) in found
+    assert ("guideline-year",) in found
+
+
+def test_stated_receipt_or_homelessness_excludes_nothing():
+    band = 1.6 * g(2026)
+    for spm in ({"receives_snap": True}, {"receives_tanf": True}, {"fdpir": 100.0}):
+        for output in rule.OUTPUTS:
+            assert causes(output, state="GA", wages=band, spm=spm) == []
+    assert (
+        causes(state="GA", wages=band, household_inputs={"is_homeless": True}) == []
+    )
+
+
+def test_no_one_aged_5_to_17_excludes_nothing():
+    for ages in ((), (3,), (18,), (2, 4)):
+        for output in rule.OUTPUTS:
+            assert causes(output, state="GA", wages=1.6 * g(2026), child_ages=ages) == []
+
+
+def test_an_unclassified_field_stops_the_rule():
+    with pytest.raises(rule.UnclassifiedField):
+        facts(adult_inputs={"lottery_jackpot": 1.0})
+    with pytest.raises(rule.UnclassifiedField):
+        facts(adult_inputs={"is_wizard": True})
+    with pytest.raises(rule.UnclassifiedField):
+        facts(spm={"spm_unit_mystery": 2.0})
+
+
+def test_the_field_classes_do_not_overlap():
+    classes = {
+        "counted": set(rule.COUNTED),
+        "left_out": set(rule.LEFT_OUT),
+        "components": set(rule.COMPONENTS),
+        "not_income": set(rule.NOT_INCOME),
+    }
+    for (a, x), (b, y) in itertools.combinations(classes.items(), 2):
+        assert not x & y, (a, b, x & y)
+    flags = (
+        rule.SSI_STATUS_FLAGS
+        | rule.STATUS_FLAGS
+        | rule.RECEIPT_FLAGS
+        | rule.HEAD_START_FLAGS
+        | rule.OTHER_FLAGS
+    )
+    assert not flags & set().union(*classes.values())
+    assert rule.HEAD_START_COUNTED <= set(rule.COUNTED) | rule.LEFT_OUT
+    assert set(rule.OVERRIDDEN_BY) <= set(rule.COUNTED)
+    assert set(rule.OVERRIDDEN_BY.values()) <= set(rule.COUNTED)
+    assert set(rule.COUNTED.values()) <= set(rule.SCHOOL_MEAL_SOURCES)
+
+
+def test_the_documentation_names_each_clause_and_the_left_out_fields():
+    # GA, reduced-price band, alimony that can lift income past 185%: the
+    # reduced-price cell is excluded by F3 or by F2 alone.
+    f = facts(state="GA", wages=1.6 * g(2026), adult_inputs={"alimony_income": 20_000.0})
+    found = rule.causes(f, PARAMETERS, REDUCED)
+    assert found == [("F3",), ("F2",)]
+    text = rule.documentation(f, found)
+    assert text.startswith("d2758 rule")
+    assert "F3; or F2" in text
+    for name in ("F3", "F2"):
+        assert rule.CLAUSES[name].split(":")[0] in text
+    assert "alimony_income" in text
+    assert "{fields}" not in text
+    entry = rule.exclusions([household(state="GA", wages=1.6 * g(2026))], PARAMETERS)
+    assert {e["variable"] for e in entry} == set(rule.OUTPUTS)
+    for e in entry:
+        assert set(e) >= {"scenario_id", "variable", "documentation"}
+        assert e["documentation"].strip()
+
+
+def test_load_parameters_refuses_other_files(tmp_path):
+    for relative in rule.PARAMETER_SHA256:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("description: not the engine's\n")
+    with pytest.raises(ValueError, match="is not policyengine-us 2.90.4's"):
+        rule.load_parameters(tmp_path)
+
+
+# Properties -------------------------------------------------------------------
+
+# Clauses that only add law readings (programs or a wider law income).
+ADDITIVE = ("F3", "F4", "F6", "F2", "LOSS")
+COUNTED_SAMPLE = ("rental_income", "social_security_retirement", "veterans_benefits")
+LEFT_SAMPLE = ("alimony_income", "farm_operations_income", "short_term_capital_gains")
+
+
+@st.composite
+def drawn(draw):
+    state = draw(st.sampled_from(STATES))
+    ages = tuple(draw(st.lists(st.integers(0, 18), min_size=0, max_size=3)))
+    size = 1 + len(ages)
+    base = PARAMETERS.guideline(2026, state, size)
+    shares = (1.0, 1.3, 1.6, 1.85, 2.0, 2.24, 2.25, 2.5, 3.0)
+    if draw(st.booleans()):
+        wages = draw(st.sampled_from(shares)) * base + draw(st.sampled_from((-1, 0, 1, 0.4)))
+    else:
+        wages = float(draw(st.integers(0, int(4 * base))))
+    adult_inputs = {}
+    if draw(st.booleans()):
+        adult_inputs[draw(st.sampled_from(COUNTED_SAMPLE))] = float(
+            draw(st.integers(-5_000, 20_000))
+        )
+    if draw(st.booleans()):
+        adult_inputs[draw(st.sampled_from(LEFT_SAMPLE))] = float(
+            draw(st.integers(-10_000, 30_000))
+        )
+    if draw(st.booleans()):
+        adult_inputs["was_in_foster_care"] = True
+    if draw(st.booleans()):
+        adult_inputs["weeks_unemployed"] = 10.0
+    adult_age = draw(st.sampled_from((30, 40, 70)))
+    return household(
+        state=state,
+        wages=wages,
+        child_ages=ages,
+        adult_age=adult_age,
+        adult_inputs=adult_inputs,
+    )
+
+
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(drawn(), st.sampled_from(rule.OUTPUTS))
+def test_with_no_clause_nothing_is_excluded(scenario, output):
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert not rule.can_differ(f, PARAMETERS, output, ())
+    # The status spread is the engine's own behavior, not a law reading: with
+    # it alone, a cell differs only if a status flag is stated.
+    if not f.any_status_flag:
+        assert not rule.can_differ(f, PARAMETERS, output, ("F1-status",))
+
+
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(
+    drawn(),
+    st.sampled_from(rule.OUTPUTS),
+    st.sets(st.sampled_from(rule.FACTORS)),
+    st.sets(st.sampled_from(ADDITIVE), min_size=1),
+)
+def test_an_added_reading_never_removes_an_exclusion(scenario, output, base, added):
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    if rule.can_differ(f, PARAMETERS, output, base):
+        assert rule.can_differ(f, PARAMETERS, output, set(base) | set(added))
+
+
+@settings(max_examples=150, deadline=None, derandomize=True)
+@given(drawn(), st.sampled_from(rule.OUTPUTS))
+def test_each_reported_clause_set_is_minimal_and_enough(scenario, output):
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    found = rule.causes(f, PARAMETERS, output)
+    assert bool(found) == rule.can_differ(f, PARAMETERS, output)
+    applicable = set(rule.applicable_factors(f, PARAMETERS))
+    for subset in found:
+        assert set(subset) <= applicable
+        assert rule.can_differ(f, PARAMETERS, output, subset)
+        for size in range(len(subset)):
+            for smaller in itertools.combinations(subset, size):
+                assert not rule.can_differ(f, PARAMETERS, output, smaller)
+    if not f.school_age or f.categorical:
+        assert found == []
+
+
+ENDPOINTS = st.sampled_from(
+    (-3.0, -1.0, 0.0, 0.5, 1.0, 2.0, 3.5, 5.0, rule.INF, -rule.INF)
+)
+
+
+@st.composite
+def intervals(draw):
+    lo, hi = sorted((draw(ENDPOINTS), draw(ENDPOINTS)))
+    return (lo, draw(st.booleans()), hi, draw(st.booleans()))
+
+
+def _contains(interval, x):
+    lo, lo_open, hi, hi_open = interval
+    above = x > lo or (x == lo and not lo_open)
+    below = x < hi or (x == hi and not hi_open)
+    return above and below
+
+
+GRID = [x / 4 for x in range(-24, 25)]
+
+
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(intervals(), intervals())
+def test_interval_intersection_matches_points(a, b):
+    both = rule._intersect(a, b)
+    for x in GRID:
+        assert _contains(both, x) == (_contains(a, x) and _contains(b, x))
+    if any(_contains(a, x) and _contains(b, x) for x in GRID):
+        assert not rule._empty(both)
+
+
+def test_pieces_cover_the_line_once():
+    pieces = list(rule._pieces([1.0, 2.0, 2.0, 5.0]))
+    for x in GRID + [1.0, 2.0, 5.0]:
+        hits = [piece for piece, _ in pieces if _contains(piece, x)]
+        assert len(hits) == 1, x
+    for piece, point in pieces:
+        assert _contains(piece, point)
+
+
+def test_rule_is_deterministic():
+    scenarios = [
+        household(state=s, wages=w * g(2026, s), hid=f"{s}{w}")
+        for s in STATES
+        for w in (1.0, 1.6, 2.5)
+    ]
+    assert rule.exclusions(scenarios, PARAMETERS) == rule.exclusions(
+        scenarios, PARAMETERS
+    )
