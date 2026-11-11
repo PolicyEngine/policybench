@@ -171,24 +171,60 @@ INF = math.inf
 
 # The parameter files the rule reads, as policyengine-us 2.90.4 ships them.
 PARAMETER_SHA256 = {
-    "gov/usda/school_meals/state_universal_free_meals.yaml": "f365567a7bdbb1d30f6fde227b5462fc31d5c23606442639fe3b41e50e51cc6b",
-    "gov/usda/school_meals/state_universal_free_breakfast.yaml": "ee081112920b1b04a514960d37aec7b363a70d839d021449bcc9e9a8a894aace",
-    "gov/usda/school_meals/state_covers_reduced_price_copay.yaml": "3ec74d059550e44a5f4fab67aa6682a0eba55b2c81f19a117c1e79c04a778d61",
-    "gov/usda/school_meals/state_covers_reduced_price_copay_breakfast_only.yaml": "2f89c71e19a9a98ed103fc24aa9e969ebe23337e8ceeaedb354f3e2138d4bdfb",
-    "gov/usda/school_meals/state_covers_reduced_price_copay_lunch_only.yaml": "16389c9f2a31907c578d3a835b13045b18528e0b922d3f3bdd7aefec6b066c99",
-    "gov/usda/school_meals/state_free_income_limit.yaml": "0e106fbfb66d564909f1ac54436eb59ed56d0557a0793a4e7c42ecb5925972e7",
-    "gov/usda/school_meals/state_free_income_limit_breakfast_only.yaml": "7e0b3b81c7a50c0d69f8ac2e1f42e6bb04ce64c1ee268bf99da1459be28f5bb1",
-    "gov/usda/school_meals/income/limit.yaml": "55e16f65e67c8f4be430b37ad31dc02aa8e157054cb74acc01fff05550fff8e1",
-    "gov/usda/school_meals/income/sources.yaml": "b4354da07012b75430828fd1137906ed6f9d80caec233658712411a4ed02df86",
-    "gov/usda/school_meals/categorical_eligibility.yaml": "792c9ae44f927cf67cacada61b1aebf2f6f794b1825aeb03c10a3e26bb3aeb67",
-    "gov/hhs/fpg.yaml": "d845e4d9eb377964b53b2d618f0271246dd642fc1f7327a70aa45150f20450ae",
-    "gov/hhs/head_start/age_range.yaml": "db5709e75854283df5dcb49ee5ce2a252697ff31c4a931af45bd8a1126973b9e",
-    "gov/hhs/head_start/income/sources.yaml": "829211d0032185a5c93ad68b1dbec737dff648badc85c23086ed0db9132384ec",
-    "gov/hhs/head_start/income_limit/statutory.yaml": "901316b48318ce38c626d1d20e644781a647d69252541c85ca07bf7271775b3d",
-    "gov/hhs/head_start/income_limit/discretionary.yaml": "f85fc90522d57385aab16fa471e496836ec663018c4c98553c925b38dc207eeb",
-    "gov/states/household/modeled_state_unemployment_compensation.yaml": "2622aad6c8b45ed6c3b0afd642acbc948c4c28090dac6081ab7bd0f4af69d1d2",
-    "gov/ssa/ssi/amount/individual.yaml": "e500c3a587d6d2fc94cace4388e9a97cff18c0c9c7fb16a34a230b2ce6fb4b74",
-    "gov/ssa/ssi/eligibility/aged_threshold.yaml": "6db6fb621418f1661eb7a4ddfbc65a81c238fcf2c76bbeb7a6db8d2778b41e0b",
+    "gov/usda/school_meals/state_universal_free_meals.yaml": (
+        "f365567a7bdbb1d30f6fde227b5462fc31d5c23606442639fe3b41e50e51cc6b"
+    ),
+    "gov/usda/school_meals/state_universal_free_breakfast.yaml": (
+        "ee081112920b1b04a514960d37aec7b363a70d839d021449bcc9e9a8a894aace"
+    ),
+    "gov/usda/school_meals/state_covers_reduced_price_copay.yaml": (
+        "3ec74d059550e44a5f4fab67aa6682a0eba55b2c81f19a117c1e79c04a778d61"
+    ),
+    "gov/usda/school_meals/state_covers_reduced_price_copay_breakfast_only.yaml": (
+        "2f89c71e19a9a98ed103fc24aa9e969ebe23337e8ceeaedb354f3e2138d4bdfb"
+    ),
+    "gov/usda/school_meals/state_covers_reduced_price_copay_lunch_only.yaml": (
+        "16389c9f2a31907c578d3a835b13045b18528e0b922d3f3bdd7aefec6b066c99"
+    ),
+    "gov/usda/school_meals/state_free_income_limit.yaml": (
+        "0e106fbfb66d564909f1ac54436eb59ed56d0557a0793a4e7c42ecb5925972e7"
+    ),
+    "gov/usda/school_meals/state_free_income_limit_breakfast_only.yaml": (
+        "7e0b3b81c7a50c0d69f8ac2e1f42e6bb04ce64c1ee268bf99da1459be28f5bb1"
+    ),
+    "gov/usda/school_meals/income/limit.yaml": (
+        "55e16f65e67c8f4be430b37ad31dc02aa8e157054cb74acc01fff05550fff8e1"
+    ),
+    "gov/usda/school_meals/income/sources.yaml": (
+        "b4354da07012b75430828fd1137906ed6f9d80caec233658712411a4ed02df86"
+    ),
+    "gov/usda/school_meals/categorical_eligibility.yaml": (
+        "792c9ae44f927cf67cacada61b1aebf2f6f794b1825aeb03c10a3e26bb3aeb67"
+    ),
+    "gov/hhs/fpg.yaml": (
+        "d845e4d9eb377964b53b2d618f0271246dd642fc1f7327a70aa45150f20450ae"
+    ),
+    "gov/hhs/head_start/age_range.yaml": (
+        "db5709e75854283df5dcb49ee5ce2a252697ff31c4a931af45bd8a1126973b9e"
+    ),
+    "gov/hhs/head_start/income/sources.yaml": (
+        "829211d0032185a5c93ad68b1dbec737dff648badc85c23086ed0db9132384ec"
+    ),
+    "gov/hhs/head_start/income_limit/statutory.yaml": (
+        "901316b48318ce38c626d1d20e644781a647d69252541c85ca07bf7271775b3d"
+    ),
+    "gov/hhs/head_start/income_limit/discretionary.yaml": (
+        "f85fc90522d57385aab16fa471e496836ec663018c4c98553c925b38dc207eeb"
+    ),
+    "gov/states/household/modeled_state_unemployment_compensation.yaml": (
+        "2622aad6c8b45ed6c3b0afd642acbc948c4c28090dac6081ab7bd0f4af69d1d2"
+    ),
+    "gov/ssa/ssi/amount/individual.yaml": (
+        "e500c3a587d6d2fc94cace4388e9a97cff18c0c9c7fb16a34a230b2ce6fb4b74"
+    ),
+    "gov/ssa/ssi/eligibility/aged_threshold.yaml": (
+        "6db6fb621418f1661eb7a4ddfbc65a81c238fcf2c76bbeb7a6db8d2778b41e0b"
+    ),
 }
 STATE_PARAMETERS = (
     "state_universal_free_meals",
@@ -280,26 +316,76 @@ FULL, OPEN = "full", "open"
 CFR_INCOME = "7 CFR 245.6(a)(5)(ii)"
 LAW_INCOME = {
     "employment_income": (FULL, f"{CFR_INCOME} 'earnings, wages'; Manual p. 26"),
-    "self_employment_income": (FULL, "Manual pp. 26-27: net income from self-owned business (a loss: LOSS)"),
-    "sstb_self_employment_income": (FULL, "Manual pp. 26-27: net income from self-owned business (a loss: LOSS)"),
-    "dividend_income": (FULL, f"{CFR_INCOME} 'investments'; Manual p. 26 investment income"),
-    "interest_income": (FULL, f"{CFR_INCOME} 'investments'; Manual p. 26 earned interest"),
-    "gi_cash_assistance": (OPEN, "Manual p. 26 counts regular cash payments and p. 32 not lump sums; a stated amount does not say which"),
-    "child_support_received": (FULL, f"{CFR_INCOME} 'support payments'; Manual pp. 26, 29"),
+    "self_employment_income": (
+        FULL,
+        "Manual pp. 26-27: net income from self-owned business (a loss: LOSS)",
+    ),
+    "sstb_self_employment_income": (
+        FULL,
+        "Manual pp. 26-27: net income from self-owned business (a loss: LOSS)",
+    ),
+    "dividend_income": (
+        FULL,
+        f"{CFR_INCOME} 'investments'; Manual p. 26 investment income",
+    ),
+    "interest_income": (
+        FULL,
+        f"{CFR_INCOME} 'investments'; Manual p. 26 earned interest",
+    ),
+    "gi_cash_assistance": (
+        OPEN,
+        "Manual p. 26 counts regular cash payments and p. 32 not lump sums; a stated "
+        "amount does not say which",
+    ),
+    "child_support_received": (
+        FULL,
+        f"{CFR_INCOME} 'support payments'; Manual pp. 26, 29",
+    ),
     "social_security": (FULL, f"{CFR_INCOME} 'social security'; Manual pp. 26, 29"),
     "ssi": (FULL, "Manual pp. 26, 29: Supplemental Security Income"),
     "tanf": (FULL, f"{CFR_INCOME} 'welfare'"),
-    "general_assistance": (FULL, f"{CFR_INCOME} 'welfare'; Manual p. 26 regular cash assistance from State or local governments"),
+    "general_assistance": (
+        FULL,
+        f"{CFR_INCOME} 'welfare'; Manual p. 26 regular cash assistance from State or "
+        "local governments",
+    ),
     "pension_income": (FULL, f"{CFR_INCOME} 'pensions'; Manual p. 26"),
-    "survivor_benefits": (OPEN, "Manual p. 26 counts pensions and annuities and p. 32 not lump sums such as insurance payouts"),
-    "financial_assistance": (OPEN, "Manual p. 26 counts regular cash payments from outside the household and p. 32 not lump sums"),
-    "miscellaneous_income": (OPEN, "26 CFR 1.61-14 items; Manual p. 26 counts money regularly available and p. 32 not lump sums"),
-    "veterans_benefits": (OPEN, "Manual p. 26 counts veterans' benefits; p. 30 adopts 20 CFR 416, App. to Subpart K, which excludes VA payments for children with spina bifida or certain birth defects (V(k), V(l))"),
-    "total_unemployment_compensation": (FULL, f"{CFR_INCOME} 'unemployment compensation'; Manual p. 26"),
+    "survivor_benefits": (
+        OPEN,
+        "Manual p. 26 counts pensions and annuities and p. 32 not lump sums such as "
+        "insurance payouts",
+    ),
+    "financial_assistance": (
+        OPEN,
+        "Manual p. 26 counts regular cash payments from outside the household and p. "
+        "32 not lump sums",
+    ),
+    "miscellaneous_income": (
+        OPEN,
+        "26 CFR 1.61-14 items; Manual p. 26 counts money regularly available and p. "
+        "32 not lump sums",
+    ),
+    "veterans_benefits": (
+        OPEN,
+        "Manual p. 26 counts veterans' benefits; p. 30 adopts 20 CFR 416, App. to "
+        "Subpart K, which excludes VA payments for children with spina bifida or "
+        "certain birth defects (V(k), V(l))",
+    ),
+    "total_unemployment_compensation": (
+        FULL,
+        f"{CFR_INCOME} 'unemployment compensation'; Manual p. 26",
+    ),
     "strike_benefits": (FULL, "Manual p. 26 strike benefits"),
     "rental_income": (FULL, "Manual pp. 26, 28: net rental income (a loss: LOSS)"),
-    "retirement_distributions": (FULL, f"{CFR_INCOME}: cash withdrawn from savings and investments; Manual p. 26"),
-    "educational_assistance": (OPEN, "20 U.S.C. 1087uu; Manual pp. 30-31: student aid not available to pay for meals is excluded"),
+    "retirement_distributions": (
+        FULL,
+        f"{CFR_INCOME}: cash withdrawn from savings and investments; Manual p. 26",
+    ),
+    "educational_assistance": (
+        OPEN,
+        "20 U.S.C. 1087uu; Manual pp. 30-31: student aid not available to pay for "
+        "meals is excluded",
+    ),
 }
 # A child's earnings, at any age, count only from full-time or regular
 # part-time employment (Manual p. 29), and infrequent earnings are not counted
@@ -655,8 +741,12 @@ NOT_INCOME = frozenset(
         "weeks_unemployed",
     }
 )
-SSI_STATUS_FLAGS = frozenset({"is_blind", "meets_ssi_disability_criteria", "receives_ssi"})
-STATUS_FLAGS = frozenset({"was_in_foster_care", "is_runaway_child", "is_migratory_child"})
+SSI_STATUS_FLAGS = frozenset(
+    {"is_blind", "meets_ssi_disability_criteria", "receives_ssi"}
+)
+STATUS_FLAGS = frozenset(
+    {"was_in_foster_care", "is_runaway_child", "is_migratory_child"}
+)
 RECEIPT_FLAGS = frozenset({"receives_snap", "receives_tanf"})
 HEAD_START_FLAGS = frozenset(
     {
@@ -1106,9 +1196,9 @@ def load_parameters(
     modeled = tuple(
         _at(
             _series(
-                raw["gov/states/household/modeled_state_unemployment_compensation.yaml"][
-                    "values"
-                ],
+                raw[
+                    "gov/states/household/modeled_state_unemployment_compensation.yaml"
+                ]["values"],
                 list,
             ),
             JANUARY,
@@ -1248,8 +1338,12 @@ def _dcm_ratios(
     adults = list(scenario.get("adults", []))
     if not adults:
         return INF, INF, ()
-    core = [a for a in adults if (a.get("inputs") or {}).get("is_tax_unit_head") is True
-            or (a.get("inputs") or {}).get("is_tax_unit_spouse") is True]
+    core = [
+        a
+        for a in adults
+        if (a.get("inputs") or {}).get("is_tax_unit_head") is True
+        or (a.get("inputs") or {}).get("is_tax_unit_spouse") is True
+    ]
     if not core:
         core = adults[:1]
     others = [a for a in adults if all(a is not c for c in core)]
@@ -1478,7 +1572,9 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
             "head_start_uses_discretionary_income_limit"
         )
         is True,
-        head_start_housing=group_inputs.get("head_start_applies_housing_cost_adjustment")
+        head_start_housing=group_inputs.get(
+            "head_start_applies_housing_cost_adjustment"
+        )
         is True,
     )
 
@@ -1553,7 +1649,9 @@ def answer(
         return int(output == FREE_OUTPUT)
     tiers = meal_tiers(income, programs, limits)
     if output == FREE_OUTPUT:
-        return int(facts.flagged_school_age or (facts.unflagged_school_age and FREE in tiers))
+        return int(
+            facts.flagged_school_age or (facts.unflagged_school_age and FREE in tiers)
+        )
     return int(facts.unflagged_school_age and REDUCED in tiers)
 
 
@@ -1594,7 +1692,9 @@ def _toggle(programs: Programs, program: Program) -> Programs:
     on = program.engine is None
     if program.kind in LIMIT_KINDS:
         current = getattr(programs, program.kind)
-        return replace(programs, **{program.kind: max(current, program.share) if on else 0.0})
+        return replace(
+            programs, **{program.kind: max(current, program.share) if on else 0.0}
+        )
     return replace(programs, **{program.kind: on})
 
 
@@ -1618,7 +1718,9 @@ def _law_readings(facts: Facts, parameters: RuleParameters, factors) -> list:
         for program in toggles:
             options = options + [_toggle(option, program) for option in options]
         if unrecorded:
-            options = options + [replace(option, universal_meals=True) for option in options]
+            options = options + [
+                replace(option, universal_meals=True) for option in options
+            ]
         guideline = parameters.guideline(year, facts.state, facts.size)
         for option in options:
             reading = (option, limits_for(option, guideline))
@@ -1627,7 +1729,9 @@ def _law_readings(facts: Facts, parameters: RuleParameters, factors) -> list:
     return readings
 
 
-def _head_start_categorical(facts: Facts, parameters: RuleParameters, factors, guideline):
+def _head_start_categorical(
+    facts: Facts, parameters: RuleParameters, factors, guideline
+):
     if "F1" not in factors or not facts.head_start_age:
         return {False}
     strict = facts.head_start_discretionary
@@ -1769,7 +1873,9 @@ def applicable_factors(facts: Facts, parameters: RuleParameters) -> tuple[str, .
     return tuple(f for f in factor_order(parameters) if f in out)
 
 
-def causes(facts: Facts, parameters: RuleParameters, output: str) -> list[tuple[str, ...]]:
+def causes(
+    facts: Facts, parameters: RuleParameters, output: str
+) -> list[tuple[str, ...]]:
     """The minimal sets of clauses that exclude the cell (empty if none)."""
     factors = applicable_factors(facts, parameters)
     if not can_differ(facts, parameters, output, factors):
@@ -1813,7 +1919,9 @@ def _clause_text(name: str, facts: Facts, parameters: RuleParameters) -> str:
         for field_name in facts.open_fields:
             source = COUNTED[field_name]
             reading, reason = LAW_INCOME[source]
-            fields.append(f"{field_name} ({reason if reading == OPEN else MINOR_REASON})")
+            fields.append(
+                f"{field_name} ({reason if reading == OPEN else MINOR_REASON})"
+            )
         text = text.format(fields="; ".join(fields))
     if name == "LOSS":
         text = text.format(fields=", ".join(facts.loss_fields))

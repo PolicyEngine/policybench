@@ -12,9 +12,10 @@ from the engine's school-meal income or the rule's ranges:
   in part or only in some cases), excluded, or not income. A negative
   self-employment, farm or rental amount counts as zero (Manual p. 28). A
   child (listed as one, at any age, or under 18) has earnings counted only
-  from regular employment (Manual pp. 29-30), so a child's are open. The engine supplies only what no stated
-  fact gives: its computed SSI, TANF and modeled unemployment compensation,
-  and SNAP and TANF for categorical eligibility. Where SSI is possible, state
+  from regular employment (Manual pp. 29-30), so a child's are open. The
+  engine supplies only what no stated fact gives: its computed SSI, TANF and
+  modeled unemployment compensation, and SNAP and TANF for categorical
+  eligibility. Where SSI is possible, state
   supplementary payments leave the top of the range open.
 - States: the records file lists each jurisdiction's programs with citations.
   A program a school joins or must join applies; one a school must meet a
@@ -161,8 +162,16 @@ FEDERAL_REDUCED = 1.85
 # The HHS poverty guidelines (first person, each additional person); test (a)
 # holds them to gov/hhs/fpg.yaml.
 GUIDELINES = {
-    2025: {"CONTIGUOUS_US": (15_650, 5_500), "AK": (19_550, 6_880), "HI": (17_990, 6_330)},
-    2026: {"CONTIGUOUS_US": (15_960, 5_680), "AK": (19_950, 7_100), "HI": (18_360, 6_530)},
+    2025: {
+        "CONTIGUOUS_US": (15_650, 5_500),
+        "AK": (19_550, 6_880),
+        "HI": (17_990, 6_330),
+    },
+    2026: {
+        "CONTIGUOUS_US": (15_960, 5_680),
+        "AK": (19_950, 7_100),
+        "HI": (18_360, 6_530),
+    },
 }
 
 COUNTED = "counted"
@@ -174,13 +183,27 @@ CFR = "7 CFR 245.6(a)(5)(ii)"
 # printed page numbers; evidence/d2727/sources/usda-eligibility-manual-2017.
 MANUAL = "Manual"
 _EARNINGS = (COUNTED, f"{CFR} 'earnings, wages'; {MANUAL} p. 26")
-_BUSINESS = (COUNTED, f"{MANUAL} pp. 26-28: net income from self-owned business, including farms; a loss is zero")
-_INVEST = (COUNTED, f"{CFR} 'investments'; {MANUAL} p. 26 investment income, earned interest")
+_BUSINESS = (
+    COUNTED,
+    f"{MANUAL} pp. 26-28: net income from self-owned business, including farms; a "
+    "loss is zero",
+)
+_INVEST = (
+    COUNTED,
+    f"{CFR} 'investments'; {MANUAL} p. 26 investment income, earned interest",
+)
 _SUPPORT = (COUNTED, f"{CFR} 'support payments'; {MANUAL} pp. 26, 29")
 _SOCIAL = (COUNTED, f"{CFR} 'social security'; {MANUAL} pp. 26, 29")
 _PENSION = (COUNTED, f"{CFR} 'pensions'; {MANUAL} p. 26")
-_WITHDRAWN = (COUNTED, f"{CFR}: 'cash amounts received or withdrawn from any source, including savings, investments'; {MANUAL} p. 26")
-_PART_OF = (OPEN, "stated apart from an amount it may be part of; the prompt does not say")
+_WITHDRAWN = (
+    COUNTED,
+    f"{CFR}: 'cash amounts received or withdrawn from any source, including savings, "
+    f"investments'; {MANUAL} p. 26",
+)
+_PART_OF = (
+    OPEN,
+    "stated apart from an amount it may be part of; the prompt does not say",
+)
 _LUMP = f"{MANUAL} p. 26 counts regular payments; p. 32 does not count lump sums"
 # The law's reading of each stated amount (persons and groups alike).
 LAW_READING = {
@@ -191,8 +214,16 @@ LAW_READING = {
     "sstb_self_employment_income": _BUSINESS,
     "sstb_self_employment_income_before_lsr": _BUSINESS,
     "farm_operations_income": _BUSINESS,
-    "farm_rent_income": (COUNTED, f"{MANUAL} p. 27: gross receipts include money from the rental of land; a loss is zero (p. 28)"),
-    "rental_income": (COUNTED, f"{MANUAL} pp. 26, 28: net rental income, treated like self-employment; a loss is zero"),
+    "farm_rent_income": (
+        COUNTED,
+        f"{MANUAL} p. 27: gross receipts include money from the rental of land; a "
+        "loss is zero (p. 28)",
+    ),
+    "rental_income": (
+        COUNTED,
+        f"{MANUAL} pp. 26, 28: net rental income, treated like self-employment; a "
+        "loss is zero",
+    ),
     "qualified_dividend_income": _INVEST,
     "non_qualified_dividend_income": _INVEST,
     "taxable_interest_income": _INVEST,
@@ -203,7 +234,11 @@ LAW_READING = {
     "social_security_disability": _SOCIAL,
     "social_security_retirement": _SOCIAL,
     "social_security_survivors": _SOCIAL,
-    "general_assistance": (COUNTED, f"{CFR} 'welfare'; {MANUAL} p. 26 regular cash assistance from State or local governments"),
+    "general_assistance": (
+        COUNTED,
+        f"{CFR} 'welfare'; {MANUAL} p. 26 regular cash assistance from State or local "
+        "governments",
+    ),
     "taxable_private_pension_income": _PENSION,
     "taxable_public_pension_income": _PENSION,
     "tax_exempt_private_pension_income": _PENSION,
@@ -217,43 +252,109 @@ LAW_READING = {
     "tax_exempt_401k_distributions": _WITHDRAWN,
     "tax_exempt_sep_distributions": _WITHDRAWN,
     "tax_exempt_403b_distributions": _WITHDRAWN,
-    "unemployment_compensation": (COUNTED, f"{CFR} 'unemployment compensation'; {MANUAL} p. 26"),
+    "unemployment_compensation": (
+        COUNTED,
+        f"{CFR} 'unemployment compensation'; {MANUAL} p. 26",
+    ),
     "strike_benefits": (COUNTED, f"{MANUAL} p. 26 strike benefits"),
     "workers_compensation": (COUNTED, f"{MANUAL} p. 26 worker's compensation"),
-    "disability_benefits": (COUNTED, f"{MANUAL} p. 26 private pensions or disability benefits"),
+    "disability_benefits": (
+        COUNTED,
+        f"{MANUAL} p. 26 private pensions or disability benefits",
+    ),
     "estate_income": (COUNTED, f"{MANUAL} p. 26 income from trusts or estates"),
     "pfml_benefits": (COUNTED, f"{CFR} 'other cash income'"),
     # Open: counted only in part or only in some cases.
-    "educational_assistance": (OPEN, f"20 U.S.C. 1087uu; {MANUAL} pp. 30-31: student aid not available to pay for meals is excluded"),
-    "veterans_benefits": (OPEN, f"{MANUAL} p. 26 counts veterans' benefits; p. 30 adopts 20 CFR 416 App. to Subpart K, which excludes VA payments for children with spina bifida or certain birth defects (V(k), V(l))"),
+    "educational_assistance": (
+        OPEN,
+        f"20 U.S.C. 1087uu; {MANUAL} pp. 30-31: student aid not available to pay for "
+        "meals is excluded",
+    ),
+    "veterans_benefits": (
+        OPEN,
+        f"{MANUAL} p. 26 counts veterans' benefits; p. 30 adopts 20 CFR 416 App. to "
+        "Subpart K, which excludes VA payments for children with spina bifida or "
+        "certain birth defects (V(k), V(l))",
+    ),
     "financial_assistance": (OPEN, _LUMP),
     "gi_cash_assistance": (OPEN, _LUMP),
     "miscellaneous_income": (OPEN, _LUMP),
-    "survivor_benefits": (OPEN, f"{MANUAL} p. 26 counts pensions and annuities; p. 32 does not count lump sums such as insurance payouts"),
-    "military_service_income": (OPEN, f"{MANUAL} pp. 26, 28, 32: military pay counts, but not combat pay, FSSA or privatized housing allowances"),
+    "survivor_benefits": (
+        OPEN,
+        f"{MANUAL} p. 26 counts pensions and annuities; p. 32 does not count lump "
+        "sums such as insurance payouts",
+    ),
+    "military_service_income": (
+        OPEN,
+        f"{MANUAL} pp. 26, 28, 32: military pay counts, but not combat pay, FSSA or "
+        "privatized housing allowances",
+    ),
     "military_basic_pay": (OPEN, f"{MANUAL} pp. 26, 28, 32"),
-    "long_term_capital_gains": (OPEN, f"{MANUAL} names no capital gains; p. 32 does not count lump sums"),
+    "long_term_capital_gains": (
+        OPEN,
+        f"{MANUAL} names no capital gains; p. 32 does not count lump sums",
+    ),
     "short_term_capital_gains": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
     "non_sch_d_capital_gains": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
     "section_1202_gain": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
     "collectibles_gain_or_loss": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
-    "long_term_capital_gains_on_collectibles": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
-    "long_term_capital_gains_on_small_business_stock": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
-    "schedule_d_capital_gain_distributions": (OPEN, f"{MANUAL} names no capital gains; p. 32"),
-    "partnership_s_corp_income": (OPEN, f"{MANUAL} p. 26 counts net business income; a partner's share need not be paid out"),
-    "partnership_income": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
-    "s_corp_income": (OPEN, f"{MANUAL} p. 26; a shareholder's share need not be paid out"),
-    "partnership_se_income": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
-    "partnership_self_employment_net_earnings": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
-    "passive_partnership_s_corp_income": (OPEN, f"{MANUAL} p. 26; a partner's share need not be paid out"),
-    "qualified_bdc_income": (OPEN, f"{MANUAL} p. 26 investment income; it may repeat dividends stated elsewhere"),
-    "qualified_reit_and_ptp_income": (OPEN, f"{MANUAL} p. 26 investment income; it may repeat dividends stated elsewhere"),
+    "long_term_capital_gains_on_collectibles": (
+        OPEN,
+        f"{MANUAL} names no capital gains; p. 32",
+    ),
+    "long_term_capital_gains_on_small_business_stock": (
+        OPEN,
+        f"{MANUAL} names no capital gains; p. 32",
+    ),
+    "schedule_d_capital_gain_distributions": (
+        OPEN,
+        f"{MANUAL} names no capital gains; p. 32",
+    ),
+    "partnership_s_corp_income": (
+        OPEN,
+        f"{MANUAL} p. 26 counts net business income; a partner's share need not be "
+        "paid out",
+    ),
+    "partnership_income": (
+        OPEN,
+        f"{MANUAL} p. 26; a partner's share need not be paid out",
+    ),
+    "s_corp_income": (
+        OPEN,
+        f"{MANUAL} p. 26; a shareholder's share need not be paid out",
+    ),
+    "partnership_se_income": (
+        OPEN,
+        f"{MANUAL} p. 26; a partner's share need not be paid out",
+    ),
+    "partnership_self_employment_net_earnings": (
+        OPEN,
+        f"{MANUAL} p. 26; a partner's share need not be paid out",
+    ),
+    "passive_partnership_s_corp_income": (
+        OPEN,
+        f"{MANUAL} p. 26; a partner's share need not be paid out",
+    ),
+    "qualified_bdc_income": (
+        OPEN,
+        f"{MANUAL} p. 26 investment income; it may repeat dividends stated elsewhere",
+    ),
+    "qualified_reit_and_ptp_income": (
+        OPEN,
+        f"{MANUAL} p. 26 investment income; it may repeat dividends stated elsewhere",
+    ),
     "salt_refund_income": (OPEN, "a tax refund; the Manual names none"),
     "debt_relief": (OPEN, "cancelled debt is not cash received; the Manual names none"),
     "gambling_winnings": (OPEN, f"{MANUAL} p. 30 infrequent earnings, p. 32 lump sums"),
     "illicit_income": (OPEN, f"{CFR} 'other cash income'; the Manual names none"),
-    "taxable_roth_conversions": (OPEN, "a conversion is not cash received; the Manual names none"),
-    "ssi_reported": (OPEN, f"{MANUAL} p. 26 counts SSI; the test adds the engine's computed SSI too"),
+    "taxable_roth_conversions": (
+        OPEN,
+        "a conversion is not cash received; the Manual names none",
+    ),
+    "ssi_reported": (
+        OPEN,
+        f"{MANUAL} p. 26 counts SSI; the test adds the engine's computed SSI too",
+    ),
     "state_or_federal_salary": _PART_OF,
     "taxable_federal_pension_income": _PART_OF,
     "csrs_retirement_pay": _PART_OF,
@@ -270,7 +371,10 @@ LAW_READING = {
     "fsla_overtime_premium": _PART_OF,
     "ga_rla_hourly_component_overtime": _PART_OF,
     # Excluded.
-    "spm_unit_energy_subsidy": (EXCLUDED, f"{MANUAL} p. 32: Low-income Home Energy Assistance Act payments"),
+    "spm_unit_energy_subsidy": (
+        EXCLUDED,
+        f"{MANUAL} p. 32: Low-income Home Energy Assistance Act payments",
+    ),
     "fdpir": (NOT_INCOME, "a categorical route (7 CFR 245.2), not income"),
 }
 # Amounts that are not income: expenses (Manual p. 29: money a household pays
@@ -285,7 +389,8 @@ LAW_READING.update(
             "child_support_expense domestic_production_ald educator_expense "
             "employer_sponsored_insurance_premiums first_home_mortgage_balance "
             "first_home_mortgage_interest health_insurance_premiums "
-            "health_insurance_premiums_without_medicare_part_b health_savings_account_ald "
+            "health_insurance_premiums_without_medicare_part_b "
+            "health_savings_account_ald "
             "home_mortgage_interest hourly_wage hours_worked_last_week "
             "household_vehicles_value investment_interest_expense "
             "nj_unemployment_insurance_weeks_claimed other_health_insurance_premiums "
@@ -297,9 +402,12 @@ LAW_READING.update(
             "selected_marketplace_plan_benchmark_ratio "
             "self_employed_pension_contributions_desired "
             "spm_unit_pre_subsidy_childcare_expenses "
-            "sstb_unadjusted_basis_qualified_property stock_assets student_loan_interest "
-            "traditional_401k_contributions_desired traditional_ira_contributions_desired "
-            "unadjusted_basis_qualified_property unreimbursed_business_employee_expenses "
+            "sstb_unadjusted_basis_qualified_property stock_assets "
+            "student_loan_interest "
+            "traditional_401k_contributions_desired "
+            "traditional_ira_contributions_desired "
+            "unadjusted_basis_qualified_property "
+            "unreimbursed_business_employee_expenses "
             "ut_ui_weeks_unemployed w2_wages_from_qualified_business weeks_unemployed"
         ).split()
     }
@@ -339,11 +447,18 @@ PARTS = {
     "schedule_d_capital_gain_distributions": ("long_term_capital_gains",),
     "long_term_capital_gains_on_collectibles": ("long_term_capital_gains",),
     "long_term_capital_gains_on_small_business_stock": ("long_term_capital_gains",),
-    "partnership_self_employment_net_earnings": ("partnership_income", "partnership_s_corp_income"),
+    "partnership_self_employment_net_earnings": (
+        "partnership_income",
+        "partnership_s_corp_income",
+    ),
     "partnership_se_income": ("partnership_income", "partnership_s_corp_income"),
     "partnership_income": ("partnership_s_corp_income",),
     "s_corp_income": ("partnership_s_corp_income",),
-    "passive_partnership_s_corp_income": ("partnership_s_corp_income", "partnership_income", "s_corp_income"),
+    "passive_partnership_s_corp_income": (
+        "partnership_s_corp_income",
+        "partnership_income",
+        "s_corp_income",
+    ),
     "farm_income": ("farm_operations_income",),
     "military_basic_pay": ("military_service_income",),
 }
@@ -394,8 +509,10 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
         amount = float(amount)
         if name in LOSS_IS_ZERO:
             amount = max(0.0, amount)
-        if treatment == OPEN or (name in EARNINGS and minor) or (
-            name in BESIDE_PARENT and _stated(own.get(BESIDE_PARENT[name]))
+        if (
+            treatment == OPEN
+            or (name in EARNINGS and minor)
+            or (name in BESIDE_PARENT and _stated(own.get(BESIDE_PARENT[name])))
         ):
             low += min(0.0, amount)
             high += max(0.0, amount)
@@ -419,7 +536,12 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
     groups = _groups(data)
     for name, amount in groups.items():
         add(name, amount, groups, False)
-    computed = value["ssi"] + value["tanf"] + value["total_unemployment_compensation"] - stated_ui
+    computed = (
+        value["ssi"]
+        + value["tanf"]
+        + value["total_unemployment_compensation"]
+        - stated_ui
+    )
     low += computed
     high += computed
     if ssi_possible:
@@ -455,12 +577,17 @@ PARTICIPATION = ("all", "opt-in", "condition")
 
 
 def programs_in(state: str, july: bool) -> list[dict]:
-    return [p for p in JURISDICTIONS[state]["programs"] if SCHOOL_YEAR[july] in p["periods"]]
+    return [
+        p for p in JURISDICTIONS[state]["programs"] if SCHOOL_YEAR[july] in p["periods"]
+    ]
 
 
 def _with(option: dict, program: dict) -> dict:
     if program["kind"] in LIMIT_KINDS:
-        return {**option, program["kind"]: max(option[program["kind"]], program["share"])}
+        return {
+            **option,
+            program["kind"]: max(option[program["kind"]], program["share"]),
+        }
     return {**option, program["kind"]: True}
 
 
@@ -547,16 +674,29 @@ MEDICAID_READING: dict[str, tuple[str, float, str]] = {
     "sstb_self_employment_income": (MAGI, SE_SHARE, _SE),
     "sstb_self_employment_income_before_lsr": (MAGI, SE_SHARE, _SE),
     "farm_operations_income": (MAGI, SE_SHARE, _SE),
-    "partnership_s_corp_income": (MAGI, SE_SHARE, _SE + "; a partner's share counts whether or not paid out"),
+    "partnership_s_corp_income": (
+        MAGI,
+        SE_SHARE,
+        _SE + "; a partner's share counts whether or not paid out",
+    ),
     "partnership_income": (MAGI, SE_SHARE, _SE),
-    "s_corp_income": (MAGI, SE_SHARE, "a shareholder's share counts whether or not paid out; 92% bounds it from below"),
+    "s_corp_income": (
+        MAGI,
+        SE_SHARE,
+        "a shareholder's share counts whether or not paid out; 92% bounds it from "
+        "below",
+    ),
     "rental_income": (MAGI, 1.0, _IN_AGI + "; 62(a)(4) nets rental expenses"),
     "farm_rent_income": (MAGI, 1.0, _IN_AGI),
     "qualified_dividend_income": (MAGI, 1.0, _IN_AGI),
     "non_qualified_dividend_income": (MAGI, 1.0, _IN_AGI),
     "taxable_interest_income": (MAGI, 1.0, _IN_AGI),
     "tax_exempt_interest_income": (MAGI, 1.0, "36B(d)(2)(B)(ii)"),
-    "social_security_dependents": (MAGI, 1.0, "36B(d)(2)(B)(iii) adds the untaxed part"),
+    "social_security_dependents": (
+        MAGI,
+        1.0,
+        "36B(d)(2)(B)(iii) adds the untaxed part",
+    ),
     "social_security_disability": (MAGI, 1.0, "36B(d)(2)(B)(iii)"),
     "social_security_retirement": (MAGI, 1.0, "36B(d)(2)(B)(iii)"),
     "social_security_survivors": (MAGI, 1.0, "36B(d)(2)(B)(iii)"),
@@ -576,21 +716,60 @@ MEDICAID_READING: dict[str, tuple[str, float, str]] = {
     "tax_exempt_403b_distributions": (MAGI_NEVER, 0.0, "tax-exempt by its name"),
     "workers_compensation": (MAGI_NEVER, 0.0, "26 U.S.C. 104(a)(1) (not opened)"),
     "veterans_benefits": (MAGI_NEVER, 0.0, "38 U.S.C. 5301 (not opened)"),
-    "ssi_reported": (MAGI_NEVER, 0.0, "not a social security benefit under 26 U.S.C. 86(d) (not opened)"),
+    "ssi_reported": (
+        MAGI_NEVER,
+        0.0,
+        "not a social security benefit under 26 U.S.C. 86(d) (not opened)",
+    ),
     # Possible deductions from gross income (62(a)) or from wages.
-    "alimony_expense": (LOWERS, 0.0, "62(a)(10) before P.L. 115-97 11051(b)(2)(A) repealed it; the instrument's date is not stated"),
+    "alimony_expense": (
+        LOWERS,
+        0.0,
+        "62(a)(10) before P.L. 115-97 11051(b)(2)(A) repealed it; the instrument's "
+        "date is not stated",
+    ),
     "educator_expense": (LOWERS, 0.0, "62(a)(2)(D)"),
-    "unreimbursed_business_employee_expenses": (LOWERS, 0.0, "62(a)(2)(B) to (E), for some employees"),
+    "unreimbursed_business_employee_expenses": (
+        LOWERS,
+        0.0,
+        "62(a)(2)(B) to (E), for some employees",
+    ),
     "self_employed_pension_contributions_desired": (LOWERS, 0.0, "62(a)(6)"),
     "traditional_ira_contributions_desired": (LOWERS, 0.0, "62(a)(7)"),
     "student_loan_interest": (LOWERS, 0.0, "62(a)(17)"),
     "health_savings_account_ald": (LOWERS, 0.0, "62(a)(19)"),
-    "traditional_401k_contributions_desired": (LOWERS, 0.0, "an elective deferral comes out of taxable wages (not opened)"),
-    "employer_sponsored_insurance_premiums": (LOWERS, 0.0, "a premium paid through a cafeteria plan comes out of taxable wages (26 U.S.C. 125, not opened)"),
-    "pre_subsidy_care_expenses": (LOWERS, 0.0, "care paid through a dependent care assistance program comes out of taxable wages (26 U.S.C. 129, not opened)"),
-    "spm_unit_pre_subsidy_childcare_expenses": (LOWERS, 0.0, "as pre_subsidy_care_expenses"),
-    "health_insurance_premiums": (LOWERS_SE, 0.0, "the self-employed health insurance deduction (26 U.S.C. 162(l), not opened)"),
-    "health_insurance_premiums_without_medicare_part_b": (LOWERS_SE, 0.0, "as health_insurance_premiums"),
+    "traditional_401k_contributions_desired": (
+        LOWERS,
+        0.0,
+        "an elective deferral comes out of taxable wages (not opened)",
+    ),
+    "employer_sponsored_insurance_premiums": (
+        LOWERS,
+        0.0,
+        "a premium paid through a cafeteria plan comes out of taxable wages (26 "
+        "U.S.C. 125, not opened)",
+    ),
+    "pre_subsidy_care_expenses": (
+        LOWERS,
+        0.0,
+        "care paid through a dependent care assistance program comes out of taxable "
+        "wages (26 U.S.C. 129, not opened)",
+    ),
+    "spm_unit_pre_subsidy_childcare_expenses": (
+        LOWERS,
+        0.0,
+        "as pre_subsidy_care_expenses",
+    ),
+    "health_insurance_premiums": (
+        LOWERS_SE,
+        0.0,
+        "the self-employed health insurance deduction (26 U.S.C. 162(l), not opened)",
+    ),
+    "health_insurance_premiums_without_medicare_part_b": (
+        LOWERS_SE,
+        0.0,
+        "as health_insurance_premiums",
+    ),
     "other_health_insurance_premiums": (LOWERS_SE, 0.0, "as health_insurance_premiums"),
 }
 # Every other income field is open (a lump sum, (e)(1); a scholarship,
@@ -623,7 +802,10 @@ SELF_EMPLOYED = frozenset(
 
 
 def _own(person: dict) -> dict:
-    return {"employment_income": person.get("employment_income", 0.0), **(person.get("inputs") or {})}
+    return {
+        "employment_income": person.get("employment_income", 0.0),
+        **(person.get("inputs") or {}),
+    }
 
 
 def medicaid_amounts(own: dict) -> tuple[float, float]:
@@ -632,9 +814,15 @@ def medicaid_amounts(own: dict) -> tuple[float, float]:
     low = high = 0.0
     self_employed = any(_stated(own.get(name)) for name in SELF_EMPLOYED)
     for name, amount in own.items():
-        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not amount:
+        if (
+            isinstance(amount, bool)
+            or not isinstance(amount, (int, float))
+            or not amount
+        ):
             continue
-        if name == "age" or (name in PARTS and any(_stated(own.get(p)) for p in PARTS[name])):
+        if name == "age" or (
+            name in PARTS and any(_stated(own.get(p)) for p in PARTS[name])
+        ):
             continue
         assert name in MEDICAID_READING, f"the test has no Medicaid reading for {name}"
         treatment, share, _ = MEDICAID_READING[name]
@@ -667,7 +855,9 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
         return (person.get("inputs") or {}).get(name) is True
 
     parents = [
-        a for a in adults if flagged(a, "is_tax_unit_head") or flagged(a, "is_tax_unit_spouse")
+        a
+        for a in adults
+        if flagged(a, "is_tax_unit_head") or flagged(a, "is_tax_unit_spouse")
     ] or adults[:1]
     others = [a for a in adults if not any(a is p for p in parents)]
     base_low, base_high = medicaid_amounts(_groups(data))
@@ -682,12 +872,19 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
             members = [*parents, *chosen]
             amounts = [medicaid_amounts(_own(person)) for person in members]
             size = len(members) + len(children)
-            extra = pregnant_children + sum(flagged(person, "is_pregnant") for person in members)
+            extra = pregnant_children + sum(
+                flagged(person, "is_pregnant") for person in members
+            )
             low = base_low + sum(a for a, _ in amounts)
             high = base_high + sum(b for _, b in amounts)
-            lowest = min(lowest, low / guideline(2026, data["state"], size + extra) - DCM_POINTS)
+            lowest = min(
+                lowest, low / guideline(2026, data["state"], size + extra) - DCM_POINTS
+            )
             highest = max(highest, high / guideline(2025, data["state"], size))
-    stated_ui = sum(float(_own(p).get("unemployment_compensation", 0.0) or 0.0) for p in adults + children)
+    stated_ui = sum(
+        float(_own(p).get("unemployment_compensation", 0.0) or 0.0)
+        for p in adults + children
+    )
     if value["total_unemployment_compensation"] - stated_ui > 0.005:
         highest = math.inf
     return lowest, highest
@@ -722,7 +919,8 @@ def meals_by_the_words(income: float, g: float, option: dict, dcm=None):
         federal = REDUCED
     higher = option["free_limit"] > 0 and income <= option["free_limit"] * g
     higher_breakfast = (
-        option["free_limit_breakfast"] > 0 and income <= option["free_limit_breakfast"] * g
+        option["free_limit_breakfast"] > 0
+        and income <= option["free_limit_breakfast"] * g
     )
     common = federal == FREE or higher or option["universal_meals"]
     breakfast_free = (
@@ -795,7 +993,9 @@ def by_the_words(
                         categorical = case.status or (case.foster and foster_now)
                         by_income = case.plain or (case.foster and not foster_now)
                         if output == FREE_OUTPUT:
-                            answers.add(int(categorical or (by_income and FREE in meals)))
+                            answers.add(
+                                int(categorical or (by_income and FREE in meals))
+                            )
                         else:
                             answers.add(int(by_income and REDUCED in meals))
     return answers
@@ -977,10 +1177,15 @@ def clause_conditions(
     size = len(_people(data))
     ages = [int(person["age"]) for person in _people(data)]
     persons = [
-        {"employment_income": person.get("employment_income", 0.0), **(person.get("inputs") or {})}
+        {
+            "employment_income": person.get("employment_income", 0.0),
+            **(person.get("inputs") or {}),
+        }
         for person in _people(data)
     ]
-    listed_child = [False] * len(data.get("adults", [])) + [True] * len(data.get("children", []))
+    listed_child = [False] * len(data.get("adults", [])) + [True] * len(
+        data.get("children", [])
+    )
     cap = facts.ssi_people * 12 * p.ssi_individual_monthly
     engine_high = math.inf if facts.modeled_ui else facts.counted + cap
     open_low = getattr(facts, "open_low", 0.0)
@@ -989,7 +1194,11 @@ def clause_conditions(
     law_high = (
         math.inf
         if (facts.modeled_ui or facts.ssi_people)
-        else facts.counted + cap + facts.left_out_high + open_high - facts.counted_losses
+        else facts.counted
+        + cap
+        + facts.left_out_high
+        + open_high
+        - facts.counted_losses
     )
     shares = {FEDERAL_FREE, FEDERAL_REDUCED}
     for july in (False, True):
@@ -1006,16 +1215,24 @@ def clause_conditions(
     gap = any(meets(law_low - 1, law_high + 1, s * g25, s * g26) for s in shares)
     engine_limits = [
         s * g26
-        for s in (FEDERAL_FREE, FEDERAL_REDUCED, engine.free_limit, engine.free_limit_breakfast)
+        for s in (
+            FEDERAL_FREE,
+            FEDERAL_REDUCED,
+            engine.free_limit,
+            engine.free_limit_breakfast,
+        )
         if s
     ]
     head_start_limits = [p.head_start_statutory * g26, p.head_start_discretionary * g26]
     near = any(
-        meets(facts.counted - 1, engine_high + 1, limit - 1, limit) or abs(facts.counted - limit) <= 1
+        meets(facts.counted - 1, engine_high + 1, limit - 1, limit)
+        or abs(facts.counted - limit) <= 1
         for limit in engine_limits
     ) or (
         facts.head_start_age
-        and any(abs(facts.head_start_income - limit) <= 1 for limit in head_start_limits)
+        and any(
+            abs(facts.head_start_income - limit) <= 1 for limit in head_start_limits
+        )
     )
     open_stated = any(
         name in LAW_READING
@@ -1036,12 +1253,17 @@ def clause_conditions(
         "U1": open_stated,
         "DCM": medicaid_low <= DCM_REDUCED,
         "LOSS": any(
-            name in rule.COUNTED and isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0
+            name in rule.COUNTED
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and value < 0
             for person in persons
             for name, value in person.items()
         ),
         "F1": any(3 <= age < 6 for age in ages),
-        "F1-status": any(person.get(flag) is True for person in persons for flag in STATUS_FLAGS),
+        "F1-status": any(
+            person.get(flag) is True for person in persons for flag in STATUS_FLAGS
+        ),
         "FOSTER": any(
             5 <= age <= 17 and person.get("was_in_foster_care") is True
             for person, age in zip(persons, ages)
@@ -1074,9 +1296,7 @@ def check_households(dicts, values, law_ranges, mode: str):
     for data, value, (low, high) in zip(dicts, values, law_ranges):
         facts = rule.facts_from_scenario(data, p)
         status, foster, plain = school_age_flags(data)
-        categorical = (
-            stated_categorical(data) or value["snap"] > 0 or value["tanf"] > 0
-        )
+        categorical = stated_categorical(data) or value["snap"] > 0 or value["tanf"] > 0
         medicaid_low, medicaid_high = medicaid_range(data, value)
         case = Case(
             data["state"],
@@ -1096,13 +1316,17 @@ def check_households(dicts, values, law_ranges, mode: str):
             found = rule.causes(facts, p, output)
             words = by_the_words(output, case, complete=complete)
             if not found and words != {engine[output]}:
-                problems.append(("kept", data["id"], output, engine[output], sorted(words)))
+                problems.append(
+                    ("kept", data["id"], output, engine[output], sorted(words))
+                )
             for subset in found:
                 missing = [name for name in subset if not conditions.get(name, False)]
                 if missing:
                     problems.append(("clause", data["id"], output, subset, missing))
             checked.append(
-                Checked(str(data["id"]), output, engine[output], words, found, categorical)
+                Checked(
+                    str(data["id"]), output, engine[output], words, found, categorical
+                )
             )
     return checked, problems
 
@@ -1111,7 +1335,8 @@ def assert_no_problems(problems, label: str) -> None:
     """Every problem at once, counted by state and kind, so one run names them all."""
     if problems:
         by = collections.Counter(
-            (kind, str(sid).rsplit("_", 1)[0], output[:4]) for kind, sid, output, *_ in problems
+            (kind, str(sid).rsplit("_", 1)[0], output[:4])
+            for kind, sid, output, *_ in problems
         )
         raise AssertionError(
             f"{label}: {len(problems)} problems; by (kind, household, output): "
@@ -1178,8 +1403,14 @@ def test_every_record_is_well_formed():
             assert p["citation"].strip() and p["name"].strip(), (state, p)
             assert p["cited"] in ("opened", "engine-cited"), (state, p)
             assert p["participation"] in PARTICIPATION, (state, p)
-            assert bool(p["condition"]) == (p["participation"] == "condition"), (state, p)
-            assert p["periods"] and set(p["periods"]) <= set(SCHOOL_YEAR.values()), (state, p)
+            assert bool(p["condition"]) == (p["participation"] == "condition"), (
+                state,
+                p,
+            )
+            assert p["periods"] and set(p["periods"]) <= set(SCHOOL_YEAR.values()), (
+                state,
+                p,
+            )
             assert p["engine"] in (None, ENGINE_NAMES[p["kind"]]), (state, p)
             if p["engine"] is None:
                 assert p["engine_note"], (state, p)
@@ -1197,7 +1428,9 @@ def test_the_records_programs_the_engine_models_are_its_parameters(instant, july
             if p["kind"] == kind and p["engine"] is not None
         ]
         left_out = {
-            state for state in STATES for p in programs_in(state, july)
+            state
+            for state in STATES
+            for p in programs_in(state, july)
             if p["kind"] == kind and p["engine"] is None
         }
         node = getattr(meals, name)
@@ -1267,8 +1500,7 @@ def test_every_field_has_a_medicaid_reading_and_the_rule_classes_it_the_same():
             and name not in rule.DCM_SELF_EMPLOYED_ONLY,
             "lowers if self-employed": name in rule.DCM_SELF_EMPLOYED_ONLY,
             # The rule reads fdpir as a categorical route, not an amount.
-            "nothing": name in rule.DCM_NOT_DEDUCTIONS
-            or name not in amounts,
+            "nothing": name in rule.DCM_NOT_DEDUCTIONS or name not in amounts,
         }
         mine = {
             "counted share": share if treatment == MAGI else None,
@@ -1304,9 +1536,9 @@ def grid_household(kind: str, state: str, share: float) -> Scenario:
     total = share * guideline(2026, state, 1 + len(ages))
     amounts = {field: round(total * part, 2) for field, part in parts.items()}
     # Wages take the rounding remainder, so the parts add to the total.
-    amounts["employment_income"] = round(total - sum(
-        v for f, v in amounts.items() if f != "employment_income"
-    ), 2)
+    amounts["employment_income"] = round(
+        total - sum(v for f, v in amounts.items() if f != "employment_income"), 2
+    )
     inputs = {f: v for f, v in amounts.items() if f != "employment_income"}
     return Scenario(
         id=f"{kind}_{state}_{share:.2f}",
@@ -1345,7 +1577,11 @@ def test_the_engine_counts_the_grids_stated_income_but_alimony():
     for scenario, value in zip(scenarios, values):
         stated = sum(
             person.employment_income
-            + sum(v for f, v in person.inputs.items() if not isinstance(v, bool) and f != "alimony_income")
+            + sum(
+                v
+                for f, v in person.inputs.items()
+                if not isinstance(v, bool) and f != "alimony_income"
+            )
             for person in scenario.all_people
         )
         computed = sum(value[name] for name in COMPUTED_INCOME)
@@ -1424,7 +1660,11 @@ def test_named_cells(key):
 
 @pytest.mark.parametrize(
     "household,output",
-    [("wages_AL_2.50", FREE_OUTPUT), ("wages_AL_1.60", REDUCED_OUTPUT), ("wages_TX_2.50", FREE_OUTPUT)],
+    [
+        ("wages_AL_2.50", FREE_OUTPUT),
+        ("wages_AL_1.60", REDUCED_OUTPUT),
+        ("wages_TX_2.50", FREE_OUTPUT),
+    ],
 )
 def test_an_incomplete_record_is_unrecorded(household, output):
     """Where a state's record is not complete, the free output's 0 and the
@@ -1631,7 +1871,10 @@ def test_outside_the_rule_the_words_and_the_engine_agree_for_study_households(pa
     all_problems = []
     for mode in MODES:
         checked, problems = check_households(dicts, values, ranges, mode)
-        report(f"set-{path.name}" + ("" if mode == "real" else "-complete"), summarize(checked))
+        report(
+            f"set-{path.name}" + ("" if mode == "real" else "-complete"),
+            summarize(checked),
+        )
         assert len(checked) == 2 * len(dicts)
         all_problems += [(mode, *problem) for problem in problems]
     assert not all_problems, all_problems[:40]
@@ -1670,7 +1913,9 @@ def drawn_households(draw):
         )
     )
     part = draw(st.sampled_from((0.0, 0.25, 0.5)))
-    inputs = {kind: round(total * part, 2)} if kind != "employment_income" and part else {}
+    inputs = (
+        {kind: round(total * part, 2)} if kind != "employment_income" and part else {}
+    )
     wages = round(total - sum(inputs.values()), 2)
     deduction = draw(
         st.sampled_from(
@@ -1691,7 +1936,12 @@ def drawn_households(draw):
         filing_status=None,
         adults=[Person("adult1", 40, wages, inputs)],
         children=[
-            Person(f"child{i}", age, 0.0, {"was_in_foster_care": True} if foster and i == 1 else {})
+            Person(
+                f"child{i}",
+                age,
+                0.0,
+                {"was_in_foster_care": True} if foster and i == 1 else {},
+            )
             for i, age in enumerate(ages, start=1)
         ],
     )
@@ -1734,7 +1984,9 @@ def test_at_each_limit_exactly_the_engine_is_inclusive():
             continue
         g = guideline(2026, state, 2)
         (option,) = law_options(state, False, True)
-        for share in sorted({FEDERAL_FREE, FEDERAL_REDUCED, option["free_limit"]} - {0.0}):
+        for share in sorted(
+            {FEDERAL_FREE, FEDERAL_REDUCED, option["free_limit"]} - {0.0}
+        ):
             wages = round(share * g, 2)
             # The setup is the case it claims: the wages sit at the limit.
             assert wages <= share * g and share * g - wages < 0.005, (state, share)
@@ -1756,7 +2008,15 @@ def test_at_each_limit_exactly_the_engine_is_inclusive():
         data = scenario_to_dict(scenario)
         low, high = law_income_range(data, value)
         case = Case(
-            scenario.state, 2, False, False, True, False, low, high, *medicaid_range(data, value)
+            scenario.state,
+            2,
+            False,
+            False,
+            True,
+            False,
+            low,
+            high,
+            *medicaid_range(data, value),
         )
         engine = engine_answers(value)
         for output in OUTPUTS:
