@@ -233,6 +233,10 @@ LAW_INCOME_FIELDS = {
 }
 # Computed benefits the law counts as income (welfare, SSI, unemployment).
 COMPUTED_INCOME = ("tanf", "ssi", "total_unemployment_compensation")
+# Stated inputs a computed total passes through: total_unemployment_compensation
+# returns a nonzero stated unemployment_compensation in place of the modeled
+# amount (variables/household/income/person/total_unemployment_compensation.py).
+STATED_PARTS = {"unemployment_compensation": "total_unemployment_compensation"}
 ENGINE_NAMES = {
     "universal_meals": "state_universal_free_meals",
     "universal_breakfast": "state_universal_free_breakfast",
@@ -888,6 +892,7 @@ def test_the_rules_field_table_is_the_engines():
     assert set(missing) <= dropped, sorted(set(missing) - dropped)
     unique = {s.id: s for pair in probes for s in pair}
     values = dict(zip(unique, simulate(list(unique.values()))))
+    mismatches = []
     for base, scenario in probes:
         b, v = values[base.id], values[scenario.id]
         adult = base.adults[0]
@@ -898,14 +903,22 @@ def test_the_rules_field_table_is_the_engines():
         # Computed benefits (SSI, TANF, UI) are not stated fields: take them
         # out of the engine's income before comparing.
         computed = sum(v[name] - b[name] for name in COMPUTED_INCOME)
+        # A stated part of a computed total is a stated field, which the rule
+        # counts: take only the rest as computed.
+        for part in STATED_PARTS:
+            computed -= scenario.adults[0].inputs.get(part, 0.0) - base.adults[
+                0
+            ].inputs.get(part, 0.0)
         moved = v["school_meal_countable_income"] - b["school_meal_countable_income"]
-        assert moved - computed == pytest.approx(
-            facts.counted - facts_base.counted, abs=0.01
-        ), (scenario.id, moved, computed)
+        expected = facts.counted - facts_base.counted
+        if abs(moved - computed - expected) > 0.01:
+            mismatches.append(("school meals", scenario.id, moved, computed, expected))
         moved = v["head_start_gross_income"] - b["head_start_gross_income"]
-        assert moved == pytest.approx(
-            facts.head_start_income - facts_base.head_start_income, abs=0.01
-        ), ("head start", scenario.id, moved)
+        expected = facts.head_start_income - facts_base.head_start_income
+        if abs(moved - expected) > 0.01:
+            mismatches.append(("head start", scenario.id, moved, expected))
+    # Every mismatch at once, so one run names them all.
+    assert not mismatches, mismatches
 
 
 def test_ssi_stays_under_the_rules_cap():
