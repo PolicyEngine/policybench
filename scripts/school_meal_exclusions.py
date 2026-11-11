@@ -55,8 +55,13 @@ engine does not model. The clauses, each with its finding:
   from zero to its stated amount: educational assistance (20 U.S.C. 1087uu;
   the USDA Eligibility Manual for School Meals, June 29, 2017, pp. 30-31),
   veterans' benefits, cash from outside the household, guaranteed income,
-  miscellaneous income and survivor benefits, and the earnings of anyone
-  under 18 (counted only from regular employment, Manual pp. 29-30).
+  miscellaneous income and survivor benefits, and the earnings of a child
+  (anyone the household lists as a child, at any age, or anyone under 18):
+  the Manual counts a child's earnings only from full-time or regular
+  part-time employment (p. 29) and excludes infrequent earnings (p. 30). An
+  adult's stated employment income is read as regular earnings. The draw
+  leaves out households where a dependent has income (scripts/household_set.py,
+  d1029), so this part reaches few households.
 - LOSS: the engine nets counted losses (a rental or self-employment loss)
   into school-meal income. The Eligibility Manual (p. 28) lists a negative
   self-employment income as zero, does not reduce wages by a business loss
@@ -84,8 +89,9 @@ What the stated facts leave open: SNAP and TANF (computed; when either is
 positive both the engine and the law make every child free, so the rule takes
 neither), SSI (computed; at most 12 times the individual federal benefit rate
 a person, gov/ssa/ssi/amount/individual.yaml), and modeled unemployment
-compensation (computed in AL, NY, OK and PA from weeks_unemployed when no
-compensation is stated; unbounded here). A household that states SNAP or TANF
+compensation (computed in AL, NJ, NY, OK, PA and UT from each program's
+weeks input when no compensation is stated, MODELED_UI_WEEKS; unbounded
+here). A household that states SNAP or TANF
 receipt, FDPIR, or homelessness is categorically eligible in law and in the
 engine, so none of its cells is excluded. Two of these margins exclude more
 than the law needs, and the rule keeps them (the round-2 check, O1 and O2):
@@ -263,14 +269,17 @@ LAW_INCOME = {
     "retirement_distributions": (FULL, f"{CFR_INCOME}: cash withdrawn from savings and investments; Manual p. 26"),
     "educational_assistance": (OPEN, "20 U.S.C. 1087uu; Manual pp. 30-31: student aid not available to pay for meals is excluded"),
 }
-# A person under 18 has earnings counted only from full-time or regular
-# part-time employment, and infrequent earnings are not counted (Manual pp.
-# 29-30), so a minor's earnings are open.
+# A child's earnings, at any age, count only from full-time or regular
+# part-time employment (Manual p. 29), and infrequent earnings are not counted
+# (p. 30), so the earnings of anyone listed as a child, or under 18, are open.
 MINOR_AGE = 18
 MINOR_EARNINGS = frozenset(
     {"employment_income", "self_employment_income", "sstb_self_employment_income"}
 )
-MINOR_REASON = "a minor's earnings: Manual pp. 29-30 count only regular employment"
+MINOR_REASON = (
+    "a child's earnings: Manual p. 29 counts them only from regular employment, "
+    "p. 30 excludes infrequent earnings"
+)
 
 # Each modeled state UI program: its state and the stated input that sets its
 # weeks (variables/gov/states/*/.../<program>.py; NJ and UT read their own
@@ -1030,6 +1039,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         raise ValueError(f"{scenario['id']}: the rule is for US households")
     state = scenario["state"]
     people = _people(scenario)
+    children = {id(person) for person in scenario.get("children", [])}
     group_inputs = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group_inputs.update(scenario.get(entity) or {})
@@ -1111,7 +1121,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         own = {"employment_income": person.get("employment_income", 0.0)}
         own.update(person.get("inputs", {}))
         for name, value in own.items():
-            classify(name, value, own, minor=age < MINOR_AGE)
+            classify(name, value, own, minor=age < MINOR_AGE or id(person) in children)
             overridden = name in OVERRIDDEN_BY and OVERRIDDEN_BY[name] in own
             if (
                 name in HEAD_START_COUNTED

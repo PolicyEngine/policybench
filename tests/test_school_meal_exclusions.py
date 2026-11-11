@@ -318,6 +318,11 @@ def test_income_the_law_may_not_count_in_full_is_u1():
     f = rule.facts_from_scenario(scenario, PARAMETERS)
     assert f.open_fields == ("employment_income",)
     assert rule.causes(f, PARAMETERS, FREE) == [("U1",)]
+    # So are the earnings of a child aged 19 (Manual p. 29: "a child,
+    # regardless of age").
+    scenario["children"][1]["age"] = 19
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ("employment_income",)
     # An adult's wages are counted in full.
     scenario["children"][1]["employment_income"] = 0.0
     scenario["adults"][0]["employment_income"] = wages + 0.4 * g(2026, size=3)

@@ -11,8 +11,8 @@ from the engine's school-meal income or the rule's ranges:
   full, open (anywhere from zero to the stated amount: the law counts it only
   in part or only in some cases), excluded, or not income. A negative
   self-employment, farm or rental amount counts as zero (Manual p. 28). A
-  person under 18 has earnings counted only from regular employment (Manual
-  pp. 29-30), so theirs are open. The engine supplies only what no stated
+  child (listed as one, at any age, or under 18) has earnings counted only
+  from regular employment (Manual pp. 29-30), so a child's are open. The engine supplies only what no stated
   fact gives: its computed SSI, TANF and modeled unemployment compensation,
   and SNAP and TANF for categorical eligibility. Where SSI is possible, state
   supplementary payments leave the top of the range open.
@@ -301,9 +301,10 @@ LOSS_IS_ZERO = frozenset(
         "rental_income",
     }
 )
-# Earnings: a person under 18 has them counted only from full-time or regular
-# part-time employment, and infrequent earnings are not counted (Manual pp.
-# 29-30), so a minor's stated earnings are open.
+# Earnings: a child, at any age, has them counted only from full-time or
+# regular part-time employment (Manual p. 29), and infrequent earnings are not
+# counted (p. 30), so the stated earnings of anyone listed as a child, or under
+# 18, are open.
 EARNINGS = frozenset(
     {
         "employment_income",
@@ -363,6 +364,7 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
     ssi_possible = False
     stated_ui = 0.0
     people = _people(data)
+    children = {id(person) for person in data.get("children", [])}
 
     def add(name, amount, own, minor):
         nonlocal low, high
@@ -389,7 +391,7 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
     for person in people:
         own = {"employment_income": person.get("employment_income", 0.0)}
         own.update(person.get("inputs") or {})
-        minor = int(person["age"]) < 18
+        minor = int(person["age"]) < 18 or id(person) in children
         for name, amount in own.items():
             add(name, amount, own, minor)
         stated_ui += float(own.get("unemployment_compensation", 0.0) or 0.0)
