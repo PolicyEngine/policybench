@@ -446,12 +446,20 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   provision (school_meal_tier.py:32-67). Both definitions state the
 #   same school: it joins every state program that public schools in its
 #   state may choose to join, which settles the opt-in programs the engine
-#   counts (NH, CO, AZ, PA, ND) its way, and it does not operate the
-#   Community Eligibility Provision or Provision 2 or 3, under which a school
-#   serves every student's meals free (7 CFR 245.9(b), (d), (f)); the d2758
-#   recheck found the earlier words could be read to bring those schools in,
-#   and the reduced-price definition, without the school sentence, could be
-#   read to leave the opt-in programs out (N4'). The words no longer say
+#   counts (NH, CO, AZ, PA, ND) its way, and it makes a student's meals free
+#   only through that student's own federal free-meal eligibility or a state
+#   program. That leaves out, without listing them one by one, every way a
+#   school can serve a student free beyond the student's own eligibility:
+#   the Community Eligibility Provision and Provisions 2 and 3, under which a
+#   school serves every student's meals free (7 CFR 245.9(b), (d), (f)), a
+#   non-pricing program, which serves every child with no separate charge
+#   (the USDA Eligibility Manual for School Meals, June 29, 2017, p. 97),
+#   summer meal programs, and meals a school or district pays for itself. The
+#   d2758 recheck found the earlier words could be read to bring CEP and
+#   Provision 2 and 3 schools in, and the reduced-price definition, without
+#   the school sentence, could be read to leave the opt-in programs out
+#   (N4'); round 3's coverage table found the non-pricing program the CEP
+#   words left open. The words no longer say
 #   "every state school-meal program open to it", which also pulled in
 #   programs the engine leaves out (d2727 check, F6). "May choose to join"
 #   still reaches programs a school joins only on a condition the engine does
@@ -521,8 +529,10 @@ V2_PILOT_DEFINITIONS = (
         "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
         "part in the National School Lunch and School Breakfast Programs and in "
         "every state school-meal program that public schools in its state may "
-        "choose to join, and that does not operate the Community Eligibility "
-        "Provision or Provision 2 or 3; "
+        "choose to join, and that makes a student's meals free only through that "
+        "student's federal free-meal eligibility or a state program (so not "
+        "through the Community Eligibility Provision, Provision 2 or 3, a "
+        "summer meal program, or its own or its district's funds); "
         "answer 1 if breakfast or lunch, or both, is at no charge to the family, "
         "whether through federal free-meal eligibility or through a state program "
         "that makes breakfast, "
@@ -541,8 +551,10 @@ V2_PILOT_DEFINITIONS = (
         "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
         "part in the National School Lunch and School Breakfast Programs and in "
         "every state school-meal program that public schools in its state may "
-        "choose to join, and that does not operate the Community Eligibility "
-        "Provision or Provision 2 or 3; "
+        "choose to join, and that makes a student's meals free only through that "
+        "student's federal free-meal eligibility or a state program (so not "
+        "through the Community Eligibility Provision, Provision 2 or 3, a "
+        "summer meal program, or its own or its district's funds); "
         "count meals at the federal reduced price that no state program makes "
         "free (1 if yes, 0 if no; 0 if no one is aged 5 to 17; free meals do not "
         "count as 1)",

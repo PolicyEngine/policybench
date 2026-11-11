@@ -3426,17 +3426,23 @@ SCHOOL_SENTENCE = (
     "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
     "part in the National School Lunch and School Breakfast Programs and in "
     "every state school-meal program that public schools in its state may "
-    "choose to join, and that does not operate the Community Eligibility "
-    "Provision or Provision 2 or 3; "
+    "choose to join, and that makes a student's meals free only through that "
+    "student's federal free-meal eligibility or a state program (so not "
+    "through the Community Eligibility Provision, Provision 2 or 3, a summer "
+    "meal program, or its own or its district's funds); "
 )
 
 
 def test_both_meal_definitions_state_the_same_school():
     """d2758 round 3: the reduced-price definition states the free one's
     school, so neither can be read as leaving out the opt-in programs the
-    engine counts (N4'), and both leave out a school that serves every
-    student free under the Community Eligibility Provision or Provision 2 or
-    3 (7 CFR 245.9(b), (d), (f)), which the engine does not model."""
+    engine counts (N4'), and both make a student's meals free only through
+    the student's own federal eligibility or a state program. That leaves out
+    every way a school serves students free beyond their own eligibility,
+    named or not: the Community Eligibility Provision and Provisions 2 and 3
+    (7 CFR 245.9(b), (d), (f)), a non-pricing program (the USDA Eligibility
+    Manual for School Meals, 2017, p. 97), summer meal programs and a school's
+    or district's own funds. The engine models none of them."""
     free = pilot.v2_pilot_text(
         "- free_school_meals_eligible: whether PolicyEngine returns positive annual "
         "free school meal support for the household (1 if yes, 0 if no; "

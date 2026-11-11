@@ -43,8 +43,10 @@ the 2025 HHS poverty guideline and that year's programs) and July to December
 foster child now (7 CFR 245.2: placed by a court or a State agency) and as a
 former one, who qualifies by income. The words count no Head Start route for
 anyone aged 5 to 17, whom the definitions treat as K-12 students, and no
-Community Eligibility Provision or Provision 2 or 3, which the definitions'
-school does not use (from d2758 round 3).
+free meal beyond the student's own federal eligibility and state programs:
+the definitions' school makes meals free only through those (from d2758
+round 3), so not through the Community Eligibility Provision, Provision 2 or
+3, a non-pricing program, a summer meal program or its own funds.
 
 The rule. scripts/school_meal_exclusions.py (d2758) excludes each cell where a
 reading among those its clauses list can part from the engine.

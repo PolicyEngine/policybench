@@ -65,7 +65,7 @@ NO_TOOLS_CAP = 5.0
 MONEY_TOLERANCE = 1e-6  # dollars, as the report compares spent_before with records
 START_GRACE_SECONDS = 10
 NO_TOOLS_WORDING_SHA256 = (
-    "e154cfb8a587441a37e56f7e417658b118c6c7c3f9c7fab5acb0b3f297c28dea"
+    "d7fcbff78c54fbd29f5dfd2de26d8c85ce09df5e740d26f5fd36aaece27765c0"
 )
 
 
