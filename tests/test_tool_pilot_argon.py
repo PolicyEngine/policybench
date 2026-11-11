@@ -3394,13 +3394,20 @@ def test_relocation_keeps_litellms_block_order_with_thinking_and_nested_searches
 def test_the_meal_wording_counts_one_free_meal_and_each_state_route():
     """d2727: one free meal is enough, and the definition names each kind of
     state program the engine counts (universal breakfast, one-meal copay
-    coverage, a higher income limit), with the school taking part in each."""
+    coverage, a higher income limit). d2758: the school joins every state
+    program public schools in its state may choose to join, which settles the
+    opt-in programs the engine counts, and no longer every program "open to
+    it", which also reached programs the engine leaves out."""
     text = pilot.v2_pilot_text(
         "- free_school_meals_eligible: whether PolicyEngine returns positive annual "
         "free school meal support for the household (1 if yes, 0 if no; "
         "reduced-price meals do not count as 1)"
     )
-    assert "in every state school-meal program open to it" in text
+    assert (
+        "in every state school-meal program that public schools in its state may "
+        "choose to join" in text
+    )
+    assert "open to it" not in text
     assert "answer 1 if breakfast or lunch, or both, is at no charge" in text
     assert "makes breakfast, or breakfast and lunch, free for all students" in text
     assert (
@@ -3409,7 +3416,8 @@ def test_the_meal_wording_counts_one_free_meal_and_each_state_route():
     )
     assert "makes meals free up to an income limit above the federal one" in text
     assert "PolicyEngine" not in text
-    # d2754 (Max's call) holds the date and guideline-year conventions.
+    # d2758 replaced d2754: the date and guideline-year conventions are not
+    # stated; scripts/school_meal_exclusions.py excludes the cells they touch.
     assert "January 1, 2026" not in text
     assert "poverty guidelines" not in text
 

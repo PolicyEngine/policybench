@@ -431,18 +431,34 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   (Max, 2026-11-10) the wording counted only programs that cover breakfast
 #   and lunch together, so it missed universal free breakfast (AR, DC, DE,
 #   PA), one-meal copay coverage (NH breakfast, UT lunch) and the higher
-#   limits (ND, NJ, OR). The law each of those parameters cites supports its
-#   2026 value; the d2727 record quotes it.
-# - The engine reads every parameter at 2026-01-01 for the whole year and does
-#   not model partial-year starts, so programs that begin with school year
-#   2026-27 (CT and SC breakfast; CT, NE and SD copay; HI's 300% limit) are
-#   not in 2026. It compares 2026 income with the 2026 HHS poverty guideline,
-#   where schools apply July-to-June guidelines (state_free_income_limit.yaml
-#   says so), and it assumes a school covered by every state program, without
-#   opt-in, request, community eligibility or funding conditions. The wording
-#   states the last as a fact about the household's school. The first two are
-#   engine conventions the law contradicts in part, so they wait on Max
-#   (d2754); until he rules, the wording leaves them out.
+#   limits (ND, NJ, OR). The d2727 record quotes the law each of those
+#   parameters cites. It supports each 2026 value, with two qualifications
+#   (the d2727 check, F5 and N2): Pennsylvania's statute (24 P.S.
+#   13-1337.1(c.2)) pays schools for breakfast "to the extent funds are
+#   available" without barring a charge, so breakfast free for all students
+#   rests on the state's announcements; and New Hampshire's (RSA 189:11-a
+#   VII(b)) is a reimbursement a school applies for, whose appropriation the
+#   record did not open.
+# - The engine assumes a school covered by every state program it counts,
+#   without opt-in, request, community eligibility or funding conditions. The
+#   wording states that the school joins every state program that public
+#   schools in its state may choose to join, which settles the opt-in
+#   programs the engine counts (NH, CO, AZ, PA, ND) its way. It no longer says
+#   "every state school-meal program open to it", which also pulled in
+#   programs the engine leaves out (d2727 check, F6).
+# - Where the engine parts from the law, the wording does not follow it.
+#   d2758 (Max, 2026-11-11; it replaced d2754) excludes instead, by a rule
+#   that reads only the stated facts and the engine's parameter files
+#   (scripts/school_meal_exclusions.py), the free and reduced-price cells
+#   these gaps can touch: the engine reads every parameter at 2026-01-01, so
+#   programs that begin with school year 2026-27 (CT and SC breakfast; CT, NE
+#   and SD copay; HI's 300% limit) are not in its 2026; it compares 2026
+#   income with the 2026 HHS poverty guideline, where schools apply
+#   July-to-June guidelines (state_free_income_limit.yaml says so); it leaves
+#   out Georgia's and Virginia's reduced-price programs and Washington's
+#   free meals at qualifying K-4 schools; its school-meal income leaves out
+#   income the law counts; and it spreads a Head Start child's categorical
+#   eligibility over the household.
 # - is_chip_eligible_child excludes anyone Medicaid-eligible, and chip_category
 #   includes CHIP coverage of pregnant women.
 # - is_medicaid_eligible counts medicaid_category's groups (children, adults,
@@ -482,8 +498,9 @@ V2_PILOT_DEFINITIONS = (
         "whether the household's children get free school meals in 2026: treat "
         "everyone aged 5 to 17 as attending a public K-12 school that takes part "
         "in the National School Lunch and School Breakfast Programs and in every "
-        "state school-meal program open to it, and answer 1 if breakfast or "
-        "lunch, or both, is at no charge to the family, whether through federal "
+        "state school-meal program that public schools in its state may choose "
+        "to join, and answer 1 if breakfast or lunch, or both, is at no charge to "
+        "the family, whether through federal "
         "free-meal eligibility or through a state program that makes breakfast, "
         "or breakfast and lunch, free for all students, makes breakfast, lunch or "
         "both free for students who qualify for reduced-price meals, or makes "
