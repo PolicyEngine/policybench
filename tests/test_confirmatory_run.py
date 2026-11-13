@@ -934,6 +934,48 @@ def test_host_coverage_contains_runner_readings_after_a_wall_clock_step_back(
     )
 
 
+def test_host_start_precedes_every_runner_reading_after_an_immediate_clock_step(
+    tmp_path, monkeypatch
+):
+    """A step between the host start and the first later runner reading must
+    not put that reading before the host coverage. Reset the ordered clock so
+    a raw-clock host start cannot borrow a prior test's high-water mark."""
+    monkeypatch.setattr(cr, "_clock_last", 0.0)
+    base = time.time() + 1000.0
+    wall = [base]
+    starts = []
+    original_write_meta = cr.HostLog._write_meta
+
+    def write_meta(host):
+        original_write_meta(host)
+        if host.end is None:
+            starts.append(host.start)
+            wall[0] = base - 2.0
+
+    monkeypatch.setattr(time, "time", lambda: wall[0])
+    monkeypatch.setattr(cr.HostLog, "_write_meta", write_meta)
+    host = cr.HostLog(
+        tmp_path,
+        timezone=TZ,
+        interval=60.0,
+        read_load=lambda: (1.0, 2.0, 3.0),
+        read_pressure=lambda: 1,
+        read_guard=lambda: "",
+        read_power=lambda: "",
+    )
+    try:
+        readings = [cr.clock() for _ in range(3)]
+    finally:
+        host.close()
+    assert starts == [base] and wall[0] == base - 2.0, (
+        "the wall-clock step follows the host start before any later runner reading"
+    )
+    assert all(host.start < reading for reading in readings), (
+        "host start precedes every later runner reading rule: "
+        f"start {host.start}, readings {readings}"
+    )
+
+
 def test_the_ceiling_crosses_at_its_amount_and_stays_crossed():
     ceiling = cr.Ceiling(1.0, 0.25)
     ceiling.add(0.5)
