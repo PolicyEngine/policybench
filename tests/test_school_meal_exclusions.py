@@ -9,7 +9,8 @@ Invariants (each a property test below):
   cell is excluded: the rule's model of the engine agrees with itself.
 - Adding a clause that only adds law readings (the records' programs,
   UNRECORDED, left-out and open income, losses, the former-foster reading) to
-  any set of clauses never takes an exclusion away. The guideline-year,
+  any set of clauses never takes an exclusion away; one fixed excluded cell
+  for each such clause gives the property a floor. The guideline-year,
   program-date, Head Start, status and float32 clauses replace a reading
   rather than add one, so the rule judges a cell by all of its applicable
   clauses together (causes() starts there).
@@ -1008,12 +1009,13 @@ def test_the_records_must_match_the_engines_parameters():
 
 
 def test_load_records_refuses_other_files(tmp_path):
+    # Another file: the pinned one with its first record marked not complete.
+    # Every record is complete, so the mark to flip is always there.
+    text = rule.RECORDS_FILE.read_text()
+    changed = text.replace('"complete": true', '"complete": false', 1)
+    assert changed != text
     path = tmp_path / "records.json"
-    path.write_text(
-        rule.RECORDS_FILE.read_text().replace(
-            '"complete": false', '"complete": true', 1
-        )
-    )
+    path.write_text(changed)
     with pytest.raises(ValueError, match="is not the d2758 records file"):
         rule.load_records(path)
     records, digest = rule.load_records()
@@ -1311,6 +1313,61 @@ def test_an_added_reading_never_removes_a_reported_exclusion(scenario, output, a
     event("the rule excludes" if found else "the rule keeps")
     for subset in found:
         assert rule.can_differ(f, PARAMETERS, output, set(subset) | set(added))
+
+
+# One cell the rule excludes through each additive clause, from the examples
+# above. The two properties before this assert only on a draw the rule
+# excludes, and nothing fails if hypothesis draws none, so these fixed cells
+# are the floor: each must be excluded through its clause, and must stay
+# excluded under every added reading.
+FLOOR = {
+    "F3": (FREE, {"state": "GA", "wages": 1.6 * g(2026)}),
+    "F4": (FREE, {"state": "VA", "wages": 1.6 * g(2026)}),
+    "F6": (FREE, {"state": "WA", "wages": 2.5 * g(2026)}),
+    "U2": (FREE, {"state": "MD", "wages": 2.5 * g(2026)}),
+    "U3": (FREE, {"state": "OR", "wages": 3.5 * g(2026)}),
+    "AR-copay_both": (REDUCED, {"state": "AR", "wages": 1.6 * g(2026)}),
+    "UT-copay_lunch": (FREE, {"state": "UT", "wages": 1.6 * g(2026)}),
+    "UNRECORDED": (FREE, {"state": "TX", "wages": 2.5 * g(2026)}),
+    "F2": (FREE, {"wages": 0.0, "adult_inputs": {"alimony_income": 60_000.0}}),
+    "U1": (
+        FREE,
+        {
+            "wages": 1.2 * g(2026),
+            "adult_inputs": {"educational_assistance": 0.3 * g(2026)},
+        },
+    ),
+    "LOSS": (
+        REDUCED,
+        {
+            "wages": 1.85 * g(2026) + 2_000,
+            "adult_inputs": {"rental_income": -4_000.0},
+        },
+    ),
+    "DCM": (
+        REDUCED,
+        {
+            "wages": 1.6 * g(2026),
+            "adult_inputs": {"child_support_received": 0.4 * g(2026)},
+        },
+    ),
+    "FOSTER": (
+        FREE,
+        {"wages": 2.5 * g(2026), "child_inputs": {"was_in_foster_care": True}},
+    ),
+}
+
+
+@pytest.mark.parametrize("clause", ADDITIVE)
+def test_an_added_reading_never_removes_a_fixed_exclusion(clause):
+    output, kwargs = FLOOR[clause]
+    f = facts(**kwargs)
+    found = rule.causes(f, PARAMETERS, output)
+    assert any(clause in subset for subset in found), found
+    for subset in found:
+        for added in [(name,) for name in ADDITIVE] + [ADDITIVE]:
+            clauses = set(subset) | set(added)
+            assert rule.can_differ(f, PARAMETERS, output, clauses), (subset, added)
 
 
 @settings(max_examples=150, deadline=None, derandomize=True)
