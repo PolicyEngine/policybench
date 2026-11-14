@@ -21,16 +21,18 @@ as open, and a stated field the tables do not class stops the rule), and, in
 a state whose record is not complete, a state program the engine does not
 model (UNRECORDED reads the state as if it had one). That default adds a
 program; it takes none away. A program the engine models but a school may
-not get (Michigan's and Minnesota's free meals where a school could join
-only through the Community Eligibility Provision, Utah's lunch coverage if
-the appropriation falls short) is read without it only where the records
-mark its participation "condition". A third kind, a free meal beyond a
-student's own eligibility and state programs (the Community Eligibility
-Provision, Provisions 2 and 3, a non-pricing program, a district's own
-funds), the definitions' words leave out: their school makes meals free
-only through those. Any other gap counts only once a clause names
-it; the study's prep record (reviews/web-stage-r5-prep/FINDINGS.md, D1 rounds
-3 and 4) lists each rule of the law the definitions name and what covers it.
+not get (Colorado's, Michigan's and Minnesota's free meals where a school
+could take them only through the Community Eligibility Provision, Rhode
+Island's and Utah's coverage of the reduced price if the money falls short,
+New Hampshire's breakfast coverage where a charge is disputed) is read
+without it only where the records mark its participation "condition". A
+third kind, a free meal beyond a student's own eligibility and state
+programs (the Community Eligibility Provision, Provisions 2 and 3, a
+non-pricing program, a district's own funds), the definitions' words leave
+out: their school makes meals free only through those. Any other gap counts
+only once a clause names it; the study's prep record
+(reviews/web-stage-r5-prep/FINDINGS.md, D1 rounds 3 and 4) lists each rule
+of the law the definitions name and what covers it.
 The clauses, each with its finding:
 
 - guideline-year: 42 U.S.C. 1758(b)(1)(A) sets income guidelines for each
@@ -50,22 +52,33 @@ The clauses, each with its finding:
   free breakfast at schools with 40% or more eligible students that the
   Department selects), U3 (OR, ORS 327.535(8): free breakfast at school
   sites with 70% or more eligible students), S-AL (the Alabama School
-  Breakfast Grant), S-FL (Fla. Stat. 595.405: free breakfast at schools with
-  80% or more eligible students), S-OK (the Oklahoma agency's July 2025
-  directive that districts pay for all meals), S-TX (Tex. Educ. Code 33.901:
+  Breakfast Grant), S-CO (C.R.S. 22-82.8-103(3)(b): free breakfast at
+  schools with 70% or more eligible students, which matters only in the
+  reading without CO-meals), S-FL (Fla. Stat. 595.405: free breakfast at
+  schools with 80% or more eligible students), S-OK (the Oklahoma agency's
+  July 2025 directive that districts pay for all meals), S-TX (Tex. Educ.
+  Code 33.901:
   free breakfast at campuses with 80% or more eligible students), S-VA (VA,
   Item 125 C.29.b: breakfast payments a division may use to lower the price
   students pay), S-WV (the Feed to Achieve initiative) and WA-copay-lunch
   (RCW 28A.235.160(7): the lunch mandate, kept where Washington's breakfast
   payment is read as absent). It models, and the records read both ways,
-  MI-meals (a district at or above the Community Eligibility Provision's
-  minimum must elect that provision, MCL 388.1630d(2)(c), which the
+  CO-meals (each participating school food authority must take that
+  provision for every school that qualifies where the department so
+  determines, C.R.S. 22-82.9-204(3)), MI-meals (a district at or above the
+  Community Eligibility Provision's minimum must elect that provision, MCL
+  388.1630d(2)(c), which the
   definitions' school does not operate), MN-meals (a school at or above the
   federal 62.5% identified student percentage takes part only through that
   provision, Minn. Stat. 124D.111, subd. 1c(c)), HI-limit-july (HRS
   302A-404(c) reaches department schools, so not a public charter school),
   NE-copay-july (by statute a school applies and the department selects,
   Neb. Rev. Stat. 79-10,139.04, and a gift-funded cash fund pays),
+  NH-copay-breakfast (RSA 189:11-a VII(b) pays a school that applies; the
+  survey's researcher and verifier disagree on whether a charge is barred),
+  RI-copay (R.I. Gen. Laws 16-8-10 and 16-8-10.1(a) make a reduced-price
+  student's meal free "to the extent that federal, state, and other funds
+  are available"),
   UT-copay-lunch (an LEA may ask parents to cover a shortfall, Utah Code
   53F-2-423(7)) and WA-copay (the state pays the copay for public school
   districts, breakfast as a budget's allowable use; whether it pays at a
@@ -101,13 +114,20 @@ The clauses, each with its finding:
   from zero to its stated amount: educational assistance (20 U.S.C. 1087uu;
   the USDA Eligibility Manual for School Meals, June 29, 2017, pp. 30-31),
   veterans' benefits, cash from outside the household, guaranteed income,
-  miscellaneous income and survivor benefits, and the earnings of a child
-  (anyone the household lists as a child, at any age, or anyone under 18):
-  the Manual counts a child's earnings only from full-time or regular
-  part-time employment (p. 29) and excludes infrequent earnings (p. 30). An
-  adult's stated employment income is read as regular earnings. The draw
-  leaves out households where a dependent has income (scripts/household_set.py,
-  d1029), so this part reaches few households.
+  miscellaneous income and survivor benefits, and the earnings of anyone who
+  may be a child: anyone the household lists as a child, at any age, anyone
+  under 18, and any adult who is neither the head nor the spouse. The Manual
+  counts the earnings of "a child, regardless of age, or student grade 12 or
+  below" only from full-time or regular part-time employment (p. 29),
+  excludes infrequent earnings (p. 30) and calls a son or daughter away at
+  college a child (pp. 22-23); the facts state no one's relationship or
+  enrollment, so such an adult may be the household's child. The head's and
+  spouse's stated earnings are read as regular earnings, by convention: p.
+  30's exclusion of infrequent earnings reaches adults too, and no household
+  states how regular its earnings are. The study's draw leaves out
+  households where a dependent has income that could require a return of
+  their own (scripts/household_set.py, d1029), not those where a dependent
+  earns less.
 - LOSS: the engine nets counted losses (a rental or self-employment loss)
   into school-meal income. The Eligibility Manual (p. 28) lists a negative
   self-employment income as zero, does not reduce wages by a business loss
@@ -314,7 +334,7 @@ STATE_PARAMETERS = (
 # and Utah's parent-ask clause, each recorded as a condition (F4, S-VA,
 # UT-copay-lunch), and Arizona's grant, whose agency requires a $0 charge.
 RECORDS_FILE = Path(__file__).resolve().with_name("school_meal_state_records.json")
-RECORDS_SHA256 = "ba78a76c8652ea9f2fb448ee39dd384b0d3e86927bfa70b59a1ee934b91e540f"
+RECORDS_SHA256 = "573246770948bfaa804731a7d289c82ddd6495f20e13740073b0565135d85438"
 JURISDICTIONS = (
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
     "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
@@ -484,14 +504,18 @@ LAW_INCOME = {
 }
 # A child's earnings, at any age, count only from full-time or regular
 # part-time employment (Manual p. 29), and infrequent earnings are not counted
-# (p. 30), so the earnings of anyone listed as a child, or under 18, are open.
+# (p. 30). Anyone listed as a child, anyone under 18 and any adult who is
+# neither the head nor the spouse may be a child (pp. 22-23: a son or daughter
+# away at college is one; the facts state no relationship or enrollment), so
+# their earnings are open.
 MINOR_AGE = 18
 MINOR_EARNINGS = frozenset(
     {"employment_income", "self_employment_income", "sstb_self_employment_income"}
 )
 MINOR_REASON = (
-    "a child's earnings: Manual p. 29 counts them only from regular employment, "
-    "p. 30 excludes infrequent earnings"
+    "the earnings of someone who may be the household's child: Manual p. 29 "
+    "counts a child's earnings only from regular employment, p. 30 excludes "
+    "infrequent earnings"
 )
 
 # Direct certification with Medicaid (DCM; see the module docstring): the
@@ -1459,6 +1483,18 @@ def _dcm_income(own: dict) -> tuple[float, float, set]:
     return low, high, fields
 
 
+def _head_and_spouse(adults: list) -> list:
+    """The adults the household states as the tax unit's head or spouse, or
+    the first adult where it states neither."""
+    core = [
+        a
+        for a in adults
+        if (a.get("inputs") or {}).get("is_tax_unit_head") is True
+        or (a.get("inputs") or {}).get("is_tax_unit_spouse") is True
+    ]
+    return core or adults[:1]
+
+
 def _dcm_ratios(
     scenario: dict, parameters: "RuleParameters", modeled_ui: bool
 ) -> tuple[float, float, tuple, bool]:
@@ -1484,14 +1520,7 @@ def _dcm_ratios(
     adults = list(scenario.get("adults", []))
     if not adults:
         return INF, INF, (), False
-    core = [
-        a
-        for a in adults
-        if (a.get("inputs") or {}).get("is_tax_unit_head") is True
-        or (a.get("inputs") or {}).get("is_tax_unit_spouse") is True
-    ]
-    if not core:
-        core = adults[:1]
+    core = _head_and_spouse(adults)
     others = [a for a in adults if all(a is not c for c in core)]
     group = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
@@ -1573,7 +1602,8 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         raise ValueError(f"{scenario['id']}: the rule is for US households")
     state = scenario["state"]
     people = _people(scenario)
-    children = {id(person) for person in scenario.get("children", [])}
+    # Who may be the household's child (U1): anyone but the head and spouse.
+    core = {id(person) for person in _head_and_spouse(scenario.get("adults", []))}
     group_inputs = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group_inputs.update(scenario.get(entity) or {})
@@ -1655,7 +1685,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         own = {"employment_income": person.get("employment_income", 0.0)}
         own.update(person.get("inputs", {}))
         for name, value in own.items():
-            classify(name, value, own, minor=age < MINOR_AGE or id(person) in children)
+            classify(name, value, own, minor=age < MINOR_AGE or id(person) not in core)
             overridden = name in OVERRIDDEN_BY and OVERRIDDEN_BY[name] in own
             if (
                 name in HEAD_START_COUNTED
