@@ -160,7 +160,9 @@ The clauses, each with its finding:
   Revenue Code's modified adjusted gross income, 26 U.S.C. 36B(d)(2)(B), with
   a lump sum counted only in the month received, (e)(1), and scholarships
   used for education left out, (e)(2)) of the child's household (435.603(d):
-  not the income of a child not expected to file, (d)(2)(i)) on that
+  not the income of a child not expected to file, (d)(2)(i), nor that of a
+  tax dependent other than a spouse or child not expected to file,
+  (d)(2)(ii)) on that
   household's family size (435.603(b): a pregnant woman counts as one or two
   for the others in her household, at state option), and a state subtracts
   five points of the poverty level in some determinations ((d)(4)); the text
@@ -173,8 +175,9 @@ The clauses, each with its finding:
   U.S.C. 62(a), evidence/d2727/sources/usc-26-62) or a pre-tax reduction of
   wages taken off (all of NOT_INCOME but DCM_NOT_DEDUCTIONS); a child's income
   only where it is a loss; each adult other than the head and spouse in or
-  out of the child's household; one more member for each pregnant member;
-  the 2026 guideline and the five points. From above: every stated income in
+  out of the child's household; in the young-core shape below, a floor under
+  every reading; one more member for each pregnant member; the 2026
+  guideline and the five points. From above: every stated income in
   full but what MAGI never counts (DCM_NOT_COUNTED), no deduction, a loss as
   zero, each other adult in or out, no extra member, the 2025 guideline, no
   disregard, and no bound where the engine computes unemployment
@@ -206,6 +209,20 @@ The clauses, each with its finding:
   For such a child a State may count cash support from the taxpayer who
   claims it ((d)(3)); the facts state none, so that reading puts no upper
   bound on the ratio.
+  The young-core shape: where the household lists a head or spouse under
+  18, an adult other than the head and spouse, and no other child, the rule
+  leaves the range open. 435.603(d)(2)(ii) takes the income of a tax
+  dependent who need not file out of the taxpayer's household income while
+  counting the dependent; (d)(2)(i) takes out the income of a member under
+  the State's age who lives with a parent and need not file, and a listed
+  adult may be that parent (a looser reading reaches a member of any age);
+  and the demonstrations certify a child who lives with a child who
+  receives Medicaid (Eligibility Manual p. 37). So the rule also takes the
+  household of each head or spouse under 18 as a child's: that member
+  alone or with any subset of the other adults, without an adult head or
+  spouse, its own income counted only where it is a loss, and no upper
+  bound. The rule has no filing test, so the floor lies below some of the
+  law's readings, a margin; it names every member's income as left out.
 - F1: the engine counts is_head_start_eligible
   (school_meals/categorical_eligibility.yaml) over the whole SPM unit, so a
   member aged 3 to 5 who passes Head Start's own income test (on Head Start
@@ -229,8 +246,11 @@ head or spouse (is_tax_unit_head, is_tax_unit_spouse), wherever it lists
 them. The draw lists anyone under 18 among the children, a head or spouse
 too, and the prompt heads that member "Head" or "Spouse" by its name, as the
 engine reads it by its flags. So the rule reads it as the head or spouse in
-every clause: its count and its income go with the head's in DCM, and its
-earnings are open by its age (U1). Where no member is flagged, the rule
+every clause: its count and its income go with the head's in DCM's first
+reading (beside another adult and no other child, DCM also takes it as the
+child of a household without an adult head or spouse and leaves the range
+open, the young-core shape), and its earnings are open by its age (U1).
+Where no member is flagged, the rule
 takes the first adult as the head; where a child is flagged and no adult
 is, every adult is one other than the head and spouse.
 
@@ -1024,8 +1044,10 @@ CLAUSES = {
 }
 
 
-# What the DCM clause adds for a household that lists an adult other than the
-# head and spouse.
+# What the DCM clause adds where the rule also takes a household without the
+# head and spouse, by the reason _dcm_members gives (Facts.dcm_reasons). For a
+# household that lists an adult other than the head and spouse beside a
+# child:
 DCM_OTHER_ADULTS = (
     ". This household also lists an adult other than the head and spouse, who "
     "may be the child's parent, so the rule takes that reading too: a child's "
@@ -1033,6 +1055,28 @@ DCM_OTHER_ADULTS = (
     "the head and spouse, and a State may add cash support from the head "
     "(435.603(d)(3)), which the facts do not state"
 )
+# For a household that lists a head or spouse under 18, another adult and no
+# other child, where the rule leaves the range open:
+DCM_YOUNG_CORE_TEXT = (
+    ". This household lists a head or spouse under 18, an adult other than "
+    "the head and spouse, and no other child, so the rule leaves the range "
+    "open: it also takes the household of the member under 18 as a child's, "
+    "that member alone or with any subset of the other adults and without an "
+    "adult head or spouse, the member's own income counted only where it is "
+    "a loss, with no upper bound. 435.603(d)(2)(ii) takes the income of a tax "
+    "dependent who need not file out of the taxpayer's household income while "
+    "counting the dependent; (d)(2)(i) takes out the income of a member under "
+    "the State's age who lives with a parent and need not file, and a listed "
+    "adult may be that parent (a looser reading reaches a member of any age); "
+    "and the demonstrations certify a child who lives with a child who "
+    "receives Medicaid (Eligibility Manual p. 37)"
+)
+DCM_BESIDE_ADULT = "beside another adult"
+DCM_YOUNG_CORE = "young head or spouse"
+DCM_SECOND_READINGS = {
+    DCM_BESIDE_ADULT: DCM_OTHER_ADULTS,
+    DCM_YOUNG_CORE: DCM_YOUNG_CORE_TEXT,
+}
 
 
 class UnclassifiedField(ValueError):
@@ -1470,9 +1514,12 @@ class Facts:
     head_start_income: float
     head_start_discretionary: bool
     head_start_housing: bool
-    # Whether the Medicaid ratios also take a child's household without the
-    # head and spouse (DCM): the household lists another adult beside a child.
+    # Whether the Medicaid ratios also take a household without the head and
+    # spouse (DCM), and why (_dcm_members): another adult listed beside a
+    # child, or a head or spouse under 18 beside another adult with no other
+    # child listed.
     dcm_head_out: bool = False
+    dcm_reasons: tuple[str, ...] = ()
 
 
 def _people(scenario: dict) -> list[dict]:
@@ -1533,13 +1580,39 @@ def _head_and_spouse(scenario: dict) -> list:
     return core or list(scenario.get("adults", []))[:1]
 
 
+def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
+    """The members _dcm_ratios reads: the head and spouse (_head_and_spouse),
+    the other adults, the listed children but a head or spouse, and why the
+    Medicaid readings also take a child's household without the head and
+    spouse (DCM_SECOND_READINGS): DCM_BESIDE_ADULT where another adult is
+    listed beside a child; DCM_YOUNG_CORE where a head or spouse under 18,
+    another adult and no other child are listed."""
+    core = _head_and_spouse(scenario)
+    adults = list(scenario.get("adults", []))
+    others = [a for a in adults if all(a is not c for c in core)]
+    children = [
+        child
+        for child in scenario.get("children", [])
+        if all(child is not c for c in core)
+    ]
+    reasons = []
+    if others and children:
+        reasons.append(DCM_BESIDE_ADULT)
+    if others and not children and any(int(c["age"]) < MINOR_AGE for c in core):
+        reasons.append(DCM_YOUNG_CORE)
+    return core, others, children, tuple(reasons)
+
+
 def _dcm_ratios(
     scenario: dict, parameters: "RuleParameters", modeled_ui: bool
 ) -> tuple[float, float, tuple, bool]:
-    """The lowest ratio of Medicaid income to the 2026 guideline the stated
-    facts allow, less the five-point disregard; the highest to the 2025
-    guideline; the fields that lower the lowest; and whether the readings
-    include a child's household without the head and spouse.
+    """A lower bound of the ratio of Medicaid income to the 2026 guideline
+    over the readings the stated facts allow, less the five-point
+    disregard; the highest ratio to the 2025 guideline; the fields that
+    lower the lowest; and whether the readings include a household without
+    the head and spouse. The bound is the lowest reading except where the
+    household lists a head or spouse under 18, another adult and no other
+    child: there it is a floor under every reading.
 
     The head and spouse are the members _head_and_spouse gives, wherever the
     household lists them: a head or spouse listed among the children is in
@@ -1558,18 +1631,31 @@ def _dcm_ratios(
     which the facts do not state, so the second reading puts no upper bound
     on the ratio.
 
+    Where the household lists a head or spouse under 18, another adult and
+    no other child, the rule leaves the range open: the second reading takes
+    each head or spouse under 18 as its child, alone or with any subset of
+    the other adults and without an adult head or spouse, and puts no upper
+    bound on the ratio. 435.603(d)(2)(ii) takes the income of a tax
+    dependent who need not file out of the taxpayer's household income
+    while counting the dependent in the household; (d)(2)(i) takes out the
+    income of a member under the State's age who lives with a parent and
+    need not file, and a listed adult may be that parent (a looser reading
+    reaches a member of any age); and the demonstrations certify a child who
+    lives with a child on Medicaid. The rule has no filing test, so the
+    floor lies below some of the law's readings: a margin.
+
     In both readings a child adds income to the lowest only where it is a
     loss, and a pregnant member adds one to the lowest's family size."""
-    core = _head_and_spouse(scenario)
+    core, others, children, reasons = _dcm_members(scenario)
     if not core:
         return INF, INF, (), False
-    adults = list(scenario.get("adults", []))
-    others = [a for a in adults if all(a is not c for c in core)]
-    children = [
-        child
-        for child in scenario.get("children", [])
-        if all(child is not c for c in core)
-    ]
+    # In the young-core shape, the members under 18 the second reading
+    # counts as its children.
+    young = (
+        [c for c in core if int(c["age"]) < MINOR_AGE]
+        if DCM_YOUNG_CORE in reasons
+        else []
+    )
     group = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group.update(scenario.get(entity) or {})
@@ -1585,20 +1671,28 @@ def _dcm_ratios(
         low, high, named = _dcm_income(own)
         return low, high, named, int(own.get("is_pregnant") is True)
 
-    for child in children:
-        low, high, named, pregnant = part(child)
-        base_low += min(0.0, low)
-        base_high += high
-        # A child's income is left out of the lowest, or counted as a loss.
-        fields |= {
+    def income_fields(person):
+        return {
             name
-            for name, value in own_of(child).items()
+            for name, value in own_of(person).items()
             if not isinstance(value, bool)
             and isinstance(value, (int, float))
             and value
             and name not in NOT_INCOME
         }
+
+    for child in children:
+        low, high, named, pregnant = part(child)
+        base_low += min(0.0, low)
+        base_high += high
+        # A child's income is left out of the lowest, or counted as a loss.
+        fields |= income_fields(child)
     child_pregnancies = sum(part(child)[3] for child in children)
+    if young:
+        # The young-core reading leaves out every member's income but a
+        # loss: the member under 18 alone counts no other income.
+        for person in [*core, *others]:
+            fields |= income_fields(person)
 
     subsets = [
         list(chosen)
@@ -1606,22 +1700,29 @@ def _dcm_ratios(
         for chosen in itertools.combinations(others, size)
     ]
     # The adults in a child's household: the head and spouse with any subset
-    # of the other adults and, where another adult is listed beside a child,
-    # any subset of the other adults alone.
-    head_out = bool(others) and bool(children)
-    households = [[*core, *chosen] for chosen in subsets]
+    # of the other adults and, where the second reading is taken, any subset
+    # of the other adults alone (with each head or spouse under 18 as a child
+    # in the young-core shape).
+    head_out = bool(reasons)
+    households = [([*core, *chosen], []) for chosen in subsets]
     if head_out:
-        households += subsets
+        households += [(chosen, young) for chosen in subsets]
     lowest, highest = INF, -INF
-    for adults_in in households:
+    for adults_in, as_children in households:
         low, high = base_low, base_high
-        members, extra = len(adults_in) + len(children), child_pregnancies
+        members = len(adults_in) + len(children) + len(as_children)
+        extra = child_pregnancies
         for person in adults_in:
             person_low, person_high, named, pregnant = part(person)
             low += person_low
             high += person_high
             extra += pregnant
             fields |= named
+        for person in as_children:
+            person_low, person_high, named, pregnant = part(person)
+            low += min(0.0, person_low)
+            high += person_high
+            extra += pregnant
         lowest = min(
             lowest,
             low / parameters.guideline(2026, scenario["state"], members + extra)
@@ -1816,6 +1917,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         )
         is True,
         dcm_head_out=dcm_head_out,
+        dcm_reasons=_dcm_members(scenario)[3],
     )
 
 
@@ -2198,7 +2300,9 @@ def _clause_text(name: str, facts: Facts, parameters: RuleParameters) -> str:
                 f"and {100 * facts.dcm_ratio_max:.1f}% of the 2025 one"
             ),
             fields=", ".join(facts.dcm_fields) or "nothing (the five-point disregard)",
-            other_adults=DCM_OTHER_ADULTS if facts.dcm_head_out else "",
+            other_adults="".join(
+                DCM_SECOND_READINGS[reason] for reason in facts.dcm_reasons
+            ),
         )
     return text
 
