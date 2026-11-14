@@ -97,8 +97,9 @@ records, with its own copy of these rules; the study's differential test runs
 this runner on fakes and checks that its records pass the report.
 
 The runner runs the treatment harness's code. It refuses to start unless its
-``tool_pilot_argon.py``, ``policybench`` package and fix module are the
-treatment commit's (6760953d), its tree is clean at the design's run commit,
+``tool_pilot_argon.py``, school-meal rule and state records, ``policybench``
+package and fix module are the treatment commit's (6760953d), its tree is
+clean at the design's run commit,
 the machine is on AC power with the lid open, and the runs folder holds no
 records: a run is never resumed. ``--workers`` must equal the design's
 engine workers per model. A Gemini web model also requires the exact LiteLLM
@@ -153,9 +154,13 @@ ANCHOR_REFS = {
     "calculator": "refs/heads/anchors/v2-confirmatory",
     "web": "refs/heads/anchors/v2-confirmatory-web",
 }
-# The treatment's code, which must be the treatment commit's.
+# The treatment's code, which must be the treatment commit's. The school-meal
+# rule and its state records decide which free-meal cells the study keeps, so
+# they are pinned here too (d2758 round 4, the lead's call 16).
 TREATMENT_PATHS = (
     "scripts/tool_pilot_argon.py",
+    "scripts/school_meal_exclusions.py",
+    "scripts/school_meal_state_records.json",
     "policybench",
     "reference_audit/2026-09-28/fixes",
 )
