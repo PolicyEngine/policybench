@@ -462,9 +462,10 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   words left open. The words no longer say
 #   "every state school-meal program open to it", which also pulled in
 #   programs the engine leaves out (d2727 check, F6). "May choose to join"
-#   still reaches programs a school joins only on a condition the engine does
-#   not model (GA, VA, WA K-4, MD Meals for Achievement, OR 70% sites); the
-#   rule below excludes the cells they can touch.
+#   still reaches programs a school gets only on a condition the engine does
+#   not model (GA, VA, WA K-4, MD Meals for Achievement, OR 70% sites, and
+#   the 51-jurisdiction survey's AL, FL, TX and WV programs); the rule below
+#   excludes the cells they can touch.
 # - Where the engine parts from the law, the wording does not follow it.
 #   d2758 (Max, 2026-11-11; it replaced d2754) excludes instead, by a rule
 #   that reads only the stated facts and the engine's parameter files
@@ -474,13 +475,19 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   and SD copay; HI's 300% limit) are not in its 2026; it compares 2026
 #   income with the 2026 HHS poverty guideline, where schools apply
 #   July-to-June guidelines (state_free_income_limit.yaml says so); it leaves
-#   out the state programs the d2727 check and its rechecks found (Georgia's
-#   and Virginia's reduced-price programs, Washington's free meals at
-#   qualifying K-4 schools, Maryland's Meals for Achievement breakfast and
-#   Oregon's breakfast at 70% sites), which the rule reads from
-#   scripts/school_meal_state_records.json; a jurisdiction whose record no
-#   survey has completed has its cells excluded wherever an unlisted program
-#   could change the answer; its school-meal income leaves out income the law
+#   out the state programs the d2727 check, its rechecks and the
+#   51-jurisdiction survey found (Georgia's and Virginia's reduced-price
+#   programs, Virginia's breakfast payments, Washington's free meals at
+#   qualifying K-4 schools, Maryland's Meals for Achievement breakfast,
+#   Oregon's breakfast at 70% sites, Alabama's breakfast grant, free breakfast
+#   at Florida's and Texas's 80% schools, West Virginia's Feed to Achieve and
+#   Oklahoma's 2025 directive), and it counts for every school three programs
+#   a school may not get (Utah's lunch payment, Washington's breakfast
+#   payment, Arkansas's copay); the rule reads all of these from
+#   scripts/school_meal_state_records.json, which holds the survey's verdict
+#   on each jurisdiction; a jurisdiction whose record has no verified verdict
+#   has its cells excluded wherever an unlisted program could make a meal
+#   free; its school-meal income leaves out income the law
 #   counts, counts income the law may leave out (educational assistance, a
 #   child's irregular earnings) and nets a business or rental loss the
 #   Eligibility Manual lists as zero; it has no route for direct
