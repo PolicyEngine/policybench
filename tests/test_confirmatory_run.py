@@ -7281,3 +7281,55 @@ def test_literal_leftover_lookup_names_a_failed_lstat(tmp_path, monkeypatch):
         )
     else:
         pytest.fail("literal leftover lookup names unreadable metadata path rule")
+
+
+@pytest.mark.parametrize("edge", ["lower", "upper"])
+def test_runner_request_clock_slack_accepts_each_exact_boundary(
+    world, monkeypatch, edge
+):
+    """The runner oracle admits both widened edges and refuses the next float."""
+    model = "gpt-6-sol"
+    w = world(models=(model,)).execute()
+    assert run_problems(w) == [], "request-clock boundary fixture starts valid"
+    host = host_from_files(w.runs() / "host")
+    # These synthetic wall/monotonic readings give a backward correction of
+    # exactly the float 0.4; the widened allowance is exactly binary 0.5.
+    host.back = (0.5 - 0.0) - (0.1 - 0.0)
+    assert host.back == 0.4
+    slack = CLOCK_SLACK + host.back
+    assert slack == 0.5, "request-clock boundary uses an exact widened allowance"
+    monkeypatch.setattr(sys.modules[__name__], "host_from_files", lambda _: host)
+
+    line = w.attempts(model)[0]
+    sid, label = line["household"], line["arm"]
+    path = w.folder(model, label) / f"{sid}.json"
+    original = json.loads(path.read_text())
+    bound = line["start"] - slack if edge == "lower" else line["end"] + slack
+    measured = line["start"] - bound if edge == "lower" else bound - line["end"]
+    assert measured == slack, "request-clock boundary arithmetic is exact"
+    outside = math.nextafter(bound, -math.inf if edge == "lower" else math.inf)
+    displacement = line["start"] - outside if edge == "lower" else outside - line["end"]
+    assert displacement > slack, "next request-clock float exceeds the allowance"
+
+    for request_time, accepted in ((bound, True), (outside, False)):
+        record = copy.deepcopy(original)
+        for turn in record["turns"]:
+            turn["request_started_at"] = request_time
+            turn["request_completed_at"] = request_time
+        rewrite_calculator_record(w, model, label, sid, record)
+        (w.tmp / "anchored.jsonl").write_text((w.runs() / "anchors.jsonl").read_text())
+        problems = run_problems(w)
+        if accepted:
+            assert problems == [], (
+                f"runner request clock slack includes its exact {edge} "
+                f"boundary rule: {problems}"
+            )
+        else:
+            assert (
+                len(problems) == 1
+                and "requests " in problems[0]
+                and ("outside its start and end" in problems[0])
+            ), (
+                f"runner request clock slack refuses the next {edge} "
+                f"float rule: {problems}"
+            )
