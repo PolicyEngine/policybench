@@ -22,13 +22,17 @@ from the engine's school-meal income or the rule's ranges:
   or must join applies; one a school gets only on a condition applies in one
   reading and not in another, in the school years its periods name (MD's
   breakfast program at 40% schools, OR's 70% sites, WA's K-4 schools, GA's
-  and VA's budget programs, the survey's AL, FL, TX and WV programs, and the
-  programs the engine models whose reach a verifier left open: MI's and MN's
-  free meals, HI's 300% limit, NE's copay, UT's lunch payment and WA's
-  copay); and a jurisdiction whose record is not complete (one with a
-  program row no verifier of the survey examined) may have a program the
-  record does not list, so the words also read it with breakfast and lunch
-  free for all. "complete" mode reads every record as complete, which tests
+  and VA's budget programs, the survey's AL, CO, FL, TX and WV breakfast or
+  meal programs, and the programs the engine models whose law conditions a
+  school's taking part or the student's $0: CO's, MI's and MN's free meals,
+  HI's 300% limit, NE's copay, NH's breakfast copay, RI's copay, UT's lunch
+  payment and WA's copay). The test keeps its own list of those conditions
+  (LAW_CONDITIONS), read from the cited texts, and reads each both ways
+  whatever the records say. A jurisdiction whose record is not complete (one
+  with a program row no verifier of the survey examined; since pass 5, none)
+  may have a program the record does not list, so the words also read it
+  with breakfast and lunch free for all. "complete" mode reads every record
+  as complete, which tests
   the clauses that name a program; the real mode tests the rule as it
   stands; and "unrecorded" mode reads every record as not complete, which
   tests that default wherever a record may lose its verdict.
@@ -441,8 +445,10 @@ LOSS_IS_ZERO = frozenset(
 )
 # Earnings: a child, at any age, has them counted only from full-time or
 # regular part-time employment (Manual p. 29), and infrequent earnings are not
-# counted (p. 30), so the stated earnings of anyone listed as a child, or under
-# 18, are open.
+# counted (p. 30). A son or daughter away at college is a child (pp. 22-23),
+# and the prompt states no one's relationship or enrollment, so the stated
+# earnings of anyone listed as a child, anyone under 18 and any adult other
+# than the head and spouse are open (pass 5, p5-fed-u1 and its verifier).
 EARNINGS = frozenset(
     {
         "employment_income",
@@ -509,7 +515,14 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
     ssi_possible = False
     stated_ui = 0.0
     people = _people(data)
-    children = {id(person) for person in data.get("children", [])}
+    adults = list(data.get("adults", []))
+    # The prompt's Head and Spouse (or its one adult); anyone else may be a
+    # child of the household.
+    parents = [
+        a
+        for a in adults
+        if _flagged(a, "is_tax_unit_head") or _flagged(a, "is_tax_unit_spouse")
+    ] or adults[:1]
 
     def add(name, amount, own, minor):
         nonlocal low, high
@@ -538,7 +551,7 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
     for person in people:
         own = {"employment_income": person.get("employment_income", 0.0)}
         own.update(person.get("inputs") or {})
-        minor = int(person["age"]) < 18 or id(person) in children
+        minor = int(person["age"]) < 18 or not any(person is p for p in parents)
         for name, amount in own.items():
             add(name, amount, own, minor)
         stated_ui += float(own.get("unemployment_compensation", 0.0) or 0.0)
@@ -606,18 +619,78 @@ def _with(option: dict, program: dict) -> dict:
     return {**option, program["kind"]: True}
 
 
+# The test's own list, read from the cited texts, of the programs whose law
+# makes a school's taking part, or the student's $0, turn on a fact the prompt
+# does not state. The test reads each both ways whatever the records say, and
+# test_the_records_mark_each_law_condition checks that the records mark each
+# one "condition", so the rule reads it both ways too.
+LAW_CONDITIONS = {
+    "CO-meals": (
+        "CO",
+        "C.R.S. 22-82.9-204(3)(a)-(b): the community eligibility provision 'for "
+        "all schools that qualify', 'as a condition of participating in the "
+        "program'",
+    ),
+    "S-CO": (
+        "CO",
+        "C.R.S. 22-82.8-103(3)(b): free breakfast at a school with 70% or more "
+        "eligible students",
+    ),
+    "MI-meals": (
+        "MI",
+        "MCL 388.1630d(2)(c): 'all eligible participating entities must elect CEP'",
+    ),
+    "MN-meals": (
+        "MN",
+        "Minn. Stat. 124D.111, subd. 1c: a school at or above 62.5% takes part "
+        "through the community eligibility provision",
+    ),
+    "UT-copay-lunch": (
+        "UT",
+        "Utah Code 53F-2-423(7)(b): an LEA 'may ask the parent of an eligible "
+        "student to cover the remaining cost'",
+    ),
+    "WA-copay": (
+        "WA",
+        "2025 c 424 s 508(1)(a): the breakfast copay paid 'for public school "
+        "districts' as an allowable use",
+    ),
+    "WA-copay-lunch": ("WA", "RCW 28A.235.160(9): a district exempted for good cause"),
+    "RI-copay": (
+        "RI",
+        "R.I. Gen. Laws 16-8-10, 16-8-10.1(a): 'To the extent that federal, "
+        "state, and other funds are available'",
+    ),
+    "NH-copay-breakfast": (
+        "NH",
+        "RSA 189:11-a VII(b): a school 'may apply for and receive' the payment, "
+        "and no text the survey's researcher and verifier agree on bars a charge",
+    ),
+    "HI-limit-july": (
+        "HI",
+        "HRS 302A-404(c): 'every student enrolled in a department school'",
+    ),
+    "NE-copay-july": (
+        "NE",
+        "Neb. Rev. Stat. 79-10,139.04: a school 'may apply' and the department "
+        "'shall annually select schools'",
+    ),
+}
+
+
 def law_options(
     state: str, july: bool, complete: bool, unrecorded: bool = False
 ) -> list[dict]:
     """The readings of a state's programs the law leaves open for the
     definitions' school: each program it joins or must join applies; one a
-    school must meet a condition to join applies in one reading and not in
-    another; and where the record is not complete, a program it does not list
-    may make breakfast and lunch free for all students. complete reads every
-    record as complete, and unrecorded reads every record as not complete."""
+    school must meet a condition to join (the records' "condition", or the
+    test's own LAW_CONDITIONS) applies in one reading and not in another; and
+    where the record is not complete, a program it does not list may make
+    breakfast and lunch free for all students. complete reads every record as
+    complete, and unrecorded reads every record as not complete."""
     options = [{**dict.fromkeys(KINDS, False), **dict.fromkeys(LIMIT_KINDS, 0.0)}]
     for program in programs_in(state, july):
-        if program["participation"] == "condition":
+        if program["participation"] == "condition" or program["id"] in LAW_CONDITIONS:
             options = options + [_with(option, program) for option in options]
         else:
             options = [_with(option, program) for option in options]
@@ -637,7 +710,9 @@ def toggling_states() -> set[str]:
         state
         for state, record in JURISDICTIONS.items()
         for p in record["programs"]
-        if p["participation"] == "condition" or p["engine"] is None
+        if p["participation"] == "condition"
+        or p["engine"] is None
+        or p["id"] in LAW_CONDITIONS
     }
 
 
@@ -1262,17 +1337,42 @@ def school_age_flags(data: dict) -> tuple[bool, bool, bool]:
     return status, foster, plain
 
 
+def income_ranges(value: dict, law_range: tuple[float, float]) -> dict:
+    """The test's own income ranges for the income triggers: the law's
+    (law_income_range), the engine's school-meal income and the engine's Head
+    Start income. The rule cannot compute SSI, TANF or unemployment
+    compensation, so where the engine pays any, each engine range runs from
+    the income without them to no bound; where SSI is possible (the law's
+    range has no bound), the engine's has none either."""
+    low, high = law_range
+    computed = value["ssi"] + value["tanf"] + value["total_unemployment_compensation"]
+    unbounded = computed > 0 or high == math.inf
+
+    def spread(amount):
+        return (amount - computed, math.inf if unbounded else amount)
+
+    return {
+        "law": (low, high),
+        "engine": spread(value["school_meal_countable_income"]),
+        "head_start": spread(value["head_start_gross_income"]),
+    }
+
+
 def clause_conditions(
     data: dict,
     facts: rule.Facts,
     medicaid_low: float = math.inf,
     unrecorded: bool = False,
+    incomes: dict | None = None,
 ) -> dict[str, bool]:
     """Whether each clause's trigger is in the household: read from the stated
-    facts (state, ages, fields), the state records, the test's own Medicaid
-    ratio and, for the income clauses, the income range the rule takes (its
-    counted income, the SSI cap, left-out, open and loss amounts). unrecorded
-    reads every record as not complete."""
+    facts (state, ages, fields), the state records, the test's own list of
+    conditioned programs, the test's own Medicaid ratio and, for the income
+    clauses, the test's own income ranges (income_ranges: the law's income
+    and the engine's), which check_households passes in. A caller without the
+    engine's values passes none, and the income clauses then read the range
+    the rule takes (its counted income, the SSI cap, left-out, open and loss
+    amounts). unrecorded reads every record as not complete."""
     p = parameters()
     state = data["state"]
     size = len(_people(data))
@@ -1287,20 +1387,37 @@ def clause_conditions(
     listed_child = [False] * len(data.get("adults", [])) + [True] * len(
         data.get("children", [])
     )
-    cap = facts.ssi_people * 12 * p.ssi_individual_monthly
-    engine_high = math.inf if facts.modeled_ui else facts.counted + cap
-    open_low = getattr(facts, "open_low", 0.0)
-    open_high = getattr(facts, "open_high", 0.0)
-    law_low = facts.counted + min(0.0, facts.left_out_low) + open_low
-    law_high = (
-        math.inf
-        if (facts.modeled_ui or facts.ssi_people)
-        else facts.counted
-        + cap
-        + facts.left_out_high
-        + open_high
-        - facts.counted_losses
-    )
+    adults = list(data.get("adults", []))
+    parents = [
+        a
+        for a in adults
+        if _flagged(a, "is_tax_unit_head") or _flagged(a, "is_tax_unit_spouse")
+    ] or adults[:1]
+    may_be_child = [
+        listed or not any(person is a for a in parents)
+        for person, listed in zip(_people(data), listed_child)
+    ]
+    if incomes is None:
+        cap = facts.ssi_people * 12 * p.ssi_individual_monthly
+        open_low = getattr(facts, "open_low", 0.0)
+        open_high = getattr(facts, "open_high", 0.0)
+        law_low = facts.counted + min(0.0, facts.left_out_low) + open_low
+        law_high = (
+            math.inf
+            if (facts.modeled_ui or facts.ssi_people)
+            else facts.counted
+            + cap
+            + facts.left_out_high
+            + open_high
+            - facts.counted_losses
+        )
+        engine_low = facts.counted
+        engine_high = math.inf if facts.modeled_ui else facts.counted + cap
+        head_start_low = head_start_high = facts.head_start_income
+    else:
+        law_low, law_high = incomes["law"]
+        engine_low, engine_high = incomes["engine"]
+        head_start_low, head_start_high = incomes["head_start"]
     shares = {FEDERAL_FREE, FEDERAL_REDUCED}
     for july in (False, True):
         for option in law_options(state, july, True):
@@ -1313,7 +1430,10 @@ def clause_conditions(
         return high > a and low <= b
 
     g25, g26 = guideline(2025, state, size), guideline(2026, state, size)
-    gap = any(meets(law_low - 1, law_high + 1, s * g25, s * g26) for s in shares)
+    # The law's income, or the engine's where the law may count it too (a
+    # loss the law reads as zero leaves the engine's income below the law's).
+    band_low, band_high = min(law_low, engine_low), max(law_high, engine_high)
+    gap = any(meets(band_low - 1, band_high + 1, s * g25, s * g26) for s in shares)
     engine_limits = [
         s * g26
         for s in (
@@ -1325,14 +1445,18 @@ def clause_conditions(
         if s
     ]
     head_start_limits = [p.head_start_statutory * g26, p.head_start_discretionary * g26]
+    youngest, oldest = p.head_start_ages
+    # N5 is the engine's float32 comparison, so it reads the engine's income.
     near = any(
-        meets(facts.counted - 1, engine_high + 1, limit - 1, limit)
-        or abs(facts.counted - limit) <= 1
+        meets(engine_low - 1, engine_high + 1, limit - 1, limit)
+        or abs(engine_low - limit) <= 1
         for limit in engine_limits
     ) or (
-        facts.head_start_age
+        any(youngest <= age < oldest for age in ages)
         and any(
-            abs(facts.head_start_income - limit) <= 1 for limit in head_start_limits
+            meets(head_start_low - 1, head_start_high + 1, limit - 1, limit)
+            or abs(head_start_low - limit) <= 1
+            for limit in head_start_limits
         )
     )
     open_stated = any(
@@ -1343,7 +1467,7 @@ def clause_conditions(
             LAW_READING[name][0] in (OPEN, EXCLUDED)
             or (name in EARNINGS and (person_age < 18 or child))
         )
-        for person, person_age, child in zip(persons, ages, listed_child)
+        for person, person_age, child in zip(persons, ages, may_be_child)
         for name, value in person.items()
     )
     conditions = {
@@ -1371,8 +1495,17 @@ def clause_conditions(
         ),
         "N5": near,
     }
+    # A program's clause: the program reads both ways (the engine does not
+    # model it, or a school gets it only on a condition) in a school year of
+    # 2026.
     for program in JURISDICTIONS[state]["programs"]:
-        conditions[program["id"]] = True
+        conditions[program["id"]] = bool(
+            set(program["periods"]) & set(SCHOOL_YEAR.values())
+        ) and (
+            program["engine"] is None
+            or program["participation"] == "condition"
+            or program["id"] in LAW_CONDITIONS
+        )
     return conditions
 
 
@@ -1413,7 +1546,9 @@ def check_households(dicts, values, law_ranges, mode: str):
             medicaid_high,
         )
         engine = engine_answers(value)
-        conditions = clause_conditions(data, facts, medicaid_low, unrecorded)
+        conditions = clause_conditions(
+            data, facts, medicaid_low, unrecorded, income_ranges(value, (low, high))
+        )
         for output in OUTPUTS:
             found = rule.causes(facts, p, output)
             words = by_the_words(output, case, complete=complete, unrecorded=unrecorded)
@@ -1527,6 +1662,22 @@ def test_every_record_is_well_formed():
             if p["engine"] is None:
                 assert p["engine_note"], (state, p)
     assert len(ids) == len(set(ids)), "program ids repeat"
+
+
+def test_the_records_mark_each_law_condition():
+    """Each program the test reads both ways on its own reading of the law is
+    one the records mark "condition", so the rule reads it both ways too; and
+    each modeled program the records mark "condition" is on the test's list."""
+    for pid, (state, words) in LAW_CONDITIONS.items():
+        (program,) = [p for p in JURISDICTIONS[state]["programs"] if p["id"] == pid]
+        assert program["participation"] == "condition", (state, pid, words)
+    marked = {
+        p["id"]
+        for record in JURISDICTIONS.values()
+        for p in record["programs"]
+        if p["participation"] == "condition" and p["engine"] is not None
+    }
+    assert marked <= set(LAW_CONDITIONS), marked - set(LAW_CONDITIONS)
 
 
 @pytest.mark.parametrize("instant,july", [("2026-01-01", False), ("2026-07-01", True)])
@@ -1805,6 +1956,32 @@ NAMED = {
     ("wages_MN_1.60", REDUCED_OUTPUT): [],
     ("wages_MN_2.50", FREE_OUTPUT): [("MN-meals",)],
     ("wages_MN_2.50", REDUCED_OUTPUT): [],
+    # Colorado's free meals for all (a participating authority must take the
+    # Community Eligibility Provision where the department finds the school
+    # qualifies): without them the state still pays the reduced-price
+    # charge, so only the free output moves, and only above 185%. Breakfast
+    # After the Bell (S-CO) frees only breakfast, in the reading without
+    # them, and names no cell of its own.
+    ("wages_CO_1.60", FREE_OUTPUT): [],
+    ("wages_CO_1.60", REDUCED_OUTPUT): [],
+    ("wages_CO_2.50", FREE_OUTPUT): [("CO-meals",)],
+    ("wages_CO_2.50", REDUCED_OUTPUT): [],
+    # Rhode Island's coverage of the reduced price holds only "to the extent
+    # that federal, state, and other funds are available": without it both
+    # meals are at the reduced price, so both outputs move from 130% to 185%.
+    ("wages_RI_1.60", FREE_OUTPUT): [("RI-copay",)],
+    ("wages_RI_1.60", REDUCED_OUTPUT): [("RI-copay",)],
+    ("wages_RI_2.50", FREE_OUTPUT): [],
+    # New Hampshire's breakfast coverage, where the survey's researcher and
+    # verifier disagree on whether a school may charge: without it no meal is
+    # free, and lunch is at the reduced price either way.
+    ("wages_NH_1.60", FREE_OUTPUT): [("NH-copay-breakfast",)],
+    ("wages_NH_1.60", REDUCED_OUTPUT): [],
+    ("wages_NH_2.50", FREE_OUTPUT): [],
+    # Pennsylvania's free breakfast for all holds (no condition), so only the
+    # rules the grid's other states share can name its cells.
+    ("wages_PA_1.60", FREE_OUTPUT): [],
+    ("wages_PA_2.50", FREE_OUTPUT): [],
     # Arkansas's copay program beside free breakfast for all has no
     # condition: the survey's verifier held the cell and faulted only a
     # note on the fund that pays for it.
@@ -1881,24 +2058,25 @@ def test_named_cells(key):
 
 REAL_NAMED = {
     # (household, output): the rule's clause sets with the records as they
-    # stand. A verifier of the survey completed the records of Hawaii,
-    # Nebraska, North Dakota and Texas, so the default no longer reaches
-    # their cells: above each state's own programs the free cell is kept, and
-    # Texas's is named by its breakfast program alone.
+    # stand. Every record is complete, so the default reaches no cell: above
+    # each state's own programs the free cell is kept, and Texas's is named by
+    # its breakfast program alone.
     ("wages_HI_3.50", FREE_OUTPUT): [],
     ("wages_NE_2.50", FREE_OUTPUT): [],
     ("wages_ND_3.00", FREE_OUTPUT): [],
     ("wages_TX_2.50", FREE_OUTPUT): [("S-TX",)],
     ("wages_KS_2.50", FREE_OUTPUT): [],
     ("wages_KS_1.60", REDUCED_OUTPUT): [],
-    # Colorado's and Pennsylvania's records are not complete (each has a
-    # program row no verifier examined). The engine already has free meals
-    # (Colorado) or free breakfast (Pennsylvania) for all, so the default's
-    # reading is the engine's and names no cell.
-    ("wages_CO_2.50", FREE_OUTPUT): [],
+    # Colorado's free meals read both ways (CO-meals); Pennsylvania's free
+    # breakfast holds.
+    ("wages_CO_2.50", FREE_OUTPUT): [("CO-meals",)],
     ("wages_CO_1.60", REDUCED_OUTPUT): [],
     ("wages_PA_2.50", FREE_OUTPUT): [],
     ("wages_PA_1.60", REDUCED_OUTPUT): [],
+    # Rhode Island's and New Hampshire's coverage read both ways.
+    ("wages_RI_1.60", FREE_OUTPUT): [("RI-copay",)],
+    ("wages_RI_1.60", REDUCED_OUTPUT): [("RI-copay",)],
+    ("wages_NH_1.60", FREE_OUTPUT): [("NH-copay-breakfast",)],
 }
 
 
@@ -2126,15 +2304,29 @@ BOARD_SET = (
 )
 
 
+# The study's own household sets live outside the repository; name their
+# folders in POLICYBENCH_FREE_MEAL_SETS (separated by os.pathsep).
+STUDY_SET_NAMES = ("mctest-0fb05b6-20", "mafree-0fb05b6-80")
+
+
 def _study_sets() -> list[Path]:
-    paths = [BOARD_SET]
+    """The board's set, each of the study's sets (a bare name where its folder
+    is not given, which the test skips with that name), and any other folder
+    given."""
     extra = os.environ.get("POLICYBENCH_FREE_MEAL_SETS", "")
-    paths += [Path(p) for p in extra.split(os.pathsep) if p]
-    return paths
+    given = [Path(p) for p in extra.split(os.pathsep) if p]
+    by_name = {path.name: path for path in given}
+    paths = [BOARD_SET] + [by_name.get(name, Path(name)) for name in STUDY_SET_NAMES]
+    return paths + [path for path in given if path.name not in STUDY_SET_NAMES]
 
 
 @pytest.mark.parametrize("path", _study_sets(), ids=lambda p: p.name)
 def test_outside_the_rule_the_words_and_the_engine_agree_for_study_households(path):
+    if path.name in STUDY_SET_NAMES and not path.is_dir():
+        pytest.skip(
+            f"the study's set {path.name} is not here: name its folder in "
+            "POLICYBENCH_FREE_MEAL_SETS"
+        )
     dicts = rule.load_set(path)
     scenarios = [scenario_from_dict(d) for d in dicts]
     values = simulate(scenarios)
