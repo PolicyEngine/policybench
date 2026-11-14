@@ -1026,13 +1026,11 @@ def test_load_records_refuses_a_complete_record_without_a_verified_verdict(
 ):
     # Even with the pin moved to it, a file that marks complete a record with
     # a program row no verifier examined is refused (the lead's calls 4 and 8,
-    # d2758 round 4).
+    # d2758 round 4). Every record is complete since pass 5, so the test makes
+    # one that is not: Colorado's, on the basis "no-verifier".
     data = json.loads(rule.RECORDS_FILE.read_text())
-    state = next(
-        code
-        for code, entry in data["jurisdictions"].items()
-        if entry["verdict"]["basis"] == "no-verifier"
-    )
+    state = "CO"
+    data["jurisdictions"][state]["verdict"]["basis"] = "no-verifier"
     data["jurisdictions"][state]["complete"] = True
     path = tmp_path / "records.json"
     path.write_text(json.dumps(data, indent=1) + "\n")
