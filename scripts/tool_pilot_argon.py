@@ -480,22 +480,27 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   programs, Virginia's breakfast payments, Washington's free meals at
 #   qualifying K-4 schools, Maryland's Meals for Achievement breakfast,
 #   Oregon's breakfast at 70% sites, Alabama's breakfast grant, free breakfast
-#   at Florida's and Texas's 80% schools, West Virginia's Feed to Achieve and
-#   Oklahoma's 2025 directive), and it counts for every school six programs
-#   a school may not get (Michigan's and Minnesota's free meals, which a
-#   school at or above the Community Eligibility Provision's threshold joins
-#   only through that provision; Hawaii's 300% limit, which reaches
-#   department schools and not charter schools; Nebraska's copay pilot,
-#   which a school applies to; Utah's lunch payment, where an LEA may ask
-#   parents to cover a shortfall; and Washington's copay payment, which is
-#   not established at charter or state-tribal compact schools); the rule
+#   at Colorado's 70% schools and at Florida's and Texas's 80% schools, West
+#   Virginia's Feed to Achieve and Oklahoma's 2025 directive), and it counts
+#   for every school nine programs a school may not get (Colorado's,
+#   Michigan's and Minnesota's free meals, which a school the Community
+#   Eligibility Provision reaches takes only through that provision;
+#   Hawaii's 300% limit, which reaches department schools and not charter
+#   schools; Nebraska's copay pilot, which a school applies to; New
+#   Hampshire's breakfast copay, where the survey's researcher and verifier
+#   disagree on whether a school may charge; Rhode Island's copay, given "to
+#   the extent that federal, state, and other funds are available"; Utah's
+#   lunch payment, where an LEA may ask parents to cover a shortfall; and
+#   Washington's copay payment, which is not established at charter or
+#   state-tribal compact schools); the rule
 #   reads all of these from scripts/school_meal_state_records.json, which
 #   holds the survey's verdict on each jurisdiction; a jurisdiction whose
 #   record has a program no verifier of the survey examined has its cells
 #   excluded wherever an unlisted program could make a meal free; its
 #   school-meal income leaves out income the law
-#   counts, counts income the law may leave out (educational assistance, a
-#   child's irregular earnings) and nets a business or rental loss the
+#   counts, counts income the law may leave out (educational assistance, the
+#   irregular earnings of anyone who may be a child) and nets a business or
+#   rental loss the
 #   Eligibility Manual lists as zero; it has no route for direct
 #   certification with Medicaid, which FNS's demonstrations run in 44 states
 #   on Medicaid's income; it reads a child stated as having been in foster
