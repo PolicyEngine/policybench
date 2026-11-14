@@ -192,20 +192,25 @@ The clauses, each with its finding:
   435.603(h)), and a pregnancy as one expected child.
   The child's household (435.603(f)): the rule reads "Child N" as a child of
   the head or spouse, because the prompt labels the people Head, Spouse,
-  Dependent N and Child N within one tax and benefit unit. The household is
-  then the head's ((f)(1), (f)(2)): the head, the spouse and every child,
-  with each other adult in or out. A reader who took the child for the
-  head's grandchild or sibling would reach a different Medicaid household:
-  (f)(2)(i) sends a tax dependent who is not the taxpayer's child ((b): a
-  natural, adopted or step child) to (f)(3)(iii), whose household is the
-  child, its parents and its siblings under the State's age (19, or 21 for
-  a full-time student), without the head. Where the household lists only a
-  head, a spouse and children, the rule sets that reading aside. Where it
-  also lists another adult (a "Dependent N"), who may be the child's parent,
-  the rule takes that reading too: every child with any subset of those
-  adults, without the head and spouse. Every listed child but a head or
-  spouse counts as a sibling under the age (the draw lists as a child only
-  someone under 18).
+  Dependent N and Child N within one tax and benefit unit. The draw gives
+  that label by age, not by parentage: every member under 18 who is not the
+  head or spouse is "childN" (policybench/scenarios.py, _person_role_label).
+  The household is then the head's ((f)(1), (f)(2)): the head, the spouse
+  and every child, with each other adult in or out. A reader who took the
+  child for the head's grandchild or sibling would reach a different
+  Medicaid household: (f)(2)(i) sends a tax dependent who is not the
+  taxpayer's child ((b): a natural, adopted or step child) to (f)(3)(iii),
+  whose household is the child, its parents and its siblings under the
+  State's age (19, or 21 for a full-time student), without the head. Where
+  the household lists only a head, a spouse and children, the rule sets that
+  reading aside unless the stated ages rule out a natural parent: where
+  some listed child has every head and spouse less than 13 years older
+  (DCM_PARENT_GAP), the rule takes it. Where the household also lists
+  another adult (a "Dependent N"), who may be the child's parent, the rule
+  takes that reading too. The reading is every child with any subset of
+  the other adults, without the head and spouse. Every listed child but a
+  head or spouse counts as a sibling under the age (the draw lists as a
+  child only someone under 18).
   For such a child a State may count cash support from the taxpayer who
   claims it ((d)(3)); the facts state none, so that reading puts no upper
   bound on the ratio.
@@ -1013,9 +1018,11 @@ CLAUSES = {
         "435.603(d), (e), (f)), which the stated facts put {range}, leaving out "
         'or taking off {fields}. The rule reads "Child N" as a child of the '
         "head or spouse, because the prompt labels the people Head, Spouse, "
-        "Dependent N and Child N within one tax and benefit unit; a reader who "
-        "took the child for a grandchild or sibling would reach a different "
-        "Medicaid household (435.603(f)(2)(i), (f)(3)(iii)){other_adults}"
+        "Dependent N and Child N within one tax and benefit unit (the draw "
+        "gives the label by age, to every member under 18 but the head and "
+        "spouse); a reader who took the child for a grandchild or sibling "
+        "would reach a different Medicaid household (435.603(f)(2)(i), "
+        "(f)(3)(iii)){other_adults}"
     ),
     "F1": (
         "F1 Head Start: a member aged 3 to 5 may be Head Start-eligible in the "
@@ -1055,6 +1062,20 @@ DCM_OTHER_ADULTS = (
     "the head and spouse, and a State may add cash support from the head "
     "(435.603(d)(3)), which the facts do not state"
 )
+# The fewest years by which a head or spouse can be older than a listed
+# child and still be its natural parent, as the rule reads the stated ages.
+DCM_PARENT_GAP = 13
+# For a household where some listed child has every head and spouse less
+# than DCM_PARENT_GAP years older:
+DCM_AGE_GAP_TEXT = (
+    ". In this household some listed child has every head and spouse less "
+    "than 13 years older: the stated ages rule out a natural parent among "
+    "them, and the draw's label does not say whose child it is, so the rule "
+    "takes that reading too: a child's household may be the children and any "
+    "subset of the other adults, without the head and spouse, and a State "
+    "may add cash support from the head (435.603(d)(3)), which the facts do "
+    "not state"
+)
 # For a household that lists a head or spouse under 18, another adult and no
 # other child, where the rule leaves the range open:
 DCM_YOUNG_CORE_TEXT = (
@@ -1072,9 +1093,11 @@ DCM_YOUNG_CORE_TEXT = (
     "receives Medicaid (Eligibility Manual p. 37)"
 )
 DCM_BESIDE_ADULT = "beside another adult"
+DCM_AGE_GAP = "no parent by age"
 DCM_YOUNG_CORE = "young head or spouse"
 DCM_SECOND_READINGS = {
     DCM_BESIDE_ADULT: DCM_OTHER_ADULTS,
+    DCM_AGE_GAP: DCM_AGE_GAP_TEXT,
     DCM_YOUNG_CORE: DCM_YOUNG_CORE_TEXT,
 }
 
@@ -1516,8 +1539,9 @@ class Facts:
     head_start_housing: bool
     # Whether the Medicaid ratios also take a household without the head and
     # spouse (DCM), and why (_dcm_members): another adult listed beside a
-    # child, or a head or spouse under 18 beside another adult with no other
-    # child listed.
+    # child, a listed child with no head or spouse old enough to be its
+    # natural parent, or a head or spouse under 18 beside another adult with
+    # no other child listed.
     dcm_head_out: bool = False
     dcm_reasons: tuple[str, ...] = ()
 
@@ -1585,8 +1609,10 @@ def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
     the other adults, the listed children but a head or spouse, and why the
     Medicaid readings also take a child's household without the head and
     spouse (DCM_SECOND_READINGS): DCM_BESIDE_ADULT where another adult is
-    listed beside a child; DCM_YOUNG_CORE where a head or spouse under 18,
-    another adult and no other child are listed."""
+    listed beside a child; DCM_AGE_GAP where some listed child has every
+    head and spouse less than DCM_PARENT_GAP years older; DCM_YOUNG_CORE
+    where a head or spouse under 18, another adult and no other child are
+    listed."""
     core = _head_and_spouse(scenario)
     adults = list(scenario.get("adults", []))
     others = [a for a in adults if all(a is not c for c in core)]
@@ -1598,6 +1624,11 @@ def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
     reasons = []
     if others and children:
         reasons.append(DCM_BESIDE_ADULT)
+    if core and any(
+        all(int(c["age"]) - int(child["age"]) < DCM_PARENT_GAP for c in core)
+        for child in children
+    ):
+        reasons.append(DCM_AGE_GAP)
     if others and not children and any(int(c["age"]) < MINOR_AGE for c in core):
         reasons.append(DCM_YOUNG_CORE)
     return core, others, children, tuple(reasons)
@@ -1623,13 +1654,15 @@ def _dcm_ratios(
     the first the head and spouse (or the first adult) are the child's
     parents and claim it, so the household is theirs: they and every child,
     with each other adult in or out. The second is taken only where the
-    household lists another adult beside a child: the child is not the
-    head's or spouse's, so (f)(2)(i) sends it to (f)(3)(iii), whose household
-    is the child, its parents and its siblings under the State's age. That is
-    every child and any subset of the other adults, without the head and
-    spouse. A State may then count cash support from the head ((d)(3)),
-    which the facts do not state, so the second reading puts no upper bound
-    on the ratio.
+    household lists another adult beside a child, or where some listed child
+    has every head and spouse less than DCM_PARENT_GAP years older (the
+    stated ages rule out a natural parent among them; the draw gives the
+    label "Child N" by age): the child is not the head's or spouse's, so
+    (f)(2)(i) sends it to (f)(3)(iii), whose household is the child, its
+    parents and its siblings under the State's age. That is every child and
+    any subset of the other adults, without the head and spouse. A State may
+    then count cash support from the head ((d)(3)), which the facts do not
+    state, so the second reading puts no upper bound on the ratio.
 
     Where the household lists a head or spouse under 18, another adult and
     no other child, the rule leaves the range open: the second reading takes
