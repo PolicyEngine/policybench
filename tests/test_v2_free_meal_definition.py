@@ -10,9 +10,10 @@ from the engine's school-meal income or the rule's ranges:
   Meals, June 29, 2017 edition, the newest the record could open): counted in
   full, open (anywhere from zero to the stated amount: the law counts it only
   in part or only in some cases), excluded, or not income. A negative
-  self-employment, farm or rental amount counts as zero (Manual p. 28). A
-  child (listed as one, at any age, or under 18) has earnings counted only
-  from regular employment (Manual pp. 29-30), so a child's are open. The
+  self-employment, farm or rental amount counts as zero (Manual p. 28).
+  Anyone who may be a child (anyone listed as one, anyone under 18 and any
+  adult who is neither the head nor the spouse) has earnings counted only
+  from regular employment (Manual pp. 29-30), so theirs are open. The
   engine supplies only what no stated fact gives: its computed SSI, TANF and
   modeled unemployment compensation, and SNAP and TANF for categorical
   eligibility. Where SSI is possible, state
@@ -83,7 +84,10 @@ reading among those its clauses list can part from the engine.
     as the words' only answer, and every cell it excludes meets the condition
     of each clause it names. Named cells hold each clause to a case. The
     same check runs once more with every record read as not complete, which
-    holds the default clause (UNRECORDED) to the grid.
+    holds the default clause (UNRECORDED) to the grid. One household outside
+    the grid holds the earnings clause to the engine for an adult who is
+    neither the head nor the spouse: a head at 100% of the guideline beside
+    a Dependent aged 30 who earns 60% of it and a child.
 (c) The batch simulation gives the reference path's answer, household by
     household, on a sample of the grid and of each set in (e). Only
     households that state the same formula variables share a batch, since
@@ -1337,16 +1341,46 @@ def school_age_flags(data: dict) -> tuple[bool, bool, bool]:
     return status, foster, plain
 
 
-def income_ranges(value: dict, law_range: tuple[float, float]) -> dict:
+def stated_unemployment_compensation(data: dict) -> float:
+    """The unemployment compensation the household states. The engine's
+    total_unemployment_compensation returns a stated amount in place of a
+    modeled one, so it is a stated fact, not a computed benefit."""
+    return sum(
+        float((person.get("inputs") or {}).get("unemployment_compensation", 0.0) or 0.0)
+        for person in _people(data)
+    )
+
+
+def stated_excluded_income(data: dict) -> float:
+    """The stated amounts the law excludes: energy assistance (Manual p. 32)."""
+    stated = [_groups(data)] + [person.get("inputs") or {} for person in _people(data)]
+    return sum(
+        max(0.0, float(amount))
+        for inputs in stated
+        for name, amount in inputs.items()
+        if LAW_READING.get(name, (None,))[0] == EXCLUDED
+        and not isinstance(amount, bool)
+    )
+
+
+def income_ranges(data: dict, value: dict, law_range: tuple[float, float]) -> dict:
     """The test's own income ranges for the income triggers: the law's
     (law_income_range), the engine's school-meal income and the engine's Head
     Start income. The rule cannot compute SSI, TANF or unemployment
     compensation, so where the engine pays any, each engine range runs from
     the income without them to no bound; where SSI is possible (the law's
-    range has no bound), the engine's has none either."""
+    range has no bound), the engine's has none either. Unemployment
+    compensation the household states is not computed: the engine returns
+    it, and the rule counts it as stated."""
     low, high = law_range
-    computed = value["ssi"] + value["tanf"] + value["total_unemployment_compensation"]
-    unbounded = computed > 0 or high == math.inf
+    computed = (
+        value["ssi"]
+        + value["tanf"]
+        + value["total_unemployment_compensation"]
+        - stated_unemployment_compensation(data)
+    )
+    # Half a cent of room: the engine's amounts are float32.
+    unbounded = computed > 0.005 or high == math.inf
 
     def spread(amount):
         return (amount - computed, math.inf if unbounded else amount)
@@ -1433,6 +1467,12 @@ def clause_conditions(
     # The law's income, or the engine's where the law may count it too (a
     # loss the law reads as zero leaves the engine's income below the law's).
     band_low, band_high = min(law_low, engine_low), max(law_high, engine_high)
+    if incomes is not None:
+        # The law and the engine both leave energy assistance out, so neither
+        # range holds it. The rule's F2 counts it anywhere from zero to the
+        # stated amount (a margin), so the rule's range reaches up by that
+        # amount, and the band does too.
+        band_high += stated_excluded_income(data)
     gap = any(meets(band_low - 1, band_high + 1, s * g25, s * g26) for s in shares)
     engine_limits = [
         s * g26
@@ -1495,13 +1535,12 @@ def clause_conditions(
         ),
         "N5": near,
     }
-    # A program's clause: the program reads both ways (the engine does not
-    # model it, or a school gets it only on a condition) in a school year of
-    # 2026.
+    # A program's clause: the program is one of this state's and reads both
+    # ways (the engine does not model it, or a school gets it only on a
+    # condition). test_every_record_is_well_formed holds every program's
+    # periods to the two school years of 2026.
     for program in JURISDICTIONS[state]["programs"]:
-        conditions[program["id"]] = bool(
-            set(program["periods"]) & set(SCHOOL_YEAR.values())
-        ) and (
+        conditions[program["id"]] = (
             program["engine"] is None
             or program["participation"] == "condition"
             or program["id"] in LAW_CONDITIONS
@@ -1547,7 +1586,11 @@ def check_households(dicts, values, law_ranges, mode: str):
         )
         engine = engine_answers(value)
         conditions = clause_conditions(
-            data, facts, medicaid_low, unrecorded, income_ranges(value, (low, high))
+            data,
+            facts,
+            medicaid_low,
+            unrecorded,
+            income_ranges(data, value, (low, high)),
         )
         for output in OUTPUTS:
             found = rule.causes(facts, p, output)
@@ -2054,6 +2097,54 @@ def test_named_cells(key):
     if NAMED[key] and not checked.categorical:
         # The exclusion is real: some reading of the words parts from the engine.
         assert checked.words != {checked.engine}, checked
+
+
+def test_the_engine_counts_an_earning_dependents_wages():
+    """The earnings clause (U1) for an adult who is neither the head nor the
+    spouse, held to the engine on one household: a Kansas head with wages at
+    100% of the size-3 guideline, a Dependent aged 30 who earns 60% of it
+    and a child of 10. The engine counts both adults' wages, so the unit is
+    at 160%: not free, reduced price. The Dependent may be the household's
+    child, whose earnings the law counts only from regular work; without
+    them the unit is at 100% and the meals are free. So the rule names U1
+    for both cells, beside DCM (the child's Medicaid household may leave the
+    head out)."""
+    base = guideline(2026, "KS", 3)
+    head_wages, dependent_wages = round(1.00 * base, 2), round(0.60 * base, 2)
+    scenario = Scenario(
+        id="dependent_earner_KS",
+        state="KS",
+        filing_status=None,
+        adults=[
+            Person("head", 62, head_wages, dict(_HEAD)),
+            Person("dependent1", 30, dependent_wages, dict(_DEPENDENT)),
+        ],
+        children=[Person("child1", 10, 0.0)],
+    )
+    (value,) = simulate([scenario])
+    # The setup is the case it claims: no computed benefit and no SNAP, so
+    # the engine's income is the stated wages and no categorical route
+    # decides the answer.
+    assert value["snap"] == 0, value
+    assert all(value[name] == 0 for name in COMPUTED_INCOME), value
+    assert value["school_meal_countable_income"] == pytest.approx(
+        head_wages + dependent_wages, abs=0.02
+    )
+    assert engine_answers(value) == {FREE_OUTPUT: 0, REDUCED_OUTPUT: 1}
+    data = scenario_to_dict(scenario)
+    income = law_income_range(data, value)
+    # The law counts the head's wages, and the Dependent's anywhere from
+    # zero to the stated amount.
+    assert income == pytest.approx((head_wages, head_wages + dependent_wages))
+    for mode in MODES:
+        checked, problems = check_households([data], [value], [income], mode)
+        assert not problems, (mode, problems)
+        assert [cell.output for cell in checked] == list(OUTPUTS)
+        for cell in checked:
+            assert cell.causes == [("U1",), ("DCM",)], (mode, cell)
+            # The exclusion is real: a reading of the words parts from the
+            # engine.
+            assert cell.words != {cell.engine}, (mode, cell)
 
 
 REAL_NAMED = {
