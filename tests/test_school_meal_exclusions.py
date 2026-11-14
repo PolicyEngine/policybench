@@ -281,6 +281,54 @@ def test_maryland_and_oregon_breakfast_programs():
     assert causes(state="OR", wages=2.5 * g(2026)) == []
 
 
+def test_a_program_toggles_only_in_the_school_years_its_periods_name():
+    # A made-up Kansas program a school joins on a condition, free breakfast
+    # and lunch for all students, in one school year or both. January to June
+    # 2026 is school year 2025-26, on the 2025 guideline; July to December is
+    # 2026-27, on the 2026 guideline. The reading with the program must use
+    # only the guideline of a school year its periods name.
+    for periods, years in (
+        (("2025-26",), {2025}),
+        (("2026-27",), {2026}),
+        (("2025-26", "2026-27"), {2025, 2026}),
+    ):
+        program = rule.Program(
+            id="S-KS",
+            kind="universal_meals",
+            share=None,
+            name="universal_meals",
+            citation="made up",
+            cited="opened",
+            participation="condition",
+            condition="a made-up condition",
+            periods=periods,
+            engine=None,
+            engine_note="not modeled",
+        )
+        records = dict(PARAMETERS.records)
+        records["KS"] = dataclasses.replace(records["KS"], programs=(program,))
+        parameters = dataclasses.replace(PARAMETERS, records=records)
+        f = rule.facts_from_scenario(
+            household(state="KS", wages=2.5 * g(2026, "KS")), parameters
+        )
+        readings = rule._law_readings(
+            f, parameters, frozenset({"S-KS", "guideline-year"})
+        )
+        with_program = {
+            year
+            for year in (2025, 2026)
+            for programs, limits in readings
+            if programs.universal_meals
+            and limits.reduced == pytest.approx(1.85 * g(year, "KS"))
+        }
+        assert with_program == years, periods
+        # Without the program, both school years are read.
+        assert len([1 for programs, _ in readings if not programs.universal_meals]) == 2
+        # Free in either half of 2026 parts from the engine's 0.
+        assert rule.causes(f, parameters, FREE) == [("S-KS",)], periods
+        assert rule.causes(f, parameters, REDUCED) == [], periods
+
+
 def test_a_state_with_no_complete_record_is_unrecorded():
     # A program the record does not list can make the free output 1 and the
     # reduced output 0, and nothing else.

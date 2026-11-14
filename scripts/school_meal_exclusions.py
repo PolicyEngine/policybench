@@ -1778,7 +1778,16 @@ def _toggle(programs: Programs, program: Program) -> Programs:
     return replace(programs, **{program.kind: on})
 
 
+def _school_year(start: str) -> str:
+    """The school year a date in 2026 falls in: January to June is 2025-26,
+    July to December 2026-27."""
+    return "2025-26" if start < JULY else "2026-27"
+
+
 def _law_readings(facts: Facts, parameters: RuleParameters, factors) -> list:
+    """The law's readings of the state's programs and limits, one set for each
+    stretch of 2026. A record's program toggles only in the school years its
+    periods name."""
     starts = {JANUARY, JULY}
     if "program-date" in factors:
         starts |= set(parameters.change_dates(facts.state))
@@ -1796,6 +1805,8 @@ def _law_readings(facts: Facts, parameters: RuleParameters, factors) -> list:
         programs = parameters.programs(facts.state, instant)
         options = [programs]
         for program in toggles:
+            if _school_year(start) not in program.periods:
+                continue
             options = options + [_toggle(option, program) for option in options]
         if unrecorded:
             options = options + [
