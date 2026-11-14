@@ -808,6 +808,119 @@ def test_the_medicaid_household_may_leave_out_an_adult_other_than_the_head():
     assert f.dcm_fields == ("employment_income", "self_employment_income")
 
 
+def young_household(adults, children):
+    """A Kansas household as the draw lists one with a head or spouse under
+    18 (policybench/scenarios.py, _build_people_from_household): anyone
+    under 18 among the children, the head or spouse too, named "head" or
+    "spouse" (the prompt's heading), and both flags on every member. Each
+    member is (name, age, wages, inputs)."""
+
+    def member(name, age, wages=0.0, inputs=None):
+        return {
+            "name": name,
+            "age": age,
+            "employment_income": float(wages),
+            "inputs": {
+                "is_tax_unit_head": name == "head",
+                "is_tax_unit_spouse": name == "spouse",
+                **(inputs or {}),
+            },
+        }
+
+    scenario = household(state="KS", child_ages=(), hid="young")
+    scenario["adults"] = [member(*adult) for adult in adults]
+    scenario["children"] = [member(*child) for child in children]
+    return scenario
+
+
+def test_a_head_under_18_listed_among_the_children_is_the_head():
+    """check-6's household (C6-2): a head of 17 with no income, whom the draw
+    lists among the children and the prompt heads "Head"; a Dependent of 45
+    with $45,000 of Social Security (165% of the size-3 guideline, so reduced
+    price in the engine); and a child of 6. The member of 17 is the head, so
+    the Dependent is an adult other than the head and spouse: the child may
+    be the Dependent's, in a Medicaid household without the head and with
+    no income, which Medicaid certifies free (DCM). With $50,000 (183%) the
+    income is 188% of the 2025 guideline, above 185%, so guideline-year
+    names the reduced-price cell as well."""
+    for amount, reduced in (
+        (45_000.0, [("DCM",)]),
+        (50_000.0, [("guideline-year",), ("DCM",)]),
+    ):
+        scenario = young_household(
+            [("dependent1", 45, 0.0, {"social_security_retirement": amount})],
+            [("head", 17), ("child1", 6)],
+        )
+        f = rule.facts_from_scenario(scenario, PARAMETERS)
+        assert f.counted == pytest.approx(amount)
+        assert f.open_fields == ()
+        assert f.dcm_head_out
+        assert f.dcm_ratio_min == pytest.approx(-0.05)
+        assert f.dcm_ratio_max == rule.INF
+        assert rule.causes(f, PARAMETERS, FREE) == [("DCM",)]
+        assert rule.causes(f, PARAMETERS, REDUCED) == reduced
+        assert [p["name"] for p in rule._head_and_spouse(scenario)] == ["head"]
+
+
+def test_a_spouse_under_18_listed_among_the_children_is_the_spouse():
+    """A head of 30 earning 100% of the size-3 guideline, a spouse of 17
+    whom the draw lists among the children and the prompt heads "Spouse",
+    and a child of 6; the spouse's income is 60% of the guideline, so the
+    engine counts 160%: reduced price. The spouse's income is a spouse's,
+    not a child's, so Medicaid counts it in full: the lowest ratio is 155%,
+    and Medicaid certifies at most the reduced price, the engine's answer."""
+    base = g(2026, "KS", 3)
+    # Social Security survivors' benefits, which the law counts in full: no
+    # reading parts from the engine.
+    scenario = young_household(
+        [("head", 30, 1.0 * base)],
+        [("spouse", 17, 0.0, {"social_security_survivors": 0.6 * base}), ("child1", 6)],
+    )
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert not f.dcm_head_out
+    assert f.dcm_ratio_min == pytest.approx(1.6 - 0.05)
+    assert f.dcm_ratio_max == pytest.approx(1.6 * base / g(2025, "KS", 3))
+    assert f.dcm_fields == ()
+    assert rule.causes(f, PARAMETERS, FREE) == []
+    assert rule.causes(f, PARAMETERS, REDUCED) == []
+    names = [p["name"] for p in rule._head_and_spouse(scenario)]
+    assert names == ["head", "spouse"]
+    # Wages: a member under 18 may be a child at school, whose earnings the
+    # law counts only from regular work (U1), whatever the role.
+    scenario = young_household(
+        [("head", 30, 1.0 * base)], [("spouse", 17, 0.6 * base), ("child1", 6)]
+    )
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ("employment_income",)
+    assert (f.open_low, f.open_high) == (pytest.approx(-0.6 * base), 0.0)
+    assert f.dcm_ratio_min == pytest.approx(1.6 - 0.05)
+    assert rule.causes(f, PARAMETERS, FREE) == [("U1",)]
+    assert rule.causes(f, PARAMETERS, REDUCED) == [("U1",)]
+
+
+def test_a_flagged_child_and_no_flagged_adult_leave_no_adult_the_head():
+    """A head of 17 with no income, listed among the children; an adult of
+    40, whom the household does not flag, earning 160% of the size-3
+    guideline; and a child of 6. The member of 17 is the head, not the first
+    adult, so the adult is one other than the head and spouse: its earnings
+    are open, since it may be the household's child (U1), and the child may
+    be its own, in a Medicaid household without the head (DCM)."""
+    wages = 1.6 * g(2026, "KS", 3)
+    scenario = young_household(
+        [("dependent1", 40, wages)], [("head", 17), ("child1", 6)]
+    )
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ("employment_income",)
+    assert (f.open_low, f.open_high) == (pytest.approx(-wages), 0.0)
+    assert f.dcm_head_out and f.dcm_ratio_min == pytest.approx(-0.05)
+    assert rule.causes(f, PARAMETERS, FREE) == [("U1",), ("DCM",)]
+    assert rule.causes(f, PARAMETERS, REDUCED) == [("U1",), ("DCM",)]
+    assert [p["name"] for p in rule._head_and_spouse(scenario)] == ["head"]
+    # Where the household flags no one, the first adult is the head.
+    scenario = household(state="KS", wages=wages, child_ages=(6, 10))
+    assert rule._head_and_spouse(scenario) == scenario["adults"][:1]
+
+
 def test_income_the_engine_leaves_out_is_f2():
     found = causes(wages=0.0, adult_inputs={"alimony_income": 60_000.0})
     assert found == [("F2",)]
