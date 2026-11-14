@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -520,6 +520,24 @@ def test_income_the_law_may_not_count_in_full_is_u1():
     f = rule.facts_from_scenario(scenario, PARAMETERS)
     assert f.open_fields == ()
     assert rule.causes(f, PARAMETERS, FREE) == []
+    # So are the head's beside an adult who is neither head nor spouse; that
+    # adult may be the household's child (Manual pp. 22-23, 29: a son or
+    # daughter away at college is one), so a Dependent's earnings are open
+    # at any age.
+    scenario["adults"][0]["inputs"] = {"is_tax_unit_head": True}
+    dependent = {
+        "name": "dependent1",
+        "age": 30,
+        "employment_income": 9_000.0,
+        "inputs": {"is_tax_unit_head": False, "is_tax_unit_spouse": False},
+    }
+    scenario["adults"].append(dependent)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ("employment_income",)
+    assert (f.open_low, f.open_high) == (pytest.approx(-9_000.0), 0.0)
+    dependent["employment_income"] = 0.0
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.open_fields == ()
 
 
 def test_direct_certification_with_medicaid_is_dcm():
@@ -1166,8 +1184,10 @@ def test_a_record_is_complete_only_on_a_verified_verdict():
             basis,
             verdict["source"],
         ), state
+    # Pass 5's verifiers examined Colorado's and Pennsylvania's last rows
+    # (d2758 round 4, the lead's call 14), so every record is complete.
     incomplete = sorted(s for s, r in loaded.items() if not r.complete)
-    assert incomplete == ["CO", "PA"]
+    assert incomplete == []
 
 
 # Properties -------------------------------------------------------------------
@@ -1272,8 +1292,27 @@ def test_with_no_clause_nothing_is_excluded(scenario, output):
 )
 def test_an_added_reading_never_removes_an_exclusion(scenario, output, base, added):
     f = rule.facts_from_scenario(scenario, PARAMETERS)
-    if rule.can_differ(f, PARAMETERS, output, base):
+    excluded = rule.can_differ(f, PARAMETERS, output, base)
+    # How often the property asserts: hypothesis's statistics count these.
+    event("the base excludes" if excluded else "the base keeps")
+    if excluded:
         assert rule.can_differ(f, PARAMETERS, output, set(base) | set(added))
+
+
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(
+    drawn(),
+    st.sampled_from(rule.OUTPUTS),
+    st.sets(st.sampled_from(ADDITIVE), min_size=1),
+)
+def test_an_added_reading_never_removes_a_reported_exclusion(scenario, output, added):
+    # The base is each clause set the rule reports, so every draw the rule
+    # excludes asserts.
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    found = rule.causes(f, PARAMETERS, output)
+    event("the rule excludes" if found else "the rule keeps")
+    for subset in found:
+        assert rule.can_differ(f, PARAMETERS, output, set(subset) | set(added))
 
 
 @settings(max_examples=150, deadline=None, derandomize=True)
