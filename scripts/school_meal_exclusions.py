@@ -347,7 +347,7 @@ STATE_PARAMETERS = (
 # and Utah's parent-ask clause, each recorded as a condition (F4, S-VA,
 # UT-copay-lunch), and Arizona's grant, whose agency requires a $0 charge.
 RECORDS_FILE = Path(__file__).resolve().with_name("school_meal_state_records.json")
-RECORDS_SHA256 = "573246770948bfaa804731a7d289c82ddd6495f20e13740073b0565135d85438"
+RECORDS_SHA256 = "d350da24b4c011e1c2e456e9360b45bcffba5d1bd65d780cb41e9d3daceb8ba7"
 JURISDICTIONS = (
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
     "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"

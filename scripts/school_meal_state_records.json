@@ -255,7 +255,7 @@
       "Start Smart Nutrition Program",
       "Child Nutrition School Lunch Protection Program"
      ],
-     "verdict": "First sweep (primary sources), matching the engine. Pass 5 (p5-co and verify-p5-co): researcher HOLDS and verifier HOLDS in both school years. 2025-26: CDE's State Funding Resource ('SFAs may not charge reduced-price students for breakfast', and 'for lunch') and its 2025-26 instructions ('Reduced-price lunch must always be $0.00'); money in SB 25-206 ($841,460 for lunch protection from the state education fund, $296,484 for Start Smart). 2026-27: HB 26-1350 makes both appropriations 'may' and repeals the Start Smart fund from 2026-09-01; CDE's 2026-27 instructions, written after it, still fix the public-school reduced price at $0.00 for breakfast and lunch, its 2026-27 rates list the $0.30 and $0.40 state payments, and s.11(2) appropriates $235,000 and $65,000 from the Healthy School Meals for All fund. Residue: in 2026-27 the $0 rests on CDE's instructions and the year's appropriation, not on a duty to appropriate, and both articles say they create no entitlement."
+     "verdict": "First sweep (primary sources), matching the engine. Pass 5 (p5-co and verify-p5-co): researcher HOLDS and verifier HOLDS in both school years. 2025-26: CDE's State Funding Resource ('SFAs may not charge reduced-price students for breakfast', and 'for lunch') and its 2025-26 instructions ('Reduced-price lunch must always be $0.00'); money in SB 25-206 ($841,460 for lunch protection from the state education fund, $296,484 for Start Smart). 2026-27: HB 26-1350 makes both appropriations 'may' and repeals the Start Smart fund from 2026-09-01; CDE's 2026-27 instructions, written after it, still fix the public-school reduced price at $0.00 for breakfast and lunch, its 2026-27 rates list the $0.30 and $0.40 state payments, and s.11(2) appropriates $3,001,741 from the Healthy School Meals for All fund, of which the department 'may use' $235,000 for the lunch protection program and $65,000 for Start Smart. Residue: in 2026-27 the $0 rests on CDE's instructions and the year's appropriation, not on a duty to appropriate, and both articles say they create no entitlement."
     },
     {
      "id": "S-CO",
@@ -1227,7 +1227,7 @@
      "survey": [
       "Healthy Universal School Meals"
      ],
-     "verdict": "First sweep (primary sources), matching the engine. Second pass rows 33 and 34, verifier HOLDS: the universal-meals line ($42,201,000 each year, not vetoed) pays; and on the universal-meals law itself (pass2/verify-p5-funding-b.md:100 and :102): 22-13C-4(A) has districts and charter schools in the school lunch and breakfast programs 'offer high-quality meals at no charge to all students', unamended through the 2026 session."
+     "verdict": "First sweep (primary sources), matching the engine. Second pass rows 33 and 34, verifier HOLDS: the universal-meals line ($42,201,000 each year, not vetoed) pays; and on the universal-meals law itself (pass2/verify-p5-funding-b.md:100 to :102): 22-13C-4(A) has districts and charter schools in the school lunch and breakfast programs 'offer high-quality meals at no charge to all students', unamended through the 2026 session."
     },
     {
      "id": "NM-copay",
