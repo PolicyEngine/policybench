@@ -437,19 +437,23 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   13-1337.1(c.2)) pays schools for breakfast "to the extent funds are
 #   available" without barring a charge, so breakfast free for all students
 #   rests on the state's announcements; and New Hampshire's (RSA 189:11-a
-#   VII(b)) is a reimbursement a school applies for, whose appropriation the
-#   record did not open.
+#   VII(b)) is a reimbursement a school applies for, paid from a budget line
+#   of $290,515 a year (2025 Laws ch. 140), which the 51-jurisdiction
+#   survey's second and fifth passes opened.
 # - The engine assumes a school covered by every state program it counts,
 #   without opt-in, request, community eligibility or funding conditions
 #   (state_covers_reduced_price_copay.yaml:11-15), and its tier reads only
 #   income, categorical eligibility and the state parameters, no school's
 #   provision (school_meal_tier.py:32-67). Both definitions state the
 #   same school: it joins every state program that public schools in its
-#   state may choose to join, which settles the opt-in programs the engine
-#   counts (NH, CO, AZ, PA, ND) its way, and it makes a student's meals free
-#   only through that student's own federal free-meal eligibility or a state
-#   program. That leaves out, without listing them one by one, every way a
-#   school can serve a student free beyond the student's own eligibility:
+#   state may choose to join, which settles joining the optional programs
+#   the engine counts (NH, CO, AZ, PA, ND) its way, and it makes a student's
+#   meals free only through that student's own federal free-meal eligibility
+#   or a state program. Joining does not settle New Hampshire's breakfast
+#   copay or Colorado's free meals, which the rule below reads both ways on
+#   other grounds (a disputed charge; the Community Eligibility Provision).
+#   The school sentence leaves out, without listing them one by one, every way
+#   a school can serve a student free beyond the student's own eligibility:
 #   the Community Eligibility Provision and Provisions 2 and 3, under which a
 #   school serves every student's meals free (7 CFR 245.9(b), (d), (f)), a
 #   non-pricing program, which serves every child with no separate charge
@@ -488,8 +492,9 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 #   Hawaii's 300% limit, which reaches department schools and not charter
 #   schools; Nebraska's copay pilot, which a school applies to; New
 #   Hampshire's breakfast copay, where the survey's researcher and verifier
-#   disagree on whether a school may charge; Rhode Island's copay, given "to
-#   the extent that federal, state, and other funds are available"; Utah's
+#   disagree on whether a school may charge; Rhode Island's free meals for
+#   reduced-price students, which the law provides "to the extent that
+#   federal, state, and other funds are available"; Utah's
 #   lunch payment, where an LEA may ask parents to cover a shortfall; and
 #   Washington's copay payment, which is not established at charter or
 #   state-tribal compact schools); the rule
