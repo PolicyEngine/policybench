@@ -6421,27 +6421,31 @@ def test_preflight_binds_every_registered_restart_manifest(
     decoy = Path(design["runs"]) / decoy_model / "manifest-decoy.json"
     decoy.parent.mkdir(parents=True)
     decoy.write_text('{"design_sha256": "unregistered"}')
-    assert cr.preflight(design, models, expected) == [], "bound restart control rule"
+    problems = cr.preflight(design, models, expected)
+    assert len(problems) == 1 and "already holds manifests" in problems[0], (
+        "a hash-bound orphan manifest draws only the fresh-stage refusal rule"
+    )
     refusal = f"{manifest}: design_sha256 is missing or differs from the design file"
     for value in ({}, {"design_sha256": "0" * 64}, []):
         manifest.write_text(json.dumps(value))
-        assert cr.preflight(design, models, expected) == [refusal], (
+        assert refusal in cr.preflight(design, models, expected), (
             "restart manifests bind every registered model "
             "to the same design bytes rule"
         )
     manifest.write_text(json.dumps({"design_sha256": expected}))
     path.write_bytes(data + b" \n")
     changed = hashlib.sha256(path.read_bytes()).hexdigest()
-    assert cr.preflight(design, models, changed) == [refusal], (
+    assert refusal in cr.preflight(design, models, changed), (
         "restart manifests bind every registered model to the same design bytes rule"
     )
-    assert cr.preflight(design, models) == [refusal], (
+    assert refusal in cr.preflight(design, models), (
         "restart manifests require an explicit expected design digest rule"
     )
     manifest.write_text("{")
     problems = cr.preflight(design, models, expected)
-    assert len(problems) == 1 and problems[0].startswith(
-        f"{manifest}: cannot read restart manifest: "
+    assert any(
+        problem.startswith(f"{manifest}: cannot read restart manifest: ")
+        for problem in problems
     ), "malformed restart manifests become recorded refusals rule"
 
 
@@ -6975,3 +6979,305 @@ def test_web_preflight_compares_runs_roots_by_native_names(
     assert cr.web_preflight(design) == [], (
         "runner web roots permit a sibling with the same name prefix rule"
     )
+
+
+# ---------------------------------------------------------------- fresh-stage files
+
+
+def complete_orphan_manifest(design, stage, model, expected):
+    """A complete synthetic manifest, distinct from a hash-only leftover."""
+    labels = stage.arms_for(model)
+    profiles = {label: cr.arm_profile(model, label) for label in labels}
+    profile = profiles[stage.calculator_label]
+
+    def arm_settings(profile):
+        settings = {
+            "tool_notice_sha256": hashlib.sha256(profile.notice.encode()).hexdigest(),
+            **pilot.profile_treatment(profile),
+            "tool_version": profile.tool_version,
+            "request_timeout_seconds": 60.0,
+        }
+        if stage.kind == "web":
+            settings.update(
+                web_search_tool=pilot.web_search_tool(profile),
+                benchmark_search_rule=profile.benchmark_search_rule,
+                web_timeouts_retried=False,
+                search_usd_per_1k=pilot.SEARCH_USD_PER_1K[profile.provider],
+            )
+        return settings
+
+    folders = {
+        label: str(
+            Path(design["runs"])
+            / model
+            / design[stage.folder_key_for(model)][label]
+            / design["stage"]
+            / "households"
+        )
+        for label in labels
+    }
+    pins = dict.fromkeys(
+        (
+            "script_sha256",
+            "harness_sha256",
+            "fix_module_sha256",
+            "board_reference_sha256",
+            "prompt_wording_sha256",
+        ),
+        "0" * 64,
+    )
+    return {
+        **pins,
+        "design_sha256": expected,
+        "started_at_utc": "2000-01-01T00:00:00Z",
+        "git_head": design["run_commit"],
+        "git_dirty": False,
+        "treatment_commit": cr.TREATMENT_COMMIT,
+        "versions": {"policyengine-us": ENGINE},
+        "fix_module": "fixture-fix.py",
+        "board": design["board"],
+        "board_engine": design["engine"],
+        "model": model,
+        "model_id": profile.model_id,
+        "api": profile.api,
+        "answer_contract": profile.contract,
+        "prompt_version": cr.PROMPT_VERSION,
+        "request_timeout_seconds": 60.0,
+        "turn_cap": pilot.TOOL_TURN_CAP,
+        "max_calculations_per_turn": pilot.MAX_CALCULATIONS_PER_TURN,
+        "tool_timeout_seconds": pilot.TOOL_TIMEOUT_SECONDS,
+        "arms": {
+            label: {
+                "arm": cr.arm_string(label),
+                "features": sorted(profiles[label].tool_features),
+            }
+            for label in labels
+        },
+        "arm_settings": {label: arm_settings(profiles[label]) for label in labels},
+        "folders": folders,
+        "cap_usd": design["caps"][model],
+        "reserve_usd": design["reserves"][model],
+        "overall_cap_usd": design["overall_cap"],
+        "ceiling_usd": design["overall_cap"] + cr.CEILING_MARGIN,
+        "spent_before_usd": design["spent_before"],
+        "lanes": {1: design["draw_order"][::2], 2: design["draw_order"][1::2]},
+        "no_scored_output": [],
+        "workers": design["workers"],
+        "attempt_deadline_seconds": cr.ATTEMPT_DEADLINE,
+        "anchor_seconds": cr.ANCHOR_SECONDS,
+        "anchor_command": design["anchor_command"],
+    }
+
+
+FRESH_STAGE_LEFTOVERS = (
+    "admission",
+    "manifest-bound",
+    "manifest-complete",
+    "attempt-archive",
+    "host-meta",
+    "host-error",
+    "host-guard",
+    "host-power",
+    "dangling-run-log",
+    "dangling-host-log",
+    "anchors",
+    "anchor-pushes",
+    "anchor-other",
+    "anchors-uppercase",
+)
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("leftover", FRESH_STAGE_LEFTOVERS)
+def test_preflight_refuses_leftover_stage_evidence(
+    tmp_path, write_location_preflight, kind, leftover
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    selected = (stage.models[0],)
+    expected = hashlib.sha256(json.dumps(design).encode()).hexdigest()
+    assert cr.preflight(design, selected, expected) == [], (
+        "fresh-stage valid preflight control rule"
+    )
+    root = Path(design["runs"])
+    model = stage.models[-1]
+    folder = root / model
+    wording = "already holds root evidence"
+    if leftover == "admission":
+        folder.mkdir(parents=True)
+        (folder / "admission-log.jsonl").write_text("{}\n")
+        wording = "already holds admission log"
+    elif leftover.startswith("manifest-"):
+        folder.mkdir(parents=True)
+        manifest = (
+            {"design_sha256": expected}
+            if leftover == "manifest-bound"
+            else complete_orphan_manifest(design, stage, model, expected)
+        )
+        (folder / "manifest-orphan.json").write_text(json.dumps(manifest))
+        wording = "already holds manifests"
+    elif leftover == "attempt-archive":
+        arm = design[stage.folder_key_for(model)][stage.arms_for(model)[0]]
+        attempts = folder / arm / design["stage"] / "households" / "attempts"
+        attempts.mkdir(parents=True)
+        (attempts / "orphan-1.json").write_text("{}\n")
+        wording = "already holds attempt archives"
+    elif leftover.startswith("host-"):
+        host = root / "host"
+        host.mkdir(parents=True)
+        name = {
+            "host-meta": "host.json",
+            "host-error": "host-error.txt",
+            "host-guard": "clamshell-guard.log",
+            "host-power": "pmset.log",
+        }[leftover]
+        (host / name).write_text("orphan host evidence\n")
+        wording = "already holds host evidence"
+    elif leftover == "dangling-run-log":
+        folder.mkdir(parents=True)
+        (folder / "run-log.jsonl").symlink_to(tmp_path / "absent-run-log")
+        wording = "already holds records"
+    elif leftover == "dangling-host-log":
+        host = root / "host"
+        host.mkdir(parents=True)
+        (host / "host-log.jsonl").symlink_to(host / "host.json")
+        assert not (host / "host.json").exists(), (
+            "the host-log link target starts absent"
+        )
+        wording = "already holds a host log"
+    else:
+        root.mkdir()
+        name = {
+            "anchors": "anchors.jsonl",
+            "anchor-pushes": "anchor-pushes.jsonl",
+            "anchor-other": "anchors.other.jsonl",
+            "anchors-uppercase": "ANCHORS.JSONL",
+        }[leftover]
+        (root / name).write_text("{}\n")
+        if leftover == "anchors-uppercase" and not (root / "anchors.jsonl").exists():
+            pytest.skip("the filesystem distinguishes case")
+    problems = cr.preflight(design, selected, expected)
+    assert any(wording in problem for problem in problems), (
+        f"fresh stage refuses {leftover} leftover rule: {problems}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("leftover", ["summary", "in-flight", "in-flight-households"])
+def test_only_calculator_preflight_refuses_closure_only_leftovers(
+    tmp_path, write_location_preflight, kind, leftover
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    folder = Path(design["runs"]) / stage.models[-1]
+    folder.mkdir(parents=True)
+    wording = "already holds in-flight entries"
+    if leftover == "summary":
+        (folder / "run-summary-orphan.json").write_text("{}\n")
+        wording = "already holds run summaries"
+    else:
+        path = folder / "in-flight" / "orphan"
+        if leftover == "in-flight-households":
+            path = path / "households" / "orphan.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{}\n")
+    problems = cr.preflight(design, (stage.models[0],))
+    assert any(wording in problem for problem in problems) is (kind == "calculator"), (
+        f"only calculator stage refuses {leftover} closure evidence rule: {problems}"
+    )
+    if kind == "web":
+        assert problems == [], (
+            f"web stage leaves its own {leftover} evidence alone rule: {problems}"
+        )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "absent",
+        "empty-root",
+        "empty-model",
+        "prepared",
+        "empty-in-flight",
+        "resume",
+        "resume-renamed",
+        "resume-ignored",
+        "snapshot",
+        "snapshot-tmp",
+        "unrelated-root",
+        "unrelated-host",
+    ],
+)
+def test_preflight_accepts_files_outside_fresh_stage_evidence(
+    write_location_preflight, kind, layout
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    root = Path(design["runs"])
+    folder = root / stage.models[-1]
+    if layout == "empty-root":
+        root.mkdir()
+    elif layout == "empty-model":
+        folder.mkdir(parents=True)
+    elif layout == "prepared":
+        for model in stage.models:
+            model_folder = root / model
+            (model_folder / "in-flight").mkdir(parents=True)
+            for label in stage.arms_for(model):
+                (
+                    model_folder
+                    / design[stage.folder_key_for(model)][label]
+                    / design["stage"]
+                    / "households"
+                    / "attempts"
+                ).mkdir(parents=True)
+    elif layout == "empty-in-flight":
+        (folder / "in-flight").mkdir(parents=True)
+    elif layout.startswith("resume"):
+        folder.mkdir(parents=True)
+        name = {
+            "resume": "RESUME.json",
+            "resume-renamed": "resume-20000101.json",
+            "resume-ignored": "resume-ignored-20000101.json",
+        }[layout]
+        (folder / name).write_text("{}\n")
+    elif layout in ("snapshot", "snapshot-tmp"):
+        root.mkdir()
+        suffix = "jsonl" if layout == "snapshot" else "tmp"
+        (root / f"anchors.{'a' * 64}.push-snapshot.{suffix}").write_text(
+            "arbitrary snapshot copy bytes\n"
+        )
+    elif layout in ("unrelated-root", "unrelated-host"):
+        parent = root if layout == "unrelated-root" else root / "host"
+        parent.mkdir(parents=True)
+        (parent / "unrelated.txt").write_text("unrelated\n")
+        (parent / "unrelated-folder").mkdir()
+    assert cr.preflight(design, (stage.models[0],)) == [], (
+        f"fresh stage permits {layout} without consumed evidence rule"
+    )
+
+
+def test_literal_leftover_lookup_names_a_failed_lstat(tmp_path, monkeypatch):
+    path = tmp_path / "host-log.jsonl"
+    original = os.lstat
+
+    def denied(candidate, *args, **kwargs):
+        if Path(candidate) == path:
+            raise PermissionError("synthetic literal-name metadata denial")
+        return original(candidate, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", denied)
+    try:
+        cr.literal_exists(path)
+    except ValueError as error:
+        assert str(path) in str(
+            error
+        ) and "synthetic literal-name metadata denial" in str(error), (
+            "literal leftover lookup names unreadable metadata path rule"
+        )
+    else:
+        pytest.fail("literal leftover lookup names unreadable metadata path rule")

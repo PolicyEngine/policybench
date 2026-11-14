@@ -116,6 +116,7 @@ interrupt.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import importlib.metadata
 import json
@@ -3491,6 +3492,130 @@ def restart_manifest_problems(
     return problems
 
 
+def literal_exists(path: Path) -> bool:
+    """Look up a fixed evidence name without following its final link."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path}: cannot inspect evidence name: {error}") from error
+    return True
+
+
+def model_leftover_problems(design: dict, stage: Stage) -> list[str]:
+    """Every registered model starts with no prior evidence inventory."""
+    from confirmatory_no_tools import saved_children
+
+    problems = []
+    for model in stage.models:
+        folder = Path(design["runs"]) / model
+        try:
+            children = saved_children(folder)
+            if literal_exists(folder / "admission-log.jsonl"):
+                problems.append(
+                    f"{folder} already holds admission log; a run is never resumed"
+                )
+            if any(
+                fnmatch.fnmatchcase(path.name, "manifest-*.json") for path in children
+            ):
+                problems.append(
+                    f"{folder} already holds manifests; a run is never resumed"
+                )
+            if stage.kind == "calculator":
+                if any(
+                    fnmatch.fnmatchcase(path.name, "run-summary-*.json")
+                    for path in children
+                ):
+                    problems.append(
+                        f"{folder} already holds run summaries; a run is never resumed"
+                    )
+                if saved_children(folder / "in-flight"):
+                    problems.append(
+                        f"{folder} already holds in-flight entries; "
+                        "a run is never resumed"
+                    )
+            archives = []
+            for label in stage.arms_for(model):
+                attempts = (
+                    folder
+                    / design[stage.folder_key_for(model)][label]
+                    / design["stage"]
+                    / "households"
+                    / "attempts"
+                )
+                archives.extend(
+                    path
+                    for path in saved_children(attempts)
+                    if fnmatch.fnmatchcase(path.name, "*.json")
+                )
+            if archives:
+                problems.append(
+                    f"{folder} already holds attempt archives; a run is never resumed"
+                )
+        except ValueError as error:
+            problems.append(str(error))
+    return problems
+
+
+def host_leftover_problems(root: Path) -> list[str]:
+    """Refuse each additional host file the report opens by its fixed name."""
+    problems = []
+    folder = root / "host"
+    for name in ("host.json", "host-error.txt", "clamshell-guard.log", "pmset.log"):
+        try:
+            if literal_exists(folder / name):
+                problems.append(
+                    f"{folder} already holds host evidence {name}; "
+                    "a run is never resumed"
+                )
+        except ValueError as error:
+            problems.append(str(error))
+    return problems
+
+
+def root_leftover_problems(root: Path) -> list[str]:
+    """Fresh chains cannot append to prior anchors or unexpected artifacts."""
+    from confirmatory_no_tools import saved_children
+
+    problems = []
+    fixed_names = ("anchors.jsonl", "anchor-pushes.jsonl")
+    for name in fixed_names:
+        try:
+            if literal_exists(root / name):
+                problems.append(
+                    f"{root} already holds root evidence {name}; a run is never resumed"
+                )
+        except ValueError as error:
+            problems.append(str(error))
+    try:
+        for path in saved_children(root):
+            if (
+                path.name not in fixed_names
+                and fnmatch.fnmatchcase(path.name, "anchors.*")
+                and re.fullmatch(
+                    r"anchors\.[0-9a-f]{64}\.push-snapshot\.(jsonl|tmp)", path.name
+                )
+                is None
+            ):
+                problems.append(
+                    f"{root} already holds root evidence {path.name}; "
+                    "a run is never resumed"
+                )
+    except ValueError as error:
+        problems.append(str(error))
+    return problems
+
+
+def leftover_stage_problems(design: dict, stage: Stage) -> list[str]:
+    problems = []
+    root = Path(design["runs"])
+    problems.extend(model_leftover_problems(design, stage))
+    problems.extend(host_leftover_problems(root))
+    problems.extend(root_leftover_problems(root))
+    return problems
+
+
 def preflight(
     design: dict, models: tuple[str, ...], design_sha256: str | None = None
 ) -> list[str]:
@@ -3533,6 +3658,7 @@ def _preflight(
         problems = []
     problems.extend(write_location_problems(design))
     problems.extend(restart_manifest_problems(design, stage, design_sha256))
+    problems.extend(leftover_stage_problems(design, stage))
     if (
         stage.kind == "calculator"
         and design.get("overall_cap") != CALCULATOR_OVERALL_CAP
@@ -3548,7 +3674,6 @@ def _preflight(
         _board_input,
         listed_is_dir,
         saved_children,
-        saved_exists,
         saved_json_paths,
         stage_problems,
     )
@@ -3687,14 +3812,17 @@ def _preflight(
         key = pilot.provider_key(pilot.model_profile(model).model_id)
         if not os.environ.get(key):
             problems.append(f"{model}: {key} is not set")
+    record_names = PathIdentity()
+    for model in stage.models:
         folder = Path(design["runs"]) / model
         try:
-            holds_records = saved_exists(folder / "run-log.jsonl")
+            holds_records = literal_exists(folder / "run-log.jsonl")
             if not holds_records:
                 holds_records = any(
                     household_paths(stage)
                     for arm in saved_children(folder)
                     if listed_is_dir(arm)
+                    and not record_names.same_name(folder, arm.name, "in-flight")
                     for stage in saved_children(arm)
                     if listed_is_dir(stage)
                 )
@@ -3705,8 +3833,9 @@ def _preflight(
         except ValueError as error:
             problems.append(str(error))
     try:
-        if saved_exists(Path(design["runs"]) / "host" / "host-log.jsonl"):
-            problems.append("the runs folder already holds a host log")
+        host = Path(design["runs"]) / "host"
+        if literal_exists(host / "host-log.jsonl"):
+            problems.append(f"{host} already holds a host log; a run is never resumed")
     except ValueError as error:
         problems.append(str(error))
     ac, lid = host_power()
