@@ -106,8 +106,13 @@ clauses, each with its finding:
   disregard, and no bound where the engine computes unemployment
   compensation. A reading has the children certified free where the lower
   bound is at or under 130%, and reduced price where the range meets 130% to
-  185%. The stated annual amounts are read as a steady rate (Medicaid counts
-  current monthly income, 435.603(h)), and a pregnancy as one expected child.
+  185%. A child certified at the reduced price whose household income is
+  above 185% pays that price unless a state program makes the meal free. A
+  state's free limit above the federal one (North Dakota's 225%) may read
+  the certification, which counts the child at the reduced-price limit, or
+  the household's income; the rule takes both. The stated annual amounts are
+  read as a steady rate (Medicaid counts current monthly income,
+  435.603(h)), and a pregnancy as one expected child.
   The child's household (435.603(f)): the rule reads "Child N" as a child of
   the head or spouse, because the prompt labels the people Head, Spouse,
   Dependent N and Child N within one tax and benefit unit. The household is
@@ -1869,8 +1874,11 @@ def can_differ(
         )
 
     # DCM: a reading in which the children are certified free, or reduced
-    # price (then counted at the reduced-price limit unless their income
-    # makes them free).
+    # price. Certified at the reduced price, a child whose household income
+    # is above 185% pays that price unless a state program makes the meal
+    # free. A state's free limit above the federal one (North Dakota's 225%)
+    # may read the certification, which counts the child at the
+    # reduced-price limit, or the household's income; the rule takes both.
     dcm_free = "DCM" in factors and facts.dcm_ratio_min <= DCM_FREE_SHARE
     dcm_reduced = (
         "DCM" in factors
@@ -1914,6 +1922,15 @@ def can_differ(
                                 min(law_point, limits.reduced),
                                 programs,
                                 limits,
+                                children,
+                                False,
+                            ):
+                                return True
+                            if dcm_reduced and engine != answer(
+                                output,
+                                law_point,
+                                programs,
+                                replace(limits, reduced=INF),
                                 children,
                                 False,
                             ):

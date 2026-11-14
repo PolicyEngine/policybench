@@ -968,26 +968,39 @@ def dcm_statuses(low: float, high: float) -> list:
     return out
 
 
-def meals_by_the_words(income: float, g: float, option: dict, dcm=None):
+def meals_by_the_words(
+    income: float, g: float, option: dict, dcm=None, limit_reads_certificate=False
+):
     """Breakfast and lunch under the definition's routes: federal free meals
     (130%), federal reduced price (185%), either by income or by Medicaid's
     certification, a state's higher free limit (for both meals or
     breakfast), universal meals or breakfast, and coverage of the reduced
-    price for both meals or one."""
+    price for both meals or one.
+
+    The definition counts a state program that "makes meals free up to an
+    income limit above the federal one". For a child whom Medicaid certifies
+    at the reduced price while the household's income is above 185%, the
+    words do not say which income that limit reads: the household's, or the
+    certification's (at or under 185%, so under any higher limit).
+    limit_reads_certificate gives the second reading."""
     if income <= FEDERAL_FREE * g:
         federal = FREE
     elif income <= FEDERAL_REDUCED * g:
         federal = REDUCED
     else:
         federal = PAID
+    certified_reduced = dcm == REDUCED and federal == PAID
     if dcm == FREE:
         federal = FREE
-    elif dcm == REDUCED and federal == PAID:
+    elif certified_reduced:
         federal = REDUCED
-    higher = option["free_limit"] > 0 and income <= option["free_limit"] * g
+    counted = (
+        FEDERAL_REDUCED * g if certified_reduced and limit_reads_certificate else income
+    )
+    higher = option["free_limit"] > 0 and counted <= option["free_limit"] * g
     higher_breakfast = (
         option["free_limit_breakfast"] > 0
-        and income <= option["free_limit_breakfast"] * g
+        and counted <= option["free_limit_breakfast"] * g
     )
     common = federal == FREE or higher or option["universal_meals"]
     breakfast_free = (
@@ -1055,16 +1068,21 @@ def by_the_words(
                     incomes.add(min(cut + 0.01, case.high))
             for income in incomes:
                 for dcm in dcm_statuses(case.medicaid_low, case.medicaid_high):
-                    meals = meals_by_the_words(income, g, option, dcm)
-                    for foster_now in foster_readings:
-                        categorical = case.status or (case.foster and foster_now)
-                        by_income = case.plain or (case.foster and not foster_now)
-                        if output == FREE_OUTPUT:
-                            answers.add(
-                                int(categorical or (by_income and FREE in meals))
-                            )
-                        else:
-                            answers.add(int(by_income and REDUCED in meals))
+                    # Which income a state's higher limit reads for a child
+                    # certified at the reduced price: both ways.
+                    for by_certificate in (False, True) if dcm == REDUCED else (False,):
+                        meals = meals_by_the_words(
+                            income, g, option, dcm, by_certificate
+                        )
+                        for foster_now in foster_readings:
+                            categorical = case.status or (case.foster and foster_now)
+                            by_income = case.plain or (case.foster and not foster_now)
+                            if output == FREE_OUTPUT:
+                                answers.add(
+                                    int(categorical or (by_income and FREE in meals))
+                                )
+                            else:
+                                answers.add(int(by_income and REDUCED in meals))
     return answers
 
 
@@ -1725,6 +1743,13 @@ NAMED = {
     ("support_AL_3.00", FREE_OUTPUT): [],
     ("support_AL_3.00", REDUCED_OUTPUT): [("DCM",)],
     ("support_MD_3.00", FREE_OUTPUT): [("U2",), ("DCM",)],
+    # North Dakota makes meals free up to 225% of the guideline and pays no
+    # reduced-price copay. At 300%, half of it child support, Medicaid can
+    # certify the child at the reduced price: the meals are free if the
+    # state's limit reads the certification, and at the reduced price if it
+    # reads the household's income.
+    ("support_ND_3.00", FREE_OUTPUT): [("DCM",)],
+    ("support_ND_3.00", REDUCED_OUTPUT): [("DCM",)],
     # A Dependent with no income beside a child: read as the Dependent's
     # child, the child has a Medicaid household without the head and with no
     # income, so Medicaid certifies it free (or, with cash support from the

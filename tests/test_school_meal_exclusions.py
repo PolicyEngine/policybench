@@ -399,6 +399,39 @@ def test_direct_certification_with_medicaid_is_dcm():
     ) == [("DCM",)]
 
 
+def test_a_reduced_price_certification_under_a_states_higher_free_limit():
+    """ND here makes meals free up to 225% of the guideline and pays no
+    reduced-price copay. A child Medicaid certifies at the reduced price,
+    in a household whose school-meal income is above 225%, gets free meals
+    if the state's limit reads the certification and reduced-price meals if
+    it reads the household's income. The engine gives neither."""
+    base = g(2026, "ND")
+    at_300 = {
+        "state": "ND",
+        "wages": 1.6 * base,
+        "adult_inputs": {"child_support_received": 1.4 * base},
+    }
+    f = facts(**at_300)
+    assert (f.dcm_ratio_min, f.dcm_ratio_max) == (
+        pytest.approx(1.55),
+        pytest.approx(1.6 * base / g(2025, "ND")),
+    )
+    assert causes(**at_300) == [("DCM",)]
+    assert causes(REDUCED, **at_300) == [("DCM",)]
+    # At 200% the household is under the state's limit by its own income:
+    # both readings give free meals, as the engine does.
+    at_200 = {**at_300, "adult_inputs": {"child_support_received": 0.4 * base}}
+    assert causes(**at_200) == []
+    assert causes(REDUCED, **at_200) == []
+    # With no higher limit (AL), the two readings are one: the reduced price.
+    in_al = {
+        "wages": 1.6 * g(2026),
+        "adult_inputs": {"child_support_received": 1.4 * g(2026)},
+    }
+    assert causes(**in_al) == []
+    assert causes(REDUCED, **in_al) == [("DCM",)]
+
+
 def three_generations(wages, spouse=False, dependent_wages=0.0, child_ages=(10,)):
     """A head aged 62 (and a spouse aged 60), a Dependent aged 30 and the
     children, in Kansas: check-3's N1 households."""
