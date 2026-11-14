@@ -61,6 +61,18 @@ def deny_stat(monkeypatch, target):
     monkeypatch.setattr(os, "stat", denied)
 
 
+def deny_lstat(monkeypatch, target):
+    original = os.lstat
+
+    def denied(path, *args, **kwargs):
+        if not isinstance(path, int) and Path(path) == target:
+            # Path predicates suppress ELOOP on the pinned Python 3.12.
+            raise OSError(errno.ELOOP, "synthetic inaccessible metadata")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", denied)
+
+
 @pytest.mark.parametrize("which", ["finals", "attempts"])
 @pytest.mark.parametrize("boundary", ["startup", "preflight"])
 def test_unlistable_optional_history_refuses(
@@ -266,7 +278,7 @@ def test_calculator_preflight_inventory_failure_refuses(
     target = targets[which]
     if which.endswith("log"):
         target.parent.mkdir(parents=True, exist_ok=True)
-        deny_stat(monkeypatch, target)
+        deny_lstat(monkeypatch, target)
     else:
         target.mkdir(parents=True, exist_ok=True)
         deny_listing(monkeypatch, target)
