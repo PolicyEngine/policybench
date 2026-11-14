@@ -397,6 +397,74 @@ def test_a_modeled_program_a_school_may_not_get_reads_both_ways():
     assert rule.causes(f, split, REDUCED) == [("WA-copay_both",)]
 
 
+def test_a_conditional_program_of_any_kind_reads_both_ways():
+    # Free meals for all on a condition (Michigan's and Minnesota's programs,
+    # which a school at or above the Community Eligibility Provision's
+    # threshold joins only through that provision). Without the program the
+    # federal limits apply: the free output moves above 130% of the guideline
+    # and the reduced output from 130% to 185%.
+    records = dict(PARAMETERS.records)
+    (meals,) = records["CA"].programs
+    records["CA"] = dataclasses.replace(
+        records["CA"],
+        programs=(
+            dataclasses.replace(
+                meals, participation="condition", condition="a made-up condition"
+            ),
+        ),
+    )
+    # A limit that starts in July, on a condition (Hawaii's 300% limit, which
+    # reaches department schools only).
+    copay, limit = records["HI"].programs
+    assert limit.periods == ("2026-27",)
+    records["HI"] = dataclasses.replace(
+        records["HI"],
+        programs=(
+            copay,
+            dataclasses.replace(
+                limit, participation="condition", condition="a made-up condition"
+            ),
+        ),
+    )
+    conditional = dataclasses.replace(PARAMETERS, records=records)
+    rule.check_records(conditional.records, conditional.state)
+
+    def found(state, share, output=FREE):
+        f = rule.facts_from_scenario(
+            household(state=state, wages=share * g(2026, state)), conditional
+        )
+        return f, rule.causes(f, conditional, output)
+
+    assert found("CA", 1.6)[1] == [(meals.id,)]
+    assert found("CA", 1.6, REDUCED)[1] == [(meals.id,)]
+    assert found("CA", 2.5)[1] == [(meals.id,)]
+    assert found("CA", 2.5, REDUCED)[1] == []
+    assert found("CA", 1.0)[1] == []
+    # The engine reads January, when Hawaii's limit is not in effect, so the
+    # reading without the limit is the engine's own: the condition adds no
+    # clause set, and program-date still names the cell.
+    f, sets = found("HI", 2.5)
+    assert sets == [("program-date",)]
+    assert not rule.can_differ(f, conditional, FREE, (limit.id,))
+    july = {
+        programs.free_limit
+        for programs, limits in rule._law_readings(
+            f, conditional, frozenset({limit.id, "program-date", "guideline-year"})
+        )
+        if limits.reduced == pytest.approx(1.85 * g(2026, "HI"))
+    }
+    assert july == {0.0, 3.0}
+    # Without the condition, July has the limit in every reading.
+    july = {
+        programs.free_limit
+        for programs, limits in rule._law_readings(
+            f, PARAMETERS, frozenset({"program-date", "guideline-year"})
+        )
+        if limits.reduced == pytest.approx(1.85 * g(2026, "HI"))
+    }
+    assert july == {3.0}
+
+
 def test_a_state_with_no_complete_record_is_unrecorded():
     # A program the record does not list can make the free output 1 and the
     # reduced output 0, and nothing else.
