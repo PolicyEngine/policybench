@@ -2684,10 +2684,7 @@ def _web_preflight(design: dict) -> list[str]:
             Path(design["no_tools"]["runs"]).resolve(),
             Path(calculator["runs"]).resolve(),
         ]
-        if any(
-            roots[0].is_relative_to(other) or other.is_relative_to(roots[0])
-            for other in roots[1:]
-        ):
+        if any(PathIdentity().overlap(roots[0], other) for other in roots[1:]):
             problems.append(
                 "the web runs root overlaps the no-tools or calculator runs root"
             )
@@ -3572,9 +3569,7 @@ def _preflight(
     try:
         no_tools_root = Path(design["no_tools"]["runs"]).resolve()
         calculator_root = Path(design["runs"]).resolve()
-        if no_tools_root.is_relative_to(
-            calculator_root
-        ) or calculator_root.is_relative_to(no_tools_root):
+        if PathIdentity().overlap(no_tools_root, calculator_root):
             problems.append(f"the no-tools and {stage.kind} runs roots overlap")
     except (KeyError, TypeError, OSError, ValueError, RuntimeError) as error:
         problems.append(f"the no-tools runs root is invalid: {error}")

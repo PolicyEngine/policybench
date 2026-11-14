@@ -6889,3 +6889,89 @@ def test_preflight_accepts_case_aliases_in_prepared_empty_write_folders(
     assert problems == [], (
         f"native case aliases preserve prepared write-folder ownership rule: {problems}"
     )
+
+
+def absent_runs_root_aliases(tmp_path, spelling):
+    """Probe the volume independently; neither candidate root exists yet."""
+    names = (
+        ("FutureRuns", "fUTURErUNS")
+        if spelling == "case"
+        else ("Caf\u00e9", "Cafe\u0301")
+    )
+    probe = tmp_path / "native-root-name-probe"
+    probe.mkdir()
+    first, second = (probe / name for name in names)
+    first.mkdir()
+    try:
+        equivalent = os.path.samestat(first.stat(), second.stat())
+    except FileNotFoundError:
+        equivalent = False
+    if not equivalent:
+        pytest.skip(f"the volume distinguishes {spelling} spellings")
+    candidates = tuple(tmp_path / name for name in names)
+    assert all(not path.exists() for path in candidates), (
+        "native runs-root aliases must both be absent before preflight"
+    )
+    return candidates
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("spelling", ["case", "canonical"])
+@pytest.mark.parametrize("direction", ["same", "inside", "contains"])
+def test_preflight_compares_runs_roots_by_native_names(
+    tmp_path, write_location_preflight, kind, spelling, direction
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    first, second = absent_runs_root_aliases(tmp_path, spelling)
+    no_tools = first / "nested" if direction == "contains" else first
+    own = second / "nested" if direction == "inside" else second
+    design["runs"] = str(own)
+    design["no_tools"]["runs"] = str(no_tools)
+    if kind == "web":
+        linked = Path(design["calculator"]["path"])
+        calculator = json.loads(linked.read_text())
+        calculator["no_tools"] = dict(design["no_tools"])
+        linked.write_text(json.dumps(calculator))
+        design["calculator"]["sha256"] = cr.sha256_file(linked)
+    selected = (cr.STAGES[kind].models[0],)
+    problems = cr.preflight(design, selected)
+    expected = f"the no-tools and {kind} runs roots overlap"
+    assert expected in problems, (
+        f"runner no-tools roots use native name identity rule: {problems}"
+    )
+    design["runs"] = str(tmp_path / f"{first.name}-sibling")
+    assert cr.preflight(design, selected) == [], (
+        "runner no-tools roots permit a sibling with the same name prefix rule"
+    )
+
+
+@pytest.mark.parametrize("root", ["no_tools", "calculator"])
+@pytest.mark.parametrize("spelling", ["case", "canonical"])
+@pytest.mark.parametrize("direction", ["same", "inside", "contains"])
+def test_web_preflight_compares_runs_roots_by_native_names(
+    tmp_path, write_location_preflight, root, spelling, direction
+):
+    _, make = write_location_preflight
+    design = make("web")
+    first, second = absent_runs_root_aliases(tmp_path, spelling)
+    other = first / "nested" if direction == "contains" else first
+    own = second / "nested" if direction == "inside" else second
+    linked = Path(design["calculator"]["path"])
+    calculator = json.loads(linked.read_text())
+    if root == "no_tools":
+        design["no_tools"]["runs"] = str(other)
+        calculator["no_tools"] = dict(design["no_tools"])
+    else:
+        calculator["runs"] = str(other)
+    linked.write_text(json.dumps(calculator))
+    design["calculator"]["sha256"] = cr.sha256_file(linked)
+    design["runs"] = str(own)
+    problems = cr.web_preflight(design)
+    assert problems == [
+        "the web runs root overlaps the no-tools or calculator runs root"
+    ], f"runner web roots use native name identity rule: {problems}"
+    design["runs"] = str(tmp_path / f"{first.name}-sibling")
+    assert cr.web_preflight(design) == [], (
+        "runner web roots permit a sibling with the same name prefix rule"
+    )
