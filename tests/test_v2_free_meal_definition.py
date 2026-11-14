@@ -11,9 +11,10 @@ from the engine's school-meal income or the rule's ranges:
   full, open (anywhere from zero to the stated amount: the law counts it only
   in part or only in some cases), excluded, or not income. A negative
   self-employment, farm or rental amount counts as zero (Manual p. 28).
-  Anyone who may be a child (anyone listed as one, anyone under 18 and any
-  adult who is neither the head nor the spouse) has earnings counted only
-  from regular employment (Manual pp. 29-30), so theirs are open. The
+  Anyone who may be a child (anyone under 18, and anyone at any age who is
+  neither the Head nor the Spouse, wherever the household lists them) has
+  earnings counted only from regular employment (Manual pp. 29-30), so
+  theirs are open. The
   engine supplies only what no stated fact gives: its computed SSI, TANF and
   modeled unemployment compensation, and SNAP and TANF for categorical
   eligibility. Where SSI is possible, state
@@ -50,6 +51,9 @@ from the engine's school-meal income or the rule's ranges:
   reads the child's household from 435.603(f) on its own: the words read
   "Child N" as a child of the head or spouse, and, where the household also
   lists another adult, as a child whose household may leave the head out.
+  The Head and Spouse are the members the household flags, wherever it
+  lists them: the draw lists a head or spouse under 18 among the children,
+  and the prompt heads that member "Head" or "Spouse" (head_and_spouse).
 
 Each reading gives an answer for January to June 2026 (school year 2025-26:
 the 2025 HHS poverty guideline and that year's programs) and July to December
@@ -87,7 +91,9 @@ reading among those its clauses list can part from the engine.
     holds the default clause (UNRECORDED) to the grid. One household outside
     the grid holds the earnings clause to the engine for an adult who is
     neither the head nor the spouse: a head at 100% of the guideline beside
-    a Dependent aged 30 who earns 60% of it and a child.
+    a Dependent aged 30 who earns 60% of it and a child. Another holds a head
+    under 18, whom the draw lists among the children, to the engine: a head
+    of 17, a Dependent with Social Security and a child.
 (c) The batch simulation gives the reference path's answer, household by
     household, on a sample of the grid and of each set in (e). Only
     households that state the same formula variables share a batch, since
@@ -519,14 +525,9 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
     ssi_possible = False
     stated_ui = 0.0
     people = _people(data)
-    adults = list(data.get("adults", []))
-    # The prompt's Head and Spouse (or its one adult); anyone else may be a
-    # child of the household.
-    parents = [
-        a
-        for a in adults
-        if _flagged(a, "is_tax_unit_head") or _flagged(a, "is_tax_unit_spouse")
-    ] or adults[:1]
+    # The prompt's Head and Spouse (or its one adult), wherever the household
+    # lists them; anyone else may be a child of the household.
+    parents = head_and_spouse(data)
 
     def add(name, amount, own, minor):
         nonlocal low, high
@@ -939,6 +940,34 @@ def _flagged(person: dict, name: str) -> bool:
     return (person.get("inputs") or {}).get(name) is True
 
 
+def head_and_spouse(data: dict) -> list[dict]:
+    """The prompt's Head and Spouse: the members the household flags as the
+    tax unit's head or spouse, adults or children, or its first adult where
+    it flags no one. The draw lists anyone under 18 among the children, a
+    head or spouse too, with the member's flags and its name "head" or
+    "spouse"; the prompt heads the member "Head" or "Spouse" by that name and
+    prints no list of children, so the words name its role. Where a child is
+    flagged and no adult is, every adult is one other than the head and
+    spouse."""
+    flagged = [
+        person
+        for person in _people(data)
+        if _flagged(person, "is_tax_unit_head")
+        or _flagged(person, "is_tax_unit_spouse")
+    ]
+    return flagged or list(data.get("adults", []))[:1]
+
+
+def listed_children(data: dict) -> list[dict]:
+    """The members listed as children, but for a head or spouse among them."""
+    parents = head_and_spouse(data)
+    return [
+        child
+        for child in data.get("children", [])
+        if not any(child is p for p in parents)
+    ]
+
+
 def medicaid_households(data: dict) -> list[tuple[list[dict], bool]]:
     """Each reading of the adults in a child's Medicaid household, with
     whether the taxpayer who claims the child is someone other than its
@@ -962,9 +991,9 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool]]:
       its siblings under that age. The head and spouse are not in it. An
       adult other than those two is in it as the child's parent or as such a
       sibling, and out of it otherwise; the facts do not say which, so every
-      subset of those adults is a reading. Every listed child counts as a
-      sibling under the age: that gives the largest household, and so the
-      lowest ratio.
+      subset of those adults is a reading. Every listed child but a head or
+      spouse counts as a sibling under the age: that gives the largest
+      household, and so the lowest ratio.
 
     Which reading holds turns on whose child "Child N" is. The words read
     "Child N" as a child of the head or spouse, because the prompt labels the
@@ -973,14 +1002,14 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool]]:
     a different Medicaid household (the second reading). Where the household
     lists only a head, a spouse and children, the words set that reading
     aside (round 4, the lead's call 2). Where it also lists another adult,
-    who may be the child's parent, the words take it."""
+    who may be the child's parent, the words take it.
+
+    The Head and Spouse are head_and_spouse's, wherever the household lists
+    them: a head or spouse under 18, whom the draw lists among the children,
+    is the Head or Spouse here and not a child."""
     adults = list(data.get("adults", []))
-    children = list(data.get("children", []))
-    parents = [
-        a
-        for a in adults
-        if _flagged(a, "is_tax_unit_head") or _flagged(a, "is_tax_unit_spouse")
-    ] or adults[:1]
+    children = listed_children(data)
+    parents = head_and_spouse(data)
     others = [a for a in adults if not any(a is p for p in parents)]
     readings = []
     for count in range(len(others) + 1):
@@ -1010,10 +1039,9 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
     someone other than its parent: (d)(3) lets a State add "actually
     available cash support" from the person who claims such a child, and the
     facts state no amount."""
-    adults = list(data.get("adults", []))
-    children = list(data.get("children", []))
-    if not adults:
+    if not head_and_spouse(data):
         return math.inf, math.inf
+    children = listed_children(data)
     base_low, base_high = medicaid_amounts(_groups(data))
     for child in children:
         child_low, child_high = medicaid_amounts(_own(child))
@@ -1040,7 +1068,7 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
         )
     stated_ui = sum(
         float(_own(p).get("unemployment_compensation", 0.0) or 0.0)
-        for p in adults + children
+        for p in _people(data)
     )
     if value["total_unemployment_compensation"] - stated_ui > 0.005:
         highest = math.inf
@@ -1418,19 +1446,11 @@ def clause_conditions(
         }
         for person in _people(data)
     ]
-    listed_child = [False] * len(data.get("adults", [])) + [True] * len(
-        data.get("children", [])
-    )
-    adults = list(data.get("adults", []))
-    parents = [
-        a
-        for a in adults
-        if _flagged(a, "is_tax_unit_head") or _flagged(a, "is_tax_unit_spouse")
-    ] or adults[:1]
-    may_be_child = [
-        listed or not any(person is a for a in parents)
-        for person, listed in zip(_people(data), listed_child)
-    ]
+    # Who may be the household's child, as law_income_range reads it: anyone
+    # but the Head and Spouse, wherever the household lists them (anyone
+    # under 18 is read by age below).
+    parents = head_and_spouse(data)
+    may_be_child = [not any(person is a for a in parents) for person in _people(data)]
     if incomes is None:
         cap = facts.ssi_people * 12 * p.ssi_individual_monthly
         open_low = getattr(facts, "open_low", 0.0)
@@ -2142,6 +2162,60 @@ def test_the_engine_counts_an_earning_dependents_wages():
         assert [cell.output for cell in checked] == list(OUTPUTS)
         for cell in checked:
             assert cell.causes == [("U1",), ("DCM",)], (mode, cell)
+            # The exclusion is real: a reading of the words parts from the
+            # engine.
+            assert cell.words != {cell.engine}, (mode, cell)
+
+
+def test_the_engine_reads_a_head_under_18_listed_among_the_children():
+    """A head under 18, held to the engine on check-6's household (C6-2): in
+    Kansas, a head of 17 with no income, whom the draw lists among the
+    children (flagged head and named "head", so the prompt heads the member
+    "Head"); a Dependent of 45 with $45,000 of Social Security; and a child
+    of 6. The engine reads the member of 17 as the head and counts the
+    Social Security, so the unit is at 165% of the size-3 guideline: not
+    free, reduced price. The words read the member of 17 as the Head too, so
+    the Dependent is an adult other than the head and spouse: the child may
+    be the Dependent's, in a Medicaid household without the head and with no
+    income, which Medicaid certifies free. So the rule names DCM for both
+    cells."""
+    amount = 45_000.0
+    scenario = Scenario(
+        id="young_head_KS",
+        state="KS",
+        filing_status=None,
+        adults=[
+            Person(
+                "dependent1",
+                45,
+                0.0,
+                {**_DEPENDENT, "social_security_retirement": amount},
+            ),
+        ],
+        children=[
+            Person("head", 17, 0.0, dict(_HEAD)),
+            Person("child1", 6, 0.0, dict(_DEPENDENT)),
+        ],
+    )
+    (value,) = simulate([scenario])
+    # The setup is the case it claims: no computed benefit and no SNAP, so
+    # the engine's income is the stated Social Security and no categorical
+    # route decides the answer.
+    assert value["snap"] == 0, value
+    assert all(value[name] == 0 for name in COMPUTED_INCOME), value
+    assert value["school_meal_countable_income"] == pytest.approx(amount, abs=0.02)
+    assert engine_answers(value) == {FREE_OUTPUT: 0, REDUCED_OUTPUT: 1}
+    data = scenario_to_dict(scenario)
+    assert [person["name"] for person in head_and_spouse(data)] == ["head"]
+    assert medicaid_range(data, value) == (pytest.approx(-DCM_POINTS), math.inf)
+    income = law_income_range(data, value)
+    assert income == pytest.approx((amount, amount))
+    for mode in MODES:
+        checked, problems = check_households([data], [value], [income], mode)
+        assert not problems, (mode, problems)
+        assert [cell.output for cell in checked] == list(OUTPUTS)
+        for cell in checked:
+            assert cell.causes == [("DCM",)], (mode, cell)
             # The exclusion is real: a reading of the words parts from the
             # engine.
             assert cell.words != {cell.engine}, (mode, cell)
