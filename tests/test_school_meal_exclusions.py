@@ -24,7 +24,7 @@ table (scripts/school_meal_survey_table.json, a copy of the part of
 evidence/d2727/state-survey/survey.json the check needs): every survey row
 the engine does not model is in the records, as a program the rule reads
 both ways or with a reason it needs no clause, and a record is complete only
-on a verified verdict.
+where a verifier of the survey examined every program row.
 """
 
 from __future__ import annotations
@@ -938,8 +938,9 @@ def test_load_records_refuses_other_files(tmp_path):
 def test_load_records_refuses_a_complete_record_without_a_verified_verdict(
     tmp_path, monkeypatch
 ):
-    # Even with the pin moved to it, a file that marks complete a record no
-    # verifier examined is refused (the lead's call 4, d2758 round 4).
+    # Even with the pin moved to it, a file that marks complete a record with
+    # a program row no verifier examined is refused (the lead's calls 4 and 8,
+    # d2758 round 4).
     data = json.loads(rule.RECORDS_FILE.read_text())
     state = next(
         code
@@ -971,12 +972,16 @@ SURVEY_TABLE_FILE = rule.RECORDS_FILE.with_name("school_meal_survey_table.json")
 # What a verdict's source must name for each basis.
 BASIS_NAMES = {
     "verifier-holds": "verifier HOLDS",
-    "verifier-holds-set-aside": "verifier HOLDS",
     "verifier-in-part": "verifier IN_PART",
     "none-found-verifier": "verifier HOLDS",
-    "none-found-second-unit": "Third pass r2",
-    "no-verifier": "verifier examined",
+    "no-verifier": "No verifier examined",
 }
+# What a program's verdict says where a verifier of the survey examined it.
+VERIFIED = ("verifier HOLDS", "verifier IN_PART")
+# A program a verifier left IN_PART on a note, not on the student's charge:
+# the verifier held the cell, so the program has no reading without it (the
+# lead's call 6, d2758 round 4).
+HELD_CELLS = {"AR-copay"}
 
 
 def _records_and_table():
@@ -1066,19 +1071,35 @@ def test_a_record_is_complete_only_on_a_verified_verdict():
         # The verdict names its source.
         assert BASIS_NAMES[basis] in verdict["source"], state
         assert record["complete"] == (basis in rule.COMPLETE_BASES), state
+        # A record is complete only where a verifier examined every program
+        # row; an incomplete one has a row no verifier examined (the lead's
+        # call 8, d2758 round 4).
+        examined = [
+            any(words in program["verdict"] for words in VERIFIED)
+            for program in record["programs"]
+        ]
+        assert record["complete"] == all(examined), state
         if basis.startswith("none-found"):
             assert rows["none_found"], state
             assert all(p["engine"] is None for p in record["programs"]), state
         if basis == "verifier-in-part":
             # What the verifier left open is a program the rule reads both ways.
             assert any(_reads_both_ways(p) for p in record["programs"]), state
+        for program in record["programs"]:
+            # A row a verifier left IN_PART on the student's charge is read
+            # both ways.
+            if "verifier IN_PART" in program["verdict"]:
+                assert _reads_both_ways(program) or program["id"] in HELD_CELLS, (
+                    state,
+                    program["id"],
+                )
         assert loaded[state].complete == record["complete"], state
         assert (loaded[state].basis, loaded[state].verdict) == (
             basis,
             verdict["source"],
         ), state
     incomplete = sorted(s for s, r in loaded.items() if not r.complete)
-    assert incomplete == ["CA", "HI", "MA", "ND", "NE", "NY", "TX"]
+    assert incomplete == ["CO", "PA"]
 
 
 # Properties -------------------------------------------------------------------

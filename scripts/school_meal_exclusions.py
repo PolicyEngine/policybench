@@ -21,13 +21,14 @@ as open, and a stated field the tables do not class stops the rule), and, in
 a state whose record is not complete, a state program the engine does not
 model (UNRECORDED reads the state as if it had one). That default adds a
 program; it takes none away. A program the engine models but a school may
-not get (Utah's lunch coverage if the appropriation falls short, Washington's
-breakfast coverage, which no statute requires) is read without it only where
-the records mark its participation "condition". A third kind, a free meal
-beyond a student's own eligibility and state programs (the Community
-Eligibility Provision, Provisions 2 and 3, a non-pricing program, a
-district's own funds), the definitions' words leave out: their school makes
-meals free only through those. Any other gap counts only once a clause names
+not get (Michigan's and Minnesota's free meals where a school could join
+only through the Community Eligibility Provision, Utah's lunch coverage if
+the appropriation falls short) is read without it only where the records
+mark its participation "condition". A third kind, a free meal beyond a
+student's own eligibility and state programs (the Community Eligibility
+Provision, Provisions 2 and 3, a non-pricing program, a district's own
+funds), the definitions' words leave out: their school makes meals free
+only through those. Any other gap counts only once a clause names
 it; the study's prep record (reviews/web-stage-r5-prep/FINDINGS.md, D1 rounds
 3 and 4) lists each rule of the law the definitions name and what covers it.
 The clauses, each with its finding:
@@ -57,23 +58,36 @@ The clauses, each with its finding:
   students pay), S-WV (the Feed to Achieve initiative) and WA-copay-lunch
   (RCW 28A.235.160(7): the lunch mandate, kept where Washington's breakfast
   payment is read as absent). It models, and the records read both ways,
-  AR-copay (the survey's verdict on it is IN_PART), UT-copay-lunch (an LEA
-  may ask parents to cover a shortfall, Utah Code 53F-2-423(7)) and WA-copay
-  (breakfast is a budget's allowable use, not a mandate). The school is not
-  stated, so each of these reaches every household of its state with someone
-  aged 5 to 17.
+  MI-meals (a district at or above the Community Eligibility Provision's
+  minimum must elect that provision, MCL 388.1630d(2)(c), which the
+  definitions' school does not operate), MN-meals (a school at or above the
+  federal 62.5% identified student percentage takes part only through that
+  provision, Minn. Stat. 124D.111, subd. 1c(c)), HI-limit-july (HRS
+  302A-404(c) reaches department schools, so not a public charter school),
+  NE-copay-july (by statute a school applies and the department selects,
+  Neb. Rev. Stat. 79-10,139.04, and a gift-funded cash fund pays),
+  UT-copay-lunch (an LEA may ask parents to cover a shortfall, Utah Code
+  53F-2-423(7)) and WA-copay (the state pays the copay for public school
+  districts, breakfast as a budget's allowable use; whether it pays at a
+  charter or state-tribal compact school is not established). The school is
+  not stated, so each of these reaches every household of its state with
+  someone aged 5 to 17.
 - UNRECORDED: a state whose record is not complete may have a program the
-  record does not list. A record is complete only on a verified verdict of
-  the survey; the records file gives each record's verdict. The rule reads
-  an incomplete state with breakfast and lunch free for all students.
-  Premise: the survey asked for programs that make meals free, and such a
-  program can turn the free output's 0 into 1 and the reduced output's 1 into
-  0 and nothing else; free meals for all do both. A program that lowered the
+  record does not list. A record is complete only where a verifier of the
+  survey examined every program row and each holds, or holds in part with
+  the open part recorded as a condition, or confirmed that the state has no
+  program; the records file gives each record's verdict. The rule reads an
+  incomplete state with breakfast and lunch free for all students. Premise:
+  the survey asked for programs that make meals free, and such a program can
+  turn the free output's 0 into 1 and the reduced output's 1 into 0 and
+  nothing else; free meals for all do both. A program that lowered the
   reduced price without ending it would move only the reduced output's 1,
   which this reading also reaches. A program that offered the reduced price
   above 185% of the guideline would turn the reduced output's 0 into 1, which
-  no clause reaches; the survey's third pass found no such program, but its
-  check was not finished and has no verifier.
+  no clause reaches. The survey's third pass, with a verifier, found no
+  state that sets a reduced price other than $0 or offers the reduced price
+  above 185% in either school year: every state income limit above 185%
+  makes the band free.
 - F2: income the engine's school-meal income (income/sources.yaml) leaves
   out, which 7 CFR 245.6(a)(5)(ii) counts or may count: support payments,
   farm, estate and partnership income, workers' compensation, disability
@@ -293,14 +307,14 @@ STATE_PARAMETERS = (
 # The state records: one per jurisdiction, each listing the state programs
 # that serve meals free beyond the federal rules, with the 51-jurisdiction
 # survey's verdict (school_meal_state_records.json says what each field
-# means). The survey asked for programs that make meals free. A program that
-# only lowered the reduced price, or offered it above 185% of the guideline,
-# is in the records only if a pass happened on it: the third pass found no
-# state that sets its own reduced price or extends it, and two Virginia items
-# that let a division lower a charge, both recorded as conditions (F4, S-VA).
-# That check was not finished and has no verifier (check-3, N4).
+# means). The survey asked for programs that make meals free. Its third pass,
+# with a verifier, also looked for a program that only lowers the reduced
+# price or offers it above 185% of the guideline, and found none in either
+# school year. Four texts would permit a lowered price: two Virginia items
+# and Utah's parent-ask clause, each recorded as a condition (F4, S-VA,
+# UT-copay-lunch), and Arizona's grant, whose agency requires a $0 charge.
 RECORDS_FILE = Path(__file__).resolve().with_name("school_meal_state_records.json")
-RECORDS_SHA256 = "810ef290b67b5f1a1df56e3bef8dfc987b5165ec26dc9db56fbe3ed6e74d966c"
+RECORDS_SHA256 = "ba78a76c8652ea9f2fb448ee39dd384b0d3e86927bfa70b59a1ee934b91e540f"
 JURISDICTIONS = (
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
     "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
@@ -322,13 +336,13 @@ SCHOOL_YEARS = {"2025-26": "2026-01-01", "2026-27": "2026-07-01"}
 PARTICIPATION = ("all", "opt-in", "condition")
 # What a record's verdict rests on (the records file's "about" says what each
 # basis means). A record may be complete only on one of COMPLETE_BASES: a
-# verified verdict of the 51-jurisdiction survey.
+# verifier of the 51-jurisdiction survey examined every program row, or
+# confirmed that the state has none. "no-verifier" marks a record with a
+# program row no verifier examined.
 VERDICT_BASES = (
     "verifier-holds",
-    "verifier-holds-set-aside",
     "verifier-in-part",
     "none-found-verifier",
-    "none-found-second-unit",
     "no-verifier",
 )
 COMPLETE_BASES = VERDICT_BASES[:-1]
@@ -894,12 +908,12 @@ CLAUSES = {
         "the engine reads every parameter at 2026-01-01"
     ),
     "UNRECORDED": (
-        "UNRECORDED {state}: the 51-jurisdiction survey "
-        "(evidence/d2727/state-survey) has no verified verdict on the record of "
-        "{state}'s school-meal programs (school_meal_state_records.json), so the "
-        "rule reads the state as if it had a program the engine does not model "
-        "that makes breakfast and lunch free for all students, the most a "
-        "program that makes meals free can do"
+        "UNRECORDED {state}: no verifier of the 51-jurisdiction survey "
+        "(evidence/d2727/state-survey) has examined every program in the record "
+        "of {state}'s school-meal programs (school_meal_state_records.json), so "
+        "the rule reads the state as if it had a program the engine does not "
+        "model that makes breakfast and lunch free for all students, the most "
+        "a program that makes meals free can do"
     ),
     "F2": (
         "F2 income left out: the engine's school-meal income "
@@ -1162,7 +1176,7 @@ def load_records(path: Path | None = None) -> tuple[dict, str]:
         problems = [
             verdict["basis"] not in VERDICT_BASES,
             not verdict["source"].strip(),
-            # A record is complete only on a verified verdict.
+            # A record is complete only on a verifier's verdict.
             complete and verdict["basis"] not in COMPLETE_BASES,
             any(
                 item["class"] not in NO_CLAUSE_CLASSES or not item["reason"].strip()

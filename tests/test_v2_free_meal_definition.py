@@ -23,13 +23,15 @@ from the engine's school-meal income or the rule's ranges:
   reading and not in another, in the school years its periods name (MD's
   breakfast program at 40% schools, OR's 70% sites, WA's K-4 schools, GA's
   and VA's budget programs, the survey's AL, FL, TX and WV programs, and the
-  programs the engine models whose coverage a pass left open: UT's lunch
-  payment, WA's breakfast payment, AR's copay); and a jurisdiction whose
-  record is not complete (one no verifier of the survey examined) may have a
-  program the record does not list, so the words also read it with breakfast
-  and lunch free for all. "complete" mode reads every record as complete,
-  which tests the clauses that name a program; the real mode tests the rule
-  as it stands.
+  programs the engine models whose reach a verifier left open: MI's and MN's
+  free meals, HI's 300% limit, NE's copay, UT's lunch payment and WA's
+  copay); and a jurisdiction whose record is not complete (one with a
+  program row no verifier of the survey examined) may have a program the
+  record does not list, so the words also read it with breakfast and lunch
+  free for all. "complete" mode reads every record as complete, which tests
+  the clauses that name a program; the real mode tests the rule as it
+  stands; and "unrecorded" mode reads every record as not complete, which
+  tests that default wherever a record may lose its verdict.
 
 - Medicaid: MEDICAID_READING gives each stated field Medicaid's treatment
   (42 CFR 435.603 and 26 U.S.C. 36B(d)(2)(B) and 62(a), whose text the record
@@ -75,7 +77,9 @@ reading among those its clauses list can part from the engine.
     with a spouse). In both
     modes, for both outputs, every cell the rule keeps has the engine's answer
     as the words' only answer, and every cell it excludes meets the condition
-    of each clause it names. Named cells hold each clause to a case.
+    of each clause it names. Named cells hold each clause to a case. The
+    same check runs once more with every record read as not complete, which
+    holds the default clause (UNRECORDED) to the grid.
 (c) The batch simulation gives the reference path's answer, household by
     household, on a sample of the grid and of each set in (e). Only
     households that state the same formula variables share a batch, since
@@ -602,19 +606,22 @@ def _with(option: dict, program: dict) -> dict:
     return {**option, program["kind"]: True}
 
 
-def law_options(state: str, july: bool, complete: bool) -> list[dict]:
+def law_options(
+    state: str, july: bool, complete: bool, unrecorded: bool = False
+) -> list[dict]:
     """The readings of a state's programs the law leaves open for the
     definitions' school: each program it joins or must join applies; one a
     school must meet a condition to join applies in one reading and not in
     another; and where the record is not complete, a program it does not list
-    may make breakfast and lunch free for all students."""
+    may make breakfast and lunch free for all students. complete reads every
+    record as complete, and unrecorded reads every record as not complete."""
     options = [{**dict.fromkeys(KINDS, False), **dict.fromkeys(LIMIT_KINDS, 0.0)}]
     for program in programs_in(state, july):
         if program["participation"] == "condition":
             options = options + [_with(option, program) for option in options]
         else:
             options = [_with(option, program) for option in options]
-    if not (complete or JURISDICTIONS[state]["complete"]):
+    if unrecorded or not (complete or JURISDICTIONS[state]["complete"]):
         options = options + [{**option, "universal_meals": True} for option in options]
     unique = []
     for option in options:
@@ -1047,6 +1054,7 @@ def by_the_words(
     case: Case,
     periods=("january_to_june", "july_to_december"),
     complete: bool = False,
+    unrecorded: bool = False,
 ):
     if not (case.status or case.foster or case.plain):
         return {0}
@@ -1058,7 +1066,7 @@ def by_the_words(
     for period in periods:
         july = period == "july_to_december"
         g = guideline(2026 if july else 2025, case.state, case.size)
-        for option in law_options(case.state, july, complete):
+        for option in law_options(case.state, july, complete, unrecorded):
             cuts = {FEDERAL_FREE * g, FEDERAL_REDUCED * g} | {
                 option[kind] * g for kind in LIMIT_KINDS if option[kind]
             }
@@ -1113,17 +1121,17 @@ def parameters():
     return rule.load_parameters()
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def rule_parameters(mode: str):
-    """The rule's parameters: as they stand, or with every state record read
-    as complete."""
+    """The rule's parameters: as they stand, with every state record read as
+    complete, or ("unrecorded") with every record read as not complete."""
     p = parameters()
     if mode == "real":
         return p
     return dataclasses.replace(
         p,
         records={
-            state: dataclasses.replace(record, complete=True)
+            state: dataclasses.replace(record, complete=mode == "complete")
             for state, record in p.records.items()
         },
     )
@@ -1255,12 +1263,16 @@ def school_age_flags(data: dict) -> tuple[bool, bool, bool]:
 
 
 def clause_conditions(
-    data: dict, facts: rule.Facts, medicaid_low: float = math.inf
+    data: dict,
+    facts: rule.Facts,
+    medicaid_low: float = math.inf,
+    unrecorded: bool = False,
 ) -> dict[str, bool]:
     """Whether each clause's trigger is in the household: read from the stated
     facts (state, ages, fields), the state records, the test's own Medicaid
     ratio and, for the income clauses, the income range the rule takes (its
-    counted income, the SSI cap, left-out, open and loss amounts)."""
+    counted income, the SSI cap, left-out, open and loss amounts). unrecorded
+    reads every record as not complete."""
     p = parameters()
     state = data["state"]
     size = len(_people(data))
@@ -1337,7 +1349,7 @@ def clause_conditions(
     conditions = {
         "guideline-year": gap,
         "program-date": state in JULY_STATES,
-        "UNRECORDED": not JURISDICTIONS[state]["complete"],
+        "UNRECORDED": unrecorded or not JURISDICTIONS[state]["complete"],
         "F2": bool(facts.left_out_fields) or facts.ssi_people > 0,
         "U1": open_stated,
         "DCM": medicaid_low <= DCM_REDUCED,
@@ -1381,6 +1393,7 @@ def check_households(dicts, values, law_ranges, mode: str):
     clause the rule names whose trigger the household lacks."""
     p = rule_parameters(mode)
     complete = mode == "complete"
+    unrecorded = mode == "unrecorded"
     checked, problems = [], []
     for data, value, (low, high) in zip(dicts, values, law_ranges):
         facts = rule.facts_from_scenario(data, p)
@@ -1400,10 +1413,10 @@ def check_households(dicts, values, law_ranges, mode: str):
             medicaid_high,
         )
         engine = engine_answers(value)
-        conditions = clause_conditions(data, facts, medicaid_low)
+        conditions = clause_conditions(data, facts, medicaid_low, unrecorded)
         for output in OUTPUTS:
             found = rule.causes(facts, p, output)
-            words = by_the_words(output, case, complete=complete)
+            words = by_the_words(output, case, complete=complete, unrecorded=unrecorded)
             if not found and words != {engine[output]}:
                 problems.append(
                     ("kept", data["id"], output, engine[output], sorted(words))
@@ -1691,7 +1704,7 @@ def grid():
     return scenarios, simulate(scenarios)
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def grid_checked(mode: str):
     scenarios, values = grid()
     dicts = [scenario_to_dict(s) for s in scenarios]
@@ -1771,12 +1784,32 @@ NAMED = {
     # Programs the engine models that a school gets only on a condition.
     # Utah's lunch payment (an LEA may ask parents to cover a shortfall):
     # without it no meal is free, and breakfast is at the reduced price
-    # either way. Arkansas's copay program beside free breakfast for all:
-    # without it lunch is at the reduced price.
+    # either way.
     ("wages_UT_1.60", FREE_OUTPUT): [("UT-copay-lunch",)],
     ("wages_UT_1.60", REDUCED_OUTPUT): [],
+    # Michigan's free meals for all (a district at or above the Community
+    # Eligibility Provision's minimum must elect that provision, which the
+    # definitions' school does not operate): without them the federal limits
+    # apply, so the free output moves above 130% of the guideline and the
+    # reduced output from 130% to 185%.
+    ("wages_MI_1.00", FREE_OUTPUT): [],
+    ("wages_MI_1.60", FREE_OUTPUT): [("MI-meals",)],
+    ("wages_MI_1.60", REDUCED_OUTPUT): [("MI-meals",)],
+    ("wages_MI_2.50", FREE_OUTPUT): [("MI-meals",)],
+    ("wages_MI_2.50", REDUCED_OUTPUT): [],
+    # Minnesota's free meals for all (a school at or above the federal 62.5%
+    # identified student percentage joins only through that provision):
+    # without them the state still pays the reduced-price charge, so only
+    # the free output moves, and only above 185%.
+    ("wages_MN_1.60", FREE_OUTPUT): [],
+    ("wages_MN_1.60", REDUCED_OUTPUT): [],
+    ("wages_MN_2.50", FREE_OUTPUT): [("MN-meals",)],
+    ("wages_MN_2.50", REDUCED_OUTPUT): [],
+    # Arkansas's copay program beside free breakfast for all has no
+    # condition: the survey's verifier held the cell and faulted only a
+    # note on the fund that pays for it.
     ("wages_AR_1.60", FREE_OUTPUT): [],
-    ("wages_AR_1.60", REDUCED_OUTPUT): [("AR-copay",)],
+    ("wages_AR_1.60", REDUCED_OUTPUT): [],
     # Illinois: both listed programs change no student's price, so no clause.
     ("wages_IL_2.50", FREE_OUTPUT): [],
     ("wages_IL_1.60", REDUCED_OUTPUT): [],
@@ -1815,7 +1848,16 @@ NAMED = {
     ("foster_KS_1.60", REDUCED_OUTPUT): [("F1-status",)],
     ("wages_CT_2.50", FREE_OUTPUT): [("program-date",)],
     ("wages_SD_1.60", FREE_OUTPUT): [("program-date",)],
+    # Hawaii's 300% limit (department schools only) and Nebraska's copay
+    # program (a pilot a school applies to) start in July and stand on a
+    # condition. The engine reads January, before either, so the reading
+    # without the program is the engine's and program-date alone names the
+    # cell; above the program's reach the cell is kept.
     ("wages_HI_2.50", FREE_OUTPUT): [("program-date",)],
+    ("wages_HI_3.50", FREE_OUTPUT): [],
+    ("wages_NE_1.60", FREE_OUTPUT): [("program-date",)],
+    ("wages_NE_1.60", REDUCED_OUTPUT): [("program-date",)],
+    ("wages_NE_2.50", FREE_OUTPUT): [],
     ("preschool_KS_1.60", FREE_OUTPUT): [("F1",)],
     ("preschool_KS_1.60", REDUCED_OUTPUT): [("F1",)],
     ("alimony_KS_1.60", FREE_OUTPUT): [("F2",)],
@@ -1837,25 +1879,73 @@ def test_named_cells(key):
         assert checked.words != {checked.engine}, checked
 
 
-@pytest.mark.parametrize(
-    "household,output",
-    [
-        # Kansas's record is complete; Texas's and North Dakota's are not.
-        ("wages_KS_2.50", FREE_OUTPUT),
-        ("wages_KS_1.60", REDUCED_OUTPUT),
-        ("wages_TX_2.50", FREE_OUTPUT),
-        ("wages_ND_3.00", FREE_OUTPUT),
-    ],
-)
-def test_an_incomplete_record_is_unrecorded(household, output):
-    """Where a state's record is not complete, the free output's 0 and the
-    reduced output's 1 can be moved by a program the record does not list."""
+REAL_NAMED = {
+    # (household, output): the rule's clause sets with the records as they
+    # stand. A verifier of the survey completed the records of Hawaii,
+    # Nebraska, North Dakota and Texas, so the default no longer reaches
+    # their cells: above each state's own programs the free cell is kept, and
+    # Texas's is named by its breakfast program alone.
+    ("wages_HI_3.50", FREE_OUTPUT): [],
+    ("wages_NE_2.50", FREE_OUTPUT): [],
+    ("wages_ND_3.00", FREE_OUTPUT): [],
+    ("wages_TX_2.50", FREE_OUTPUT): [("S-TX",)],
+    ("wages_KS_2.50", FREE_OUTPUT): [],
+    ("wages_KS_1.60", REDUCED_OUTPUT): [],
+    # Colorado's and Pennsylvania's records are not complete (each has a
+    # program row no verifier examined). The engine already has free meals
+    # (Colorado) or free breakfast (Pennsylvania) for all, so the default's
+    # reading is the engine's and names no cell.
+    ("wages_CO_2.50", FREE_OUTPUT): [],
+    ("wages_CO_1.60", REDUCED_OUTPUT): [],
+    ("wages_PA_2.50", FREE_OUTPUT): [],
+    ("wages_PA_1.60", REDUCED_OUTPUT): [],
+}
+
+
+@pytest.mark.parametrize("key", sorted(REAL_NAMED), ids=lambda k: f"{k[0]}-{k[1][:4]}")
+def test_named_cells_with_the_records_as_they_stand(key):
+    household, output = key
     checked = grid_checked("real")[0][f"{household}|{output}"]
-    state = household.split("_")[1]
-    if JURISDICTIONS[state]["complete"]:
-        assert all("UNRECORDED" not in s for s in checked.causes), checked
-    else:
+    assert checked.causes == REAL_NAMED[key], (key, checked)
+    assert all("UNRECORDED" not in s for s in checked.causes), checked
+
+
+def test_unrecorded_names_only_a_record_that_is_not_complete():
+    """With the records as they stand, the default clause names no cell of a
+    state whose record is complete."""
+    for cell in grid_checked("real")[0].values():
+        state = cell.scenario_id.split("_")[-2]
+        if JURISDICTIONS[state]["complete"]:
+            assert all("UNRECORDED" not in s for s in cell.causes), cell
+
+
+UNRECORDED_NAMED = (
+    # Where a record is not complete, a program it does not list can move the
+    # free output's 0 and the reduced output's 1: Kansas (no program),
+    # Texas (the copay program covers 130% to 185%) and North Dakota (free
+    # to 225%).
+    ("wages_KS_2.50", FREE_OUTPUT),
+    ("wages_KS_1.60", REDUCED_OUTPUT),
+    ("wages_TX_2.50", FREE_OUTPUT),
+    ("wages_ND_3.00", FREE_OUTPUT),
+)
+
+
+def test_an_incomplete_record_is_unrecorded():
+    """Every record read as not complete: the rule keeps a cell only where
+    the engine's answer is the words' only answer, with free meals for all
+    among the words' readings in every state; and the default names the
+    cells an unlisted program can move."""
+    cells, problems = grid_checked("unrecorded")
+    report("grid-unrecorded", summarize(list(cells.values())))
+    assert_no_problems(problems, "grid (unrecorded)")
+    for household, output in UNRECORDED_NAMED:
+        checked = cells[f"{household}|{output}"]
         assert ("UNRECORDED",) in checked.causes, checked
+        assert checked.words != {checked.engine}, checked
+    # A cell the engine's own programs already settle is kept.
+    assert cells[f"wages_KS_1.00|{FREE_OUTPUT}"].causes == []
+    assert cells[f"wages_CA_2.50|{FREE_OUTPUT}"].causes == []
 
 
 # (c) ----------------------------------------------------------------------------
