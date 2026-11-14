@@ -124,11 +124,13 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
 import time
 import traceback
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -3028,6 +3030,432 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
         return [f"the anchor clone {repo}: cannot read Git metadata: {error}"]
 
 
+class PathIdentity:
+    """Compare paths by existing inode ancestors and names not yet created.
+
+    Resolving follows every existing link, including a dangling final link.
+    An inode ancestor also identifies firmlink and differently cased spellings
+    that ``Path.resolve`` preserves. Names below a shared existing ancestor
+    follow that filesystem's canonical-form and case rules. The caches belong
+    to one check, so a later preflight never inherits an earlier filesystem
+    snapshot.
+    """
+
+    def __init__(self):
+        self._resolved: dict[str, Path] = {}
+        self._stats: dict[Path, os.stat_result | None] = {}
+        self._ancestors: dict[
+            Path, dict[tuple[int, int], tuple[Path, tuple[str, ...]]]
+        ] = {}
+        self._rules: dict[tuple[int, int | None], tuple[bool, bool]] = {}
+
+    def resolve(self, value: str | Path) -> Path:
+        try:
+            spelling = os.fspath(value)
+            if "\0" in spelling:
+                raise ValueError("a path contains a NUL character")
+            os.fsencode(spelling)
+            if spelling not in self._resolved:
+                self._resolved[spelling] = Path(spelling).resolve(strict=False)
+            return self._resolved[spelling]
+        except (OSError, ValueError, TypeError, RuntimeError) as error:
+            raise ValueError(f"{value!r}: cannot resolve path: {error}") from error
+
+    def _stat(self, path: Path) -> os.stat_result | None:
+        if path not in self._stats:
+            try:
+                self._stats[path] = path.stat()
+            except (FileNotFoundError, NotADirectoryError):
+                self._stats[path] = None
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{path}: cannot inspect path: {error}") from error
+        return self._stats[path]
+
+    def saved_stat(self, path: str | Path) -> os.stat_result | None:
+        return self._stat(self.resolve(path))
+
+    def _name_rules(self, path: Path, device: int) -> tuple[bool, bool]:
+        saved = self._stat(path)
+        key = (device, saved.st_ino if sys.platform == "linux" and saved else None)
+        if key in self._rules:
+            return self._rules[key]
+        if sys.platform == "linux":
+            import ctypes
+
+            descriptor = None
+            try:
+                descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+                libc = ctypes.CDLL(None, use_errno=True)
+                filesystem = ctypes.create_string_buffer(4096)
+                reader = libc.fstatfs
+                reader.argtypes = [ctypes.c_int, ctypes.c_void_p]
+                reader.restype = ctypes.c_int
+                if reader(descriptor, filesystem):
+                    number = ctypes.get_errno()
+                    raise OSError(number, os.strerror(number), str(path))
+                # Linux statfs begins with the native long f_type.
+                kind = ctypes.c_long.from_buffer(filesystem).value & 0xFFFFFFFF
+                if kind in (0x01021994, 0x858458F6):  # tmpfs, ramfs
+                    result = (False, False)
+                elif kind in (0xEF53, 0xF2F52010):  # ext2/3/4, f2fs
+                    flags = ctypes.c_int()
+                    # Linux FS_IOC_GETFLAGS is _IOR('f', 1, long).
+                    request = 0x80006601 | (ctypes.sizeof(ctypes.c_long) << 16)
+                    getter = libc.ioctl
+                    getter.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_void_p]
+                    getter.restype = ctypes.c_int
+                    if getter(descriptor, request, ctypes.byref(flags)):
+                        number = ctypes.get_errno()
+                        raise OSError(number, os.strerror(number), str(path))
+                    folded = bool(flags.value & 0x40000000)  # FS_CASEFOLD_FL
+                    result = (folded, folded)
+                else:
+                    raise ValueError(
+                        f"cannot determine name rules for Linux filesystem {kind:#x}"
+                    )
+            except (OSError, ValueError, AttributeError) as error:
+                raise ValueError(
+                    f"{path}: cannot determine filesystem name rules: {error}"
+                ) from error
+            finally:
+                if descriptor is not None:
+                    os.close(descriptor)
+        elif sys.platform == "darwin":
+            import ctypes
+
+            class Attrlist(ctypes.Structure):
+                _fields_ = [
+                    ("bitmapcount", ctypes.c_uint16),
+                    ("reserved", ctypes.c_uint16),
+                    ("commonattr", ctypes.c_uint32),
+                    ("volattr", ctypes.c_uint32),
+                    ("dirattr", ctypes.c_uint32),
+                    ("fileattr", ctypes.c_uint32),
+                    ("forkattr", ctypes.c_uint32),
+                ]
+
+            try:
+                # Darwin sys/attr.h: ATTR_VOL_INFO | ATTR_VOL_FSTYPENAME.
+                request = Attrlist(5, 0, 0, 0x80100000, 0, 0, 0)
+                reply = ctypes.create_string_buffer(1024)
+                libc = ctypes.CDLL(None, use_errno=True)
+                getter = libc.getattrlist
+                getter.argtypes = [
+                    ctypes.c_char_p,
+                    ctypes.POINTER(Attrlist),
+                    ctypes.c_void_p,
+                    ctypes.c_size_t,
+                    ctypes.c_ulong,
+                ]
+                getter.restype = ctypes.c_int
+                if getter(
+                    os.fsencode(path), ctypes.byref(request), reply, len(reply), 0
+                ):
+                    number = ctypes.get_errno()
+                    raise OSError(number, os.strerror(number), str(path))
+                offset = ctypes.c_int32.from_buffer(reply, 4).value
+                length = ctypes.c_uint32.from_buffer(reply, 8).value
+                start = 4 + offset
+                if start < 12 or not 1 <= length <= len(reply) - start:
+                    raise ValueError("invalid filesystem-name attributes")
+                filesystem = (
+                    reply.raw[start : start + length].rstrip(b"\0").decode("ascii")
+                )
+                # Darwin sys/unistd.h: _PC_CASE_SENSITIVE. Python's named
+                # pathconf table does not expose this Darwin extension.
+                sensitive = os.pathconf(path, 11)
+                if filesystem not in ("apfs", "hfs") or sensitive not in (0, 1):
+                    raise ValueError(
+                        f"cannot determine name rules for filesystem {filesystem!r}"
+                    )
+                result = (True, sensitive == 0)
+            except (OSError, ValueError, AttributeError) as error:
+                raise ValueError(
+                    f"{path}: cannot determine filesystem name rules: {error}"
+                ) from error
+        else:
+            raise ValueError(
+                f"{path}: cannot determine filesystem name rules on {sys.platform}"
+            )
+        self._rules[key] = result
+        return result
+
+    def _view(
+        self, value: str | Path
+    ) -> dict[tuple[int, int], tuple[Path, tuple[str, ...]]]:
+        path = self.resolve(value)
+        if path not in self._ancestors:
+            places = {}
+            suffix: tuple[str, ...] = ()
+            for ancestor in (path, *path.parents):
+                saved = self._stat(ancestor)
+                if saved is not None:
+                    places.setdefault((saved.st_dev, saved.st_ino), (ancestor, suffix))
+                suffix = (ancestor.name, *suffix)
+            self._ancestors[path] = places
+        return self._ancestors[path]
+
+    def inside(self, path: str | Path, folder: str | Path) -> bool:
+        """Whether path equals folder or lies below it, including absent paths."""
+        target = self._view(folder)
+        for ancestor, (place, names) in self._view(path).items():
+            if ancestor in target:
+                _, parent = target[ancestor]
+                if len(names) < len(parent):
+                    return False
+                return self._same_names(place, names[: len(parent)], parent)
+        return False
+
+    def _same_names(
+        self, parent: Path, first: tuple[str, ...], second: tuple[str, ...]
+    ) -> bool:
+        # Native rules cannot affect an exact match or names that differ even
+        # after both specified normalizations. Query only ambiguous pairs.
+        if first == second:
+            return True
+
+        def broad(parts):
+            return tuple(
+                unicodedata.normalize("NFD", name).casefold() for name in parts
+            )
+
+        if broad(first) != broad(second):
+            return False
+        place = self.resolve(parent)
+        saved = self._stat(place)
+        if saved is None or not stat.S_ISDIR(saved.st_mode):
+            raise ValueError(f"{parent}: cannot inspect directory name rules")
+        canonical, folding = self._name_rules(place, saved.st_dev)
+
+        def native(parts):
+            if canonical:
+                parts = tuple(unicodedata.normalize("NFD", name) for name in parts)
+            if folding:
+                parts = tuple(name.casefold() for name in parts)
+            return parts
+
+        return native(first) == native(second)
+
+    def same_name(self, parent: str | Path, first: str, second: str) -> bool:
+        """Compare lexical child names, without following either child's link."""
+        return self._same_names(Path(parent), (first,), (second,))
+
+    def same(self, first: str | Path, second: str | Path) -> bool:
+        return self.inside(first, second) and self.inside(second, first)
+
+    def overlap(self, first: str | Path, second: str | Path) -> bool:
+        return self.inside(first, second) or self.inside(second, first)
+
+
+@dataclass(frozen=True)
+class WriteLocation:
+    path: Path
+    owner: tuple[str, ...]
+    kind: str
+    model: str | None = None
+
+
+def stage_write_locations(
+    design: dict,
+    identities: PathIdentity,
+    *,
+    stop_inside: Path | None = None,
+) -> list[WriteLocation]:
+    """The stage's destinations, owned before links in their paths are followed.
+
+    Arm and stage folders on the way to a registered household destination
+    are transit paths, not additional model-owned locations. Extra existing
+    directories and links belong to their nearest lexical destination. A
+    repeated inode with the same owner and lexical ownership boundaries is
+    visited once, retaining the link without following a directory cycle.
+    """
+    stage = stage_for(design)
+    root = Path(design["runs"])
+    locations = [WriteLocation(root, ("runs",), "runs")]
+    transit = set()
+    scan_roots = []
+    for model in stage.models:
+        folder = root / model
+        locations.extend(
+            [
+                WriteLocation(folder, ("model", model), "model", model),
+                WriteLocation(
+                    folder / "in-flight", ("model", model), "in-flight", model
+                ),
+            ]
+        )
+        scan_roots.append(folder)
+        for label in stage.arms_for(model):
+            households = (
+                folder
+                / design[stage.folder_key_for(model)][label]
+                / design["stage"]
+                / "households"
+            )
+            owner = ("arm", model, label)
+            locations.extend(
+                [
+                    WriteLocation(households, owner, "households", model),
+                    WriteLocation(households / "attempts", owner, "attempts", model),
+                ]
+            )
+            for ancestor in households.parents:
+                if ancestor == folder or not ancestor.is_relative_to(folder):
+                    break
+                transit.add(ancestor)
+    host = root / "host"
+    locations.append(WriteLocation(host, ("host",), "host"))
+    scan_roots.append(host)
+    for name in ("anchors.jsonl", "anchor-pushes.jsonl"):
+        locations.append(WriteLocation(root / name, ("root-file", name), "root-file"))
+    nominal = tuple(locations)
+    named = {location.path for location in nominal}
+    expected_children: dict[Path, list[Path]] = {}
+    for path in sorted(named | transit):
+        expected_children.setdefault(path.parent, []).append(path)
+    visited = set()
+
+    def owner_at(path):
+        return max(
+            (
+                location
+                for location in nominal
+                if path == location.path or path.is_relative_to(location.path)
+            ),
+            key=lambda location: len(location.path.parts),
+        )
+
+    def walk(folder):
+        saved = identities.saved_stat(folder)
+        if saved is None or not stat.S_ISDIR(saved.st_mode):
+            return
+        if stop_inside is not None and identities.inside(folder, stop_inside):
+            # Its nominal location or parent link already carries a refusal;
+            # inspecting the runner checkout cannot reveal a valid layout.
+            return
+        owner = owner_at(folder)
+        boundaries = tuple(
+            (location.path.relative_to(folder), location.owner)
+            for location in nominal
+            if location.path != folder and location.path.is_relative_to(folder)
+        )
+        key = (saved.st_dev, saved.st_ino, owner.owner, boundaries)
+        if key in visited:
+            return
+        visited.add(key)
+        try:
+            with os.scandir(folder) as listing:
+                children = sorted(listing, key=lambda child: child.name)
+            for child in children:
+                path = folder / child.name
+                if path not in named and path not in transit:
+                    for expected in expected_children.get(folder, ()):
+                        if identities.same_name(folder, child.name, expected.name):
+                            path = expected
+                            break
+                linked = child.is_symlink()
+                directory = child.is_dir()
+                if not linked and not directory:
+                    continue
+                if path not in named and path not in transit:
+                    nearest = owner_at(path)
+                    locations.append(
+                        WriteLocation(path, nearest.owner, "extra", nearest.model)
+                    )
+                if directory:
+                    walk(path)
+        except (OSError, ValueError) as error:
+            raise ValueError(
+                f"{folder}: cannot inspect write locations: {error}"
+            ) from error
+
+    for folder in scan_roots:
+        walk(folder)
+    return locations
+
+
+def write_location_problems(design: dict) -> list[str]:
+    """Refuse destinations that dirty the checkout or collide across owners."""
+    problems = []
+    identities = PathIdentity()
+    try:
+        checkout = identities.resolve(pilot.ROOT)
+        locations = stage_write_locations(design, identities, stop_inside=checkout)
+        for location in locations:
+            if identities.inside(location.path, checkout):
+                problems.append(
+                    f"write location {location.path} resolves inside "
+                    "the runner checkout "
+                    f"{checkout}; every stage destination must stay outside it"
+                )
+
+        def own_model_nesting(first, second):
+            return any(
+                model.kind == "model"
+                and arm.owner[0] == "arm"
+                and model.model == arm.model
+                and identities.inside(arm.path, model.path)
+                and not identities.same(arm.path, model.path)
+                for model, arm in ((first, second), (second, first))
+            )
+
+        for index, first in enumerate(locations[1:]):
+            for second in locations[index + 2 :]:
+                if (
+                    first.owner != second.owner
+                    and identities.overlap(first.path, second.path)
+                    and not own_model_nesting(first, second)
+                ):
+                    problems.append(
+                        f"write locations {first.path} and {second.path} "
+                        "overlap across "
+                        "owners; only an arm inside its own model folder may nest"
+                    )
+        other_locations = [
+            WriteLocation(Path(design["no_tools"]["runs"]), ("no-tools",), "runs")
+        ]
+        if design.get("kind") == "web":
+            from confirmatory_no_tools import read_regular
+
+            link = design["calculator"]
+            path = Path(link["path"])
+            try:
+                data = read_regular(path)
+                if sha256_bytes(data) != link["sha256"]:
+                    raise ValueError("the calculator design does not hash as recorded")
+                calculator = json.loads(data.decode("utf-8"))
+                if (
+                    not isinstance(calculator, dict)
+                    or calculator.get("kind") != "calculator"
+                ):
+                    raise ValueError("the linked design must be a calculator design")
+            except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+                raise ValueError(
+                    f"{path}: cannot read calculator write locations: {error}"
+                ) from error
+            other_locations.extend(stage_write_locations(calculator, identities))
+        for location in locations[1:]:
+            for other in other_locations:
+                if identities.overlap(location.path, other.path):
+                    problems.append(
+                        f"write location {location.path} overlaps other-stage evidence "
+                        f"{other.path}; stage destinations must stay apart"
+                    )
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        RuntimeError,
+        RecursionError,
+    ) as error:
+        problems.append(
+            f"write location layout for runs {design.get('runs')!r} "
+            f"cannot be checked: {error}"
+        )
+    return problems
+
+
 def restart_manifest_problems(
     design: dict, stage: Stage, design_sha256: str | None
 ) -> list[str]:
@@ -3106,6 +3534,7 @@ def _preflight(
         return ["the design has no frontier_arms"]
     if problems is None:
         problems = []
+    problems.extend(write_location_problems(design))
     problems.extend(restart_manifest_problems(design, stage, design_sha256))
     if (
         stage.kind == "calculator"

@@ -6507,3 +6507,385 @@ def test_preflight_catch_all_keeps_earlier_problems(
     assert (
         early in output and late in output and output.index(early) < output.index(late)
     ), "preflight catch-all retains earlier problems before malformed design rule"
+
+
+@pytest.fixture(scope="module")
+def write_location_checkout(tmp_path_factory):
+    """One real checkout root; location cases need no repeated Git history."""
+    checkout = tmp_path_factory.mktemp("write-location-checkout")
+    subprocess.run(
+        ["git", "init", "--quiet", "--template=", str(checkout)],
+        check=True,
+        capture_output=True,
+    )
+    (checkout / ".gitignore").write_text("output/\n")
+    return checkout
+
+
+@pytest.fixture
+def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
+    """Exercise preflight's real stage and filesystem inventories. Freeze only
+    unrelated prior evidence, projection and machine metadata at valid values."""
+    import confirmatory_no_tools as no_tools
+
+    import policybench
+
+    checkout = write_location_checkout
+    head = "1" * 40
+    # Profiles import these modules before the temporary checkout namespace is
+    # selected. Their actual arm and provider checks remain in preflight.
+    for kind in ("calculator", "web"):
+        profile = pilot.model_profile(cr.STAGES[kind].models[0])
+        monkeypatch.setenv(pilot.provider_key(profile.model_id), "synthetic-unused-key")
+    monkeypatch.setattr(cr, "ROOT", checkout)
+    monkeypatch.setattr(pilot, "ROOT", checkout)
+    monkeypatch.setattr(policybench, "__path__", [str(checkout / "policybench")])
+    monkeypatch.setattr(no_tools, "stage_problems", lambda _: [])
+    monkeypatch.setattr(cr, "projection_problems", lambda *_: [])
+    monkeypatch.setattr(cr, "anchor_clone_problems", lambda *_: [])
+    monkeypatch.setattr(cr, "calculator_evidence", lambda _: [])
+    monkeypatch.setattr(pilot, "_versions", lambda: {"policyengine-us": ENGINE})
+    monkeypatch.setattr(cr, "host_power", lambda: (True, True))
+
+    def runner_git(*args):
+        if args == ("rev-parse", "HEAD"):
+            return head
+        assert args == ("status", "--porcelain")
+        return ""
+
+    monkeypatch.setattr(pilot, "_git", runner_git)
+    harness = tmp_path / "frozen-harness"
+    harness.mkdir()
+
+    def metadata(command, **kwargs):
+        if command == [
+            "git",
+            "-C",
+            str(checkout),
+            "diff",
+            "--quiet",
+            cr.TREATMENT_COMMIT,
+            "HEAD",
+            "--",
+            *cr.TREATMENT_PATHS,
+        ]:
+            return subprocess.CompletedProcess(command, 0, "", "")
+        assert command == ["git", "-C", str(harness), "rev-parse", "HEAD"], (
+            "write-location tests permit only unrelated Git metadata commands"
+        )
+        return subprocess.CompletedProcess(command, 0, cr.TREATMENT_COMMIT + "\n", "")
+
+    monkeypatch.setattr(subprocess, "run", metadata)
+    preregistration = tmp_path / "preregistration.md"
+    preregistration.write_text("Synthetic frozen registration for location checks.\n")
+    frozen = cr.sha256_file(preregistration)
+    pool = tmp_path / "pool.json"
+    ids = [f"location-household-{n:03d}" for n in range(cr.HOUSEHOLDS)]
+    pool.write_text(json.dumps([{"id": sid} for sid in ids]))
+    board = tmp_path / "board"
+    board.mkdir()
+    (board / "reference_outputs.csv.meta.json").write_text(
+        json.dumps(
+            {"revisions": [{"kind": "engine_upgrade", "engine_version": ENGINE}]}
+        )
+    )
+
+    def make(kind):
+        stage = cr.STAGES[kind]
+        cap = cr.CALCULATOR_CAP if kind == "calculator" else cr.WEB_CAP
+        design = {
+            "kind": kind,
+            "preregistration": str(preregistration),
+            "frozen_sha256": frozen,
+            "runs": str(tmp_path / f"{kind}-runs"),
+            "development_runs": str(tmp_path / "development-runs"),
+            "stage": "confirm",
+            "board": str(board),
+            "engine": f"policyengine-us {ENGINE}",
+            "eligible_pool": {"path": str(pool), "sha256": cr.sha256_file(pool)},
+            "draw_order": cr.draw(cr.master_seed(frozen), ids),
+            "arms": {
+                label: label.replace("+", "-")
+                for label in (cr.ARMS if kind == "calculator" else cr.WEB_ARMS)
+            },
+            "treatment_harness": str(harness),
+            "run_commit": head,
+            "expected_costs": {model: 1.0 for model in stage.models},
+            "caps": {model: cap / len(stage.models) for model in stage.models},
+            "reserves": {model: 3.0 / cr.HOUSEHOLDS for model in stage.models},
+            "overall_cap": 150.0 if kind == "calculator" else 270.0,
+            "spent_before": 0.0,
+            "workers": 1,
+            "anchor_command": [sys.executable],
+            "no_tools": {
+                "runs": str(tmp_path / "no-tools"),
+                "folder": "none",
+                "stage": "confirm",
+            },
+        }
+        if kind == "calculator":
+            design["frontier_arms"] = {label: label for label in cr.FRONTIER_ARMS}
+        else:
+            calculator = tmp_path / "calculator-design.json"
+            calculator.write_text(json.dumps(make("calculator")))
+            design["calculator"] = {
+                "path": str(calculator),
+                "sha256": cr.sha256_file(calculator),
+            }
+        return design
+
+    return checkout, make
+
+
+WRITE_LOCATION_FAULTS = (
+    "runs-absent",
+    "runs-existing",
+    "runs-link",
+    "runs-ignored",
+    "runs-case",
+    "model-inside",
+    "models-aliased",
+    "model-checkout-root",
+    "arm-inside",
+    "dangling-anchor",
+    "arms-aliased",
+    "in-flight-arm",
+)
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("fault", WRITE_LOCATION_FAULTS)
+def test_preflight_refuses_unsafe_write_locations(
+    tmp_path, write_location_preflight, kind, fault
+):
+    checkout, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    selected = (stage.models[0],)
+    assert cr.preflight(design, selected) == [], (
+        "write-location valid preflight control rule"
+    )
+    runs = Path(design["runs"])
+    model = stage.models[-1]  # registered even when not requested
+    folder = runs / model
+    labels = stage.arms_for(model)
+    arm = folder / design[stage.folder_key_for(model)][labels[0]]
+    checkout_child = f"{kind}-{fault}-{tmp_path.name}"
+    inside = checkout / checkout_child
+    wording = "runner checkout"
+    if fault == "runs-absent":
+        design["runs"] = str(inside / "absent")
+    elif fault == "runs-existing":
+        inside.mkdir()
+        design["runs"] = str(inside)
+    elif fault == "runs-link":
+        inside.mkdir()
+        runs.symlink_to(inside, target_is_directory=True)
+    elif fault == "runs-ignored":
+        ignored = checkout / "output" / checkout_child
+        ignored.mkdir(parents=True)
+        design["runs"] = str(ignored)
+    elif fault == "runs-case":
+        alternate = checkout.with_name(checkout.name.swapcase())
+        try:
+            same = os.path.samestat(checkout.stat(), alternate.stat())
+        except FileNotFoundError:
+            same = False
+        if not same:
+            pytest.skip("the checkout volume distinguishes case")
+        design["runs"] = str(alternate / tmp_path.name / "absent")
+    elif fault == "model-inside":
+        inside.mkdir()
+        runs.mkdir()
+        folder.symlink_to(inside, target_is_directory=True)
+    elif fault == "models-aliased":
+        shared = tmp_path / "shared-model-folder"
+        shared.mkdir()
+        runs.mkdir()
+        for name in stage.models[-2:]:
+            (runs / name).symlink_to(shared, target_is_directory=True)
+        wording = "overlap across owners"
+    elif fault == "model-checkout-root":
+        runs.mkdir()
+        folder.symlink_to(checkout, target_is_directory=True)
+    elif fault == "arm-inside":
+        inside.mkdir()
+        folder.mkdir(parents=True)
+        arm.symlink_to(inside, target_is_directory=True)
+    elif fault == "dangling-anchor":
+        runs.mkdir()
+        target = inside / "absent-anchor.jsonl"
+        (runs / "anchors.jsonl").symlink_to(target)
+        assert not target.exists()
+    elif fault == "arms-aliased":
+        shared = tmp_path / "shared-arm-folder"
+        shared.mkdir()
+        folder.mkdir(parents=True)
+        for label in labels[:2]:
+            (folder / design[stage.folder_key_for(model)][label]).symlink_to(
+                shared, target_is_directory=True
+            )
+        wording = "overlap across owners"
+    else:
+        households = arm / design["stage"] / "households"
+        households.mkdir(parents=True)
+        in_flight = folder / "in-flight"
+        in_flight.mkdir()
+        (in_flight / "arm-evidence").symlink_to(households, target_is_directory=True)
+        wording = "overlap across owners"
+    problems = cr.preflight(design, selected)
+    assert any("write location" in p and wording in p for p in problems), (
+        f"stage write locations refuse unsafe {fault} rule: {problems}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("layout", ["external", "model-external", "arms-external"])
+def test_preflight_accepts_separate_external_write_locations(
+    tmp_path, write_location_preflight, kind, layout
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    model = stage.models[-1]
+    folder = Path(design["runs"]) / model
+    if layout == "external":
+        Path(design["runs"]).mkdir()
+    elif layout == "model-external":
+        external = tmp_path / "external-model-folder"
+        external.mkdir()
+        folder.parent.mkdir()
+        folder.symlink_to(external, target_is_directory=True)
+    elif layout == "arms-external":
+        folder.mkdir(parents=True)
+        for n, label in enumerate(stage.arms_for(model)[:2]):
+            external = tmp_path / f"external-arm-{n}"
+            external.mkdir()
+            (folder / design[stage.folder_key_for(model)][label]).symlink_to(
+                external, target_is_directory=True
+            )
+    assert cr.preflight(design, (stage.models[0],)) == [], (
+        "separate external write locations pass preflight rule"
+    )
+
+
+def test_web_write_locations_refuse_an_escaped_calculator_arm(
+    tmp_path, write_location_preflight
+):
+    _, make = write_location_preflight
+    design = make("web")
+    assert cr.preflight(design, (cr.WEB_MODELS[0],)) == [], (
+        "write-location valid preflight control rule"
+    )
+    calculator = json.loads(Path(design["calculator"]["path"]).read_text())
+    stage = cr.STAGES["calculator"]
+    model = stage.models[-1]
+    calculator_model = Path(calculator["runs"]) / model
+    calculator_model.mkdir(parents=True)
+    escaped_arm = tmp_path / "escaped-calculator-arm"
+    households = escaped_arm / calculator["stage"] / "households"
+    households.mkdir(parents=True)
+    (
+        calculator_model
+        / calculator[stage.folder_key_for(model)][stage.arms_for(model)[0]]
+    ).symlink_to(escaped_arm, target_is_directory=True)
+    web_model = Path(design["runs"]) / cr.WEB_MODELS[-1]
+    web_model.mkdir(parents=True)
+    (web_model / design["arms"]["web"]).symlink_to(households, target_is_directory=True)
+    problems = cr.preflight(design, (cr.WEB_MODELS[0],))
+    assert any(
+        "write location" in p and "other-stage evidence" in p for p in problems
+    ), f"web write locations avoid escaped calculator arm evidence rule: {problems}"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_preflight_requires_strict_arm_nesting_inside_its_model(
+    tmp_path, write_location_preflight, kind
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    selected = (stage.models[0],)
+    assert cr.preflight(design, selected) == [], (
+        "write-location valid preflight control rule"
+    )
+    model = stage.models[-1]
+    folder = Path(design["runs"]) / model
+    arm = design[stage.folder_key_for(model)][stage.arms_for(model)[0]]
+    households = folder / arm / design["stage"] / "households"
+    households.parent.mkdir(parents=True)
+    households.symlink_to(folder, target_is_directory=True)
+    separate_in_flight = tmp_path / "separate-in-flight"
+    separate_in_flight.mkdir()
+    (folder / "in-flight").symlink_to(separate_in_flight, target_is_directory=True)
+    problems = cr.preflight(design, selected)
+    pair = f"write locations {folder} and {households} overlap across owners"
+    assert any(pair in problem for problem in problems), (
+        f"own-model arm exception requires strict nesting rule: {pair}; {problems}"
+    )
+
+
+def test_web_write_locations_follow_calculator_extras_inside_the_checkout(
+    tmp_path, write_location_preflight
+):
+    checkout, make = write_location_preflight
+    design = make("web")
+    selected = (cr.WEB_MODELS[0],)
+    assert cr.preflight(design, selected) == [], (
+        "write-location valid preflight control rule"
+    )
+    calculator = json.loads(Path(design["calculator"]["path"]).read_text())
+    calculator_model = Path(calculator["runs"]) / cr.STAGES["calculator"].models[-1]
+    calculator_model.parent.mkdir()
+    inside = checkout / "output" / tmp_path.name
+    inside.mkdir(parents=True)
+    calculator_model.symlink_to(inside, target_is_directory=True)
+    shared = tmp_path / "shared-external-evidence"
+    shared.mkdir()
+    extra = calculator_model / "extra"
+    extra.symlink_to(shared, target_is_directory=True)
+    web_model = Path(design["runs"]) / cr.WEB_MODELS[-1]
+    web_model.mkdir(parents=True)
+    (web_model / design["arms"]["web"]).symlink_to(shared, target_is_directory=True)
+    problems = cr.preflight(design, selected)
+    assert any(
+        "write location" in problem
+        and "other-stage evidence" in problem
+        and str(extra) in problem
+        for problem in problems
+    ), (
+        "web write locations follow calculator extras behind checkout links rule: "
+        f"{problems}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_preflight_accepts_case_aliases_in_prepared_empty_write_folders(
+    write_location_preflight, kind
+):
+    checkout, make = write_location_preflight
+    alternate = checkout.with_name(checkout.name.swapcase())
+    try:
+        same = os.path.samestat(checkout.stat(), alternate.stat())
+    except FileNotFoundError:
+        same = False
+    if not same:
+        pytest.skip("the checkout volume distinguishes case")
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    for model in stage.models:
+        folder = Path(design["runs"]) / model
+        (folder / "IN-FLIGHT").mkdir(parents=True)
+        for label in stage.arms_for(model):
+            arm = design[stage.folder_key_for(model)][label]
+            (
+                folder
+                / arm.upper()
+                / design["stage"].upper()
+                / "HOUSEHOLDS"
+                / "ATTEMPTS"
+            ).mkdir(parents=True)
+    problems = cr.preflight(design, (stage.models[0],))
+    assert problems == [], (
+        f"native case aliases preserve prepared write-folder ownership rule: {problems}"
+    )
