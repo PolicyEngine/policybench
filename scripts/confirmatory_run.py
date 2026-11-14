@@ -3654,6 +3654,14 @@ def _preflight(
         return [str(error)]
     if stage.kind == "calculator" and "frontier_arms" not in design:
         return ["the design has no frontier_arms"]
+    mappings = {
+        stage.folder_keys[model]: stage.model_arms[model] for model in stage.models
+    }
+    if any(set(design[key]) != set(labels) for key, labels in mappings.items()) or (
+        stage.kind == "web"
+        and any(key in design for key in ("frontier_arms", "frontier_models"))
+    ):
+        return ["the design's arms are not the registered ones"]
     if problems is None:
         problems = []
     problems.extend(write_location_problems(design))
@@ -3786,14 +3794,6 @@ def _preflight(
         installed = pilot._versions()["policyengine-us"]
         if installed != engine:
             problems.append(f"policyengine-us {installed} is installed, not {engine}")
-    mappings = {
-        stage.folder_keys[model]: stage.model_arms[model] for model in stage.models
-    }
-    if any(set(design[key]) != set(labels) for key, labels in mappings.items()) or (
-        stage.kind == "web"
-        and any(key in design for key in ("frontier_arms", "frontier_models"))
-    ):
-        problems.append("the design's arms are not the registered ones")
     for name in mappings:
         if len(set(design[name].values())) != len(design[name]):
             problems.append(f"two {name} share a folder")

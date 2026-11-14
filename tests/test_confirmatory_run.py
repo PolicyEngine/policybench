@@ -7333,3 +7333,12 @@ def test_runner_request_clock_slack_accepts_each_exact_boundary(
                 f"runner request clock slack refuses the next {edge} "
                 f"float rule: {problems}"
             )
+
+
+@pytest.mark.parametrize("key", ["arms", "frontier_arms"])
+def test_calculator_preflight_refuses_renamed_registered_arms(world, tmp_path, key):
+    design = complete_preflight_design(world(), tmp_path)
+    design[key]["unregistered"] = design[key].pop("pe3")
+    assert cr.preflight(design, cr.STAGES["calculator"].models) == [
+        "the design's arms are not the registered ones"
+    ], "calculator registered arms are checked before folder maps rule"
