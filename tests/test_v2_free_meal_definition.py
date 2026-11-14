@@ -35,7 +35,10 @@ from the engine's school-meal income or the rule's ranges:
   words read a direct certification with Medicaid (FNS's demonstrations,
   Manual pp. 36-37; FNS names 44 states but not which, so any state) as
   possible: free where the Medicaid ratio can be at or under 130%, reduced
-  price where it can fall from 130% to 185%, and none.
+  price where it can fall from 130% to 185%, and none. medicaid_households
+  reads the child's household from 435.603(f) on its own: the words read
+  "Child N" as a child of the head or spouse, and, where the household also
+  lists another adult, as a child whose household may leave the head out.
 
 Each reading gives an answer for January to June 2026 (school year 2025-26:
 the 2025 HHS poverty guideline and that year's programs) and July to December
@@ -58,12 +61,14 @@ reading among those its clauses list can part from the engine.
     Every stated field has a Medicaid reading, and the rule's Medicaid field
     sets class each field as MEDICAID_READING does (a differential check).
 (b) A grid: every state and D.C.; incomes at 100% to 350% of the 2026
-    guideline, each federal and state limit exactly among them; seven kinds
+    guideline, each federal and state limit exactly among them; nine kinds
     of household (wages only; a child aged 4 beside one aged 10, with rental
     income; child support, which Medicaid never counts; alimony, which the
     engine leaves out; a sibling
     aged 18; educational assistance, which the law excludes in whole or part;
-    a child stated as having been in foster care beside a sibling). In both
+    a child stated as having been in foster care beside a sibling; a head
+    aged 62, a Dependent aged 30 with no income and a child; and the same
+    with a spouse). In both
     modes, for both outputs, every cell the rule keeps has the engine's answer
     as the words' only answer, and every cell it excludes meets the condition
     of each clause it names. Named cells hold each clause to a case.
@@ -648,8 +653,8 @@ JULY_STATES = frozenset(
 # what the law leaves open: whether "before expenses and deductions" keeps the
 # deductions of 26 U.S.C. 62(a) (sources/usc-26-62); whether a state takes off
 # five points ((d)(4)); whether a pregnant woman counts as one or two for the
-# others ((b)); whether an adult other than a parent or spouse is in the
-# child's household ((f)); and whether Medicaid's poverty level is still
+# others ((b)); who is in the child's household ((f), read in
+# medicaid_households below); and whether Medicaid's poverty level is still
 # 2025's. Stated annual amounts are read as a steady monthly rate ((h)
 # counts current monthly income), and a pregnancy as one expected child.
 DCM_FREE = 1.30
@@ -840,49 +845,109 @@ def medicaid_amounts(own: dict) -> tuple[float, float]:
     return low, high
 
 
+def _flagged(person: dict, name: str) -> bool:
+    return (person.get("inputs") or {}).get(name) is True
+
+
+def medicaid_households(data: dict) -> list[tuple[list[dict], bool]]:
+    """Each reading of the adults in a child's Medicaid household, with
+    whether the taxpayer who claims the child is someone other than its
+    parent. This is the test's own reading of 42 CFR 435.603(f)
+    (evidence/d2727/sources/ecfr-42-cfr-435-603), not the rule's.
+
+    The prompt puts every listed person in one tax unit, which the head
+    files for, so the head claims each child.
+    - The head or spouse is the child's parent. (f)(2): the child's
+      household is the household of the taxpayer who claims it, and (f)(1)
+      makes that the taxpayer and everyone the taxpayer expects to claim. So
+      it holds the head, the spouse ((f)(4)) and every child, and an adult
+      other than those two if the head claims that adult. The prompt's
+      "Dependent" label says so, but the reading takes both ways.
+    - The child is not the head's or spouse's child ((b): a child is a
+      natural, adopted or step child): a grandchild, niece, nephew or
+      sibling. (f)(2)(i) takes "individuals other than a spouse or child" of
+      the taxpayer out of the taxpayer's household, and (f)(3)(iii) gives a
+      child under the State's age (19, or 21 for a full-time student,
+      (f)(3)(iv)) the child itself and, if they live with it, its parents and
+      its siblings under that age. The head and spouse are not in it. An
+      adult other than those two is in it as the child's parent or as such a
+      sibling, and out of it otherwise; the facts do not say which, so every
+      subset of those adults is a reading. Every listed child counts as a
+      sibling under the age: that gives the largest household, and so the
+      lowest ratio.
+
+    Which reading holds turns on whose child "Child N" is. The words read
+    "Child N" as a child of the head or spouse, because the prompt labels the
+    people Head, Spouse, Dependent N and Child N within one tax and benefit
+    unit. A reader who took the child for a grandchild or sibling would reach
+    a different Medicaid household (the second reading). Where the household
+    lists only a head, a spouse and children, the words set that reading
+    aside (round 4, the lead's call 2). Where it also lists another adult,
+    who may be the child's parent, the words take it."""
+    adults = list(data.get("adults", []))
+    children = list(data.get("children", []))
+    parents = [
+        a
+        for a in adults
+        if _flagged(a, "is_tax_unit_head") or _flagged(a, "is_tax_unit_spouse")
+    ] or adults[:1]
+    others = [a for a in adults if not any(a is p for p in parents)]
+    readings = []
+    for count in range(len(others) + 1):
+        for chosen in itertools.combinations(others, count):
+            readings.append(([*parents, *chosen], False))
+            if others and children:
+                readings.append((list(chosen), True))
+    return readings
+
+
 def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
     """The lowest and highest ratio of Medicaid household income to the
-    poverty guideline: the lowest on the 2026 guideline less five points,
+    poverty guideline over the readings of the child's household
+    (medicaid_households): the lowest on the 2026 guideline less five points,
     every pregnant member adding one and each child adding only a loss; the
     highest on the 2025 guideline, with each child's income (a child expected
-    to file) and no bound where the engine computes unemployment compensation
-    from stated weeks (paid in some weeks, at a monthly rate the year's total
-    does not show)."""
+    to file).
+
+    The lowest leaves a child's income out in every reading. (d)(2)(i) leaves
+    it out where the child is in a parent's household and need not file;
+    where no parent is in the household, leaving it out can only lower the
+    lowest.
+
+    The highest has no bound in two cases. The engine computes unemployment
+    compensation from stated weeks (paid in some weeks, at a monthly rate the
+    year's total does not show). Or a reading has the child claimed by
+    someone other than its parent: (d)(3) lets a State add "actually
+    available cash support" from the person who claims such a child, and the
+    facts state no amount."""
     adults = list(data.get("adults", []))
     children = list(data.get("children", []))
     if not adults:
         return math.inf, math.inf
-
-    def flagged(person, name):
-        return (person.get("inputs") or {}).get(name) is True
-
-    parents = [
-        a
-        for a in adults
-        if flagged(a, "is_tax_unit_head") or flagged(a, "is_tax_unit_spouse")
-    ] or adults[:1]
-    others = [a for a in adults if not any(a is p for p in parents)]
     base_low, base_high = medicaid_amounts(_groups(data))
     for child in children:
         child_low, child_high = medicaid_amounts(_own(child))
         base_low += min(0.0, child_low)
         base_high += child_high
-    pregnant_children = sum(flagged(child, "is_pregnant") for child in children)
+    pregnant_children = sum(_flagged(child, "is_pregnant") for child in children)
     lowest, highest = math.inf, -math.inf
-    for count in range(len(others) + 1):
-        for chosen in itertools.combinations(others, count):
-            members = [*parents, *chosen]
-            amounts = [medicaid_amounts(_own(person)) for person in members]
-            size = len(members) + len(children)
-            extra = pregnant_children + sum(
-                flagged(person, "is_pregnant") for person in members
-            )
-            low = base_low + sum(a for a, _ in amounts)
-            high = base_high + sum(b for _, b in amounts)
-            lowest = min(
-                lowest, low / guideline(2026, data["state"], size + extra) - DCM_POINTS
-            )
-            highest = max(highest, high / guideline(2025, data["state"], size))
+    for members, claimed_by_another in medicaid_households(data):
+        amounts = [medicaid_amounts(_own(person)) for person in members]
+        size = len(members) + len(children)
+        extra = pregnant_children + sum(
+            _flagged(person, "is_pregnant") for person in members
+        )
+        low = base_low + sum(a for a, _ in amounts)
+        high = base_high + sum(b for _, b in amounts)
+        lowest = min(
+            lowest, low / guideline(2026, data["state"], size + extra) - DCM_POINTS
+        )
+        highest = max(
+            highest,
+            math.inf
+            if claimed_by_another
+            else high / guideline(2025, data["state"], size),
+        )
     stated_ui = sum(
         float(_own(p).get("unemployment_compensation", 0.0) or 0.0)
         for p in adults + children
@@ -1530,12 +1595,33 @@ KINDS_OF_HOUSEHOLD = {
     "older": ((10, 18), {"employment_income": 1.0}, {}),
     "eduaid": ((10,), {"employment_income": 0.8, "educational_assistance": 0.2}, {}),
     "foster": ((10, 12), {"employment_income": 1.0}, {"was_in_foster_care": True}),
+    # An adult other than the head and spouse, with no income, beside the
+    # child: the child may be that adult's, with a Medicaid household that
+    # leaves the head out (medicaid_households).
+    "dependent": ((10,), {"employment_income": 1.0}, {}),
+    "dependent_couple": ((10,), {"employment_income": 1.0}, {}),
 }
+# The adults of a kind, each as (name, age, inputs), stated as the study's
+# households state them; the first earns the income. Every other kind has one
+# adult aged 40.
+_HEAD = {"is_tax_unit_head": True, "is_tax_unit_spouse": False}
+_SPOUSE = {"is_tax_unit_head": False, "is_tax_unit_spouse": True}
+_DEPENDENT = {"is_tax_unit_head": False, "is_tax_unit_spouse": False}
+ADULTS_OF_HOUSEHOLD = {
+    "dependent": (("head", 62, _HEAD), ("dependent1", 30, _DEPENDENT)),
+    "dependent_couple": (
+        ("head", 62, _HEAD),
+        ("spouse", 60, _SPOUSE),
+        ("dependent1", 30, _DEPENDENT),
+    ),
+}
+ONE_ADULT = (("adult1", 40, {}),)
 
 
 def grid_household(kind: str, state: str, share: float) -> Scenario:
     ages, parts, child_inputs = KINDS_OF_HOUSEHOLD[kind]
-    total = share * guideline(2026, state, 1 + len(ages))
+    adults = ADULTS_OF_HOUSEHOLD.get(kind, ONE_ADULT)
+    total = share * guideline(2026, state, len(adults) + len(ages))
     amounts = {field: round(total * part, 2) for field, part in parts.items()}
     # Wages take the rounding remainder, so the parts add to the total.
     amounts["employment_income"] = round(
@@ -1546,7 +1632,15 @@ def grid_household(kind: str, state: str, share: float) -> Scenario:
         id=f"{kind}_{state}_{share:.2f}",
         state=state,
         filing_status=None,
-        adults=[Person("adult1", 40, amounts["employment_income"], inputs)],
+        adults=[
+            Person(
+                name,
+                age,
+                amounts["employment_income"] if index == 0 else 0.0,
+                {**flags, **(inputs if index == 0 else {})},
+            )
+            for index, (name, age, flags) in enumerate(adults)
+        ],
         children=[
             Person(f"child{i}", age, 0.0, dict(child_inputs) if i == 1 else {})
             for i, age in enumerate(ages, start=1)
@@ -1631,6 +1725,16 @@ NAMED = {
     ("support_AL_3.00", FREE_OUTPUT): [],
     ("support_AL_3.00", REDUCED_OUTPUT): [("DCM",)],
     ("support_MD_3.00", FREE_OUTPUT): [("U2",), ("DCM",)],
+    # A Dependent with no income beside a child: read as the Dependent's
+    # child, the child has a Medicaid household without the head and with no
+    # income, so Medicaid certifies it free (or, with cash support from the
+    # head counted, at the reduced price). A lone head keeps the child
+    # (wages_AL_2.50 below).
+    ("dependent_KS_1.60", FREE_OUTPUT): [("DCM",)],
+    ("dependent_KS_1.60", REDUCED_OUTPUT): [("DCM",)],
+    ("dependent_KS_2.50", FREE_OUTPUT): [("DCM",)],
+    ("dependent_KS_2.50", REDUCED_OUTPUT): [("DCM",)],
+    ("dependent_couple_KS_2.50", FREE_OUTPUT): [("DCM",)],
     ("eduaid_AL_2.50", FREE_OUTPUT): [],
     ("foster_AL_2.50", FREE_OUTPUT): [("FOSTER",)],
     ("foster_AL_1.60", FREE_OUTPUT): [("FOSTER",)],
