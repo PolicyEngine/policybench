@@ -54,6 +54,8 @@ STATE_PROGRAMS = {
     #      universal meals, universal breakfast, copay both, breakfast, lunch,
     #      free limit, breakfast limit; each (January, July)
     "AL": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
+    # No program and a complete record, as for AL.
+    "KS": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     "GA": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     "VA": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     "WA": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
@@ -397,20 +399,155 @@ def test_direct_certification_with_medicaid_is_dcm():
     ) == [("DCM",)]
 
 
+def three_generations(wages, spouse=False, dependent_wages=0.0, child_ages=(10,)):
+    """A head aged 62 (and a spouse aged 60), a Dependent aged 30 and the
+    children, in Kansas: check-3's N1 households."""
+    scenario = household(
+        state="KS", wages=wages, adult_age=62, child_ages=child_ages, hid="n1"
+    )
+    scenario["adults"][0]["name"] = "head"
+    scenario["adults"][0]["inputs"] = {
+        "is_tax_unit_head": True,
+        "is_tax_unit_spouse": False,
+    }
+    others = [("dependent1", 30, False, dependent_wages)]
+    if spouse:
+        others.insert(0, ("spouse", 60, True, 0.0))
+    for name, age, is_spouse, own_wages in others:
+        scenario["adults"].append(
+            {
+                "name": name,
+                "age": age,
+                "employment_income": float(own_wages),
+                "inputs": {"is_tax_unit_head": False, "is_tax_unit_spouse": is_spouse},
+            }
+        )
+    return scenario
+
+
+def test_a_child_beside_another_adult_may_have_a_household_without_the_head():
+    """check-3's N1 households (42 CFR 435.603(f)(2)(i), (f)(3)(iii)): read
+    as the Dependent's child, the child has a Medicaid household without the
+    head, with no income, so Medicaid certifies it free. Kansas has no state
+    program and its record here is complete, so DCM alone excludes."""
+    assert PARAMETERS.records["KS"].complete
+    assert PARAMETERS.records["KS"].programs == ()
+    # Head 62 with $45,000 (165% of the size-3 guideline): the engine says
+    # reduced price.
+    scenario = three_generations(45_000.0)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.dcm_head_out
+    assert f.dcm_ratio_min == pytest.approx(-0.05)
+    assert f.dcm_ratio_max == rule.INF
+    found = rule.causes(f, PARAMETERS, FREE)
+    assert found == [("DCM",)]
+    assert rule.causes(f, PARAMETERS, REDUCED) == [("DCM",)]
+    text = rule.documentation(f, found, PARAMETERS)
+    assert 'reads "Child N" as a child of the head or spouse' in text
+    assert "also lists an adult other than the head and spouse" in text
+    assert "{other_adults}" not in text
+    # The same with $80,000 (293%): the engine says neither.
+    f = rule.facts_from_scenario(three_generations(80_000.0), PARAMETERS)
+    assert rule.causes(f, PARAMETERS, FREE) == [("DCM",)]
+    assert rule.causes(f, PARAMETERS, REDUCED) == [("DCM",)]
+    # A head and spouse with $60,000 (182% of the size-4 guideline, between
+    # the two years' reduced-price limits).
+    f = rule.facts_from_scenario(three_generations(60_000.0, spouse=True), PARAMETERS)
+    assert f.dcm_head_out and f.dcm_ratio_min == pytest.approx(-0.05)
+    assert rule.causes(f, PARAMETERS, FREE) == [("DCM",)]
+    assert rule.causes(f, PARAMETERS, REDUCED) == [("guideline-year",), ("DCM",)]
+    # The Dependent's own income does not close the reading: the child may
+    # be no listed adult's, alone in its household.
+    f = rule.facts_from_scenario(
+        three_generations(80_000.0, dependent_wages=60_000.0), PARAMETERS
+    )
+    assert f.dcm_ratio_min == pytest.approx(-0.05)
+    assert rule.causes(f, PARAMETERS, FREE) == [("DCM",)]
+
+
+def test_a_lone_head_or_couple_keeps_the_child_in_its_household():
+    """The rule reads "Child N" as a child of the head or spouse: with no
+    other adult listed, a child's Medicaid household holds the head (and
+    spouse), whatever the head's age."""
+    wages = 2.5 * g(2026, "KS")
+    for age in (22, 40, 70):
+        f = facts(state="KS", wages=wages, adult_age=age)
+        assert not f.dcm_head_out
+        assert f.dcm_ratio_min == pytest.approx(2.5 - 0.05)
+        assert f.dcm_ratio_max == pytest.approx(wages / g(2025, "KS"))
+        assert rule.causes(f, PARAMETERS, FREE) == []
+        assert rule.causes(f, PARAMETERS, REDUCED) == []
+        text = rule._clause_text("DCM", f, PARAMETERS)
+        assert 'reads "Child N" as a child of the head or spouse' in text
+        assert "also lists an adult" not in text
+    # A head and spouse with a child, and no other adult.
+    scenario = household(state="KS", wages=2.5 * g(2026, "KS", size=3))
+    scenario["adults"][0]["inputs"] = {"is_tax_unit_head": True}
+    scenario["adults"].append(
+        {
+            "name": "spouse",
+            "age": 38,
+            "employment_income": 0.0,
+            "inputs": {"is_tax_unit_spouse": True},
+        }
+    )
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert not f.dcm_head_out
+    assert f.dcm_ratio_min == pytest.approx(2.5 - 0.05)
+    assert rule.causes(f, PARAMETERS, FREE) == []
+    # Another adult with no child listed opens no such reading either.
+    scenario = three_generations(80_000.0, child_ages=())
+    assert not rule.facts_from_scenario(scenario, PARAMETERS).dcm_head_out
+
+
 def test_the_medicaid_household_may_leave_out_an_adult_other_than_the_head():
-    scenario = household(wages=1.2 * g(2026))
+    # With the head as the parent, another adult is in the household or out
+    # of it. With no child listed, that is the only reading.
+    scenario = household(wages=1.2 * g(2026), child_ages=())
     scenario["adults"][0]["inputs"]["is_tax_unit_head"] = True
+    other_wages = 1.0 * g(2026, size=3)
     scenario["adults"].append(
         {
             "name": "adult2",
             "age": 70,
-            "employment_income": 1.0 * g(2026, size=3),
+            "employment_income": other_wages,
             "inputs": {},
         }
     )
+    low, high, _, head_out = rule._dcm_ratios(scenario, PARAMETERS, False)
+    assert not head_out
+    alone = 1.2 * g(2026) / g(2026, size=1)
+    together = (1.2 * g(2026) + other_wages) / g(2026, size=2)
+    assert low == pytest.approx(min(alone, together) - 0.05)
+    assert high == pytest.approx(
+        max(
+            1.2 * g(2026) / g(2025, size=1),
+            (1.2 * g(2026) + other_wages) / g(2025, size=2),
+        )
+    )
+    # Beside a child, the other adult may also be the child's parent, in a
+    # household without the head; the lowest ratio then has every subset of
+    # the other adults, and cash support from the head is not bounded.
+    scenario = household(wages=3.0 * g(2026))
+    scenario["adults"][0]["inputs"]["is_tax_unit_head"] = True
+    scenario["adults"].append(
+        {
+            "name": "adult2",
+            "age": 30,
+            "employment_income": 2.0 * g(2026),
+            "inputs": {"self_employment_income": -0.5 * g(2026)},
+        }
+    )
     f = rule.facts_from_scenario(scenario, PARAMETERS)
-    with_grandparent = (1.2 * g(2026) + 1.0 * g(2026, size=3)) / g(2026, size=3)
-    assert f.dcm_ratio_min == pytest.approx(min(1.2, with_grandparent) - 0.05)
+    assert f.dcm_head_out and f.dcm_ratio_max == rule.INF
+    # The child alone has no income; with the other adult, a loss in full.
+    assert f.dcm_ratio_min == pytest.approx(-0.05)
+    scenario["adults"][1]["inputs"] = {}
+    scenario["children"][0]["inputs"]["rental_income"] = -0.3 * g(2026)
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    # The child's loss counts in every reading; alone, over the guideline
+    # for one person.
+    assert f.dcm_ratio_min == pytest.approx(-0.3 * g(2026) / g(2026, size=1) - 0.05)
     # A pregnant member adds one to the family size of the lowest ratio, a
     # child as well as an adult; the highest ratio adds no one.
     scenario = household(wages=1.4 * g(2026), adult_inputs={"is_pregnant": True})

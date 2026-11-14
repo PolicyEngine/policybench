@@ -108,6 +108,24 @@ clauses, each with its finding:
   bound is at or under 130%, and reduced price where the range meets 130% to
   185%. The stated annual amounts are read as a steady rate (Medicaid counts
   current monthly income, 435.603(h)), and a pregnancy as one expected child.
+  The child's household (435.603(f)): the rule reads "Child N" as a child of
+  the head or spouse, because the prompt labels the people Head, Spouse,
+  Dependent N and Child N within one tax and benefit unit. The household is
+  then the head's ((f)(1), (f)(2)): the head, the spouse and every child,
+  with each other adult in or out. A reader who took the child for the
+  head's grandchild or sibling would reach a different Medicaid household:
+  (f)(2)(i) sends a tax dependent who is not the taxpayer's child ((b): a
+  natural, adopted or step child) to (f)(3)(iii), whose household is the
+  child, its parents and its siblings under the State's age (19, or 21 for
+  a full-time student), without the head. Where the household lists only a
+  head, a spouse and children, the rule sets that reading aside. Where it
+  also lists another adult (a "Dependent N"), who may be the child's parent,
+  the rule takes that reading too: every child with any subset of those
+  adults, without the head and spouse. Every listed child counts as a
+  sibling under the age (the draw lists as a child only someone under 18).
+  For such a child a State may count cash support from the taxpayer who
+  claims it ((d)(3)); the facts state none, so that reading puts no upper
+  bound on the ratio.
 - F1: the engine counts is_head_start_eligible
   (school_meals/categorical_eligibility.yaml) over the whole SPM unit, so a
   member aged 3 to 5 who passes Head Start's own income test (on Head Start
@@ -851,8 +869,13 @@ CLAUSES = {
         "1769(c); Eligibility Manual pp. 36-37; 44 states, no list the rule "
         "reads) certify children free at a Medicaid family income at or under "
         "130% of the poverty level and reduced price at or under 185%; Medicaid "
-        "counts MAGI-based income (42 CFR 435.603(d), (e)), which the stated "
-        "facts put {range}, leaving out or taking off {fields}"
+        "counts the MAGI-based income of the child's household (42 CFR "
+        "435.603(d), (e), (f)), which the stated facts put {range}, leaving out "
+        'or taking off {fields}. The rule reads "Child N" as a child of the '
+        "head or spouse, because the prompt labels the people Head, Spouse, "
+        "Dependent N and Child N within one tax and benefit unit; a reader who "
+        "took the child for a grandchild or sibling would reach a different "
+        "Medicaid household (435.603(f)(2)(i), (f)(3)(iii)){other_adults}"
     ),
     "F1": (
         "F1 Head Start: a member aged 3 to 5 may be Head Start-eligible in the "
@@ -879,6 +902,17 @@ CLAUSES = {
         "tried"
     ),
 }
+
+
+# What the DCM clause adds for a household that lists an adult other than the
+# head and spouse.
+DCM_OTHER_ADULTS = (
+    ". This household also lists an adult other than the head and spouse, who "
+    "may be the child's parent, so the rule takes that reading too: a child's "
+    "household may be the children and any subset of those adults, without "
+    "the head and spouse, and a State may add cash support from the head "
+    "(435.603(d)(3)), which the facts do not state"
+)
 
 
 class UnclassifiedField(ValueError):
@@ -1297,6 +1331,9 @@ class Facts:
     head_start_income: float
     head_start_discretionary: bool
     head_start_housing: bool
+    # Whether the Medicaid ratios also take a child's household without the
+    # head and spouse (DCM): the household lists another adult beside a child.
+    dcm_head_out: bool = False
 
 
 def _people(scenario: dict) -> list[dict]:
@@ -1337,16 +1374,29 @@ def _dcm_income(own: dict) -> tuple[float, float, set]:
 
 def _dcm_ratios(
     scenario: dict, parameters: "RuleParameters", modeled_ui: bool
-) -> tuple[float, float, tuple]:
+) -> tuple[float, float, tuple, bool]:
     """The lowest ratio of Medicaid income to the 2026 guideline the stated
-    facts allow, less the five-point disregard, and the highest to the 2025
-    guideline: the head and spouse (or the first adult) and every child are
-    in the child's Medicaid household, a child adding income only where it is
-    a loss to the lowest; each other adult may or may not be; a pregnant
-    member adds one to the lowest."""
+    facts allow, less the five-point disregard; the highest to the 2025
+    guideline; the fields that lower the lowest; and whether the readings
+    include a child's household without the head and spouse.
+
+    A child's Medicaid household (42 CFR 435.603(f)) has two readings. In
+    the first the head and spouse (or the first adult) are the child's
+    parents and claim it, so the household is theirs: they and every child,
+    with each other adult in or out. The second is taken only where the
+    household lists another adult beside a child: the child is not the
+    head's or spouse's, so (f)(2)(i) sends it to (f)(3)(iii), whose household
+    is the child, its parents and its siblings under the State's age. That is
+    every child and any subset of the other adults, without the head and
+    spouse. A State may then count cash support from the head ((d)(3)),
+    which the facts do not state, so the second reading puts no upper bound
+    on the ratio.
+
+    In both readings a child adds income to the lowest only where it is a
+    loss, and a pregnant member adds one to the lowest's family size."""
     adults = list(scenario.get("adults", []))
     if not adults:
-        return INF, INF, ()
+        return INF, INF, (), False
     core = [
         a
         for a in adults
@@ -1387,28 +1437,41 @@ def _dcm_ratios(
     children = len(scenario.get("children", []))
     child_pregnancies = sum(part(child)[3] for child in scenario.get("children", []))
 
+    subsets = [
+        list(chosen)
+        for size in range(len(others) + 1)
+        for chosen in itertools.combinations(others, size)
+    ]
+    # The adults in a child's household: the head and spouse with any subset
+    # of the other adults and, where another adult is listed beside a child,
+    # any subset of the other adults alone.
+    head_out = bool(others) and children > 0
+    households = [[*core, *chosen] for chosen in subsets]
+    if head_out:
+        households += subsets
     lowest, highest = INF, -INF
-    for size in range(len(others) + 1):
-        for chosen in itertools.combinations(others, size):
-            low, high = base_low, base_high
-            members, extra = len(core) + len(chosen) + children, child_pregnancies
-            for person in [*core, *chosen]:
-                person_low, person_high, named, pregnant = part(person)
-                low += person_low
-                high += person_high
-                extra += pregnant
-                fields |= named
-            lowest = min(
-                lowest,
-                low / parameters.guideline(2026, scenario["state"], members + extra)
-                - DCM_DISREGARD,
-            )
-            highest = max(
-                highest, high / parameters.guideline(2025, scenario["state"], members)
-            )
-    if modeled_ui:
+    for adults_in in households:
+        low, high = base_low, base_high
+        members, extra = len(adults_in) + children, child_pregnancies
+        for person in adults_in:
+            person_low, person_high, named, pregnant = part(person)
+            low += person_low
+            high += person_high
+            extra += pregnant
+            fields |= named
+        lowest = min(
+            lowest,
+            low / parameters.guideline(2026, scenario["state"], members + extra)
+            - DCM_DISREGARD,
+        )
+        highest = max(
+            highest, high / parameters.guideline(2025, scenario["state"], members)
+        )
+    if modeled_ui or head_out:
+        # Computed unemployment compensation, or cash support from the head
+        # (435.603(d)(3)), neither of which the facts state.
         highest = INF
-    return lowest, highest, tuple(sorted(fields))
+    return lowest, highest, tuple(sorted(fields)), head_out
 
 
 def _stated(value) -> bool:
@@ -1542,7 +1605,9 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
     for name, value in group_inputs.items():
         classify(name, value, group_inputs)
 
-    dcm_low, dcm_high, dcm_fields = _dcm_ratios(scenario, parameters, modeled_ui)
+    dcm_low, dcm_high, dcm_fields, dcm_head_out = _dcm_ratios(
+        scenario, parameters, modeled_ui
+    )
     categorical = None
     for flag in ("receives_snap", "receives_tanf", "is_homeless"):
         if group_inputs.get(flag) is True:
@@ -1585,6 +1650,7 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
             "head_start_applies_housing_cost_adjustment"
         )
         is True,
+        dcm_head_out=dcm_head_out,
     )
 
 
@@ -1943,6 +2009,7 @@ def _clause_text(name: str, facts: Facts, parameters: RuleParameters) -> str:
                 f"and {100 * facts.dcm_ratio_max:.1f}% of the 2025 one"
             ),
             fields=", ".join(facts.dcm_fields) or "nothing (the five-point disregard)",
+            other_adults=DCM_OTHER_ADULTS if facts.dcm_head_out else "",
         )
     return text
 
