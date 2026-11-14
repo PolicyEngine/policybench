@@ -63,12 +63,12 @@ The clauses, each with its finding:
   students pay), S-WV (the Feed to Achieve initiative) and WA-copay-lunch
   (RCW 28A.235.160(7): the lunch mandate, kept where Washington's breakfast
   payment is read as absent). It models, and the records read both ways,
-  CO-meals (each participating school food authority must take that
-  provision for every school that qualifies where the department so
-  determines, C.R.S. 22-82.9-204(3)), MI-meals (a district at or above the
-  Community Eligibility Provision's minimum must elect that provision, MCL
-  388.1630d(2)(c), which the
-  definitions' school does not operate), MN-meals (a school at or above the
+  CO-meals (each participating school food authority must take the
+  Community Eligibility Provision for every school that qualifies where the
+  department so determines, C.R.S. 22-82.9-204(3)), MI-meals (a district at
+  or above that provision's minimum must elect the provision, MCL
+  388.1630d(2)(c), and the definitions' school does not operate it),
+  MN-meals (a school at or above the
   federal 62.5% identified student percentage takes part only through that
   provision, Minn. Stat. 124D.111, subd. 1c(c)), HI-limit-july (HRS
   302A-404(c) reaches department schools, so not a public charter school),
@@ -122,12 +122,25 @@ The clauses, each with its finding:
   excludes infrequent earnings (p. 30) and calls a son or daughter away at
   college a child (pp. 22-23); the facts state no one's relationship or
   enrollment, so such an adult may be the household's child. The head's and
-  spouse's stated earnings are read as regular earnings, by convention: p.
-  30's exclusion of infrequent earnings reaches adults too, and no household
-  states how regular its earnings are. The study's draw leaves out
-  households where a dependent has income that could require a return of
-  their own (scripts/household_set.py, d1029), not those where a dependent
-  earns less.
+  spouse's stated earnings count in full, as regular earnings: p. 30's
+  exclusion of infrequent earnings reaches adults too, but the prompt's
+  preface holds work facts constant through the year "with no within-year
+  income volatility" and gives wages as annual totals (TASK_PREFACE in
+  policybench/prompts.py). The preface says the same of a Dependent's and a
+  child's earnings. The rule takes those as open all the same, a margin: p.
+  29 counts them only from "full-time or regular part-time" employment,
+  which no fact states, and the survey's fifth pass left open whether p.
+  30's adoption of the Social Security Act's exclusions takes out a
+  student's earnings (42 U.S.C. 1382a(b)(1)). The study's draw
+  (scripts/household_set.py, d1029) leaves out every household where anyone
+  but the head and spouse has earnings or other income on the draw's list
+  (DEPENDENT_RETURN_INCOME_FIELDS in policybench/scenarios.py), Social
+  Security above $50,000, or gross income the engine counts. Such a member
+  may still have income off that list: educational assistance, veterans'
+  benefits, cash assistance or survivor benefits, for instance. So the
+  earnings part of U1 reaches a drawn household only through a head or
+  spouse under 18, whom the filter does not cover. mafree and the board's
+  100 were drawn before the filter and hold earning dependents and children.
 - LOSS: the engine nets counted losses (a rental or self-employment loss)
   into school-meal income. The Eligibility Manual (p. 28) lists a negative
   self-employment income as zero, does not reduce wages by a business loss
