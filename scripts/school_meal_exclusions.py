@@ -114,33 +114,37 @@ The clauses, each with its finding:
   from zero to its stated amount: educational assistance (20 U.S.C. 1087uu;
   the USDA Eligibility Manual for School Meals, June 29, 2017, pp. 30-31),
   veterans' benefits, cash from outside the household, guaranteed income,
-  miscellaneous income and survivor benefits, and the earnings of anyone who
-  may be a child: anyone the household lists as a child, at any age, anyone
-  under 18, and any adult who is neither the head nor the spouse. The Manual
-  counts the earnings of "a child, regardless of age, or student grade 12 or
-  below" only from full-time or regular part-time employment (p. 29),
-  excludes infrequent earnings (p. 30) and calls a son or daughter away at
-  college a child (pp. 22-23); the facts state no one's relationship or
-  enrollment, so such an adult may be the household's child. The head's and
-  spouse's stated earnings count in full, as regular earnings: p. 30's
+  miscellaneous income and survivor benefits other than Social Security's,
+  and the earnings of anyone who may be a child: anyone under 18, a head or
+  spouse among them, and anyone at any age who is neither the head nor the
+  spouse (a Dependent or a listed child). The Manual counts the earnings of
+  "a child, regardless of age, or student grade 12 or below" only from
+  full-time or regular part-time employment (p. 29), excludes infrequent
+  earnings (p. 30) and calls a son or daughter away at college a child (pp.
+  22-23); the facts state no one's relationship or enrollment, so such an
+  adult may be the household's child. The stated earnings of a head or
+  spouse aged 18 or more count in full, as regular earnings: p. 30's
   exclusion of infrequent earnings reaches adults too, but the prompt's
   preface holds work facts constant through the year "with no within-year
   income volatility" and gives wages as annual totals (TASK_PREFACE in
-  policybench/prompts.py). The preface says the same of a Dependent's and a
-  child's earnings. The rule takes those as open all the same, a margin: p.
+  policybench/prompts.py). The preface says the same of the earnings of a
+  Dependent, a child, and a head or spouse under 18. The rule takes those as
+  open all the same, a margin: p.
   29 counts them only from "full-time or regular part-time" employment,
   which no fact states, and the survey's fifth pass left open whether p.
   30's adoption of the Social Security Act's exclusions takes out a
   student's earnings (42 U.S.C. 1382a(b)(1)). The study's draw
   (scripts/household_set.py, d1029) leaves out every household where anyone
   but the head and spouse has earnings or other income on the draw's list
-  (DEPENDENT_RETURN_INCOME_FIELDS in policybench/scenarios.py), Social
-  Security above $50,000, or gross income the engine counts. Such a member
-  may still have income off that list: educational assistance, veterans'
-  benefits, cash assistance or survivor benefits, for instance. So the
-  earnings part of U1 reaches a drawn household only through a head or
-  spouse under 18, whom the filter does not cover. mafree and the board's
-  100 were drawn before the filter and hold earning dependents and children.
+  (DEPENDENT_RETURN_INCOME_FIELDS in policybench/scenarios.py) or a loss on
+  it, Social Security above $50,000, or gross income the engine counts. So
+  the earnings part of U1 reaches a drawn household only through a head or
+  spouse under 18, whom the filter does not cover. A member the filter
+  covers may still have income off that list: educational assistance,
+  veterans' benefits, cash payments from outside the household or survivor
+  benefits other than Social Security's, for instance. mafree and the
+  board's 100 were drawn before the filter and hold earning dependents and
+  children.
 - LOSS: the engine nets counted losses (a rental or self-employment loss)
   into school-meal income. The Eligibility Manual (p. 28) lists a negative
   self-employment income as zero, does not reduce wages by a business loss
@@ -196,8 +200,9 @@ The clauses, each with its finding:
   head, a spouse and children, the rule sets that reading aside. Where it
   also lists another adult (a "Dependent N"), who may be the child's parent,
   the rule takes that reading too: every child with any subset of those
-  adults, without the head and spouse. Every listed child counts as a
-  sibling under the age (the draw lists as a child only someone under 18).
+  adults, without the head and spouse. Every listed child but a head or
+  spouse counts as a sibling under the age (the draw lists as a child only
+  someone under 18).
   For such a child a State may count cash support from the taxpayer who
   claims it ((d)(3)); the facts state none, so that reading puts no upper
   bound on the ratio.
@@ -218,6 +223,16 @@ The clauses, each with its finding:
   (school_meal_tier.py:38-44); an income within $1 of a limit counts both
   ways. This is a deliberate margin: the engine test found the engine
   inclusive at every exact limit it tried.
+
+The head and spouse are the members the household flags as the tax unit's
+head or spouse (is_tax_unit_head, is_tax_unit_spouse), wherever it lists
+them. The draw lists anyone under 18 among the children, a head or spouse
+too, and the prompt heads that member "Head" or "Spouse" by its name, as the
+engine reads it by its flags. So the rule reads it as the head or spouse in
+every clause: its count and its income go with the head's in DCM, and its
+earnings are open by its age (U1). Where no member is flagged, the rule
+takes the first adult as the head; where a child is flagged and no adult
+is, every adult is one other than the head and spouse.
 
 What the stated facts leave open: SNAP and TANF (computed; when either is
 positive both the engine and the law make every child free, so the rule takes
@@ -517,7 +532,7 @@ LAW_INCOME = {
 }
 # A child's earnings, at any age, count only from full-time or regular
 # part-time employment (Manual p. 29), and infrequent earnings are not counted
-# (p. 30). Anyone listed as a child, anyone under 18 and any adult who is
+# (p. 30). Anyone under 18 (a head or spouse too) and anyone at any age who is
 # neither the head nor the spouse may be a child (pp. 22-23: a son or daughter
 # away at college is one; the facts state no relationship or enrollment), so
 # their earnings are open.
@@ -1496,16 +1511,26 @@ def _dcm_income(own: dict) -> tuple[float, float, set]:
     return low, high, fields
 
 
-def _head_and_spouse(adults: list) -> list:
-    """The adults the household states as the tax unit's head or spouse, or
-    the first adult where it states neither."""
+def _head_and_spouse(scenario: dict) -> list:
+    """The members the household states as the tax unit's head or spouse,
+    adults or children, or its first adult where it states neither.
+
+    The draw lists anyone under 18 among the children, a head or spouse
+    too, and keeps the member's flags and its name "head" or "spouse"
+    (policybench/scenarios.py, _build_people_from_household); the prompt
+    heads the member "Head" or "Spouse" by that name (policybench/prompts.py,
+    _person_label_from_name) and the engine reads the flags. So a flagged
+    child is the head or spouse. Where a child is flagged and no adult is,
+    the first adult is not the head: every adult is one other than the head
+    and spouse. Where no member is flagged and no adult is listed, there is
+    no head."""
     core = [
-        a
-        for a in adults
-        if (a.get("inputs") or {}).get("is_tax_unit_head") is True
-        or (a.get("inputs") or {}).get("is_tax_unit_spouse") is True
+        person
+        for person in _people(scenario)
+        if (person.get("inputs") or {}).get("is_tax_unit_head") is True
+        or (person.get("inputs") or {}).get("is_tax_unit_spouse") is True
     ]
-    return core or adults[:1]
+    return core or list(scenario.get("adults", []))[:1]
 
 
 def _dcm_ratios(
@@ -1515,6 +1540,11 @@ def _dcm_ratios(
     facts allow, less the five-point disregard; the highest to the 2025
     guideline; the fields that lower the lowest; and whether the readings
     include a child's household without the head and spouse.
+
+    The head and spouse are the members _head_and_spouse gives, wherever the
+    household lists them: a head or spouse listed among the children is in
+    the core with its count, its income and any pregnancy, and is not one of
+    the children.
 
     A child's Medicaid household (42 CFR 435.603(f)) has two readings. In
     the first the head and spouse (or the first adult) are the child's
@@ -1530,11 +1560,16 @@ def _dcm_ratios(
 
     In both readings a child adds income to the lowest only where it is a
     loss, and a pregnant member adds one to the lowest's family size."""
-    adults = list(scenario.get("adults", []))
-    if not adults:
+    core = _head_and_spouse(scenario)
+    if not core:
         return INF, INF, (), False
-    core = _head_and_spouse(adults)
+    adults = list(scenario.get("adults", []))
     others = [a for a in adults if all(a is not c for c in core)]
+    children = [
+        child
+        for child in scenario.get("children", [])
+        if all(child is not c for c in core)
+    ]
     group = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group.update(scenario.get(entity) or {})
@@ -1550,7 +1585,7 @@ def _dcm_ratios(
         low, high, named = _dcm_income(own)
         return low, high, named, int(own.get("is_pregnant") is True)
 
-    for child in scenario.get("children", []):
+    for child in children:
         low, high, named, pregnant = part(child)
         base_low += min(0.0, low)
         base_high += high
@@ -1563,8 +1598,7 @@ def _dcm_ratios(
             and value
             and name not in NOT_INCOME
         }
-    children = len(scenario.get("children", []))
-    child_pregnancies = sum(part(child)[3] for child in scenario.get("children", []))
+    child_pregnancies = sum(part(child)[3] for child in children)
 
     subsets = [
         list(chosen)
@@ -1574,14 +1608,14 @@ def _dcm_ratios(
     # The adults in a child's household: the head and spouse with any subset
     # of the other adults and, where another adult is listed beside a child,
     # any subset of the other adults alone.
-    head_out = bool(others) and children > 0
+    head_out = bool(others) and bool(children)
     households = [[*core, *chosen] for chosen in subsets]
     if head_out:
         households += subsets
     lowest, highest = INF, -INF
     for adults_in in households:
         low, high = base_low, base_high
-        members, extra = len(adults_in) + children, child_pregnancies
+        members, extra = len(adults_in) + len(children), child_pregnancies
         for person in adults_in:
             person_low, person_high, named, pregnant = part(person)
             low += person_low
@@ -1615,8 +1649,9 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         raise ValueError(f"{scenario['id']}: the rule is for US households")
     state = scenario["state"]
     people = _people(scenario)
-    # Who may be the household's child (U1): anyone but the head and spouse.
-    core = {id(person) for person in _head_and_spouse(scenario.get("adults", []))}
+    # Who may be the household's child (U1): anyone under 18, and anyone but
+    # the head and spouse, wherever the household lists them.
+    core = {id(person) for person in _head_and_spouse(scenario)}
     group_inputs = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group_inputs.update(scenario.get(entity) or {})
