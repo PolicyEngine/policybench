@@ -17,15 +17,19 @@ from the engine's school-meal income or the rule's ranges:
   modeled unemployment compensation, and SNAP and TANF for categorical
   eligibility. Where SSI is possible, state
   supplementary payments leave the top of the range open.
-- States: the records file lists each jurisdiction's programs with citations.
-  A program a school joins or must join applies; one a school must meet a
-  condition to join (MD's breakfast program at 40% schools, OR's 70% sites,
-  WA's K-4 schools, GA's and VA's budget programs) applies in one reading and
-  not in another; and a jurisdiction whose record is not complete (until the
-  51-jurisdiction survey lands, every one) may have a program the record does
-  not list, so the words also read it with breakfast and lunch free for all.
-  "complete" mode reads every record as complete, which tests the clauses
-  that name a program; the real mode tests the rule as it stands.
+- States: the records file lists each jurisdiction's programs with citations
+  and the 51-jurisdiction survey's verdict on each. A program a school joins
+  or must join applies; one a school gets only on a condition applies in one
+  reading and not in another, in the school years its periods name (MD's
+  breakfast program at 40% schools, OR's 70% sites, WA's K-4 schools, GA's
+  and VA's budget programs, the survey's AL, FL, TX and WV programs, and the
+  programs the engine models whose coverage a pass left open: UT's lunch
+  payment, WA's breakfast payment, AR's copay); and a jurisdiction whose
+  record is not complete (one no verifier of the survey examined) may have a
+  program the record does not list, so the words also read it with breakfast
+  and lunch free for all. "complete" mode reads every record as complete,
+  which tests the clauses that name a program; the real mode tests the rule
+  as it stands.
 
 - Medicaid: MEDICAID_READING gives each stated field Medicaid's treatment
   (42 CFR 435.603 and 26 U.S.C. 36B(d)(2)(B) and 62(a), whose text the record
@@ -1481,7 +1485,17 @@ def test_every_record_is_well_formed():
     for state, record in JURISDICTIONS.items():
         assert isinstance(record["complete"], bool), state
         assert record["source"].strip(), state
+        # A record is complete only on a verified verdict of the survey.
+        verdict = record["verdict"]
+        assert verdict["basis"] in rule.VERDICT_BASES and verdict["source"].strip(), (
+            state
+        )
+        assert record["complete"] == (verdict["basis"] in rule.COMPLETE_BASES), state
+        for item in record["no_clause"]:
+            assert item["class"] in rule.NO_CLAUSE_CLASSES, (state, item)
+            assert item["reason"].strip(), (state, item)
         for p in record["programs"]:
+            assert p["verdict"].strip(), (state, p)
             ids.append(p["id"])
             assert p["kind"] in KINDS + LIMIT_KINDS, (state, p)
             assert (p["share"] is not None) == (p["kind"] in LIMIT_KINDS), (state, p)
@@ -1721,27 +1735,61 @@ def test_outside_the_rule_the_words_and_the_engine_agree_on_the_grid(mode):
 
 NAMED = {
     # (household, output): the rule's clause sets, every record read as
-    # complete.
+    # complete. Kansas has no state program, and its record is complete.
     ("wages_GA_1.60", FREE_OUTPUT): [("F3",)],
     ("wages_GA_1.60", REDUCED_OUTPUT): [("F3",)],
-    ("wages_VA_1.60", FREE_OUTPUT): [("F4",)],
+    # Virginia: the reduced-price funding a food authority may elect (F4) and
+    # the breakfast payments a division may use to lower the price (S-VA).
+    ("wages_VA_1.60", FREE_OUTPUT): [("F4",), ("S-VA",)],
     ("wages_VA_1.60", REDUCED_OUTPUT): [("F4",)],
+    ("wages_VA_2.50", FREE_OUTPUT): [("S-VA",)],
+    ("wages_VA_2.50", REDUCED_OUTPUT): [],
     ("wages_WA_2.50", FREE_OUTPUT): [("F6",)],
     ("wages_WA_2.50", REDUCED_OUTPUT): [],
+    # Washington's breakfast payment is a budget's allowable use: without it
+    # breakfast is at the reduced price, and without the lunch mandate too
+    # (a district exempted for good cause) no meal is free.
+    ("wages_WA_1.60", FREE_OUTPUT): [("WA-copay",)],
+    ("wages_WA_1.60", REDUCED_OUTPUT): [("WA-copay",)],
     ("wages_MD_2.50", FREE_OUTPUT): [("U2",)],
     ("wages_MD_2.50", REDUCED_OUTPUT): [],
     ("wages_OR_3.50", FREE_OUTPUT): [("U3",)],
     ("wages_OR_2.50", FREE_OUTPUT): [],
+    # The survey's programs the engine does not model: free breakfast at
+    # some schools (AL, FL, TX), free meals at some schools (WV) or under an
+    # agency directive (OK). Breakfast alone leaves lunch at the reduced
+    # price, so only the free output moves.
+    ("wages_AL_2.50", FREE_OUTPUT): [("S-AL",)],
+    ("wages_AL_1.60", FREE_OUTPUT): [("S-AL",)],
+    ("wages_AL_1.60", REDUCED_OUTPUT): [],
+    ("wages_FL_2.50", FREE_OUTPUT): [("S-FL",)],
+    ("wages_TX_2.50", FREE_OUTPUT): [("S-TX",)],
+    ("wages_TX_1.60", FREE_OUTPUT): [],
+    ("wages_WV_1.60", FREE_OUTPUT): [("S-WV",)],
+    ("wages_WV_1.60", REDUCED_OUTPUT): [("S-WV",)],
+    ("wages_OK_2.50", FREE_OUTPUT): [("S-OK",)],
+    # Programs the engine models that a school gets only on a condition.
+    # Utah's lunch payment (an LEA may ask parents to cover a shortfall):
+    # without it no meal is free, and breakfast is at the reduced price
+    # either way. Arkansas's copay program beside free breakfast for all:
+    # without it lunch is at the reduced price.
+    ("wages_UT_1.60", FREE_OUTPUT): [("UT-copay-lunch",)],
+    ("wages_UT_1.60", REDUCED_OUTPUT): [],
+    ("wages_AR_1.60", FREE_OUTPUT): [],
+    ("wages_AR_1.60", REDUCED_OUTPUT): [("AR-copay",)],
+    # Illinois: both listed programs change no student's price, so no clause.
+    ("wages_IL_2.50", FREE_OUTPUT): [],
+    ("wages_IL_1.60", REDUCED_OUTPUT): [],
     # Medicaid leaves the aid out too (DCM).
-    ("eduaid_AL_1.60", FREE_OUTPUT): [("U1",), ("DCM",)],
-    ("eduaid_AL_1.60", REDUCED_OUTPUT): [("U1",), ("DCM",)],
+    ("eduaid_KS_1.60", FREE_OUTPUT): [("U1",), ("DCM",)],
+    ("eduaid_KS_1.60", REDUCED_OUTPUT): [("U1",), ("DCM",)],
     # Child support is never Medicaid income: at 250% of the guideline,
     # Medicaid's ratio runs from 120% to 128%, so it certifies free or not at
     # all; at 300%, from 145% to 154%, so reduced price or not at all.
-    ("support_AL_2.50", FREE_OUTPUT): [("DCM",)],
-    ("support_AL_2.50", REDUCED_OUTPUT): [],
-    ("support_AL_3.00", FREE_OUTPUT): [],
-    ("support_AL_3.00", REDUCED_OUTPUT): [("DCM",)],
+    ("support_KS_2.50", FREE_OUTPUT): [("DCM",)],
+    ("support_KS_2.50", REDUCED_OUTPUT): [],
+    ("support_KS_3.00", FREE_OUTPUT): [],
+    ("support_KS_3.00", REDUCED_OUTPUT): [("DCM",)],
     ("support_MD_3.00", FREE_OUTPUT): [("U2",), ("DCM",)],
     # North Dakota makes meals free up to 225% of the guideline and pays no
     # reduced-price copay. At 300%, half of it child support, Medicaid can
@@ -1754,28 +1802,28 @@ NAMED = {
     # child, the child has a Medicaid household without the head and with no
     # income, so Medicaid certifies it free (or, with cash support from the
     # head counted, at the reduced price). A lone head keeps the child
-    # (wages_AL_2.50 below).
+    # (wages_KS_2.50 below).
     ("dependent_KS_1.60", FREE_OUTPUT): [("DCM",)],
     ("dependent_KS_1.60", REDUCED_OUTPUT): [("DCM",)],
     ("dependent_KS_2.50", FREE_OUTPUT): [("DCM",)],
     ("dependent_KS_2.50", REDUCED_OUTPUT): [("DCM",)],
     ("dependent_couple_KS_2.50", FREE_OUTPUT): [("DCM",)],
-    ("eduaid_AL_2.50", FREE_OUTPUT): [],
-    ("foster_AL_2.50", FREE_OUTPUT): [("FOSTER",)],
-    ("foster_AL_1.60", FREE_OUTPUT): [("FOSTER",)],
-    ("foster_AL_2.50", REDUCED_OUTPUT): [],
-    ("foster_AL_1.60", REDUCED_OUTPUT): [("F1-status",)],
+    ("eduaid_KS_2.50", FREE_OUTPUT): [],
+    ("foster_KS_2.50", FREE_OUTPUT): [("FOSTER",)],
+    ("foster_KS_1.60", FREE_OUTPUT): [("FOSTER",)],
+    ("foster_KS_2.50", REDUCED_OUTPUT): [],
+    ("foster_KS_1.60", REDUCED_OUTPUT): [("F1-status",)],
     ("wages_CT_2.50", FREE_OUTPUT): [("program-date",)],
     ("wages_SD_1.60", FREE_OUTPUT): [("program-date",)],
     ("wages_HI_2.50", FREE_OUTPUT): [("program-date",)],
-    ("preschool_AL_1.60", FREE_OUTPUT): [("F1",)],
-    ("preschool_AL_1.60", REDUCED_OUTPUT): [("F1",)],
-    ("alimony_AL_1.60", FREE_OUTPUT): [("F2",)],
-    ("alimony_AL_1.60", REDUCED_OUTPUT): [("F2",)],
-    ("wages_AL_1.30", FREE_OUTPUT): [("guideline-year",), ("N5",)],
-    ("wages_AL_1.60", FREE_OUTPUT): [],
-    ("wages_AL_1.60", REDUCED_OUTPUT): [],
-    ("wages_AL_2.50", FREE_OUTPUT): [],
+    ("preschool_KS_1.60", FREE_OUTPUT): [("F1",)],
+    ("preschool_KS_1.60", REDUCED_OUTPUT): [("F1",)],
+    ("alimony_KS_1.60", FREE_OUTPUT): [("F2",)],
+    ("alimony_KS_1.60", REDUCED_OUTPUT): [("F2",)],
+    ("wages_KS_1.30", FREE_OUTPUT): [("guideline-year",), ("N5",)],
+    ("wages_KS_1.60", FREE_OUTPUT): [],
+    ("wages_KS_1.60", REDUCED_OUTPUT): [],
+    ("wages_KS_2.50", FREE_OUTPUT): [],
 }
 
 
@@ -1792,9 +1840,11 @@ def test_named_cells(key):
 @pytest.mark.parametrize(
     "household,output",
     [
-        ("wages_AL_2.50", FREE_OUTPUT),
-        ("wages_AL_1.60", REDUCED_OUTPUT),
+        # Kansas's record is complete; Texas's and North Dakota's are not.
+        ("wages_KS_2.50", FREE_OUTPUT),
+        ("wages_KS_1.60", REDUCED_OUTPUT),
         ("wages_TX_2.50", FREE_OUTPUT),
+        ("wages_ND_3.00", FREE_OUTPUT),
     ],
 )
 def test_an_incomplete_record_is_unrecorded(household, output):

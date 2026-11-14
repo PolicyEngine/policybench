@@ -17,16 +17,20 @@ another answer than the engine for some value of what the stated facts leave
 open. For two kinds of gap, one no one has found yet falls to exclusion: an
 income source (U1 takes every source the engine counts as open unless a
 citation shows the law counts it in full, F2 takes every source it leaves out
-as open, and a stated field the tables do not class stops the rule), and a
-state program (UNRECORDED reads a state whose record no survey has completed
-as if it had a program the engine does not model). A third kind, a free meal
+as open, and a stated field the tables do not class stops the rule), and, in
+a state whose record is not complete, a state program the engine does not
+model (UNRECORDED reads the state as if it had one). That default adds a
+program; it takes none away. A program the engine models but a school may
+not get (Utah's lunch coverage if the appropriation falls short, Washington's
+breakfast coverage, which no statute requires) is read without it only where
+the records mark its participation "condition". A third kind, a free meal
 beyond a student's own eligibility and state programs (the Community
 Eligibility Provision, Provisions 2 and 3, a non-pricing program, a
 district's own funds), the definitions' words leave out: their school makes
 meals free only through those. Any other gap counts only once a clause names
-it; the study's prep record (reviews/web-stage-r5-prep/FINDINGS.md, D1 round
-3) lists each rule of the law the definitions name and what covers it. The
-clauses, each with its finding:
+it; the study's prep record (reviews/web-stage-r5-prep/FINDINGS.md, D1 rounds
+3 and 4) lists each rule of the law the definitions name and what covers it.
+The clauses, each with its finding:
 
 - guideline-year: 42 U.S.C. 1758(b)(1)(A) sets income guidelines for each
   July-to-June school year, so January to June 2026 use the 2025 HHS poverty
@@ -34,23 +38,42 @@ clauses, each with its finding:
   guideline all year (gov/usda/school_meals/state_free_income_limit.yaml:6-9).
 - program-date: the parameter files date some programs within 2026 (CT, SC, NE,
   SD and HI from 2026-07-01); the engine reads every parameter at 2026-01-01.
-- State programs, from the records: each program the engine does not model
-  adds a reading with it, and each it models that a school must meet a
-  condition to join adds a reading without it. The clause takes the
-  program's id: F3 (GA, the FY2026 appropriation for reduced-price meals),
-  F4 (VA, Item 125 para. 39), F6 (WA, RCW 28A.235.135: free meals at K-4
-  schools with 30% or more eligible students), U2 (MD, Meals for
-  Achievement, Md. Code, Educ. 7-704: free breakfast at schools with 40% or
-  more eligible students that the Department selects) and U3 (OR, ORS
-  327.535(8): free breakfast at school sites with 70% or more eligible
-  students). The school is not stated, so each conditioned program reaches
-  every household of its state with someone aged 5 to 17.
-- UNRECORDED: a state whose record is not complete (until the 51-jurisdiction
-  survey lands, every state) may have a program the record does not list. The
-  rule reads it with breakfast and lunch free for all students. A program the
-  definitions count can only make a meal free, so it can turn the free
-  output's 0 into 1 and the reduced output's 1 into 0 and nothing else; free
-  meals for all do both.
+- State programs, from the records (school_meal_state_records.json, which
+  holds the 51-jurisdiction survey): each program the engine does not model
+  adds a reading with it, and each it models that a school gets only on a
+  condition adds a reading without it, in the school years the record gives
+  the program. The clause takes the program's id. The engine does not model
+  F3 (GA, the appropriation for reduced-price meals), F4 (VA, Item 125 para.
+  39), F6 (WA, RCW 28A.235.135: free meals at K-4 schools with 30% or more
+  eligible students), U2 (MD, Meals for Achievement, Md. Code, Educ. 7-704:
+  free breakfast at schools with 40% or more eligible students that the
+  Department selects), U3 (OR, ORS 327.535(8): free breakfast at school
+  sites with 70% or more eligible students), S-AL (the Alabama School
+  Breakfast Grant), S-FL (Fla. Stat. 595.405: free breakfast at schools with
+  80% or more eligible students), S-OK (the Oklahoma agency's July 2025
+  directive that districts pay for all meals), S-TX (Tex. Educ. Code 33.901:
+  free breakfast at campuses with 80% or more eligible students), S-VA (VA,
+  Item 125 C.29.b: breakfast payments a division may use to lower the price
+  students pay), S-WV (the Feed to Achieve initiative) and WA-copay-lunch
+  (RCW 28A.235.160(7): the lunch mandate, kept where Washington's breakfast
+  payment is read as absent). It models, and the records read both ways,
+  AR-copay (the survey's verdict on it is IN_PART), UT-copay-lunch (an LEA
+  may ask parents to cover a shortfall, Utah Code 53F-2-423(7)) and WA-copay
+  (breakfast is a budget's allowable use, not a mandate). The school is not
+  stated, so each of these reaches every household of its state with someone
+  aged 5 to 17.
+- UNRECORDED: a state whose record is not complete may have a program the
+  record does not list. A record is complete only on a verified verdict of
+  the survey; the records file gives each record's verdict. The rule reads
+  an incomplete state with breakfast and lunch free for all students.
+  Premise: the survey asked for programs that make meals free, and such a
+  program can turn the free output's 0 into 1 and the reduced output's 1 into
+  0 and nothing else; free meals for all do both. A program that lowered the
+  reduced price without ending it would move only the reduced output's 1,
+  which this reading also reaches. A program that offered the reduced price
+  above 185% of the guideline would turn the reduced output's 0 into 1, which
+  no clause reaches; the survey's third pass found no such program, but its
+  check was not finished and has no verifier.
 - F2: income the engine's school-meal income (income/sources.yaml) leaves
   out, which 7 CFR 245.6(a)(5)(ii) counts or may count: support payments,
   farm, estate and partnership income, workers' compensation, disability
@@ -268,10 +291,16 @@ STATE_PARAMETERS = (
     "state_free_income_limit_breakfast_only",
 )
 # The state records: one per jurisdiction, each listing the state programs
-# that serve meals free beyond the federal rules (school_meal_state_records.json
-# says what each field means).
+# that serve meals free beyond the federal rules, with the 51-jurisdiction
+# survey's verdict (school_meal_state_records.json says what each field
+# means). The survey asked for programs that make meals free. A program that
+# only lowered the reduced price, or offered it above 185% of the guideline,
+# is in the records only if a pass happened on it: the third pass found no
+# state that sets its own reduced price or extends it, and two Virginia items
+# that let a division lower a charge, both recorded as conditions (F4, S-VA).
+# That check was not finished and has no verifier (check-3, N4).
 RECORDS_FILE = Path(__file__).resolve().with_name("school_meal_state_records.json")
-RECORDS_SHA256 = "feca5dc69bba41e559bc10fabe6ead399f4848e9e0111513714d586ab59a1b2a"
+RECORDS_SHA256 = "810ef290b67b5f1a1df56e3bef8dfc987b5165ec26dc9db56fbe3ed6e74d966c"
 JURISDICTIONS = (
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
     "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
@@ -291,6 +320,26 @@ LIMIT_KINDS = ("free_limit", "free_limit_breakfast")
 # for each.
 SCHOOL_YEARS = {"2025-26": "2026-01-01", "2026-27": "2026-07-01"}
 PARTICIPATION = ("all", "opt-in", "condition")
+# What a record's verdict rests on (the records file's "about" says what each
+# basis means). A record may be complete only on one of COMPLETE_BASES: a
+# verified verdict of the 51-jurisdiction survey.
+VERDICT_BASES = (
+    "verifier-holds",
+    "verifier-holds-set-aside",
+    "verifier-in-part",
+    "none-found-verifier",
+    "none-found-second-unit",
+    "no-verifier",
+)
+COMPLETE_BASES = VERDICT_BASES[:-1]
+# Why a survey row needs no clause.
+NO_CLAUSE_CLASSES = (
+    "special-provision",
+    "subsumed",
+    "no-price-change",
+    "not-in-effect",
+    "local",
+)
 
 # The lists the field table below was written against; the rule stops if a
 # parameter file's list differs.
@@ -817,8 +866,8 @@ OTHER_FLAGS = frozenset(
     }
 )
 
-# The clause order; the records' program clauses (F3, F4, F6, U2, U3, ...) go
-# between program-date and UNRECORDED (factor_order).
+# The clause order; the records' program clauses (F3, F4, F6, U2, U3, S-AL,
+# UT-copay-lunch, ...) go between program-date and UNRECORDED (factor_order).
 FACTORS_BEFORE_RECORDS = ("guideline-year", "program-date")
 FACTORS_AFTER_RECORDS = (
     "UNRECORDED",
@@ -845,12 +894,12 @@ CLAUSES = {
         "the engine reads every parameter at 2026-01-01"
     ),
     "UNRECORDED": (
-        "UNRECORDED {state}: no survey has completed the record of {state}'s "
-        "school-meal programs (school_meal_state_records.json; the "
-        "51-jurisdiction survey, evidence/d2727/state-survey), so the rule reads "
-        "the state as if it had a program the engine does not model that makes "
-        "breakfast and lunch free for all students, the most any program the "
-        "definitions count can do"
+        "UNRECORDED {state}: the 51-jurisdiction survey "
+        "(evidence/d2727/state-survey) has no verified verdict on the record of "
+        "{state}'s school-meal programs (school_meal_state_records.json), so the "
+        "rule reads the state as if it had a program the engine does not model "
+        "that makes breakfast and lunch free for all students, the most a "
+        "program that makes meals free can do"
     ),
     "F2": (
         "F2 income left out: the engine's school-meal income "
@@ -1046,20 +1095,22 @@ class Program:
     @property
     def toggles(self) -> bool:
         """Whether the law has a reading the engine lacks: the engine does not
-        model the program, or a school must meet a condition to join it."""
+        model the program, or a school gets it only on a condition."""
         return self.engine is None or self.participation == "condition"
 
 
 @dataclass(frozen=True)
 class Record:
-    """A jurisdiction's record: its programs, and whether a survey vouches
+    """A jurisdiction's record: its programs, whether the survey vouches
     that they are every program that serves meals free beyond the federal
-    rules."""
+    rules, and the verdict that says so (its basis and its source)."""
 
     state: str
     complete: bool
     source: str
     programs: tuple[Program, ...]
+    basis: str = ""
+    verdict: str = ""
 
 
 def load_records(path: Path | None = None) -> tuple[dict, str]:
@@ -1100,16 +1151,33 @@ def load_records(path: Path | None = None) -> tuple[dict, str]:
                 program.engine not in (None, KIND_PARAMETER.get(program.kind)),
                 program.engine is None and not program.engine_note,
                 program.id in ids or program.id in STATIC_FACTORS,
+                not str(item["verdict"]).strip(),
             ]
             if any(problems):
                 raise ValueError(f"malformed record entry {state} {item}")
             ids.add(program.id)
             programs.append(program)
+        verdict = entry["verdict"]
+        complete = bool(entry["complete"])
+        problems = [
+            verdict["basis"] not in VERDICT_BASES,
+            not verdict["source"].strip(),
+            # A record is complete only on a verified verdict.
+            complete and verdict["basis"] not in COMPLETE_BASES,
+            any(
+                item["class"] not in NO_CLAUSE_CLASSES or not item["reason"].strip()
+                for item in entry["no_clause"]
+            ),
+        ]
+        if any(problems):
+            raise ValueError(f"malformed record {state}: its verdict or reasons")
         records[state] = Record(
             state=state,
-            complete=bool(entry["complete"]),
+            complete=complete,
             source=entry["source"],
             programs=tuple(programs),
+            basis=verdict["basis"],
+            verdict=verdict["source"],
         )
     return records, digest
 
@@ -1768,7 +1836,8 @@ def _plus(a, low: float, high: float):
 
 def _toggle(programs: Programs, program: Program) -> Programs:
     """The engine's programs with a record's program added (the engine does
-    not model it) or taken away (a school must meet a condition to join it)."""
+    not model it) or taken away (it models it, and a school gets it only on a
+    condition)."""
     on = program.engine is None
     if program.kind in LIMIT_KINDS:
         current = getattr(programs, program.kind)
@@ -1996,7 +2065,7 @@ def causes(
 def _program_text(state: str, program: Program) -> str:
     text = f"{program.id} {state} {program.name}: {program.citation}"
     if program.condition:
-        text += f"; a school takes part only as {program.condition}"
+        text += f"; condition: {program.condition}"
     if program.engine is None:
         text += f"; {program.engine_note}"
     else:

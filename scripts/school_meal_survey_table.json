@@ -1,0 +1,695 @@
+{
+ "about": "The part of the 51-jurisdiction survey's table that tests/test_school_meal_exclusions.py holds the state records (school_meal_state_records.json) to: for each jurisdiction, each program row's name, the survey's finding on whether policyengine-us 2.90.4 models it ('yes...', 'no' or 'no, subsumed') and the parameter it names, whether the first sweep found no program, and the items the first sweep mentioned and did not count. The rows are copied from the first sweep's table, not edited; the second and third passes' corrections are in the records' verdicts.",
+ "source": "evidence/d2727/state-survey/survey.json",
+ "source_sha256": "7650b3530c9b1ed515351efcf9fe1f693c295cd0d22b72fce23e54e52f6c5a3c",
+ "source_built": "2026-11-12",
+ "jurisdictions": {
+  "AL": {
+   "name": "Alabama",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Supplemental School Breakfast funding / Alabama School Breakfast Grant",
+     "engine": "no",
+     "parameter": "state_universal_free_breakfast"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "AK": {
+   "name": "Alaska",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": []
+  },
+  "AZ": {
+   "name": "Arizona",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "State-funded reimbursement for reduced-price meals / one-time school meal grants",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "AR": {
+   "name": "Arkansas",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Universal Free Breakfast",
+     "engine": "yes",
+     "parameter": "state_universal_free_breakfast"
+    },
+    {
+     "name": "Reduced-price copay elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "CA": {
+   "name": "California",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "California Universal Meals Program",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "CO": {
+   "name": "Colorado",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Healthy School Meals for All",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Breakfast After the Bell",
+     "engine": "no, subsumed",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Start Smart Nutrition Program",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay (breakfast_only before 2019-08-02)"
+    },
+    {
+     "name": "Child Nutrition School Lunch Protection Program",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "CT": {
+   "name": "Connecticut",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "School Meals: Readiness in School Everyday (RISE)",
+     "engine": "yes",
+     "parameter": "state_universal_free_breakfast + state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Severe-need school breakfast grant (CSDE OM 06-26): not shown to make breakfast free to every student."
+   ]
+  },
+  "DE": {
+   "name": "Delaware",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Free School Meals Program",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    },
+    {
+     "name": "Free school breakfasts",
+     "engine": "yes",
+     "parameter": "state_universal_free_breakfast"
+    }
+   ],
+   "mentioned_not_counted": [
+    "14 Del. C. s. 4137 alternative breakfast service at CEP schools: a delivery requirement, not a CEP election mandate."
+   ]
+  },
+  "DC": {
+   "name": "District of Columbia",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Healthy Schools Act universal breakfast",
+     "engine": "yes",
+     "parameter": "state_universal_free_breakfast"
+    },
+    {
+     "name": "Healthy Schools Act reduced-price copay elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Mayor to help agencies consider CEP: not a mandate."
+   ]
+  },
+  "FL": {
+   "name": "Florida",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Universal school breakfast",
+     "engine": "no",
+     "parameter": "state_universal_free_breakfast"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "GA": {
+   "name": "Georgia",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price meal copay coverage",
+     "engine": "no",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "HI": {
+   "name": "Hawaii",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price meal subsidy",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    },
+    {
+     "name": "Expanded-income or ALICE school meals",
+     "engine": "yes",
+     "parameter": "state_free_income_limit"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "ID": {
+   "name": "Idaho",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": []
+  },
+  "IL": {
+   "name": "Illinois",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Illinois Free Lunch and Breakfast reimbursement",
+     "engine": "no",
+     "parameter": "none"
+    },
+    {
+     "name": "Healthy School Meals for All",
+     "engine": "no",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Breakfast after the bell, 105 ILCS 126/16: does not by itself make breakfast free to all."
+   ]
+  },
+  "IN": {
+   "name": "Indiana",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "IC 20-26-9 breakfast mandate at schools with 15% F/RP eligibility; local universal breakfast (e.g. Crawfordsville 2026-27) not state-funded."
+   ]
+  },
+  "IA": {
+   "name": "Iowa",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "State breakfast reimbursement: not shown to eliminate the reduced-price charge."
+   ]
+  },
+  "KS": {
+   "name": "Kansas",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "2026 HB 2402: districts with a 50% directly certified school must consider CEP."
+   ]
+  },
+  "KY": {
+   "name": "Kentucky",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "702 KAR 6:050: meals free or at reduced cost for children unable to pay; not a copay elimination."
+   ]
+  },
+  "LA": {
+   "name": "Louisiana",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price meal copay coverage",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "ME": {
+   "name": "Maine",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Maine School Meals for All",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals (and state_covers_reduced_price_copay from 2019-07-01)"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "MD": {
+   "name": "Maryland",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Maryland Cares for Kids Act \u2014 reduced-price meal coverage",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay (breakfast_only in FY2022)"
+    },
+    {
+     "name": "Maryland Meals for Achievement In-Classroom Breakfast Program",
+     "engine": "no",
+     "parameter": "state_universal_free_breakfast"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "MA": {
+   "name": "Massachusetts",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Universal Free School Meals",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Universal School Breakfast grant",
+     "engine": "no, subsumed",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Breakfast After the Bell",
+     "engine": "no, subsumed",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "MI": {
+   "name": "Michigan",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Michigan School Meals",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": [
+    "MCL 388.1631f breakfast reimbursement: allows payments; not a no-charge benefit."
+   ]
+  },
+  "MN": {
+   "name": "Minnesota",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Minnesota Free School Meals",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "State School Breakfast Program",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay_breakfast_only / state_covers_reduced_price_copay; kindergarten part subsumed by state_universal_free_meals"
+    },
+    {
+     "name": "State lunch aid: reduced-price copay protection",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Fast Break to Learning: repealed, final payment 2002-03."
+   ]
+  },
+  "MS": {
+   "name": "Mississippi",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": []
+  },
+  "MO": {
+   "name": "Missouri",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "RSMo 191.803 breakfast mandate at 35% schools: not free."
+   ]
+  },
+  "MT": {
+   "name": "Montana",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": []
+  },
+  "NE": {
+   "name": "Nebraska",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Hunger-Free Schools Act",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "NV": {
+   "name": "Nevada",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "Breakfast After the Bell (NRS 387): price depends on eligibility."
+   ]
+  },
+  "NH": {
+   "name": "New Hampshire",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price breakfast reimbursement",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay_breakfast_only"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "NJ": {
+   "name": "New Jersey",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Working Class Families\u2019 Anti-Hunger Act \u2014 expanded income eligibility",
+     "engine": "yes",
+     "parameter": "state_free_income_limit (state_free_income_limit_breakfast_only after FY2027)"
+    },
+    {
+     "name": "State payment of reduced-price meal charges",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Breakfast-after-the-bell supplement: not shown to make breakfast free to all."
+   ]
+  },
+  "NM": {
+   "name": "New Mexico",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Healthy Universal School Meals",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Breakfast After the Bell",
+     "engine": "no, subsumed",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Reduced-price copayment elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "NY": {
+   "name": "New York",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Universal Free School Meals",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "NC": {
+   "name": "North Carolina",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price copay coverage",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    },
+    {
+     "name": "CEP Meal Incentive Program",
+     "engine": "no",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "ND": {
+   "name": "North Dakota",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Expanded eligibility / State 225 meals, including reduced-price copay coverage",
+     "engine": "yes",
+     "parameter": "state_free_income_limit"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "OH": {
+   "name": "Ohio",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Free reduced-price school meals",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Requirement to establish meal programs at certain schools: not free."
+   ]
+  },
+  "OK": {
+   "name": "Oklahoma",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": []
+  },
+  "OR": {
+   "name": "Oregon",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Expanded Income Guidelines, including reduced-price copay elimination",
+     "engine": "yes",
+     "parameter": "state_free_income_limit (and state_covers_reduced_price_copay)"
+    },
+    {
+     "name": "State universal-meal supplement, including CEP Incentive and Provision 2 support",
+     "engine": "no",
+     "parameter": "state_universal_free_meals / state_universal_free_breakfast"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Breakfast after the bell at sites with at least 70% F/RP eligibility (ORS 327.535): the answer says it does not by itself make breakfast free to every student. ANSWER DIFFERS FROM ENGINE NOTE: parameters/gov/usda/school_meals/state_free_income_limit.yaml l.212-214 reads ORS 327.535(8)(b)(B) as making breakfast free to all students at sites where at least 70% are eligible, 'Not modeled'; the round-2 check counted these sites (MANIFEST.md l.3)."
+   ]
+  },
+  "PA": {
+   "name": "Pennsylvania",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Free School Breakfasts for All",
+     "engine": "yes",
+     "parameter": "state_universal_free_breakfast"
+    },
+    {
+     "name": "Reduced-price lunch copay elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "RI": {
+   "name": "Rhode Island",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price copay elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "CEP use described by RIDE: federal, excluded."
+   ]
+  },
+  "SC": {
+   "name": "South Carolina",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Child Nutrition Programs reduced-price copay elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    },
+    {
+     "name": "Supplemental school breakfast program",
+     "engine": "yes",
+     "parameter": "state_universal_free_breakfast"
+    }
+   ],
+   "mentioned_not_counted": [
+    "S.C. Code 59-63-795: qualifying districts must decide publicly on CEP but may decline."
+   ]
+  },
+  "SD": {
+   "name": "South Dakota",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Covering the Cost of Reduced-Price School Meals",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "TN": {
+   "name": "Tennessee",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "Breakfast statute (service at certain schools, extra-expense reimbursement): not free beyond federal."
+   ]
+  },
+  "TX": {
+   "name": "Texas",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Universal Breakfast",
+     "engine": "no",
+     "parameter": "state_universal_free_breakfast"
+    },
+    {
+     "name": "Reduced-Price School Meals Now Free",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay (breakfast_only before 2025-09-01)"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "UT": {
+   "name": "Utah",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "School meal program",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay_lunch_only"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "VT": {
+   "name": "Vermont",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Universal School Meals, Act 64",
+     "engine": "yes",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "VA": {
+   "name": "Virginia",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Reduced-price meal funding",
+     "engine": "no",
+     "parameter": "state_covers_reduced_price_copay"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Breakfast After the Bell funding (voluntary at schools above 45% F/RP in 2026 Act): not shown to make breakfast free to all."
+   ]
+  },
+  "WA": {
+   "name": "Washington",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Meals for Washington Students",
+     "engine": "no",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "State-required CEP participation and reimbursement",
+     "engine": "no",
+     "parameter": "state_universal_free_meals"
+    },
+    {
+     "name": "Reduced-price copay elimination",
+     "engine": "yes",
+     "parameter": "state_covers_reduced_price_copay (lunch_only from 2027-07-01)"
+    }
+   ],
+   "mentioned_not_counted": []
+  },
+  "WV": {
+   "name": "West Virginia",
+   "none_found": false,
+   "programs": [
+    {
+     "name": "Feed to Achieve initiative",
+     "engine": "no",
+     "parameter": "state_universal_free_meals"
+    }
+   ],
+   "mentioned_not_counted": [
+    "Innovative breakfast delivery requirement: not free by itself; HB 2821 (2025, CEP election) introduced only."
+   ]
+  },
+  "WI": {
+   "name": "Wisconsin",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "State per-breakfast reimbursement: not shown to fund free breakfasts."
+   ]
+  },
+  "WY": {
+   "name": "Wyoming",
+   "none_found": true,
+   "programs": [],
+   "mentioned_not_counted": [
+    "2023 HB 192 unpaid-meal assistance: not enacted as a free-meal program."
+   ]
+  }
+ }
+}

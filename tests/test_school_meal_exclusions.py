@@ -18,12 +18,21 @@ Invariants (each a property test below):
 - Each set of clauses the rule reports excludes the cell on its own, and no
   smaller set does.
 - The interval helpers agree with a brute-force check on a grid of points.
+
+The last section holds the real records file to the 51-jurisdiction survey's
+table (scripts/school_meal_survey_table.json, a copy of the part of
+evidence/d2727/state-survey/survey.json the check needs): every survey row
+the engine does not model is in the records, as a program the rule reads
+both ways or with a reason it needs no clause, and a record is complete only
+on a verified verdict.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import itertools
+import json
 import sys
 from pathlib import Path
 
@@ -56,6 +65,9 @@ STATE_PROGRAMS = {
     "AL": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     # No program and a complete record, as for AL.
     "KS": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
+    # Free breakfast for all, and a copay program a school gets only on a
+    # condition (CONDITIONED).
+    "AR": ((0, 0), (1, 1), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
     "GA": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     "VA": ((0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)),
     "WA": ((0, 0), (0, 0), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)),
@@ -81,11 +93,15 @@ UNMODELED = {
     "MD": ("U2", "universal_breakfast"),
     "OR": ("U3", "universal_breakfast"),
 }
+# Programs the engine models that a school gets only on a condition: the
+# rule reads each with and without it.
+CONDITIONED = {"AR": "copay_both", "UT": "copay_lunch"}
 
 
 def make_records() -> dict:
     """A record for each made-up state, complete but for TX: a program for
-    each parameter value the state has, and the programs in UNMODELED."""
+    each parameter value the state has (on a condition where CONDITIONED
+    says so), and the programs in UNMODELED."""
     kinds = list(rule.KIND_PARAMETER)
     records = {}
     for code, values in STATE_PROGRAMS.items():
@@ -96,6 +112,7 @@ def make_records() -> dict:
             )
             if periods:
                 limit = kind in rule.LIMIT_KINDS
+                conditioned = CONDITIONED.get(code) == kind
                 programs.append(
                     rule.Program(
                         id=f"{code}-{kind}",
@@ -104,8 +121,8 @@ def make_records() -> dict:
                         name=kind,
                         citation="made up",
                         cited="opened",
-                        participation="all",
-                        condition=None,
+                        participation="condition" if conditioned else "all",
+                        condition="a made-up condition" if conditioned else None,
                         periods=periods,
                         engine=rule.KIND_PARAMETER[kind],
                         engine_note=None,
@@ -327,6 +344,57 @@ def test_a_program_toggles_only_in_the_school_years_its_periods_name():
         # Free in either half of 2026 parts from the engine's 0.
         assert rule.causes(f, parameters, FREE) == [("S-KS",)], periods
         assert rule.causes(f, parameters, REDUCED) == [], periods
+
+
+def test_a_modeled_program_a_school_may_not_get_reads_both_ways():
+    band, above = 1.6 * g(2026), 2.5 * g(2026)
+    # UT pays the reduced-price lunch charge on a condition (an LEA may ask
+    # parents to cover a shortfall). With it, lunch is free and breakfast at
+    # the reduced price; without it, both are at the reduced price. Only the
+    # free output moves.
+    assert causes(state="UT", wages=band) == [("UT-copay_lunch",)]
+    assert causes(REDUCED, state="UT", wages=band) == []
+    assert causes(state="UT", wages=above) == []
+    assert causes(REDUCED, state="UT", wages=above) == []
+    # AR serves breakfast free to all and pays the reduced-price charge on a
+    # condition. Without the copay program lunch is at the reduced price and
+    # breakfast still free: only the reduced output moves.
+    assert causes(state="AR", wages=band) == []
+    assert causes(REDUCED, state="AR", wages=band) == [("AR-copay_both",)]
+    assert causes(state="AR", wages=above) == []
+    # The rule adds a program; it takes one away only on a condition: PA's
+    # same two programs, with no condition, exclude nothing.
+    assert causes(state="PA", wages=band) == []
+    assert causes(REDUCED, state="PA", wages=band) == []
+    # Washington as the records hold it: the copay program on a condition
+    # (breakfast is a budget's allowable use) and the lunch mandate as a
+    # program of its own, which the engine does not model apart from it.
+    records = dict(PARAMETERS.records)
+    copay, k4 = records["WA"].programs
+    lunch = dataclasses.replace(k4, id="WA-lunch", kind="copay_lunch")
+    records["WA"] = dataclasses.replace(
+        records["WA"],
+        programs=(
+            dataclasses.replace(
+                copay, participation="condition", condition="a made-up condition"
+            ),
+            lunch,
+            k4,
+        ),
+    )
+    split = dataclasses.replace(PARAMETERS, records=records)
+    rule.check_records(split.records, split.state)
+    f = rule.facts_from_scenario(household(state="WA", wages=band), split)
+    readings = {
+        (programs.copay_both, programs.copay_lunch)
+        for programs, _ in rule._law_readings(
+            f, split, frozenset({"WA-copay_both", "WA-lunch"})
+        )
+    }
+    # Both meals covered (the engine), lunch only, and neither.
+    assert readings == {(True, False), (True, True), (False, True), (False, False)}
+    assert rule.causes(f, split, FREE) == [("WA-copay_both",)]
+    assert rule.causes(f, split, REDUCED) == [("WA-copay_both",)]
 
 
 def test_a_state_with_no_complete_record_is_unrecorded():
@@ -807,10 +875,7 @@ def test_the_documentation_names_each_clause_and_the_left_out_fields():
     text = rule.documentation(f, found, PARAMETERS)
     assert text.startswith("d2758 rule")
     assert "F3; or F2" in text
-    assert (
-        "F3 GA copay_both: made up; a school takes part only as a made-up condition"
-        in text
-    )
+    assert "F3 GA copay_both: made up; condition: a made-up condition" in text
     assert rule.CLAUSES["F2"].split(":")[0] in text
     assert "alimony_income" in text
     assert "{fields}" not in text and "{state}" not in text
@@ -870,6 +935,27 @@ def test_load_records_refuses_other_files(tmp_path):
     assert sorted(records) == sorted(rule.JURISDICTIONS)
 
 
+def test_load_records_refuses_a_complete_record_without_a_verified_verdict(
+    tmp_path, monkeypatch
+):
+    # Even with the pin moved to it, a file that marks complete a record no
+    # verifier examined is refused (the lead's call 4, d2758 round 4).
+    data = json.loads(rule.RECORDS_FILE.read_text())
+    state = next(
+        code
+        for code, entry in data["jurisdictions"].items()
+        if entry["verdict"]["basis"] == "no-verifier"
+    )
+    data["jurisdictions"][state]["complete"] = True
+    path = tmp_path / "records.json"
+    path.write_text(json.dumps(data, indent=1) + "\n")
+    monkeypatch.setattr(
+        rule, "RECORDS_SHA256", hashlib.sha256(path.read_bytes()).hexdigest()
+    )
+    with pytest.raises(ValueError, match=f"malformed record {state}"):
+        rule.load_records(path)
+
+
 def test_load_parameters_refuses_other_files(tmp_path):
     for relative in rule.PARAMETER_SHA256:
         path = tmp_path / relative
@@ -877,6 +963,122 @@ def test_load_parameters_refuses_other_files(tmp_path):
         path.write_text("description: not the engine's\n")
     with pytest.raises(ValueError, match="is not policyengine-us 2.90.4's"):
         rule.load_parameters(tmp_path)
+
+
+# The records against the survey ------------------------------------------------
+
+SURVEY_TABLE_FILE = rule.RECORDS_FILE.with_name("school_meal_survey_table.json")
+# What a verdict's source must name for each basis.
+BASIS_NAMES = {
+    "verifier-holds": "verifier HOLDS",
+    "verifier-holds-set-aside": "verifier HOLDS",
+    "verifier-in-part": "verifier IN_PART",
+    "none-found-verifier": "verifier HOLDS",
+    "none-found-second-unit": "Third pass r2",
+    "no-verifier": "verifier examined",
+}
+
+
+def _records_and_table():
+    records = json.loads(rule.RECORDS_FILE.read_text(encoding="utf-8"))
+    data = SURVEY_TABLE_FILE.read_bytes()
+    return records, json.loads(data), hashlib.sha256(data).hexdigest()
+
+
+def _reads_both_ways(program: dict) -> bool:
+    return program["engine"] is None or program["participation"] == "condition"
+
+
+def test_the_records_name_the_survey_table_they_fold_in():
+    records, table, digest = _records_and_table()
+    survey = records["survey"]
+    assert survey["table_copy"] == "scripts/school_meal_survey_table.json"
+    assert survey["table_copy_sha256"] == digest
+    assert survey["table"] == table["source"]
+    assert survey["table_sha256"] == table["source_sha256"]
+    assert sorted(table["jurisdictions"]) == sorted(rule.JURISDICTIONS)
+    assert sorted(records["jurisdictions"]) == sorted(rule.JURISDICTIONS)
+
+
+def test_every_survey_row_is_in_the_records():
+    # A row of the survey's table that the engine does not model is in its
+    # jurisdiction's record as a program the rule reads both ways, or with a
+    # reason it needs no clause. A row the engine models is a program with an
+    # engine entry. Each item the first sweep set aside is there too.
+    records, table, _ = _records_and_table()
+    problems = []
+    for state, rows in table["jurisdictions"].items():
+        record = records["jurisdictions"][state]
+        programs, reasons = record["programs"], record["no_clause"]
+        for survey_row in rows["programs"]:
+            name = survey_row["name"]
+            as_program = [p for p in programs if name in p["survey"]]
+            as_reason = [r for r in reasons if r["survey"] == name]
+            if survey_row["engine"].startswith("yes"):
+                if not any(p["engine"] is not None for p in as_program):
+                    problems.append((state, name, "a modeled row, no modeled program"))
+            elif not (any(_reads_both_ways(p) for p in as_program) or as_reason):
+                problems.append((state, name, "neither read both ways nor reasoned"))
+            if as_program and as_reason:
+                problems.append((state, name, "both a program and a reason"))
+        for index in range(len(rows["mentioned_not_counted"])):
+            if not any(item.get("set_aside") == index for item in programs + reasons):
+                problems.append((state, index, "a set-aside item not in the record"))
+        if rows["none_found"] and any(p["engine"] is not None for p in programs):
+            problems.append((state, "none found", "yet a modeled program"))
+    assert problems == []
+
+
+def test_every_program_and_reason_stands_on_the_survey():
+    records, table, _ = _records_and_table()
+    for state, record in records["jurisdictions"].items():
+        rows = table["jurisdictions"][state]
+        names = {survey_row["name"] for survey_row in rows["programs"]}
+        asides = range(len(rows["mentioned_not_counted"]))
+        for program in record["programs"]:
+            assert program["verdict"].strip(), (state, program["id"])
+            assert set(program["survey"]) <= names, (state, program["id"])
+            # A row of the table, an item the first sweep set aside, or an
+            # item a later pass found.
+            assert (
+                program["survey"]
+                or program.get("set_aside") in asides
+                or program.get("pass_item")
+            ), (state, program["id"])
+        for item in record["no_clause"]:
+            assert item["class"] in rule.NO_CLAUSE_CLASSES, (state, item)
+            assert item["reason"].strip() and item["verdict"].strip(), (state, item)
+            grounds = [
+                item["survey"] in names,
+                item["set_aside"] in asides,
+                bool(item.get("pass_item")),
+            ]
+            assert sum(grounds) == 1, (state, item)
+
+
+def test_a_record_is_complete_only_on_a_verified_verdict():
+    records, table, _ = _records_and_table()
+    loaded, _ = rule.load_records()
+    for state, record in records["jurisdictions"].items():
+        verdict, rows = record["verdict"], table["jurisdictions"][state]
+        basis = verdict["basis"]
+        assert basis in rule.VERDICT_BASES, state
+        # The verdict names its source.
+        assert BASIS_NAMES[basis] in verdict["source"], state
+        assert record["complete"] == (basis in rule.COMPLETE_BASES), state
+        if basis.startswith("none-found"):
+            assert rows["none_found"], state
+            assert all(p["engine"] is None for p in record["programs"]), state
+        if basis == "verifier-in-part":
+            # What the verifier left open is a program the rule reads both ways.
+            assert any(_reads_both_ways(p) for p in record["programs"]), state
+        assert loaded[state].complete == record["complete"], state
+        assert (loaded[state].basis, loaded[state].verdict) == (
+            basis,
+            verdict["source"],
+        ), state
+    incomplete = sorted(s for s, r in loaded.items() if not r.complete)
+    assert incomplete == ["CA", "HI", "MA", "ND", "NE", "NY", "TX"]
 
 
 # Properties -------------------------------------------------------------------
@@ -889,6 +1091,8 @@ ADDITIVE = (
     "F6",
     "U2",
     "U3",
+    "AR-copay_both",
+    "UT-copay_lunch",
     "UNRECORDED",
     "F2",
     "U1",
