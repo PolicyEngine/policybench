@@ -1154,8 +1154,9 @@ def test_the_loss_floor_bounds_readings_without_the_head():
     Dependent of 45. The young-core reading leaves the spouse out, so
     without the floor the lowest is -0.05; the floor puts it at the spouse's
     loss over the size-1 guideline. The board's scenario_064 (beside another
-    adult): the Dependent of 27's pre-tax reductions of wages, $8,013, over
-    the size-1 guideline give -55.2%; without the floor, -42.0%."""
+    adult): the Dependent of 27's pre-tax reductions of wages ($7,995) and
+    traditional IRA contribution ($18), $8,013 in all, over the size-1
+    guideline give -55.2%; without the floor, -42.0%."""
     base = g(2026, "KS", 3)
     scenario = young_household(
         [
@@ -1322,18 +1323,35 @@ def test_an_unclassified_field_stops_the_rule():
 
 def test_the_inputs_traced_through_the_engine_have_their_classes():
     """Call 38 (runs/d2758-round4/probes/b8/engine-readings.md): five inputs
-    the draw prints. is_military, the Form 4952 election and the SSTB wage
-    limit change nothing; a casualty loss may lower Medicaid's income; the
-    unrecaptured section 1250 gain, a tax-unit input, is part of a member's
-    long-term capital gain."""
+    the draw prints. is_military and the SSTB wage limit change nothing; a
+    casualty loss may lower Medicaid's income; the unrecaptured section 1250
+    gain, a tax-unit input, is part of a member's long-term capital gain; and
+    (call 49) the Form 4952 election is part of the member's own qualified
+    dividends or long-term capital gain, and income the engine leaves out
+    where the member states neither."""
     wages = 1.6 * g(2026, "KS")
     control = facts(state="KS", wages=wages)
     for inputs in (
         {"is_military": True},
-        {"investment_income_elected_form_4952": 5_000.0},
         {"sstb_w2_wages_from_qualified_business": 5_000.0},
     ):
         assert facts(state="KS", wages=wages, adult_inputs=inputs) == control, inputs
+    elected = {"investment_income_elected_form_4952": 5_000.0}
+    alone = facts(state="KS", wages=wages, adult_inputs=elected)
+    assert alone.counted == control.counted
+    assert (alone.left_out_low, alone.left_out_high) == (0.0, 5_000.0)
+    assert alone.left_out_fields == ("investment_income_elected_form_4952",)
+    assert alone.dcm_ratio_min == control.dcm_ratio_min
+    # DCM's highest ratio is to the 2025 guideline.
+    assert alone.dcm_ratio_max == pytest.approx(
+        control.dcm_ratio_max + 5_000.0 / g(2025, "KS")
+    )
+    for parent in ("qualified_dividend_income", "long_term_capital_gains"):
+        # Beside either parent, smaller than the election, it adds nothing.
+        stated = {parent: 1_000.0}
+        assert facts(
+            state="KS", wages=wages, adult_inputs={**stated, **elected}
+        ) == facts(state="KS", wages=wages, adult_inputs=stated), parent
     lost = facts(state="KS", wages=wages, adult_inputs={"casualty_loss": 5_000.0})
     assert lost.counted == control.counted and lost.left_out_high == 0.0
     assert lost.dcm_ratio_min == pytest.approx(

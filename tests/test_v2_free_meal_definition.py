@@ -424,17 +424,12 @@ LAW_READING = {
         f"{MANUAL} p. 32: Low-income Home Energy Assistance Act payments",
     ),
     "fdpir": (NOT_INCOME, "a categorical route (7 CFR 245.2), not income"),
-    # A loss of property, an election and a limit: income is counted before
-    # deductions (Manual p. 24), and none of the three is money received.
+    # A loss of property and a limit: income is counted before deductions
+    # (Manual p. 24), and neither is money received.
     "casualty_loss": (
         NOT_INCOME,
         f"{MANUAL} p. 24 counts income before deductions; a loss of property is not "
         "money received",
-    ),
-    "investment_income_elected_form_4952": (
-        NOT_INCOME,
-        "an election over dividends and gains stated elsewhere (26 U.S.C. "
-        "163(d)(4)(B), not opened)",
     ),
     "sstb_w2_wages_from_qualified_business": (
         NOT_INCOME,
@@ -444,6 +439,15 @@ LAW_READING = {
     "unrecaptured_section_1250_gain": (
         OPEN,
         f"part of the long-term capital gain; {MANUAL} names no capital gains; p. 32",
+    ),
+    # investment_income_elected_form_4952.py:8-11: "net capital gain and
+    # qualified dividends the taxpayer elects to include in investment
+    # income" (Form 4952 line 4g). The prompt prints it with no word that it
+    # is a part, so where the member states neither (PARTS) it is open.
+    "investment_income_elected_form_4952": (
+        OPEN,
+        f"part of qualified dividends or the long-term capital gain; {CFR} "
+        f"'investments', {MANUAL} p. 26 investment income; it names no capital gains",
     ),
 }
 # Amounts that are not income: expenses (Manual p. 29: money a household pays
@@ -535,6 +539,12 @@ PARTS = {
     # A tax-unit amount the engine's documentation calls part of a member's
     # long-term capital gain (unrecaptured_section_1250_gain.py).
     "unrecaptured_section_1250_gain": ("long_term_capital_gains",),
+    # A member's amount elected out of its qualified dividends and net
+    # capital gain (investment_income_elected_form_4952.py:8-11).
+    "investment_income_elected_form_4952": (
+        "qualified_dividend_income",
+        "long_term_capital_gains",
+    ),
 }
 # An input the engine ignores when its parent is stated: the prompt shows
 # both, so the law may count it or not.
@@ -2504,7 +2514,7 @@ def test_the_engine_with_a_member_stated_unrelated_to_the_head():
     the child is not the head's, so the words also read its Medicaid
     household without the head (the child alone, no income, the top open),
     and the rule names DCM for both cells. Without the statement the head's
-    household (186% after the five points, to 191% over the 2025 guideline)
+    household (186% after the five points, to 195% of the 2025 guideline)
     is the only reading, and both cells are kept. A Dependent of 45 stated
     unrelated beside the head's own child of 10 changes no reading: the
     words and the rule give what they give without the statement."""
