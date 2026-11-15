@@ -176,8 +176,11 @@ The clauses, each with its finding:
   wages taken off (all of NOT_INCOME but DCM_NOT_DEDUCTIONS); a child's income
   only where it is a loss; each adult other than the head and spouse in or
   out of the child's household; in the young-core shape below, a floor under
-  every reading; one more member for each pregnant member; the 2026
-  guideline and the five points. From above: every stated income in
+  every reading; where the rule takes a household without the head and
+  spouse, every member's loss over the guideline for one person as a floor
+  too, since those readings reach smaller households than the listed ones;
+  one more member for each pregnant member; the 2026 guideline and the five
+  points. From above: every stated income in
   full but what MAGI never counts (DCM_NOT_COUNTED), no deduction, a loss as
   zero, each other adult in or out, no extra member, the 2025 guideline, no
   disregard, and no bound where the engine computes unemployment
@@ -1704,7 +1707,14 @@ def _dcm_ratios(
     floor lies below some of the law's readings: a margin.
 
     In both readings a child adds income to the lowest only where it is a
-    loss, and a pregnant member adds one to the lowest's family size."""
+    loss, and a pregnant member adds one to the lowest's family size.
+
+    Where the second reading is taken, the lowest is also at most every
+    member's loss and the household's own over the guideline for one person,
+    less the five points: that reading reaches households smaller than the
+    ones listed here (a child alone, or with one parent or sibling), where a
+    loss weighs more. The second reading's lowest is already at or under
+    -0.05, so this floor moves no cell."""
     core, others, children, reasons = _dcm_members(scenario)
     if not core:
         return INF, INF, (), False
@@ -1719,6 +1729,7 @@ def _dcm_ratios(
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group.update(scenario.get(entity) or {})
     base_low, base_high, fields = _dcm_income(group)
+    group_low = base_low
 
     def own_of(person):
         own = {"employment_income": person.get("employment_income", 0.0)}
@@ -1789,6 +1800,18 @@ def _dcm_ratios(
         )
         highest = max(
             highest, high / parameters.guideline(2025, scenario["state"], members)
+        )
+    if head_out:
+        # A floor under the readings without the head and spouse, which reach
+        # households smaller than these (a child alone, or with one parent or
+        # sibling): none counts more loss than every member's and the
+        # household's own, nor has fewer members than one.
+        losses = min(0.0, group_low) + sum(
+            min(0.0, part(person)[0]) for person in [*core, *others, *children]
+        )
+        lowest = min(
+            lowest,
+            losses / parameters.guideline(2026, scenario["state"], 1) - DCM_DISREGARD,
         )
     if modeled_ui or head_out:
         # Computed unemployment compensation, or cash support from the head
