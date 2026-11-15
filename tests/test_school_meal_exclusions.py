@@ -1031,6 +1031,70 @@ def test_a_head_and_spouse_too_young_to_be_a_childs_parents():
             assert rule.causes(f, PARAMETERS, output) == []
 
 
+def test_a_child_stated_unrelated_to_the_head_has_a_household_without_it():
+    """Call 39: where the words state that a listed child is not related to
+    the head or spouse (the prompt prints "is related to head or spouse: no"
+    under the child), it is not their child, and 42 CFR 435.603(f)(2)(i)
+    sends it to (f)(3), whose household leaves them out. A head of 40 with
+    wages that put the head's household just over 185% (191% of the size-2
+    guideline less five points): the child alone has no income, Medicaid may
+    certify it free, and DCM excludes both cells. With no such statement the
+    head's household is the only reading, and both cells are kept."""
+    wages = 1.91 * g(2026, "KS")
+    unrelated = {"is_related_to_head_or_spouse": False}
+    f = rule.facts_from_scenario(
+        young_household([("head", 40, wages)], [("child1", 10, 0.0, unrelated)]),
+        PARAMETERS,
+    )
+    assert f.dcm_reasons == (rule.DCM_UNRELATED,)
+    assert f.dcm_head_out
+    assert f.dcm_ratio_min == pytest.approx(-0.05)
+    assert f.dcm_ratio_max == rule.INF
+    for output in rule.OUTPUTS:
+        assert rule.causes(f, PARAMETERS, output) == [("DCM",)]
+    text = rule._clause_text("DCM", f, PARAMETERS)
+    assert "a listed child is not related to the head or spouse" in text
+    control = rule.facts_from_scenario(
+        young_household([("head", 40, wages)], [("child1", 10)]), PARAMETERS
+    )
+    assert control.dcm_reasons == () and not control.dcm_head_out
+    assert control.dcm_ratio_min == pytest.approx(1.91 - 0.05)
+    assert control.dcm_ratio_max == pytest.approx(wages / g(2025, "KS"))
+    for output in rule.OUTPUTS:
+        assert rule.causes(control, PARAMETERS, output) == []
+
+
+def test_an_adult_or_head_stated_unrelated_changes_no_medicaid_reading():
+    """Call 39: DCM certifies the children. A Dependent stated unrelated to
+    the head or spouse, beside the head's own child, moves that adult's own
+    Medicaid household, not the child's; beside a child the Dependent already
+    brings the reading without the head and spouse (DCM_BESIDE_ADULT), with
+    every subset of the other adults, so nothing changes. A head stated
+    unrelated (the only statements in one cached build) says nothing of the
+    children either."""
+    unrelated = {"is_related_to_head_or_spouse": False}
+    wages = 1.91 * g(2026, "KS", 3)
+    stated = young_household(
+        [("head", 40, wages), ("dependent1", 45, 0.0, unrelated)], [("child1", 10)]
+    )
+    control = young_household(
+        [("head", 40, wages), ("dependent1", 45)], [("child1", 10)]
+    )
+    f = rule.facts_from_scenario(stated, PARAMETERS)
+    assert f.dcm_reasons == (rule.DCM_BESIDE_ADULT,)
+    assert f == rule.facts_from_scenario(control, PARAMETERS)
+    for output in rule.OUTPUTS:
+        assert rule.causes(f, PARAMETERS, output) == rule.causes(
+            rule.facts_from_scenario(control, PARAMETERS), PARAMETERS, output
+        )
+    wages = 1.91 * g(2026, "KS")
+    head = young_household([("head", 40, wages, unrelated)], [("child1", 10)])
+    lone = young_household([("head", 40, wages)], [("child1", 10)])
+    assert rule.facts_from_scenario(head, PARAMETERS) == rule.facts_from_scenario(
+        lone, PARAMETERS
+    )
+
+
 def test_every_school_age_member_the_head_or_spouse_is_children():
     """check-7b's household: a head of 54 with $23,219 of Social Security
     and a spouse of 17, in Kansas (no program) and California (free meals
