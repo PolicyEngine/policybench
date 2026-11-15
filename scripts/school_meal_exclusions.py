@@ -211,7 +211,10 @@ The clauses, each with its finding:
   the household lists only a head, a spouse and children, the rule sets that
   reading aside unless the stated ages rule out a natural parent: where
   some listed child has every head and spouse less than 13 years older
-  (DCM_PARENT_GAP), the rule takes it. Where the household also lists
+  (DCM_PARENT_GAP), the rule takes it. Where the words state that a listed
+  child is not related to the head or spouse (the prompt prints "is related
+  to head or spouse: no" under the child), it is not their child, and the
+  rule takes it too (DCM_UNRELATED). Where the household also lists
   another adult (a "Dependent N"), who may be the child's parent, the rule
   takes that reading too. The reading is every child with any subset of
   the other adults, without the head and spouse. Every listed child but a
@@ -963,8 +966,10 @@ HEAD_START_FLAGS = frozenset(
 )
 # Flags that reach the school-meal tiers only through SNAP, TANF, SSI or
 # unemployment compensation eligibility, which the rule already leaves open
-# (the engine's other school-meal income sources are inputs). is_military is
-# traced in runs/d2758-round4/probes/b8/engine-readings.md.
+# (the engine's other school-meal income sources are inputs). is_military and
+# is_related_to_head_or_spouse are traced in runs/d2758-round4/probes/b8/
+# engine-readings.md. A listed child stated not related to the head or spouse
+# also opens DCM's second reading (DCM_UNRELATED, _dcm_members).
 OTHER_FLAGS = frozenset(
     {
         "attends_eligible_educational_institution_for_american_opportunity_credit",
@@ -981,6 +986,7 @@ OTHER_FLAGS = frozenset(
         "is_paid_hourly",
         "is_pregnant",
         "is_pursuing_credential_for_american_opportunity_credit",
+        "is_related_to_head_or_spouse",
         "is_self_employed",
         "is_separated",
         "is_snap_abawd_discretionary_exempt",
@@ -1139,12 +1145,27 @@ DCM_YOUNG_CORE_TEXT = (
     "and the demonstrations certify a child who lives with a child who "
     "receives Medicaid (Eligibility Manual p. 37)"
 )
+# For a household that states a listed child not related to the head or
+# spouse (the prompt prints "- is related to head or spouse: no" under the
+# child's heading):
+DCM_UNRELATED_TEXT = (
+    ". In this household the words state that a listed child is not related "
+    "to the head or spouse, so it is not their child: 435.603(f)(2)(i) sends a "
+    "tax dependent other than the taxpayer's spouse or child to (f)(3), whose "
+    "household is the child, its parents and its siblings under the State's "
+    "age, so the rule takes that reading too: a child's household may be the "
+    "children and any subset of the other adults, without the head and "
+    "spouse, and a State may add cash support from the head (435.603(d)(3)), "
+    "which the facts do not state"
+)
 DCM_BESIDE_ADULT = "beside another adult"
 DCM_AGE_GAP = "no parent by age"
+DCM_UNRELATED = "stated unrelated"
 DCM_YOUNG_CORE = "young head or spouse"
 DCM_SECOND_READINGS = {
     DCM_BESIDE_ADULT: DCM_OTHER_ADULTS,
     DCM_AGE_GAP: DCM_AGE_GAP_TEXT,
+    DCM_UNRELATED: DCM_UNRELATED_TEXT,
     DCM_YOUNG_CORE: DCM_YOUNG_CORE_TEXT,
 }
 
@@ -1674,9 +1695,16 @@ def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
     Medicaid readings also take a child's household without the head and
     spouse (DCM_SECOND_READINGS): DCM_BESIDE_ADULT where another adult is
     listed beside a child; DCM_AGE_GAP where some listed child has every
-    head and spouse less than DCM_PARENT_GAP years older; DCM_YOUNG_CORE
-    where a head or spouse under 18, another adult and no other child are
-    listed."""
+    head and spouse less than DCM_PARENT_GAP years older; DCM_UNRELATED where
+    the words state a listed child not related to the head or spouse
+    (is_related_to_head_or_spouse False); DCM_YOUNG_CORE where a head or
+    spouse under 18, another adult and no other child are listed.
+
+    The statement counts on a listed child only. On an adult other than the
+    head and spouse it moves that adult's own Medicaid household, not a
+    child's, and DCM certifies the children; such an adult beside a child
+    already brings DCM_BESIDE_ADULT, whose reading holds every subset of the
+    other adults. On the head or spouse it says nothing of the children."""
     core = _head_and_spouse(scenario)
     adults = list(scenario.get("adults", []))
     others = [a for a in adults if all(a is not c for c in core)]
@@ -1693,6 +1721,11 @@ def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
         for child in children
     ):
         reasons.append(DCM_AGE_GAP)
+    if any(
+        (child.get("inputs") or {}).get("is_related_to_head_or_spouse") is False
+        for child in children
+    ):
+        reasons.append(DCM_UNRELATED)
     if others and not children and any(int(c["age"]) < MINOR_AGE for c in core):
         reasons.append(DCM_YOUNG_CORE)
     return core, others, children, tuple(reasons)
@@ -1718,10 +1751,11 @@ def _dcm_ratios(
     the first the head and spouse (or the first adult) are the child's
     parents and claim it, so the household is theirs: they and every child,
     with each other adult in or out. The second is taken only where the
-    household lists another adult beside a child, or where some listed child
+    household lists another adult beside a child, where some listed child
     has every head and spouse less than DCM_PARENT_GAP years older (the
     stated ages rule out a natural parent among them; the draw gives the
-    label "Child N" by age): the child is not the head's or spouse's, so
+    label "Child N" by age), or where the words state a listed child not
+    related to the head or spouse: the child is not the head's or spouse's, so
     (f)(2)(i) sends it to (f)(3)(iii), whose household is the child, its
     parents and its siblings under the State's age. That is every child and
     any subset of the other adults, without the head and spouse. A State may
