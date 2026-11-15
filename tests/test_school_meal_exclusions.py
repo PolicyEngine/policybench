@@ -14,8 +14,9 @@ Invariants (each a property test below):
   program-date, Head Start, status and float32 clauses replace a reading
   rather than add one, so the rule judges a cell by all of its applicable
   clauses together (causes() starts there).
-- A household with no one aged 5 to 17, or one that states SNAP or TANF
-  receipt, FDPIR or homelessness, has no excluded cell.
+- A household with no one aged 5 to 17 has no excluded cell, nor has one
+  that states SNAP or TANF receipt, FDPIR or homelessness unless everyone
+  aged 5 to 17 is the head or spouse (CHILDREN).
 - Each set of clauses the rule reports excludes the cell on its own, and no
   smaller set does.
 - The interval helpers agree with a brute-force check on a grid of points.
@@ -921,6 +922,142 @@ def test_a_flagged_child_and_no_flagged_adult_leave_no_adult_the_head():
     assert rule._head_and_spouse(scenario) == scenario["adults"][:1]
 
 
+# A head or spouse under 18 beside another adult with no other child listed,
+# with the fields DCM names: check-7c's smallest C1 and C2 households,
+# verify-7's part D and check-7a's Kansas rows 1 and 4 (round 4, the lead's
+# call 28).
+YOUNG_CORE = {
+    "C1": (
+        [("dependent1", 18, 0.0, {"social_security_disability": 10_820.0})],
+        [("head", 17, 0.0, {"taxable_interest_income": 21_640.0})],
+        ("social_security_disability", "taxable_interest_income"),
+    ),
+    "C2": (
+        [("dependent1", 45)],
+        [("head", 17, 0.0, {"social_security_survivors": 34_624.0})],
+        ("social_security_survivors",),
+    ),
+    "verify-7 D": (
+        [
+            ("head", 18, 0.0, {"social_security_survivors": 45_000.0}),
+            ("dependent1", 45),
+        ],
+        [("spouse", 17)],
+        ("social_security_survivors",),
+    ),
+    "check-7a row 1": (
+        [("dependent1", 45, 0.0, {"social_security_retirement": 10_000.0})],
+        [("head", 17, 0.0, {"social_security_survivors": 25_000.0})],
+        ("social_security_retirement", "social_security_survivors"),
+    ),
+    "check-7a row 4": (
+        [
+            ("head", 30, 30_000.0),
+            ("dependent1", 50, 0.0, {"social_security_retirement": 15_000.0}),
+        ],
+        [("spouse", 17)],
+        ("employment_income", "social_security_retirement"),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(YOUNG_CORE))
+def test_a_head_or_spouse_under_18_beside_another_adult_leaves_dcm_open(name):
+    """Where a head or spouse under 18 is listed beside another adult and no
+    other child, 435.603(d)(2)(ii), (d)(2)(i) and the Manual's p. 37 reach
+    the member's Medicaid household, and the facts settle no filing test,
+    so DCM's range runs from five points below zero with no top: Medicaid
+    may certify the member free, and DCM alone excludes both cells. Every
+    member aged 5 to 17 is the head or spouse, so CHILDREN does too. The
+    members' income fields are DCM's."""
+    adults, children, fields = YOUNG_CORE[name]
+    f = rule.facts_from_scenario(young_household(adults, children), PARAMETERS)
+    assert f.dcm_head_out
+    assert f.dcm_reasons == (rule.DCM_YOUNG_CORE,)
+    assert f.dcm_ratio_min == pytest.approx(-0.05)
+    assert f.dcm_ratio_max == rule.INF
+    assert f.dcm_fields == fields
+    assert f.school_age_core_only
+    for output in rule.OUTPUTS:
+        assert rule.causes(f, PARAMETERS, output) == [("DCM",), ("CHILDREN",)]
+    text = rule._clause_text("DCM", f, PARAMETERS)
+    assert "435.603(d)(2)(ii)" in text
+    assert "so the rule leaves the range open" in text
+    assert "{other_adults}" not in text
+
+
+def test_a_head_and_spouse_too_young_to_be_a_childs_parents():
+    """Where every head and spouse is less than 13 years older than a listed
+    child, the stated ages rule out a natural parent among them, and the
+    draw gives the label "Child N" by age: DCM also reads the child's
+    household without them. check-7c's smallest AGE-GAP household (a head of
+    19 with wages at 160% of the size-2 guideline and a child of 14): the
+    child alone has no income, Medicaid may certify it free, and DCM
+    excludes both cells; with a head of 27 the head may be the parent, the
+    range is the head's household's (155% to 164%), and both cells are kept.
+    The same with a head of 20 and a spouse of 19 beside a child of 8, and
+    with a head of 40 and the same spouse."""
+    pairs = (
+        ([("head", 19, 1.6 * g(2026, "KS")), ("child1", 14)], 27, 2),
+        ([("head", 20, 1.6 * g(2026, "KS", 3)), ("spouse", 19), ("child1", 8)], 40, 3),
+    )
+    for members, older, size in pairs:
+        adults = [m for m in members if m[1] >= 18]
+        children = [m for m in members if m[1] < 18]
+        f = rule.facts_from_scenario(young_household(adults, children), PARAMETERS)
+        assert f.dcm_reasons == (rule.DCM_AGE_GAP,)
+        assert f.dcm_head_out
+        assert f.dcm_ratio_min == pytest.approx(-0.05)
+        assert f.dcm_ratio_max == rule.INF
+        for output in rule.OUTPUTS:
+            assert rule.causes(f, PARAMETERS, output) == [("DCM",)]
+        text = rule._clause_text("DCM", f, PARAMETERS)
+        assert "less than 13 years older" in text
+        adults[0] = ("head", older, *adults[0][2:])
+        f = rule.facts_from_scenario(young_household(adults, children), PARAMETERS)
+        assert f.dcm_reasons == ()
+        assert not f.dcm_head_out
+        assert f.dcm_ratio_min == pytest.approx(1.6 - 0.05)
+        assert f.dcm_ratio_max == pytest.approx(
+            1.6 * g(2026, "KS", size) / g(2025, "KS", size)
+        )
+        for output in rule.OUTPUTS:
+            assert rule.causes(f, PARAMETERS, output) == []
+
+
+def test_every_school_age_member_the_head_or_spouse_is_children():
+    """check-7b's household: a head of 54 with $23,219 of Social Security
+    and a spouse of 17, in Kansas (no program) and California (free meals
+    for all, here as in the engine). The definitions ask whether "the
+    household's children" get the meals and treat everyone aged 5 to 17 as
+    at school; with the spouse the only member that age, a reader may answer
+    0 or answer for the spouse, so CHILDREN excludes both cells, even with
+    SNAP receipt stated. With a child of 6 listed too, nothing is excluded."""
+    head = ("head", 54, 0.0, {"social_security_retirement": 23_219.0})
+    for state in ("KS", "CA"):
+        alone = young_household([head], [("spouse", 17)])
+        alone["state"] = state
+        f = rule.facts_from_scenario(alone, PARAMETERS)
+        assert f.school_age_core_only
+        assert f.dcm_reasons == ()
+        for output in rule.OUTPUTS:
+            found = rule.causes(f, PARAMETERS, output)
+            assert found == [("CHILDREN",)], (state, output, found)
+        text = rule.documentation(f, [("CHILDREN",)], PARAMETERS)
+        assert rule.CLAUSES["CHILDREN"].split(":")[0] in text
+        alone["spm_unit_inputs"] = {"receives_snap": True}
+        f = rule.facts_from_scenario(alone, PARAMETERS)
+        assert f.categorical
+        for output in rule.OUTPUTS:
+            assert rule.causes(f, PARAMETERS, output) == [("CHILDREN",)]
+        beside = young_household([head], [("spouse", 17), ("child1", 6)])
+        beside["state"] = state
+        f = rule.facts_from_scenario(beside, PARAMETERS)
+        assert not f.school_age_core_only
+        for output in rule.OUTPUTS:
+            assert rule.causes(f, PARAMETERS, output) == [], (state, output)
+
+
 def test_income_the_engine_leaves_out_is_f2():
     found = causes(wages=0.0, adult_inputs={"alimony_income": 60_000.0})
     assert found == [("F2",)]
@@ -1306,7 +1443,7 @@ def test_a_record_is_complete_only_on_a_verified_verdict():
 # Properties -------------------------------------------------------------------
 
 # Clauses that only add law readings (programs, a wider law income, the
-# former-foster reading).
+# former-foster reading, the reading with no child of the household).
 ADDITIVE = (
     "F3",
     "F4",
@@ -1321,6 +1458,7 @@ ADDITIVE = (
     "LOSS",
     "DCM",
     "FOSTER",
+    "CHILDREN",
 )
 COUNTED_SAMPLE = (
     "rental_income",
@@ -1468,13 +1606,24 @@ FLOOR = {
         FREE,
         {"wages": 2.5 * g(2026), "child_inputs": {"was_in_foster_care": True}},
     ),
+    # A scenario, not facts() keywords: check-7b's household.
+    "CHILDREN": (
+        REDUCED,
+        young_household(
+            [("head", 54, 0.0, {"social_security_retirement": 23_219.0})],
+            [("spouse", 17)],
+        ),
+    ),
 }
 
 
 @pytest.mark.parametrize("clause", ADDITIVE)
 def test_an_added_reading_never_removes_a_fixed_exclusion(clause):
     output, kwargs = FLOOR[clause]
-    f = facts(**kwargs)
+    if "adults" in kwargs:
+        f = rule.facts_from_scenario(kwargs, PARAMETERS)
+    else:
+        f = facts(**kwargs)
     found = rule.causes(f, PARAMETERS, output)
     assert any(clause in subset for subset in found), found
     for subset in found:
@@ -1496,7 +1645,7 @@ def test_each_reported_clause_set_is_minimal_and_enough(scenario, output):
         for size in range(len(subset)):
             for smaller in itertools.combinations(subset, size):
                 assert not rule.can_differ(f, PARAMETERS, output, smaller)
-    if not f.school_age or f.categorical:
+    if not f.school_age or (f.categorical and not f.school_age_core_only):
         assert found == []
 
 
