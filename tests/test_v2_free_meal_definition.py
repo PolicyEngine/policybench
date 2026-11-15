@@ -1083,7 +1083,10 @@ def medicaid_households(
     not related to the head or spouse ("is related to head or spouse: no"
     under the child), so it is neither's child ((b)) and (f)(2)(i) applies.
     Said of another adult, the words move that adult's own household, not a
-    child's; said of the head or spouse, they say nothing of the children.
+    child's. Said of the head or spouse, they may say the two are no couple,
+    which would leave a child's household with one of them; this function
+    does not take that reading, and the rule stops on such a household where
+    someone is aged 5 to 17 (round 4, call 47), so no cell of one is checked.
     Where the household lists only a head, a
     spouse and children with a parent's ages, the words set the second
     reading aside (round 4, the lead's call 2).

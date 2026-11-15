@@ -1064,14 +1064,12 @@ def test_a_child_stated_unrelated_to_the_head_has_a_household_without_it():
         assert rule.causes(control, PARAMETERS, output) == []
 
 
-def test_an_adult_or_head_stated_unrelated_changes_no_medicaid_reading():
+def test_a_dependent_stated_unrelated_changes_no_medicaid_reading():
     """Call 39: DCM certifies the children. A Dependent stated unrelated to
     the head or spouse, beside the head's own child, moves that adult's own
     Medicaid household, not the child's; beside a child the Dependent already
     brings the reading without the head and spouse (DCM_BESIDE_ADULT), with
-    every subset of the other adults, so nothing changes. A head stated
-    unrelated (the only statements in one cached build) says nothing of the
-    children either."""
+    every subset of the other adults, so nothing changes."""
     unrelated = {"is_related_to_head_or_spouse": False}
     wages = 1.91 * g(2026, "KS", 3)
     stated = young_household(
@@ -1087,12 +1085,56 @@ def test_an_adult_or_head_stated_unrelated_changes_no_medicaid_reading():
         assert rule.causes(f, PARAMETERS, output) == rule.causes(
             rule.facts_from_scenario(control, PARAMETERS), PARAMETERS, output
         )
+
+
+def test_a_head_or_spouse_stated_unrelated_beside_a_school_age_member_stops():
+    """Call 47: the prompt prints "is related to head or spouse: no" under
+    Head or Spouse where that member states the flag False, and a reader may
+    take a Spouse so stated for no spouse of the Head, which leaves a
+    child's Medicaid household with one of the two. The rule does not take
+    that reading, so it stops, naming the member and the flag, wherever
+    someone is aged 5 to 17: a head stated unrelated beside a child of 10, a
+    spouse beside the same child, and a spouse of 16 (listed among the
+    children) with no other child. Where no one is aged 5 to 17 (the only
+    statements on a head or spouse in one cached build), every answer is 0
+    in every reading and the statement changes nothing: a head beside a
+    child of 3, and a spouse in a couple with no child."""
+    unrelated = {"is_related_to_head_or_spouse": False}
     wages = 1.91 * g(2026, "KS")
-    head = young_household([("head", 40, wages, unrelated)], [("child1", 10)])
-    lone = young_household([("head", 40, wages)], [("child1", 10)])
-    assert rule.facts_from_scenario(head, PARAMETERS) == rule.facts_from_scenario(
-        lone, PARAMETERS
+    stops = (
+        ("head", [("head", 40, wages, unrelated)], [("child1", 10)]),
+        (
+            "spouse",
+            [("head", 40, wages), ("spouse", 38, 0.0, unrelated)],
+            [("child1", 10)],
+        ),
+        ("spouse", [("head", 40, wages)], [("spouse", 16, 0.0, unrelated)]),
     )
+    for member, adults, children in stops:
+        with pytest.raises(rule.UnclassifiedField) as stop:
+            rule.facts_from_scenario(young_household(adults, children), PARAMETERS)
+        message = str(stop.value)
+        assert message.endswith("flag is_related_to_head_or_spouse"), message
+        assert f": {member} is the head or spouse" in message, message
+    quiet = (
+        (
+            [("head", 40, wages, unrelated)],
+            [("head", 40, wages)],
+            [("child1", 3)],
+        ),
+        (
+            [("head", 40, wages), ("spouse", 38, 0.0, unrelated)],
+            [("head", 40, wages), ("spouse", 38)],
+            [],
+        ),
+    )
+    for adults, unstated, children in quiet:
+        f = rule.facts_from_scenario(young_household(adults, children), PARAMETERS)
+        assert f == rule.facts_from_scenario(
+            young_household(unstated, children), PARAMETERS
+        )
+        for output in rule.OUTPUTS:
+            assert rule.causes(f, PARAMETERS, output) == []
 
 
 BOARD_SET = (
