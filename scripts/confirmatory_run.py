@@ -98,7 +98,7 @@ this runner on fakes and checks that its records pass the report.
 
 The runner runs the treatment harness's code. It refuses to start unless its
 ``tool_pilot_argon.py``, school-meal rule and state records, ``policybench``
-package and fix module are the treatment commit's (f8106f04), its tree is
+package and fix module are the treatment commit's (3daa5a7f), its tree is
 clean at the design's run commit, the machine is on AC power with the lid
 open, and the runs folder holds no
 records: a run is never resumed. ``--workers`` must equal the design's
@@ -148,7 +148,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 import tool_pilot_argon as pilot  # noqa: E402
 
-TREATMENT_COMMIT = "f8106f0460a660a485a8b35ff393b2d7bacf7852"
+TREATMENT_COMMIT = "3daa5a7fce8b07a6004b68edd57b81b4b7b54fa7"
 ANCHOR_REPOSITORY = "PolicyEngine/policybench-v2-anchors"
 ANCHOR_REFS = {
     "calculator": "refs/heads/anchors/v2-confirmatory",
