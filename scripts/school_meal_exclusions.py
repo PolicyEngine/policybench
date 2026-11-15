@@ -667,8 +667,7 @@ DCM_NOT_COUNTED = frozenset(
 # Stated amounts that do not lower adjusted gross income or wages: assets,
 # balances and values; rates, hours, weeks and ratios; Roth contributions
 # (made after tax); the qualified-business inputs, which are limits, not
-# amounts deducted; the Form 4952 election, which moves dividends and gains
-# stated elsewhere between tax rates; itemized or personal expenses (medical expenses,
+# amounts deducted; itemized or personal expenses (medical expenses,
 # mortgage interest, real estate taxes, investment interest, child support
 # paid, rent), which 26 U.S.C. 62(a) does not list (evidence/d2727/sources/
 # usc-26-62; nor does the engine's 2026 list, gov/irs/ald/deductions.yaml:
@@ -702,7 +701,6 @@ DCM_NOT_DEDUCTIONS = frozenset(
         "sstb_unadjusted_basis_qualified_property",
         "w2_wages_from_qualified_business",
         "sstb_w2_wages_from_qualified_business",
-        "investment_income_elected_form_4952",
         "other_medical_expenses",
         "over_the_counter_health_expenses",
         "home_mortgage_interest",
@@ -898,17 +896,33 @@ COMPONENTS = {
     "farm_income": ("farm_operations_income",),
     "military_basic_pay": ("military_service_income",),
     # unrecaptured_section_1250_gain.py (a tax-unit input): "Memo item:
-    # long_term_capital_gains already includes it." The gain is a member's
-    # input, so the parent is looked for among every member's stated inputs.
+    # long_term_capital_gains already includes it." The long-term gain is a
+    # member's input, so the parent is looked for among every member's stated
+    # inputs.
     "unrecaptured_section_1250_gain": ("long_term_capital_gains",),
+    # investment_income_elected_form_4952.py:8-11 (a member's input): "Form
+    # 4952 line 4g: net capital gain and qualified dividends the taxpayer
+    # elects to include in investment income". The prompt prints the amount
+    # with no word that it is a part, so where the member states neither
+    # parent it is income the engine leaves out, like the 1250 gain.
+    "investment_income_elected_form_4952": (
+        "qualified_dividend_income",
+        "long_term_capital_gains",
+    ),
 }
 # Stated amounts that are not income in the engine's school-meal income or in
 # the law's: expenses and losses, assets, contributions, deductions and the
-# limits and elections that shape them, wage rates and hours, and the weeks
-# inputs the modeled UI reads. The law counts income before deductions
-# (Eligibility Manual p. 24). The engine reads casualty_loss,
-# investment_income_elected_form_4952 and sstb_w2_wages_from_qualified_business
-# only in tax formulas (runs/d2758-round4/probes/b8/engine-readings.md).
+# limits that shape them, wage rates and hours, and the weeks inputs the
+# modeled UI reads. The law counts income before deductions (Eligibility
+# Manual p. 24). The engine reads casualty_loss and
+# sstb_w2_wages_from_qualified_business only in tax formulas (runs/d2758-
+# round4/probes/b8/engine-readings.md), as it reads the two tax amounts in
+# COMPONENTS. Their one path to a school-meal output, tax_unit_is_filer to
+# Medicaid to a state's SNAP supplement, is closed because the draw's
+# situation sets would_file_taxes_voluntarily True (policybench/scenarios.py:
+# 222, :708-709; tax_unit_is_filer.py:50, :61), so every drawn tax unit
+# files; the class rests on that builder, and a reference built another way
+# would reopen the path.
 NOT_INCOME = frozenset(
     {
         "alimony_expense",
@@ -932,7 +946,6 @@ NOT_INCOME = frozenset(
         "hourly_wage",
         "hours_worked_last_week",
         "household_vehicles_value",
-        "investment_income_elected_form_4952",
         "investment_interest_expense",
         "nj_unemployment_insurance_weeks_claimed",
         "other_health_insurance_premiums",
@@ -981,6 +994,24 @@ HEAD_START_FLAGS = frozenset(
 # is_related_to_head_or_spouse are traced in runs/d2758-round4/probes/b8/
 # engine-readings.md. A listed child stated not related to the head or spouse
 # also opens DCM's second reading (DCM_UNRELATED, _dcm_members).
+# is_military: the lead's call (round 4, call 50). Besides combat pay, the
+# Eligibility Manual excludes privatized housing allowances and the Family
+# Subsistence Supplemental Allowance (manual.txt:1271-1279) and Deployment
+# Extension Incentive Pay (:1280-1286), and counts for a deployed member only
+# what reaches the household (:1125-1126). None has anything to act on: the
+# stated amount is "gross wages and salaries" (prompts.py:94), which an
+# allowance is not, and the preface keeps every listed person in the home all
+# year and makes an unlisted status false (prompts.py:17-21, :24-25), so no
+# member is deployed. Read the other way, it would exclude 196, 37 and 34 free
+# cells and 185, 29 and 37 reduced-price cells in the three cached builds
+# (check-9b, C9b-1).
+# For is_related_to_head_or_spouse on a listed child, "left open" is not the
+# reason: MT and DC TANF drop such a child (mt_tanf_demographic_eligible_
+# person.py:25, dc_tanf_demographic_eligible_person.py:23), which can move
+# the engine's answers; the cells are safe because, with DCM_UNRELATED, the
+# rule keeps a cell only where the income answer is free in every reading,
+# or, for the reduced-price cell, where the state pays the reduced price for
+# both meals, so that no reading charges it (check-9b, Part 3).
 OTHER_FLAGS = frozenset(
     {
         "attends_eligible_educational_institution_for_american_opportunity_credit",
