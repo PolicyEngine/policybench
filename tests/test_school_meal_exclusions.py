@@ -1176,6 +1176,40 @@ def test_an_unclassified_field_stops_the_rule():
         facts(spm={"spm_unit_mystery": 2.0})
 
 
+def test_the_inputs_traced_through_the_engine_have_their_classes():
+    """Call 38 (runs/d2758-round4/probes/b8/engine-readings.md): five inputs
+    the draw prints. is_military, the Form 4952 election and the SSTB wage
+    limit change nothing; a casualty loss may lower Medicaid's income; the
+    unrecaptured section 1250 gain, a tax-unit input, is part of a member's
+    long-term capital gain."""
+    wages = 1.6 * g(2026, "KS")
+    control = facts(state="KS", wages=wages)
+    for inputs in (
+        {"is_military": True},
+        {"investment_income_elected_form_4952": 5_000.0},
+        {"sstb_w2_wages_from_qualified_business": 5_000.0},
+    ):
+        assert facts(state="KS", wages=wages, adult_inputs=inputs) == control, inputs
+    lost = facts(state="KS", wages=wages, adult_inputs={"casualty_loss": 5_000.0})
+    assert lost.counted == control.counted and lost.left_out_high == 0.0
+    assert lost.dcm_ratio_min == pytest.approx(
+        control.dcm_ratio_min - 5_000.0 / g(2026, "KS")
+    )
+    assert lost.dcm_ratio_max == control.dcm_ratio_max
+    assert lost.dcm_fields == ("casualty_loss",)
+
+    def with_gain(adult_inputs=None):
+        scenario = household(state="KS", wages=wages, adult_inputs=adult_inputs)
+        scenario["tax_unit_inputs"] = {"unrecaptured_section_1250_gain": 5_000.0}
+        return rule.facts_from_scenario(scenario, PARAMETERS)
+
+    alone = with_gain()
+    assert (alone.left_out_low, alone.left_out_high) == (0.0, 5_000.0)
+    assert alone.left_out_fields == ("unrecaptured_section_1250_gain",)
+    gains = {"long_term_capital_gains": 8_000.0}
+    assert with_gain(gains) == facts(state="KS", wages=wages, adult_inputs=gains)
+
+
 def test_the_field_classes_do_not_overlap():
     classes = {
         "counted": set(rule.COUNTED),
