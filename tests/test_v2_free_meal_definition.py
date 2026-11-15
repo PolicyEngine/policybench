@@ -2836,7 +2836,9 @@ def _probe(
 # Flags the draw prints that reach the school-meal answers only through SNAP,
 # TANF, SSI or UI, whose path through the engine was read for the rule
 # (runs/d2758-round4/probes/b8/engine-readings.md): the flag, the member who
-# states it ("adult" or "child") and the stated value.
+# states it ("adult" or "child") and the stated value. _flag_probe's Texas
+# household cannot reach the related flag's one live path, Montana's and DC's
+# TANF; test_the_related_flag_through_montana_and_dc_tanf takes it (call 52).
 FLAG_PROBES = (
     ("is_military", "adult", True),
     ("is_related_to_head_or_spouse", "child", False),
@@ -2930,6 +2932,61 @@ def test_the_rules_field_table_is_the_engines():
             mismatches.append(("answers", flagged.id, before, after))
     # Every mismatch at once, so one run names them all.
     assert not mismatches, mismatches
+
+
+def test_the_related_flag_through_montana_and_dc_tanf():
+    """Call 52 (C9b-8). The related flag's one live engine path is the TANF
+    child test of Montana (mt_tanf_demographic_eligible_person.py:25) and of
+    DC (dc_tanf_demographic_eligible_person.py:23): a child stated not
+    related to the head or spouse is no TANF child. Montana pays 35% of the
+    2023 guideline less countable income (mt/dhs/tanf/income_standards/
+    payment_fpg_rate.yaml, payment_fpg_year.yaml); DC pays $629 a month for
+    two from 2025-10-01 (dc/dhs/tanf/standard_payment/amount.yaml:53). In
+    each, a head of 40 who worked 40 hours last week (the work tests) and a
+    child of 10, at no wages and at $4,800 a year, with the flag unstated and
+    stated False on the child: TANF is paid without the statement and not
+    with it (the path is reached); the engine's school-meal income moves by
+    the TANF alone; the rule takes the unrelated reading (DCM_UNRELATED);
+    each cell whose engine answer the statement moves is one the rule
+    excludes; and the words and the rule agree on every cell in each mode.
+    The messages carry the engine's values."""
+    unrelated = {"is_related_to_head_or_spouse": False}
+    hours = {"hours_worked_last_week": 40.0}
+    pairs = []
+    for state in ("MT", "DC"):
+        for wages in (0.0, 4_800.0):
+            pairs.append(
+                tuple(
+                    role_household(
+                        f"related_{state}_{wages:.0f}_{label}",
+                        state,
+                        (("head", 40, wages, hours), ("child1", 10, 0.0, child)),
+                    )
+                    for label, child in (("unstated", {}), ("false", unrelated))
+                )
+            )
+    scenarios = [scenario for pair in pairs for scenario in pair]
+    values = dict(zip((s.id for s in scenarios), simulate(scenarios)))
+    p = parameters()
+    for base, stated in pairs:
+        b, v = values[base.id], values[stated.id]
+        record = (stated.id, {name: (b[name], v[name]) for name in ENGINE_VARIABLES})
+        assert b["tanf"] > 0 and v["tanf"] == 0, record
+        moved = v["school_meal_countable_income"] - b["school_meal_countable_income"]
+        assert moved == pytest.approx(v["tanf"] - b["tanf"], abs=0.01), record
+        facts = rule.facts_from_scenario(scenario_to_dict(stated), p)
+        assert rule.DCM_UNRELATED in facts.dcm_reasons, record
+        before, after = engine_answers(b), engine_answers(v)
+        for output in OUTPUTS:
+            if before[output] != after[output]:
+                assert rule.causes(facts, p, output), (output, record)
+        for scenario in (base, stated):
+            data = scenario_to_dict(scenario)
+            value = values[scenario.id]
+            income = law_income_range(data, value)
+            for mode in MODES:
+                _, problems = check_households([data], [value], [income], mode)
+                assert not problems, (scenario.id, mode, problems, record)
 
 
 def test_ssi_stays_under_the_rules_cap():
