@@ -653,7 +653,8 @@ DCM_NOT_COUNTED = frozenset(
 # Stated amounts that do not lower adjusted gross income or wages: assets,
 # balances and values; rates, hours, weeks and ratios; Roth contributions
 # (made after tax); the qualified-business inputs, which are limits, not
-# amounts deducted; itemized or personal expenses (medical expenses,
+# amounts deducted; the Form 4952 election, which moves dividends and gains
+# stated elsewhere between tax rates; itemized or personal expenses (medical expenses,
 # mortgage interest, real estate taxes, investment interest, child support
 # paid, rent), which 26 U.S.C. 62(a) does not list (evidence/d2727/sources/
 # usc-26-62; nor does the engine's 2026 list, gov/irs/ald/deductions.yaml:
@@ -663,7 +664,9 @@ DCM_NOT_COUNTED = frozenset(
 # gov/irs/deductions/deductions_if_not_itemizing.yaml:12-14 and 26-33 read
 # them). Every other NOT_INCOME amount may lower Medicaid's income, health
 # premiums other than an employer plan's only for someone with self-employment
-# income (the self-employed health insurance deduction, deductions.yaml:78).
+# income (the self-employed health insurance deduction, deductions.yaml:78),
+# and a casualty loss because the property lost may have served a trade,
+# business or rental (62(a)(1), (a)(4)), which the words do not say.
 DCM_NOT_DEDUCTIONS = frozenset(
     {
         "auto_loan_balance",
@@ -684,6 +687,8 @@ DCM_NOT_DEDUCTIONS = frozenset(
         "unadjusted_basis_qualified_property",
         "sstb_unadjusted_basis_qualified_property",
         "w2_wages_from_qualified_business",
+        "sstb_w2_wages_from_qualified_business",
+        "investment_income_elected_form_4952",
         "other_medical_expenses",
         "over_the_counter_health_expenses",
         "home_mortgage_interest",
@@ -878,10 +883,18 @@ COMPONENTS = {
     # farm_income.py: Schedule J income averaging, part of farm income.
     "farm_income": ("farm_operations_income",),
     "military_basic_pay": ("military_service_income",),
+    # unrecaptured_section_1250_gain.py (a tax-unit input): "Memo item:
+    # long_term_capital_gains already includes it." The gain is a member's
+    # input, so the parent is looked for among every member's stated inputs.
+    "unrecaptured_section_1250_gain": ("long_term_capital_gains",),
 }
 # Stated amounts that are not income in the engine's school-meal income or in
-# the law's: expenses, assets, contributions, deductions, wage rates and hours,
-# and the weeks inputs the modeled UI reads.
+# the law's: expenses and losses, assets, contributions, deductions and the
+# limits and elections that shape them, wage rates and hours, and the weeks
+# inputs the modeled UI reads. The law counts income before deductions
+# (Eligibility Manual p. 24). The engine reads casualty_loss,
+# investment_income_elected_form_4952 and sstb_w2_wages_from_qualified_business
+# only in tax formulas (runs/d2758-round4/probes/b8/engine-readings.md).
 NOT_INCOME = frozenset(
     {
         "alimony_expense",
@@ -889,6 +902,7 @@ NOT_INCOME = frozenset(
         "auto_loan_interest",
         "bank_account_assets",
         "bond_assets",
+        "casualty_loss",
         "charitable_cash_donations",
         "charitable_non_cash_donations",
         "child_support_expense",
@@ -904,6 +918,7 @@ NOT_INCOME = frozenset(
         "hourly_wage",
         "hours_worked_last_week",
         "household_vehicles_value",
+        "investment_income_elected_form_4952",
         "investment_interest_expense",
         "nj_unemployment_insurance_weeks_claimed",
         "other_health_insurance_premiums",
@@ -921,6 +936,7 @@ NOT_INCOME = frozenset(
         "self_employed_pension_contributions_desired",
         "spm_unit_pre_subsidy_childcare_expenses",
         "sstb_unadjusted_basis_qualified_property",
+        "sstb_w2_wages_from_qualified_business",
         "stock_assets",
         "student_loan_interest",
         "traditional_401k_contributions_desired",
@@ -947,7 +963,8 @@ HEAD_START_FLAGS = frozenset(
 )
 # Flags that reach the school-meal tiers only through SNAP, TANF, SSI or
 # unemployment compensation eligibility, which the rule already leaves open
-# (the engine's other school-meal income sources are inputs).
+# (the engine's other school-meal income sources are inputs). is_military is
+# traced in runs/d2758-round4/probes/b8/engine-readings.md.
 OTHER_FLAGS = frozenset(
     {
         "attends_eligible_educational_institution_for_american_opportunity_credit",
@@ -960,6 +977,7 @@ OTHER_FLAGS = frozenset(
         "is_disabled",
         "is_enrolled_at_least_half_time_for_american_opportunity_credit",
         "is_incapable_of_self_care",
+        "is_military",
         "is_paid_hourly",
         "is_pregnant",
         "is_pursuing_credential_for_american_opportunity_credit",
@@ -1614,6 +1632,20 @@ def _dcm_income(own: dict) -> tuple[float, float, set]:
     return low, high, fields
 
 
+def _with_member_names(scenario: dict, group: dict) -> dict:
+    """The group inputs, with every input a member states added as True, so
+    that a group input that is part of a member's amount adds nothing beside
+    it (COMPONENTS: unrecaptured_section_1250_gain of long_term_capital_gains).
+    The added names are flags, which the income readers skip."""
+    stated = {
+        name: True
+        for person in _people(scenario)
+        for name, value in (person.get("inputs") or {}).items()
+        if _stated(value)
+    }
+    return {**stated, **group}
+
+
 def _head_and_spouse(scenario: dict) -> list:
     """The members the household states as the tax unit's head or spouse,
     adults or children, or its first adult where it states neither.
@@ -1731,7 +1763,7 @@ def _dcm_ratios(
     group = {}
     for entity in ("tax_unit_inputs", "spm_unit_inputs", "household_inputs"):
         group.update(scenario.get(entity) or {})
-    base_low, base_high, fields = _dcm_income(group)
+    base_low, base_high, fields = _dcm_income(_with_member_names(scenario, group))
     group_low = base_low
 
     def own_of(person):
@@ -1953,8 +1985,9 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
             and not _stated(own.get("unemployment_compensation"))
         ):
             modeled_ui = True
+    group_own = _with_member_names(scenario, group_inputs)
     for name, value in group_inputs.items():
-        classify(name, value, group_inputs)
+        classify(name, value, group_own)
 
     dcm_low, dcm_high, dcm_fields, dcm_head_out = _dcm_ratios(
         scenario, parameters, modeled_ui
