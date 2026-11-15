@@ -48,12 +48,21 @@ from the engine's school-meal income or the rule's ranges:
   Manual pp. 36-37; FNS names 44 states but not which, so any state) as
   possible: free where the Medicaid ratio can be at or under 130%, reduced
   price where it can fall from 130% to 185%, and none. medicaid_households
-  reads the child's household from 435.603(f) on its own: the words read
-  "Child N" as a child of the head or spouse, and, where the household also
-  lists another adult, as a child whose household may leave the head out.
-  The Head and Spouse are the members the household flags, wherever it
-  lists them: the draw lists a head or spouse under 18 among the children,
-  and the prompt heads that member "Head" or "Spouse" (head_and_spouse).
+  reads the child's household from 435.603 on its own: the words read
+  "Child N" as a child of the head or spouse, and also as a child whose
+  household may leave the head out where the household lists another adult
+  or where the stated ages rule out a parent (every head and spouse less
+  than 13 years older than the child; the draw gives the label by age).
+  Where a head or spouse under 18 is the only member aged 5 to 17, beside
+  another adult, the words leave that member's ratio open from five points
+  below zero, with no top ((d)(2) and the Manual's p. 37). The Head and
+  Spouse are the members the household flags, wherever it lists them: the
+  draw lists a head or spouse under 18 among the children, and the prompt
+  heads that member "Head" or "Spouse" (head_and_spouse).
+- The household's children: the definitions ask whether "the household's
+  children" get the meals and treat everyone aged 5 to 17 as at school.
+  Where everyone that age is the Head or Spouse, the words answer 0 (no
+  child) as well as for that member (only_head_or_spouse_at_school).
 
 Each reading gives an answer for January to June 2026 (school year 2025-26:
 the 2025 HHS poverty guideline and that year's programs) and July to December
@@ -76,14 +85,16 @@ reading among those its clauses list can part from the engine.
     Every stated field has a Medicaid reading, and the rule's Medicaid field
     sets class each field as MEDICAID_READING does (a differential check).
 (b) A grid: every state and D.C.; incomes at 100% to 350% of the 2026
-    guideline, each federal and state limit exactly among them; nine kinds
-    of household (wages only; a child aged 4 beside one aged 10, with rental
-    income; child support, which Medicaid never counts; alimony, which the
-    engine leaves out; a sibling
-    aged 18; educational assistance, which the law excludes in whole or part;
-    a child stated as having been in foster care beside a sibling; a head
-    aged 62, a Dependent aged 30 with no income and a child; and the same
-    with a spouse). In both
+    guideline, each federal and state limit exactly among them; eleven kinds
+    of household, each with the names, flags and lists the draw gives
+    (wages only; a child aged 4 beside one aged 10, with rental income;
+    child support, which Medicaid never counts; alimony, which the engine
+    leaves out; a Dependent aged 18 beside a child; educational assistance,
+    which the law excludes in whole or part; a child stated as having been
+    in foster care beside a sibling; a head aged 62, a Dependent aged 30
+    with no income and a child; the same with a spouse; a spouse aged 17
+    beside a head of 40 and a child; and a head aged 17 beside a spouse of
+    30 and a child). In both
     modes, for both outputs, every cell the rule keeps has the engine's answer
     as the words' only answer, and every cell it excludes meets the condition
     of each clause it names. Named cells hold each clause to a case. The
@@ -93,7 +104,13 @@ reading among those its clauses list can part from the engine.
     neither the head nor the spouse: a head at 100% of the guideline beside
     a Dependent aged 30 who earns 60% of it and a child. Another holds a head
     under 18, whom the draw lists among the children, to the engine: a head
-    of 17, a Dependent with Social Security and a child.
+    of 17, a Dependent with Social Security and a child. Others hold the
+    round-4 readings to the engine: five households with a head or spouse
+    under 18, another adult and no other child (DCM and CHILDREN); a head
+    too young to be a child's parent beside one older (DCM, then kept); a
+    spouse of 17 as the only member aged 5 to 17, in Kansas and California,
+    beside the same household with a child of 6 (CHILDREN, then kept); and a
+    kept cell beside a spouse under 18 and a child.
 (c) The batch simulation gives the reference path's answer, household by
     household, on a sample of the grid and of each set in (e). Only
     households that state the same formula variables share a batch, since
@@ -106,7 +123,9 @@ reading among those its clauses list can part from the engine.
     the Head Start income fields; SSI under the rule's cap; no modeled
     unemployment compensation where the rule finds none.
 (e) The study's development households and the board's 100: the check of (b).
-(f) Hypothesis: drawn households, some with an amount that may lower
+(f) Hypothesis: drawn households with the roles the draw builds (a head,
+    at times a spouse, a head or spouse under 18 or a Dependent with Social
+    Security, children aged 0 to 17), some with an amount that may lower
     Medicaid's income, through the same check.
 (g) At each limit exactly, the engine gives the inclusive answer the words
     give ("at or below", "up to").
@@ -968,10 +987,18 @@ def listed_children(data: dict) -> list[dict]:
     ]
 
 
-def medicaid_households(data: dict) -> list[tuple[list[dict], bool]]:
-    """Each reading of the adults in a child's Medicaid household, with
-    whether the taxpayer who claims the child is someone other than its
-    parent. This is the test's own reading of 42 CFR 435.603(f)
+# A natural parent is at least this many years older than the child. Where
+# every head and spouse is less, the stated ages rule out a parent among them.
+NO_PARENT_GAP = 13
+# A head or spouse under this age may be another listed adult's child.
+YOUNG_CORE_AGE = 18
+
+
+def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]:
+    """Each reading of a school-age member's Medicaid household: the adults
+    in it, whether the household's top is open (the member may be claimed by
+    someone other than its parent), and the heads or spouses the reading
+    counts as children. This is the test's own reading of 42 CFR 435.603
     (evidence/d2727/sources/ecfr-42-cfr-435-603), not the rule's.
 
     The prompt puts every listed person in one tax unit, which the head
@@ -993,30 +1020,58 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool]]:
       sibling, and out of it otherwise; the facts do not say which, so every
       subset of those adults is a reading. Every listed child but a head or
       spouse counts as a sibling under the age: that gives the largest
-      household, and so the lowest ratio.
+      household, and so the lowest ratio. The head claims the child without
+      being its parent, so the top is open ((d)(3), in medicaid_range).
 
-    Which reading holds turns on whose child "Child N" is. The words read
-    "Child N" as a child of the head or spouse, because the prompt labels the
-    people Head, Spouse, Dependent N and Child N within one tax and benefit
-    unit. A reader who took the child for a grandchild or sibling would reach
-    a different Medicaid household (the second reading). Where the household
-    lists only a head, a spouse and children, the words set that reading
-    aside (round 4, the lead's call 2). Where it also lists another adult,
-    who may be the child's parent, the words take it.
+    Which reading holds turns on whose child "Child N" is. The prompt labels
+    the people Head, Spouse, Dependent N and Child N within one tax and
+    benefit unit, and the draw gives the label "Child N" to every member
+    under 18 who is neither the head nor the spouse, by age alone
+    (policybench/scenarios.py, _person_role_label). The words read "Child N"
+    as a child of the head or spouse, and take the second reading too in two
+    cases: where the household also lists another adult, who may be the
+    child's parent; and where some listed child has every head and spouse
+    less than NO_PARENT_GAP years older, since the stated ages then rule out
+    a natural parent among them. Where the household lists only a head, a
+    spouse and children with a parent's ages, the words set the second
+    reading aside (round 4, the lead's call 2).
+
+    A head or spouse under 18 beside another adult, with no other child
+    listed, is itself the household's school-age member, and three passages
+    reach its household: (d)(2)(ii) takes the income of a tax dependent who
+    need not file out of the taxpayer's household income while counting the
+    dependent in the household; (d)(2)(i) takes out the income of a member
+    under the State's age who lives with a parent and need not file, and a
+    listed adult may be that parent (a looser reading reaches any age); and
+    the demonstrations certify a child who lives with a child on Medicaid
+    (Manual p. 37). The facts settle no filing test, so the words take the
+    floor under all three: each head or spouse under 18 counts as the
+    reading's child (one more member; its income only as a loss), with any
+    subset of the other adults and no adult head or spouse, and the top
+    open.
 
     The Head and Spouse are head_and_spouse's, wherever the household lists
     them: a head or spouse under 18, whom the draw lists among the children,
-    is the Head or Spouse here and not a child."""
+    is the Head or Spouse here and not a listed child."""
     adults = list(data.get("adults", []))
     children = listed_children(data)
     parents = head_and_spouse(data)
     others = [a for a in adults if not any(a is p for p in parents)]
+    no_parent_by_age = any(
+        all(int(p["age"]) - int(child["age"]) < NO_PARENT_GAP for p in parents)
+        for child in children
+    )
+    second = bool(children) and (bool(others) or no_parent_by_age)
+    young = [p for p in parents if int(p["age"]) < YOUNG_CORE_AGE]
+    young_alone = bool(young) and bool(others) and not children
     readings = []
     for count in range(len(others) + 1):
         for chosen in itertools.combinations(others, count):
-            readings.append(([*parents, *chosen], False))
-            if others and children:
-                readings.append((list(chosen), True))
+            readings.append(([*parents, *chosen], False, []))
+            if second:
+                readings.append((list(chosen), True, []))
+            if young_alone:
+                readings.append((list(chosen), True, young))
     return readings
 
 
@@ -1031,7 +1086,7 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
     The lowest leaves a child's income out in every reading. (d)(2)(i) leaves
     it out where the child is in a parent's household and need not file;
     where no parent is in the household, leaving it out can only lower the
-    lowest.
+    lowest. A head or spouse a reading counts as a child is one such child.
 
     The highest has no bound in two cases. The engine computes unemployment
     compensation from stated weeks (paid in some weeks, at a monthly rate the
@@ -1049,22 +1104,25 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
         base_high += child_high
     pregnant_children = sum(_flagged(child, "is_pregnant") for child in children)
     lowest, highest = math.inf, -math.inf
-    for members, claimed_by_another in medicaid_households(data):
+    for members, open_top, as_children in medicaid_households(data):
         amounts = [medicaid_amounts(_own(person)) for person in members]
-        size = len(members) + len(children)
+        child_amounts = [medicaid_amounts(_own(person)) for person in as_children]
+        size = len(members) + len(children) + len(as_children)
         extra = pregnant_children + sum(
-            _flagged(person, "is_pregnant") for person in members
+            _flagged(person, "is_pregnant") for person in [*members, *as_children]
         )
-        low = base_low + sum(a for a, _ in amounts)
-        high = base_high + sum(b for _, b in amounts)
+        low = (
+            base_low
+            + sum(a for a, _ in amounts)
+            + sum(min(0.0, a) for a, _ in child_amounts)
+        )
+        high = base_high + sum(b for _, b in amounts) + sum(b for _, b in child_amounts)
         lowest = min(
             lowest, low / guideline(2026, data["state"], size + extra) - DCM_POINTS
         )
         highest = max(
             highest,
-            math.inf
-            if claimed_by_another
-            else high / guideline(2025, data["state"], size),
+            math.inf if open_top else high / guideline(2025, data["state"], size),
         )
     stated_ui = sum(
         float(_own(p).get("unemployment_compensation", 0.0) or 0.0)
@@ -1142,7 +1200,9 @@ class Case:
     has a status of their own other than foster care (runaway, migrant), has
     only a foster-care status, or has none; categorical eligibility for the
     whole family (SNAP, TANF, FDPIR, homelessness); the range of the income
-    the law counts; and the range of the Medicaid ratio (none by default)."""
+    the law counts; the range of the Medicaid ratio (none by default); and
+    whether every member aged 5 to 17 is the Head or Spouse
+    (only_head_or_spouse_at_school)."""
 
     state: str
     size: int
@@ -1154,6 +1214,7 @@ class Case:
     high: float
     medicaid_low: float = math.inf
     medicaid_high: float = math.inf
+    head_or_spouse_only: bool = False
 
 
 def by_the_words(
@@ -1165,9 +1226,15 @@ def by_the_words(
 ):
     if not (case.status or case.foster or case.plain):
         return {0}
+    # The definitions ask whether "the household's children" get the meals,
+    # then say to treat everyone aged 5 to 17 as attending a public K-12
+    # school. Where everyone that age is the Head or Spouse, a reader may
+    # find no child in the household and answer 0, or answer for that member
+    # by the age sentence: the words give both.
+    no_child = {0} if case.head_or_spouse_only else set()
     if case.categorical:
-        return {int(output == FREE_OUTPUT)}
-    answers = set()
+        return {int(output == FREE_OUTPUT)} | no_child
+    answers = set(no_child)
     # A foster child now is categorically eligible; a former one is not.
     foster_readings = (True, False) if case.foster else (True,)
     for period in periods:
@@ -1369,6 +1436,17 @@ def school_age_flags(data: dict) -> tuple[bool, bool, bool]:
     return status, foster, plain
 
 
+def only_head_or_spouse_at_school(data: dict) -> bool:
+    """Whether someone is aged 5 to 17 and everyone that age is the prompt's
+    Head or Spouse (head_and_spouse), so the household lists no child of
+    school age."""
+    parents = head_and_spouse(data)
+    at_school = [p for p in _people(data) if 5 <= int(p["age"]) <= 17]
+    return bool(at_school) and all(
+        any(person is parent for parent in parents) for person in at_school
+    )
+
+
 def stated_unemployment_compensation(data: dict) -> float:
     """The unemployment compensation the household states. The engine's
     total_unemployment_compensation returns a stated amount in place of a
@@ -1553,6 +1631,7 @@ def clause_conditions(
             5 <= age <= 17 and person.get("was_in_foster_care") is True
             for person, age in zip(persons, ages)
         ),
+        "CHILDREN": only_head_or_spouse_at_school(data),
         "N5": near,
     }
     # A program's clause: the program is one of this state's and reads both
@@ -1603,6 +1682,7 @@ def check_households(dicts, values, law_ranges, mode: str):
             high,
             medicaid_low,
             medicaid_high,
+            only_head_or_spouse_at_school(data),
         )
         engine = engine_answers(value)
         conditions = clause_conditions(
@@ -1844,66 +1924,87 @@ def test_every_field_has_a_medicaid_reading_and_the_rule_classes_it_the_same():
 # (b) ----------------------------------------------------------------------------
 
 SHARES = (1.00, 1.30, 1.60, 1.85, 2.00, 2.24, 2.25, 2.50, 3.00, 3.50)
-# Each kind of household: the children's ages, how its income splits, and
-# inputs stated on the first child.
+# Each kind of household: the ages of its listed children (oldest first, as
+# the draw numbers them), how its income splits (a field on the head, or
+# "member.field" on another member), and inputs stated on the first listed
+# child.
 KINDS_OF_HOUSEHOLD = {
     "wages": ((10,), {"employment_income": 1.0}, {}),
-    "preschool": ((4, 10), {"employment_income": 0.6, "rental_income": 0.4}, {}),
+    "preschool": ((10, 4), {"employment_income": 0.6, "rental_income": 0.4}, {}),
     "support": ((10,), {"employment_income": 0.5, "child_support_received": 0.5}, {}),
     "alimony": ((10,), {"employment_income": 0.7, "alimony_income": 0.3}, {}),
-    "older": ((10, 18), {"employment_income": 1.0}, {}),
+    # A Dependent aged 18 beside a child: the draw lists a member of 18 among
+    # the adults, never the children.
+    "older": ((10,), {"employment_income": 1.0}, {}),
     "eduaid": ((10,), {"employment_income": 0.8, "educational_assistance": 0.2}, {}),
-    "foster": ((10, 12), {"employment_income": 1.0}, {"was_in_foster_care": True}),
+    "foster": ((12, 10), {"employment_income": 1.0}, {"was_in_foster_care": True}),
     # An adult other than the head and spouse, with no income, beside the
     # child: the child may be that adult's, with a Medicaid household that
     # leaves the head out (medicaid_households).
     "dependent": ((10,), {"employment_income": 1.0}, {}),
     "dependent_couple": ((10,), {"employment_income": 1.0}, {}),
+    # A spouse aged 17, whom the draw lists among the children, beside a
+    # child of 10, with a head aged 40 who earns the income: the spouse is
+    # the Spouse, and the head's age leaves a parent among them.
+    "young_spouse": ((10,), {"employment_income": 1.0}, {}),
+    # A head aged 17, listed among the children, with no income; a spouse
+    # aged 30 who earns the income; and a child of 6: the head is the Head,
+    # and the spouse's age leaves a parent among them. (A head under 18
+    # beside a Dependent is check-6's household, an engine case below.)
+    "young_head": ((6,), {"spouse.employment_income": 1.0}, {}),
 }
-# The adults of a kind, each as (name, age, inputs), stated as the study's
-# households state them; the first earns the income. Every other kind has one
-# adult aged 40.
+# The members of a kind beside its listed children, each (name, age, flags),
+# as the draw builds them (policybench/scenarios.py, _person_role_label and
+# _build_people_from_household): the head, the spouse, then the others by
+# age; both flags on every member, the children's too; and anyone under 18
+# listed among the children, a head or spouse too. Every other kind has a
+# head aged 40.
 _HEAD = {"is_tax_unit_head": True, "is_tax_unit_spouse": False}
 _SPOUSE = {"is_tax_unit_head": False, "is_tax_unit_spouse": True}
 _DEPENDENT = {"is_tax_unit_head": False, "is_tax_unit_spouse": False}
-ADULTS_OF_HOUSEHOLD = {
+MEMBERS_OF_HOUSEHOLD = {
+    "older": (("head", 40, _HEAD), ("dependent1", 18, _DEPENDENT)),
     "dependent": (("head", 62, _HEAD), ("dependent1", 30, _DEPENDENT)),
     "dependent_couple": (
         ("head", 62, _HEAD),
         ("spouse", 60, _SPOUSE),
         ("dependent1", 30, _DEPENDENT),
     ),
+    "young_spouse": (("head", 40, _HEAD), ("spouse", 17, _SPOUSE)),
+    "young_head": (("head", 17, _HEAD), ("spouse", 30, _SPOUSE)),
 }
-ONE_ADULT = (("adult1", 40, {}),)
+ONE_HEAD = (("head", 40, _HEAD),)
 
 
 def grid_household(kind: str, state: str, share: float) -> Scenario:
     ages, parts, child_inputs = KINDS_OF_HOUSEHOLD[kind]
-    adults = ADULTS_OF_HOUSEHOLD.get(kind, ONE_ADULT)
-    total = share * guideline(2026, state, len(adults) + len(ages))
-    amounts = {field: round(total * part, 2) for field, part in parts.items()}
-    # Wages take the rounding remainder, so the parts add to the total.
-    amounts["employment_income"] = round(
-        total - sum(v for f, v in amounts.items() if f != "employment_income"), 2
+    members = MEMBERS_OF_HOUSEHOLD.get(kind, ONE_HEAD)
+    total = share * guideline(2026, state, len(members) + len(ages))
+    placed = [
+        (*(key.split(".", 1) if "." in key else ("head", key)), part)
+        for key, part in parts.items()
+    ]
+    amounts = {(who, field): round(total * part, 2) for who, field, part in placed}
+    # The first part takes the rounding remainder, so the parts add to the
+    # total.
+    first = tuple(placed[0][:2])
+    amounts[first] = round(
+        total - sum(v for key, v in amounts.items() if key != first), 2
     )
-    inputs = {f: v for f, v in amounts.items() if f != "employment_income"}
+    people = []
+    for name, age, flags in members:
+        own = {field: v for (who, field), v in amounts.items() if who == name}
+        wages = own.pop("employment_income", 0.0)
+        people.append(Person(name, age, wages, {**flags, **own}))
+    for i, age in enumerate(ages, start=1):
+        inputs = {**_DEPENDENT, **(child_inputs if i == 1 else {})}
+        people.append(Person(f"child{i}", age, 0.0, inputs))
     return Scenario(
         id=f"{kind}_{state}_{share:.2f}",
         state=state,
         filing_status=None,
-        adults=[
-            Person(
-                name,
-                age,
-                amounts["employment_income"] if index == 0 else 0.0,
-                {**flags, **(inputs if index == 0 else {})},
-            )
-            for index, (name, age, flags) in enumerate(adults)
-        ],
-        children=[
-            Person(f"child{i}", age, 0.0, dict(child_inputs) if i == 1 else {})
-            for i, age in enumerate(ages, start=1)
-        ],
+        adults=[person for person in people if person.age >= 18],
+        children=[person for person in people if person.age < 18],
     )
 
 
@@ -2221,6 +2322,204 @@ def test_the_engine_reads_a_head_under_18_listed_among_the_children():
             assert cell.words != {cell.engine}, (mode, cell)
 
 
+def role_household(sid: str, state: str, members) -> Scenario:
+    """A household as the draw lists one: each member (name, age, wages,
+    inputs) with both flags by its name, and anyone under 18 among the
+    children, a head or spouse too."""
+    flags = {"head": _HEAD, "spouse": _SPOUSE}
+    people = [
+        Person(name, age, float(wages), {**flags.get(name, _DEPENDENT), **inputs})
+        for name, age, wages, inputs in members
+    ]
+    return Scenario(
+        id=sid,
+        state=state,
+        filing_status=None,
+        adults=[person for person in people if person.age >= 18],
+        children=[person for person in people if person.age < 18],
+    )
+
+
+# A head or spouse under 18 with another adult and no other child: check-7c's
+# smallest C1 and C2 households, verify-7's part D and check-7a's Kansas rows
+# 1 and 4 (round 4, the lead's call 28).
+YOUNG_CORE_HOUSEHOLDS = {
+    "c1": (
+        ("head", 17, 0.0, {"taxable_interest_income": 21_640.0}),
+        ("dependent1", 18, 0.0, {"social_security_disability": 10_820.0}),
+    ),
+    "c2": (
+        ("head", 17, 0.0, {"social_security_survivors": 34_624.0}),
+        ("dependent1", 45, 0.0, {}),
+    ),
+    "verify7_d": (
+        ("head", 18, 0.0, {"social_security_survivors": 45_000.0}),
+        ("spouse", 17, 0.0, {}),
+        ("dependent1", 45, 0.0, {}),
+    ),
+    "check7a_row1": (
+        ("head", 17, 0.0, {"social_security_survivors": 25_000.0}),
+        ("dependent1", 45, 0.0, {"social_security_retirement": 10_000.0}),
+    ),
+    "check7a_row4": (
+        ("head", 30, 30_000.0, {}),
+        ("spouse", 17, 0.0, {}),
+        ("dependent1", 50, 0.0, {"social_security_retirement": 15_000.0}),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(YOUNG_CORE_HOUSEHOLDS))
+def test_the_engine_with_a_head_or_spouse_under_18_and_no_listed_child(name):
+    """In Kansas, a head or spouse under 18 is the household's only member
+    aged 5 to 17, beside another adult. The words read that member's
+    Medicaid household from 435.603(d)(2) and the Manual's p. 37 with no
+    filing test, so its ratio runs from five points below zero with no top
+    (medicaid_households): Medicaid may certify it free. And the words give
+    0 as well (the household lists no child). So the rule names DCM and
+    CHILDREN for both cells, and the free cell's words hold 0 and 1."""
+    scenario = role_household(
+        f"young_core_{name}_KS", "KS", YOUNG_CORE_HOUSEHOLDS[name]
+    )
+    (value,) = simulate([scenario])
+    data = scenario_to_dict(scenario)
+    assert medicaid_range(data, value) == (pytest.approx(-DCM_POINTS), math.inf)
+    assert only_head_or_spouse_at_school(data)
+    income = law_income_range(data, value)
+    for mode in MODES:
+        checked, problems = check_households([data], [value], [income], mode)
+        assert not problems, (mode, problems)
+        assert [cell.output for cell in checked] == list(OUTPUTS)
+        for cell in checked:
+            assert cell.causes == [("DCM",), ("CHILDREN",)], (mode, cell)
+            assert 0 in cell.words, (mode, cell)
+        assert checked[0].words == {0, 1}, (mode, checked[0])
+
+
+def test_the_engine_with_no_parent_by_age():
+    """check-7c's smallest AGE-GAP household: in Kansas, a head of 19 with
+    wages at 160% of the size-2 guideline and a child of 14. The head is
+    less than 13 years older than the child, so the stated ages rule out a
+    natural parent, and the words also read the child's Medicaid household
+    without the head: the child alone, with no income, whom Medicaid may
+    certify free, and the top open (cash support from the head). The rule
+    names DCM for both cells. With a head of 27 the head may be the parent,
+    the words read only the head's household (155% to 164%), and the rule
+    keeps both cells: the engine's reduced price is the words' only
+    answer."""
+    wages = round(1.6 * guideline(2026, "KS", 2), 2)
+    young = role_household(
+        "age_gap_KS", "KS", (("head", 19, wages, {}), ("child1", 14, 0.0, {}))
+    )
+    older = role_household(
+        "age_gap_control_KS", "KS", (("head", 27, wages, {}), ("child1", 14, 0.0, {}))
+    )
+    values = simulate([young, older])
+    for scenario, value, causes in (
+        (young, values[0], [("DCM",)]),
+        (older, values[1], []),
+    ):
+        data = scenario_to_dict(scenario)
+        low, high = medicaid_range(data, value)
+        if causes:
+            assert (low, high) == (pytest.approx(-DCM_POINTS), math.inf)
+        else:
+            assert low == pytest.approx(1.6 - DCM_POINTS)
+            assert high == pytest.approx(wages / guideline(2025, "KS", 2))
+        income = law_income_range(data, value)
+        for mode in MODES:
+            checked, problems = check_households([data], [value], [income], mode)
+            assert not problems, (scenario.id, mode, problems)
+            for cell in checked:
+                assert cell.causes == causes, (scenario.id, mode, cell)
+
+
+@pytest.mark.parametrize("state", ["KS", "CA"])
+def test_the_engine_where_every_school_age_member_is_the_head_or_spouse(state):
+    """check-7b's household: a head of 54 with $23,219 of Social Security and
+    a spouse of 17, whom the draw lists among the children, in Kansas (no
+    state program) and California (free meals for all). The definitions ask
+    whether "the household's children" get the meals, then treat everyone
+    aged 5 to 17 as at school: a reader may find no child and answer 0, or
+    answer for the spouse (107% of the size-2 guideline: free). The words
+    give both, so the rule names CHILDREN for both cells, even the reduced
+    cell, where both readings give 0 (a margin). With a child of 6 listed
+    too, the household has a child, the words give one answer, and the rule
+    keeps both cells."""
+    head = ("head", 54, 0.0, {"social_security_retirement": 23_219.0})
+    spouse = ("spouse", 17, 0.0, {})
+    alone = role_household(f"children_{state}", state, (head, spouse))
+    beside = role_household(
+        f"children_control_{state}", state, (head, spouse, ("child1", 6, 0.0, {}))
+    )
+    values = simulate([alone, beside])
+    for scenario, value, causes in (
+        (alone, values[0], [("CHILDREN",)]),
+        (beside, values[1], []),
+    ):
+        data = scenario_to_dict(scenario)
+        assert only_head_or_spouse_at_school(data) == bool(causes)
+        income = law_income_range(data, value)
+        for mode in MODES:
+            checked, problems = check_households([data], [value], [income], mode)
+            assert not problems, (scenario.id, mode, problems)
+            for cell in checked:
+                assert cell.causes == causes, (scenario.id, mode, cell)
+            if causes:
+                assert [cell.words for cell in checked] == [{0, 1}, {0}], checked
+
+
+def test_the_engine_keeps_a_cell_beside_a_spouse_under_18_and_a_child():
+    """A kept cell with a spouse under 18 (round 4, the lead's call 32): in
+    Kansas, a head of 40 with wages at 100% of the size-3 guideline, a
+    spouse of 17, whom the draw lists among the children, with Social
+    Security survivors' benefits at 60% of it, and a child of 6. The head
+    is 23 years older than the spouse and 34 older than the child, so the
+    stated ages leave a parent, and no adult but the head and spouse is
+    listed: the words read only the head's Medicaid household, where the
+    spouse's benefits count in full (155% to 164%). The engine counts both
+    incomes (160%: reduced price, not free), the law counts both, Medicaid
+    certifies at most the reduced price, and the child is a listed child,
+    so the engine's answer is the words' only answer and the rule keeps both
+    cells."""
+    base = guideline(2026, "KS", 3)
+    wages, benefits = round(1.0 * base, 2), round(0.6 * base, 2)
+    scenario = role_household(
+        "kept_young_spouse_KS",
+        "KS",
+        (
+            ("head", 40, wages, {}),
+            ("spouse", 17, 0.0, {"social_security_survivors": benefits}),
+            ("child1", 6, 0.0, {}),
+        ),
+    )
+    (value,) = simulate([scenario])
+    # The setup is the case it claims: no computed benefit and no SNAP, so
+    # the engine's income is the stated wages and benefits and no
+    # categorical route decides the answer.
+    assert value["snap"] == 0, value
+    assert all(value[name] == 0 for name in COMPUTED_INCOME), value
+    assert value["school_meal_countable_income"] == pytest.approx(
+        wages + benefits, abs=0.02
+    )
+    assert engine_answers(value) == {FREE_OUTPUT: 0, REDUCED_OUTPUT: 1}
+    data = scenario_to_dict(scenario)
+    assert [p["name"] for p in head_and_spouse(data)] == ["head", "spouse"]
+    assert len(medicaid_households(data)) == 1
+    low, high = medicaid_range(data, value)
+    assert low == pytest.approx(1.6 - DCM_POINTS)
+    assert high == pytest.approx((wages + benefits) / guideline(2025, "KS", 3))
+    assert not only_head_or_spouse_at_school(data)
+    income = law_income_range(data, value)
+    assert income == pytest.approx((wages + benefits, wages + benefits))
+    for mode in MODES:
+        checked, problems = check_households([data], [value], [income], mode)
+        assert not problems, (mode, problems)
+        for cell in checked:
+            assert cell.causes == [], (mode, cell)
+            assert cell.words == {cell.engine}, (mode, cell)
+
+
 REAL_NAMED = {
     # (household, output): the rule's clause sets with the records as they
     # stand. Every record is complete, so the default reaches no cell: above
@@ -2521,9 +2820,36 @@ def test_outside_the_rule_the_words_and_the_engine_agree_for_study_households(pa
 
 @st.composite
 def drawn_households(draw):
+    """A household with the roles the draw builds (policybench/scenarios.py,
+    _person_role_label and _build_people_from_household): a head, with or
+    without a spouse; at times a head or spouse under 18, listed among the
+    children (beside another adult, since the draw needs one of 18 or more);
+    at times an adult Dependent whose only income is Social Security under
+    $50,000 (d1029 leaves out a Dependent with other income or more);
+    children aged 0 to 17, oldest first; both flags on every member, and
+    each member named by its role. The head carries the income, part of it
+    of one other kind and a deduction at times."""
     state = draw(st.sampled_from(STATES))
-    ages = tuple(draw(st.lists(st.integers(0, 18), min_size=1, max_size=3)))
-    size = 1 + len(ages)
+    young = draw(st.sampled_from((None, None, "head", "spouse")))
+    head_age = (
+        draw(st.integers(14, 17))
+        if young == "head"
+        else draw(st.sampled_from((19, 24, 30, 40, 55, 70)))
+    )
+    has_spouse = young == "spouse" or draw(st.booleans())
+    spouse_age = (
+        draw(st.integers(14, 17))
+        if young == "spouse"
+        else draw(st.sampled_from((19, 30, 40, 60)))
+    )
+    an_adult = head_age >= 18 or (has_spouse and spouse_age >= 18)
+    has_dependent = not an_adult or draw(st.booleans())
+    dependent_age = draw(st.sampled_from((18, 20, 30, 45, 63, 70)))
+    ages = sorted(
+        draw(st.lists(st.integers(0, 17), min_size=0 if young else 1, max_size=3)),
+        reverse=True,
+    )
+    size = 1 + has_spouse + has_dependent + len(ages)
     if draw(st.booleans()):
         share = draw(st.sampled_from(SHARES))
     else:
@@ -2544,7 +2870,12 @@ def drawn_households(draw):
     inputs = (
         {kind: round(total * part, 2)} if kind != "employment_income" and part else {}
     )
-    wages = round(total - sum(inputs.values()), 2)
+    social_security = 0.0
+    if has_dependent:
+        social_security = min(
+            49_999.0, round(total * draw(st.sampled_from((0.0, 0.25, 0.5))), 2)
+        )
+    wages = max(0.0, round(total - sum(inputs.values()) - social_security, 2))
     deduction = draw(
         st.sampled_from(
             (
@@ -2558,20 +2889,26 @@ def drawn_households(draw):
     if deduction:
         inputs[deduction] = round(0.2 * total, 2)
     foster = draw(st.booleans()) and draw(st.booleans())
+    people = [Person("head", head_age, wages, {**_HEAD, **inputs})]
+    if has_spouse:
+        people.append(Person("spouse", spouse_age, 0.0, dict(_SPOUSE)))
+    if has_dependent:
+        field = (
+            "social_security_retirement"
+            if dependent_age >= 62
+            else "social_security_survivors"
+        )
+        own = {field: social_security} if social_security else {}
+        people.append(Person("dependent1", dependent_age, 0.0, {**_DEPENDENT, **own}))
+    for i, age in enumerate(ages, start=1):
+        own = {"was_in_foster_care": True} if foster and i == 1 else {}
+        people.append(Person(f"child{i}", age, 0.0, {**_DEPENDENT, **own}))
     return Scenario(
         id=f"drawn_{state}_{share}",
         state=state,
         filing_status=None,
-        adults=[Person("adult1", 40, wages, inputs)],
-        children=[
-            Person(
-                f"child{i}",
-                age,
-                0.0,
-                {"was_in_foster_care": True} if foster and i == 1 else {},
-            )
-            for i, age in enumerate(ages, start=1)
-        ],
+        adults=[person for person in people if person.age >= 18],
+        children=[person for person in people if person.age < 18],
     )
 
 
