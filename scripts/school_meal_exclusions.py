@@ -241,6 +241,18 @@ The clauses, each with its finding:
   qualifies by income. The engine's other programs read the same flag as
   past care (former foster youth), so the label stays and the rule reads a
   school-age child whose only status is foster care both ways.
+- CHILDREN: the definitions ask whether "the household's children" get the
+  meals and then say to "treat everyone aged 5 to 17 as attending a public
+  K-12 school" (scripts/tool_pilot_argon.py). Where every member aged 5 to
+  17 is the head or spouse (the draw lists such a member among the children
+  and the prompt heads it "Head" or "Spouse"), a reader may take that member
+  as no child of the household and answer 0, or take the age sentence and
+  answer for that member. Both readings are open, so the rule excludes both
+  cells of such a household, whatever its income and whatever the engine
+  answers: the clause names the shape, not a reading's answer, so it also
+  excludes a cell where both readings give the engine's answer (a margin),
+  and it reaches a household that states SNAP or TANF receipt, FDPIR or
+  homelessness too.
 - N5: the engine compares a float32 ratio with float32 limits
   (school_meal_tier.py:38-44); an income within $1 of a limit counts both
   ways. This is a deliberate margin: the engine test found the engine
@@ -255,9 +267,10 @@ every clause: its count and its income go with the head's in DCM's first
 reading (beside another adult and no other child, DCM also takes it as the
 child of a household without an adult head or spouse and leaves the range
 open, the young-core shape), and its earnings are open by its age (U1).
-Where no member is flagged, the rule
-takes the first adult as the head; where a child is flagged and no adult
-is, every adult is one other than the head and spouse.
+Where every member aged 5 to 17 is a head or spouse, CHILDREN excludes both
+cells. Where no member is flagged, the rule takes the first adult as the
+head; where a child is flagged and no adult is, every adult is one other
+than the head and spouse.
 
 What the stated facts leave open: SNAP and TANF (computed; when either is
 positive both the engine and the law make every child free, so the rule takes
@@ -265,9 +278,9 @@ neither), SSI (computed; at most 12 times the individual federal benefit rate
 a person, gov/ssa/ssi/amount/individual.yaml), and modeled unemployment
 compensation (computed in AL, NJ, NY, OK, PA and UT from each program's
 weeks input when no compensation is stated, MODELED_UI_WEEKS; unbounded
-here). A household that states SNAP or TANF
-receipt, FDPIR, or homelessness is categorically eligible in law and in the
-engine, so none of its cells is excluded. Two of these margins exclude more
+here). A household that states SNAP or TANF receipt, FDPIR, or
+homelessness is categorically eligible in law and in the engine, so no
+clause but CHILDREN excludes its cells. Two of these margins exclude more
 than the law needs, and the rule keeps them (the round-2 check, O1 and O2):
 SSI counts as possible for anyone aged 65 or more, blind, disabled or
 receiving SSI, whatever their own income, and a state supplement is unbounded
@@ -969,6 +982,7 @@ FACTORS_AFTER_RECORDS = (
     "F1",
     "F1-status",
     "FOSTER",
+    "CHILDREN",
     "N5",
 )
 STATIC_FACTORS = FACTORS_BEFORE_RECORDS + FACTORS_AFTER_RECORDS
@@ -1041,6 +1055,15 @@ CLAUSES = {
         "was in foster care; 7 CFR 245.2 makes a child categorically eligible "
         "only as a foster child formally placed by a court or a State agency, so "
         "a former foster child qualifies by income"
+    ),
+    "CHILDREN": (
+        "CHILDREN the household's children: every member aged 5 to 17 is the "
+        "household's Head or Spouse; the definitions ask whether the "
+        "household's children get the meals and then say to \"treat everyone "
+        'aged 5 to 17 as attending a public K-12 school", so a reader may take '
+        "a member headed Head or Spouse as no child of the household and answer "
+        "0, or take the age sentence and answer for that member; both readings "
+        "are open, so the rule excludes both cells"
     ),
     "N5": (
         "N5 limit: income within $1 of a limit, where the engine's float32 ratio "
@@ -1544,6 +1567,9 @@ class Facts:
     # no other child listed.
     dcm_head_out: bool = False
     dcm_reasons: tuple[str, ...] = ()
+    # Someone is aged 5 to 17 and every such member is the head or spouse
+    # (CHILDREN).
+    school_age_core_only: bool = False
 
 
 def _people(scenario: dict) -> list[dict]:
@@ -1951,6 +1977,10 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
         is True,
         dcm_head_out=dcm_head_out,
         dcm_reasons=_dcm_members(scenario)[3],
+        school_age_core_only=school_age
+        and all(
+            id(person) in core for person in people if int(person["age"]) in SCHOOL_AGES
+        ),
     )
 
 
@@ -2148,6 +2178,10 @@ def can_differ(
     """Whether a reading among those the factors allow can give another answer
     than the engine, for some value of what the stated facts leave open."""
     factors = frozenset(factor_order(parameters) if factors is None else factors)
+    if "CHILDREN" in factors and facts.school_age_core_only:
+        # A reader may take the head or spouse as no child of the household
+        # and answer 0, or answer for that member: the clause excludes.
+        return True
     if not facts.school_age or facts.categorical:
         return False
     guideline = parameters.guideline(2026, facts.state, facts.size)
@@ -2269,6 +2303,8 @@ def applicable_factors(facts: Facts, parameters: RuleParameters) -> tuple[str, .
         out.append("F1-status")
     if facts.foster_school_age:
         out.append("FOSTER")
+    if facts.school_age_core_only:
+        out.append("CHILDREN")
     return tuple(f for f in factor_order(parameters) if f in out)
 
 
