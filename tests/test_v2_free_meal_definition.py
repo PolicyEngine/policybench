@@ -424,6 +424,27 @@ LAW_READING = {
         f"{MANUAL} p. 32: Low-income Home Energy Assistance Act payments",
     ),
     "fdpir": (NOT_INCOME, "a categorical route (7 CFR 245.2), not income"),
+    # A loss of property, an election and a limit: income is counted before
+    # deductions (Manual p. 24), and none of the three is money received.
+    "casualty_loss": (
+        NOT_INCOME,
+        f"{MANUAL} p. 24 counts income before deductions; a loss of property is not "
+        "money received",
+    ),
+    "investment_income_elected_form_4952": (
+        NOT_INCOME,
+        "an election over dividends and gains stated elsewhere (26 U.S.C. "
+        "163(d)(4)(B), not opened)",
+    ),
+    "sstb_w2_wages_from_qualified_business": (
+        NOT_INCOME,
+        "a limit on the qualified business income deduction (26 U.S.C. 199A(b)(2), "
+        "not opened), as w2_wages_from_qualified_business",
+    ),
+    "unrecaptured_section_1250_gain": (
+        OPEN,
+        f"part of the long-term capital gain; {MANUAL} names no capital gains; p. 32",
+    ),
 }
 # Amounts that are not income: expenses (Manual p. 29: money a household pays
 # out is not excluded from its income), assets (only cash withdrawn counts),
@@ -511,6 +532,9 @@ PARTS = {
     ),
     "farm_income": ("farm_operations_income",),
     "military_basic_pay": ("military_service_income",),
+    # A tax-unit amount the engine's documentation calls part of a member's
+    # long-term capital gain (unrecaptured_section_1250_gain.py).
+    "unrecaptured_section_1250_gain": ("long_term_capital_gains",),
 }
 # An input the engine ignores when its parent is stated: the prompt shows
 # both, so the law may count it or not.
@@ -535,6 +559,19 @@ def guideline(year: int, state: str, size: int) -> int:
 
 def _stated(value) -> bool:
     return value is not None and value is not False and value != 0
+
+
+def _with_members_stated(data: dict, groups: dict) -> dict:
+    """The group inputs beside every input a listed person states (as True):
+    a group amount that is part of a member's (PARTS) adds nothing beside
+    it."""
+    stated = {
+        name: True
+        for person in _people(data)
+        for name, value in (person.get("inputs") or {}).items()
+        if _stated(value)
+    }
+    return {**stated, **groups}
 
 
 def law_income_range(data: dict, value: dict) -> tuple[float, float]:
@@ -587,7 +624,7 @@ def law_income_range(data: dict, value: dict) -> tuple[float, float]:
             ssi_possible = True
     groups = _groups(data)
     for name, amount in groups.items():
-        add(name, amount, groups, False)
+        add(name, amount, _with_members_stated(data, groups), False)
     computed = (
         value["ssi"]
         + value["tanf"]
@@ -888,6 +925,12 @@ MEDICAID_READING: dict[str, tuple[str, float, str]] = {
         "as health_insurance_premiums",
     ),
     "other_health_insurance_premiums": (LOWERS_SE, 0.0, "as health_insurance_premiums"),
+    "casualty_loss": (
+        LOWERS,
+        0.0,
+        "62(a)(1) or (a)(4) where the property lost served a trade, business or "
+        "rental; the words do not say",
+    ),
 }
 # Every other income field is open (a lump sum, (e)(1); a scholarship,
 # (e)(2); counted under some instruments or in some cases; or part of another
@@ -1097,7 +1140,7 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
     if not head_and_spouse(data):
         return math.inf, math.inf
     children = listed_children(data)
-    base_low, base_high = medicaid_amounts(_groups(data))
+    base_low, base_high = medicaid_amounts(_with_members_stated(data, _groups(data)))
     for child in children:
         child_low, child_high = medicaid_amounts(_own(child))
         base_low += min(0.0, child_low)
@@ -2659,6 +2702,27 @@ def _probe(
     )
 
 
+# Flags the draw prints that reach the school-meal answers only through SNAP,
+# TANF, SSI or UI, whose path through the engine was read for the rule
+# (runs/d2758-round4/probes/b8/engine-readings.md): the flag, the member who
+# states it ("adult" or "child") and the stated value.
+FLAG_PROBES = (("is_military", "adult", True),)
+
+
+def _flag_probe(flag: str, member: str, value: bool, wages: float) -> Scenario:
+    """_probe's household (one adult and a child aged 10, Texas) with
+    ``flag`` stated as ``value`` on the adult or the child."""
+    adult = {flag: value} if member == "adult" else {}
+    child = {flag: value} if member == "child" else {}
+    return Scenario(
+        id=f"probe_{flag}_{member}_{value}_{wages:.0f}",
+        state="TX",
+        filing_status=None,
+        adults=[Person("adult1", 40, wages, adult)],
+        children=[Person("child1", 10, 0.0, child)],
+    )
+
+
 def test_the_rules_field_table_is_the_engines():
     """Each field the rule classes, stated at $1,000 beside $100,000 of wages
     and beside none (and the loss fields at -$1,000), and each input a stated
@@ -2666,14 +2730,15 @@ def test_the_rules_field_table_is_the_engines():
     income and Head Start income move exactly as the rule's counted income
     and Head Start income do. Every person states employment_income
     (Scenario.to_pe_household), so the employment_income_before_lsr probes
-    are overridden ones already."""
+    are overridden ones already. Each flag of FLAG_PROBES, stated, moves
+    neither income nor either answer."""
     from policybench.scenarios import PE_DROPPED_INPUTS
 
     p = parameters()
     fields = sorted(
         set(rule.COUNTED) | rule.LEFT_OUT | set(rule.COMPONENTS) | rule.NOT_INCOME
     )
-    probes, missing = [], []
+    probes, missing, flag_pairs = [], [], []
     for wages in (100_000.0, 0.0):
         base = _probe(None, 0.0, wages)
         probes.append((base, base))
@@ -2690,6 +2755,10 @@ def test_the_rules_field_table_is_the_engines():
             both = _probe(child, 1_000.0, wages, beside={parent: 1_000.0})
             if with_parent is not None and both is not None:
                 probes.append((with_parent, both))
+        for flag, member, value in FLAG_PROBES:
+            flagged = _flag_probe(flag, member, value, wages)
+            probes.append((base, flagged))
+            flag_pairs.append((base, flagged))
     dropped = set().union(*PE_DROPPED_INPUTS.values())
     assert set(missing) <= dropped, sorted(set(missing) - dropped)
     unique = {s.id: s for pair in probes for s in pair}
@@ -2720,6 +2789,11 @@ def test_the_rules_field_table_is_the_engines():
         expected = facts.head_start_income - facts_base.head_start_income
         if abs(moved - expected) > 0.01:
             mismatches.append(("head start", scenario.id, moved, expected))
+    for base, flagged in flag_pairs:
+        before = engine_answers(values[base.id])
+        after = engine_answers(values[flagged.id])
+        if before != after:
+            mismatches.append(("answers", flagged.id, before, after))
     # Every mismatch at once, so one run names them all.
     assert not mismatches, mismatches
 
