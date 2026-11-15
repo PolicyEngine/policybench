@@ -1071,11 +1071,16 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]
     benefit unit, and the draw gives the label "Child N" to every member
     under 18 who is neither the head nor the spouse, by age alone
     (policybench/scenarios.py, _person_role_label). The words read "Child N"
-    as a child of the head or spouse, and take the second reading too in two
-    cases: where the household also lists another adult, who may be the
-    child's parent; and where some listed child has every head and spouse
+    as a child of the head or spouse, and take the second reading too in
+    three cases: where the household also lists another adult, who may be
+    the child's parent; where some listed child has every head and spouse
     less than NO_PARENT_GAP years older, since the stated ages then rule out
-    a natural parent among them. Where the household lists only a head, a
+    a natural parent among them; and where the words say a listed child is
+    not related to the head or spouse ("is related to head or spouse: no"
+    under the child), so it is neither's child ((b)) and (f)(2)(i) applies.
+    Said of another adult, the words move that adult's own household, not a
+    child's; said of the head or spouse, they say nothing of the children.
+    Where the household lists only a head, a
     spouse and children with a parent's ages, the words set the second
     reading aside (round 4, the lead's call 2).
 
@@ -1104,7 +1109,11 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]
         all(int(p["age"]) - int(child["age"]) < NO_PARENT_GAP for p in parents)
         for child in children
     )
-    second = bool(children) and (bool(others) or no_parent_by_age)
+    not_theirs = any(
+        (child.get("inputs") or {}).get("is_related_to_head_or_spouse") is False
+        for child in children
+    )
+    second = bool(children) and (bool(others) or no_parent_by_age or not_theirs)
     young = [p for p in parents if int(p["age"]) < YOUNG_CORE_AGE]
     young_alone = bool(young) and bool(others) and not children
     readings = []
@@ -2477,6 +2486,66 @@ def test_the_engine_with_no_parent_by_age():
                 assert cell.causes == causes, (scenario.id, mode, cell)
 
 
+def test_the_engine_with_a_member_stated_unrelated_to_the_head():
+    """Call 39, in Kansas. A head of 40 with wages at 191% of the size-2
+    guideline and a child of 10 stated not related to the head or spouse:
+    the child is not the head's, so the words also read its Medicaid
+    household without the head (the child alone, no income, the top open),
+    and the rule names DCM for both cells. Without the statement the head's
+    household (186% after the five points, to 191% over the 2025 guideline)
+    is the only reading, and both cells are kept. A Dependent of 45 stated
+    unrelated beside the head's own child of 10 changes no reading: the
+    words and the rule give what they give without the statement."""
+    unrelated = {"is_related_to_head_or_spouse": False}
+    wages = round(1.91 * guideline(2026, "KS", 2), 2)
+    stated = role_household(
+        "unrelated_child_KS",
+        "KS",
+        (("head", 40, wages, {}), ("child1", 10, 0.0, unrelated)),
+    )
+    control = role_household(
+        "unrelated_control_KS", "KS", (("head", 40, wages, {}), ("child1", 10, 0.0, {}))
+    )
+    wages3 = round(1.91 * guideline(2026, "KS", 3), 2)
+    beside = role_household(
+        "unrelated_dependent_KS",
+        "KS",
+        (
+            ("head", 40, wages3, {}),
+            ("dependent1", 45, 0.0, unrelated),
+            ("child1", 10, 0.0, {}),
+        ),
+    )
+    beside_control = role_household(
+        "unrelated_dependent_control_KS",
+        "KS",
+        (
+            ("head", 40, wages3, {}),
+            ("dependent1", 45, 0.0, {}),
+            ("child1", 10, 0.0, {}),
+        ),
+    )
+    scenarios = [stated, control, beside, beside_control]
+    values = simulate(scenarios)
+    found = {}
+    for scenario, value in zip(scenarios, values):
+        data = scenario_to_dict(scenario)
+        income = law_income_range(data, value)
+        found[scenario.id] = [medicaid_range(data, value)]
+        for mode in MODES:
+            checked, problems = check_households([data], [value], [income], mode)
+            assert not problems, (scenario.id, mode, problems)
+            found[scenario.id].append([cell.causes for cell in checked])
+    low, high = found[stated.id][0]
+    assert (low, high) == (pytest.approx(-DCM_POINTS), math.inf)
+    assert all(causes == [[("DCM",)]] * 2 for causes in found[stated.id][1:])
+    low, high = found[control.id][0]
+    assert low == pytest.approx(1.91 - DCM_POINTS)
+    assert high == pytest.approx(wages / guideline(2025, "KS", 2))
+    assert all(causes == [[], []] for causes in found[control.id][1:])
+    assert found[beside.id] == found[beside_control.id]
+
+
 @pytest.mark.parametrize("state", ["KS", "CA"])
 def test_the_engine_where_every_school_age_member_is_the_head_or_spouse(state):
     """check-7b's household: a head of 54 with $23,219 of Social Security and
@@ -2706,7 +2775,10 @@ def _probe(
 # TANF, SSI or UI, whose path through the engine was read for the rule
 # (runs/d2758-round4/probes/b8/engine-readings.md): the flag, the member who
 # states it ("adult" or "child") and the stated value.
-FLAG_PROBES = (("is_military", "adult", True),)
+FLAG_PROBES = (
+    ("is_military", "adult", True),
+    ("is_related_to_head_or_spouse", "child", False),
+)
 
 
 def _flag_probe(flag: str, member: str, value: bool, wages: float) -> Scenario:
