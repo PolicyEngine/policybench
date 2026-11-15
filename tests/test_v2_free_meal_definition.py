@@ -2949,7 +2949,8 @@ def test_the_related_flag_through_montana_and_dc_tanf():
     the TANF alone; the rule takes the unrelated reading (DCM_UNRELATED);
     each cell whose engine answer the statement moves is one the rule
     excludes; and the words and the rule agree on every cell in each mode.
-    The messages carry the engine's values."""
+    At these points no school-meal answer moves; the clause on moved answers
+    guards a later engine change. The messages carry the engine's values."""
     unrelated = {"is_related_to_head_or_spouse": False}
     hours = {"hours_worked_last_week": 40.0}
     pairs = []
