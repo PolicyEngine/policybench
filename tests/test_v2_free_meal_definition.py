@@ -1037,11 +1037,14 @@ NO_PARENT_GAP = 13
 YOUNG_CORE_AGE = 18
 
 
-def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]:
+def medicaid_households(
+    data: dict,
+) -> list[tuple[list[dict], bool, list[dict], list[dict]]]:
     """Each reading of a school-age member's Medicaid household: the adults
     in it, whether the household's top is open (the member may be claimed by
-    someone other than its parent), and the heads or spouses the reading
-    counts as children. This is the test's own reading of 42 CFR 435.603
+    someone other than its parent), the heads or spouses the reading counts
+    as children, and the listed children in it. This is the test's own
+    reading of 42 CFR 435.603
     (evidence/d2727/sources/ecfr-42-cfr-435-603), not the rule's.
 
     The prompt puts every listed person in one tax unit, which the head
@@ -1061,10 +1064,11 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]
       its siblings under that age. The head and spouse are not in it. An
       adult other than those two is in it as the child's parent or as such a
       sibling, and out of it otherwise; the facts do not say which, so every
-      subset of those adults is a reading. Every listed child but a head or
-      spouse counts as a sibling under the age: that gives the largest
-      household, and so the lowest ratio. The head claims the child without
-      being its parent, so the top is open ((d)(3), in medicaid_range).
+      subset of those adults is a reading. The facts do not say which listed
+      children are siblings either, so every subset of the listed children
+      is a reading too: a smaller household, where a loss weighs more. The
+      head claims the child without being its parent, so the top is open
+      ((d)(3), in medicaid_range).
 
     Which reading holds turns on whose child "Child N" is. The prompt labels
     the people Head, Spouse, Dependent N and Child N within one tax and
@@ -1092,11 +1096,11 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]
     under the State's age who lives with a parent and need not file, and a
     listed adult may be that parent (a looser reading reaches any age); and
     the demonstrations certify a child who lives with a child on Medicaid
-    (Manual p. 37). The facts settle no filing test, so the words take the
-    floor under all three: each head or spouse under 18 counts as the
-    reading's child (one more member; its income only as a loss), with any
-    subset of the other adults and no adult head or spouse, and the top
-    open.
+    (Manual p. 37). The facts settle no filing test, so the words take
+    each: each head or spouse under 18 counts as the reading's child (one
+    more member; its income only as a loss), with any subset of the other
+    adults, and either without an adult head or spouse and the top open, or,
+    for (d)(2)(i), in the head's household beside the adult head or spouse.
 
     The Head and Spouse are head_and_spouse's, wherever the household lists
     them: a head or spouse under 18, whom the draw lists among the children,
@@ -1115,15 +1119,23 @@ def medicaid_households(data: dict) -> list[tuple[list[dict], bool, list[dict]]]
     )
     second = bool(children) and (bool(others) or no_parent_by_age or not_theirs)
     young = [p for p in parents if int(p["age"]) < YOUNG_CORE_AGE]
+    grown = [p for p in parents if int(p["age"]) >= YOUNG_CORE_AGE]
     young_alone = bool(young) and bool(others) and not children
+    siblings = [
+        list(listed)
+        for count in range(1, len(children) + 1)
+        for listed in itertools.combinations(children, count)
+    ]
     readings = []
     for count in range(len(others) + 1):
         for chosen in itertools.combinations(others, count):
-            readings.append(([*parents, *chosen], False, []))
+            readings.append(([*parents, *chosen], False, [], children))
             if second:
-                readings.append((list(chosen), True, []))
+                for listed in siblings:
+                    readings.append((list(chosen), True, [], listed))
             if young_alone:
-                readings.append((list(chosen), True, young))
+                readings.append((list(chosen), True, young, []))
+                readings.append(([*grown, *chosen], False, young, []))
     return readings
 
 
@@ -1148,20 +1160,17 @@ def medicaid_range(data: dict, value: dict) -> tuple[float, float]:
     facts state no amount."""
     if not head_and_spouse(data):
         return math.inf, math.inf
-    children = listed_children(data)
     base_low, base_high = medicaid_amounts(_with_members_stated(data, _groups(data)))
-    for child in children:
-        child_low, child_high = medicaid_amounts(_own(child))
-        base_low += min(0.0, child_low)
-        base_high += child_high
-    pregnant_children = sum(_flagged(child, "is_pregnant") for child in children)
     lowest, highest = math.inf, -math.inf
-    for members, open_top, as_children in medicaid_households(data):
+    for members, open_top, as_children, children in medicaid_households(data):
         amounts = [medicaid_amounts(_own(person)) for person in members]
-        child_amounts = [medicaid_amounts(_own(person)) for person in as_children]
+        child_amounts = [
+            medicaid_amounts(_own(person)) for person in [*children, *as_children]
+        ]
         size = len(members) + len(children) + len(as_children)
-        extra = pregnant_children + sum(
-            _flagged(person, "is_pregnant") for person in [*members, *as_children]
+        extra = sum(
+            _flagged(person, "is_pregnant")
+            for person in [*members, *children, *as_children]
         )
         low = (
             base_low
@@ -2544,6 +2553,46 @@ def test_the_engine_with_a_member_stated_unrelated_to_the_head():
     assert high == pytest.approx(wages / guideline(2025, "KS", 2))
     assert all(causes == [[], []] for causes in found[control.id][1:])
     assert found[beside.id] == found[beside_control.id]
+
+
+def test_the_words_weigh_a_loss_in_a_smaller_household():
+    """Round 4, call 43: the readings that reach a household smaller than the
+    listed one, where a loss weighs more, on the test's own side. Check-7c's
+    h17/s30/none/d45 household in Kansas: a head of 17 earning 135% of the
+    size-3 guideline, a spouse of 30 whose business loses a quarter of it,
+    and a Dependent of 45. Under (d)(2)(i) the head's own income is out of
+    the head's household, so the spouse's loss stands alone in a household
+    of two. And a head of 40 beside a Dependent of 45 with a $3,000 capital
+    loss and two children: the (f)(3)(iii) household of one child with the
+    Dependent as its parent, without its sibling, is a household of two.
+    No engine values: no unemployment compensation is computed."""
+    base = guideline(2026, "KS", 3)
+    young = role_household(
+        "loss_young_KS",
+        "KS",
+        (
+            ("head", 17, 1.35 * base, {}),
+            ("spouse", 30, 0.0, {"self_employment_income": -0.25 * base}),
+            ("dependent1", 45, 0.0, {}),
+        ),
+    )
+    beside = role_household(
+        "loss_beside_KS",
+        "KS",
+        (
+            ("head", 40, 1.91 * guideline(2026, "KS", 4), {}),
+            ("dependent1", 45, 0.0, {"long_term_capital_gains": -3_000.0}),
+            ("child1", 10, 0.0, {}),
+            ("child2", 6, 0.0, {}),
+        ),
+    )
+    value = {"total_unemployment_compensation": 0.0}
+    low, high = medicaid_range(scenario_to_dict(young), value)
+    assert low == pytest.approx(-0.25 * base / guideline(2026, "KS", 2) - DCM_POINTS)
+    assert high == math.inf
+    low, high = medicaid_range(scenario_to_dict(beside), value)
+    assert low == pytest.approx(-3_000.0 / guideline(2026, "KS", 2) - DCM_POINTS)
+    assert high == math.inf
 
 
 @pytest.mark.parametrize("state", ["KS", "CA"])
