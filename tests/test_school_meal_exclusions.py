@@ -705,9 +705,15 @@ def test_a_child_beside_another_adult_may_have_a_household_without_the_head():
 def test_a_lone_head_or_couple_keeps_the_child_in_its_household():
     """The rule reads "Child N" as a child of the head or spouse: with no
     other adult listed, a child's Medicaid household holds the head (and
-    spouse), whatever the head's age."""
+    spouse) wherever the head is at least DCM_PARENT_GAP years older than
+    every listed child."""
     wages = 2.5 * g(2026, "KS")
-    for age in (22, 40, 70):
+    # A head of 22 is 12 years older than the child of 10: the stated ages
+    # rule out a natural parent, so the rule also takes the household
+    # without the head.
+    f = facts(state="KS", wages=wages, adult_age=22)
+    assert f.dcm_head_out and f.dcm_reasons == (rule.DCM_AGE_GAP,)
+    for age in (23, 40, 70):
         f = facts(state="KS", wages=wages, adult_age=age)
         assert not f.dcm_head_out
         assert f.dcm_ratio_min == pytest.approx(2.5 - 0.05)
