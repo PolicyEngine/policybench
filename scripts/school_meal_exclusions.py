@@ -178,10 +178,11 @@ The clauses, each with its finding:
   U.S.C. 62(a), evidence/d2727/sources/usc-26-62) or a pre-tax reduction of
   wages taken off (all of NOT_INCOME but DCM_NOT_DEDUCTIONS); a child's income
   only where it is a loss; each adult other than the head and spouse in or
-  out of the child's household; in the young-core shape below, a floor under
-  every reading; where the rule takes a household without the head and
-  spouse, every member's loss over the guideline for one person as a floor
-  too, since those readings reach smaller households than the listed ones;
+  out of the child's household; in the young-core shape below, a reading
+  that lies under the law's; where the rule takes a household without the
+  head and spouse, every member's loss and the household's own over the
+  guideline for one person as a floor, since those readings reach smaller
+  households than the listed ones (the loss floor);
   one more member for each pregnant member; the 2026 guideline and the five
   points. From above: every stated income in
   full but what MAGI never counts (DCM_NOT_COUNTED), no deduction, a loss as
@@ -195,7 +196,14 @@ The clauses, each with its finding:
   the certification, which counts the child at the reduced-price limit, or
   the household's income; the rule takes both. The stated annual amounts are
   read as a steady rate (Medicaid counts current monthly income,
-  435.603(h)), and a pregnancy as one expected child.
+  435.603(h)), and a pregnancy as one expected child. The demonstrations
+  test the family's income "before expenses and deductions" (Eligibility
+  Manual p. 37, evidence/d2727/sources/usda-eligibility-manual-2017/
+  manual.txt:1470-1474), so a group Medicaid determines by another method
+  (435.603(j): SSI, age, blindness or disability) or a limited-benefit group
+  that may count the member alone (435.603(k): family planning under
+  435.214) does not change the family income the rule reads, and the range
+  stays as it is.
   The child's household (435.603(f)): the rule reads "Child N" as a child of
   the head or spouse, because the prompt labels the people Head, Spouse,
   Dependent N and Child N within one tax and benefit unit. The draw gives
@@ -231,12 +239,13 @@ The clauses, each with its finding:
   the State's age who lives with a parent and need not file, and a listed
   adult may be that parent (a looser reading reaches a member of any age);
   and the demonstrations certify a child who lives with a child who
-  receives Medicaid (Eligibility Manual p. 37). So the rule also takes the
-  household of each head or spouse under 18 as a child's: that member
-  alone or with any subset of the other adults, without an adult head or
-  spouse, its own income counted only where it is a loss, and no upper
-  bound. The rule has no filing test, so the floor lies below some of the
-  law's readings, a margin; it names every member's income as left out.
+  receives Medicaid (Eligibility Manual p. 37). So the rule also takes a
+  household in which the members under 18 are the children: those members
+  together, with any subset of the other adults, without an adult head or
+  spouse, their own income counted only where it is a loss, and no upper
+  bound. The loss floor above bounds each member under 18 alone. The rule
+  has no filing test, so the floor lies below some of the law's readings, a
+  margin; it names every member's income as left out.
 - F1: the engine counts is_head_start_eligible
   (school_meals/categorical_eligibility.yaml) over the whole SPM unit, so a
   member aged 3 to 5 who passes Head Start's own income test (on Head Start
@@ -1134,10 +1143,12 @@ DCM_AGE_GAP_TEXT = (
 DCM_YOUNG_CORE_TEXT = (
     ". This household lists a head or spouse under 18, an adult other than "
     "the head and spouse, and no other child, so the rule leaves the range "
-    "open: it also takes the household of the member under 18 as a child's, "
-    "that member alone or with any subset of the other adults and without an "
-    "adult head or spouse, the member's own income counted only where it is "
-    "a loss, with no upper bound. 435.603(d)(2)(ii) takes the income of a tax "
+    "open: it also takes a household in which the members under 18 are the "
+    "children, together and with any subset of the other adults, without an "
+    "adult head or spouse, their own income counted only where it is a loss, "
+    "with no upper bound, and a floor of every member's loss over the "
+    "guideline for one person bounds each of them alone. 435.603(d)(2)(ii) "
+    "takes the income of a tax "
     "dependent who need not file out of the taxpayer's household income while "
     "counting the dependent; (d)(2)(i) takes out the income of a member under "
     "the State's age who lives with a parent and need not file, and a listed "
@@ -1738,9 +1749,8 @@ def _dcm_ratios(
     over the readings the stated facts allow, less the five-point
     disregard; the highest ratio to the 2025 guideline; the fields that
     lower the lowest; and whether the readings include a household without
-    the head and spouse. The bound is the lowest reading except where the
-    household lists a head or spouse under 18, another adult and no other
-    child: there it is a floor under every reading.
+    the head and spouse. The bound is the lowest reading, and wherever the
+    second reading is taken also the loss floor below.
 
     The head and spouse are the members _head_and_spouse gives, wherever the
     household lists them: a head or spouse listed among the children is in
@@ -1764,8 +1774,9 @@ def _dcm_ratios(
 
     Where the household lists a head or spouse under 18, another adult and
     no other child, the rule leaves the range open: the second reading takes
-    each head or spouse under 18 as its child, alone or with any subset of
-    the other adults and without an adult head or spouse, and puts no upper
+    the heads and spouses under 18 as its children (the members under 18
+    together; the floor below bounds each alone), with any subset of the
+    other adults and without an adult head or spouse, and puts no upper
     bound on the ratio. 435.603(d)(2)(ii) takes the income of a tax
     dependent who need not file out of the taxpayer's household income
     while counting the dependent in the household; (d)(2)(i) takes out the
@@ -1840,8 +1851,9 @@ def _dcm_ratios(
     ]
     # The adults in a child's household: the head and spouse with any subset
     # of the other adults and, where the second reading is taken, any subset
-    # of the other adults alone (with each head or spouse under 18 as a child
-    # in the young-core shape).
+    # of the other adults alone (in the young-core shape with the heads and
+    # spouses under 18 as children: the members under 18 together; the floor
+    # below bounds each alone).
     head_out = bool(reasons)
     households = [([*core, *chosen], []) for chosen in subsets]
     if head_out:
