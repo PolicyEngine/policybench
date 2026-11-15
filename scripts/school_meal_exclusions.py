@@ -114,10 +114,12 @@ The clauses, each with its finding:
   from zero to its stated amount: educational assistance (20 U.S.C. 1087uu;
   the USDA Eligibility Manual for School Meals, June 29, 2017, pp. 30-31),
   veterans' benefits, cash from outside the household, guaranteed income,
-  miscellaneous income and survivor benefits other than Social Security's,
-  and the earnings of anyone who may be a child: anyone under 18, a head or
-  spouse among them, and anyone at any age who is neither the head nor the
-  spouse (a Dependent or a listed child). The Manual counts the earnings of
+  miscellaneous income and survivor benefits the engine counts as
+  survivor_benefits (not Social Security's, a pension's or military retired
+  pay's), and the earnings of anyone who may be a child: anyone under 18, a
+  head or spouse among them, and anyone at any age who is neither the head
+  nor the spouse (a Dependent or a listed child). The Manual counts the
+  earnings of
   "a child, regardless of age, or student grade 12 or below" only from
   full-time or regular part-time employment (p. 29), excludes infrequent
   earnings (p. 30) and calls a son or daughter away at college a child (pp.
@@ -142,7 +144,8 @@ The clauses, each with its finding:
   spouse under 18, whom the filter does not cover. A member the filter
   covers may still have income off that list: educational assistance,
   veterans' benefits, cash payments from outside the household or survivor
-  benefits other than Social Security's, for instance. mafree and the
+  benefits the engine counts as survivor_benefits (not Social Security's, a
+  pension's or military retired pay's), for instance. mafree and the
   board's 100 were drawn before the filter and hold earning dependents and
   children.
 - LOSS: the engine nets counted losses (a rental or self-employment loss)
