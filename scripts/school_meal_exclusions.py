@@ -996,8 +996,8 @@ HEAD_START_FLAGS = frozenset(
 # also opens DCM's second reading (DCM_UNRELATED, _dcm_members).
 # is_military: the lead's call (round 4, call 50). Besides combat pay, the
 # Eligibility Manual excludes privatized housing allowances and the Family
-# Subsistence Supplemental Allowance (manual.txt:1271-1279) and Deployment
-# Extension Incentive Pay (:1280-1286), and counts for a deployed member only
+# Subsistence Supplemental Allowance (manual.txt:1271-1280) and Deployment
+# Extension Incentive Pay (:1281-1286), and counts for a deployed member only
 # what reaches the household (:1125-1126). None has anything to act on: the
 # stated amount is "gross wages and salaries" (prompts.py:94), which an
 # allowance is not, and the preface keeps every listed person in the home all
@@ -1007,8 +1007,9 @@ HEAD_START_FLAGS = frozenset(
 # (check-9b, C9b-1).
 # For is_related_to_head_or_spouse on a listed child, "left open" is not the
 # reason: MT and DC TANF drop such a child (mt_tanf_demographic_eligible_
-# person.py:25, dc_tanf_demographic_eligible_person.py:23), which can move
-# the engine's answers; the cells are safe because, with DCM_UNRELATED, the
+# person.py:25, dc_tanf_demographic_eligible_person.py:23), which moves TANF,
+# SNAP and the engine's school-meal income (at call 52's points, not its
+# school-meal answers); the cells are safe because, with DCM_UNRELATED, the
 # rule keeps a cell only where the income answer is free in every reading,
 # or, for the reduced-price cell, where the state pays the reduced price for
 # both meals, so that no reading charges it (check-9b, Part 3).
