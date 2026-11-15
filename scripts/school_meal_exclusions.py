@@ -306,10 +306,12 @@ wherever SSI is possible.
 
 Every stated field must be in one of the tables below (COUNTED, LEFT_OUT,
 COMPONENTS, OVERRIDDEN_BY, NOT_INCOME and the flag sets); an unclassified one
-stops the rule. tests/test_school_meal_exclusions.py checks the logic, and
-tests/test_v2_free_meal_definition.py checks the field table against the
-engine and the words, read from the law and the records, against the engine
-outside the rule.
+stops the rule. The rule also stops where the head or spouse states
+is_related_to_head_or_spouse False and someone is aged 5 to 17
+(facts_from_scenario says why). tests/test_school_meal_exclusions.py checks
+the logic, and tests/test_v2_free_meal_definition.py checks the field table
+against the engine and the words, read from the law and the records, against
+the engine outside the rule.
 """
 
 from __future__ import annotations
@@ -1156,6 +1158,9 @@ DCM_YOUNG_CORE_TEXT = (
     "and the demonstrations certify a child who lives with a child who "
     "receives Medicaid (Eligibility Manual p. 37)"
 )
+# The flag the draw prints only when False, as "- is related to head or
+# spouse: no" under the member's heading.
+UNRELATED_FLAG = "is_related_to_head_or_spouse"
 # For a household that states a listed child not related to the head or
 # spouse (the prompt prints "- is related to head or spouse: no" under the
 # child's heading):
@@ -1715,7 +1720,9 @@ def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
     head and spouse it moves that adult's own Medicaid household, not a
     child's, and DCM certifies the children; such an adult beside a child
     already brings DCM_BESIDE_ADULT, whose reading holds every subset of the
-    other adults. On the head or spouse it says nothing of the children."""
+    other adults. On the head or spouse a reader may take it to say the two
+    are no couple, which these readings do not weigh, so facts_from_scenario
+    stops where someone is aged 5 to 17 and no such household reaches here."""
     core = _head_and_spouse(scenario)
     adults = list(scenario.get("adults", []))
     others = [a for a in adults if all(a is not c for c in core)]
@@ -1733,8 +1740,7 @@ def _dcm_members(scenario: dict) -> tuple[list, list, list, tuple[str, ...]]:
     ):
         reasons.append(DCM_AGE_GAP)
     if any(
-        (child.get("inputs") or {}).get("is_related_to_head_or_spouse") is False
-        for child in children
+        (child.get("inputs") or {}).get(UNRELATED_FLAG) is False for child in children
     ):
         reasons.append(DCM_UNRELATED)
     if others and not children and any(int(c["age"]) < MINOR_AGE for c in core):
@@ -2034,6 +2040,21 @@ def facts_from_scenario(scenario: dict, parameters: RuleParameters) -> Facts:
     group_own = _with_member_names(scenario, group_inputs)
     for name, value in group_inputs.items():
         classify(name, value, group_own)
+    # The prompt prints "- is related to head or spouse: no" under Head or
+    # Spouse where that member states the flag False. A reader may take a
+    # Spouse so stated for no spouse of the Head, which leaves a child's
+    # Medicaid household with one of the two and that one's income (42 CFR
+    # 435.603(f)(1), (f)(4)), a reading _dcm_ratios does not take. Where
+    # someone is aged 5 to 17 the rule stops, naming the member, so the
+    # freeze sweep counts the build's households and the lead rules; where
+    # no one is, both answers are 0 in every reading.
+    if school_age:
+        for person in _head_and_spouse(scenario):
+            if (person.get("inputs") or {}).get(UNRELATED_FLAG) is False:
+                raise UnclassifiedField(
+                    f"{scenario['id']}: {person.get('name')} is the head or "
+                    f"spouse beside a member aged 5 to 17: flag {UNRELATED_FLAG}"
+                )
 
     dcm_low, dcm_high, dcm_fields, dcm_head_out = _dcm_ratios(
         scenario, parameters, modeled_ui
