@@ -1095,6 +1095,44 @@ def test_an_adult_or_head_stated_unrelated_changes_no_medicaid_reading():
     )
 
 
+BOARD_SET = (
+    Path(__file__).resolve().parents[1]
+    / "paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace"
+)
+
+
+def test_the_loss_floor_bounds_readings_without_the_head():
+    """Where DCM takes a household without the head and spouse, that reading
+    reaches households smaller than the listed ones (a child alone, or with
+    one parent or sibling), where a loss weighs more, so the lowest is also
+    at most every member's loss and the household's own over the guideline
+    for one person, less five points (round 4, call 43). Check-7c's
+    h17/s30/none/d45 household: a head of 17 earning 135% of the size-3
+    guideline, a spouse of 30 whose business loses a quarter of it, and a
+    Dependent of 45. The young-core reading leaves the spouse out, so
+    without the floor the lowest is -0.05; the floor puts it at the spouse's
+    loss over the size-1 guideline. The board's scenario_064 (beside another
+    adult): the Dependent of 27's pre-tax reductions of wages, $8,013, over
+    the size-1 guideline give -55.2%; without the floor, -42.0%."""
+    base = g(2026, "KS", 3)
+    scenario = young_household(
+        [
+            ("spouse", 30, 0.0, {"self_employment_income": -0.25 * base}),
+            ("dependent1", 45),
+        ],
+        [("head", 17, 1.35 * base)],
+    )
+    f = rule.facts_from_scenario(scenario, PARAMETERS)
+    assert f.dcm_reasons == (rule.DCM_YOUNG_CORE,)
+    assert f.dcm_ratio_min == pytest.approx(-0.25 * base / g(2026, "KS", 1) - 0.05)
+    assert f.dcm_ratio_max == rule.INF
+    board = {s["id"]: s for s in rule.load_set(BOARD_SET)}
+    f = rule.facts_from_scenario(board["scenario_064"], PARAMETERS)
+    assert f.dcm_reasons == (rule.DCM_BESIDE_ADULT,)
+    assert f.dcm_ratio_min == pytest.approx(-0.55208, abs=5e-6)
+    assert f.dcm_ratio_max == rule.INF
+
+
 def test_every_school_age_member_the_head_or_spouse_is_children():
     """check-7b's household: a head of 54 with $23,219 of Social Security
     and a spouse of 17, in Kansas (no program) and California (free meals
