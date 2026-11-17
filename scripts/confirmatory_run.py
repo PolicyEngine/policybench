@@ -3258,6 +3258,67 @@ class WriteLocation:
     model: str | None = None
 
 
+MODEL_FOLDER_FILES = (
+    "run-log.jsonl",
+    "admission-log.jsonl",
+    "RESUME.json",
+    ".run-log.jsonl.tmp",
+    ".admission-log.jsonl.tmp",
+    ".RESUME.json.tmp",
+)
+MODEL_FOLDER_PATTERNS = (
+    "manifest-*.json",
+    "run-summary-*.json",
+    "resume-ignored-*.json",
+    "resume-*.json",
+)
+
+
+def model_name_directory(path: Path, identities: PathIdentity) -> Path:
+    """An existing directory whose native name rules govern this destination."""
+    directory = identities.resolve(path)
+    while True:
+        saved = identities.saved_stat(directory)
+        if saved is not None and stat.S_ISDIR(saved.st_mode):
+            return directory
+        parent = directory.parent
+        if parent == directory:
+            raise ValueError(f"{path}: cannot find directory name rules")
+        directory = parent
+
+
+def reserved_model_folder_pattern(
+    name: str, folder: Path, identities: PathIdentity
+) -> str | None:
+    """Match model-folder patterns exactly and with the volume's native rules."""
+    for pattern in MODEL_FOLDER_PATTERNS:
+        if fnmatch.fnmatchcase(name, pattern):
+            return pattern
+    broad_name = unicodedata.normalize("NFD", name).casefold()
+    if not any(
+        fnmatch.fnmatchcase(broad_name, pattern.casefold())
+        for pattern in MODEL_FOLDER_PATTERNS
+    ):
+        return None
+    directory = model_name_directory(folder, identities)
+    saved = identities.saved_stat(directory)
+    canonical, folding = identities._name_rules(directory, saved.st_dev)
+
+    def native(value):
+        if canonical:
+            value = unicodedata.normalize("NFD", value)
+        return value.casefold() if folding else value
+
+    return next(
+        (
+            pattern
+            for pattern in MODEL_FOLDER_PATTERNS
+            if fnmatch.fnmatchcase(native(name), native(pattern))
+        ),
+        None,
+    )
+
+
 def stage_write_locations(
     design: dict,
     identities: PathIdentity,
@@ -3286,6 +3347,12 @@ def stage_write_locations(
                     folder / "in-flight", ("model", model), "in-flight", model
                 ),
             ]
+        )
+        locations.extend(
+            WriteLocation(
+                folder / name, ("model-file", model, name), "model-file", model
+            )
+            for name in MODEL_FOLDER_FILES
         )
         scan_roots.append(folder)
         for label in stage.arms_for(model):
@@ -3393,10 +3460,11 @@ def frozen_input_locations(design: dict) -> list[tuple[str, Path]]:
 
 
 def write_location_problems(design: dict) -> list[str]:
-    """Refuse writes into frozen inputs, the checkout or other owners' paths."""
+    """Refuse writes into frozen inputs, the checkout or colliding destinations."""
     problems = []
     identities = PathIdentity()
     try:
+        stage = stage_for(design)
         checkout = identities.resolve(pilot.ROOT)
         stops = (checkout, identities.resolve(design["development_runs"]))
         locations = stage_write_locations(design, identities, stop_inside=stops)
@@ -3430,6 +3498,31 @@ def write_location_problems(design: dict) -> list[str]:
                         "exist; the stage could never create it"
                     )
 
+        def reserved_arm_problem(location, reserved):
+            model, label = location.owner[1:]
+            section = stage.folder_key_for(model)
+            folder = design[section][label]
+            return (
+                f"write location for {section}.{label}: {folder!r} uses "
+                f"reserved model-folder name {reserved!r}"
+            )
+
+        for model in stage.models:
+            folder = Path(design["runs"]) / model
+            section = stage.folder_key_for(model)
+            for label in stage.arms_for(model):
+                parts = Path(design[section][label]).parts
+                if not parts:
+                    continue
+                pattern = reserved_model_folder_pattern(parts[0], folder, identities)
+                if pattern is not None:
+                    problems.append(
+                        reserved_arm_problem(
+                            WriteLocation(folder, ("arm", model, label), "arm", model),
+                            pattern,
+                        )
+                    )
+
         def own_model_nesting(first, second):
             return any(
                 model.kind == "model"
@@ -3440,18 +3533,74 @@ def write_location_problems(design: dict) -> list[str]:
                 for model, arm in ((first, second), (second, first))
             )
 
+        def own_model_file_nesting(first, second):
+            return any(
+                parent.kind == "model"
+                and model_file.kind == "model-file"
+                and parent.model == model_file.model
+                and identities.inside(model_file.path, parent.path)
+                and not identities.same(model_file.path, parent.path)
+                for parent, model_file in ((first, second), (second, first))
+            )
+
+        def file_contains_location(first, second):
+            return any(
+                model_file.kind == "model-file"
+                and identities.inside(contained.path, model_file.path)
+                for model_file, contained in ((first, second), (second, first))
+            )
+
         for index, first in enumerate(locations[1:]):
             for second in locations[index + 2 :]:
                 if (
-                    first.owner != second.owner
+                    (
+                        first.owner != second.owner
+                        or file_contains_location(first, second)
+                    )
                     and identities.overlap(first.path, second.path)
                     and not own_model_nesting(first, second)
+                    and not own_model_file_nesting(first, second)
                 ):
+                    if first.owner == second.owner:
+                        model_file, contained = next(
+                            (candidate, other)
+                            for candidate, other in ((first, second), (second, first))
+                            if candidate.kind == "model-file"
+                            and identities.inside(other.path, candidate.path)
+                        )
+                        problems.append(
+                            f"write location {contained.path} is inside reserved "
+                            f"model file {model_file.path}; a file destination "
+                            "cannot contain another stage write location, "
+                            "even with the same owner"
+                        )
+                        continue
                     problems.append(
                         f"write locations {first.path} and {second.path} "
                         "overlap across "
-                        "owners; only an arm inside its own model folder may nest"
+                        "owners; only arms and model files inside their own "
+                        "model folder may nest"
                     )
+                    for reserved, arm in ((first, second), (second, first)):
+                        if (
+                            reserved.kind in {"model-file", "in-flight"}
+                            and arm.owner[0] == "arm"
+                            and reserved.model == arm.model
+                        ):
+                            section = stage.folder_key_for(arm.model)
+                            parts = Path(design[section][arm.owner[2]]).parts
+                            if not parts:
+                                continue
+                            name = (
+                                reserved.owner[2]
+                                if reserved.kind == "model-file"
+                                else "in-flight"
+                            )
+                            directory = model_name_directory(
+                                Path(design["runs"]) / arm.model, identities
+                            )
+                            if identities.same_name(directory, parts[0], name):
+                                problems.append(reserved_arm_problem(arm, name))
         other_locations = [
             WriteLocation(Path(design["no_tools"]["runs"]), ("no-tools",), "runs")
         ]

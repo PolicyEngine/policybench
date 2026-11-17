@@ -6641,6 +6641,25 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
     return checkout, make
 
 
+RESERVED_MODEL_FOLDER_ARMS = {
+    "reserved-run-log": ("run-log.jsonl", "run-log.jsonl"),
+    "reserved-run-log-case": ("Run-Log.jsonl", "run-log.jsonl"),
+    "reserved-admission-log": ("admission-log.jsonl", "admission-log.jsonl"),
+    "reserved-resume": ("RESUME.json", "RESUME.json"),
+    "reserved-run-log-tmp": (".run-log.jsonl.tmp", ".run-log.jsonl.tmp"),
+    "reserved-admission-log-tmp": (
+        ".admission-log.jsonl.tmp",
+        ".admission-log.jsonl.tmp",
+    ),
+    "reserved-resume-tmp": (".RESUME.json.tmp", ".RESUME.json.tmp"),
+    "reserved-manifest": ("manifest-x.json", "manifest-*.json"),
+    "reserved-summary": ("run-summary-x.json", "run-summary-*.json"),
+    "reserved-resume-archive": ("resume-x.json", "resume-*.json"),
+    "reserved-resume-ignored": ("resume-ignored-x.json", "resume-ignored-*.json"),
+    "reserved-in-flight": ("in-flight", "in-flight"),
+}
+
+
 WRITE_LOCATION_FAULTS = (
     "runs-absent",
     "runs-existing",
@@ -6654,13 +6673,14 @@ WRITE_LOCATION_FAULTS = (
     "dangling-anchor",
     "arms-aliased",
     "in-flight-arm",
+    *RESERVED_MODEL_FOLDER_ARMS,
 )
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
 @pytest.mark.parametrize("fault", WRITE_LOCATION_FAULTS)
 def test_preflight_refuses_unsafe_write_locations(
-    tmp_path, write_location_preflight, kind, fault
+    tmp_path, write_location_preflight, monkeypatch, kind, fault
 ):
     checkout, make = write_location_preflight
     design = make(kind)
@@ -6721,6 +6741,11 @@ def test_preflight_refuses_unsafe_write_locations(
         target = inside / "absent-anchor.jsonl"
         (runs / "anchors.jsonl").symlink_to(target)
         assert not target.exists()
+    elif fault in RESERVED_MODEL_FOLDER_ARMS:
+        folder_value, _ = RESERVED_MODEL_FOLDER_ARMS[fault]
+        design[stage.folder_key_for(model)][labels[0]] = folder_value
+        if fault == "reserved-run-log-case":
+            monkeypatch.setattr(cr.PathIdentity, "_name_rules", lambda *_: (True, True))
     elif fault == "arms-aliased":
         shared = tmp_path / "shared-arm-folder"
         shared.mkdir()
@@ -6738,8 +6763,195 @@ def test_preflight_refuses_unsafe_write_locations(
         (in_flight / "arm-evidence").symlink_to(households, target_is_directory=True)
         wording = "overlap across owners"
     problems = cr.preflight(design, selected)
-    assert any("write location" in p and wording in p for p in problems), (
-        f"stage write locations refuse unsafe {fault} rule: {problems}"
+    if fault in RESERVED_MODEL_FOLDER_ARMS:
+        folder_value, reserved = RESERVED_MODEL_FOLDER_ARMS[fault]
+        arm_name = f"{stage.folder_key_for(model)}.{labels[0]}"
+        assert any(
+            "write location" in problem
+            and arm_name in problem
+            and repr(folder_value) in problem
+            and reserved in problem
+            for problem in problems
+        ), (
+            "stage write locations refuse reserved model-folder arm names rule: "
+            f"{fault}: {problems}"
+        )
+    else:
+        assert any("write location" in p and wording in p for p in problems), (
+            f"stage write locations refuse unsafe {fault} rule: {problems}"
+        )
+
+
+RESERVED_ARM_CONTEXTS = (
+    ("calculator", "arms", "gpt-6-luna"),
+    ("calculator", "frontier_arms", "gemini-4-argon"),
+    ("web", "arms", "gpt-6-luna"),
+)
+
+
+@pytest.mark.parametrize("kind,section,model", RESERVED_ARM_CONTEXTS)
+@pytest.mark.parametrize("fault", RESERVED_MODEL_FOLDER_ARMS)
+def test_reserved_model_folder_names_refuse_in_every_arm_section(
+    write_location_preflight, monkeypatch, kind, section, model, fault
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    label = stage.arms_for(model)[0]
+    folder_value, reserved = RESERVED_MODEL_FOLDER_ARMS[fault]
+    if fault == "reserved-run-log-case":
+        monkeypatch.setattr(cr.PathIdentity, "_name_rules", lambda *_: (True, True))
+    design[section][label] = folder_value
+    problems = cr.preflight(design, (stage.models[0],))
+    assert any(
+        "write location" in problem
+        and f"{section}.{label}" in problem
+        and repr(folder_value) in problem
+        and reserved in problem
+        for problem in problems
+    ), (
+        "stage write locations refuse reserved model-folder arm names rule: "
+        f"{kind}/{section}/{fault}: {problems}"
+    )
+
+
+@pytest.mark.parametrize(
+    "folder_value,reserved",
+    [
+        ("run-log.jsonl/nested", "run-log.jsonl"),
+        ("manifest-x.json/nested", "manifest-*.json"),
+        ("Manifest-x.json", "manifest-*.json"),
+    ],
+)
+def test_reserved_model_folder_names_check_the_first_component_and_native_patterns(
+    write_location_preflight, monkeypatch, folder_value, reserved
+):
+    _, make = write_location_preflight
+    design = make("calculator")
+    design["arms"]["pe3"] = folder_value
+    monkeypatch.setattr(cr.PathIdentity, "_name_rules", lambda *_: (True, True))
+    problems = cr.write_location_problems(design)
+    assert any(
+        "write location" in problem
+        and "arms.pe3" in problem
+        and repr(folder_value) in problem
+        and reserved in problem
+        for problem in problems
+    ), (
+        "stage write locations refuse reserved model-folder arm names rule: "
+        f"first component and native patterns: {problems}"
+    )
+
+
+def test_reserved_model_file_cannot_contain_a_write_location_with_the_same_owner(
+    write_location_preflight,
+):
+    _, make = write_location_preflight
+    design = make("calculator")
+    model_file = Path(design["runs"]) / "gpt-6-luna" / "run-log.jsonl"
+    child = model_file / "synthetic-child"
+    child.mkdir(parents=True)
+    problems = cr.write_location_problems(design)
+    assert any(
+        "inside reserved model file" in problem
+        and str(model_file) in problem
+        and str(child) in problem
+        and "even with the same owner" in problem
+        and "across owners" not in problem
+        for problem in problems
+    ), f"model file destinations refuse same-owner child locations rule: {problems}"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize(
+    "section,folder_value",
+    [
+        ("arms", "manifest-x.txt"),
+        ("arms", "run-log.jsonl-other"),
+        ("stage", "run-log.jsonl"),
+        ("stage", "manifest-x.json"),
+    ],
+)
+def test_reserved_model_folder_names_leave_ordinary_arm_and_stage_names_usable(
+    write_location_preflight, kind, section, folder_value
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    if section == "stage":
+        design["stage"] = folder_value
+    else:
+        label = stage.arms_for("gpt-6-luna")[0]
+        design[section][label] = folder_value
+    problems = cr.preflight(design, (stage.models[0],))
+    assert problems == [], (
+        f"ordinary model-folder arm and stage names pass rule: {problems}"
+    )
+
+
+@pytest.mark.parametrize("kind,section,model", RESERVED_ARM_CONTEXTS)
+def test_reserved_arm_folders_refuse_before_run_execute_and_converse(
+    tmp_path, write_location_preflight, monkeypatch, capsys, kind, section, model
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    for registered_model in stage.models:
+        profile = pilot.model_profile(registered_model)
+        monkeypatch.setenv(pilot.provider_key(profile.model_id), "synthetic-unused-key")
+    version = cr.importlib.metadata.version
+    monkeypatch.setattr(
+        cr.importlib.metadata,
+        "version",
+        lambda name: (
+            pilot.GEMINI_SEARCH_PATCH_LITELLM if name == "litellm" else version(name)
+        ),
+    )
+    calls = {"constructed": 0, "executed": 0, "converse": 0}
+
+    def fake_converse(*_args, **_kwargs):
+        calls["converse"] += 1
+        return {}
+
+    def fake_init(self, loaded, *, design_sha256):
+        calls["constructed"] += 1
+        self.design = loaded
+        self.converse = fake_converse
+
+    def fake_execute(self):
+        calls["executed"] += 1
+        self.converse(None, None, None, None, None)
+
+    monkeypatch.setattr(cr.Run, "__init__", fake_init)
+    monkeypatch.setattr(cr.Run, "execute", fake_execute)
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
+    assert cr.preflight(design, stage.models) == [], (
+        "reserved-name execute control passes real preflight rule"
+    )
+    path = tmp_path / "reserved-arm-design.json"
+    path.write_text(json.dumps(design))
+    assert cr.main(["run", str(path)]) == 0
+    assert calls == {"constructed": 1, "executed": 1, "converse": 1}, (
+        "ordinary arm reaches the counted fake conversation rule"
+    )
+    capsys.readouterr()
+    calls.update(constructed=0, executed=0, converse=0)
+    label = stage.arms_for(model)[0]
+    design[section][label] = "run-log.jsonl"
+    path.write_text(json.dumps(design))
+    runs = Path(design["runs"])
+    before = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
+    assert cr.main(["run", str(path)]) == 1
+    output = capsys.readouterr().out
+    assert output.startswith("The run cannot start:") and "Traceback" not in output
+    assert f"{section}.{label}" in output and "run-log.jsonl" in output
+    assert calls == {"constructed": 0, "executed": 0, "converse": 0}, (
+        "reserved model-folder arm names refuse before execute and conversation rule"
+    )
+    after = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
+    assert after == before, (
+        "reserved model-folder arm names refuse before any stage write rule"
     )
 
 
