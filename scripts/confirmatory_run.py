@@ -3028,6 +3028,89 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
                 f"the anchor clone {repo}: origin must name {ANCHOR_REPOSITORY} "
                 "over SSH or HTTPS"
             )
+
+        top = "(unavailable)"
+        try:
+            top_level = git("rev-parse", "--show-toplevel")
+            top = top_level.stdout.strip() or top
+            is_top_level = not top_level.returncode and os.path.samefile(repo, top)
+        except (OSError, ValueError):
+            is_top_level = False
+        if not is_top_level:
+            problems.append(
+                f"the anchor clone {repo}: --repo must be the clone's top level {top}"
+            )
+
+        git_directory = repo / ".git"
+        try:
+            real_git_directory = stat.S_ISDIR(git_directory.lstat().st_mode)
+        except OSError:
+            real_git_directory = False
+        if not real_git_directory:
+            problems.append(
+                f"the anchor clone {repo}: .git must be a directory; a linked "
+                "worktree or a submodule keeps a .git file the helper can't use"
+            )
+
+        try:
+            anchor_file = (repo / "anchors.jsonl").lstat()
+        except FileNotFoundError:
+            empty_working_anchor = True
+        except OSError:
+            empty_working_anchor = False
+        else:
+            empty_working_anchor = (
+                stat.S_ISREG(anchor_file.st_mode) and anchor_file.st_size == 0
+            )
+        if not empty_working_anchor:
+            problems.append(
+                f"the anchor clone {repo}: anchors.jsonl in the working tree "
+                "must be absent or an empty file"
+            )
+
+        try:
+            head_anchor = git("cat-file", "-e", "HEAD:anchors.jsonl")
+            empty_head_anchor = bool(head_anchor.returncode)
+            if not head_anchor.returncode:
+                anchor_type = git("cat-file", "-t", "HEAD:anchors.jsonl")
+                anchor_size = git("cat-file", "-s", "HEAD:anchors.jsonl")
+                empty_head_anchor = (
+                    not anchor_type.returncode
+                    and not anchor_size.returncode
+                    and anchor_type.stdout.strip() == "blob"
+                    and anchor_size.stdout.strip() == "0"
+                )
+        except OSError:
+            empty_head_anchor = False
+        if not empty_head_anchor:
+            problems.append(
+                f"the anchor clone {repo}: anchors.jsonl at HEAD must be "
+                "absent or empty"
+            )
+
+        try:
+            status = git("--no-optional-locks", "status", "--porcelain")
+            clean_working_tree = not status.returncode and not status.stdout
+        except OSError:
+            clean_working_tree = False
+        if not clean_working_tree:
+            problems.append(f"the anchor clone {repo}: the working tree must be clean")
+
+        lock_problem = None
+        if real_git_directory:
+            try:
+                (git_directory / "index.lock").lstat()
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                lock_problem = (
+                    f"the anchor clone {repo}: .git/index.lock cannot be "
+                    f"checked: {error}"
+                )
+            else:
+                lock_problem = f"the anchor clone {repo}: .git/index.lock exists"
+        if lock_problem is not None:
+            problems.append(lock_problem)
         return problems
     except OSError as error:
         return [f"the anchor clone {repo}: cannot read Git metadata: {error}"]

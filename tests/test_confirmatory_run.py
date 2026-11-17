@@ -18,12 +18,14 @@ import json
 import math
 import os
 import signal
+import stat
 import subprocess
 import sys
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -6257,18 +6259,24 @@ def test_anchor_clone_accepts_push_urls_that_resolve_to_the_registered_repositor
     ), "anchor clone push and fetch URLs name the registered repository rule"
 
 
-def test_anchor_clone_refuses_an_empty_url_listing(tmp_path, monkeypatch):
+def test_anchor_clone_refuses_an_empty_url_listing(
+    tmp_path, monkeypatch, anchor_git_config
+):
     """A listing that names no URL refuses; an empty set is a subset of any."""
-    repo = tmp_path / "clone"
-    answers = {
-        ("rev-parse", "--is-inside-work-tree"): "true\n",
-        ("rev-parse", "--verify", "HEAD^{commit}"): "0" * 40 + "\n",
-        ("symbolic-ref", "--quiet", "HEAD"): "refs/heads/anchors/v2-confirmatory\n",
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    real_run = subprocess.run
+    empty_listings = {
+        ("remote", "get-url", "--all", "origin"),
+        ("remote", "get-url", "--push", "--all", "origin"),
     }
 
     def run(command, **kwargs):
-        stdout = answers.get(tuple(command[3:]), "")
-        return subprocess.CompletedProcess(command, 0, stdout, "")
+        if (
+            command[:3] == ["git", "-C", str(repo)]
+            and tuple(command[3:]) in empty_listings
+        ):
+            return subprocess.CompletedProcess(command, 0, "", "")
+        return real_run(command, **kwargs)
 
     monkeypatch.setattr(cr.subprocess, "run", run)
     assert cr.anchor_clone_problems(
@@ -6320,6 +6328,208 @@ def test_anchor_clone_requires_a_working_tree_and_commit(tmp_path, kind, fault):
     ) == [f"the anchor clone {repo}: needs a working tree with a checked-out commit"], (
         "anchor clone requires a working tree and checked-out commit rule"
     )
+
+
+def commit_synthetic_anchor_file(repo):
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "anchors.jsonl"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Anchor fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Store a synthetic anchor-file fixture.",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "subfolder",
+        "linked-worktree",
+        "committed-anchor",
+        "committed-other-stage",
+        "untracked-anchor",
+        "index-lock",
+        "staged-unrelated",
+    ],
+)
+def test_anchor_clone_refuses_unusable_local_state(
+    tmp_path, anchor_git_config, kind, fault
+):
+    """Each independent refusal names the helper prerequisite it protects."""
+    repo = synthetic_anchor_clone(tmp_path, kind)
+    assert (
+        cr.anchor_clone_problems(["anchor", "--repo", str(repo)], cr.STAGES[kind]) == []
+    ), "unusable anchor-clone cases start with a valid local clone"
+    selected = repo
+    if fault == "subfolder":
+        selected = repo / "subfolder"
+        selected.mkdir()
+        required = "--repo must be the clone's top level"
+    elif fault == "linked-worktree":
+        subprocess.run(
+            ["git", "-C", str(repo), "checkout", "--quiet", "-b", "fixture-main"],
+            check=True,
+            capture_output=True,
+        )
+        selected = tmp_path / "linked-anchor"
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "worktree",
+                "add",
+                "--quiet",
+                str(selected),
+                cr.ANCHOR_REFS[kind].removeprefix("refs/heads/"),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        required = ".git must be a directory; a linked worktree or a submodule"
+    elif fault in {"committed-anchor", "committed-other-stage"}:
+        line = (
+            {}
+            if fault == "committed-anchor"
+            else {
+                "kind": "web" if kind == "calculator" else "calculator",
+                "stage": "synthetic-other-stage",
+                "prev": "0" * 64,
+            }
+        )
+        (repo / "anchors.jsonl").write_text(json.dumps(line) + "\n")
+        commit_synthetic_anchor_file(repo)
+        required = "anchors.jsonl at HEAD must be absent or empty"
+    elif fault == "untracked-anchor":
+        (repo / "anchors.jsonl").write_text('{"synthetic": true}\n')
+        required = "anchors.jsonl in the working tree must be absent or an empty file"
+    elif fault == "index-lock":
+        (repo / ".git" / "index.lock").write_text("")
+        required = ".git/index.lock exists"
+    else:
+        (repo / "unrelated.txt").write_text("A synthetic staged change.\n")
+        subprocess.run(
+            ["git", "-C", str(repo), "add", "unrelated.txt"],
+            check=True,
+            capture_output=True,
+        )
+        required = "the working tree must be clean"
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(selected)], cr.STAGES[kind]
+    )
+    assert any(required in problem for problem in problems), (
+        f"anchor clone {fault} prerequisite rule: {problems}"
+    )
+
+
+def accepted_anchor_layout(tmp_path, kind, layout):
+    repo = synthetic_anchor_clone(tmp_path, kind)
+    if layout == "empty":
+        (repo / "anchors.jsonl").write_text("")
+        commit_synthetic_anchor_file(repo)
+    if layout == "trailing-slash":
+        return str(repo) + "/"
+    if layout == "symlink-top":
+        alias = tmp_path / "anchor-top-alias"
+        alias.symlink_to(repo, target_is_directory=True)
+        return str(alias)
+    return str(repo)
+
+
+def assert_anchor_helper_prerequisites(repo_argument):
+    """Read the helper's prerequisites as data without running it or pushing."""
+    repo = Path(repo_argument).expanduser()
+
+    def git(*args, **kwargs):
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, **kwargs
+        )
+
+    top = git("rev-parse", "--show-toplevel", check=True, text=True)
+    assert os.path.samefile(repo, Path(top.stdout.strip())), (
+        "accepted anchor clone names its top-level directory rule"
+    )
+    dotgit = repo / ".git"
+    assert stat.S_ISDIR(dotgit.lstat().st_mode), (
+        "accepted anchor clone has the helper's real git directory rule"
+    )
+    lock = dotgit / "index.lock"
+    assert lock.parent.is_dir() and not os.path.lexists(lock), (
+        "accepted anchor clone has its lock folder and no stale lock rule"
+    )
+    chain = repo / "anchors.jsonl"
+    try:
+        saved = chain.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        assert stat.S_ISREG(saved.st_mode) and saved.st_size == 0, (
+            "accepted anchor clone has no working-tree anchor chain rule"
+        )
+    present = git("cat-file", "-e", "HEAD:anchors.jsonl")
+    if present.returncode == 0:
+        kind = git("cat-file", "-t", "HEAD:anchors.jsonl", check=True)
+        blob = git("cat-file", "-p", "HEAD:anchors.jsonl", check=True)
+        assert kind.stdout.strip() == b"blob" and blob.stdout == b"", (
+            "accepted anchor clone has no HEAD anchor chain rule"
+        )
+    status = git("--no-optional-locks", "status", "--porcelain", check=True)
+    assert status.stdout == b"", "accepted anchor clone has a clean working tree rule"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("layout", ["absent", "empty", "trailing-slash", "symlink-top"])
+def test_anchor_clone_accepts_fresh_helper_layouts(
+    tmp_path, anchor_git_config, kind, layout
+):
+    selected = accepted_anchor_layout(tmp_path, kind, layout)
+    problems = cr.anchor_clone_problems(["anchor", "--repo", selected], cr.STAGES[kind])
+    assert problems == [], f"fresh usable anchor-clone layout rule: {problems}"
+    assert_anchor_helper_prerequisites(selected)
+
+
+@settings(
+    max_examples=8,
+    deadline=None,
+    derandomize=True,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
+)
+@given(
+    kind=st.sampled_from(["calculator", "web"]),
+    layout=st.sampled_from(["absent", "empty", "trailing-slash", "symlink-top"]),
+)
+def test_accepted_anchor_clones_satisfy_helper_prerequisites_as_data(
+    tmp_path, anchor_git_config, kind, layout
+):
+    with TemporaryDirectory(prefix="anchor-prerequisites-", dir=tmp_path) as name:
+        selected = accepted_anchor_layout(Path(name), kind, layout)
+        problems = cr.anchor_clone_problems(
+            ["anchor", "--repo", selected], cr.STAGES[kind]
+        )
+        assert problems == [], (
+            f"accepted anchor-clone property control rule: {problems}"
+        )
+        assert_anchor_helper_prerequisites(selected)
 
 
 def test_anchor_clone_git_read_failure_is_a_refusal(tmp_path, monkeypatch):
