@@ -88,6 +88,43 @@ def test_each_anchor_is_committed_and_pushed(clone, tmp_path, name):
     ]
 
 
+def test_the_helper_replaces_the_clone_file_and_never_writes_through_it(
+    clone, tmp_path
+):
+    """The helper stages each copy under a new name in `.git` and renames it
+    over the clone's `anchors.jsonl`, so a hard link there to a file outside
+    the clone keeps that file's bytes."""
+    rule = "the anchor helper replaces the clone file rule"
+    remote, repo = clone
+    anchors = tmp_path / "snapshot.jsonl"
+    first = b'{"time": 1.0, "prev": "a"}\n'
+    anchors.write_bytes(first)
+    assert confirmatory_anchor.main(["--repo", str(repo), str(anchors)]) == 0
+    canary = tmp_path / "canary.jsonl"
+    canary.write_bytes(first)
+    (repo / "anchors.jsonl").unlink()
+    os.link(canary, repo / "anchors.jsonl")
+    longer = first + b'{"time": 2.0, "prev": "b"}\n'
+    anchors.write_bytes(longer)
+    # The Git commands of the first call inherit the clone's lock, and one
+    # that outlives its call can hold it a moment on a loaded host.
+    deadline = time.monotonic() + 60
+    with (repo / ".git" / "confirmatory-anchor.lock").open("a") as lock:
+        while True:
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                assert time.monotonic() < deadline, "the first call's lock clears"
+                time.sleep(0.1)
+    result = confirmatory_anchor.main(["--repo", str(repo), str(anchors)])
+    assert result == 0, "the helper pushes the longer snapshot"
+    assert canary.read_bytes() == first, rule
+    assert (repo / "anchors.jsonl").read_bytes() == longer, rule
+    assert remote_file(remote).encode() == longer, rule
+    assert sorted((repo / ".git").glob("anchors.jsonl.*.tmp")) == [], rule
+
+
 def test_an_unchanged_file_makes_no_commit(clone, tmp_path):
     """An equal snapshot succeeds without changing the file or remote history."""
     remote, repo = clone

@@ -17,6 +17,7 @@ import io
 import json
 import math
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -2468,10 +2469,249 @@ def test_each_attempt_is_on_disk_before_the_next_starts(world, monkeypatch):
     }
     w.execute()
     assert seen == {"in-flight": True, "replaced": True, "line": True}
-    # Each whole-file write is synced before its rename.
-    assert any(f"/in-flight/{sid}/.{order[0]}-1.json.tmp" in p for p in synced)
-    assert any(f"/attempts/.{sid}-1.json.tmp" in p for p in synced)
+    # Each whole-file write is synced under a new, randomly named temporary
+    # file before its rename.
+    rule = (
+        "each whole-file write is synced under a fresh temporary name before its "
+        "rename rule"
+    )
+    entry = re.compile(
+        rf"/in-flight/{re.escape(sid)}/\.{re.escape(order[0])}-1\.json"
+        r"\.[0-9a-f]{16}\.tmp$"
+    )
+    archive = re.compile(rf"/attempts/\.{re.escape(sid)}-1\.json\.[0-9a-f]{{16}}\.tmp$")
+    assert any(entry.search(p) for p in synced), rule
+    assert any(archive.search(p) for p in synced), rule
     assert run_problems(w) == []
+
+
+FROZEN_BYTES = b"Frozen pre-registration bytes.\n"
+
+
+def plant_at_old_temporary_name(tmp_path: Path, plant: str) -> tuple[Path, Path]:
+    """A canary file, and an entry of the planted type at `.s.json.tmp` (the
+    old fixed temporary name of `s.json`) in a new households folder."""
+    folder = tmp_path / "households"
+    folder.mkdir()
+    canary = tmp_path / "frozen.md"
+    canary.write_bytes(FROZEN_BYTES)
+    planted = folder / ".s.json.tmp"
+    if plant == "hard-link":
+        os.link(canary, planted)
+    elif plant == "symlink":
+        planted.symlink_to(canary)
+    elif plant == "directory":
+        planted.mkdir()
+    elif plant == "fifo":
+        os.mkfifo(planted)
+    else:
+        canary.chmod(0o444)
+        os.link(canary, planted)
+    return canary, planted
+
+
+@pytest.mark.parametrize(
+    "plant", ["hard-link", "symlink", "directory", "fifo", "read-only"]
+)
+def test_whole_file_writes_never_open_an_existing_temporary_name(tmp_path, plant):
+    """An entry of any type at the old fixed temporary name is left alone: the
+    writer creates a new file under a random name and never opens it. A FIFO
+    there would block an open for writing, so an alarm bounds that case."""
+    rule = "whole-file writes never open an existing name rule"
+    canary, planted = plant_at_old_temporary_name(tmp_path, plant)
+    before = planted.lstat()
+    final = planted.parent / "s.json"
+    payload = {"household": "s", "status": "ok"}
+
+    def blocked(signum, frame):
+        raise TimeoutError("the write blocked on the planted entry")
+
+    previous = signal.signal(signal.SIGALRM, blocked) if plant == "fifo" else None
+    try:
+        if plant == "fifo":
+            signal.alarm(10)
+        sha = cr.write_json(final, payload)
+    except Exception as error:
+        pytest.fail(f"{rule}: {type(error).__name__}: {error}")
+    finally:
+        if plant == "fifo":
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+    assert sha == cr.sha256_file(final), rule
+    assert json.loads(final.read_text()) == payload, rule
+    assert canary.read_bytes() == FROZEN_BYTES, rule
+    after = planted.lstat()
+    assert (after.st_ino, after.st_mode) == (before.st_ino, before.st_mode), rule
+
+
+def test_whole_file_write_retries_a_taken_temporary_name(tmp_path, monkeypatch):
+    """A random temporary name that is already taken costs a retry under a new
+    name; the taken entry, here a hard link to a frozen file, is never
+    opened."""
+    rule = "whole-file writes retry a taken temporary name rule"
+    folder = tmp_path / "households"
+    folder.mkdir()
+    canary = tmp_path / "frozen.md"
+    canary.write_bytes(FROZEN_BYTES)
+    fixed = bytes(range(8))
+    real = os.urandom
+    draws = []
+
+    def urandom(n):
+        draws.append(n)
+        return fixed[:n] if len(draws) == 1 else real(n)
+
+    monkeypatch.setattr(cr.os, "urandom", urandom)
+    taken = folder / f".s.json.{fixed.hex()}.tmp"
+    os.link(canary, taken)
+    payload = {"household": "s", "status": "ok"}
+    sha = cr.write_json(folder / "s.json", payload)
+    assert canary.read_bytes() == FROZEN_BYTES, rule
+    assert taken.lstat().st_ino == canary.stat().st_ino, rule
+    assert json.loads((folder / "s.json").read_text()) == payload, rule
+    assert sha == cr.sha256_file(folder / "s.json"), rule
+    assert len(draws) == 2, rule
+
+
+def test_failed_whole_file_write_leaves_no_temporary_file(tmp_path):
+    """A write that fails after its temporary file exists, here at the rename
+    over a directory, removes that file and raises."""
+    folder = tmp_path / "households"
+    (folder / "x.json").mkdir(parents=True)
+    with pytest.raises(OSError):
+        cr.write_json(folder / "x.json", {"household": "x"})
+    assert sorted(folder.glob(".x.json.*.tmp")) == [], (
+        "failed whole-file writes remove their temporary file rule"
+    )
+    assert (folder / "x.json").is_dir()
+
+
+def inventory_design(w: World) -> dict:
+    """World's design with the two entries the write inventory reads beyond
+    it: the no-tools runs and, for a web world, a linked calculator design.
+    World itself is unchanged."""
+    design = {**w.design, "no_tools": {"runs": str(w.tmp / "no-tools")}}
+    if w.kind == "web":
+        calculator = {
+            **w.design,
+            "kind": "calculator",
+            "runs": str(w.tmp / "calculator-runs"),
+            "arms": {a: a for a in cr.ARMS},
+            "frontier_arms": {a: f"f-{a}" for a in cr.FRONTIER_ARMS},
+        }
+        path = w.tmp / "calculator-design.json"
+        path.write_text(json.dumps(calculator))
+        design["calculator"] = {"path": str(path), "sha256": cr.sha256_file(path)}
+    return design
+
+
+@pytest.mark.parametrize("place", ["final", "archive", "host", "in-flight-web"])
+def test_stage_keeps_frozen_inputs_with_linked_temporary_names(world, place):
+    """A hard link to the frozen pre-registration at the old temporary name of
+    a household's final, its archived attempt, the host metadata or a web
+    in-flight entry is a regular file, which the write inventory doesn't read.
+    The writer itself must leave it alone."""
+    rule = "stage writes leave frozen inputs alone through temporary names rule"
+    if place == "in-flight-web":
+        model = "gemini-3.5-flash-lite"
+        w = world(kind="web", models=(model,))
+    else:
+        model = "claude-haiku-5.5"
+        w = world(models=(model,))
+    sid = w.draw_order[0]
+    order = w.run.lanes[model].orders[sid]
+    if place == "final":
+        planted = w.folder(model, order[0]) / f".{sid}.json.tmp"
+    elif place == "archive":
+        error = {"status": "provider_error", "error": "RateLimitError: slow"}
+        w.provider.specs = {(model, order[0], sid, 1): error}
+        planted = w.folder(model, order[0]) / "attempts" / f".{sid}-1.json.tmp"
+    elif place == "host":
+        planted = w.runs() / "host" / ".host.json.tmp"
+    else:
+        planted = w.runs() / model / "in-flight" / sid / f".{order[0]}-1.json.tmp"
+    planted.parent.mkdir(parents=True)
+    os.link(w.design["preregistration"], planted)
+    assert cr.write_location_problems(inventory_design(w)) == [], (
+        "a linked temporary name is invisible to the write inventory"
+    )
+    w.execute()
+    frozen = cr.sha256_file(w.design["preregistration"])
+    assert frozen == w.design["frozen_sha256"], rule
+    assert run_problems(w) == [], rule
+    if place == "archive":
+        assert (planted.parent / f"{sid}-1.json").is_file(), (
+            "the rerun archived the household's first attempt"
+        )
+
+
+def test_arm_folder_spelled_as_a_summary_temporary_name_cannot_stop_the_summary(
+    tmp_path,
+):
+    """An arm folder may be spelled as the run summary's old temporary name;
+    the summary's write never opens that name, so the folder can't fail it."""
+    rule = "an arm folder cannot stand in for a temporary file rule"
+    folder = tmp_path / "runs" / "gpt-6-luna"
+    arm = folder / ".run-summary-2026-11-27T140000Z.json.tmp"
+    arm.mkdir(parents=True)
+    summary = folder / "run-summary-2026-11-27T140000Z.json"
+    try:
+        sha = cr.write_json(summary, {"model": "gpt-6-luna"}, indent=2)
+    except Exception as error:
+        pytest.fail(f"{rule}: {type(error).__name__}: {error}")
+    assert summary.is_file() and sha == cr.sha256_file(summary), rule
+    assert arm.is_dir(), rule
+
+
+def test_anchor_snapshot_is_staged_by_the_exclusive_writer(world, monkeypatch):
+    """The push snapshot is written whole by the exclusive writer, so its
+    temporary file is new and randomly named, and none is left behind."""
+    rule = "every staged file has an exclusive temporary name rule"
+    w = world(models=("gpt-6-luna",))
+    real = cr.write_whole
+    written: list[Path] = []
+
+    def recorded(path, data):
+        written.append(Path(path))
+        return real(path, data)
+
+    monkeypatch.setattr(cr, "write_whole", recorded)
+    w.run.finish()
+    snapshots = [p for p in written if p.name.endswith(".push-snapshot.jsonl")]
+    assert snapshots, rule
+    assert all(p.parent == w.runs() for p in snapshots), rule
+    assert sorted(w.runs().glob("anchors.*.push-snapshot.tmp")) == [], rule
+    assert sorted(w.runs().glob(".anchors.*.tmp")) == [], rule
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_leftover_temporary_names_are_inert_to_preflight(
+    write_location_preflight, kind
+):
+    """A crash's leftover temporary files, in the old fixed and the new random
+    form, are neither destinations nor leftovers: no writer opens them."""
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    model = stage.models[-1]
+    label = stage.arms_for(model)[0]
+    sid = design["draw_order"][0]
+    runs = Path(design["runs"])
+    arm = design[stage.folder_key_for(model)][label]
+    households = runs / model / arm / design["stage"] / "households"
+    finals = {
+        households: f"{sid}.json",
+        households / "attempts": f"{sid}-1.json",
+        runs / "host": "host.json",
+        runs / model: "manifest-2026-11-27T140000Z.json",
+    }
+    for folder, name in finals.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        for leftover in (f".{name}.tmp", f".{name}.{'0' * 16}.tmp"):
+            (folder / leftover).write_text("left by a crash\n")
+    rule = "leftover temporary names are inert to preflight rule"
+    assert cr.write_location_problems(design) == [], rule
+    assert cr.leftover_stage_problems(design, stage) == [], rule
 
 
 def test_the_worker_count_is_the_design_s(tmp_path, capsys):

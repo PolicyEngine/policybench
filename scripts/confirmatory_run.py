@@ -1092,17 +1092,41 @@ def sha256_file(path: Path) -> str:
     return sha256_bytes(Path(path).read_bytes())
 
 
-def write_json(path: Path, payload, indent: int | None = 1) -> str:
-    """Write a file whole (to a temporary name, synced, then renamed); its
-    sha256."""
-    data = json.dumps(payload, indent=indent, default=str).encode()
+def write_whole(path: Path, data: bytes) -> None:
+    """Write `path` whole: a new file beside it, created exclusively under a
+    random name, `.<name>.<16 hex digits>.tmp`, written, synced, then renamed
+    over it. No existing name is ever opened: a taken name costs a retry under
+    a new name, and after 100 tries the write raises. A failed write removes
+    its temporary file and raises."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    with tmp.open("wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    for _ in range(100):
+        tmp = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
+        try:
+            handle = tmp.open("xb")
+        except FileExistsError:
+            continue
+        break
+    else:
+        raise FileExistsError(f"{path}: no unused temporary name beside it")
+    try:
+        with handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def write_json(path: Path, payload, indent: int | None = 1) -> str:
+    """Write a file whole, through a new, exclusive and randomly named
+    temporary file, synced, then renamed (`write_whole`); its sha256."""
+    data = json.dumps(payload, indent=indent, default=str).encode()
+    write_whole(path, data)
     return sha256_bytes(data)
 
 
@@ -1954,12 +1978,7 @@ class Run:
                 return
             self._join_push()
         snapshot = runs / f"anchors.{self._anchor_head}.push-snapshot.jsonl"
-        tmp = snapshot.with_suffix(".tmp")
-        with tmp.open("wb") as handle:
-            handle.write((runs / "anchors.jsonl").read_bytes())
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, snapshot)
+        write_whole(snapshot, (runs / "anchors.jsonl").read_bytes())
         with self._pushing:
             self._push_pending = {
                 "anchor": self._anchor_head,
@@ -3342,6 +3361,7 @@ class WriteLocation:
     model: str | None = None
 
 
+# Its three .tmp names predate the exclusive writer, which never opens them.
 MODEL_FOLDER_FILES = (
     "run-log.jsonl",
     "admission-log.jsonl",
