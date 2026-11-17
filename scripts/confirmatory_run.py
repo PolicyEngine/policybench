@@ -3262,7 +3262,7 @@ def stage_write_locations(
     design: dict,
     identities: PathIdentity,
     *,
-    stop_inside: Path | None = None,
+    stop_inside: tuple[Path, ...] = (),
 ) -> list[WriteLocation]:
     """The stage's destinations, owned before links in their paths are followed.
 
@@ -3332,9 +3332,9 @@ def stage_write_locations(
         saved = identities.saved_stat(folder)
         if saved is None or not stat.S_ISDIR(saved.st_mode):
             return
-        if stop_inside is not None and identities.inside(folder, stop_inside):
+        if any(identities.inside(folder, root) for root in stop_inside):
             # Its nominal location or parent link already carries a refusal;
-            # inspecting the runner checkout cannot reveal a valid layout.
+            # inspecting a protected tree cannot reveal a valid layout.
             return
         owner = owner_at(folder)
         boundaries = tuple(
@@ -3377,13 +3377,30 @@ def stage_write_locations(
     return locations
 
 
+def frozen_input_locations(design: dict) -> list[tuple[str, Path]]:
+    """Collect declared frozen inputs using the report's input catalogue."""
+    paths = []
+    for name in ("preregistration", "board", "treatment_harness", "development_runs"):
+        value = design.get(name)
+        if isinstance(value, str) and value.strip():
+            paths.append((name, Path(value)))
+    for name, value in design.items():
+        if isinstance(value, dict) and "sha256" in value:
+            path = value.get("path")
+            if isinstance(path, str) and path.strip():
+                paths.append((name, Path(path)))
+    return paths
+
+
 def write_location_problems(design: dict) -> list[str]:
-    """Refuse destinations that dirty the checkout or collide across owners."""
+    """Refuse writes into frozen inputs, the checkout or other owners' paths."""
     problems = []
     identities = PathIdentity()
     try:
         checkout = identities.resolve(pilot.ROOT)
-        locations = stage_write_locations(design, identities, stop_inside=checkout)
+        stops = (checkout, identities.resolve(design["development_runs"]))
+        locations = stage_write_locations(design, identities, stop_inside=stops)
+        frozen_locations = frozen_input_locations(design)
         for location in locations:
             if identities.inside(location.path, checkout):
                 problems.append(
@@ -3391,6 +3408,27 @@ def write_location_problems(design: dict) -> list[str]:
                     "the runner checkout "
                     f"{checkout}; every stage destination must stay outside it"
                 )
+            for name, frozen_path in frozen_locations:
+                if identities.overlap(location.path, frozen_path):
+                    problems.append(
+                        f"write location {location.path} overlaps frozen input "
+                        f"{name} {frozen_path}; stage destinations must stay apart "
+                        "from frozen inputs"
+                    )
+            if location.kind in {"households", "attempts"}:
+                try:
+                    metadata = location.path.lstat()
+                except FileNotFoundError:
+                    continue
+                if (
+                    stat.S_ISLNK(metadata.st_mode)
+                    and identities.saved_stat(location.path) is None
+                ):
+                    problems.append(
+                        f"write location {location.path} is a link to "
+                        f"{identities.resolve(location.path)}, which does not "
+                        "exist; the stage could never create it"
+                    )
 
         def own_model_nesting(first, second):
             return any(

@@ -6773,6 +6773,142 @@ def test_preflight_accepts_separate_external_write_locations(
     )
 
 
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize(
+    "fault", ["model", "arm", "stage", "dangling-inside", "frozen-under-runs"]
+)
+def test_preflight_keeps_write_locations_apart_from_frozen_inputs(
+    tmp_path, write_location_preflight, kind, fault
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    selected = (stage.models[0],)
+    assert cr.preflight(design, selected) == [], "frozen-input valid control rule"
+    runs = Path(design["runs"])
+    model = "gpt-6-luna"
+    folder = runs / model
+    label = stage.arms_for(model)[0]
+    arm = folder / design[stage.folder_key_for(model)][label]
+    development = Path(design["development_runs"])
+    finals = development / model / "pe3" / "mctest" / "households"
+    finals.mkdir(parents=True)
+    (finals / "synthetic.json").write_text('{"id": "synthetic-frozen-final"}')
+    if fault == "model":
+        runs.mkdir()
+        folder.symlink_to(finals, target_is_directory=True)
+    elif fault == "arm":
+        folder.mkdir(parents=True)
+        arm.symlink_to(development / model, target_is_directory=True)
+    elif fault == "stage":
+        arm.mkdir(parents=True)
+        (arm / design["stage"]).symlink_to(
+            development / model / "pe3", target_is_directory=True
+        )
+    elif fault == "dangling-inside":
+        households = arm / design["stage"] / "households"
+        households.parent.mkdir(parents=True)
+        households.symlink_to(
+            development / "absent" / "households", target_is_directory=True
+        )
+    else:
+        runs.mkdir()
+        frozen = runs / "frozen-registration.md"
+        frozen.write_bytes(Path(design["preregistration"]).read_bytes())
+        design["preregistration"] = str(frozen)
+    problems = cr.preflight(design, selected)
+    assert any(
+        "write location" in problem
+        and "overlaps frozen input" in problem
+        and "stage destinations must stay apart from frozen inputs" in problem
+        for problem in problems
+    ), f"stage write locations stay apart from frozen inputs rule ({fault}): {problems}"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("destination", ["households", "attempts"])
+def test_preflight_refuses_dangling_household_write_locations(
+    tmp_path, write_location_preflight, kind, destination
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    model = "gpt-6-luna"
+    label = stage.arms_for(model)[0]
+    households = (
+        Path(design["runs"])
+        / model
+        / design[stage.folder_key_for(model)][label]
+        / design["stage"]
+        / "households"
+    )
+    location = households if destination == "households" else households / "attempts"
+    location.parent.mkdir(parents=True)
+    target = tmp_path / "absent-elsewhere" / destination
+    location.symlink_to(target, target_is_directory=True)
+    problems = cr.preflight(design, (stage.models[0],))
+    expected = (
+        f"write location {location} is a link to {target}, which does not exist; "
+        "the stage could never create it"
+    )
+    assert expected in problems, (
+        f"dangling household write locations refuse before spend rule: {problems}"
+    )
+
+
+def test_write_location_walk_does_not_enter_frozen_development(
+    tmp_path, write_location_preflight, monkeypatch
+):
+    _, make = write_location_preflight
+    design = make("calculator")
+    development = Path(design["development_runs"])
+    target = development / "synthetic-households"
+    target.mkdir(parents=True)
+    runs = Path(design["runs"])
+    runs.mkdir()
+    (runs / "gpt-6-luna").symlink_to(target, target_is_directory=True)
+    scandir = cr.os.scandir
+    entered = []
+
+    def deny_frozen(path):
+        if Path(path).resolve().is_relative_to(development):
+            entered.append(Path(path))
+            raise PermissionError("synthetic frozen-tree listing denial")
+        return scandir(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cr.os, "scandir", deny_frozen)
+        problems = cr.write_location_problems(design)
+    assert not entered and any("overlaps frozen input" in p for p in problems), (
+        "write-location walk stays outside frozen development rule: "
+        f"{entered}; {problems}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("entry", ["arm", "in-flight"])
+def test_preflight_stats_dangling_arm_entries_before_skipping_names(
+    tmp_path, write_location_preflight, kind, entry
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    model = "gpt-6-luna"
+    folder = Path(design["runs"]) / model
+    folder.mkdir(parents=True)
+    name = (
+        design[stage.folder_key_for(model)][stage.arms_for(model)[0]]
+        if entry == "arm"
+        else "in-flight"
+    )
+    link = folder / name
+    link.symlink_to(tmp_path / "absent-listed-entry", target_is_directory=True)
+    problems = cr.preflight(design, (stage.models[0],))
+    assert any(f"{link}: [Errno 2]" in problem for problem in problems), (
+        f"listed arm entries are statted before skipping in-flight rule: {problems}"
+    )
+
+
 def test_web_write_locations_refuse_an_escaped_calculator_arm(
     tmp_path, write_location_preflight
 ):
