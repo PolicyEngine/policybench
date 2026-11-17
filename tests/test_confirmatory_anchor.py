@@ -1168,10 +1168,20 @@ def test_the_anchor_clone_preflight_reads_where_the_push_goes(
     """With origin's URL on the registered repository, each route still sends
     the real helper's push to another repository (a local one, so no network
     is used), and the runner's anchor-clone preflight refuses that clone.
-    Removing the route alone makes the preflight accept it."""
+    Without the route, the preflight accepts the same clone.
+
+    The preflight reads the clone as a stage start finds it: a checked-out
+    commit and no anchor chain. So the clone gets an empty first commit, and
+    both preflight reads, without the route and then with it, come before the
+    helper's push, whose committed chain the preflight's own prerequisites
+    refuse."""
     remote, repo = clone
     branch = "anchors/v2-confirmatory"
     subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-b", branch], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "start"],
+        check=True,
+    )
     subprocess.run(
         ["git", "-C", str(repo), "remote", "set-url", "origin", REGISTERED_ANCHOR_URL],
         check=True,
@@ -1193,12 +1203,20 @@ def test_the_anchor_clone_preflight_reads_where_the_push_goes(
         if route.startswith("global")
         else []
     )
+    command = ["anchor", "--repo", str(repo)]
+    assert cr.anchor_clone_problems(command, cr.STAGES["calculator"]) == [], (
+        "the same clone without the route passes the anchor clone preflight"
+    )
     if route == "command-line-pushurl":
         monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
         monkeypatch.setenv("GIT_CONFIG_KEY_0", "remote.origin.pushurl")
         monkeypatch.setenv("GIT_CONFIG_VALUE_0", elsewhere)
     else:
         git_config(*scope, key, value)
+    assert cr.anchor_clone_problems(command, cr.STAGES["calculator"]) == [
+        f"the anchor clone {repo}: origin must name "
+        "PolicyEngine/policybench-v2-anchors over SSH or HTTPS"
+    ], "anchor clone push and fetch URLs name the registered repository rule"
     anchors = tmp_path / "anchors.jsonl"
     anchors.write_text('{"time": 1.0}\n')
     assert confirmatory_anchor.main(["--repo", str(repo), str(anchors)]) == 0
@@ -1219,17 +1237,4 @@ def test_the_anchor_clone_preflight_reads_where_the_push_goes(
     ).stdout.strip()
     assert configured == REGISTERED_ANCHOR_URL, (
         "origin's configured URL stays registered"
-    )
-    command = ["anchor", "--repo", str(repo)]
-    assert cr.anchor_clone_problems(command, cr.STAGES["calculator"]) == [
-        f"the anchor clone {repo}: origin must name "
-        "PolicyEngine/policybench-v2-anchors over SSH or HTTPS"
-    ], "anchor clone push and fetch URLs name the registered repository rule"
-    if route == "command-line-pushurl":
-        for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
-            monkeypatch.delenv(name)
-    else:
-        git_config(*scope, "--unset", key)
-    assert cr.anchor_clone_problems(command, cr.STAGES["calculator"]) == [], (
-        "the same clone without the route passes the anchor clone preflight"
     )
