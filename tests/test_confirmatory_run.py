@@ -7900,3 +7900,135 @@ def test_calculator_preflight_refuses_renamed_registered_arms(world, tmp_path, k
     assert cr.preflight(design, cr.STAGES["calculator"].models) == [
         "the design's arms are not the registered ones"
     ], "calculator registered arms are checked before folder maps rule"
+
+
+# ---------------------------------------------------------------- r5d: workers
+
+R5D_MALFORMED_WORKERS = [
+    pytest.param(None, id="null"),
+    pytest.param("oops", id="text"),
+    pytest.param([], id="list"),
+    pytest.param({}, id="object"),
+    pytest.param("4", id="numeric-string"),
+    pytest.param(True, id="boolean"),
+    pytest.param(4.7, id="float"),
+    pytest.param(0, id="zero"),
+    pytest.param(-3, id="negative"),
+]
+WORKERS_RULE = "workers must be a positive integer before spend rule"
+
+
+def workers_refusal(value):
+    """The guard's own words, which the report's check_design also uses."""
+    return f"the design's workers must be a positive integer: {value!r}"
+
+
+def allow_every_stage_provider(monkeypatch, stage):
+    """main preflights every model of its stage: give each provider an unused
+    synthetic key, and report the Gemini search patch's LiteLLM version."""
+    for model in stage.models:
+        profile = pilot.model_profile(model)
+        monkeypatch.setenv(pilot.provider_key(profile.model_id), "synthetic-unused-key")
+    version = cr.importlib.metadata.version
+    monkeypatch.setattr(
+        cr.importlib.metadata,
+        "version",
+        lambda name: (
+            pilot.GEMINI_SEARCH_PATCH_LITELLM if name == "litellm" else version(name)
+        ),
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("value", R5D_MALFORMED_WORKERS)
+def test_workers_must_be_a_positive_integer_before_spend(
+    tmp_path, write_location_preflight, monkeypatch, capsys, kind, value
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    allow_every_stage_provider(monkeypatch, stage)
+    assert cr.preflight(design, stage.models) == [], "workers valid control rule"
+    design["workers"] = value
+    refusal = workers_refusal(value)
+    # The preflight assertion comes first: it names the rule each catch requires.
+    problems = cr.preflight(design, stage.models)
+    assert refusal in problems, f"{WORKERS_RULE}: preflight gave {problems}"
+    path = tmp_path / f"workers-{kind}.json"
+    path.write_text(json.dumps(design))
+    monkeypatch.setattr(
+        pilot,
+        "_require_engine",
+        lambda _: pytest.fail(
+            "malformed workers stop in preflight before the engine check rule"
+        ),
+    )
+    runs = Path(design["runs"])
+    before = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
+    try:
+        status = cr.main(["run", str(path)])
+    except Exception as error:
+        pytest.fail(f"{WORKERS_RULE}: main raised {type(error).__name__}: {error}")
+    output = capsys.readouterr().out
+    assert (
+        status == 1
+        and output.startswith("The run cannot start:")
+        and f"- {refusal}\n" in output
+        and "Traceback" not in output
+    ), f"{WORKERS_RULE}: main gave {status} and {output!r}"
+    after = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
+    assert after == before, f"{WORKERS_RULE}: main wrote in the runs folder"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("value", [1, 4])
+def test_workers_of_one_or_more_pass_preflight(
+    write_location_preflight, monkeypatch, kind, value
+):
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    allow_every_stage_provider(monkeypatch, stage)
+    design["workers"] = value
+    if kind == "web":
+        # workers is a shared stage field: the linked calculator design agrees.
+        link = Path(design["calculator"]["path"])
+        calculator = json.loads(link.read_text())
+        calculator["workers"] = value
+        link.write_text(json.dumps(calculator))
+        design["calculator"]["sha256"] = cr.sha256_file(link)
+    problems = cr.preflight(design, stage.models)
+    assert problems == [], f"positive integer workers pass preflight rule: {problems}"
+
+
+def test_main_refuses_run_construction_input_errors(tmp_path, monkeypatch, capsys):
+    """Run.__init__ converts its inputs before any spend; main's handler turns a
+    conversion error into a refusal even when preflight did not stop it."""
+    rule = "run construction input errors become startup refusals rule"
+    path = tmp_path / "constructor-design.json"
+    path.write_text(
+        json.dumps(
+            {
+                "kind": "calculator",
+                "workers": "oops",
+                "board": str(tmp_path / "unused-board"),
+            }
+        )
+    )
+    monkeypatch.setattr(cr, "preflight", lambda *_: [])
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    monkeypatch.setattr(
+        pilot, "load_board", lambda *_: pytest.fail(f"{rule}: the board was read")
+    )
+    before = tuple(sorted(tmp_path.rglob("*")))
+    try:
+        status = cr.main(["run", str(path)])
+    except Exception as error:
+        pytest.fail(f"{rule}: main raised {type(error).__name__}: {error}")
+    output = capsys.readouterr().out
+    assert (
+        status == 1
+        and output
+        == "The run cannot start: invalid literal for int() with base 10: 'oops'\n"
+    ), f"{rule}: main gave {status} and {output!r}"
+    assert tuple(sorted(tmp_path.rglob("*"))) == before, f"{rule}: main wrote files"

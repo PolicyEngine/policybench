@@ -101,8 +101,9 @@ The runner runs the treatment harness's code. It refuses to start unless its
 package and fix module are the treatment commit's (d04bada6), its tree is
 clean at the design's run commit, the machine is on AC power with the lid
 open, and the runs folder holds no
-records: a run is never resumed. ``--workers`` must equal the design's
-engine workers per model. A Gemini web model also requires the exact LiteLLM
+records: a run is never resumed. The design's ``workers``, the engine
+workers per model, must be an int of at least 1, never a boolean, and
+``--workers`` must equal it. A Gemini web model also requires the exact LiteLLM
 version checked by the treatment's search patch at preflight. During execute,
 after setup-start and before the completion factory or any completion call,
 the runner applies that patch so search survives beside function tools.
@@ -3939,6 +3940,11 @@ def _preflight(
         return ["the design's arms are not the registered ones"]
     if problems is None:
         problems = []
+    # Run.__init__ converts workers with int(): refuse every value but an int of
+    # at least 1 here, before any spend. A bool is an int subclass and refuses.
+    workers = design["workers"]
+    if type(workers) is not int or workers < 1:
+        problems.append(f"the design's workers must be a positive integer: {workers!r}")
     problems.extend(write_location_problems(design))
     problems.extend(restart_manifest_problems(design, stage, design_sha256))
     problems.extend(leftover_stage_problems(design, stage))
@@ -4188,7 +4194,11 @@ def main(argv=None) -> int:
     if problems:
         print("The run cannot start:\n" + "\n".join(f"- {p}" for p in problems))
         return 1
-    plan = Run(design, design_sha256=design_sha256)
+    try:
+        plan = Run(design, design_sha256=design_sha256)
+    except BOARD_INPUT_ERRORS as error:
+        print(f"The run cannot start: {error}")
+        return 1
     if args.dry_run:
         for model, lanes in plan.lanes.items():
             sizes = [len(lanes.households(lane)) for lane in (1, 2)]
