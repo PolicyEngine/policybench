@@ -560,6 +560,21 @@ def test_promptable_inputs_are_pure_leaf_variables():
         assert not getattr(variable, "subtracts", None)
 
 
+def test_social_security_amounts_are_promptable_from_their_reported_inputs():
+    """From policyengine-us 2.90 the four Social Security amounts have formulas,
+    so the draw takes each from its _reported input and prints and sets it
+    under the public name (tests/test_ss_inputs_at_pin.py runs this on the
+    study's engine). Module constants only: no engine call."""
+    for public in SOCIAL_SECURITY_FIELDS:
+        reported = f"{public}_reported"
+        assert reported in scenarios_module.PROMPTABLE_REPORTED_INPUTS and not (
+            scenarios_module.is_excluded_prompt_input_name(reported)
+        ), f"Social Security reported inputs are promptable rule: {reported}"
+        assert scenarios_module.INPUT_NAME_ALIASES.get(reported) == public, (
+            f"Social Security reported inputs keep the public name rule: {reported}"
+        )
+
+
 def test_conditional_inputs_are_not_preserved():
     """Conditional leaf inputs should not appear in scenario facts."""
     scenario = scenarios_from_cps_frame(

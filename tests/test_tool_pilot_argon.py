@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import tool_pilot_argon as pilot  # noqa: E402
 
-from policybench.scenarios import Person, Scenario  # noqa: E402
+from policybench.scenarios import InputVariableSpec, Person, Scenario  # noqa: E402
 
 V = pilot.VariableInfo
 REGISTRY = {
@@ -205,6 +205,86 @@ json_values = st.recursive(
     ),
     max_leaves=25,
 )
+
+
+# Synthetic stated amounts.
+SOCIAL_SECURITY_AMOUNTS = {
+    "social_security_retirement": 15000.0,
+    "social_security_disability": 2500.0,
+    "social_security_survivors": 1800.0,
+    "social_security_dependents": 900.0,
+}
+
+
+@pytest.mark.parametrize("arm", ["pe3", "web+pe3"])
+def test_stated_social_security_amounts_stay_inputs_in_pe3(monkeypatch, arm):
+    """From policyengine-us 2.90 the four Social Security amounts have formulas
+    and their promptable sources are the _reported inputs, so stated_inputs()
+    holds the public names only through BASE_STATED_INPUTS. Without them a pe3
+    arm would tell the model that a stated benefit is computed by the engine
+    and that the value replaces its formula. The specs are patched to the 2.90
+    shape: at the board's engine the public names are plain inputs, so the
+    real specs would carry them anyway. No engine call."""
+    specs = tuple(
+        InputVariableSpec(name, f"{name}_reported", "person", "float", 0.0)
+        for name in SOCIAL_SECURITY_AMOUNTS
+    )
+    monkeypatch.setattr(pilot, "_promptable_specs", lambda: specs)
+    stated = pilot.stated_inputs()
+    missing = sorted(set(SOCIAL_SECURITY_AMOUNTS) - stated)
+    assert not missing, (
+        f"stated Social Security amounts are stated inputs rule: {missing}"
+    )
+    system = SimpleNamespace(
+        variables={
+            name: SimpleNamespace(
+                entity=SimpleNamespace(key="person"),
+                value_type=float,
+                label=name.replace("_", " "),
+                definition_period="year",
+                possible_values=None,
+                formulas={"2025-01-01": lambda person, period: 0},
+                adds=None,
+                subtracts=None,
+            )
+            for name in SOCIAL_SECURITY_AMOUNTS
+        }
+    )
+    built = pilot.build_registry(system)
+    computed = sorted(name for name, info in built.items() if info.computed)
+    assert not computed, (
+        f"stated Social Security amounts are not computed rule: {computed}"
+    )
+    household = {
+        "state": "CO",
+        "people": [
+            {
+                "name": "head",
+                "role": "head",
+                "facts": {"age": 68, **SOCIAL_SECURITY_AMOUNTS},
+            }
+        ],
+        "household_facts": {},
+    }
+    request, error = pilot.normalize_request(
+        {"household": json.dumps(household), "variables": ["snap"]},
+        {**REGISTRY, **built},
+        features=pilot.arm_features(arm),
+    )
+    assert error is None, error
+    head = request["situation"]["people"]["head"]
+    assert {name: head.get(name) for name in SOCIAL_SECURITY_AMOUNTS} == {
+        name: {"2026": value} for name, value in SOCIAL_SECURITY_AMOUNTS.items()
+    }
+    flagged = [
+        note
+        for note in request.get("notes", [])
+        if any(name in note for name in SOCIAL_SECURITY_AMOUNTS)
+        and ("computed by the engine" in note or "replaces its formula" in note)
+    ]
+    assert not flagged, (
+        f"pe3 notes no stated Social Security amount as computed rule: {flagged}"
+    )
 
 
 @settings(max_examples=300, deadline=None)

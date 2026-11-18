@@ -201,12 +201,25 @@ PROMPTABLE_REPORTED_INPUTS = {
     # basic_state_pension and additional_state_pension split it at that
     # year's rates). The prompt states it as the 2026-27 amount.
     "state_pension_reported",
+    # From policyengine-us 2.90 the four Social Security amounts have
+    # formulas, and the engine moves a stored or stated amount to its
+    # _reported twin. The draw reads each stored amount from that twin, and
+    # INPUT_NAME_ALIASES prints and sets it under the public name, as
+    # development did. Before 2.90 the twins don't exist.
+    "social_security_retirement_reported",
+    "social_security_disability_reported",
+    "social_security_survivors_reported",
+    "social_security_dependents_reported",
 }
 
 INPUT_NAME_ALIASES = {
     "employment_income_before_lsr": "employment_income",
     "self_employment_income_before_lsr": "self_employment_income",
     "long_term_capital_gains_before_response": "long_term_capital_gains",
+    "social_security_retirement_reported": "social_security_retirement",
+    "social_security_disability_reported": "social_security_disability",
+    "social_security_survivors_reported": "social_security_survivors",
+    "social_security_dependents_reported": "social_security_dependents",
 }
 
 DEFAULT_TAKEUP_INPUTS = {

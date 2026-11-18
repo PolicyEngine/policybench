@@ -1074,6 +1074,14 @@ BASE_STATED_INPUTS = frozenset(
         "is_tax_unit_spouse",
         "state_code",
         "weekly_hours_worked_before_lsr",
+        # From policyengine-us 2.90 these four have formulas, and their
+        # promptable sources are the _reported inputs, which
+        # policybench.scenarios.INPUT_NAME_ALIASES gives these names. The
+        # reference situation sets the public names, so a stated amount does.
+        "social_security_retirement",
+        "social_security_disability",
+        "social_security_survivors",
+        "social_security_dependents",
     }
 )
 CONVENTION_PREFIXES = ("takes_up_", "would_")
