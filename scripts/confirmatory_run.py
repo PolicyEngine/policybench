@@ -3108,8 +3108,154 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
                 "absent or empty"
             )
 
+        # The helper's `git add`, `git commit` and `git push` must be able to
+        # work in this clone. Each read below is local and leaves .git as it
+        # is; each refusal has its own name and its own `if` line.
+        index_entry = git(
+            "--no-optional-locks", "ls-files", "-v", "--", ":(icase)anchors.jsonl"
+        )
+        index_lines = index_entry.stdout.splitlines()
+        flagged_anchor = bool(index_entry.returncode) or index_lines not in (
+            [],
+            ["H anchors.jsonl"],
+        )
+        if flagged_anchor:
+            problems.append(
+                f"the anchor clone {repo}: the index entry for anchors.jsonl must "
+                f"be absent or plain, and is {index_lines!r}; git add would not "
+                "stage the helper's file"
+            )
+
+        # A tracked path isn't subject to ignore rules. The quiet read alone
+        # decides: a later negated pattern makes the verbose one exit 0 while
+        # Git still adds the file. The verbose one only names the rule.
+        ignored_anchor = unreadable_anchor_rules = False
+        if not flagged_anchor and not index_lines:
+            ignore_check = git(
+                "--no-optional-locks", "check-ignore", "-q", "--", "anchors.jsonl"
+            )
+            ignored_anchor = ignore_check.returncode == 0
+            unreadable_anchor_rules = ignore_check.returncode not in (0, 1)
+        if ignored_anchor:
+            ignore_source = git(
+                "--no-optional-locks", "check-ignore", "-v", "--", "anchors.jsonl"
+            ).stdout.strip()
+            problems.append(
+                f"the anchor clone {repo}: anchors.jsonl matches an ignore rule "
+                f"({ignore_source}); git add would refuse the helper's file"
+            )
+        if unreadable_anchor_rules:
+            problems.append(
+                f"the anchor clone {repo}: whether anchors.jsonl is ignored cannot "
+                f"be checked: {ignore_check.stderr.strip()}"
+            )
+
+        identities = [
+            git("var", variable)
+            for variable in ("GIT_COMMITTER_IDENT", "GIT_AUTHOR_IDENT")
+        ]
+        unknown_identities = [read for read in identities if read.returncode]
+        no_commit_identity = bool(unknown_identities)
+        if no_commit_identity:
+            identity_error = next(
+                (
+                    line.strip()
+                    for line in unknown_identities[0].stderr.splitlines()
+                    if line.strip()
+                ),
+                f"git var exited {unknown_identities[0].returncode}",
+            )
+            problems.append(
+                f"the anchor clone {repo}: Git has no commit identity "
+                f"({identity_error}); the helper's commit would fail"
+            )
+
+        # Signing and hooks refuse some clones that would have worked (a signer
+        # that works unattended, a hook that exits 0): clearing either takes
+        # one command in this clone, and a miss costs a registered run.
+        signing = git("config", "--type=bool", "--get", "commit.gpgsign")
+        signing_value = signing.stdout.strip()
+        if signing.returncode == 1 or (
+            not signing.returncode and signing_value == "false"
+        ):
+            signing_problem = None
+        elif not signing.returncode and signing_value == "true":
+            signing_problem = (
+                f"the anchor clone {repo}: commit.gpgsign is on; the helper "
+                "commits unattended and a signer that prompts would fail every "
+                "push (set it to false in this clone)"
+            )
+        else:
+            signing_problem = (
+                f"the anchor clone {repo}: commit.gpgsign cannot be checked: "
+                f"{signing.stderr.strip()}"
+            )
+        if signing_problem is not None:
+            problems.append(signing_problem)
+
+        hook_keys = git("config", "--name-only", "--get-regexp", r"^hook\.")
+        if hook_keys.returncode == 1:
+            hook_key_problem = None
+        elif not hook_keys.returncode:
+            hook_key_problem = (
+                f"the anchor clone {repo}: Git would run a configured hook "
+                f"({', '.join(hook_keys.stdout.splitlines())}) on the helper's "
+                "commit or push; remove it from this clone"
+            )
+        else:
+            hook_key_problem = (
+                f"the anchor clone {repo}: configured hooks cannot be checked: "
+                f"{hook_keys.stderr.strip()}"
+            )
+        if hook_key_problem is not None:
+            problems.append(hook_key_problem)
+
+        # The hooks folder with core.hooksPath applied, joined to the clone
+        # when relative. A missing folder, or a path that isn't a folder,
+        # holds no hook Git could run; any other failed read refuses.
+        hooks = git("rev-parse", "--git-path", "hooks")
+        hooks_path = hooks.stdout.removesuffix("\n")
+        hook_file_problem = None
+        if hooks.returncode or not hooks_path:
+            hook_file_problem = (
+                f"the anchor clone {repo}: the hooks folder cannot be checked: "
+                f"{hooks.stderr.strip()}"
+            )
+        else:
+            hooks_folder = repo / hooks_path
+            for event in (
+                "pre-commit",
+                "prepare-commit-msg",
+                "commit-msg",
+                "reference-transaction",
+                "pre-push",
+            ):
+                try:
+                    (hooks_folder / event).lstat()
+                except (FileNotFoundError, NotADirectoryError):
+                    continue
+                except OSError as error:
+                    hook_file_problem = (
+                        f"the anchor clone {repo}: the hooks folder cannot be "
+                        f"checked: {error}"
+                    )
+                    break
+                hook_file_problem = (
+                    f"the anchor clone {repo}: Git would run a {event} hook "
+                    f"({hooks_folder / event}) on the helper's commit or push; "
+                    "remove it from this clone"
+                )
+                break
+        if hook_file_problem is not None:
+            problems.append(hook_file_problem)
+
         try:
-            status = git("--no-optional-locks", "status", "--porcelain")
+            status = git(
+                "--no-optional-locks",
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+            )
             clean_working_tree = not status.returncode and not status.stdout
         except OSError:
             clean_working_tree = False
