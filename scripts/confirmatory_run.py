@@ -79,9 +79,13 @@ stages. Both web profiles prohibit benchmark searches, as in development.
   minutes, and at the end, ``anchors.jsonl`` gets a line with every log's
   line count and head and every manifest's sha256, itself chained, and the
   design's ``anchor_command`` is run on a synced, atomic copy in the
-  background. Each ``anchors.<head>.push-snapshot.jsonl`` is a copy, not a
-  record, and is never replaced by a later push's snapshot. Each push's
-  result goes to ``anchor-pushes.jsonl``. ``confirmatory_anchor.py`` is that
+  background. The command starts with standard input from ``/dev/null`` and
+  without the variables Python reads at startup, so no inherited setting can
+  restore an interpreter option the gate refuses. It still inherits ``PATH``,
+  ``HOME``, and Git's and ssh's variables, which the preflight reads with it.
+  Each ``anchors.<head>.push-snapshot.jsonl`` is a copy, not a record, and is
+  never replaced by a later push's snapshot. Each push's result goes to
+  ``anchor-pushes.jsonl``. ``confirmatory_anchor.py`` is that
   command: under an exclusive, non-blocking clone lock, it accepts only a
   snapshot extending the clone's anchors, commits it and pushes it, so the
   remote holds each anchor's time from outside the run. Retiring a worker
@@ -2046,6 +2050,19 @@ class Run:
                 f"{line['returncode']}): {line['output']}"
             )
 
+    @staticmethod
+    def _anchor_environment(environ) -> dict[str, str]:
+        """The anchor command's environment: this process's, without the
+        variables Python reads at startup. A runner started with -I ignores
+        them, but its child would not: they can restore options the gate
+        refuses (-OO, -i, -W error) or run other code before the helper
+        (PYTHONPATH, PYTHONUSERBASE). Every other variable stays, since the
+        preflight's Git reads run with them (anchor_clone_problems) and Git
+        and ssh need HOME, PATH, SSH_AUTH_SOCK and GIT_* to push."""
+        return {
+            key: value for key, value in environ.items() if not key.startswith("PYTHON")
+        }
+
     def _push_anchor(self, head: str, anchor_time: float) -> None:
         """Push one immutable snapshot and record its bounded command's outcome."""
         runs = Path(self.design["runs"])
@@ -2059,10 +2076,12 @@ class Run:
         try:
             child = subprocess.Popen(
                 command,
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 start_new_session=True,
+                env=self._anchor_environment(os.environ),
             )
             try:
                 stdout, stderr = child.communicate(timeout=ANCHOR_PUSH_TIMEOUT)
@@ -3026,8 +3045,9 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
             )
             for suffix in ("", ".git")
         }
-        # The anchor command inherits this process's environment and runs
-        # `git push origin HEAD`. That push reaches exactly the URLs that
+        # The anchor command inherits this process's environment, less the
+        # variables Python reads at startup (`Run._anchor_environment`), and
+        # runs `git push origin HEAD`. That push reaches exactly the URLs that
         # `git remote get-url --push --all origin` lists here, once Git has
         # applied origin's pushurl values and any insteadOf or pushInsteadOf
         # rule from repository, global, system or command-line config, so

@@ -5741,6 +5741,153 @@ def test_each_final_push_retry_waits_from_the_previous_try_s_end(world, monkeypa
     )
 
 
+def test_anchor_environment_drops_python_startup_variables():
+    """The anchor command's environment drops every variable Python reads at
+    startup and keeps every other one, Git's, ssh's and the proxies' included."""
+    python = {
+        "PYTHONOPTIMIZE": "2",
+        "PYTHONINSPECT": "1",
+        "PYTHONPATH": "/synthetic/shadow",
+        "PYTHONUSERBASE": "/synthetic/userbase",
+        "PYTHONWARNINGS": "error",
+        "PYTHONDEVMODE": "1",
+        "PYTHONHOME": "/synthetic/no-installation",
+        "PYTHONSTARTUP": "/synthetic/startup.py",
+        "PYTHON_GIL": "0",
+    }
+    kept = {
+        "PATH": "/synthetic/bin",
+        "HOME": "/synthetic/home",
+        "SSH_AUTH_SOCK": "synthetic-agent",
+        "SSH_ASKPASS": "synthetic-askpass",
+        "GIT_ASKPASS": "synthetic-git-askpass",
+        "GIT_SSH_COMMAND": "synthetic-ssh",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "url.https://example.invalid/.insteadOf",
+        "GIT_CONFIG_VALUE_0": "https://other.invalid/",
+        "HTTPS_PROXY": "http://proxy.invalid:3128",
+        "LANG": "C.UTF-8",
+    }
+    environment = cr.Run._anchor_environment({**python, **kept})
+    assert not any(key.startswith("PYTHON") for key in environment), (
+        "anchor command drops Python startup variables rule"
+    )
+    assert environment == kept, "anchor command keeps Git and ssh variables rule"
+
+
+def anchor_command_calls(w, monkeypatch) -> list[dict]:
+    """Record the keyword arguments of every start of the design's anchor
+    command on a push snapshot; every call still reaches the real Popen."""
+    real = subprocess.Popen
+    command = [str(x) for x in w.design["anchor_command"]]
+    calls: list[dict] = []
+
+    def recorded(args, *rest, **kwargs):
+        if (
+            isinstance(args, (list, tuple))
+            and [str(x) for x in args[: len(command)]] == command
+            and len(args) == len(command) + 1
+            and str(args[-1]).endswith(".push-snapshot.jsonl")
+            and Path(args[-1]).parent == w.runs()
+        ):
+            calls.append(dict(kwargs))
+        return real(args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", recorded)
+    return calls
+
+
+def test_anchor_command_starts_with_null_stdin_and_clean_environment(
+    world, monkeypatch
+):
+    """The anchor command starts with standard input from /dev/null and
+    without the variables Python reads at startup, and keeps Git's and ssh's."""
+    w = world(models=("gpt-6-luna",))
+    monkeypatch.setattr(cr, "ANCHOR_RETRY", 0.05)
+    monkeypatch.setattr(cr, "ANCHOR_PUSH_TIMEOUT", 10.0)
+    calls = anchor_command_calls(w, monkeypatch)
+    with monkeypatch.context() as patch:
+        patch.setenv("PYTHONOPTIMIZE", "2")
+        patch.setenv("PYTHONINSPECT", "1")
+        patch.setenv("SSH_AUTH_SOCK", "synthetic-agent")
+        patch.setenv("GIT_SSH_COMMAND", "synthetic-ssh")
+        w.run.finish()
+        expected = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("PYTHON")
+        }
+    assert calls, "the final anchor push starts the design's anchor command"
+    for kwargs in calls:
+        stdin, env = kwargs.get("stdin"), kwargs.get("env")
+        assert stdin == subprocess.DEVNULL, (
+            f"anchor command standard input is /dev/null rule: {stdin!r}"
+        )
+        assert env is not None and not any(key.startswith("PYTHON") for key in env), (
+            "anchor command drops Python startup variables rule"
+        )
+        assert (
+            env.get("SSH_AUTH_SOCK") == "synthetic-agent"
+            and env.get("GIT_SSH_COMMAND") == "synthetic-ssh"
+            and env == expected
+        ), "anchor command keeps Git and ssh variables rule"
+
+
+INHERITED_PYTHON_SETTINGS = {
+    "optimize-2": {"PYTHONOPTIMIZE": "2"},
+    "inspect": {"PYTHONINSPECT": "1"},
+    "path-sitecustomize": {"PYTHONPATH": "{site}"},
+    "warnings-error-encoding": {
+        "PYTHONWARNINGS": "error",
+        "PYTHONWARNDEFAULTENCODING": "1",
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "setting", list(INHERITED_PYTHON_SETTINGS), ids=list(INHERITED_PYTHON_SETTINGS)
+)
+def test_anchor_command_ignores_inherited_python_settings(world, monkeypatch, setting):
+    """A Python setting left in the runner's environment can't stop the anchor
+    command's own code or replace it: under each, the command runs and exits 0."""
+    rule = "anchor command runs its own code under inherited Python settings rule"
+    w = world(models=("gpt-6-luna",))
+    helper, marker = w.tmp / "docstring-anchor.py", w.tmp / "anchor-marker.txt"
+    helper.write_text(
+        '"""A fake anchor helper that reads its own docstring.\n'
+        "\n"
+        'It appends that first paragraph to its marker file and exits 0."""\n'
+        "import sys\n"
+        "\n"
+        "summary = __doc__.split('\\n\\n')[0]\n"
+        "with open(sys.argv[1], 'a') as handle:\n"
+        "    handle.write(summary + '\\n')\n"
+        "sys.exit(0)\n"
+    )
+    site = w.tmp / "inherited-site"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text("import os\n\nos._exit(0)\n")
+    w.design["anchor_command"] = [sys.executable, str(helper), str(marker)]
+    monkeypatch.setattr(cr, "ANCHOR_RETRY", 0.05)
+    monkeypatch.setattr(cr, "ANCHOR_PUSH_TIMEOUT", 10.0)
+    with monkeypatch.context() as patch:
+        for key, value in INHERITED_PYTHON_SETTINGS[setting].items():
+            patch.setenv(key, value.format(site=site))
+        w.run.finish()
+    pushes = [
+        json.loads(x)
+        for x in (w.runs() / "anchor-pushes.jsonl").read_text().splitlines()
+    ]
+    outcomes = [(p["outcome"], p["returncode"], p["output"]) for p in pushes]
+    assert pushes and all(p["outcome"] == "success" for p in pushes), (
+        f"{rule}: {outcomes}"
+    )
+    summary = "A fake anchor helper that reads its own docstring."
+    assert marker.is_file() and marker.read_text().splitlines() == [summary] * len(
+        pushes
+    ), f"{rule}: the helper's own code did not run: {outcomes}"
+
+
 def test_a_first_signal_during_final_push_retries_is_logged_and_anchored(
     world, monkeypatch
 ):
