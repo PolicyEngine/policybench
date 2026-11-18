@@ -202,10 +202,10 @@ PROMPTABLE_REPORTED_INPUTS = {
     # year's rates). The prompt states it as the 2026-27 amount.
     "state_pension_reported",
     # From policyengine-us 2.90 the four Social Security amounts have
-    # formulas, and the engine moves a stored or stated amount to its
-    # _reported twin. The draw reads each stored amount from that twin, and
-    # INPUT_NAME_ALIASES prints and sets it under the public name, as
-    # development did. Before 2.90 the twins don't exist.
+    # formulas, and the engine keeps a stored or stated amount as the source
+    # its _reported twin reads. The draw reads each stored amount from that
+    # twin, and INPUT_NAME_ALIASES prints and sets it under the public name,
+    # as development did. Before 2.90 the twins don't exist.
     "social_security_retirement_reported",
     "social_security_disability_reported",
     "social_security_survivors_reported",

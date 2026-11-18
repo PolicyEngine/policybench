@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -24,6 +25,7 @@ from policybench.completion_budget import (
     with_completion_budget,
 )
 from policybench.config import (
+    DATED_PRICE_OVERRIDES_PER_1M,
     GPT_RESPONSES_MODELS,
     MODELS,
     PRICE_OVERRIDES_PER_1M,
@@ -420,6 +422,39 @@ def _price_override_for(
     return None
 
 
+def _rates_in_force(
+    override_name: str,
+    rates: dict[str, float],
+    request_completed_at: float | None,
+) -> dict[str, float]:
+    """The override's rates for a request that returned at request_completed_at.
+
+    A model in DATED_PRICE_OVERRIDES_PER_1M pays each dated row's rates from
+    that row's instant on, the instant itself included, and its
+    PRICE_OVERRIDES_PER_1M rates before the first. Its pricing needs a finite
+    return time (Unix seconds): without one it raises ValueError, so a caller
+    that passes no time can't price such a call at an earlier rate.
+    """
+    dated_rates = DATED_PRICE_OVERRIDES_PER_1M.get(override_name)
+    if dated_rates is None:
+        return rates
+    untimed_dated_call = (
+        isinstance(request_completed_at, bool)
+        or not isinstance(request_completed_at, (int, float))
+        or not math.isfinite(request_completed_at)
+    )
+    if untimed_dated_call:
+        raise ValueError(
+            f"{override_name} is priced at the rate in force when its request "
+            f"returned, and the call gave no finite request_completed_at "
+            f"({request_completed_at!r})"
+        )
+    for step_at, step_rates in dated_rates:
+        if request_completed_at >= step_at:
+            rates = step_rates
+    return rates
+
+
 def _reconstruct_token_cost(
     *,
     model_name: str,
@@ -428,6 +463,7 @@ def _reconstruct_token_cost(
     completion_tokens: int | None,
     cached_prompt_tokens: int | None = None,
     cache_write_prompt_tokens: int | None = None,
+    request_completed_at: float | None = None,
 ) -> ReconstructedCost:
     """Reconstruct standard synchronous token cost from provider usage.
 
@@ -436,8 +472,17 @@ def _reconstruct_token_cost(
     estimated. GPT-5.6 overrides include their documented cache and
     long-context pricing. Other overrides can declare cache-read and
     cache-write rates; overrides without them apply their standard rate to
-    the inclusive prompt-token count.
+    the inclusive prompt-token count. A model with dated prices
+    (DATED_PRICE_OVERRIDES_PER_1M, Gemini 4 Argon's) is priced at the rate in
+    force when its request returned, request_completed_at; pricing one
+    without that time raises ValueError, with or without token counts.
     """
+    resolved_override = _price_override_for(model_name, model_id)
+    if resolved_override is not None:
+        resolved_override = (
+            resolved_override[0],
+            _rates_in_force(*resolved_override, request_completed_at),
+        )
     if prompt_tokens is None or completion_tokens is None:
         return ReconstructedCost(None, None)
     cached = max(0, min(int(cached_prompt_tokens or 0), int(prompt_tokens)))
@@ -446,7 +491,6 @@ def _reconstruct_token_cost(
         min(int(cache_write_prompt_tokens or 0), int(prompt_tokens) - cached),
     )
 
-    resolved_override = _price_override_for(model_name, model_id)
     if resolved_override is not None:
         override_name, rates = resolved_override
         input_rate = rates["input"] / 1_000_000
@@ -516,8 +560,16 @@ def _response_cache_hit(response) -> bool:
 
 
 def _extract_usage_metadata(
-    response, model_id: str, messages: list[dict], content: str
+    response,
+    model_id: str,
+    messages: list[dict],
+    content: str,
+    *,
+    request_completed_at: float | None = None,
 ) -> dict:
+    """The response's token usage and cost. A model with dated prices is
+    priced at its request's return time, request_completed_at (Unix seconds);
+    without one, its pricing raises ValueError (_rates_in_force)."""
     usage = getattr(response, "usage", None)
     prompt_tokens_details = _get_usage_value(usage, "prompt_tokens_details")
     if prompt_tokens_details is None:
@@ -555,6 +607,7 @@ def _extract_usage_metadata(
         completion_tokens=completion_tokens,
         cached_prompt_tokens=cached_prompt_tokens,
         cache_write_prompt_tokens=cache_write_prompt_tokens,
+        request_completed_at=request_completed_at,
     )
     reconstructed_cost_usd = reconstructed.usd
 

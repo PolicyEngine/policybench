@@ -1,9 +1,9 @@
 """The draw's inputs at policyengine-us 2.90.4, the study's engine pin.
 
 From 2.90 the four Social Security amounts (retirement, disability, survivors
-and dependents) have formulas, and the engine moves a stored or stated amount
-to its ``_reported`` twin. The promptable-input rule keeps no input with a
-formula, so the draw takes each amount from its twin
+and dependents) have formulas, and the engine keeps a stored or stated amount
+as the source its ``_reported`` twin reads. The promptable-input rule keeps no
+input with a formula, so the draw takes each amount from its twin
 (policybench.scenarios.PROMPTABLE_REPORTED_INPUTS) and prints and sets it
 under the public name (INPUT_NAME_ALIASES), as development did.
 

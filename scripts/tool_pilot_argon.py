@@ -3500,7 +3500,15 @@ def run_household(
                     turn.finish_reason == "length"
                     and kwargs.get(budget_key, 0) < ceiling
                 ):
-                    usage = _extract_usage_metadata(response, profile.model_id, [], "")
+                    # The truncated request is billed and priced on its own:
+                    # its times are its own, before the retry replaces them.
+                    usage = _extract_usage_metadata(
+                        response,
+                        profile.model_id,
+                        [],
+                        "",
+                        request_completed_at=completed_at,
+                    )
                     spend.add(usage.get("total_cost_usd"))
                     record["turns"].append(
                         {
@@ -3508,6 +3516,8 @@ def run_household(
                             "kind": kind,
                             "truncated_and_retried": True,
                             "completion_budget": kwargs.get(budget_key),
+                            "request_started_at": started_at,
+                            "request_completed_at": completed_at,
                             "latency_seconds": latency,
                             **usage,
                             **bill_searches(response, turn),
@@ -3533,7 +3543,11 @@ def run_household(
                 function_call=None,
             )
             usage = _extract_usage_metadata(
-                response, profile.model_id, [], raw or turn.content or ""
+                response,
+                profile.model_id,
+                [],
+                raw or turn.content or "",
+                request_completed_at=completed_at,
             )
             spend.add(usage.get("total_cost_usd"))
             turn_record = {

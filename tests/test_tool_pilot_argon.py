@@ -13,6 +13,7 @@ import importlib.metadata
 import json
 import math
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,6 +27,53 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import tool_pilot_argon as pilot  # noqa: E402
 
 from policybench.scenarios import InputVariableSpec, Person, Scenario  # noqa: E402
+
+# Argon's price step, 2026-12-01T00:00:00Z, and a November instant well before
+# it, in Unix seconds.
+ARGON_STEP = 1796083200.0
+NOVEMBER_CLOCK = 1794700800.0  # 2026-11-15T00:00:00Z
+
+
+class HarnessTime:
+    """The harness module's `time`: the real module, with its wall clock read
+    from `wall`. The harness stamps each request with `time.time()`, and an
+    Argon call is priced at its stamp, so the tests fix it."""
+
+    def __init__(self, wall):
+        self.wall = wall
+
+    def time(self):
+        return self.wall()
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+@pytest.fixture(autouse=True)
+def november_harness_clock(monkeypatch):
+    """No test here depends on the date it runs: the harness's clock starts on
+    2026-11-15 and runs at the real rate, so every Argon call is priced at the
+    November rate however long the file takes."""
+    started = time.monotonic()
+    monkeypatch.setattr(
+        pilot,
+        "time",
+        HarnessTime(lambda: NOVEMBER_CLOCK + (time.monotonic() - started)),
+    )
+
+
+def scripted_harness_clock(monkeypatch, readings):
+    """The harness's clock reads `readings` in order. A request reads it once
+    as it starts and once as it returns, so each request takes two."""
+    queue = list(readings)
+
+    def wall():
+        assert queue, "the harness read its clock more often than scripted"
+        return queue.pop(0)
+
+    monkeypatch.setattr(pilot, "time", HarnessTime(wall))
+    return queue
+
 
 V = pilot.VariableInfo
 REGISTRY = {
@@ -1136,6 +1184,105 @@ def test_a_truncated_turn_is_retried_at_the_ceiling_and_paid_for():
     assert totals["cost_usd"] == pytest.approx(
         (3000 * 2 + (16384 + 200 + 200) * 10) / 1e6
     )
+
+
+def argon_fixture_response(calls):
+    """The item's fixture reply: 10,000 prompt tokens, 2,000 of them cached,
+    and 1,000 completion tokens ($0.0262 in November, $0.0524 in December)."""
+    reply = response(calls, prompt=10_000, completion=1_000)
+    reply.usage.prompt_tokens_details = SimpleNamespace(cached_tokens=2_000)
+    return reply
+
+
+def test_an_argon_request_is_priced_at_its_return_time(monkeypatch):
+    """Test 4: a request that started at 23:59:50Z on 2026-11-30 and returned
+    at 00:00:05Z on 2026-12-01 pays the December rate, and its turn records
+    both times."""
+    scripted_harness_clock(monkeypatch, [ARGON_STEP - 10, ARGON_STEP + 5])
+    model = FakeModel([argon_fixture_response([submit({"snap": 1, VARIABLES[1]: 2})])])
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    assert record["status"] == "complete", record.get("error")
+    (turn,) = record["turns"]
+    assert (turn["request_started_at"], turn["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    assert turn["total_cost_usd"] == pytest.approx(0.0524, abs=1e-12), (
+        "Argon is priced at its request's return time rule: the request that "
+        f"returned after midnight cost {turn['total_cost_usd']}"
+    )
+    assert spend.spent_usd == pytest.approx(0.0524, abs=1e-12)
+
+
+def test_a_truncated_argon_request_is_timed_and_priced_on_its_own(monkeypatch):
+    """Test 5: the truncated-and-retried request records its own request
+    times and pays the rate in force at its own return (November here), and
+    the retry that replaces it pays the rate at its own (December). The two
+    replies' tokens differ, so a reused time or bill can't pass."""
+    scripted_harness_clock(
+        monkeypatch,
+        [ARGON_STEP - 30, ARGON_STEP - 20, ARGON_STEP - 10, ARGON_STEP + 5],
+    )
+    truncated = argon_fixture_response([calculate()])
+    truncated.choices[0].finish_reason = "length"
+    model = FakeModel([truncated, response([submit({"snap": 1, VARIABLES[1]: 2})])])
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    assert record["status"] == "complete", record.get("error")
+    cut, kept = record["turns"]
+    assert cut["truncated_and_retried"] is True
+    assert (cut["request_started_at"], cut["request_completed_at"]) == (
+        ARGON_STEP - 30,
+        ARGON_STEP - 20,
+    ), "the truncated Argon request records its own request times rule"
+    assert (kept["request_started_at"], kept["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    assert cut["total_cost_usd"] == pytest.approx(0.0262, abs=1e-12), (
+        "the truncated Argon request is priced at its own return time rule: "
+        f"it cost {cut['total_cost_usd']}"
+    )
+    # 1,000 prompt and 200 completion tokens at $4 / $20 per 1M.
+    assert kept["total_cost_usd"] == pytest.approx(0.008, abs=1e-12)
+    assert record["totals"]["cost_usd"] == pytest.approx(0.0342, abs=1e-12)
+    assert spend.spent_usd == pytest.approx(0.0342, abs=1e-12)
+
+
+def test_a_december_flash_lite_web_turn_keeps_its_token_and_search_prices(
+    monkeypatch,
+):
+    """Test 6's search half: after Argon's step, a Flash-Lite web turn still
+    pays $14 per 1,000 searches (SEARCH_USD_PER_1K) and its own token rates,
+    $0.30 / $2.50 per 1M."""
+    scripted_harness_clock(monkeypatch, [ARGON_STEP + 100, ARGON_STEP + 101])
+    profile = pilot.model_profile("gemini-3.5-flash-lite", "web")
+    model = FakeModel(
+        [
+            with_fields(
+                response([submit({"snap": 2553, VARIABLES[1]: 0})]),
+                gemini_searches(("g1", ["co snap 2026", "co standard deduction"])),
+            )
+        ]
+    )
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(
+        make_scenario(), VARIABLES, fake_tool, model, spend, profile=profile
+    )
+    assert record["status"] == "complete", record.get("error")
+    totals = record["totals"]
+    assert totals["search_cost_usd"] == pytest.approx(0.028, abs=1e-12), (
+        "Argon's December rate leaves other models' prices unchanged rule: "
+        f"searches cost {totals['search_cost_usd']}"
+    )
+    assert totals["token_cost_usd"] == pytest.approx(
+        (1000 * 0.30 + 200 * 2.50) / 1e6, abs=1e-12
+    ), (
+        "Argon's December rate leaves other models' prices unchanged rule: "
+        f"tokens cost {totals['token_cost_usd']}"
+    )
+    assert spend.spent_usd == pytest.approx(totals["cost_usd"])
 
 
 def test_submit_in_the_same_turn_as_a_calculation_ends_it_without_running_it():

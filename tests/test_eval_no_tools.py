@@ -12,6 +12,8 @@ from hypothesis import strategies as st
 
 from policybench.config import (
     COUNTRY_PROGRAMS,
+    DATED_PRICE_OVERRIDES_PER_1M,
+    GEMINI_4_ARGON_DECEMBER_FROM,
     GPT_56_MODELS,
     MODELS,
     PRICE_OVERRIDES_PER_1M,
@@ -3171,13 +3173,27 @@ def test_gemini_4_argon_runs_first_party_at_googles_dated_rate():
     """Gemini 4 Argon runs on the first-party Gemini API, like the other
     Gemini rows, at the rate Google's pricing page lists through 2026-11-30:
     $2 / $10 per 1M input/output tokens and $0.10 cached input, at every
-    prompt length (the page doubles all three from 2026-12-01)."""
+    prompt length. The page doubles all three from 2026-12-01, and the dated
+    table carries that one step."""
     assert MODELS["gemini-4-argon"] == "gemini/gemini-4-argon"
     assert PRICE_OVERRIDES_PER_1M["gemini-4-argon"] == {
         "input": 2.0,
         "output": 10.0,
         "cache_read": 0.10,
     }
+    # 2026-12-01T00:00:00Z.
+    assert GEMINI_4_ARGON_DECEMBER_FROM == 1796083200.0
+    assert DATED_PRICE_OVERRIDES_PER_1M == {
+        "gemini-4-argon": (
+            (1796083200.0, {"input": 4.0, "output": 20.0, "cache_read": 0.20}),
+        )
+    }
+
+
+# Argon's step, and one instant on each side of it, in Unix seconds (UTC).
+ARGON_STEP = 1796083200.0  # 2026-12-01T00:00:00Z
+ARGON_NOVEMBER = 1796000000.0  # 2026-11-30T00:53:20Z
+ARGON_DECEMBER = 1796100000.0  # 2026-12-01T04:40:00Z
 
 
 @pytest.mark.parametrize(
@@ -3203,6 +3219,7 @@ def test_gemini_4_argon_override_reconstructs_token_costs(
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         cached_prompt_tokens=cached_prompt_tokens,
+        request_completed_at=ARGON_NOVEMBER,
     )
 
     assert reconstructed.usd == pytest.approx(expected)
@@ -3217,10 +3234,10 @@ def test_gemini_4_argon_override_reconstructs_token_costs(
 def test_gemini_4_argon_cost_is_linear_in_tokens_and_bounded_by_the_cache_rates(
     prompt_tokens, completion_tokens, cached_share
 ):
-    """Invariants of the override's reconstruction: the cost is the sum of
-    uncached input at $2, cached input at $0.10 and output at $10 per 1M; it
-    is never negative; and it lies between the all-cached and the uncached
-    cost of the same call."""
+    """Invariants of the override's reconstruction for a November call: the
+    cost is the sum of uncached input at $2, cached input at $0.10 and output
+    at $10 per 1M; it is never negative; and it lies between the all-cached
+    and the uncached cost of the same call."""
     cached = int(prompt_tokens * cached_share)
 
     def cost(cached_prompt_tokens):
@@ -3230,6 +3247,7 @@ def test_gemini_4_argon_cost_is_linear_in_tokens_and_bounded_by_the_cache_rates(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             cached_prompt_tokens=cached_prompt_tokens,
+            request_completed_at=ARGON_NOVEMBER,
         ).usd
 
     expected = (
@@ -3238,6 +3256,169 @@ def test_gemini_4_argon_cost_is_linear_in_tokens_and_bounded_by_the_cache_rates(
     assert cost(cached) == pytest.approx(expected, abs=1e-12)
     assert cost(cached) >= 0
     assert cost(prompt_tokens) - 1e-12 <= cost(cached) <= cost(0) + 1e-12
+
+
+def argon_usage_response(cost=None):
+    """A reply with the item's fixture tokens: 10,000 prompt tokens, 2,000 of
+    them cached, and 1,000 completion tokens. `cost` is a provider figure."""
+    return SimpleNamespace(
+        usage=SimpleNamespace(
+            prompt_tokens=10_000,
+            completion_tokens=1_000,
+            total_tokens=11_000,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=2_000),
+            completion_tokens_details=None,
+            cost=cost,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("returned_at", "expected"),
+    [
+        # 8,000 uncached at $2, 2,000 cached at $0.10, 1,000 out at $10 per 1M.
+        (1796083199.0, 0.0262),
+        # The same tokens at $4, $0.20 and $20: the step instant is December.
+        (1796083200.0, 0.0524),
+        # The last float before the step is still November.
+        (1796083199.9999998, 0.0262),
+    ],
+    ids=["second-before", "at-step", "float-before"],
+)
+def test_argon_is_priced_at_the_rate_in_force_when_its_request_returned(
+    returned_at, expected
+):
+    """Tests 1 to 3: a call that returned before 2026-12-01T00:00:00Z pays
+    Argon's November rates, and one that returned at or after it the December
+    rates, through the reconstruction and the extraction alike."""
+    for model_name, model_id in (
+        ("gemini-4-argon", "gemini/gemini-4-argon"),
+        ("gemini/gemini-4-argon", "gemini/gemini-4-argon"),
+    ):
+        reconstructed = _reconstruct_token_cost(
+            model_name=model_name,
+            model_id=model_id,
+            prompt_tokens=10_000,
+            completion_tokens=1_000,
+            cached_prompt_tokens=2_000,
+            request_completed_at=returned_at,
+        )
+        assert reconstructed.usd == pytest.approx(expected, abs=1e-12), (
+            "Argon is priced at the rate in force at its return time rule: "
+            f"{model_name} at {returned_at!r} cost {reconstructed.usd}"
+        )
+    from policybench.eval_no_tools import _extract_usage_metadata
+
+    usage = _extract_usage_metadata(
+        argon_usage_response(cost=99.0),
+        "gemini/gemini-4-argon",
+        [],
+        "",
+        request_completed_at=returned_at,
+    )
+    assert usage["total_cost_usd"] == pytest.approx(expected, abs=1e-12), (
+        "Argon is priced at the rate in force at its return time rule: "
+        f"the extraction at {returned_at!r} cost {usage['total_cost_usd']}"
+    )
+    assert usage["cost_is_estimated"] is False
+
+
+# Each model's bill for 10,000 prompt tokens (2,000 of them cached) and 1,000
+# completion tokens, from its own list rates written out here, not read from
+# the config. Sol's and Luna's cache reads are at a tenth of their input rates
+# (the GPT-6 rule), Opus's and Haiku's at their own cache rates, and
+# Flash-Lite, whose row has no cache rate, pays its input rate on every prompt
+# token.
+OTHER_MODEL_BILLS = {
+    "gpt-6-sol": (8_000 * 2.0 + 2_000 * 0.2 + 1_000 * 10.0) / 1e6,
+    "claude-opus-5.5": (8_000 * 4.0 + 2_000 * 0.20 + 1_000 * 20.0) / 1e6,
+    "claude-haiku-5.5": (8_000 * 0.10 + 2_000 * 0.01 + 1_000 * 0.50) / 1e6,
+    "gpt-6-luna": (8_000 * 0.10 + 2_000 * 0.01 + 1_000 * 0.50) / 1e6,
+    "gemini-3.5-flash-lite": (10_000 * 0.30 + 1_000 * 2.50) / 1e6,
+}
+
+
+@pytest.mark.parametrize("model_name", sorted(OTHER_MODEL_BILLS))
+def test_argons_december_rates_leave_every_other_models_price_unchanged(model_name):
+    """Test 6's token half: after the step Sol, Opus and the cheap models cost
+    what they did before it. Sol's November rates equal Argon's, so a December
+    rate that leaked to it would double its bill."""
+    expected = OTHER_MODEL_BILLS[model_name]
+    for returned_at in (ARGON_NOVEMBER, ARGON_STEP, ARGON_DECEMBER, None):
+        reconstructed = _reconstruct_token_cost(
+            model_name=model_name,
+            model_id=MODELS[model_name],
+            prompt_tokens=10_000,
+            completion_tokens=1_000,
+            cached_prompt_tokens=2_000,
+            request_completed_at=returned_at,
+        )
+        assert reconstructed.usd == pytest.approx(expected, abs=1e-12), (
+            "Argon's December rate leaves other models' prices unchanged rule: "
+            f"{model_name} at {returned_at!r} cost {reconstructed.usd}, "
+            f"not {expected}"
+        )
+        assert reconstructed.is_estimated is False
+
+
+def test_argon_pricing_without_a_return_time_refuses():
+    """Test 8: pricing an Argon call that gives no finite return time raises,
+    with tokens and a provider figure present or not, through the
+    reconstruction and the extraction. The callers that pass no time
+    (eval_no_tools' sync and batch paths, onboarding, batch_eval) therefore
+    refuse an Argon call. The existence lookup still takes no time."""
+    from policybench.eval_no_tools import _extract_usage_metadata, _price_override_for
+
+    assert _price_override_for("gemini/gemini-4-argon", "gemini/gemini-4-argon") == (
+        "gemini-4-argon",
+        PRICE_OVERRIDES_PER_1M["gemini-4-argon"],
+    )
+    calls = []
+    for when in (None, float("nan"), float("inf"), True, "1796083200.0"):
+        for tokens in ((10_000, 1_000), (None, None)):
+            calls.append(
+                (
+                    f"reconstruction at {when!r} with tokens {tokens}",
+                    lambda when=when, tokens=tokens: _reconstruct_token_cost(
+                        model_name="gemini-4-argon",
+                        model_id="gemini/gemini-4-argon",
+                        prompt_tokens=tokens[0],
+                        completion_tokens=tokens[1],
+                        cached_prompt_tokens=2_000,
+                        request_completed_at=when,
+                    ),
+                )
+            )
+        calls.append(
+            (
+                f"extraction at {when!r}",
+                lambda when=when: _extract_usage_metadata(
+                    argon_usage_response(cost=0.01),
+                    "gemini/gemini-4-argon",
+                    [],
+                    "",
+                    request_completed_at=when,
+                ),
+            )
+        )
+    calls.append(
+        (
+            "extraction with no time argument",
+            lambda: _extract_usage_metadata(
+                argon_usage_response(cost=0.01), "gemini/gemini-4-argon", [], ""
+            ),
+        )
+    )
+    for what, call in calls:
+        try:
+            priced = call()
+        except ValueError as error:
+            assert "request_completed_at" in str(error), what
+        else:
+            pytest.fail(
+                f"an Argon call with no return time refuses rule: the {what} "
+                f"priced it as {priced}"
+            )
 
 
 def test_gemini_4_argon_request_forces_the_answer_tool_and_sets_no_reasoning(

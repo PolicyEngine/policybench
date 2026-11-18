@@ -613,7 +613,8 @@ def test_real_harness_checks_other_models_spend_before_the_next_turn(
     monkeypatch.setattr(
         eval_no_tools,
         "_extract_usage_metadata",
-        lambda response, *args: {"total_cost_usd": response.synthetic_cost},
+        # The harness passes each request's return time by keyword.
+        lambda response, *args, **kwargs: {"total_cost_usd": response.synthetic_cost},
     )
     entered = threading.Barrier(2)
     requests = []
