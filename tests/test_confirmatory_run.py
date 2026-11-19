@@ -1151,6 +1151,7 @@ class World:
         models=None,
         pool=FakePool,
         kind="calculator",
+        december=None,
     ):
         self.tmp = tmp
         prereg = tmp / "prereg.md"
@@ -1201,6 +1202,14 @@ class World:
             "spent_before": spent_before,
             "workers": 2,
             "anchor_command": [sys.executable, str(ANCHOR_SCRIPT), str(tmp)],
+        }
+        # By default December's figures are November's, so no result here
+        # depends on the date a test runs; the dated-cap tests pass their own.
+        self.design["december"] = december or {
+            "from": cr.DECEMBER_FROM,
+            "caps": dict(self.design["caps"]),
+            "reserves": dict(self.design["reserves"]),
+            "overall_cap": overall_cap,
         }
         if kind == "web":
             self.design["arms"] = {a: a.replace("+", "-") for a in cr.WEB_ARMS}
@@ -1511,8 +1520,6 @@ def run_problems(world: World) -> list[str]:
         decisions = sorted(
             world.lines(model, "admission-log.jsonl"), key=lambda x: x["time"]
         )
-        cap = world.design["caps"][model]
-        reserve = world.design["reserves"][model]
         admitted: dict[str, float] = {}
         refused = False
         # A household a stop cut short is under way until the stop.
@@ -1528,6 +1535,9 @@ def run_problems(world: World) -> list[str]:
             finished = [h for h in admitted if h in ended and ended[h] <= t]
             spend = sum(cost[h] for h in finished)
             under = sum(1 for h in admitted if h not in finished) + 1
+            # The cap and reserve in force at the decision's time (d2884).
+            money = world.design["december"] if t >= cr.DECEMBER_FROM else world.design
+            cap, reserve = money["caps"][model], money["reserves"][model]
             ok = not refused and spend + under * reserve <= cap + cr.ADMISSION_SLACK
             if x["decision"] != ("admit" if ok else "refuse"):
                 problems.append(f"{model}/{sid}: logged {x['decision']}, rule {ok}")
@@ -3021,6 +3031,31 @@ def synthetic_anchor_clone(tmp_path, kind):
     return repo
 
 
+def december_block(design, calculator=None):
+    """The December block (d2884) the rule gives a design's figures, at the
+    rule's unrounded values: Argon's December expected cost twice its
+    projection, each December cap and reserve at the December expected costs,
+    and the December overall cap the registered one plus D. D and Argon's
+    figure come from the calculator design's projection (`calculator`, the
+    design itself when not given), which synthetic_development_tree writes
+    from its expected costs."""
+    stage = cr.STAGES[design["kind"]]
+    projection = (design if calculator is None else calculator)["expected_costs"]
+    d = cr.CALCULATOR_CAP * projection[cr.ARGON] / math.fsum(projection.values())
+    november = {model: design["expected_costs"][model] for model in stage.models}
+    total = math.fsum(november.values())
+    december = dict(november)
+    block = {"from": cr.DECEMBER_FROM}
+    if stage.kind == "calculator":
+        december[cr.ARGON] = block["argon_expected_cost"] = 2 * projection[cr.ARGON]
+    stage_cap = cr.WEB_CAP if stage.kind == "web" else cr.CALCULATOR_CAP
+    block["caps"] = {m: stage_cap * december[m] / total for m in stage.models}
+    block["reserves"] = {m: 3 * december[m] / cr.HOUSEHOLDS for m in stage.models}
+    overall = cr.WEB_OVERALL_CAP if stage.kind == "web" else cr.CALCULATOR_OVERALL_CAP
+    block["overall_cap"] = overall + d
+    return block
+
+
 def complete_preflight_design(w, tmp_path):
     """Each calculator preflight starts after standing no-tools finals that pass
     the no-tools script's treatment checks: built through the harness from the
@@ -3079,6 +3114,7 @@ def complete_preflight_design(w, tmp_path):
     synthetic_development_tree(
         Path(design["development_runs"]), "calculator", design["expected_costs"]
     )
+    design["december"] = december_block(design)
     for model in cr.CHEAP:
         for sid in design["draw_order"]:
             final = full_record(w.board, model, design["engine"], sid)
@@ -3285,6 +3321,7 @@ def complete_web_design(world, tmp_path, monkeypatch, *, archives=False, validat
     synthetic_development_tree(
         Path(design["development_runs"]), "web", design["expected_costs"]
     )
+    design["december"] = december_block(design, w.design)
     monkeypatch.setattr(
         pilot, "_git", lambda *args: "0" * 40 if args[0] == "rev-parse" else ""
     )
@@ -3689,7 +3726,7 @@ def test_stage_money_scalars_require_nonboolean_numbers(field):
     for value in ("1", True, False):
         design = {"overall_cap": 150.0, "spent_before": 1.0}
         design[field] = value
-        assert cr.stage_start_problems(design), (
+        assert cr.stage_start_problems(design, cr.DECEMBER_FROM - 1.0), (
             "stage monetary scalars require nonboolean numbers before conversion"
         )
 
@@ -3704,7 +3741,7 @@ def test_stage_money_scalars_are_finite_and_prior_spend_is_nonnegative():
     ):
         design = {"overall_cap": 150.0, "spent_before": 1.0}
         design[field] = value
-        assert cr.stage_start_problems(design), (
+        assert cr.stage_start_problems(design, cr.DECEMBER_FROM - 1.0), (
             "stage money must be finite and prior spend must be nonnegative"
         )
 
@@ -3770,6 +3807,7 @@ def test_linked_calculator_design_refuses_a_start_at_its_175_dollar_ceiling(
     world, tmp_path, monkeypatch
 ):
     w, design = complete_web_design(world, tmp_path, monkeypatch)
+    preflight_clock(monkeypatch, cr.DECEMBER_FROM - 1.0)
     path = Path(design["calculator"]["path"])
     calculator = json.loads(path.read_text())
     design["spent_before"] = 200.0
@@ -3808,7 +3846,9 @@ def test_linked_calculator_design_requires_registered_allocations(
 def test_stage_preflight_refuses_start_at_or_above_the_ceiling(
     world, tmp_path, monkeypatch, kind, ceiling
 ):
+    """Before 2026-12-01 the November ceiling binds (test 13's first half)."""
     w, web = complete_web_design(world, tmp_path, monkeypatch)
+    preflight_clock(monkeypatch, cr.DECEMBER_FROM - 1.0)
     design, models = fresh_stage_design(w, web, tmp_path, kind)
     design["spent_before"] = ceiling - 0.01
     assert cr.preflight(design, models) == [], "a start below the ceiling is accepted"
@@ -3828,6 +3868,335 @@ def test_ceiling_is_exhausted_at_construction_at_or_above_its_limit(ceiling):
         assert spent.exhausted() and spent.crossed_at is not None, (
             "a ceiling reached before construction is already exhausted"
         )
+
+
+# ---------------------------------------------------------------- dated caps (d2884)
+
+DATED_CAPS_RULE = "the caps step with Argon's price at 2026-12-01 rule"
+DECEMBER_FIGURES_RULE = "the December block is checked by rule rule"
+DECEMBER_GUARD_RULE = "the December block's figures are finite nonboolean numbers rule"
+DECEMBER_NONNEGATIVE_RULE = "the December caps and reserves are nonnegative rule"
+DATED_ADMISSION_RULE = "admission uses the cap and reserve in force at its time rule"
+DATED_CEILING_RULE = "the ceiling is the overall cap in force plus $25 rule"
+DATED_START_RULE = "the start check uses the ceiling in force at the preflight rule"
+# The synthetic projection: every calculator model expects $1, so D is
+# 145 / 6 = $24.1666..., whose fraction of a cent rounds up to $24.17.
+SYNTHETIC_D = 145.0 / 6
+
+
+def preflight_clock(monkeypatch, at):
+    """Fix the runner's clock at `at` for a preflight: no result then depends
+    on the date the test runs."""
+    monkeypatch.setattr(cr, "clock", lambda: at)
+
+
+def test_the_caps_step_at_argons_price_step_and_december_rates_double():
+    """The dated caps use the treatment's step instant, and Argon's December
+    expected cost doubles its November projection because each of the three
+    December rates is exactly twice November's."""
+    from policybench import config
+
+    assert cr.DECEMBER_FROM == config.GEMINI_4_ARGON_DECEMBER_FROM == 1796083200.0, (
+        DATED_CAPS_RULE
+    )
+    november = config.PRICE_OVERRIDES_PER_1M[cr.ARGON]
+    ((step, december),) = config.DATED_PRICE_OVERRIDES_PER_1M[cr.ARGON]
+    assert step == cr.DECEMBER_FROM and set(december) == set(november), DATED_CAPS_RULE
+    for rate, value in november.items():
+        assert december[rate] == 2 * value, f"{DATED_CAPS_RULE}: {rate} doubles"
+
+
+def test_the_december_block_checks_at_the_rules_unrounded_figures(
+    world, tmp_path, monkeypatch
+):
+    """Test 9: the rule's unrounded figures pass, with the five other
+    calculator caps and reserves November's, and a December overall cap that a
+    cent-rounded D would give is refused in both designs."""
+    w, web = complete_web_design(world, tmp_path, monkeypatch)
+    design, models = fresh_stage_design(w, web, tmp_path, "calculator")
+    block = design["december"]
+    assert cr.preflight(design, models) == [], DECEMBER_FIGURES_RULE
+    assert block["overall_cap"] == pytest.approx(150.0 + SYNTHETIC_D, abs=1e-12)
+    assert block["caps"][cr.ARGON] == pytest.approx(2 * 145.0 / 6, abs=1e-12)
+    assert block["reserves"][cr.ARGON] == pytest.approx(2 * 3.0 / cr.HOUSEHOLDS)
+    for model in models:
+        if model != cr.ARGON:
+            assert block["caps"][model] == pytest.approx(design["caps"][model])
+            assert block["reserves"][model] == pytest.approx(design["reserves"][model])
+    rounded = round(SYNTHETIC_D, 2)
+    assert rounded == 24.17 and rounded - SYNTHETIC_D > 0.003
+    design["december"] = dict(block, overall_cap=150.0 + rounded)
+    problems = cr.preflight(design, models)
+    assert len(problems) == 1 and "the December overall_cap" in problems[0], (
+        f"{DECEMBER_FIGURES_RULE}: a cent-rounded D is refused: {problems}"
+    )
+    web = copy.deepcopy(web)
+    web["december"] = dict(web["december"], overall_cap=270.0 + rounded)
+    problems = cr.preflight(web, cr.WEB_MODELS)
+    assert len(problems) == 1 and "the December overall_cap" in problems[0], (
+        f"{DECEMBER_FIGURES_RULE}: the web design's rounded D is refused: {problems}"
+    )
+
+
+@pytest.mark.parametrize(
+    "kind,change,needle",
+    [
+        ("calculator", "absent", "the design has no december block"),
+        ("calculator", "argon cap", "December cap"),
+        ("calculator", "argon reserve", "December reserve"),
+        ("calculator", "argon expected cost", "December expected cost"),
+        ("web", "absent", "the design has no december block"),
+        ("web", "flat run cap", "the December overall_cap"),
+        ("web", "another D", "the December overall_cap"),
+        ("linked", "argon cap", "linked calculator: gemini-4-argon: December cap"),
+    ],
+)
+def test_the_december_block_refuses_figures_off_their_rule(
+    world, tmp_path, monkeypatch, kind, change, needle
+):
+    """Test 10: no block, a December Argon cap more than $0.005 off, a reserve
+    more than $0.0005 off, a flat December run cap ($270 plus D cut to the
+    whole dollar, $294.00 at the synthetic D), and a web December cap that
+    isn't $270 plus its linked design's D are refused. The preflight runs
+    before midnight, so the start check reads no December figure."""
+    w, web = complete_web_design(world, tmp_path, monkeypatch)
+    preflight_clock(monkeypatch, cr.DECEMBER_FROM - 1.0)
+    design, models = fresh_stage_design(
+        w, web, tmp_path, "web" if kind == "linked" else kind
+    )
+    target = (
+        json.loads(Path(web["calculator"]["path"]).read_text())
+        if kind == "linked"
+        else design
+    )
+    block = target["december"]
+    if change == "absent":
+        del target["december"]
+    elif change == "argon cap":
+        block["caps"][cr.ARGON] += 0.0051
+    elif change == "argon reserve":
+        block["reserves"][cr.ARGON] += 0.00051
+    elif change == "argon expected cost":
+        block["argon_expected_cost"] += 0.0001
+    elif change == "flat run cap":
+        block["overall_cap"] = 270.0 + math.floor(SYNTHETIC_D)
+        assert block["overall_cap"] == 294.0
+    else:
+        block["overall_cap"] = 270.0 + SYNTHETIC_D + 0.01
+    if kind == "linked":
+        relink_calculator(w, design, target)
+    problems = cr.preflight(design, models)
+    assert len(problems) == 1 and needle in problems[0], (
+        f"{DECEMBER_FIGURES_RULE}: {kind} {change} gave {problems}"
+    )
+
+
+@pytest.mark.parametrize(
+    "kind,where",
+    [
+        ("calculator", "from"),
+        ("calculator", "overall_cap"),
+        ("calculator", "argon_expected_cost"),
+        ("calculator", "caps"),
+        ("calculator", "reserves"),
+        # The web design carries no Argon figure.
+        ("web", "from"),
+        ("web", "overall_cap"),
+        ("web", "caps"),
+        ("web", "reserves"),
+    ],
+)
+def test_the_december_blocks_figures_are_finite_nonboolean_numbers(
+    world, tmp_path, monkeypatch, kind, where
+):
+    """Item 5's guard for the December block, before any spend: NaN, an
+    infinity, an integer too large for a float, a bool, a string and null are
+    each refused in its own words."""
+    w, web = complete_web_design(world, tmp_path, monkeypatch)
+    design, models = fresh_stage_design(w, web, tmp_path, kind)
+    for value in (math.nan, math.inf, -math.inf, 10**400, True, "1", None):
+        changed = copy.deepcopy(design)
+        block = changed["december"]
+        if where in ("caps", "reserves"):
+            block[where][models[0]] = value
+        else:
+            block[where] = value
+        problems = cr.preflight(changed, models)
+        guard = "the december block's figures must be finite"
+        assert any(p.startswith(guard) for p in problems), (
+            f"{DECEMBER_GUARD_RULE}: {kind} {where} {value!r} gave {problems}"
+        )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web", "linked"])
+@pytest.mark.parametrize("field", ["caps", "reserves"])
+def test_the_december_blocks_caps_and_reserves_are_nonnegative(
+    world, tmp_path, monkeypatch, kind, field
+):
+    """As allocation_problems requires of the November figures: a negative
+    December cap or reserve is refused in its own words, before the rule
+    compares it, and a signed zero isn't negative."""
+    w, web = complete_web_design(world, tmp_path, monkeypatch)
+    preflight_clock(monkeypatch, cr.DECEMBER_FROM - 1.0)
+    design, models = fresh_stage_design(
+        w, web, tmp_path, "web" if kind == "linked" else kind
+    )
+    path = Path(web["calculator"]["path"])
+    target = json.loads(path.read_text()) if kind == "linked" else design
+    model = cr.STAGES["calculator" if kind == "linked" else kind].models[0]
+    prefix = "linked calculator: " if kind == "linked" else ""
+    for value, negative in ((-0.0001, True), (-0.0, False)):
+        target["december"][field][model] = value
+        if kind == "linked":
+            relink_calculator(w, design, target)
+        problems = cr.preflight(design, models)
+        refusal = prefix + f"{model}: december {field} needs a nonnegative allocation"
+        if negative:
+            assert problems == [refusal], (
+                f"{DECEMBER_NONNEGATIVE_RULE}: {kind} {field} gave {problems}"
+            )
+        else:
+            assert problems and "nonnegative" not in " ".join(problems), (
+                f"{DECEMBER_NONNEGATIVE_RULE}: a signed zero gave {problems}"
+            )
+
+
+def dated_admission_world(world, november, december):
+    """One Argon world whose November and December (cap, reserve) differ."""
+    model = cr.ARGON
+    w = world(
+        models=(model,),
+        caps={model: november[0]},
+        reserve=november[1],
+        december={
+            "from": cr.DECEMBER_FROM,
+            "caps": {model: december[0]},
+            "reserves": {model: december[1]},
+            "overall_cap": 100.0,
+        },
+    )
+    return w, w.run.lanes[model]
+
+
+def admit_at(monkeypatch, lanes, sid, at):
+    monkeypatch.setattr(time, "time", lambda: at)
+    monkeypatch.setattr(cr, "_clock_last", 0.0)
+    return lanes.admit(sid, 1)
+
+
+def test_an_admission_uses_the_cap_and_reserve_in_force_at_its_time(world, monkeypatch):
+    """Test 11: an admission at 1796083199.0 uses the November cap and reserve,
+    and one at 1796083200.0 the December ones. December's cap admits a second
+    household that November's would refuse (2 x $0.60 > $1), and December's
+    reserve refuses a third that November's would admit (3 x $1.20 > $3 and
+    3 x $0.60 <= $3)."""
+    w, lanes = dated_admission_world(world, (1.0, 0.6), (3.0, 1.2))
+    first, second, third = w.draw_order[0], w.draw_order[2], w.draw_order[4]
+    assert admit_at(monkeypatch, lanes, first, cr.DECEMBER_FROM - 1.0) is True
+    assert admit_at(monkeypatch, lanes, second, cr.DECEMBER_FROM) is True, (
+        f"{DATED_ADMISSION_RULE}: two households under way fit December's cap"
+    )
+    assert admit_at(monkeypatch, lanes, third, cr.DECEMBER_FROM + 1.0) is False, (
+        f"{DATED_ADMISSION_RULE}: three December reserves pass December's cap"
+    )
+    rows = w.lines(cr.ARGON, "admission-log.jsonl")
+    got = [(x["time"], x["cap"], x["reserve"], x["decision"]) for x in rows]
+    assert got == [
+        (cr.DECEMBER_FROM - 1.0, 1.0, 0.6, "admit"),
+        (cr.DECEMBER_FROM, 3.0, 1.2, "admit"),
+        (cr.DECEMBER_FROM + 1.0, 3.0, 1.2, "refuse"),
+    ], f"{DATED_ADMISSION_RULE}: {got}"
+
+
+def test_a_refusal_before_midnight_stays_a_refusal_after_it(world, monkeypatch):
+    """Test 11's last case: a refusal logged at 23:59:59Z stands after
+    midnight, though December's cap would admit."""
+    w, lanes = dated_admission_world(world, (0.5, 0.6), (3.0, 1.2))
+    before = cr.DECEMBER_FROM - 1.0
+    assert admit_at(monkeypatch, lanes, w.draw_order[0], before) is False
+    assert admit_at(monkeypatch, lanes, w.draw_order[2], cr.DECEMBER_FROM) is False, (
+        f"{DATED_ADMISSION_RULE}: one refusal refuses every later decision"
+    )
+    rows = w.lines(cr.ARGON, "admission-log.jsonl")
+    assert [(x["cap"], x["decision"]) for x in rows] == [
+        (0.5, "refuse"),
+        (3.0, "refuse"),
+    ], f"{DATED_ADMISSION_RULE}: {rows}"
+
+
+def test_the_ceiling_is_the_overall_cap_in_force_plus_its_margin(monkeypatch):
+    """Test 12, on the calculator stage's synthetic figures: the November
+    ceiling is $175 and December's $150 + D + $25 = $199.1666...; each
+    December probe lies above the unrounded ceiling and below the
+    cent-rounded $199.17."""
+    november, december = 175.0, 150.0 + SYNTHETIC_D + 25.0
+    cases = [
+        # (spent before, amount, time, crossed)
+        (170.0, 5.0, cr.DECEMBER_FROM - 1.0, True),  # the November ceiling at 23:59:59Z
+        (170.0, 15.0, cr.DECEMBER_FROM + 1.0, False),  # between the two after midnight
+        (170.0, 29.168, cr.DECEMBER_FROM + 1.0, True),  # a hair above December's
+        (199.0, 0.166, cr.DECEMBER_FROM + 1.0, False),  # just under December's
+    ]
+    assert december < 199.168 < 199.17 and 199.166 < december
+    for spent, amount, at, crossed in cases:
+        monkeypatch.setattr(time, "time", lambda at=at: at)
+        monkeypatch.setattr(cr, "_clock_last", 0.0)
+        ceiling = cr.Ceiling(november, spent, december)
+        assert ceiling.crossed_at is None
+        ceiling.add(amount)
+        assert (ceiling.crossed_at is not None) is crossed, (
+            f"{DATED_CEILING_RULE}: ${spent + amount} at {at} gave {ceiling.crossed_at}"
+        )
+        assert ceiling.exhausted() is crossed
+    monkeypatch.setattr(time, "time", lambda: cr.DECEMBER_FROM - 1.0)
+    monkeypatch.setattr(cr, "_clock_last", 0.0)
+    assert cr.Ceiling(november, 180.0, december).crossed_at is not None, (
+        f"{DATED_CEILING_RULE}: $180 before midnight is past November's ceiling"
+    )
+
+
+def test_the_run_ceiling_takes_the_designs_december_overall_cap(world):
+    """Run.__init__ builds the ceiling from both overall caps."""
+    december = 150.0 + SYNTHETIC_D
+    w = world(
+        overall_cap=150.0,
+        december={
+            "from": cr.DECEMBER_FROM,
+            "caps": {m: 10.0 for m in cr.CHEAP + cr.FRONTIER},
+            "reserves": {m: 7 * 3 * COST for m in cr.CHEAP + cr.FRONTIER},
+            "overall_cap": december,
+        },
+    )
+    ceiling = w.run.ceiling
+    assert ceiling.ceiling_at(cr.DECEMBER_FROM - 1.0) == 175.0
+    assert ceiling.ceiling_at(cr.DECEMBER_FROM) == december + cr.CEILING_MARGIN, (
+        DATED_CEILING_RULE
+    )
+
+
+def test_the_start_check_uses_the_ceiling_in_force_at_the_preflight(
+    world, tmp_path, monkeypatch
+):
+    """Test 13: a web design whose spent_before equals the November web
+    ceiling is refused before midnight; after it, an amount just under the
+    unrounded December ceiling ($270 + D + $25 = $319.1666...) is accepted and
+    one just over it, below the cent-rounded $319.17, is refused."""
+    w, web = complete_web_design(world, tmp_path, monkeypatch)
+    design, models = fresh_stage_design(w, web, tmp_path, "web")
+    refusal = ["spent_before must be finite and below the stage ceiling"]
+    for at, spent, refused in (
+        (cr.DECEMBER_FROM - 1.0, 295.0, True),
+        (cr.DECEMBER_FROM - 1.0, 294.99, False),
+        (cr.DECEMBER_FROM, 295.0, False),
+        (cr.DECEMBER_FROM, 319.166, False),
+        (cr.DECEMBER_FROM, 319.168, True),
+    ):
+        preflight_clock(monkeypatch, at)
+        design["spent_before"] = spent
+        assert cr.preflight(design, models) == (refused and refusal or []), (
+            f"{DATED_START_RULE}: ${spent} at {at}"
+        )
+    assert 319.166 < 270.0 + SYNTHETIC_D + 25.0 < 319.168 < 319.17
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
@@ -6089,6 +6458,11 @@ def test_preflight_refuses_negative_allocations_even_inside_formula_tolerances(
     share = 120 if stage.kind == "web" else 145
     target["caps"] = {m: share * c / total for m, c in expected.items()}
     target["reserves"] = {m: 3 * c / cr.HOUSEHOLDS for m, c in expected.items()}
+    # The new projection moves D and the December figures (d2884).
+    calculator = target if kind != "web" else json.loads(path.read_text())
+    target["december"] = december_block(target, calculator)
+    if kind == "linked":
+        design["december"] = december_block(design, target)
     prefix = "linked calculator: " if kind == "linked" else ""
     for value, want in (
         (0.0, []),
@@ -6404,7 +6778,11 @@ def test_projection_preserves_registered_summation_and_pooling(
     target["reserves"] = {
         m: 3 * c / cr.HOUSEHOLDS for m, c in target["expected_costs"].items()
     }
+    # The new projection moves D and the December figures (d2884).
+    calculator = json.loads(link.read_text()) if kind == "web" else target
+    target["december"] = december_block(target, calculator)
     if kind == "linked":
+        design["december"] = december_block(design, target)
         relink_calculator(w, design, target)
     assert cr.preflight(design, models) == [], (
         "development projections preserve registered sum, fsum, pooled means "
@@ -7371,6 +7749,9 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
     monkeypatch.setattr(policybench, "__path__", [str(checkout / "policybench")])
     monkeypatch.setattr(no_tools, "stage_problems", lambda _: [])
     monkeypatch.setattr(cr, "projection_problems", lambda *_: [])
+    # The December rule reads the same projection (d2884); the blocks' shape
+    # stays checked.
+    monkeypatch.setattr(cr, "december_rule_problems", lambda *_: [])
     monkeypatch.setattr(cr, "anchor_clone_problems", lambda *_: [])
     monkeypatch.setattr(cr, "calculator_evidence", lambda _: [])
     monkeypatch.setattr(pilot, "_versions", lambda: {"policyengine-us": ENGINE})
@@ -7454,13 +7835,16 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
         }
         if kind == "calculator":
             design["frontier_arms"] = {label: label for label in cr.FRONTIER_ARMS}
+            design["december"] = december_block(design)
         else:
+            linked = make("calculator")
             calculator = tmp_path / "calculator-design.json"
-            calculator.write_text(json.dumps(make("calculator")))
+            calculator.write_text(json.dumps(linked))
             design["calculator"] = {
                 "path": str(calculator),
                 "sha256": cr.sha256_file(calculator),
             }
+            design["december"] = december_block(design, linked)
         return design
 
     return checkout, make

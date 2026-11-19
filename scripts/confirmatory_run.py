@@ -29,19 +29,34 @@ stages. Both web profiles prohibit benchmark searches, as in development.
 - **Admission.** A lane admits its next household when the spend of the
   model's finished households (every attempt, replaced ones included) plus
   the reserve for each household under way, this one included, is at most
-  the model's cap plus $1e-9. A household is finished when its last attempt
-  has ended. After one refusal every later decision is a refusal. A decision
+  the model's cap plus $1e-9, with the cap and reserve in force at the
+  decision's time (Dated caps, below). A household is finished when its
+  last attempt has ended. After one refusal every later decision is a
+  refusal. A decision
   waits while an operator pause holds, and while any of the model's
   households has ended a pass whose reruns are undecided, so that whether it
   has finished is known.
 - **Spend.** No conversation is stopped for spend, except at the hard
-  ceiling: the overall cap plus $25, over the spend before the selected
-  stage and every model's spend since. The web design's whole-run cap is $270.
+  ceiling: the overall cap in force plus $25, over the spend before the
+  selected stage and every model's spend since. The web design's whole-run cap
+  is $270 before 2026-12-01 and $270 plus D from then on (Dated caps, below).
   At the crossing, no attempt starts,
   the conversations under way end ``budget_stop`` at their next turn, and
   every model's run log gets a ``ceiling`` event at the crossing's time.
   The decision to admit a household and the crossing share one lock, so no
   household is decided after the crossing.
+- **Dated caps (d2884).** Gemini 4 Argon's price doubles at
+  2026-12-01T00:00:00Z (``DECEMBER_FROM``), and every cap, reserve and overall
+  cap steps at the same instant. An admission decision before it uses the
+  design's November figures and one at or after it the design's ``december``
+  block, and the admission log records the pair it used. Spend crosses the
+  hard ceiling when the total reaches the overall cap in force at the moment
+  it is counted, plus $25. The preflight's start check uses the ceiling in
+  force at its own time, so a stage that starts in December meets the
+  December ceiling. The preflight refuses a design without the block, or
+  with December figures off their rule (at ``DECEMBER_FROM``'s definition):
+  D is $145 times Argon's November projection over the six models' November
+  projection sum, unrounded. Each manifest records the December figures.
 - **The attempt deadline.** A conversation still running an hour after it
   started is abandoned: its attempt gets a harness-error record
   (``AttemptDeadline``) holding the spend so far, the model's lanes stop,
@@ -298,6 +313,22 @@ WEB_OVERALL_CAP = 270.0
 WEB_CAP = 120.0
 CAP_TOLERANCE = 0.005  # dollars: a cap rounded to the cent
 RESERVE_TOLERANCE = 0.0005  # dollars: a reserve rounded to a tenth of a cent
+# Dated caps (d2884). Argon's price doubles at 2026-12-01T00:00:00Z
+# (policybench.config.GEMINI_4_ARGON_DECEMBER_FROM), and every cap, reserve and
+# overall cap steps at the same instant: a decision or charge before it uses
+# the design's November figures, and one at or after it the design's
+# `december` block. Argon's December expected cost is its November projection
+# doubled; each December cap is CALCULATOR_CAP (WEB_CAP) over the November sum
+# of the stage's expected costs, times the December expected cost; each
+# December reserve is 3 times the December expected cost over HOUSEHOLDS. With
+# D = CALCULATOR_CAP times Argon's November projection over the six models'
+# November projection sum, unrounded, the calculator design's December overall
+# cap is CALCULATOR_OVERALL_CAP + D and the web design's WEB_OVERALL_CAP + D, D
+# from its linked calculator design's projection, each within
+# DECEMBER_CAP_TOLERANCE of its rule.
+DECEMBER_FROM = 1796083200.0  # 2026-12-01T00:00:00Z
+DECEMBER_CAP_TOLERANCE = 1e-6  # dollars: a December overall cap against its rule
+ARGON = "gemini-4-argon"
 ADMISSION_SLACK = 1e-9  # dollars
 EXCERPT_LEAD = 86_400.0  # host logs are kept from a day before the run's start
 WAIT_SECONDS = 1.0  # how often a waiting lane looks again
@@ -1008,15 +1039,35 @@ class HostLog:
 
 
 class Ceiling(pilot.Spend):
-    """The hard ceiling over every model's spend: once the total reaches it,
-    `exhausted` is true for good, which ends each conversation under way at
-    its next turn and lets no attempt start."""
+    """The hard ceiling over every model's spend: once the total reaches the
+    ceiling in force when it is counted, `exhausted` is true for good, which
+    ends each conversation under way at its next turn and lets no attempt
+    start. `budget_usd` is the November ceiling, before DECEMBER_FROM, and
+    `december_usd` the ceiling from that instant on (the November one when
+    not given)."""
 
-    def __init__(self, ceiling_usd: float, spent_before: float):
+    def __init__(
+        self,
+        ceiling_usd: float,
+        spent_before: float,
+        december_usd: float | None = None,
+    ):
         super().__init__(ceiling_usd, spent_before)
-        self.crossed_at: float | None = clock() if spent_before >= ceiling_usd else None
+        self.december_usd = ceiling_usd if december_usd is None else december_usd
+        self.crossed_at: float | None = None
+        # As in charge, the clock is read only once the total reaches the
+        # lower ceiling.
+        if spent_before >= min(ceiling_usd, self.december_usd):
+            now = clock()
+            if spent_before >= self.ceiling_at(now):
+                self.crossed_at = now
         self.closed = False  # the records are final: spend is no longer counted
         self.unrecorded_usd = 0.0  # spend after that, in no record
+
+    def ceiling_at(self, when: float) -> float:
+        """The ceiling in force at `when`: the overall cap in force plus the
+        margin."""
+        return self.december_usd if when >= DECEMBER_FROM else self.budget_usd
 
     @property
     def lock(self) -> threading.Lock:
@@ -1029,8 +1080,13 @@ class Ceiling(pilot.Spend):
             self.unrecorded_usd += usd
             return False
         self.spent_usd += usd
-        if self.crossed_at is None and self.spent_usd >= self.budget_usd:
-            self.crossed_at = clock()
+        # The clock is read only once the total reaches the lower ceiling.
+        if self.crossed_at is None and self.spent_usd >= min(
+            self.budget_usd, self.december_usd
+        ):
+            now = clock()
+            if self.spent_usd >= self.ceiling_at(now):
+                self.crossed_at = now
         return True
 
     def add(self, usd: float | None) -> None:
@@ -1193,8 +1249,12 @@ class Lanes:
             for label in labels
         }
         self.profiles = {label: arm_profile(model, label) for label in labels}
+        # The November cap and reserve, and the December ones in force from
+        # DECEMBER_FROM (d2884).
         self.cap = float(design["caps"][model])
         self.reserve = float(design["reserves"][model])
+        self.december_cap = float(design["december"]["caps"][model])
+        self.december_reserve = float(design["december"]["reserves"][model])
         self.orders = orders(
             run.master, model, run.draw_order, labels, kind=run.stage.kind
         )
@@ -1304,6 +1364,13 @@ class Lanes:
 
     # One household.
 
+    def money_at(self, when: float) -> tuple[float, float]:
+        """The model's cap and reserve in force at `when`: November's before
+        DECEMBER_FROM, December's from that instant on."""
+        if when >= DECEMBER_FROM:
+            return self.december_cap, self.december_reserve
+        return self.cap, self.reserve
+
     def admit(self, sid: str, lane: int) -> bool:
         with self.cond:
             while not self.halted() and (
@@ -1322,9 +1389,10 @@ class Lanes:
             finished = [h for h, s in self.state.items() if s == "finished"]
             spend = sum(self.spent[h] for h in finished)
             under_way = len(self.state) - len(finished) + 1
+            cap, reserve = self.money_at(now)
             ok = (
                 not self.refused
-                and spend + under_way * self.reserve <= self.cap + ADMISSION_SLACK
+                and spend + under_way * reserve <= cap + ADMISSION_SLACK
             )
             self.write_line(
                 {
@@ -1334,8 +1402,8 @@ class Lanes:
                     "decision": "admit" if ok else "refuse",
                     "finished_spend": spend,
                     "under_way": under_way,
-                    "reserve": self.reserve,
-                    "cap": self.cap,
+                    "reserve": reserve,
+                    "cap": cap,
                 },
                 "admission-log.jsonl",
             )
@@ -1792,6 +1860,13 @@ class Lanes:
             "reserve_usd": self.reserve,
             "overall_cap_usd": float(design["overall_cap"]),
             "ceiling_usd": self.run.ceiling.budget_usd,
+            "december": {
+                "from": DECEMBER_FROM,
+                "cap_usd": self.december_cap,
+                "reserve_usd": self.december_reserve,
+                "overall_cap_usd": float(design["december"]["overall_cap"]),
+                "ceiling_usd": self.run.ceiling.december_usd,
+            },
             "spent_before_usd": float(design["spent_before"]),
             "lanes": {lane: self.households(lane) for lane in (1, 2)},
             "no_scored_output": sorted(self.run.no_output),
@@ -1888,7 +1963,9 @@ class Run:
         scored = {str(s) for s in self.board["scored"]["scenario_id"]}
         self.no_output = {sid for sid in self.draw_order if sid not in scored}
         self.ceiling = Ceiling(
-            float(design["overall_cap"]) + CEILING_MARGIN, float(design["spent_before"])
+            float(design["overall_cap"]) + CEILING_MARGIN,
+            float(design["spent_before"]),
+            float(design["december"]["overall_cap"]) + CEILING_MARGIN,
         )
         self.models = tuple(models or self.stage.models)
         self.lanes = {
@@ -2131,7 +2208,7 @@ class Run:
             self._ceiling_written = True
             reason = (
                 f"total spend ${self.ceiling.spent_usd:.2f} reached the hard ceiling "
-                f"${self.ceiling.budget_usd:.2f}"
+                f"${self.ceiling.ceiling_at(crossed):.2f}"
             )
             self.stop_all(reason, "ceiling", kind="ceiling", at=crossed)
         if self.signalled is not None and not self._interrupted:
@@ -2712,11 +2789,33 @@ def _web_preflight(design: dict) -> list[str]:
     problems.extend(f"linked calculator: {p}" for p in stage_start_problems(calculator))
     allocation = allocation_problems(calculator, STAGES["calculator"])
     problems.extend(f"linked calculator: {p}" for p in allocation)
+    before_projection = len(problems)
     if not allocation:
         problems.extend(
             f"linked calculator: {p}"
             for p in projection_problems(calculator, STAGES["calculator"])
         )
+    projection_passed = not allocation and len(problems) == before_projection
+    # The December blocks (d2884): the linked design's shape always, and its
+    # rule once its November figures and their projection, which gives D,
+    # pass; the web design's rule once the web design's own November figures,
+    # projection and December shape pass too. The web design's own shape is
+    # checked in _preflight.
+    linked_december = december_problems(calculator, STAGES["calculator"])
+    problems.extend(f"linked calculator: {p}" for p in linked_december)
+    if projection_passed and not linked_december:
+        problems.extend(
+            f"linked calculator: {p}"
+            for p in december_rule_problems(
+                calculator, STAGES["calculator"], calculator
+            )
+        )
+        if (
+            not allocation_problems(design, STAGES["web"])
+            and not projection_problems(design, STAGES["web"])
+            and not december_problems(design, STAGES["web"])
+        ):
+            problems.extend(december_rule_problems(design, STAGES["web"], calculator))
     for field in SHARED_STAGE_FIELDS:
         if field not in calculator or design.get(field) != calculator[field]:
             problems.append(f"web and calculator designs differ in {field}")
@@ -2811,8 +2910,10 @@ def rehearsal_problems(design: dict) -> list[str]:
     ]
 
 
-def stage_start_problems(design: dict) -> list[str]:
-    """No provider request may start once the whole-run ceiling is reached."""
+def stage_start_problems(design: dict, at: float | None = None) -> list[str]:
+    """No provider request may start once the whole-run ceiling is reached: the
+    ceiling in force at `at`, the preflight's own time when not given."""
+    at = clock() if at is None else at
     try:
         if any(
             type(design[field]) not in (int, float)
@@ -2820,7 +2921,8 @@ def stage_start_problems(design: dict) -> list[str]:
         ):
             raise ValueError("stage money must be nonboolean numbers")
         spent_before = float(design["spent_before"])
-        overall_cap = float(design["overall_cap"])
+        in_force = design["december"] if at >= DECEMBER_FROM else design
+        overall_cap = float(in_force["overall_cap"])
         ceiling = overall_cap + CEILING_MARGIN
         if (
             math.isfinite(overall_cap)
@@ -2831,6 +2933,117 @@ def stage_start_problems(design: dict) -> list[str]:
     except (KeyError, TypeError, ValueError, OverflowError):
         pass
     return ["spent_before must be finite and below the stage ceiling"]
+
+
+def december_problems(design: dict, stage: Stage) -> list[str]:
+    """The December block's shape, before any spend: the step instant, the
+    stage's caps and reserves, its overall cap and, for the calculator stage,
+    Argon's December expected cost, each a finite number and not a bool, and
+    each cap and reserve nonnegative, as allocation_problems requires of the
+    November ones."""
+
+    def usable(value) -> bool:
+        try:
+            return type(value) in (int, float) and math.isfinite(value)
+        except OverflowError:
+            return False
+
+    block = design.get("december")
+    if not isinstance(block, dict):
+        return ["the design has no december block"]
+    scalars = ("from", "overall_cap") + (
+        ("argon_expected_cost",) if stage.kind == "calculator" else ()
+    )
+    if set(block) != {*scalars, "caps", "reserves"}:
+        return [
+            "the december block must hold exactly "
+            + ", ".join(sorted({*scalars, "caps", "reserves"}))
+        ]
+    problems = []
+    for field in ("caps", "reserves"):
+        values = block[field]
+        if not (isinstance(values, dict) and set(values) == set(stage.models)):
+            problems.append(
+                f"december {field} must be an object with exactly the registered "
+                "model keys"
+            )
+    if problems:
+        return problems
+    figures = [block[field] for field in scalars] + [
+        block[field][model] for field in ("caps", "reserves") for model in stage.models
+    ]
+    unusable = [value for value in figures if not usable(value)]
+    if unusable:
+        return [
+            "the december block's figures must be finite nonboolean numbers: "
+            f"{unusable!r}"
+        ]
+    for field in ("caps", "reserves"):
+        for model in stage.models:
+            if block[field][model] < 0:
+                problems.append(
+                    f"{model}: december {field} needs a nonnegative allocation"
+                )
+    if block["from"] != DECEMBER_FROM:
+        problems.append(f"the december block's step must be {DECEMBER_FROM!r}")
+    return problems
+
+
+def december_rule_problems(design: dict, stage: Stage, calculator: dict) -> list[str]:
+    """Check the December block by rule (d2884), after its shape and the
+    November split pass. `calculator` is the design whose projection gives D:
+    the design itself for the calculator stage, its linked calculator design
+    for the web stage."""
+    block = design["december"]
+    try:
+        projection = registered_expected_costs(
+            Path(calculator["development_runs"]), STAGES["calculator"]
+        )
+        november_sum = math.fsum(projection.values())
+        d = CALCULATOR_CAP * projection[ARGON] / november_sum
+    except (
+        OSError,
+        KeyError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+        OverflowError,
+        ZeroDivisionError,
+    ) as error:
+        return [f"the December figures' projection: {error}"]
+    problems = []
+    expected = {model: float(design["expected_costs"][model]) for model in stage.models}
+    total = math.fsum(expected.values())
+    december = dict(expected)
+    if stage.kind == "calculator":
+        argon = float(block["argon_expected_cost"])
+        if abs(argon - 2 * projection[ARGON]) > 1e-6:
+            problems.append(
+                f"{ARGON}: December expected cost ${argon}, and twice the "
+                f"development projection gives ${2 * projection[ARGON]:.6f}"
+            )
+        december[ARGON] = argon
+    stage_cap = WEB_CAP if stage.kind == "web" else CALCULATOR_CAP
+    for model in stage.models:
+        for field, want, tolerance, rule in (
+            ("caps", stage_cap * december[model] / total, CAP_TOLERANCE, "split"),
+            ("reserves", 3 * december[model] / HOUSEHOLDS, RESERVE_TOLERANCE, "rule"),
+        ):
+            figure = float(block[field][model])
+            if abs(figure - want) > tolerance:
+                name = "cap" if field == "caps" else "reserve"
+                problems.append(
+                    f"{model}: December {name} ${figure}, and the {rule} gives ${want}"
+                )
+    registered = WEB_OVERALL_CAP if stage.kind == "web" else CALCULATOR_OVERALL_CAP
+    overall = float(block["overall_cap"])
+    if abs(overall - (registered + d)) > DECEMBER_CAP_TOLERANCE:
+        problems.append(
+            f"the December overall_cap ${overall}, and ${registered:g} plus D "
+            f"gives ${registered + d}"
+        )
+    return problems
 
 
 def allocation_problems(design: dict, stage: Stage) -> list[str]:
@@ -4142,8 +4355,18 @@ def _preflight(
     problems.extend(stage_start_problems(design))
     allocation = allocation_problems(design, stage)
     problems.extend(allocation)
+    before_projection = len(problems)
     if not allocation:
         problems.extend(projection_problems(design, stage))
+    projection_passed = not allocation and len(problems) == before_projection
+    # The December block (d2884): its shape always, and its rule once the
+    # November figures and their projection, which gives D, pass. The web
+    # design's rule is checked in _web_preflight, whose linked calculator
+    # design gives its D.
+    december = december_problems(design, stage)
+    problems.extend(december)
+    if stage.kind == "calculator" and projection_passed and not december:
+        problems.extend(december_rule_problems(design, stage, design))
     from confirmatory_no_tools import (
         BOARD_INPUT_ERRORS,
         _board_input,
@@ -4391,11 +4614,13 @@ def main(argv=None) -> int:
             print(
                 f"{model}: arms {', '.join(lanes.labels)}; lanes {sizes[0]} and "
                 f"{sizes[1]} households; cap ${lanes.cap:.2f}, "
-                f"reserve ${lanes.reserve:.2f}"
+                f"reserve ${lanes.reserve:.2f} (from 2026-12-01: "
+                f"${lanes.december_cap:.2f}, ${lanes.december_reserve:.2f})"
             )
         print(
             f"no scored output: {sorted(plan.no_output)}; hard ceiling "
             f"${plan.ceiling.budget_usd:.2f} "
+            f"(from 2026-12-01: ${plan.ceiling.december_usd:.2f}) "
             f"(${plan.ceiling.spent_usd:.2f} spent before)"
         )
         return 0
