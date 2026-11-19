@@ -3943,7 +3943,11 @@ def frozen_input_locations(design: dict) -> list[tuple[str, Path]]:
 
 
 def write_location_problems(design: dict) -> list[str]:
-    """Refuse writes into frozen inputs, the checkout or colliding destinations."""
+    """Refuse writes into frozen inputs, the checkout or colliding destinations.
+
+    A layout that can't be read, or whose reading runs out of memory, refuses
+    with the runs root named.
+    """
     problems = []
     identities = PathIdentity()
     try:
@@ -4126,6 +4130,13 @@ def write_location_problems(design: dict) -> list[str]:
             f"write location layout for runs {design.get('runs')!r} "
             f"cannot be checked: {error}"
         )
+    except MemoryError as error:
+        # An allocation failure in a listing, stat or resolution refuses too,
+        # naming the runs root, so preflight never raises it.
+        problems.append(
+            f"write location layout for runs {design.get('runs')!r} "
+            f"cannot be checked: MemoryError: {error}"
+        )
     return problems
 
 
@@ -4294,7 +4305,11 @@ def leftover_stage_problems(design: dict, stage: Stage) -> list[str]:
 def preflight(
     design: dict, models: tuple[str, ...], design_sha256: str | None = None
 ) -> list[str]:
-    """Return recorded input problems for every malformed design."""
+    """Return recorded input problems for every malformed design.
+
+    A MemoryError is no malformed design: it refuses in its own words, naming
+    the runs root, after the problems already recorded.
+    """
     problems = []
     try:
         if not isinstance(design, dict):
@@ -4311,6 +4326,14 @@ def preflight(
         RuntimeError,
     ) as error:
         return [*problems, f"the design is malformed: {error}"]
+    except MemoryError as error:
+        # An allocation failure doesn't make the design malformed: name the
+        # runs root the preflight was checking.
+        runs = design.get("runs") if isinstance(design, dict) else None
+        return [
+            *problems,
+            f"the design for runs {runs!r} cannot be checked: MemoryError: {error}",
+        ]
 
 
 def _preflight(

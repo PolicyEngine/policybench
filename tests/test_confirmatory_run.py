@@ -8306,6 +8306,66 @@ def test_write_location_walk_does_not_enter_frozen_development(
     )
 
 
+def test_a_memory_error_in_the_write_location_walk_is_a_refusal(
+    write_location_preflight, monkeypatch
+):
+    """An allocation failure while the write-location walk resolves a model
+    folder (r6 code finding 5) refuses in the location rule's own words,
+    naming the runs root and the path, and preflight doesn't raise."""
+    rule = "a write-location walk MemoryError refuses naming the runs root rule"
+    _, make = write_location_preflight
+    design = make("calculator")
+    stage = cr.STAGES["calculator"]
+    folder = Path(design["runs"]) / stage.models[0]
+    resolve = cr.PathIdentity.resolve
+    failed = []
+
+    def exhausted(identities, value):
+        if os.fspath(value) == str(folder) and not failed:
+            failed.append(value)
+            raise MemoryError(f"{value}: synthetic allocation failure")
+        return resolve(identities, value)
+
+    monkeypatch.setattr(cr.PathIdentity, "resolve", exhausted)
+    try:
+        problems = cr.preflight(design, (stage.models[0],))
+    except MemoryError as error:
+        pytest.fail(f"{rule}: preflight raised {error!r}")
+    expected = (
+        f"write location layout for runs {design['runs']!r} cannot be checked: "
+        f"MemoryError: {folder}: synthetic allocation failure"
+    )
+    assert failed and expected in problems, f"{rule}: {failed}; {problems}"
+
+
+def test_a_memory_error_outside_the_walk_reaches_the_preflight_catch_all(
+    write_location_preflight, monkeypatch
+):
+    """A MemoryError past the location rule reaches preflight's catch-all,
+    which refuses in its own words naming the runs root (r6 code finding 5):
+    an allocation failure doesn't make the design malformed."""
+    rule = "preflight catch-all refuses a MemoryError naming the runs root rule"
+    _, make = write_location_preflight
+    design = make("calculator")
+    stage = cr.STAGES["calculator"]
+
+    def exhausted(*_):
+        raise MemoryError("synthetic allocation failure")
+
+    monkeypatch.setattr(cr, "leftover_stage_problems", exhausted)
+    try:
+        problems = cr.preflight(design, (stage.models[0],))
+    except MemoryError as error:
+        pytest.fail(f"{rule}: preflight raised {error!r}")
+    expected = (
+        f"the design for runs {design['runs']!r} cannot be checked: "
+        "MemoryError: synthetic allocation failure"
+    )
+    assert problems[-1:] == [expected] and not any(
+        "the design is malformed" in problem for problem in problems
+    ), f"{rule}: {problems}"
+
+
 @pytest.mark.parametrize("kind", ["calculator", "web"])
 @pytest.mark.parametrize("entry", ["arm", "in-flight"])
 def test_preflight_stats_dangling_arm_entries_before_skipping_names(
