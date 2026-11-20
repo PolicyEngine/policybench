@@ -8277,6 +8277,42 @@ def test_preflight_refuses_dangling_household_write_locations(
     )
 
 
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("destination", ["runs", "model", "in-flight", "host"])
+def test_preflight_refuses_dangling_directory_write_locations(
+    tmp_path, write_location_preflight, kind, destination
+):
+    """A link to an absent folder at the runs root, a model folder, its
+    in-flight folder or host refuses before startup (r7 code 6): the stage's
+    first mkdir there could never succeed. Links to existing folders elsewhere
+    stay accepted (test_preflight_accepts_separate_external_write_locations)."""
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    runs = Path(design["runs"])
+    folder = runs / "gpt-6-luna"
+    location = {
+        "runs": runs,
+        "model": folder,
+        "in-flight": folder / "in-flight",
+        "host": runs / "host",
+    }[destination]
+    location.parent.mkdir(parents=True, exist_ok=True)
+    if location.is_dir():
+        # The fixture makes no stage folder; clear an empty one if it does.
+        location.rmdir()
+    target = tmp_path / "absent-elsewhere" / destination
+    location.symlink_to(target, target_is_directory=True)
+    problems = cr.preflight(design, (stage.models[0],))
+    expected = (
+        f"write location {location} is a link to {target}, which does not exist; "
+        "the stage could never create it"
+    )
+    assert expected in problems, (
+        f"dangling directory write locations refuse before startup rule: {problems}"
+    )
+
+
 def test_write_location_walk_does_not_enter_frozen_development(
     tmp_path, write_location_preflight, monkeypatch
 ):

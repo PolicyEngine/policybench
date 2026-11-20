@@ -3970,7 +3970,14 @@ def write_location_problems(design: dict) -> list[str]:
                         f"{name} {frozen_path}; stage destinations must stay apart "
                         "from frozen inputs"
                     )
-            if location.kind in {"households", "attempts"}:
+            if location.kind in {
+                "runs",
+                "model",
+                "host",
+                "in-flight",
+                "households",
+                "attempts",
+            }:
                 try:
                     metadata = location.path.lstat()
                 except FileNotFoundError:
