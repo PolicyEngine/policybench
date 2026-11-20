@@ -8367,7 +8367,9 @@ def test_a_memory_error_in_the_write_location_walk_is_a_refusal(
 ):
     """An allocation failure while the write-location walk resolves a model
     folder (r6 code finding 5) refuses in the location rule's own words,
-    naming the runs root and the path, and preflight doesn't raise."""
+    naming the runs root, and preflight doesn't raise. The folder in the
+    expected text comes from this test's own error message: the runner adds
+    no path to a MemoryError."""
     rule = "a write-location walk MemoryError refuses naming the runs root rule"
     _, make = write_location_preflight
     design = make("calculator")

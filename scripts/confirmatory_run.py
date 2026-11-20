@@ -95,9 +95,12 @@ stages. Both web profiles prohibit benchmark searches, as in development.
   line count and head and every manifest's sha256, itself chained, and the
   design's ``anchor_command`` is run on a synced, atomic copy in the
   background. The command starts with standard input from ``/dev/null`` and
-  without the variables Python reads at startup, so no inherited setting can
-  restore an interpreter option the gate refuses. It still inherits ``PATH``,
-  ``HOME``, and Git's and ssh's variables, which the preflight reads with it.
+  without any ``PYTHON*`` variable, so no inherited one can restore an
+  interpreter option the gate refuses. It still inherits ``PATH``, ``HOME``,
+  and Git's and ssh's variables, which the preflight reads with it. An
+  interpreter whose user site is on (one outside a venv, for example) still
+  loads that site from ``HOME`` before the helper, unless ``-I``, ``-s`` or
+  ``-S`` stops it.
   Each ``anchors.<head>.push-snapshot.jsonl`` is a copy, not a record, and is
   never replaced by a later push's snapshot. Each push's result goes to
   ``anchor-pushes.jsonl``. ``confirmatory_anchor.py`` is that
@@ -118,8 +121,9 @@ this runner on fakes and checks that its records pass the report.
 The runner runs the treatment harness's code. It refuses to start unless its
 ``tool_pilot_argon.py``, school-meal rule and state records, ``policybench``
 package and fix module are the treatment commit's (d281191f), its tree is
-clean at the design's run commit, the machine is on AC power with the lid
-open, and the runs folder holds no
+clean at the design's run commit (as ``git status --porcelain`` lists it, so
+under the checkout's status settings), the machine is on AC power with the
+lid open, and the runs folder holds no
 records: a run is never resumed. The design's ``workers``, the engine
 workers per model, must be an int of at least 1, never a boolean, and
 ``--workers`` must equal it. A Gemini web model also requires the exact LiteLLM
