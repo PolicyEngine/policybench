@@ -26,7 +26,6 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -7184,40 +7183,42 @@ def commit_synthetic_anchor_file(repo, name="anchors.jsonl"):
     )
 
 
-@pytest.mark.parametrize("kind", ["calculator", "web"])
-@pytest.mark.parametrize(
-    "fault",
-    [
-        "subfolder",
-        "linked-worktree",
-        "committed-anchor",
-        "committed-other-stage",
-        "untracked-anchor",
-        "index-lock",
-        "staged-unrelated",
-        "ignored-exclude",
-        "ignored-gitignore",
-        "ignored-global",
-        "ignored-empty-file",
-        "skip-worktree",
-        "assume-unchanged",
-        "case-variant-chain",
-        "hidden-untracked",
-        "no-identity",
-        "signing-on",
-        "hook-file",
-        "hook-config",
-        "hook-global-path",
-    ],
-)
-def test_anchor_clone_refuses_unusable_local_state(
-    tmp_path, monkeypatch, anchor_git_config, kind, fault
-):
-    """Each independent refusal names the helper prerequisite it protects."""
+# Each fault the anchor-clone preflight must refuse, with words its refusal
+# must hold. anchor_clone_fault_layout plants one in a fresh synthetic clone.
+ANCHOR_CLONE_FAULTS = {
+    "subfolder": "--repo must be the clone's top level",
+    "linked-worktree": ".git must be a directory; a linked worktree or a submodule",
+    "linked-dotgit": ".git must be a directory; a linked worktree or a submodule",
+    "committed-anchor": "anchors.jsonl at HEAD must be absent or empty",
+    "committed-other-stage": "anchors.jsonl at HEAD must be absent or empty",
+    "untracked-anchor": (
+        "anchors.jsonl in the working tree must be absent or an empty file"
+    ),
+    "linked-working-anchor": (
+        "anchors.jsonl in the working tree must be absent or an empty file"
+    ),
+    "index-lock": ".git/index.lock exists",
+    "staged-unrelated": "the working tree must be clean",
+    "ignored-exclude": "anchors.jsonl matches an ignore rule",
+    "ignored-gitignore": "anchors.jsonl matches an ignore rule",
+    "ignored-global": "anchors.jsonl matches an ignore rule",
+    "ignored-empty-file": "anchors.jsonl matches an ignore rule",
+    "skip-worktree": "the index entry for anchors.jsonl must be absent or plain",
+    "assume-unchanged": "the index entry for anchors.jsonl must be absent or plain",
+    "case-variant-chain": "the index entry for anchors.jsonl must be absent or plain",
+    "hidden-untracked": "the working tree must be clean",
+    "no-identity": "Git has no commit identity",
+    "signing-on": "commit.gpgsign is on",
+    "hook-file": "Git would run a pre-commit hook",
+    "hook-config": "Git would run a configured hook (hook.blocker.command",
+    "hook-global-path": "Git would run a pre-push hook",
+}
+
+
+def anchor_clone_fault_layout(tmp_path, monkeypatch, anchor_git_config, kind, fault):
+    """Plant one of ANCHOR_CLONE_FAULTS in the kind's synthetic clone, and
+    return the path the anchor command would name."""
     repo = synthetic_anchor_clone(tmp_path, kind)
-    assert (
-        cr.anchor_clone_problems(["anchor", "--repo", str(repo)], cr.STAGES[kind]) == []
-    ), "unusable anchor-clone cases start with a valid local clone"
 
     def git_config(*args):
         subprocess.run(["git", "-C", str(repo), "config", *args], check=True)
@@ -7231,7 +7232,6 @@ def test_anchor_clone_refuses_unusable_local_state(
     if fault == "subfolder":
         selected = repo / "subfolder"
         selected.mkdir()
-        required = "--repo must be the clone's top level"
     elif fault == "linked-worktree":
         subprocess.run(
             ["git", "-C", str(repo), "checkout", "--quiet", "-b", "fixture-main"],
@@ -7253,7 +7253,12 @@ def test_anchor_clone_refuses_unusable_local_state(
             check=True,
             capture_output=True,
         )
-        required = ".git must be a directory; a linked worktree or a submodule"
+    elif fault == "linked-dotgit":
+        # Git follows a .git symlink to a directory, so only the preflight's
+        # lstat of .git tells this clone from a plain one.
+        kept = tmp_path / "anchor-dotgit-kept"
+        (repo / ".git").rename(kept)
+        (repo / ".git").symlink_to(kept, target_is_directory=True)
     elif fault in {"committed-anchor", "committed-other-stage"}:
         line = (
             {}
@@ -7266,13 +7271,16 @@ def test_anchor_clone_refuses_unusable_local_state(
         )
         (repo / "anchors.jsonl").write_text(json.dumps(line) + "\n")
         commit_synthetic_anchor_file(repo)
-        required = "anchors.jsonl at HEAD must be absent or empty"
     elif fault == "untracked-anchor":
         (repo / "anchors.jsonl").write_text('{"synthetic": true}\n')
-        required = "anchors.jsonl in the working tree must be absent or an empty file"
+    elif fault == "linked-working-anchor":
+        # An untracked link to an empty file: following the link, the
+        # working-tree file would read as an empty regular file.
+        target = tmp_path / "linked-working-anchor-target"
+        target.write_text("")
+        (repo / "anchors.jsonl").symlink_to(target)
     elif fault == "index-lock":
         (repo / ".git" / "index.lock").write_text("")
-        required = ".git/index.lock exists"
     elif fault == "staged-unrelated":
         (repo / "unrelated.txt").write_text("A synthetic staged change.\n")
         subprocess.run(
@@ -7280,7 +7288,6 @@ def test_anchor_clone_refuses_unusable_local_state(
             check=True,
             capture_output=True,
         )
-        required = "the working tree must be clean"
     elif fault.startswith("ignored-"):
         if fault in ("ignored-exclude", "ignored-empty-file"):
             info_exclude("anchors.jsonl")
@@ -7296,7 +7303,6 @@ def test_anchor_clone_refuses_unusable_local_state(
             git_config(
                 "--file", str(anchor_git_config), "core.excludesFile", str(ignore)
             )
-        required = "anchors.jsonl matches an ignore rule"
     elif fault in ("skip-worktree", "assume-unchanged", "case-variant-chain"):
         name = "Anchors.jsonl" if fault == "case-variant-chain" else "anchors.jsonl"
         (repo / name).write_text("")
@@ -7307,41 +7313,50 @@ def test_anchor_clone_refuses_unusable_local_state(
                 check=True,
                 capture_output=True,
             )
-        required = "the index entry for anchors.jsonl must be absent or plain"
     elif fault == "hidden-untracked":
         git_config("status.showUntrackedFiles", "no")
         (repo / "notes.txt").write_text("A synthetic untracked note.\n")
-        required = "the working tree must be clean"
     elif fault == "no-identity":
         git_config("--unset", "user.name")
         git_config("--unset", "user.email")
         git_config("user.useConfigOnly", "true")
         delete_git_identity_variables(monkeypatch)
-        required = "Git has no commit identity"
     elif fault == "signing-on":
         git_config("commit.gpgsign", "true")
-        required = "commit.gpgsign is on"
     elif fault == "hook-file":
         (repo / ".git" / "hooks").mkdir()
         (repo / ".git" / "hooks" / "pre-commit").write_text("#!/bin/sh\nexit 1\n")
         (repo / ".git" / "hooks" / "pre-commit").chmod(0o755)
-        required = "Git would run a pre-commit hook"
     elif fault == "hook-config":
         git_config("hook.blocker.command", "false")
         git_config("--add", "hook.blocker.event", "pre-commit")
-        required = "Git would run a configured hook (hook.blocker.command"
-    else:
+    elif fault == "hook-global-path":
         git_config("--unset", "core.hooksPath")
         hooks = tmp_path / "global-hooks"
         hooks.mkdir()
         (hooks / "pre-push").write_text("#!/bin/sh\nexit 1\n")
         (hooks / "pre-push").chmod(0o755)
         git_config("--file", str(anchor_git_config), "core.hooksPath", str(hooks))
-        required = "Git would run a pre-push hook"
-    problems = cr.anchor_clone_problems(
-        ["anchor", "--repo", str(selected)], cr.STAGES[kind]
+    else:
+        raise AssertionError(f"no anchor-clone fault named {fault!r}")
+    return str(selected)
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("fault", list(ANCHOR_CLONE_FAULTS))
+def test_anchor_clone_refuses_unusable_local_state(
+    tmp_path, monkeypatch, anchor_git_config, kind, fault
+):
+    """Each independent refusal names the helper prerequisite it protects."""
+    repo = synthetic_anchor_clone(tmp_path, kind)
+    assert (
+        cr.anchor_clone_problems(["anchor", "--repo", str(repo)], cr.STAGES[kind]) == []
+    ), "unusable anchor-clone cases start with a valid local clone"
+    selected = anchor_clone_fault_layout(
+        tmp_path, monkeypatch, anchor_git_config, kind, fault
     )
-    assert any(required in problem for problem in problems), (
+    problems = cr.anchor_clone_problems(["anchor", "--repo", selected], cr.STAGES[kind])
+    assert any(ANCHOR_CLONE_FAULTS[fault] in problem for problem in problems), (
         f"anchor clone {fault} prerequisite rule: {problems}"
     )
 
@@ -7468,28 +7483,33 @@ def test_anchor_clone_accepts_fresh_helper_layouts(
     assert_anchor_helper_prerequisites(selected)
 
 
-@settings(
-    max_examples=8,
-    deadline=None,
-    derandomize=True,
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
-)
-@given(
-    kind=st.sampled_from(["calculator", "web"]),
-    layout=st.sampled_from(ACCEPTED_ANCHOR_LAYOUTS),
-)
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("layout", [*ACCEPTED_ANCHOR_LAYOUTS, *ANCHOR_CLONE_FAULTS])
 def test_accepted_anchor_clones_satisfy_helper_prerequisites_as_data(
-    tmp_path, anchor_git_config, kind, layout
+    tmp_path, monkeypatch, anchor_git_config, kind, layout
 ):
-    with TemporaryDirectory(prefix="anchor-prerequisites-", dir=tmp_path) as name:
-        selected = accepted_anchor_layout(Path(name), kind, layout)
-        problems = cr.anchor_clone_problems(
-            ["anchor", "--repo", selected], cr.STAGES[kind]
+    """Every accepted layout and every planted fault runs through the
+    preflight, for both kinds. An accepted layout gets no problem, and any
+    layout that gets none must satisfy the helper's prerequisites as data, so
+    a preflight that came to accept a fault fails here wherever those
+    prerequisites name what it missed."""
+    if layout in ACCEPTED_ANCHOR_LAYOUTS:
+        selected = accepted_anchor_layout(tmp_path, kind, layout)
+    else:
+        selected = anchor_clone_fault_layout(
+            tmp_path, monkeypatch, anchor_git_config, kind, layout
         )
+    problems = cr.anchor_clone_problems(["anchor", "--repo", selected], cr.STAGES[kind])
+    if layout in ACCEPTED_ANCHOR_LAYOUTS:
         assert problems == [], (
             f"accepted anchor-clone property control rule: {problems}"
         )
+    if problems == []:
         assert_anchor_helper_prerequisites(selected)
+    else:
+        assert layout in ANCHOR_CLONE_FAULTS, (
+            f"refused anchor-clone layout is a planted fault rule: {layout} {problems}"
+        )
 
 
 def test_anchor_clone_git_read_failure_is_a_refusal(tmp_path, monkeypatch):
