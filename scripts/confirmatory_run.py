@@ -2133,13 +2133,15 @@ class Run:
 
     @staticmethod
     def _anchor_environment(environ) -> dict[str, str]:
-        """The anchor command's environment: this process's, without the
-        variables Python reads at startup. A runner started with -I ignores
-        them, but its child would not: they can restore options the gate
-        refuses (-OO, -i, -W error) or run other code before the helper
+        """The anchor command's environment: this process's, less every
+        variable whose name starts with PYTHON. A runner started with -I
+        ignores them, but its child would not: they can restore options the
+        gate refuses (-OO, -i, -W error) or run other code before the helper
         (PYTHONPATH, PYTHONUSERBASE). Every other variable stays, since the
         preflight's Git reads run with them (anchor_clone_problems) and Git
-        and ssh need HOME, PATH, SSH_AUTH_SOCK and GIT_* to push."""
+        and ssh need HOME, PATH, SSH_AUTH_SOCK and GIT_* to push. HOME also
+        locates the default user site, which an interpreter whose user site
+        is on loads before the helper unless -I, -s or -S stops it."""
         return {
             key: value for key, value in environ.items() if not key.startswith("PYTHON")
         }
@@ -3262,10 +3264,10 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
             )
             for suffix in ("", ".git")
         }
-        # The anchor command inherits this process's environment, less the
-        # variables Python reads at startup (`Run._anchor_environment`), and
-        # runs `git push origin HEAD`. That push reaches exactly the URLs that
-        # `git remote get-url --push --all origin` lists here, once Git has
+        # The anchor command inherits this process's environment, less every
+        # variable whose name starts with PYTHON (`Run._anchor_environment`),
+        # and runs `git push origin HEAD`. That push reaches exactly the URLs
+        # that `git remote get-url --push --all origin` lists here, once Git has
         # applied origin's pushurl values and any insteadOf or pushInsteadOf
         # rule from repository, global, system or command-line config, so
         # remote.origin.url can name the registered repository while the

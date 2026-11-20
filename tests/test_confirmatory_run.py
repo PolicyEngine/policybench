@@ -6169,7 +6169,8 @@ def test_anchor_command_starts_with_null_stdin_and_clean_environment(
     world, monkeypatch
 ):
     """The anchor command starts with standard input from /dev/null and
-    without the variables Python reads at startup, and keeps Git's and ssh's."""
+    without any variable whose name starts with PYTHON, and keeps Git's and
+    ssh's."""
     w = world(models=("gpt-6-luna",))
     monkeypatch.setattr(cr, "ANCHOR_RETRY", 0.05)
     monkeypatch.setattr(cr, "ANCHOR_PUSH_TIMEOUT", 10.0)
