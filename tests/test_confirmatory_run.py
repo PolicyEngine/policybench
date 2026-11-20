@@ -8937,10 +8937,15 @@ def test_literal_leftover_lookup_names_a_failed_lstat(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("edge", ["lower", "upper"])
-def test_runner_request_clock_slack_accepts_each_exact_boundary(
+def test_run_problems_oracle_request_window_includes_each_exact_boundary(
     world, monkeypatch, edge
 ):
-    """The runner oracle admits both widened edges and refuses the next float."""
+    """The run_problems oracle admits both widened edges and refuses the next float.
+
+    run_problems is this test file's recomputation of the run procedure. The
+    production runner (scripts/confirmatory_run.py) compares no request time
+    with its attempt's start and end; the report's join_attempts does.
+    """
     model = "gpt-6-sol"
     w = world(models=(model,)).execute()
     assert run_problems(w) == [], "request-clock boundary fixture starts valid"
@@ -8974,7 +8979,7 @@ def test_runner_request_clock_slack_accepts_each_exact_boundary(
         problems = run_problems(w)
         if accepted:
             assert problems == [], (
-                f"runner request clock slack includes its exact {edge} "
+                f"run_problems oracle request window includes its exact {edge} "
                 f"boundary rule: {problems}"
             )
         else:
@@ -8983,7 +8988,7 @@ def test_runner_request_clock_slack_accepts_each_exact_boundary(
                 and "requests " in problems[0]
                 and ("outside its start and end" in problems[0])
             ), (
-                f"runner request clock slack refuses the next {edge} "
+                f"run_problems oracle request window refuses the next {edge} "
                 f"float rule: {problems}"
             )
 
