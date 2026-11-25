@@ -133,6 +133,21 @@ RUN_FILES = frozenset(
     {"policyengine_provenance.json", "predictions.csv", "run_state.json", "scenarios"}
 )
 HOUSEHOLD_SUFFIXES = (".csv", ".csv.meta.json", ".csv.spend.jsonl", ".log")
+# What retry_eval (response_retry_units) and row_repair (row_repair_targets)
+# write: both select blank outputs and answer them again. A new model's rows
+# are the supervised run's alone, so gate 11 refuses any of these beside the
+# run (in its model folder, the run folder's parent, at any depth).
+REPAIR_ARTIFACTS = frozenset(
+    {
+        "retry_predictions.csv",
+        "target_units.csv",
+        "scenario_manifests",
+        "row_repair_predictions.csv",
+        "row_repair_attempts.csv",
+        "target_rows.csv",
+        "rejected_row_repair_rows.csv",
+    }
+)
 REPRICE_TOLERANCE_USD = 1e-6
 START = re.compile(
     r"^=== (?P<at>\S+) start (?:(?P<model>\S+) )?head (?P<head>[0-9a-f]{40}) "
@@ -1065,7 +1080,8 @@ def run_bound(run: RunData, block: dict) -> tuple[float, float]:
 
 
 def layout_problems(run_dir: Path, count: int) -> list[str]:
-    """The run folder holds the supervisor's files and nothing else."""
+    """The run folder holds the supervisor's files and nothing else, and no
+    retry or row-repair artifact sits beside it (REPAIR_ARTIFACTS)."""
     if not run_dir.is_dir():
         return ["no run folder"]
     problems = []
@@ -1081,6 +1097,13 @@ def layout_problems(run_dir: Path, count: int) -> list[str]:
     found = {p.name for p in scenarios.iterdir()} if scenarios.is_dir() else set()
     if found - expected:
         problems.append(f"scenarios/ holds other files: {sorted(found - expected)[:6]}")
+    repairs = sorted(
+        str(path.relative_to(run_dir.parent))
+        for path in run_dir.parent.rglob("*")
+        if path.name in REPAIR_ARTIFACTS
+    )
+    if repairs:
+        problems.append(f"retry or row-repair artifacts beside the run: {repairs[:6]}")
     return problems
 
 

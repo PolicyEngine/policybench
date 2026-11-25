@@ -613,6 +613,17 @@ def _retry_artifact(run):
     (run.run_dir / "row_repair_predictions.csv").write_text("model\n")
 
 
+def _row_repair_beside(run):
+    """A row repair's output in the run's model folder, beside the run."""
+    (run.run_dir.parent / "repair").mkdir()
+    (run.run_dir.parent / "repair" / "row_repair_predictions.csv").write_text("x\n")
+
+
+def _retry_beside(run):
+    """A response retry's manifests beside the run."""
+    (run.run_dir.parent / "retry" / "scenario_manifests").mkdir(parents=True)
+
+
 def _number_text(run):
     path = run.run_dir / "predictions.csv"
     _edit_csv(path, lambda rows: rows[0].update(prediction=rows[0]["prediction"] + "1"))
@@ -628,7 +639,13 @@ FAULTS = {
     "7": [_jump, _late_start, _exhausted_low],
     "8": [_scenario_hash, _prompt_hash],
     "9": [_doubled_cost, _costed_without_tokens],
-    "11": [_explanation_cell, _retry_artifact, _number_text],
+    "11": [
+        _explanation_cell,
+        _retry_artifact,
+        _row_repair_beside,
+        _retry_beside,
+        _number_text,
+    ],
 }
 
 
