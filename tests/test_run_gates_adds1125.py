@@ -880,6 +880,19 @@ def _tool_prose_only(run):
     _edit_both(run, 0, edit)
 
 
+def _legacy_function_call(run):
+    """A tool run's response that carries a legacy function_call beside its
+    tool calls."""
+
+    def edit(rows):
+        for row in rows:
+            payload = json.loads(row["raw_response"])
+            payload["function_call"] = {"name": "submit_outputs", "arguments": "{}"}
+            row["raw_response"] = json.dumps(payload)
+
+    _edit_both(run, 0, edit)
+
+
 def _explanations_beside_values(run, index=0):
     """A tool run's only call is submit_explanations (schema-valid), with the
     values in JSON text beside it (review r1, r1-gates-6)."""
@@ -1233,6 +1246,7 @@ FAULTS = [
     ("5", _tool_value_string, TOOL),
     ("5", _tool_extra_property, TOOL),
     ("5", _tool_prose_only, TOOL),
+    ("5", _legacy_function_call, TOOL),
     ("5", _explanations_beside_values, TOOL),
     ("5", _json_through_tool, ("carbon",)),
     ("6", _prose, ALL),
@@ -1298,6 +1312,33 @@ def test_each_check_fails_on_its_planted_fault(tmp_path, harness, slug, gate, fa
     )
     assert any(f" gate {gate} " in line for line in record["failures"])
     assert not gates.record_passes(record["record"])
+
+
+# Review r1's mutants of the fixed gates: three checks whose faults another
+# check of the same gate also refuses survived a test that asks only which
+# gate failed. These faults must meet their own check.
+OWN_MESSAGES = [
+    ("5", _legacy_function_call, "response 1 has no tool call", TOOL),
+    ("7", _over_ceiling, "record 1 asks", ALL),
+    ("9", _costed_without_tokens, "is costed without its tokens", ALL),
+]
+
+
+@pytest.mark.parametrize(
+    ("slug", "gate", "fault", "message"),
+    [
+        pytest.param(slug, gate, fault, message, id=f"{slug}-{fault.__name__}")
+        for gate, fault, message, shapes in OWN_MESSAGES
+        for slug in shapes
+    ],
+)
+def test_a_fault_another_check_also_refuses_meets_its_own_check(
+    tmp_path, harness, slug, gate, fault, message
+):
+    run = MockRun(tmp_path, slug, harness)
+    fault(run)
+    found = failures(run, harness)
+    assert any(message in line for line in found.get(gate, [])), found
 
 
 def test_every_shape_meets_a_fault_of_every_gate():
