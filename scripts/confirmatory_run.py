@@ -111,7 +111,9 @@ stages. Both web profiles prohibit benchmark searches, as in development.
   still holds the lock, later pushes fail as busy; a final segment left local
   is a deviation.
   Final pushes get up to three tries per set of heads, waiting a minute
-  after each failed try ends before starting the next.
+  after each failed try ends before starting the next, and a stage whose
+  final push never succeeds, or whose record is otherwise incomplete, exits 1
+  and names what is missing.
 
 The records' format is the confirmatory report's (its module docstring). The
 report recomputes every class, action, order and admission decision from the
@@ -2007,6 +2009,7 @@ class Run:
         self._push_error: OSError | None = None
         self._push_pending: dict | None = None
         self._last_push_outcome: str | None = None
+        self._runner_error_stops: list[str] = []
 
     def say(self, text: str) -> None:
         with self._say_lock:
@@ -2015,6 +2018,9 @@ class Run:
     def stop_all(
         self, reason: str, cause: str, kind: str = "stop", at: float | None = None
     ) -> None:
+        # A runner-error stop leaves the stage's record incomplete: main exits 1.
+        if cause == "runner-error":
+            self._runner_error_stops.append(reason)
         # Set every state before the first fallible write; notify even if a
         # disk error prevents a model's event from being recorded.
         for lanes in self.lanes.values():
@@ -2261,7 +2267,9 @@ class Run:
         if anchor and self.anchor_due():
             self.anchor()
 
-    def execute(self) -> None:
+    def execute(self) -> list[str]:
+        """Run the stage; what its record lacks at the end (incomplete_records).
+        An exception still ends it, after cleanup, with no list."""
         runs = Path(self.design["runs"])
         starting, threads = {}, []
         setup_open = set()
@@ -2385,6 +2393,7 @@ class Run:
             raise
         finally:
             self.finish()
+        return self.incomplete_records()
 
     def finish(self) -> None:
         """One join deadline, then close pools and host before closing the
@@ -2486,6 +2495,35 @@ class Run:
             break
         if errors:
             raise errors[0]
+
+    def incomplete_records(self) -> list[str]:
+        """What the stage's record lacks at its end: main exits 1 when
+        anything is listed. Each runner-error stop, a final push that never
+        succeeded, and each model's in-flight entries that were not cleared."""
+        from confirmatory_no_tools import saved_children
+
+        gaps = [f"a runner-error stop: {reason}" for reason in self._runner_error_stops]
+        if self._last_push_outcome != "success":
+            gaps.append(
+                "the final anchor push did not succeed (last outcome "
+                f"{self._last_push_outcome}); the report will not close this stage "
+                "(see anchor-pushes.jsonl)"
+            )
+        for lanes in self.lanes.values():
+            try:
+                in_flight_left = saved_children(lanes.folder / "in-flight")
+            except ValueError as error:
+                gaps.append(
+                    f"{lanes.model}: the in-flight folder cannot be read: {error}"
+                )
+                continue
+            if in_flight_left:
+                names = ", ".join(sorted(path.name for path in in_flight_left))
+                gaps.append(
+                    f"{lanes.model}: in-flight still holds {names}; "
+                    "a household's in-flight record was not cleared"
+                )
+        return gaps
 
     def _ignore_signals(self) -> None:
         """Close signal delivery before the last check; the process is ending."""
@@ -4246,11 +4284,12 @@ def model_leftover_problems(design: dict, stage: Stage) -> list[str]:
                     problems.append(
                         f"{folder} already holds run summaries; a run is never resumed"
                     )
-                if saved_children(folder / "in-flight"):
-                    problems.append(
-                        f"{folder} already holds in-flight entries; "
-                        "a run is never resumed"
-                    )
+            # Both stages: the run's in-flight saves and their removal on
+            # success may then touch only what this run wrote.
+            if saved_children(folder / "in-flight"):
+                problems.append(
+                    f"{folder} already holds in-flight entries; a run is never resumed"
+                )
             archives = []
             for label in stage.arms_for(model):
                 attempts = (
@@ -4751,7 +4790,13 @@ def main(argv=None) -> int:
         return 1
     signal.signal(signal.SIGINT, plan.interrupt)
     signal.signal(signal.SIGTERM, plan.interrupt)
-    plan.execute()
+    record_gaps = plan.execute()
+    if record_gaps:
+        print(
+            "The stage ended with its record incomplete:\n"
+            + "\n".join(f"- {g}" for g in record_gaps)
+        )
+        return 1
     return 0
 
 

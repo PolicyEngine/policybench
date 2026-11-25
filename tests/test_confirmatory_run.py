@@ -6139,6 +6139,122 @@ def test_the_final_push_is_retried_until_success_or_three_tries(
     assert all(a["time"] < b["time"] for a, b in zip(anchors, anchors[1:]))
 
 
+RECORD_GAP_CASES = (
+    "then-success",
+    "final-push-all-fail",
+    "household",
+    "lane",
+    "unresolved",
+    "in-flight-cleanup",
+)
+
+
+@pytest.mark.parametrize("case", RECORD_GAP_CASES)
+def test_main_exits_nonzero_when_the_record_is_incomplete(
+    world, tmp_path, monkeypatch, capsys, case
+):
+    """A stage that ends with its record incomplete exits 1 and names each gap
+    (lead's call 4): a runner-error stop, a final push that never succeeded,
+    or a household's in-flight record left behind. A complete record exits 0.
+    Each failing case plants one gap and must list only that kind."""
+    from types import SimpleNamespace
+
+    rule = "a stage with an incomplete record exits nonzero and names it rule"
+    model = "gpt-6-luna"
+    if case in ("then-success", "final-push-all-fail"):
+        w = final_push_world(world, monkeypatch, fail_all=case == "final-push-all-fail")
+    else:
+        w = world(models=(model,))
+    if case == "household":
+        write = cr.write_json
+
+        def broken(path, payload, indent=1):
+            """An in-flight save after the paid call fails."""
+            if "in-flight" in Path(path).parts:
+                raise OSError("a planted in-flight save failure")
+            return write(path, payload, indent)
+
+        monkeypatch.setattr(cr, "write_json", broken)
+    elif case == "lane":
+
+        def admit(self, sid, lane):
+            """A runner defect in a lane, outside any household."""
+            raise RuntimeError("a planted lane error")
+
+        monkeypatch.setattr(cr.Lanes, "admit", admit)
+    elif case == "unresolved":
+        close = cr.Ceiling.close
+        pending = {
+            "lanes": w.run.lanes[model],
+            "household": w.draw_order[0],
+            "arm": "pe",
+            "attempt": 1,
+            "spend": SimpleNamespace(spent_usd=0.0, late_usd=0.0),
+        }
+
+        def unresolved(self, items=None):
+            """The ledger closes with one synthetic request unresolved."""
+            close(self, items)
+            return [pending]
+
+        monkeypatch.setattr(cr.Ceiling, "close", unresolved)
+    elif case == "in-flight-cleanup":
+        rmtree = cr.shutil.rmtree
+
+        def keep_in_flight(path, *args, **kwargs):
+            """The success path's removal of a household's in-flight folder
+            does nothing; every other removal is real."""
+            if "in-flight" in Path(path).parts:
+                return None
+            return rmtree(path, *args, **kwargs)
+
+        monkeypatch.setattr(cr.shutil, "rmtree", keep_in_flight)
+    path = tmp_path / "record-gap-design.json"
+    path.write_text(json.dumps(w.design))
+
+    def plan(design, *, design_sha256):
+        w.run.design_sha256 = design_sha256
+        return w.run
+
+    monkeypatch.setattr(cr, "preflight", lambda *args: [])
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    monkeypatch.setattr(cr, "Run", plan)
+    monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
+    capsys.readouterr()  # the world's setup output, before main's
+    status = cr.main(["run", str(path)])
+    output = capsys.readouterr().out
+    lines = output.splitlines()
+    header = "The stage ended with its record incomplete:"
+    gaps = lines[lines.index(header) + 1 :] if header in lines else None
+    expected_status = 0 if case == "then-success" else 1
+    if case == "then-success":
+        expected = None
+    elif case == "final-push-all-fail":
+        expected = [
+            "- the final anchor push did not succeed (last outcome failed); "
+            "the report will not close this stage (see anchor-pushes.jsonl)"
+        ]
+    elif case == "in-flight-cleanup":
+        left = sorted(p.name for p in (w.runs() / model / "in-flight").iterdir())
+        assert left, f"{rule}: the planted cleanup failure left no in-flight entry"
+        expected = [
+            f"- {model}: in-flight still holds {', '.join(left)}; "
+            "a household's in-flight record was not cleared"
+        ]
+    else:
+        stops = [
+            e["reason"]
+            for e in w.events(model, "stop")
+            if e.get("cause") == "runner-error"
+        ]
+        assert stops, f"{rule}: the planted {case} fault made no runner-error stop"
+        expected = sorted(f"- a runner-error stop: {reason}" for reason in stops)
+        gaps = sorted(gaps) if gaps is not None else None
+    assert (status, gaps) == (expected_status, expected), (
+        f"{rule}: {case}: main gave {status}, output {output!r}"
+    )
+
+
 def test_each_final_push_retry_waits_from_the_previous_try_s_end(world, monkeypatch):
     """Each final retry starts at least ANCHOR_RETRY after the prior try ends,
     even when the failed command itself takes time."""
@@ -8917,25 +9033,20 @@ def test_preflight_refuses_leftover_stage_evidence(
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
-@pytest.mark.parametrize("leftover", ["summary", "in-flight", "in-flight-households"])
+@pytest.mark.parametrize("leftover", ["summary"])
 def test_only_calculator_preflight_refuses_closure_only_leftovers(
     tmp_path, write_location_preflight, kind, leftover
 ):
+    """The run summary is closure evidence only the calculator stage refuses;
+    in-flight entries refuse in both stages
+    (test_preflight_refuses_every_in_flight_leftover)."""
     _, make = write_location_preflight
     design = make(kind)
     stage = cr.STAGES[kind]
     folder = Path(design["runs"]) / stage.models[-1]
     folder.mkdir(parents=True)
-    wording = "already holds in-flight entries"
-    if leftover == "summary":
-        (folder / "run-summary-orphan.json").write_text("{}\n")
-        wording = "already holds run summaries"
-    else:
-        path = folder / "in-flight" / "orphan"
-        if leftover == "in-flight-households":
-            path = path / "households" / "orphan.json"
-        path.parent.mkdir(parents=True)
-        path.write_text("{}\n")
+    (folder / "run-summary-orphan.json").write_text("{}\n")
+    wording = "already holds run summaries"
     problems = cr.preflight(design, (stage.models[0],))
     assert any(wording in problem for problem in problems) is (kind == "calculator"), (
         f"only calculator stage refuses {leftover} closure evidence rule: {problems}"
@@ -8944,6 +9055,66 @@ def test_only_calculator_preflight_refuses_closure_only_leftovers(
         assert problems == [], (
             f"web stage leaves its own {leftover} evidence alone rule: {problems}"
         )
+
+
+IN_FLIGHT_LEFTOVERS = (
+    "file-at-in-flight",
+    "link-at-in-flight",
+    "file-at-household",
+    "dangling-at-household",
+    "folder-with-foreign-file",
+    "folder-at-final-name",
+)
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("case", IN_FLIGHT_LEFTOVERS)
+def test_preflight_refuses_every_in_flight_leftover(
+    tmp_path, write_location_preflight, kind, case
+):
+    """Both stages refuse any entry in a model's in-flight folder, and a
+    non-directory there, before any write (r8 code 5): a run's in-flight save
+    after its paid call could fail on one, and its removal on success would
+    delete a file the run doesn't own."""
+    rule = "preflight refuses in-flight leftovers in both stages rule"
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    selected = (stage.models[0],)
+    assert cr.preflight(design, selected) == [], (
+        "in-flight leftover valid preflight control rule"
+    )
+    model = stage.models[-1]
+    folder = Path(design["runs"]) / model
+    in_flight = folder / "in-flight"
+    household = in_flight / "nonexistent-household-0001"
+    expected = f"{folder} already holds in-flight entries; a run is never resumed"
+    if case == "file-at-in-flight":
+        folder.mkdir(parents=True)
+        in_flight.write_text("not a folder\n")
+        expected = f"{in_flight}: evidence folder is not a directory"
+    elif case == "link-at-in-flight":
+        folder.mkdir(parents=True)
+        target = tmp_path / "in-flight-link-target.txt"
+        target.write_text("not a folder\n")
+        in_flight.symlink_to(target)
+        expected = f"{in_flight}: evidence folder is not a directory"
+    elif case == "file-at-household":
+        in_flight.mkdir(parents=True)
+        household.write_text("not a household folder\n")
+    elif case == "dangling-at-household":
+        in_flight.mkdir(parents=True)
+        household.symlink_to(tmp_path / "absent-in-flight-entry")
+        assert not household.exists(), "the in-flight link target starts absent"
+    elif case == "folder-with-foreign-file":
+        household.mkdir(parents=True)
+        (household / "operator-notes.txt").write_text("not this run's\n")
+    else:
+        # A folder at an attempt's final in-flight name: the stage's first arm.
+        label = stage.arms_for(model)[0]
+        (household / f"{label}-1.json").mkdir(parents=True)
+    problems = cr.preflight(design, selected)
+    assert expected in problems, f"{rule}: {case}, {kind}: {problems}"
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
