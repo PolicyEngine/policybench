@@ -1,0 +1,825 @@
+"""The board additions' release driver (scripts/finish_adds1125.py).
+
+MOCK DATA: every run, incumbent row, payload row and gate record below is
+synthetic. Base files (references, the adjudication record, the seed digest)
+are read from git at the base commit. Nothing calls a provider, runs a gate
+on a real run folder or computes a score.
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import functools
+import hashlib
+import io
+import json
+import shutil
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+
+import finish_adds1125 as driver  # noqa: E402
+import run_gates_adds1125 as gates  # noqa: E402
+
+SNAPSHOT_PATH = driver.SNAPSHOT.relative_to(REPO)
+FIVE = {
+    "carbon": "gemini-4-carbon",
+    "hydrogen": "gemini-4-hydrogen",
+    "sol": "gpt-6.2-sol",
+    "astra": "gpt-6.2-astra",
+    "neon": "gemini-4-neon",
+}
+
+
+def base_blob(path: Path) -> bytes:
+    return driver.base_commit_blob(path)
+
+
+def base_references(directory: Path) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in driver.REFERENCE_FILES:
+        (directory / name).write_bytes(base_blob(SNAPSHOT_PATH / name))
+    return directory
+
+
+def spec() -> dict:
+    return json.loads((REPO / driver.SPEC_PATH).read_text())
+
+
+# --- The release's constants, recomputed where they can be ------------------
+
+
+def test_the_release_names_its_tag_base_and_five_models():
+    assert driver.RELEASE_TAG == "dashboard-data-20261126"
+    assert driver.BASE_TAG == "dashboard-data-20261111"
+    assert driver.BASE_COMMIT == "e61eea4ca98eee51473e86990f5788410d3e028c"
+    assert driver.MODELS == FIVE
+    assert (driver.BASE_MODELS, driver.BOARD_MODELS) == (52, 57)
+    assert (driver.BASE_EXCLUSIONS, driver.NEW_EXCLUSIONS) == (50, 0)
+    assert (driver.RELEASE_EXCLUSIONS, driver.RELEASE_SCORED) == (50, 1934)
+    assert driver.JUDGE_TEMPLATE_VERSION == 2
+    assert spec()["release_tag"] == driver.RELEASE_TAG
+    assert spec()["base_tag"] == driver.BASE_TAG
+    assert spec()["base_sha256"] == driver.BASE_SHA256
+    assert spec()["triage_adjudications"] == []
+    # The tag is defined once: the freeze and the dating step read it.
+    for name in ("freeze_adds1125.py", "date_adds1125_judge_verdicts.py"):
+        assert "20261126" not in (REPO / "scripts" / name).read_text(), name
+
+
+def test_the_base_pins_are_release_20261111s_bytes():
+    """Each reference file at the base commit has its pin; the exclusion
+    record holds 50 records and spells as exclusions_text spells it; the
+    committed snapshot is the base's."""
+    for name, pin in driver.BASE_REFERENCE_SHA256.items():
+        assert hashlib.sha256(base_blob(SNAPSHOT_PATH / name)).hexdigest() == pin
+        assert driver.digest(driver.SNAPSHOT / name) == pin
+    record = driver.base_exclusion_record()
+    assert len(record["exclusions"]) == 50
+    assert (
+        hashlib.sha256(driver.exclusions_text(record).encode()).hexdigest()
+        == driver.BASE_REFERENCE_SHA256["reference_exclusions.json"]
+    )
+    assert driver.digest(driver.SEED_DIGEST) == driver.SEED_DIGEST_SHA256
+    pointer = json.loads(base_blob(Path("app/src/data.artifact.json")))
+    assert (pointer["tag"], pointer["sha256"]) == (driver.BASE_TAG, driver.BASE_SHA256)
+
+
+@pytest.mark.parametrize("name", list(driver.BASE_REFERENCE_SHA256))
+def test_a_reference_file_that_is_not_the_bases_is_refused(tmp_path, name):
+    """The references, their sidecar, the scenarios, theirs and the exclusion
+    record: one changed byte in any of them stops every step."""
+    directory = base_references(tmp_path / "refs")
+    driver.verify_reference_pins(directory, "staged reference")
+    path = directory / name
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(SystemExit, match=f"{name} does not match its pin"):
+        driver.verify_reference_pins(directory, "staged reference")
+
+
+def test_the_exclusion_pin_has_no_release_override():
+    """finish_fable52 let the release's exclusion record replace the base's;
+    this driver takes no such argument."""
+    import inspect
+
+    assert list(inspect.signature(driver.verify_reference_pins).parameters) == [
+        "directory",
+        "label",
+    ]
+    for removed in (
+        "spec_records",
+        "build_release_exclusions",
+        "install_exclusions",
+        "write_release_exclusions",
+        "release_exclusions_sha256",
+        "exclusion_entry",
+        "exclusion_scope_problems",
+        "adjudicate_exclusions",
+    ):
+        assert not hasattr(driver, removed), removed
+    with pytest.raises(SystemExit):
+        driver.parse_args(["--step", "install-exclusions", "--stage-dir", "x"])
+    with pytest.raises(SystemExit):
+        driver.parse_args(["--step", "adjudicate-exclusions", "--stage-dir", "x"])
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "proposals",
+        "record_edits",
+        "derivation_insert",
+        "decided_on",
+        "wave_sentence",
+        "adjudications",
+        "restated_adjudications",
+        "adjudications_written_on",
+    ],
+)
+def test_the_spec_refuses_a_ruled_exclusions_keys(tmp_path, monkeypatch, key):
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps({**spec(), key: []}))
+    monkeypatch.setattr(driver, "ROOT", tmp_path)
+    monkeypatch.setattr(driver, "SPEC_PATH", Path("spec.json"))
+    with pytest.raises(SystemExit, match="does not read"):
+        driver.load_spec()
+
+
+@pytest.mark.parametrize(
+    "path", ["carbon/run", "x/carbon/run/extra", "/abs/carbon/run", "x/neon/run"]
+)
+def test_a_run_path_must_be_runs_slug_run(path):
+    """The freeze's evidence check reads the slug and the run folder from
+    <runs>/<slug>/run."""
+    bad = spec()
+    bad["runs"]["carbon"]["run"] = path
+    with pytest.raises(SystemExit, match="carbon run"):
+        driver.run_paths(bad)
+
+
+def test_the_run_paths_are_the_specs():
+    assert {s: str(p) for s, p in driver.run_paths().items()} == {
+        "carbon": "carbon-runs/carbon/run",
+        "hydrogen": "hydrogen-runs/hydrogen/run",
+        "sol": "gpt62-runs/sol/run",
+        "astra": "gpt62-runs/astra/run",
+        "neon": "neon-runs/neon/run",
+    }
+
+
+# --- The run gates' record: committed, passing, on the pinned files -----------
+
+
+def passing_record() -> dict:
+    blocks = spec()["runs"]
+    return {
+        "note": "MOCK",
+        "manifest_sha256": "0" * 64,
+        "runs": {
+            slug: {
+                "model": model,
+                "run": blocks[slug]["run"],
+                "spec_block_sha256": gates.block_sha256(blocks[slug]),
+                "files_sha256": {
+                    "predictions.csv": f"{index}" * 64,
+                    "run_state.json": f"{index + 5}" * 64,
+                    "supervisor.log": "a" * 64,
+                    "scenarios": "b" * 64,
+                },
+                "gates": {n: "pass" for n in gates.GATES if n != "10"},
+                "card": "pass",
+                "repriced_usd": 1.0,
+                "unknown_calls_at_ceiling_usd": 0.0,
+            }
+            for index, (slug, model) in enumerate(FIVE.items())
+        },
+        "caps": {
+            ruling: {"gate": "pass", "bound_usd": 1.0}
+            for ruling in ("d2873", "d3214", "d3251")
+        },
+    }
+
+
+@pytest.fixture
+def committed(tmp_path, monkeypatch):
+    """HEAD's blobs for the gate record, the spec and the input pins, served
+    from a dict; the working-tree files are temp copies."""
+    blobs = {}
+
+    def head_blob(path):
+        if path not in blobs:
+            raise SystemExit(f"{path} is not committed at HEAD")
+        return blobs[path]
+
+    def commit(record=None, pins=None, spec_value=None):
+        if record is not None:
+            text = (json.dumps(record, indent=2, sort_keys=True) + "\n").encode()
+            blobs[driver.RUN_GATES_PATH] = text
+            (tmp_path / "run_gates.json").write_bytes(text)
+        if pins is not None:
+            text = (json.dumps(pins, indent=2, sort_keys=True) + "\n").encode()
+            blobs[driver.INPUT_PINS_PATH] = text
+            (tmp_path / "input_pins.json").write_bytes(text)
+        value = spec() if spec_value is None else spec_value
+        text = (json.dumps(value, indent=2) + "\n").encode()
+        blobs[driver.SPEC_PATH.as_posix()] = text
+        (tmp_path / driver.SPEC_PATH).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / driver.SPEC_PATH).write_bytes(text)
+
+    monkeypatch.setattr(driver, "head_blob", head_blob)
+    monkeypatch.setattr(driver, "ROOT", tmp_path)
+    monkeypatch.setattr(driver, "RUN_GATES", tmp_path / "run_gates.json")
+    monkeypatch.setattr(driver, "INPUT_PINS", tmp_path / "input_pins.json")
+    return commit
+
+
+def pins_for(record) -> dict:
+    return {
+        "note": "MOCK",
+        "inputs": {
+            slug: {
+                "run": run["run"],
+                "sha256": {
+                    name: run["files_sha256"][name] for name in driver.PINNED_INPUTS
+                },
+            }
+            for slug, run in record["runs"].items()
+        },
+    }
+
+
+def test_a_passing_committed_record_on_the_pinned_files_passes(committed):
+    record = passing_record()
+    committed(record, pins_for(record))
+    assert driver.committed_run_gates() == record
+    driver.verify_run_gate_pins()
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["a gate failed", "the card failed", "a cap failed", "a gate is missing"],
+)
+def test_a_record_with_a_failed_gate_is_refused(committed, fault):
+    record = passing_record()
+    run = record["runs"]["neon"]
+    if fault == "a gate failed":
+        run["gates"]["7"] = "fail"
+    elif fault == "the card failed":
+        run["card"] = "fail"
+    elif fault == "a cap failed":
+        record["caps"]["d3251"]["gate"] = "fail"
+    else:
+        del run["gates"]["11"]
+    committed(record, pins_for(record))
+    with pytest.raises(SystemExit, match="failed run gate"):
+        driver.committed_run_gates()
+    with pytest.raises(SystemExit, match="failed run gate"):
+        driver.verify_run_gate_pins()
+
+
+def test_a_record_of_another_spec_is_refused(committed):
+    record = passing_record()
+    changed = spec()
+    changed["runs"]["sol"]["spent_usd"] = 2.85
+    committed(record, pins_for(record), changed)
+    with pytest.raises(SystemExit, match="another spec"):
+        driver.committed_run_gates()
+
+
+def test_an_uncommitted_record_or_spec_is_refused(committed, tmp_path):
+    record = passing_record()
+    committed(record, pins_for(record))
+    (tmp_path / "run_gates.json").write_text("{}\n")
+    with pytest.raises(SystemExit, match="differs from its HEAD commit"):
+        driver.committed_run_gates()
+    committed(record, pins_for(record))
+    (tmp_path / driver.SPEC_PATH).write_text("{}\n")
+    with pytest.raises(SystemExit, match="differs from its HEAD commit"):
+        driver.committed_run_gates()
+
+
+def test_pins_of_files_the_gates_did_not_read_are_refused(committed):
+    record = passing_record()
+    pins = pins_for(record)
+    pins["inputs"]["hydrogen"]["sha256"]["predictions.csv"] = "f" * 64
+    committed(record, pins)
+    with pytest.raises(SystemExit, match="did not gate"):
+        driver.verify_run_gate_pins()
+
+
+def test_prepare_refuses_run_folders_that_no_longer_give_the_record(
+    committed, monkeypatch
+):
+    record = passing_record()
+    committed(record, pins_for(record))
+    rerun = copy.deepcopy(record)
+    monkeypatch.setattr(
+        driver,
+        "run_gates_result",
+        lambda root: {"record": rerun, "failures": [], "caps": {}},
+    )
+    driver.verify_run_gates(Path("runs"))
+    rerun["runs"]["astra"]["files_sha256"]["predictions.csv"] = "e" * 64
+    with pytest.raises(SystemExit, match="no longer give the record"):
+        driver.verify_run_gates(Path("runs"))
+    monkeypatch.setattr(
+        driver,
+        "run_gates_result",
+        lambda root: {"record": record, "failures": ["neon gate 7"], "caps": {}},
+    )
+    with pytest.raises(SystemExit, match="neon gate 7"):
+        driver.verify_run_gates(Path("runs"))
+
+
+def test_the_run_gates_step_writes_the_record_and_stops_on_a_failure(
+    committed, monkeypatch, tmp_path, capsys
+):
+    record = passing_record()
+    caps = {
+        "d3251": {
+            "bound_usd": 50.0,
+            "cap_usd": 120.0,
+            "runs_repriced_usd": 44.8,
+            "unknown_calls_at_ceiling_usd": 0.0,
+            "outside_runs_usd": 2.9,
+        }
+    }
+    result = {"record": record, "failures": [], "caps": caps}
+    monkeypatch.setattr(driver, "run_gates_result", lambda root: result)
+    driver.write_run_gates(SimpleNamespace(runs_root=tmp_path))
+    assert json.loads((tmp_path / "run_gates.json").read_text()) == record
+    assert "cap d3251: bound $50.000000 of $120.0" in capsys.readouterr().out
+    result["failures"] = ["carbon gate 9 (pricing): MOCK"]
+    with pytest.raises(SystemExit, match="carbon gate 9"):
+        driver.write_run_gates(SimpleNamespace(runs_root=tmp_path))
+
+
+def test_pin_inputs_requires_the_gated_files(committed, monkeypatch, tmp_path):
+    record = passing_record()
+    committed(record)
+    pins = pins_for(record)
+    monkeypatch.setattr(driver, "input_pins_record", lambda root: pins)
+    driver.pin_inputs(SimpleNamespace(runs_root=tmp_path))
+    assert json.loads((tmp_path / "input_pins.json").read_text()) == pins
+    pins["inputs"]["carbon"]["sha256"]["run_state.json"] = "d" * 64
+    with pytest.raises(SystemExit, match="not the ones"):
+        driver.pin_inputs(SimpleNamespace(runs_root=tmp_path))
+
+
+def test_the_steps_that_need_runs_require_runs_root():
+    for step in ("run-gates", "pin-inputs", "prepare"):
+        with pytest.raises(SystemExit):
+            driver.parse_args(["--step", step, "--stage-dir", "x"])
+    args = driver.parse_args(["--step", "run-gates", "--runs-root", "r"])
+    assert args.stage_dir is None
+
+
+# --- Preparation: prepare_inputs folds five MOCK complete runs ----------------
+
+
+def _mock_run_rows(reference: pd.DataFrame, model: str) -> pd.DataFrame:
+    """A MOCK complete run of ``model``: every reference key, each answered
+    with its reference value, with the runner's call provenance, usage and
+    provider identity."""
+    from policybench.config import MODELS as registry
+
+    frame = reference[driver.KEY].copy()
+    frame.insert(0, "model", model)
+    frame["prediction"] = reference["value"].to_numpy()
+    frame["explanation"] = 'MOCK answer, with "quotes".'
+    frame["error"] = None
+    frame["raw_response"] = '{"answer": 1}'
+    frame["live_calls"] = 1
+    frame["cache_hit_calls"] = 0
+    frame["live_elapsed_seconds"] = 1.5
+    frame["elapsed_seconds"] = 1.5
+    frame["estimated_cost_usd"] = 0.001
+    frame["total_tokens"] = 900
+    frame["provider_resolved_model"] = driver.resolved_model_id(registry[model])
+    frame["provider_response_id"] = [f"resp_mock_{i}" for i in range(len(frame))]
+    return frame
+
+
+def _prepare_and_check(root, count, value, missing, blank_model) -> None:
+    import freeze_gpt61sol
+    import freeze_snapshot as freezer
+
+    from policybench.config import MODELS as registry
+
+    snapshot = base_references(root / "snapshot")
+    reference = pd.read_csv(snapshot / "reference_outputs.csv")
+    assert len(reference) == driver.BASE_OUTPUTS
+    annotations = root / "annotations"
+    annotations.mkdir()
+    for name in driver.ANNOTATION_FILES:
+        (annotations / name).write_text(f"MOCK {name}\n")
+    incumbents = [f"mock-incumbent-{index}" for index in range(count)]
+    base = pd.concat(
+        [
+            reference[driver.KEY].assign(
+                model=model,
+                prediction=float(value),
+                explanation='MOCK answer, with "quotes".',
+                raw_response="{}",
+                provider_resolved_model=model,
+                prompt_tokens=100.0,
+                completion_tokens=25.0,
+                error=None,
+            )
+            for model in incumbents
+        ],
+        ignore_index=True,
+    )[["model", *driver.KEY, *freezer.PREDICTION_EVIDENCE_COLUMNS[2:]]]
+    sources = {}
+    for slug, model in FIVE.items():
+        frame = _mock_run_rows(reference, model)
+        if model == blank_model:
+            gaps = sorted(missing)
+            frame.loc[gaps, "prediction"] = None
+            frame.loc[gaps, "error"] = "budget_exhausted_at_ceiling: MOCK"
+        run_dir = root / "runs" / driver.run_paths()[slug]
+        run_dir.mkdir(parents=True)
+        frame.to_csv(run_dir / "predictions.csv", index=False)
+        state = {
+            "model": model,
+            "completed": 100,
+            "total": 100,
+            "stopped_reason": None,
+            "treatment_fingerprint": {"model_id": registry[model]},
+        }
+        driver.write_json(run_dir / "run_state.json", state)
+        sources[model] = run_dir / "predictions.csv"
+    stage, checked = root / "stage", []
+    args = SimpleNamespace(stage_dir=stage, partial=False)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(driver, "SNAPSHOT", snapshot)
+        patch.setattr(driver, "ANNOTATIONS", annotations)
+        patch.setattr(driver, "BOARD_MODELS", count + len(FIVE))
+        patch.setattr(
+            freeze_gpt61sol,
+            "validate_treatment",
+            lambda freezer, state, path, scenarios: checked.append(path),
+        )
+        runs = driver.discover_new_models(root / "runs")
+        bundle, frames = driver.prepare_inputs(args, runs, base, reference)
+    assert sorted(checked) == sorted(
+        p.with_name("run_state.json") for p in sources.values()
+    )
+    assert sorted(frames) == sorted(FIVE.values())
+    folded = pd.read_csv(bundle / "us/predictions.csv", low_memory=False)
+    assert sorted(set(folded.model)) == sorted([*incumbents, *FIVE.values()])
+    keys = set(reference[driver.KEY].itertuples(index=False, name=None))
+    text = functools.partial(pd.read_csv, dtype=str, keep_default_na=False)
+    restored = text(bundle / "us/predictions.csv")
+    provenance = json.loads((stage / "model-provenance.json").read_text())
+    for model, path in sources.items():
+        rows = folded[folded.model == model]
+        assert len(rows) == 1984 == driver.BASE_OUTPUTS
+        assert set(rows[driver.KEY].itertuples(index=False, name=None)) == keys
+        gaps = sorted(missing) if model == blank_model else []
+        assert set(
+            rows[rows.prediction.isna()][driver.KEY].itertuples(index=False, name=None)
+        ) == {(reference.scenario_id[row], reference.variable[row]) for row in gaps}
+        source = text(path).set_index(driver.KEY)
+        mine = restored[restored.model == model].set_index(driver.KEY)
+        assert mine[list(source.columns)].sort_index().equals(source.sort_index())
+        assert provenance[model]["rows"] == 1984
+        assert provenance[model]["households"] == 100
+    excluded = {
+        driver.spec_key(r) for r in driver.base_exclusion_record()["exclusions"]
+    }
+    assert excluded <= keys
+    staged_base = pd.read_csv(io.StringIO(base.to_csv(index=False)))
+    for model in incumbents:
+        assert freezer._model_prediction_rows_sha256(
+            folded, model
+        ) == freezer._model_prediction_rows_sha256(staged_base, model)
+    assert len(folded) == 1984 * (count + len(FIVE))
+
+
+@example(count=1, value=0, missing={0, 1983}, blank_model="gemini-4-neon")
+@settings(max_examples=3, deadline=None)
+@given(
+    count=st.integers(1, 2),
+    value=st.integers(-10000, 10000),
+    missing=st.sets(st.integers(0, driver.BASE_OUTPUTS - 1), max_size=8),
+    blank_model=st.sampled_from(sorted(FIVE.values())),
+)
+def test_the_fold_adds_exactly_1984_rows_for_each_of_five_models(
+    tmp_path_factory, count, value, missing, blank_model
+):
+    """prepare_inputs, for any incumbent count and any blank answers of any
+    one new model: the fold keeps every incumbent row byte for byte and adds
+    exactly 1,984 rows for each of the five models, on the reference key set,
+    the blanks blank and every cell the run's own text. The base's record
+    excludes 50 outputs from scoring, never from the fold."""
+    root = tmp_path_factory.getbasetemp() / "adds1125-prepare"
+    shutil.rmtree(root, ignore_errors=True)
+    try:
+        _prepare_and_check(root, count, value, missing, blank_model)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_discovery_refuses_a_missing_or_unfinished_run(tmp_path):
+    from policybench.config import MODELS as registry
+
+    for slug, model in FIVE.items():
+        run_dir = tmp_path / driver.run_paths()[slug]
+        run_dir.mkdir(parents=True)
+        (run_dir / "predictions.csv").write_text("model\n")
+        driver.write_json(
+            run_dir / "run_state.json",
+            {
+                "model": model,
+                "completed": 100,
+                "total": 100,
+                "stopped_reason": None,
+                "treatment_fingerprint": {"model_id": registry[model]},
+            },
+        )
+    assert [r.slug for r in driver.discover_new_models(tmp_path)] == list(FIVE)
+    state = tmp_path / driver.run_paths()["sol"] / "run_state.json"
+    driver.write_json(
+        state, {**json.loads(state.read_text()), "completed": 99, "stopped_reason": "x"}
+    )
+    with pytest.raises(SystemExit, match="sol: 99/100"):
+        driver.discover_new_models(tmp_path)
+
+
+# --- Export: incumbents byte for byte, new rows costed -------------------------
+
+
+def _row(model, **changes):
+    return {
+        "model": model,
+        "condition": "no_tools",
+        "n": driver.RELEASE_SCORED,
+        "exact": 40.0,
+        "score": 50.0,
+        "costUsd": 1.25,
+        "totalTokens": 1000,
+        **changes,
+    }
+
+
+INCUMBENTS = ["mock-incumbent-a", "mock-incumbent-b"]
+
+
+def _export(tmp_path, monkeypatch, stats):
+    """_build_payload_in_scratch on ``stats`` (export_full_run's MOCK
+    modelStats), against a MOCK base of two incumbents."""
+    import policybench.dashboard_schema as schema
+    import policybench.full_run_export as full_run_export
+
+    bundle = tmp_path / "bundle"
+    (bundle / "us").mkdir(parents=True, exist_ok=True)
+    (bundle / "us/predictions.csv").write_text("model\n")
+    live = {"countries": {"us": {"modelStats": [_row(m) for m in INCUMBENTS]}}}
+    payload = {"countries": {"us": {"modelStats": copy.deepcopy(stats)}}}
+    monkeypatch.setattr(full_run_export, "export_full_run", lambda *a, **k: payload)
+    monkeypatch.setattr(schema, "validate_dashboard_payload", lambda *a, **k: [])
+    monkeypatch.setattr(driver, "base_restoration_problems", lambda *a, **k: [])
+    monkeypatch.setattr(driver, "BASE_MODELS", len(INCUMBENTS))
+    monkeypatch.setattr(driver, "BOARD_MODELS", len(INCUMBENTS) + len(FIVE))
+    monkeypatch.setattr(driver, "CARRIED_USAGE", {})
+    return driver._build_payload_in_scratch(bundle, live)
+
+
+def test_export_passes_byte_identical_incumbents_and_five_costed_rows(
+    tmp_path, monkeypatch
+):
+    stats = [_row(m) for m in INCUMBENTS] + [_row(m) for m in FIVE.values()]
+    payload = _export(tmp_path, monkeypatch, stats)
+    assert len(payload["countries"]["us"]["modelStats"]) == 7
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [{"exact": 40.000001}, {"costUsd": 1.26}, {"rank": 3}, {"score": 50}],
+    ids=["a score", "a cost", "an added key", "an int for a float"],
+)
+def test_export_refuses_incumbent_drift(tmp_path, monkeypatch, drift):
+    stats = [_row(INCUMBENTS[0], **drift), _row(INCUMBENTS[1])]
+    stats += [_row(m) for m in FIVE.values()]
+    with pytest.raises(SystemExit, match="incumbent modelStats drift"):
+        _export(tmp_path, monkeypatch, stats)
+
+
+@pytest.mark.parametrize(
+    "cost", [None, float("nan"), float("inf"), -0.01, True, "1.0"], ids=repr
+)
+@pytest.mark.parametrize("model", sorted(FIVE.values()))
+def test_export_refuses_a_new_row_without_a_cost(tmp_path, monkeypatch, model, cost):
+    stats = [_row(m) for m in INCUMBENTS]
+    stats += [_row(m, costUsd=cost) if m == model else _row(m) for m in FIVE.values()]
+    if cost is None:
+        # export_full_run leaves costUsd out when it has none.
+        for row in stats:
+            if row["model"] == model:
+                del row["costUsd"]
+    with pytest.raises(SystemExit, match="carries no cost"):
+        _export(tmp_path, monkeypatch, stats)
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    added=st.sets(st.sampled_from(sorted(FIVE.values()))),
+    moved=st.one_of(st.none(), st.sampled_from(INCUMBENTS)),
+    delta=st.floats(1e-9, 10, allow_nan=False),
+)
+def test_any_set_of_additions_leaves_every_incumbent_byte_identical(
+    tmp_path_factory, added, moved, delta
+):
+    """Hypothesis: export passes exactly when the roster is the incumbents
+    plus all five additions and every incumbent's stats are the base's byte
+    for byte; adding any set of new models changes no incumbent row, and a
+    roster missing any addition, or any incumbent moved by any amount, is
+    refused."""
+    tmp = tmp_path_factory.mktemp("export")
+    stats = [_row(m, exact=40.0 + delta) if m == moved else _row(m) for m in INCUMBENTS]
+    stats += [_row(m) for m in sorted(added)]
+    with pytest.MonkeyPatch.context() as patch:
+        if added == set(FIVE.values()) and moved is None:
+            _export(tmp, patch, stats)
+            return
+        with pytest.raises(SystemExit):
+            # A short roster fails the model count, a moved incumbent the
+            # drift gate.
+            _export(tmp, patch, stats)
+
+
+def test_export_and_freeze_read_the_run_gates():
+    """export requires the committed record to pass on the pinned files, and
+    binds it in release-ready.json; prepare reruns the gates."""
+    source = (REPO / "scripts/finish_adds1125.py").read_text()
+    tree = ast.parse(source)
+    calls = {
+        node.name: {
+            c.func.id
+            for c in ast.walk(node)
+            if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+        }
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert "verify_run_gate_pins" in calls["export"]
+    assert "verify_run_gates" in calls["main"]
+    assert "write_run_gates" in calls["main"]
+    assert '"run_gates": {' in source
+
+
+# --- Adjudication: no ruled wave; the triage wave alone ------------------------
+
+
+def test_the_base_date_conventions_stay_without_a_triage_wave():
+    record = driver.base_adjudication_record()
+    conventions = record["date_conventions"]
+    assert driver.release_date_conventions(conventions) == conventions
+    driver.verify_record_form(driver.record_text(record), record)
+    assert driver.triage_adjudications(record, Path("cases")) == record
+    assert driver.decided_cases() == frozenset()
+    assert driver.triage_items() == []
+
+
+def test_a_triage_wave_is_named_after_release_20261111s_last(monkeypatch):
+    conventions = driver.base_adjudication_record()["date_conventions"]
+    monkeypatch.setattr(
+        driver,
+        "load_spec",
+        lambda: {**spec(), "triage_adjudications_written_on": "2026-11-28"},
+    )
+    wave = driver.DecisionWave("2026-11-27", affirms=True, resolves=False)
+    out = driver.release_date_conventions(conventions, wave)
+    assert "2026-10-14, 2026-11-01, 2026-11-11 or 2026-11-27)." in out
+    assert (
+        "on 2026-11-11 UTC. The 2026-11-27 wave's decisions keep scored outputs "
+        "on cases this release's new models re-opened, affirming a reference "
+        "the case's verdict flagged, and were written on 2026-11-28 UTC." in out
+    )
+    with pytest.raises(SystemExit, match="not a new day"):
+        driver.release_date_conventions(
+            conventions, driver.DecisionWave("2026-11-11", True, False)
+        )
+    with pytest.raises(SystemExit, match="precedes"):
+        driver.release_date_conventions(
+            conventions, driver.DecisionWave("2026-11-29", True, False)
+        )
+
+
+# --- Kept code: identical to Fable 5.2's driver --------------------------------
+
+# Functions this release keeps from finish_fable52.py unchanged, up to the
+# base's tag (20261027 there, 20261111 here) and the release's folder name.
+KEPT = (
+    "require",
+    "digest",
+    "write_json",
+    "verify_staged_explanations",
+    "head_blob",
+    "committed_input_pins",
+    "verify_input_pins",
+    "verify_prepared_inputs",
+    "require_combined_predictions",
+    "load_combined_predictions",
+    "new_model_row_differences",
+    "verify_new_model_inputs",
+    "verify_call_provenance",
+    "verify_usage",
+    "verify_engine_pins",
+    "restore_run_row_text",
+    "require_release_stage",
+    "validate_stage_path",
+    "validate_keys",
+    "resolve_base",
+    "base_commit_blob",
+    "verify_base_predictions",
+    "base_payload_from_commit",
+    "base_adjudication_record",
+    "base_adjudications",
+    "spec_key",
+    "base_exclusion_record",
+    "exclusions_text",
+    "triage_items",
+    "triage_entry",
+    "decision_wave",
+    "utc_day",
+    "utc_today",
+    "record_text",
+    "verify_record_form",
+    "verify_restatements",
+    "rejudged_cases",
+    "case_id",
+    "load_amendments",
+    "amend_text",
+    "stage_adjudications",
+    "amend_annotations",
+    "carry_kept_wording",
+    "kept_annotation_problems",
+    "verify_kept_annotations",
+    "verify_staged_annotations",
+    "resolved_model_id",
+    "prepare_inputs",
+    "seed_digest",
+    "verify_seed",
+    "load_seed",
+    "verify_prompt_changes",
+    "verify_parse_failure_flags",
+    "check_seed",
+    "bind_seed",
+    "prepare_cases",
+    "judge_identity_problems",
+    "verify_verdict_inventory",
+    "validate_verdicts",
+    "transcript_problems",
+    "verify_judge_provenance",
+    "judge_provenance_record",
+    "judge",
+    "triage",
+    "base_restoration_problems",
+    "incumbent_drift",
+    "payload_text",
+    "build_payload",
+    "verify_base_engine",
+    "verify_publication_record",
+    "stage_upgrade",
+    "export_stage",
+)
+
+
+def _functions(path: Path, rename: dict[str, str]) -> dict[str, str]:
+    source = path.read_text()
+    for old, new in rename.items():
+        source = source.replace(old, new)
+    out = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef):
+            body = node.body
+            if (
+                body
+                and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)
+            ):
+                node.body = body[1:] or [ast.Pass()]
+            out[node.name] = ast.dump(node)
+    return out
+
+
+@pytest.mark.parametrize("name", KEPT)
+def test_kept_code_is_fable52s(name):
+    """Every gate this release keeps is Fable 5.2's code, docstrings aside,
+    once the base's tag and the folder names are read as Fable's."""
+    rename = {"20261111": "20261027", "adds1125": "fable52"}
+    mine = _functions(REPO / "scripts/finish_adds1125.py", rename)
+    theirs = _functions(REPO / "scripts/finish_fable52.py", {})
+    assert mine[name] == theirs[name]
