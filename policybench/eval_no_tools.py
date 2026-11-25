@@ -398,6 +398,17 @@ def _get_usage_value(obj, key: str):
     return getattr(obj, key, None)
 
 
+def _first_usage_value(obj, *keys):
+    """The first of keys whose usage value isn't None. An explicit 0 is a
+    count and is kept: a later key, an alias, is read only when every key
+    before it is absent or None."""
+    for key in keys:
+        value = _get_usage_value(obj, key)
+        if value is not None:
+            return value
+    return None
+
+
 @dataclass(frozen=True)
 class ReconstructedCost:
     """A token-cost reconstruction and whether it came from LiteLLM's map."""
@@ -583,12 +594,8 @@ def _extract_usage_metadata(
             completion_tokens_details, "reasoning_tokens"
         )
 
-    prompt_tokens = _get_usage_value(usage, "prompt_tokens") or _get_usage_value(
-        usage, "input_tokens"
-    )
-    completion_tokens = _get_usage_value(
-        usage, "completion_tokens"
-    ) or _get_usage_value(usage, "output_tokens")
+    prompt_tokens = _first_usage_value(usage, "prompt_tokens", "input_tokens")
+    completion_tokens = _first_usage_value(usage, "completion_tokens", "output_tokens")
     cached_prompt_tokens = _get_usage_value(prompt_tokens_details, "cached_tokens")
     cache_write_prompt_tokens = _get_usage_value(
         prompt_tokens_details, "cache_write_tokens"

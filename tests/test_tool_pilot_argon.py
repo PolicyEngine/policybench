@@ -1250,6 +1250,66 @@ def test_a_truncated_argon_request_is_timed_and_priced_on_its_own(monkeypatch):
     assert spend.spent_usd == pytest.approx(0.0342, abs=1e-12)
 
 
+def zero_completion_argon_reply(finish_reason):
+    """A reply with no content and no calls, 10,000 prompt tokens and an
+    explicit 0 completion tokens: litellm's shape for a blocked prompt or a
+    flagged Gemini reply (content_filter), and the observed shape of an empty
+    truncated one (length)."""
+    reply = response([], prompt=10_000, completion=0, reasoning=0)
+    reply.choices[0].finish_reason = finish_reason
+    return reply
+
+
+@pytest.mark.parametrize("kind", ["ordinary", "truncated"])
+def test_a_zero_completion_argon_reply_is_priced_on_both_turn_kinds(monkeypatch, kind):
+    """A zero-completion Argon request that started at 23:59:50Z on 2026-11-30
+    and returned at 00:00:05Z on 2026-12-01 records 0 completion tokens and
+    pays its prompt at December's rate, $0.04, on an ordinary turn (a
+    content_filter finish, after which the model is nudged) and on a truncated
+    and retried one (a length finish, then the retry). The shared spend counts
+    it with the answer that follows."""
+    scripted_harness_clock(
+        monkeypatch,
+        [ARGON_STEP - 10, ARGON_STEP + 5, ARGON_STEP + 10, ARGON_STEP + 15],
+    )
+    finish_reason = {"ordinary": "content_filter", "truncated": "length"}[kind]
+    model = FakeModel(
+        [
+            zero_completion_argon_reply(finish_reason),
+            response([submit({"snap": 1, VARIABLES[1]: 2})]),
+        ]
+    )
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    rule = "an explicit zero token count is kept rule"
+    zero = record["turns"][0]
+    tokens = (zero["prompt_tokens"], zero["completion_tokens"])
+    assert tokens == (10_000, 0), (
+        f"{rule}: the {kind} zero-completion Argon turn recorded {tokens}"
+    )
+    # 10,000 prompt tokens at December's $4 per 1M, and no output.
+    assert zero["total_cost_usd"] == pytest.approx(0.04, abs=1e-12), (
+        f"{rule}: the {kind} zero-completion Argon turn cost {zero['total_cost_usd']}"
+    )
+    assert record["status"] == "complete", record.get("error")
+    assert [t.get("truncated_and_retried", False) for t in record["turns"]] == [
+        kind == "truncated",
+        False,
+    ]
+    assert (zero["request_started_at"], zero["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    if kind == "ordinary":
+        assert zero["finish_reason"] == "content_filter"
+    # The answer: 1,000 prompt and 200 completion tokens at $4 / $20 per 1M.
+    assert record["turns"][1]["total_cost_usd"] == pytest.approx(0.008, abs=1e-12)
+    assert spend.spent_usd == pytest.approx(0.048, abs=1e-12), (
+        f"{rule}: the shared spend after the {kind} zero-completion turn and "
+        f"the answer is {spend.spent_usd}"
+    )
+
+
 def test_a_december_flash_lite_web_turn_keeps_its_token_and_search_prices(
     monkeypatch,
 ):

@@ -3323,6 +3323,85 @@ def test_argon_is_priced_at_the_rate_in_force_when_its_request_returned(
     assert usage["cost_is_estimated"] is False
 
 
+# A blocked prompt or a flagged Gemini reply (litellm maps both to finish
+# reason content_filter) bills its prompt and records 0 completion tokens.
+ZERO_COMPLETION_USAGE = {
+    "prompt_tokens": 10_000,
+    "completion_tokens": 0,
+    "total_tokens": 10_000,
+}
+
+
+@pytest.mark.parametrize(
+    ("model_id", "counts", "returned_at", "expected_tokens", "expected_cost"),
+    [
+        # 10,000 prompt tokens at Argon's November $2 per 1M.
+        (
+            "gemini/gemini-4-argon",
+            ZERO_COMPLETION_USAGE,
+            1796083199.0,
+            (10_000, 0),
+            0.02,
+        ),
+        # The same at December's $4 per 1M.
+        (
+            "gemini/gemini-4-argon",
+            ZERO_COMPLETION_USAGE,
+            1796083200.0,
+            (10_000, 0),
+            0.04,
+        ),
+        # 200 completion tokens at December's $20 per 1M, and no prompt.
+        (
+            "gemini/gemini-4-argon",
+            {"prompt_tokens": 0, "completion_tokens": 200, "total_tokens": 200},
+            1796083200.0,
+            (0, 200),
+            0.004,
+        ),
+        # 10,000 prompt tokens at Flash-Lite's $0.30 per 1M, which has no date.
+        (
+            "gemini/gemini-3.5-flash-lite",
+            ZERO_COMPLETION_USAGE,
+            1796083199.0,
+            (10_000, 0),
+            0.003,
+        ),
+    ],
+    ids=["november", "december", "zero-prompt-december", "flash-lite"],
+)
+def test_an_explicit_zero_token_count_is_kept_not_replaced_by_its_alias(
+    model_id, counts, returned_at, expected_tokens, expected_cost
+):
+    """A litellm Usage whose prompt or completion count is an explicit 0
+    keeps that 0, and the reply is priced on it. The alias (input_tokens,
+    output_tokens) is read only when the first key is absent or None; litellm's
+    chat Usage has no alias, so a 0 that fell through to it priced the reply
+    as None."""
+    from policybench.eval_no_tools import _extract_usage_metadata
+
+    usage = _extract_usage_metadata(
+        SimpleNamespace(usage=litellm.Usage(**counts)),
+        model_id,
+        [],
+        "",
+        request_completed_at=returned_at,
+    )
+    rule = "an explicit zero token count is kept rule"
+    tokens = (usage["prompt_tokens"], usage["completion_tokens"])
+    assert tokens == expected_tokens, (
+        f"{rule}: {model_id} at {returned_at!r} recorded {tokens}, "
+        f"not {expected_tokens}"
+    )
+    assert usage["total_cost_usd"] is not None and usage[
+        "total_cost_usd"
+    ] == pytest.approx(expected_cost, abs=1e-12), (
+        f"{rule}: {model_id} at {returned_at!r} cost {usage['total_cost_usd']}, "
+        f"not {expected_cost}"
+    )
+    assert usage["cost_is_estimated"] is False, rule
+
+
 # Each model's bill for 10,000 prompt tokens (2,000 of them cached) and 1,000
 # completion tokens, from its own list rates written out here, not read from
 # the config. Sol's and Luna's cache reads are at a tenth of their input rates
