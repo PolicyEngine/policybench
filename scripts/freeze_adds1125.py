@@ -368,8 +368,15 @@ def verify_receipt(stage: Path, payload_path: Path, tag: str) -> dict:
     unbound = [str(p) for p in required if str(p) not in receipt["files"]]
     if unbound:
         raise SystemExit(f"Strict export receipt does not bind: {unbound}")
-    # The run gates' record export required, committed and passing, at the
-    # bytes the receipt binds (a repository file, so outside "files").
+    verify_run_gates_bound(receipt)
+    return receipt
+
+
+def verify_run_gates_bound(receipt: dict) -> None:
+    """The receipt binds the run gates' record export required, at the bytes
+    committed at HEAD (a repository file, so outside "files"), and that record
+    still passes on the run files the committed input pins name
+    (driver.verify_run_gate_pins)."""
     gates = {"path": driver.RUN_GATES_PATH, "sha256": digest(driver.RUN_GATES)}
     if receipt.get("run_gates") != gates:
         raise SystemExit(
@@ -377,7 +384,6 @@ def verify_receipt(stage: Path, payload_path: Path, tag: str) -> dict:
             f"committed ({receipt.get('run_gates')!r}); export again"
         )
     driver.verify_run_gate_pins()
-    return receipt
 
 
 def repository_input_changes(

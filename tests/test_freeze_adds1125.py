@@ -295,3 +295,29 @@ def test_kept_dating_code_is_fable52s():
         "main",
     ):
         assert mine[name] == theirs[name], name
+
+
+# --- Committed wording amendments survive the freeze ---------------------------
+
+
+def test_the_committed_amendments_survive_unchanged_without_a_stage_list(tmp_path):
+    """Release 20261111's committed record (Terra's 1,578 amendments) is what
+    the freeze commits when the stage lists none, as triage leaves it."""
+    base = driver.base_commit_blob(freeze.ANNOTATIONS / freeze.COMMITTED_AMENDMENTS)
+    assert freeze.committed_amendments(tmp_path) == base
+    (tmp_path / driver.AMENDMENTS).write_text('{"amendments": []}\n')
+    assert freeze.committed_amendments(tmp_path) == base
+    freeze.freeze_amendments(tmp_path, tmp_path)
+    assert (tmp_path / freeze.COMMITTED_AMENDMENTS).read_bytes() == base
+
+
+def test_a_stage_list_follows_every_committed_amendment(tmp_path):
+    base = json.loads(
+        driver.base_commit_blob(freeze.ANNOTATIONS / freeze.COMMITTED_AMENDMENTS)
+    )
+    item = {"case_id": "us__scenario_000__snap", "field": "reasoning", "old": "a"}
+    (tmp_path / driver.AMENDMENTS).write_text(json.dumps({"amendments": [item]}))
+    merged = json.loads(freeze.committed_amendments(tmp_path))
+    assert merged["amendments"] == base["amendments"] + [item]
+    assert merged["note"].startswith(base["note"])
+    assert f"after the first {len(base['amendments'])}" in merged["note"]
