@@ -440,7 +440,7 @@ def reprice(model: str, model_id: str, record: dict, **override) -> tuple:
         **override,
     }
     cost = _reconstruct_token_cost(model_name=model, model_id=model_id, **fields)
-    return cost.cost_usd, cost.is_estimated
+    return cost.usd, cost.is_estimated
 
 
 def unknown_call_bound(model: str, model_id: str, record: dict, block: dict) -> float:
