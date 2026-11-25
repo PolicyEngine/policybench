@@ -8760,6 +8760,7 @@ FRESH_STAGE_LEFTOVERS = (
     "anchor-pushes",
     "anchor-other",
     "anchors-uppercase",
+    "stage-lock",
 )
 
 
@@ -8822,6 +8823,13 @@ def test_preflight_refuses_leftover_stage_evidence(
             "the host-log link target starts absent"
         )
         wording = "already holds a host log"
+    elif leftover == "stage-lock":
+        root.mkdir()
+        # An earlier launch's lock, as take_stage_lock writes one.
+        (root / "stage.lock").write_text(
+            json.dumps({"pid": 1, "time": 0.0, "design_sha256": "0" * 64}) + "\n"
+        )
+        wording = "already holds stage.lock"
     else:
         root.mkdir()
         name = {
@@ -9155,3 +9163,117 @@ def test_main_refuses_run_construction_input_errors(tmp_path, monkeypatch, capsy
         == "The run cannot start: invalid literal for int() with base 10: 'oops'\n"
     ), f"{rule}: main gave {status} and {output!r}"
     assert tuple(sorted(tmp_path.rglob("*"))) == before, f"{rule}: main wrote files"
+
+
+class FakeLaunchPlan:
+    """A stage plan whose execute only counts its calls; it returns None, which
+    main reads as a complete record."""
+
+    def __init__(self):
+        self.executed = 0
+
+    def interrupt(self, *_):
+        pass
+
+    def execute(self):
+        self.executed += 1
+
+
+def stage_lock_launch(world, tmp_path, monkeypatch, preflight=lambda *_: []):
+    """A calculator design file and main's stubs: preflight, the engine check,
+    the signal handlers, and a Run whose plan counts its execute calls."""
+    w = world()
+    path = tmp_path / "stage-lock-design.json"
+    path.write_text(json.dumps(w.design))
+    plan = FakeLaunchPlan()
+    monkeypatch.setattr(cr, "preflight", preflight)
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(cr, "Run", lambda design, *, design_sha256: plan)
+    return w, path, plan
+
+
+def test_second_launch_refused_while_stage_lock_held(
+    world, tmp_path, monkeypatch, capsys
+):
+    rule = "a second launch refuses while the stage lock is held rule"
+    w, path, plan = stage_lock_launch(world, tmp_path, monkeypatch)
+    runs = w.runs()
+    first = cr.take_stage_lock(runs, "0" * 64)
+    try:
+        lock = runs / "stage.lock"
+        held = lock.read_bytes()
+        record = json.loads(held)
+        assert record == {
+            "pid": os.getpid(),
+            "time": record["time"],
+            "design_sha256": "0" * 64,
+        } and isinstance(record["time"], float), (
+            "the stage lock records its launch's pid, time and design"
+        )
+        status = cr.main(["run", str(path)])
+        output = capsys.readouterr().out
+        children = sorted(child.name for child in runs.iterdir())
+        assert (
+            status == 1
+            and output.startswith("The run cannot start: ")
+            and f"{runs}/stage.lock exists: another launch holds this stage" in output
+            and plan.executed == 0
+            and children == ["stage.lock"]
+            and lock.read_bytes() == held
+        ), (
+            f"{rule}: main gave {status}, execute ran {plan.executed} times, "
+            f"the runs root holds {children}, output {output!r}"
+        )
+    finally:
+        os.close(first)
+
+
+def test_stage_lock_recheck_refuses_records_written_after_preflight(
+    world, tmp_path, monkeypatch, capsys
+):
+    rule = "the launch rechecks freshness under the stage lock rule"
+    written = []
+
+    def preflight_then_a_second_launch_writes(design, models, design_sha256=None):
+        # A second launch's first record, written after this launch's checks.
+        log = Path(design["runs"]) / models[0] / "run-log.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("{}\n")
+        written.append(log)
+        return []
+
+    w, path, plan = stage_lock_launch(
+        world, tmp_path, monkeypatch, preflight=preflight_then_a_second_launch_writes
+    )
+    status = cr.main(["run", str(path)])
+    output = capsys.readouterr().out
+    assert written, "the stand-in second launch wrote its record after preflight"
+    refusal = f"{written[0].parent} already holds records; a run is never resumed"
+    assert (
+        status == 1
+        and output.startswith("The run cannot start:\n- ")
+        and refusal in output
+        and plan.executed == 0
+        and (w.runs() / "stage.lock").is_file()
+    ), (
+        f"{rule}: main gave {status}, execute ran {plan.executed} times, "
+        f"output {output!r}"
+    )
+
+
+def test_dry_run_takes_no_lock_and_writes_nothing(world, tmp_path, monkeypatch, capsys):
+    rule = "a dry run takes no stage lock rule"
+    w = world()
+    runs = tmp_path / "dry-run-runs"
+    path = tmp_path / "dry-run-design.json"
+    path.write_text(json.dumps({**w.design, "runs": str(runs)}))
+    monkeypatch.setattr(cr, "preflight", lambda *_: [])
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    assert not os.path.lexists(runs), "the dry run's runs folder starts absent"
+    status = cr.main(["run", str(path), "--dry-run"])
+    output = capsys.readouterr().out
+    assert status == 0 and "hard ceiling" in output and not os.path.lexists(runs), (
+        f"{rule}: main gave {status}; the runs folder exists: "
+        f"{os.path.lexists(runs)}; output {output!r}"
+    )

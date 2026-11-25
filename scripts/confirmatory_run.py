@@ -124,7 +124,10 @@ package and fix module are the treatment commit's (d281191f), its tree is
 clean at the design's run commit (as ``git status --porcelain`` lists it, so
 under the checkout's status settings), the machine is on AC power with the
 lid open, and the runs folder holds no
-records: a run is never resumed. The design's ``workers``, the engine
+records: a run is never resumed. Before its first write a launch takes
+``stage.lock`` in the runs folder with an exclusive create and checks again,
+under it, that the folder holds no records; a second launch, or a lock an
+earlier launch left, refuses. The design's ``workers``, the engine
 workers per model, must be an int of at least 1, never a boolean, and
 ``--workers`` must equal it. A Gemini web model also requires the exact LiteLLM
 version checked by the treatment's search patch at preflight. During execute,
@@ -305,6 +308,9 @@ DROPPED = {
     "loo-labels-flat": ("labels", "flat"),
 }
 HOUSEHOLDS = 120
+# A launch's exclusive lock in the runs folder, taken before the stage's first
+# write and never removed: a second launch, or a leftover lock, refuses.
+STAGE_LOCK = "stage.lock"
 MAX_RERUNS = 2
 INCONCLUSIVE_STOP = 5  # households of a model one inconclusive error may end
 PRESSURE_WINDOW = 60.0  # seconds
@@ -3865,7 +3871,7 @@ def stage_write_locations(
     host = root / "host"
     locations.append(WriteLocation(host, ("host",), "host"))
     scan_roots.append(host)
-    for name in ("anchors.jsonl", "anchor-pushes.jsonl"):
+    for name in ("anchors.jsonl", "anchor-pushes.jsonl", STAGE_LOCK):
         locations.append(WriteLocation(root / name, ("root-file", name), "root-file"))
     nominal = tuple(locations)
     named = {location.path for location in nominal}
@@ -4315,6 +4321,65 @@ def leftover_stage_problems(design: dict, stage: Stage) -> list[str]:
     return problems
 
 
+def record_leftover_problems(design: dict, stage: Stage) -> list[str]:
+    """No model folder holds a run log or a household record, and the host
+    folder holds no host log."""
+    from confirmatory_no_tools import listed_is_dir, saved_children, saved_json_paths
+
+    problems = []
+
+    def household_paths(stage):
+        # Check the parent inventory even when its next component is literal.
+        saved_children(stage)
+        return saved_json_paths(stage / "households")
+
+    record_names = PathIdentity()
+    for model in stage.models:
+        folder = Path(design["runs"]) / model
+        try:
+            holds_records = literal_exists(folder / "run-log.jsonl")
+            if not holds_records:
+                holds_records = any(
+                    household_paths(stage)
+                    for arm in saved_children(folder)
+                    if listed_is_dir(arm)
+                    and not record_names.same_name(folder, arm.name, "in-flight")
+                    for stage in saved_children(arm)
+                    if listed_is_dir(stage)
+                )
+            if holds_records:
+                problems.append(
+                    f"{folder} already holds records; a run is never resumed"
+                )
+        except ValueError as error:
+            problems.append(str(error))
+    try:
+        host = Path(design["runs"]) / "host"
+        if literal_exists(host / "host-log.jsonl"):
+            problems.append(f"{host} already holds a host log; a run is never resumed")
+    except ValueError as error:
+        problems.append(str(error))
+    return problems
+
+
+def fresh_stage_problems(design: dict, stage: Stage) -> list[str]:
+    """The stage's freshness checks, which main runs again under the stage lock
+    just before the first write."""
+    return leftover_stage_problems(design, stage) + record_leftover_problems(
+        design, stage
+    )
+
+
+def stage_lock_problem(root: Path) -> str | None:
+    """A lock an earlier launch left: it took this runs folder."""
+    try:
+        if literal_exists(root / STAGE_LOCK):
+            return f"{root} already holds {STAGE_LOCK}; a run is never resumed"
+    except ValueError as error:
+        return str(error)
+    return None
+
+
 def preflight(
     design: dict, models: tuple[str, ...], design_sha256: str | None = None
 ) -> list[str]:
@@ -4383,6 +4448,9 @@ def _preflight(
     problems.extend(write_location_problems(design))
     problems.extend(restart_manifest_problems(design, stage, design_sha256))
     problems.extend(leftover_stage_problems(design, stage))
+    lock_left = stage_lock_problem(Path(design["runs"]))
+    if lock_left is not None:
+        problems.append(lock_left)
     if (
         stage.kind == "calculator"
         and design.get("overall_cap") != CALCULATOR_OVERALL_CAP
@@ -4406,9 +4474,6 @@ def _preflight(
     from confirmatory_no_tools import (
         BOARD_INPUT_ERRORS,
         _board_input,
-        listed_is_dir,
-        saved_children,
-        saved_json_paths,
         stage_problems,
     )
 
@@ -4523,12 +4588,6 @@ def _preflight(
     for name in mappings:
         if len(set(design[name].values())) != len(design[name]):
             problems.append(f"two {name} share a folder")
-
-    def household_paths(stage):
-        # Check the parent inventory even when its next component is literal.
-        saved_children(stage)
-        return saved_json_paths(stage / "households")
-
     for model in models:
         for label in stage.arms_for(model):
             try:
@@ -4538,38 +4597,44 @@ def _preflight(
         key = pilot.provider_key(pilot.model_profile(model).model_id)
         if not os.environ.get(key):
             problems.append(f"{model}: {key} is not set")
-    record_names = PathIdentity()
-    for model in stage.models:
-        folder = Path(design["runs"]) / model
-        try:
-            holds_records = literal_exists(folder / "run-log.jsonl")
-            if not holds_records:
-                holds_records = any(
-                    household_paths(stage)
-                    for arm in saved_children(folder)
-                    if listed_is_dir(arm)
-                    and not record_names.same_name(folder, arm.name, "in-flight")
-                    for stage in saved_children(arm)
-                    if listed_is_dir(stage)
-                )
-            if holds_records:
-                problems.append(
-                    f"{folder} already holds records; a run is never resumed"
-                )
-        except ValueError as error:
-            problems.append(str(error))
-    try:
-        host = Path(design["runs"]) / "host"
-        if literal_exists(host / "host-log.jsonl"):
-            problems.append(f"{host} already holds a host log; a run is never resumed")
-    except ValueError as error:
-        problems.append(str(error))
+    problems.extend(record_leftover_problems(design, stage))
     ac, lid = host_power()
     if not (ac and lid):
         problems.append(
             f"the host is not on AC power with the lid open (AC {ac}, lid open {lid})"
         )
     return problems
+
+
+def take_stage_lock(runs: Path, design_sha256: str) -> int:
+    """Take the runs folder's stage lock before the stage's first write.
+
+    The exclusive create refuses while another launch holds the lock, and
+    refuses a lock an earlier launch left: the lock is never removed, so it
+    stays as the evidence that a launch took this folder. It records the
+    launch's pid, time and design sha256; the descriptor stays open."""
+    runs.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor = os.open(
+            runs / STAGE_LOCK,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o644,
+        )
+    except FileExistsError as error:
+        raise ValueError(
+            f"{runs}/{STAGE_LOCK} exists: another launch holds this stage, or an "
+            "earlier launch stopped; a run is never resumed. If the pid it records "
+            "is not running and the folder holds nothing else, that launch stopped "
+            "before its first record: remove the lock"
+        ) from error
+    record = {"pid": os.getpid(), "time": time.time(), "design_sha256": design_sha256}
+    try:
+        os.write(descriptor, (json.dumps(record) + "\n").encode("utf-8"))
+        os.fsync(descriptor)
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
 
 
 def main(argv=None) -> int:
@@ -4660,6 +4725,17 @@ def main(argv=None) -> int:
             f"(${plan.ceiling.spent_usd:.2f} spent before)"
         )
         return 0
+    # The stage lock is never removed; stage_lock keeps its descriptor bound
+    # until main returns.
+    try:
+        stage_lock = take_stage_lock(Path(design["runs"]), design_sha256)  # noqa: F841
+    except (OSError, ValueError) as error:
+        print(f"The run cannot start: {error}")
+        return 1
+    rechecked = fresh_stage_problems(design, stage)
+    if rechecked:
+        print("The run cannot start:\n" + "\n".join(f"- {p}" for p in rechecked))
+        return 1
     signal.signal(signal.SIGINT, plan.interrupt)
     signal.signal(signal.SIGTERM, plan.interrupt)
     plan.execute()
