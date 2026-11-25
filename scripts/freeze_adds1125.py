@@ -94,7 +94,10 @@ MANIFEST_CHANGES = (
     ("live_dashboard_artifact",),
     ("model_response_date",),
     ("published_dashboard_artifact",),
-    ("reference_exclusions",),
+    # Review r1 (r1-freeze-8): no ("reference_exclusions",). This release
+    # rules no exclusion, so the manifest's exclusion block keeps release
+    # 20261111's every leaf: the freezer derives it from the base's record
+    # and references alone (freeze_snapshot.reference_exclusions_block).
     ("reference_output_refresh", "snapshot_date"),
     ("rendered_paper_artifacts",),
     ("reproducibility_notes",),
@@ -374,9 +377,11 @@ def verify_receipt(stage: Path, payload_path: Path, tag: str) -> dict:
 
 def verify_run_gates_bound(receipt: dict) -> None:
     """The receipt binds the run gates' record export required, at the bytes
-    committed at HEAD (a repository file, so outside "files"), and that record
-    still passes on the run files the committed input pins name
-    (driver.verify_run_gate_pins)."""
+    committed at HEAD (a repository file, so outside "files"), and
+    driver.verify_run_gate_pins holds that committed record: every gate and
+    cap passed, on the spec's run blocks and caps, and the committed input
+    pins name the run files it gated. It reads no run folder; prepare reran
+    the gates on them (review r1, r1-freeze-9)."""
     gates = {"path": driver.RUN_GATES_PATH, "sha256": digest(driver.RUN_GATES)}
     if receipt.get("run_gates") != gates:
         raise SystemExit(
@@ -460,12 +465,17 @@ def finalize(stage: Path, receipt: dict, freezer, snapshot_date: str) -> None:
     """Validate publication and render changes, then atomically bind them.
 
     Once the receipt shows a completed freeze, the committed references must
-    still be the release's (verify_committed_references, review r1, M13).
-    The publication check must have rewritten sweep_timing.json since export:
-    every check run rewrites its PyPI read, so an unchanged record means the
-    check did not run, or stopped before it wrote. Its new record must pass
-    the driver's record gate and check PyPI's newest policyengine-us, read on
-    or after ``snapshot_date`` (the spec's).
+    still be the release's (verify_committed_references, review r1, M13), and
+    the predictions asset the lead uploads must still be the one the freeze
+    wrote and compared with the frozen predictions (the receipt's
+    predictions_asset_sha256; review r1, r1-freeze-9). The publication check
+    must have rewritten sweep_timing.json since export: every check run
+    rewrites its PyPI read, so an unchanged record means the check did not
+    run, or stopped before it wrote. Its new record must pass the driver's
+    record gate and check PyPI's newest policyengine-us, read on or after
+    ``snapshot_date`` (the spec's), which must be the day the frozen manifest
+    states (review r1, r1-freeze-7): a spec committed after the freeze with
+    an earlier day cannot loosen the currency rule.
     """
     manifest_name = str(SNAPSHOT / "manifest.json")
     timing_name = str(driver.REPOSITORY_INPUT_FILES[2])
@@ -503,16 +513,25 @@ def finalize(stage: Path, receipt: dict, freezer, snapshot_date: str) -> None:
         or not hashes(postfreeze)
         or set(postfreeze) != {manifest_name, str(VERSIONS)}
         or not sha256(receipt.get("postfreeze_manifest_core"))
+        or not sha256(receipt.get("predictions_asset_sha256"))
     ):
         raise SystemExit(
             "Finalize requires a completed freeze with well-formed repository_inputs, "
-            "repository_postfreeze and postfreeze_manifest_core; re-freeze this stage"
+            "repository_postfreeze, postfreeze_manifest_core and "
+            "predictions_asset_sha256; re-freeze this stage"
         )
     # Review r1, M13: the committed references, as verify_frozen held them
     # after the freeze, on every finalize and before any other repository read.
-    verify_committed_references(
-        ROOT / SNAPSHOT, driver.BASE_REFERENCE_SHA256[EXCLUSIONS]
-    )
+    verify_committed_references(ROOT / SNAPSHOT)
+    # Review r1, r1-freeze-9: the asset the lead uploads, and the frozen
+    # predictions it was compared with, are still what the freeze wrote.
+    asset = "predictions.csv.gz"
+    for path in (stage / asset, ROOT / SNAPSHOT / "runs" / RUN / asset):
+        if not path.is_file() or digest(path) != receipt["predictions_asset_sha256"]:
+            raise SystemExit(
+                f"{path.name} at {path.parent} is not the predictions asset the "
+                "freeze wrote; re-freeze this stage"
+            )
     postrender = receipt.get("repository_postrender", {})
     if not hashes(postrender) or any(not allowed(name) for name in postrender):
         raise SystemExit("Strict export receipt has malformed repository render hashes")
@@ -541,6 +560,11 @@ def finalize(stage: Path, receipt: dict, freezer, snapshot_date: str) -> None:
     manifest = read_json(ROOT / manifest_name)
     if manifest_core_digest(manifest) != receipt["postfreeze_manifest_core"]:
         raise SystemExit("Manifest core changed since the completed freeze")
+    if manifest.get("snapshot_date") != snapshot_date:
+        raise SystemExit(
+            f"The spec's snapshot_date {snapshot_date!r} is not the day the frozen "
+            f"manifest states ({manifest.get('snapshot_date')!r})"
+        )
     if manifest.get("rendered_paper_artifacts") != freezer.rendered_paper_artifacts():
         raise SystemExit("Rendered paper differs from the manifest pins")
     expected = (
@@ -1203,9 +1227,10 @@ def count_exclusions(text: str, exclusions: list[dict]) -> str:
 
     Release 20261111's description counts its records on 1.755.4, 2.15.17 and
     2.38.6, names driver.BASE_ENGINE as the reference engine and says how many
-    excluded outputs move on it. This release's ruled record was decided on
-    that engine, so the count names it after the base's three engines
-    (RELEASE_EXCLUSION_ENGINES) whenever it decided any record. The reference
+    excluded outputs move on it. Release 20261111's ruled record (d2180) was
+    decided on that engine, so the count names it after the base's three
+    engines (RELEASE_EXCLUSION_ENGINES); this release adds no record, so the
+    count keeps release 20261111's numbers (review r1, r1-freeze-9). The reference
     engine and the re-review clause keep release 20261111's words, and the
     clause must still follow the count. Applying this to its own result
     changes nothing.
@@ -1326,19 +1351,19 @@ def manifest_problems(before: dict, after: dict) -> list[tuple]:
     ]
 
 
-def verify_committed_references(snapshot: Path, exclusions_sha256: str) -> None:
-    """The committed references are the release's: the frozen run's reference
-    files release 20261111's, its exclusion record ``exclusions_sha256``
-    (the release's), and the snapshot's us_reference_outputs.csv release
-    20261111's.
+def verify_committed_references(snapshot: Path) -> None:
+    """The committed references are release 20261111's: the frozen run's
+    five reference files, its exclusion record included
+    (driver.verify_reference_pins, which takes no override in this release),
+    and the snapshot's us_reference_outputs.csv.
 
-    verify_frozen holds them right after the freezer writes them. Review r1,
-    M13: finalize holds them again, every time, before it reads anything else
-    in the repository, so an edit between the freeze and finalize stops it.
+    verify_frozen holds them right after the freezer writes them. Fable 5.2's
+    review r1, M13: finalize holds them again, every time, before it reads
+    anything else in the repository, so an edit between the freeze and
+    finalize stops it. Review r1 (r1-freeze-1): Fable 5.2's exclusions_sha256
+    argument is gone with the driver's parameter it fed.
     """
-    driver.verify_reference_pins(
-        snapshot / "runs" / RUN, "frozen reference", exclusions_sha256
-    )
+    driver.verify_reference_pins(snapshot / "runs" / RUN, "frozen reference")
     path = snapshot / "us_reference_outputs.csv"
     csv_pin = driver.BASE_REFERENCE_SHA256[driver.CSV_NAME]
     if not path.is_file() or digest(path) != csv_pin:
@@ -1371,7 +1396,7 @@ def verify_frozen(
     counts, artifact and exclusion pin.
     """
     staged_annotations = stage / "publish" / RUN / "annotations"
-    verify_committed_references(snapshot, exclusions_sha256)
+    verify_committed_references(snapshot)
     copied = (ADJUDICATIONS, *ANNOTATION_CSVS, EXPLANATIONS)
     frozen = sorted(path.name for path in annotations.iterdir() if path.is_file())
     if frozen != sorted((*copied, COMMITTED_AMENDMENTS)):
@@ -1601,7 +1626,7 @@ def main(argv: list[str] | None = None) -> None:
         manifest_reference_sha256=driver.BASE_REFERENCE_SHA256[driver.CSV_NAME],
     )
     del payload, stats
-    # Export's own build, both scope checks included.
+    # Export's own build (build_payload), on a scratch copy of the bundle.
     base = driver.base_payload_from_commit()
     rebuild_payload(stage, receipt, payload_path, base)
     del base
@@ -1740,6 +1765,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     if asset.read_bytes() != (frozen_run / "predictions.csv.gz").read_bytes():
         raise SystemExit("The predictions asset is not the frozen predictions")
+    receipt["predictions_asset_sha256"] = digest(asset)
     receipt["repository_postfreeze"] = {
         str(name): digest(ROOT / name)
         for name in (SNAPSHOT / "manifest.json", VERSIONS)
