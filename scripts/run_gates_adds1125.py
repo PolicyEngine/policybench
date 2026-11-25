@@ -6,8 +6,11 @@ held to its block in docs/adds1125/spec.json and to its model card at HEAD.
 The gates generalize the eleven that release-prep listed for Carbon and
 Hydrogen (release-driver-gates.md) to all five runs:
 
-1. Supervisor history: one start, no resume or stop, the pinned head on a
-   clean tree, one final exit with rc 0, and empty ``failed_counts``.
+1. Supervisor history: one start, no resume, continue or stop, no line of
+   a kind a run that went start to finish never writes (a WARNING, SIGNAL or
+   "=== EXIT:" line among them), the pinned head on a clean tree at the start
+   and, where the launcher records it, at the exit, one final exit with rc 0,
+   and empty ``failed_counts``.
 2. Spend in run_state: ``spent_usd`` is a number, equal to the ledger total to
    the cent and to the spec's figure.
 3. Strict ledger parse: every line is a JSON object in the writer's form, no
@@ -16,16 +19,18 @@ Hydrogen (release-driver-gates.md) to all five runs:
    the provider's resolved model, provider errors without one are counted, and
    no costed record is estimated.
 5. Answer transport: a tool-contract run answers through submit_outputs or
-   submit_explanations with schema-valid arguments, a JSON-contract run never
-   through a tool, and the values the responses carry are the household
-   files' cells.
+   submit_explanations with schema-valid arguments (submit_explanations
+   alone only in an explanation repair), a JSON-contract run never through a
+   tool, and the values the responses carry (a tool run's from its tool
+   arguments alone) are the household files' cells.
 6. Response parse: a JSON-contract run's every response parses as an outputs
    object, and on either contract the responses with no recorded payload are
    counted and length-truncated.
 7. Budget sequence: each request starts at the card's start budget, each
    escalation doubles a length-truncated request's budget up to the card's
-   ceiling, nothing escalates from the ceiling, and the outputs left at the
-   ceiling (``budget_exhausted_at_ceiling``) are counted.
+   ceiling, nothing escalates from the ceiling, no request follows one that
+   used the whole ceiling, and the outputs left at the ceiling
+   (``budget_exhausted_at_ceiling``) are counted.
 8. Sidecars: every household's sidecar holds the manifest's scenario hash, the
    harness's response contract and programs, the model and the card's
    treatment, and run_state's workload is the manifest's.
@@ -40,7 +45,9 @@ Hydrogen (release-driver-gates.md) to all five runs:
     text columns byte for byte and numbers within float re-serialization.
 
 The module reads only; it writes nothing and calls no provider. A spec block
-holding a "[LEAD: ...]" placeholder stops every gate before it reads a run.
+holding a "[LEAD: ...]" placeholder, a figure of the wrong type, or (when the
+driver passes RULING_CAPS) a cap other than Max's ruling stops every gate
+before it reads a run.
 """
 
 from __future__ import annotations
@@ -70,7 +77,8 @@ GATES = {
     "10": "release cap",
     "11": "prediction equality",
 }
-PLACEHOLDER = "[LEAD"
+# "[LEAD: ...]" as the brief spells it, and any spacing or case of it.
+PLACEHOLDER = re.compile(r"\[\s*lead\b", re.I)
 # The run block's keys, each a figure or setting a gate reads. "sources"
 # names where each figure comes from.
 RUN_KEYS = frozenset(
@@ -99,9 +107,43 @@ RUN_KEYS = frozenset(
         "sources",
     }
 )
+# Each run figure's type: a count, a dollar figure, a token budget or a
+# setting (review r1, r1-gates-9).
+COUNT_KEYS = frozenset(
+    {
+        "initial_completion_budget_tokens",
+        "completion_budget_ceiling",
+        "input_ceiling_tokens",
+        "households",
+        "outputs",
+        "ledger_records",
+        "provider_errors_without_model",
+        "priced_calls",
+        "unknown_cost_calls",
+        "escalations",
+        "empty_responses",
+        "responses_with_text",
+        "exhausted_outputs",
+    }
+)
+DOLLAR_KEYS = frozenset({"spent_usd", "repriced_total_usd"})
+TEXT_KEYS = frozenset({"model", "run", "ruling"})
 CAP_KEYS = frozenset(
     {"cap_usd", "models", "outside_runs_usd", "verified_bound_usd", "sources"}
 )
+# Max's spend rulings on these runs: each one's cap and runs, and for d2873
+# the lead's verified bound (read-runs-r1.md), held in code so that a spec
+# edit cannot raise a cap (review r1, r1-gates-8). finish_adds1125 passes
+# them to validate_spec; the mock runs of the tests pass their own.
+RULING_CAPS = {
+    "d2873": {
+        "cap_usd": 60.0,
+        "models": ["carbon", "hydrogen"],
+        "verified_bound_usd": 54.495381,
+    },
+    "d3214": {"cap_usd": 40.0, "models": ["astra", "sol"], "verified_bound_usd": None},
+    "d3251": {"cap_usd": 120.0, "models": ["neon"], "verified_bound_usd": None},
+}
 ANSWER_FUNCTION = "submit_outputs"
 EXPLANATION_FUNCTION = "submit_explanations"
 RESPONSE_STATUSES = ("ok", "parse_error")
@@ -149,15 +191,33 @@ REPAIR_ARTIFACTS = frozenset(
     }
 )
 REPRICE_TOLERANCE_USD = 1e-6
+# The supervisor logs' "===" lines. Carbon's and Hydrogen's launcher writes
+# "start head <sha> tree clean checkout ..." and "exited rc=0; check it with
+# ..."; the GPT-6.2 and Neon launchers write "start <model> head <sha> dirty N
+# ..." and "exited rc=N head <sha> dirty N".
+STAMP = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
 START = re.compile(
-    r"^=== (?P<at>\S+) start (?:(?P<model>\S+) )?head (?P<head>[0-9a-f]{40}) "
-    r"(?:tree (?P<tree>\S+)|dirty (?P<dirty>\d+))"
+    rf"^=== (?P<at>{STAMP}) start (?:(?P<model>\S+) )?head (?P<head>[0-9a-f]{{40}}) "
+    r"(?:tree (?P<tree>\S+)|dirty (?P<dirty>\d+))(?: .*)?$"
 )
-RESUME = re.compile(r"^=== \S+ resume\b")
-STOP = re.compile(r"^=== \S+ (?:HARD|DISK) STOP\b")
+# Review r1 (r1-gates-4): Neon's continue_board_run.sh writes "continue",
+# which is a resume.
+RESUME = re.compile(rf"^=== {STAMP} (?:resume|continue)\b")
+STOP = re.compile(rf"^=== {STAMP} (?:HARD|DISK) STOP\b")
+# Review r1 (r1-gates-1): the head group is tried before the free tail, so
+# an exit line in the GPT-6.2 and Neon form always yields its head and tree.
 EXIT = re.compile(
-    r"^=== \S+ exited rc=(?P<rc>-?\d+)(?:[; ].*?)?"
-    r"(?: head (?P<head>[0-9a-f]{40}) dirty (?P<dirty>\d+))?$"
+    rf"^=== (?P<at>{STAMP}) exited rc=(?P<rc>-?\d+)"
+    r"(?:(?: head (?P<head>[0-9a-f]{40}) dirty (?P<dirty>\d+))|[;:].*)?$"
+)
+# The other "===" lines a run that went start to finish writes: the Carbon
+# launcher's model, free-space, preflight, watchdog and disk lines and its
+# list of files written in the last 15 s, and the Neon launcher's watchdog
+# lines. Any other line (a WARNING, SIGNAL, NO GROUP, REFUSED or "=== EXIT:"
+# line, a process-group ending, an exit line in neither form) fails gate 1.
+INFO = re.compile(
+    rf"^=== {STAMP} (?:model|free|preflight|watchdog:|disk:|"
+    r"CSV and JSON files written) "
 )
 
 
@@ -169,7 +229,7 @@ def placeholders(value, at: str = "") -> list[str]:
     """Every path in ``value`` whose string holds a "[LEAD: ...]" placeholder."""
     found = []
     if isinstance(value, str):
-        if PLACEHOLDER in value:
+        if PLACEHOLDER.search(value):
             found.append(at or "<value>")
     elif isinstance(value, dict):
         for key, item in value.items():
@@ -194,10 +254,84 @@ def block_sha256(block: dict) -> str:
     ).hexdigest()
 
 
-def validate_spec(spec: dict, models: dict[str, str]) -> None:
+def is_count(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def is_text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def sources_problems(sources) -> list[str]:
+    """``sources`` names where the figures come from: a non-empty object of
+    text. Its keys are the spec's own groups ("figures", "contract_and_budgets"),
+    so the check cannot tie each figure to a key."""
+    if not isinstance(sources, dict) or not sources:
+        return ["sources must name where its figures come from"]
+    if not all(is_text(k) and is_text(v) for k, v in sources.items()):
+        return ["each source must be text"]
+    return []
+
+
+def figure_problems(block: dict) -> list[str]:
+    """Each run figure's type (review r1, r1-gates-9)."""
+    problems = [
+        f"{k} is {block[k]!r}, not a count"
+        for k in COUNT_KEYS
+        if not is_count(block[k])
+    ]
+    problems += [
+        f"{k} is {block[k]!r}, not a dollar figure"
+        for k in DOLLAR_KEYS
+        if not is_number(block[k]) or block[k] < 0
+    ]
+    problems += [
+        f"{k} is {block[k]!r}, not text" for k in TEXT_KEYS if not is_text(block[k])
+    ]
+    if not (
+        isinstance(block["head"], str) and re.fullmatch(r"[0-9a-f]{40}", block["head"])
+    ):
+        problems.append(f"head is {block['head']!r}, not a 40-hex commit")
+    if block["answer_contract"] not in ("tool", "json"):
+        problems.append(f"answer_contract is {block['answer_contract']!r}")
+    rates = block["rates_per_1m"]
+    if not (
+        isinstance(rates, dict)
+        and rates
+        and all(is_text(k) and is_number(v) and v >= 0 for k, v in rates.items())
+    ):
+        problems.append(f"rates_per_1m is {rates!r}, not an object of prices")
+    return problems + sources_problems(block["sources"])
+
+
+def ruling_cap_problems(caps: dict, rulings: dict) -> list[str]:
+    """The spec's caps against Max's rulings (RULING_CAPS): the same rulings,
+    each with its cap, its runs and its verified bound."""
+    if set(caps) != set(rulings):
+        return [f"the spec's caps are {sorted(caps)}, the rulings {sorted(rulings)}"]
+    problems = []
+    for ruling, held in rulings.items():
+        cap = caps[ruling]
+        for key in ("cap_usd", "verified_bound_usd"):
+            if cap[key] != held[key]:
+                problems.append(
+                    f"cap {ruling}'s {key} is {cap[key]!r}, the ruling's {held[key]!r}"
+                )
+        if sorted(cap["models"]) != sorted(held["models"]):
+            problems.append(
+                f"cap {ruling} covers {cap['models']}, the ruling {held['models']}"
+            )
+    return problems
+
+
+def validate_spec(
+    spec: dict, models: dict[str, str], rulings: dict | None = None
+) -> None:
     """The spec's run and cap blocks: one run block per model with exactly
-    RUN_KEYS, every figure filled (no "[LEAD" placeholder), and one cap block
-    per ruling the run blocks name, covering exactly its runs."""
+    RUN_KEYS, every figure filled (no "[LEAD" placeholder in any spelling)
+    and of its type, and one cap block per ruling the run blocks name,
+    covering exactly its runs. With ``rulings`` (RULING_CAPS, which
+    finish_adds1125 passes), the caps must be the rulings' own."""
     runs, caps = spec.get("runs"), spec.get("caps")
     if not isinstance(runs, dict) or set(runs) != set(models):
         raise GateError(
@@ -216,11 +350,18 @@ def validate_spec(spec: dict, models: dict[str, str]) -> None:
             raise GateError(f"run block {slug} must hold exactly {sorted(RUN_KEYS)}")
         if block["model"] != models[slug]:
             raise GateError(f"run block {slug} names {block['model']!r}")
+        problems = figure_problems(block)
+        if problems:
+            raise GateError(f"run block {slug}: {'; '.join(problems)}")
         if block["ruling"] not in caps:
             raise GateError(f"run block {slug} names no cap ruling the spec lists")
     for ruling, cap in caps.items():
         if not isinstance(cap, dict) or set(cap) != CAP_KEYS:
             raise GateError(f"cap {ruling} must hold exactly {sorted(CAP_KEYS)}")
+        if not isinstance(cap["models"], list) or not all(
+            isinstance(slug, str) for slug in cap["models"]
+        ):
+            raise GateError(f"cap {ruling}'s models must be a list of run slugs")
         named = sorted(s for s, b in runs.items() if b["ruling"] == ruling)
         if sorted(cap["models"]) != named:
             raise GateError(
@@ -231,6 +372,15 @@ def validate_spec(spec: dict, models: dict[str, str]) -> None:
         verified = cap["verified_bound_usd"]
         if verified is not None and not is_number(verified):
             raise GateError(f"cap {ruling}'s verified_bound_usd is not a number")
+        problems = sources_problems(cap["sources"])
+        if problems:
+            raise GateError(f"cap {ruling}: {'; '.join(problems)}")
+    if rulings is not None:
+        problems = ruling_cap_problems(caps, rulings)
+        if problems:
+            raise GateError(
+                "the spec's caps are not Max's rulings: " + "; ".join(problems)
+            )
 
 
 # --- Reading a run folder --------------------------------------------------
@@ -589,12 +739,17 @@ def tool_argument_problems(call: dict, variables: list[str]) -> list[str]:
 
 
 def response_cells(
-    responses: list[str], variables: list[str]
+    responses: list[str], variables: list[str], tool_only: bool = False
 ) -> tuple[dict, dict, dict]:
     """The cells the harness keeps from ``responses`` in order: each one's
     values and explanations (extract_*, _enforce_explanation_value_contract),
     merged with _merge_repair_response, which never replaces a present value;
-    and the explanations each explanation repair offered."""
+    and the explanations each explanation repair offered.
+
+    With ``tool_only`` (a tool-contract run) the cells come from the tool
+    arguments alone: the extractors fall back to the response's content when
+    no call yields a value, and a tool run's row must equal its arguments
+    (review r1, r1-gates-6)."""
     from policybench.eval_no_tools import (
         _enforce_explanation_value_contract,
         _extract_repaired_explanations,
@@ -608,7 +763,7 @@ def response_cells(
     offered: dict[str, list[str]] = {variable: [] for variable in variables}
     for text in responses:
         content, tool_calls, function_call = response_parts(text)
-        content = content if isinstance(content, str) else None
+        content = content if isinstance(content, str) and not tool_only else None
         values = extract_predictions(content, variables, tool_calls, function_call)
         texts = extract_explanations(content, variables, tool_calls, function_call)
         values, texts = _enforce_explanation_value_contract(values, texts, variables)
@@ -649,8 +804,18 @@ def gate_supervisor(
     if run.log_text is None:
         return ["no supervisor.log beside the run"]
     lines = [line for line in run.log_text.splitlines() if line.startswith("===")]
-    starts = [START.match(line) for line in lines if START.match(line)]
-    exits = [(i, EXIT.match(line)) for i, line in enumerate(lines) if EXIT.match(line)]
+    starts, exits, resumes, stops, strange = [], [], 0, 0, []
+    for i, line in enumerate(lines):
+        if start := START.match(line):
+            starts.append(start)
+        elif end := EXIT.match(line):
+            exits.append((i, end))
+        elif RESUME.match(line):
+            resumes += 1
+        elif STOP.match(line):
+            stops += 1
+        elif not INFO.match(line):
+            strange.append(line)
     problems = []
     if len(starts) != 1:
         problems.append(f"{len(starts)} start lines, not one")
@@ -663,12 +828,15 @@ def gate_supervisor(
             problems.append(f"started {start['model']}")
         if (start["tree"] or "clean") != "clean" or int(start["dirty"] or 0) != 0:
             problems.append("started on a dirty tree")
-    resumes = sum(bool(RESUME.match(line)) for line in lines)
-    stops = sum(bool(STOP.match(line)) for line in lines)
     if resumes:
-        problems.append(f"{resumes} resume lines")
+        problems.append(f"{resumes} resume or continue lines")
     if stops:
         problems.append(f"{stops} stop lines")
+    if strange:
+        problems.append(
+            f"{len(strange)} lines a run that went start to finish never writes, "
+            f"the first {strange[0][:120]!r}"
+        )
     if len(exits) != 1 or exits[-1][0] != len(lines) - 1:
         problems.append("the log does not end on its one exit line")
     for _, match in exits:
@@ -678,6 +846,13 @@ def gate_supervisor(
             match["head"] != block["head"] or int(match["dirty"]) != 0
         ):
             problems.append("exited on another head or a dirty tree")
+    # The GPT-6.2 and Neon launchers write "dirty 0" on the start line after
+    # their own check, and read the head and tree again for the exit line:
+    # that reading is the independent one (review r1, r1-gates-1).
+    if any(start["dirty"] is not None for start in starts) and any(
+        match["head"] is None for _, match in exits
+    ):
+        problems.append("the exit line names no head and tree, as its launcher writes")
     state = run.state or {}
     if state.get("failed_counts") != {}:
         problems.append(f"failed_counts is {state.get('failed_counts')!r}, not empty")
@@ -776,6 +951,7 @@ def gate_transport(
             continue
         variables = household_variables(household, harness)
         responses = split_responses(raw)
+        unanswered = 0
         for number_, text in enumerate(responses, 1):
             content, tool_calls, function_call = response_parts(text)
             if tool:
@@ -789,9 +965,30 @@ def gate_transport(
                         f"{where} response {number_}: {p}"
                         for p in tool_argument_problems(call, variables)
                     ]
+                if not any(
+                    isinstance(call, dict)
+                    and isinstance(call.get("function"), dict)
+                    and call["function"].get("name") == ANSWER_FUNCTION
+                    for call in tool_calls
+                ):
+                    unanswered += 1
             elif tool_calls is not None or function_call is not None:
                 problems.append(f"{where} response {number_} answers through a tool")
-        predictions, explanations, offered = response_cells(responses, variables)
+        # Only an explanation repair answers through submit_explanations alone
+        # (review r1, r1-gates-6).
+        explaining = sum(
+            r.get("phase") == "explanation_repair"
+            and r.get("status") in RESPONSE_STATUSES
+            for r in household.records
+        )
+        if unanswered > explaining:
+            problems.append(
+                f"{where}: {unanswered} responses carry no {ANSWER_FUNCTION} call, "
+                f"and the household made {explaining} explanation repairs"
+            )
+        predictions, explanations, offered = response_cells(
+            responses, variables, tool_only=tool
+        )
         rows = {row.get("variable"): row for row in household.rows}
         for variable in variables:
             row = rows.get(variable)
@@ -887,6 +1084,18 @@ def start_budget(model: str, variables) -> int | None:
     )
 
 
+def exhausted_request(record: dict, ceiling: int) -> bool:
+    """A request that ended at the ceiling having used all of it. The records
+    hold no finish_reason, so completion_tokens == budget == ceiling stands
+    for it; a parse error at the ceiling that used less (Neon starts there)
+    may be repaired."""
+    return (
+        record.get("status") == "parse_error"
+        and record.get("completion_budget_tokens") == ceiling
+        and record.get("completion_tokens") == ceiling
+    )
+
+
 def gate_budget(run: RunData, block: dict, harness: Harness, card: dict) -> list[str]:
     ceiling = card["completion_budget_ceiling"]
     problems, escalations, exhausted = [], 0, 0
@@ -934,14 +1143,15 @@ def gate_budget(run: RunData, block: dict, harness: Harness, card: dict) -> list
                     f"{where} record {i + 1} starts at {budget}, not the card's "
                     f"{start if attempt == 1 else 'first attempt'}"
                 )
-        # The records hold no finish_reason: a request that ended at the
-        # ceiling used all of it (completion_tokens == budget == ceiling).
-        at_ceiling = any(
-            r.get("status") == "parse_error"
-            and r.get("completion_budget_tokens") == ceiling
-            and r.get("completion_tokens") == ceiling
-            for r in records
-        )
+        spent = [i for i, r in enumerate(records) if exhausted_request(r, ceiling)]
+        at_ceiling = bool(spent)
+        # The harness asks nothing more for the outputs a request left at the
+        # ceiling, and nothing else is left to ask (release-driver-gates.md,
+        # gate 7; review r1, r1-gates-5).
+        if spent and spent[0] < len(records) - 1:
+            problems.append(
+                f"{where} asks again after record {spent[0] + 1} used the whole ceiling"
+            )
         cells = [r for r in household.rows if r.get("failure_source") == EXHAUSTED]
         if cells and not at_ceiling:
             problems.append(f"{where} has outputs exhausted below the ceiling")
@@ -1247,13 +1457,18 @@ def cap_bounds(reports: dict[str, RunReport], spec: dict) -> dict[str, dict]:
 
 
 def run_gates(
-    spec: dict, models: dict[str, str], runs_root: Path, manifest: Path
+    spec: dict,
+    models: dict[str, str],
+    runs_root: Path,
+    manifest: Path,
+    rulings: dict | None = None,
 ) -> dict:
     """All eleven gates on every run; the record --step run-gates writes.
 
-    Refuses before reading a run when the spec holds a placeholder or a
+    Refuses before reading a run when the spec holds a placeholder, when its
+    caps are not ``rulings`` (finish_adds1125 passes RULING_CAPS) or when a
     provider override is set in the environment."""
-    validate_spec(spec, models)
+    validate_spec(spec, models, rulings)
     overrides = sorted(name for name in os.environ if name.startswith("POLICYBENCH_"))
     if overrides:
         raise GateError(f"unset the harness overrides before the gates: {overrides}")
