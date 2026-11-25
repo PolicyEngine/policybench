@@ -9198,6 +9198,9 @@ def test_second_launch_refused_while_stage_lock_held(
 ):
     rule = "a second launch refuses while the stage lock is held rule"
     w, path, plan = stage_lock_launch(world, tmp_path, monkeypatch)
+    # Drop what building the world printed (LiteLLM's provider notes, which a
+    # fresh process prints once), so the output read below is main's alone.
+    capsys.readouterr()
     runs = w.runs()
     first = cr.take_stage_lock(runs, "0" * 64)
     try:
@@ -9246,6 +9249,7 @@ def test_stage_lock_recheck_refuses_records_written_after_preflight(
     w, path, plan = stage_lock_launch(
         world, tmp_path, monkeypatch, preflight=preflight_then_a_second_launch_writes
     )
+    capsys.readouterr()  # the world's setup output, as in the test above
     status = cr.main(["run", str(path)])
     output = capsys.readouterr().out
     assert written, "the stand-in second launch wrote its record after preflight"
@@ -9271,6 +9275,7 @@ def test_dry_run_takes_no_lock_and_writes_nothing(world, tmp_path, monkeypatch, 
     monkeypatch.setattr(cr, "preflight", lambda *_: [])
     monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
     assert not os.path.lexists(runs), "the dry run's runs folder starts absent"
+    capsys.readouterr()  # the world's setup output, as in the tests above
     status = cr.main(["run", str(path), "--dry-run"])
     output = capsys.readouterr().out
     assert status == 0 and "hard ceiling" in output and not os.path.lexists(runs), (
