@@ -823,3 +823,194 @@ def test_kept_code_is_fable52s(name):
     mine = _functions(REPO / "scripts/finish_adds1125.py", rename)
     theirs = _functions(REPO / "scripts/finish_fable52.py", {})
     assert mine[name] == theirs[name]
+
+
+# --- Verdicts: a bound sidecar and the template version its case requires -----
+#
+# Ported from test_finish_fable52.py: MOCK verdicts, sidecars and the isolated
+# judge's transcript shape. validate_verdicts is Fable 5.2's code (KEPT); these
+# hold it to the five new models.
+
+NEW = FIVE["neon"]
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _verdict(models, source="llm_error"):
+    return {
+        "reference_suspect": False,
+        "reference_bug_hypothesis": "",
+        "case_failure_source": source,
+        "case_failure_subtype": "thresholds_rates",
+        "rationale": "The models applied an outdated threshold.",
+        "models": [
+            {
+                "model": m,
+                "failure_source": source,
+                "failure_subtype": "thresholds_rates",
+                "diagnosis": "The model used the prior year's threshold.",
+            }
+            for m in models
+        ],
+    }
+
+
+def _event(kind, **fields):
+    return {"type": kind, **fields}
+
+
+def _attachment(kind, **fields):
+    return _event("attachment", attachment={"type": kind, **fields})
+
+
+def _clean_transcript(prompt, models, effort="xhigh"):
+    call = {
+        "type": "tool_use",
+        "id": "call-1",
+        "name": "StructuredOutput",
+        "input": _verdict(list(models)),
+    }
+    result = {"type": "tool_result", "tool_use_id": "call-1", "content": "done"}
+    return [
+        _event("user", message={"content": prompt}),
+        _attachment("environment", snapshot={"isGitRepo": False}),
+        _attachment("model"),
+        _attachment("session_context", context={}),
+        _attachment("date"),
+        _attachment("prompt_snapshot"),
+        _event("assistant", effort=effort, message={"content": [{"type": "text"}]}),
+        _event("assistant", effort=effort, message={"content": [call]}),
+        _attachment("structured_output"),
+        _event("user", message={"content": [result]}),
+    ]
+
+
+def write_verdict(case, verdict, **meta):
+    path = case / "verdict.json"
+    driver.write_json(path, verdict)
+    driver.write_json(
+        case / "verdict.meta.json",
+        {
+            k: v
+            for k, v in {
+                "verdict_sha256": _sha(path),
+                "prompt_sha256": _sha(case / "prompt.md"),
+                "judge_runner": "scripts/run_audit_claude.sh",
+                "judge_model_requested": driver.JUDGE_MODEL,
+                "judge_model_reported": [driver.JUDGE_MODEL],
+                "judged_at_utc": "2026-11-26T12:00:00+00:00",
+                "judge_template_version": driver.JUDGE_TEMPLATE_VERSION,
+                "judge_isolation": {"tools": "none (--tools '')"},
+                "judge_auth": {"method": "oauth_token", "account": None, "org": None},
+                "judge_account_declared": (
+                    "claude setup-token login (token sha256 6a6daf56361b), "
+                    "Max 2026-09-30"
+                ),
+                "judge_effort": "xhigh",
+                **meta,
+            }.items()
+            if v is not None
+        },
+    )
+    models = [m["model"] for m in verdict["models"]]
+    events = _clean_transcript((case / "prompt.md").read_text(), models)
+    events[7]["message"]["content"][0]["input"] = verdict
+    (case / "claude.transcript.jsonl").write_text(
+        "".join(json.dumps(event) + "\n" for event in events)
+    )
+
+
+def _audit(root: Path, wrong_models, version=2) -> Path:
+    from policybench.audit import AUDIT_OUTPUT_SCHEMA
+    from policybench.judge_template import template_header
+
+    case = root / "cases/us__s1__snap"
+    case.mkdir(parents=True)
+    (case / "prompt.md").write_text(template_header(version) + "\nMOCK question.\n")
+    driver.write_json(root / "schema.json", AUDIT_OUTPUT_SCHEMA)
+    (root / "cases.jsonl").write_text(
+        json.dumps(
+            {
+                "case_id": case.name,
+                "wrong_models": wrong_models,
+                "parse_failure_only": False,
+            }
+        )
+        + "\n"
+    )
+    return case
+
+
+@pytest.fixture(params=[[NEW], sorted(FIVE.values())], ids=["neon", "all-five"])
+def audit(tmp_path, request):
+    root = tmp_path / "audit"
+    case = _audit(root, request.param)
+    verdict = _verdict(request.param)
+    write_verdict(case, verdict)
+    return root, case, verdict
+
+
+def _seed(case: Path) -> dict:
+    return {
+        case.name: {
+            "prompt_sha256": _sha(case / "prompt.md"),
+            "verdict_sha256": _sha(case / "verdict.json"),
+        }
+    }
+
+
+def test_a_bound_v2_verdict_on_the_new_models_passes(audit):
+    assert driver.JUDGE_TEMPLATE_VERSION == 2
+    assert driver.validate_verdicts(audit[0]) == []
+
+
+def test_a_new_verdict_without_its_sidecar_is_pending_and_set_aside(audit):
+    root, case, _ = audit
+    (case / "verdict.meta.json").unlink()
+    assert driver.validate_verdicts(root) == [case.name]
+    assert driver.validate_verdicts(root, remove_invalid=True) == [case.name]
+    assert not (case / "verdict.json").exists()
+
+
+def test_a_carried_verdict_without_its_sidecar_is_refused(audit):
+    root, case, _ = audit
+    seed = _seed(case)
+    (case / "verdict.meta.json").unlink()
+    with pytest.raises(SystemExit, match="carried-over verdicts differ"):
+        driver.validate_verdicts(root, seed=seed)
+
+
+@pytest.mark.parametrize("version", [1, 3, None])
+def test_a_new_verdict_on_another_template_version_is_pending(audit, version):
+    root, case, verdict = audit
+    write_verdict(case, verdict, judge_template_version=version)
+    assert driver.validate_verdicts(root) == [case.name]
+
+
+def test_a_reopened_case_cannot_pass_on_a_v1_prompt(audit):
+    from policybench.judge_template import template_header
+
+    root, case, verdict = audit
+    (case / "prompt.md").write_text(template_header(1) + "\nMOCK question.\n")
+    write_verdict(case, verdict)
+    assert driver.validate_verdicts(root) == [case.name]
+
+
+def test_a_verdict_sidecar_that_does_not_bind_its_verdict_is_pending(audit):
+    root, case, verdict = audit
+    write_verdict(case, verdict)
+    verdict["rationale"] += " Changed."
+    driver.write_json(case / "verdict.json", verdict)
+    assert driver.validate_verdicts(root) == [case.name]
+
+
+def test_carried_verdicts_keep_the_seeds_bytes(audit):
+    root, case, verdict = audit
+    seed = _seed(case)
+    assert driver.validate_verdicts(root, seed=seed) == []
+    verdict["rationale"] += " Changed."
+    write_verdict(case, verdict)
+    with pytest.raises(SystemExit, match="carried-over verdicts differ"):
+        driver.validate_verdicts(root, seed=seed)

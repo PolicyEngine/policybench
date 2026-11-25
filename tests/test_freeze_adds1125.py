@@ -1,15 +1,13 @@
-"""The board additions' freeze (scripts/freeze_adds1125.py) and verdict
-dating step (scripts/date_adds1125_judge_verdicts.py).
+"""The board additions' freeze (scripts/freeze_adds1125.py).
 
 MOCK DATA: stages, receipts and gate records below are synthetic; base files
-come from git at the base commit. Nothing freezes, renders, dates a real
-stage or calls a provider.
+come from git at the base commit. Nothing freezes, renders or calls a
+provider.
 """
 
 from __future__ import annotations
 
 import ast
-import copy
 import hashlib
 import json
 import sys
@@ -227,74 +225,6 @@ def test_kept_freeze_code_is_fable52s(name):
     mine = _functions(REPO / "scripts/freeze_adds1125.py", rename)
     theirs = _functions(REPO / "scripts/freeze_fable52.py", {})
     assert mine[name] == theirs[name]
-
-
-# --- The dating step: release 20261111's two waves filled ----------------------
-
-
-def base_waves() -> dict:
-    return copy.deepcopy(dating.base_evidence()["wave_releases"])
-
-
-def test_fill_release_names_pr_260s_merge():
-    assert dating.fill_release() == {
-        "commit": driver.BASE_COMMIT,
-        "release": "dashboard-data-20261111",
-        "pull_request": 260,
-        "committed_on": "2026-11-13",
-    }
-
-
-def test_the_base_waves_are_filled_once_and_kept_after():
-    waves = base_waves()
-    assert list(waves) == dating.BASE_WAVES
-    assert [w for w in waves if waves[w]["commit"] is None] == list(dating.FILL_WAVES)
-    out = dating.base_wave_releases(waves)
-    for wave in dating.FILL_WAVES:
-        assert out[wave] == dating.fill_release()
-    for wave in dating.BASE_WAVES[:7]:
-        assert out[wave] == waves[wave]
-    # A second pass reads the filled form and keeps it.
-    assert dating.base_wave_releases(out) == out
-    # This release's own uncommitted waves from an earlier pass are dropped.
-    later = {
-        **out,
-        "2026-11-27": {"commit": None, "release": driver.RELEASE_TAG},
-    }
-    assert dating.base_wave_releases(later) == out
-
-
-@pytest.mark.parametrize("wave", ["2026-10-14", "2026-11-01"])
-def test_a_changed_base_wave_is_refused(wave):
-    waves = base_waves()
-    waves[wave] = {**waves[wave], "pull_request": 999}
-    with pytest.raises(SystemExit, match="are not"):
-        dating.base_wave_releases(waves)
-
-
-def test_no_triage_decision_adds_no_wave():
-    record = driver.base_adjudication_record()
-    assert dating.new_waves(record, driver.load_spec()) == {}
-
-
-def test_kept_dating_code_is_fable52s():
-    rename = {"20261111": "20261027", "adds1125": "fable52"}
-    mine = _functions(REPO / "scripts/date_adds1125_judge_verdicts.py", rename)
-    theirs = _functions(REPO / "scripts/date_fable52_judge_verdicts.py", {})
-    for name in (
-        "case_id",
-        "bound_verdict",
-        "judge_disagreements",
-        "committed_record",
-        "recorded_written_day",
-        "bound_provenance",
-        "reopened_decisions",
-        "base_evidence",
-        "verify_base_cases",
-        "updated_evidence",
-        "main",
-    ):
-        assert mine[name] == theirs[name], name
 
 
 # --- Committed wording amendments survive the freeze ---------------------------
