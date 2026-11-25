@@ -14,6 +14,7 @@ import functools
 import hashlib
 import io
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -59,7 +60,10 @@ def spec() -> dict:
 
 
 def test_the_release_names_its_tag_base_and_five_models():
-    assert driver.RELEASE_TAG == "dashboard-data-20261126"
+    """The tag is the spec's, so a tag change at the freeze is one edit to
+    RELEASE_TAG and one to the spec (review r1, r1-finish-5)."""
+    assert driver.RELEASE_TAG == spec()["release_tag"]
+    assert driver.RELEASE_TAG.startswith("dashboard-data-")
     assert driver.BASE_TAG == "dashboard-data-20261111"
     assert driver.BASE_COMMIT == "e61eea4ca98eee51473e86990f5788410d3e028c"
     assert driver.MODELS == FIVE
@@ -71,9 +75,10 @@ def test_the_release_names_its_tag_base_and_five_models():
     assert spec()["base_tag"] == driver.BASE_TAG
     assert spec()["base_sha256"] == driver.BASE_SHA256
     assert spec()["triage_adjudications"] == []
-    # The tag is defined once: the freeze and the dating step read it.
+    # The tag is defined once in code: the freeze and the dating step read it.
+    day = driver.RELEASE_TAG.removeprefix("dashboard-data-")
     for name in ("freeze_adds1125.py", "date_adds1125_judge_verdicts.py"):
-        assert "20261126" not in (REPO / "scripts" / name).read_text(), name
+        assert day not in (REPO / "scripts" / name).read_text(), name
 
 
 def test_the_base_pins_are_release_20261111s_bytes():
@@ -130,6 +135,211 @@ def test_the_exclusion_pin_has_no_release_override():
         driver.parse_args(["--step", "install-exclusions", "--stage-dir", "x"])
     with pytest.raises(SystemExit):
         driver.parse_args(["--step", "adjudicate-exclusions", "--stage-dir", "x"])
+
+
+# --- The base's engine and the audit's publication record ---------------------
+#
+# Ported from test_finish_fable52.py. Review r1 (r1-finish-1, r1-freeze-2):
+# the 2026-10-22 build and its publication record hold the build's own
+# 49-record exclusion record (BUILD_REFERENCE_SHA256), which release
+# 20261111's run directory extends with d2180's record; the check compares
+# the record with the build's files, never with the run directory's.
+
+TIMING = driver.REFERENCE_AUDIT / "verification/sweep_timing.json"
+BUILDER = driver.REFERENCE_AUDIT / "scripts/build_references_upgrade.py"
+CSV_NAME, META_NAME, EXCLUSIONS_NAME = driver.BUILD_REFERENCE_FILES
+BUILD_EXCLUSIONS_SHA256 = (
+    "91408c0f3d49e1984b436164a047f8cedc3e501feb2099ba0e7d2782ee8ac73d"
+)
+
+
+@pytest.fixture
+def engine_root(tmp_path):
+    """A synthetic checkout root: copies of the committed files the base-engine
+    and publication-record gates read."""
+    root = tmp_path / "root"
+    record = json.loads((REPO / TIMING).read_text())["publication_check"]
+    built = [name for name in record["build_sha256"] if name != "builder"]
+    for relative in (
+        Path("pyproject.toml"),
+        Path("uv.lock"),
+        SNAPSHOT_PATH / META_NAME,
+        BUILDER,
+        TIMING,
+        *(driver.REFERENCE_BUILD_DIR / name for name in built),
+    ):
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / relative, target)
+    return root
+
+
+def _edit_record(root: Path, edit) -> None:
+    path = root / TIMING
+    timing = json.loads(path.read_text())
+    edit(timing["publication_check"])
+    path.write_text(json.dumps(timing))
+
+
+def test_the_build_pins_are_the_builds_own_files():
+    """The build's reference outputs and sidecar are release 20261111's; its
+    exclusion record is the 49-record file the committed reference-build/
+    holds, which is not the run directory's 50-record record."""
+    for name in (CSV_NAME, META_NAME):
+        assert driver.BUILD_REFERENCE_SHA256[name] == driver.BASE_REFERENCE_SHA256[name]
+    assert driver.BUILD_REFERENCE_SHA256[EXCLUSIONS_NAME] == BUILD_EXCLUSIONS_SHA256
+    assert BUILD_EXCLUSIONS_SHA256 != driver.BASE_REFERENCE_SHA256[EXCLUSIONS_NAME]
+    build = REPO / driver.REFERENCE_BUILD_DIR / EXCLUSIONS_NAME
+    assert driver.digest(build) == BUILD_EXCLUSIONS_SHA256
+    assert len(json.loads(build.read_text())["exclusions"]) == 49
+
+
+def test_the_base_engine_and_publication_record_pass_on_the_committed_files(
+    engine_root,
+):
+    driver.verify_base_engine(engine_root)
+    record = driver.verify_publication_record(engine_root)
+    assert {
+        name: record["build_sha256"][name] for name in driver.BUILD_REFERENCE_FILES
+    } == driver.BUILD_REFERENCE_SHA256
+    # And on this checkout, as prepare and every later step read them.
+    driver.verify_base_engine()
+    driver.verify_publication_record()
+
+
+def test_a_committed_sidecar_off_the_base_stops_the_base_engine_gate(engine_root):
+    path = engine_root / SNAPSHOT_PATH / META_NAME
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(SystemExit, match=f"committed {re.escape(META_NAME)} is not"):
+        driver.verify_base_engine(engine_root)
+
+
+def _set(field, value):
+    return lambda record: record.__setitem__(field, value)
+
+
+def _pin(name, value):
+    return lambda record: record["build_sha256"].__setitem__(name, value)
+
+
+@pytest.mark.parametrize(
+    "edit, accepted",
+    [
+        (_set("engine", "2.60.0"), True),
+        (lambda r: r.update(engine="2.60.0", scored_differ=["moved"]), True),
+        (lambda r: r.update(engine="9.0.0", scored_differ=[]), True),
+        (lambda r: r.update(engine="9.0.0", scored_differ=[["scenario_122"]]), False),
+        (lambda r: r.update(engine="9.0.0", scored_differ=None), False),
+        (_set("engine", "2.59.9"), False),
+        (_set("engine", "unknown"), False),
+        (_pin(CSV_NAME, "0" * 64), False),
+        (_pin(META_NAME, "0" * 64), False),
+        # The run directory's 50-record file is not the build's.
+        (_pin(EXCLUSIONS_NAME, driver.BASE_REFERENCE_SHA256[EXCLUSIONS_NAME]), False),
+        (_pin("builder", "0" * 64), False),
+        (lambda r: r["build_sha256"].pop(CSV_NAME), False),
+    ],
+)
+def test_the_publication_record_must_name_the_build_and_a_safe_engine(
+    engine_root, edit, accepted
+):
+    _edit_record(engine_root, edit)
+    if accepted:
+        driver.verify_publication_record(engine_root)
+    else:
+        with pytest.raises(SystemExit, match="publication record disagrees"):
+            driver.verify_publication_record(engine_root)
+
+
+def test_the_publication_record_must_exist_and_its_build_must_be_committed(
+    engine_root,
+):
+    built = engine_root / driver.REFERENCE_BUILD_DIR / EXCLUSIONS_NAME
+    built.write_bytes(built.read_bytes() + b"\n")
+    with pytest.raises(SystemExit, match="publication record disagrees"):
+        driver.verify_publication_record(engine_root)
+    _edit_record(engine_root, lambda record: record.clear())
+    with pytest.raises(SystemExit, match="no publication_check record"):
+        driver.verify_publication_record(engine_root)
+
+
+def test_the_audits_builder_must_keep_its_pin(engine_root):
+    path = engine_root / BUILDER
+    path.write_text(path.read_text() + "# edited\n")
+    with pytest.raises(SystemExit, match="builder is off its pin"):
+        driver.verify_publication_record(engine_root)
+
+
+@pytest.fixture
+def base_timing_root(engine_root):
+    """Release 20261111's record, read from git: the lead's rerun rewrites
+    the working tree's. It read PyPI at 2026-11-11T17:29:57Z, newest
+    2.116.21, and checked that release."""
+    (engine_root / TIMING).write_bytes(base_blob(TIMING))
+    return engine_root
+
+
+def _read(stamp, newest="2.116.21"):
+    def edit(timing):
+        timing["pypi"].update(read_at_utc=stamp, newest_at_read=newest)
+
+    return edit
+
+
+def _edit_timing(root: Path, edit) -> None:
+    path = root / TIMING
+    timing = json.loads(path.read_text())
+    edit(timing)
+    path.write_text(json.dumps(timing))
+
+
+@pytest.mark.parametrize(
+    "edit, day, accepted",
+    [
+        (lambda timing: None, "2026-11-11", True),
+        (lambda timing: None, "2026-11-10", True),
+        (lambda timing: None, "2026-11-12", False),
+        (lambda timing: None, "2026-11-26", False),
+        (_read("2026-11-26T00:00:00Z"), "2026-11-26", True),
+        (_read("2026-11-25T23:59:59Z"), "2026-11-26", False),
+        (_read("2026-11-26T08:00:00Z", newest="2.130.0"), "2026-11-26", False),
+        (_read("2026-11-26T12:00:00+00:00"), "2026-11-26", False),
+        (_read(None), "2026-11-26", False),
+        (_read("2026-11-26T12:00:00Z", newest=None), "2026-11-26", False),
+        (lambda timing: timing.pop("pypi"), "2026-11-26", False),
+    ],
+)
+def test_at_finalize_the_record_checks_pypis_newest_on_the_snapshot_day(
+    base_timing_root, edit, day, accepted
+):
+    _edit_timing(base_timing_root, edit)
+    driver.verify_publication_record(base_timing_root)
+    if accepted:
+        driver.verify_publication_record(base_timing_root, checked_on_or_after=day)
+    else:
+        with pytest.raises(SystemExit, match="does not check the newest"):
+            driver.verify_publication_record(base_timing_root, checked_on_or_after=day)
+
+
+@pytest.mark.parametrize(
+    "day", [spec()["snapshot_date"], "", "2026-11-1", "26 November 2026", 20261126]
+)
+def test_at_finalize_the_record_needs_a_real_day(base_timing_root, day):
+    with pytest.raises(SystemExit, match="no day to hold the publication check to"):
+        driver.verify_publication_record(base_timing_root, checked_on_or_after=day)
+
+
+def test_every_later_step_rechecks_the_publication_record(tmp_path, monkeypatch):
+    """stage_upgrade, which judge, adjudicate, provenance, triage and export
+    call, runs the publication check on a stage that installs nothing."""
+    calls = []
+    monkeypatch.setattr(driver, "verify_base_engine", lambda: calls.append("engine"))
+    monkeypatch.setattr(
+        driver, "verify_publication_record", lambda: calls.append("record")
+    )
+    driver.write_json(tmp_path / "stage.json", {})
+    assert driver.stage_upgrade(tmp_path) is None
+    assert calls == ["engine", "record"]
 
 
 @pytest.mark.parametrize(
@@ -203,8 +413,17 @@ def passing_record() -> dict:
             for index, (slug, model) in enumerate(FIVE.items())
         },
         "caps": {
-            ruling: {"gate": "pass", "bound_usd": 1.0}
-            for ruling in ("d2873", "d3214", "d3251")
+            ruling: {
+                "cap_usd": cap["cap_usd"],
+                "models": sorted(cap["models"]),
+                "runs_repriced_usd": 1.0,
+                "unknown_calls_at_ceiling_usd": 0.0,
+                "outside_runs_usd": cap["outside_runs_usd"],
+                "bound_usd": 1.0,
+                "verified_bound_usd": cap["verified_bound_usd"],
+                "gate": "pass",
+            }
+            for ruling, cap in spec()["caps"].items()
         },
     }
 
@@ -289,7 +508,7 @@ def test_a_record_with_a_failed_gate_is_refused(committed, fault):
 def test_a_record_of_another_spec_is_refused(committed):
     record = passing_record()
     changed = spec()
-    changed["runs"]["sol"]["spent_usd"] = 2.85
+    changed["runs"]["sol"]["spent_usd"] = 0.5  # MOCK
     committed(record, pins_for(record), changed)
     with pytest.raises(SystemExit, match="another spec"):
         driver.committed_run_gates()
@@ -344,23 +563,80 @@ def test_the_run_gates_step_writes_the_record_and_stops_on_a_failure(
     committed, monkeypatch, tmp_path, capsys
 ):
     record = passing_record()
-    caps = {
+    caps = {  # MOCK figures
         "d3251": {
-            "bound_usd": 50.0,
+            "bound_usd": 11.0,
             "cap_usd": 120.0,
-            "runs_repriced_usd": 44.8,
+            "runs_repriced_usd": 10.0,
             "unknown_calls_at_ceiling_usd": 0.0,
-            "outside_runs_usd": 2.9,
+            "outside_runs_usd": 1.0,
         }
     }
     result = {"record": record, "failures": [], "caps": caps}
     monkeypatch.setattr(driver, "run_gates_result", lambda root: result)
     driver.write_run_gates(SimpleNamespace(runs_root=tmp_path))
     assert json.loads((tmp_path / "run_gates.json").read_text()) == record
-    assert "cap d3251: bound $50.000000 of $120.0" in capsys.readouterr().out
+    assert "cap d3251: bound $11.000000 of $120.0" in capsys.readouterr().out
     result["failures"] = ["carbon gate 9 (pricing): MOCK"]
     with pytest.raises(SystemExit, match="carbon gate 9"):
         driver.write_run_gates(SimpleNamespace(runs_root=tmp_path))
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda caps: caps["d3251"].update(outside_runs_usd=118.0),
+        lambda caps: caps["d3214"].update(cap_usd=400.0),
+        lambda caps: caps["d2873"].update(verified_bound_usd=None),
+        lambda caps: caps["d2873"].update(models=["carbon"]),
+        lambda caps: caps.update(d9999=dict(caps["d3251"])),
+    ],
+    ids=["outside spend", "cap", "verified bound", "runs", "a made-up ruling"],
+)
+def test_a_caps_edit_after_the_record_stops_export(committed, edit):
+    """Review r1, r1-gates-7 and r1-finish-3: the record binds the spec's
+    caps as it binds the run blocks, so a caps edit committed after prepare
+    stops export and the freeze (verify_run_gate_pins)."""
+    record = passing_record()
+    changed = spec()
+    edit(changed["caps"])
+    committed(record, pins_for(record), changed)
+    with pytest.raises(SystemExit, match="other caps"):
+        driver.committed_run_gates()
+    with pytest.raises(SystemExit, match="other caps"):
+        driver.verify_run_gate_pins()
+
+
+def test_a_record_of_caps_other_than_the_rulings_is_refused(committed):
+    """A spec and record that agree on a cap Max did not rule still stop."""
+    changed = spec()
+    changed["caps"]["d3251"]["cap_usd"] = 400.0
+    record = passing_record()
+    record["caps"]["d3251"]["cap_usd"] = 400.0
+    committed(record, pins_for(record), changed)
+    with pytest.raises(SystemExit, match="not Max's rulings"):
+        driver.committed_run_gates()
+
+
+def test_the_run_gates_step_holds_the_run_paths_and_the_rulings(monkeypatch):
+    """Review r1, r1-finish-6 and r1-gates-8: --step run-gates reads only
+    <runs>/<slug>/run folders and passes Max's rulings to the gates."""
+    seen = {}
+
+    def run_gates(spec_value, models, runs_root, manifest, rulings=None):
+        seen.update(rulings=rulings, models=models)
+        return {"record": {}, "failures": [], "caps": {}}
+
+    monkeypatch.setattr(gates, "run_gates", run_gates)
+    driver.run_gates_result(Path("runs"))
+    assert seen == {"rulings": gates.RULING_CAPS, "models": dict(FIVE)}
+    bad = spec()
+    bad["runs"]["neon"]["run"] = "../elsewhere/neon/run"
+    monkeypatch.setattr(driver, "load_spec", lambda: bad)
+    seen.clear()
+    with pytest.raises(SystemExit, match="neon run"):
+        driver.run_gates_result(Path("runs"))
+    assert seen == {}
 
 
 def test_pin_inputs_requires_the_gated_files(committed, monkeypatch, tmp_path):
@@ -616,7 +892,7 @@ def test_export_refuses_incumbent_drift(tmp_path, monkeypatch, drift):
 
 
 @pytest.mark.parametrize(
-    "cost", [None, float("nan"), float("inf"), -0.01, True, "1.0"], ids=repr
+    "cost", [None, float("nan"), float("inf"), -0.01, 0, 0.0, True, "1.0"], ids=repr
 )
 @pytest.mark.parametrize("model", sorted(FIVE.values()))
 def test_export_refuses_a_new_row_without_a_cost(tmp_path, monkeypatch, model, cost):
@@ -637,14 +913,16 @@ def test_export_refuses_a_new_row_without_a_cost(tmp_path, monkeypatch, model, c
     moved=st.one_of(st.none(), st.sampled_from(INCUMBENTS)),
     delta=st.floats(1e-9, 10, allow_nan=False),
 )
-def test_any_set_of_additions_leaves_every_incumbent_byte_identical(
+def test_export_takes_only_the_full_roster_with_every_incumbent_unmoved(
     tmp_path_factory, added, moved, delta
 ):
-    """Hypothesis: export passes exactly when the roster is the incumbents
+    """Hypothesis, on MOCK modelStats (export_full_run stubbed): export's
+    roster and drift gates pass exactly when the roster is the incumbents
     plus all five additions and every incumbent's stats are the base's byte
-    for byte; adding any set of new models changes no incumbent row, and a
-    roster missing any addition, or any incumbent moved by any amount, is
-    refused."""
+    for byte. A roster missing any addition fails the model count; with the
+    full roster, an incumbent moved by any amount fails the drift gate. The
+    real exporter's effect on incumbents is not exercised here; the drift
+    gate holds it on the real export (review r1, r1-tests-docs-9)."""
     tmp = tmp_path_factory.mktemp("export")
     stats = [_row(m, exact=40.0 + delta) if m == moved else _row(m) for m in INCUMBENTS]
     stats += [_row(m) for m in sorted(added)]
@@ -652,9 +930,12 @@ def test_any_set_of_additions_leaves_every_incumbent_byte_identical(
         if added == set(FIVE.values()) and moved is None:
             _export(tmp, patch, stats)
             return
-        with pytest.raises(SystemExit):
-            # A short roster fails the model count, a moved incumbent the
-            # drift gate.
+        message = (
+            "did not contain all"
+            if added != set(FIVE.values())
+            else "incumbent modelStats drift"
+        )
+        with pytest.raises(SystemExit, match=message):
             _export(tmp, patch, stats)
 
 
@@ -714,6 +995,116 @@ def test_a_triage_wave_is_named_after_release_20261111s_last(monkeypatch):
         driver.release_date_conventions(
             conventions, driver.DecisionWave("2026-11-29", True, False)
         )
+
+
+# --- Kept wording on release 20261111's committed files -----------------------
+#
+# Review r1 (r1-finish-2, r1-tests-docs-2): the carry and the kept-case gate
+# (Fable 5.2's code, KEPT) on e61eea4c's committed annotation files, which
+# hold d2180's decision sentence and the 2026-11-11 wave's decisions on top
+# of the 2,448 committed wording amendments.
+
+D2180_CASE = ("scenario_122", "state_refundable_credits")
+SEED_AUDIT = Path.home() / "reviews/policybench-fable-5-2/worktree-results/stage/audit"
+
+
+def _on(frame, scenario, variable):
+    mask = (frame.scenario_id == scenario) & (frame.variable == variable)
+    assert mask.sum() == 1
+    return frame.index[mask][0]
+
+
+def _amendment_undone(rows, cases):
+    """A row whose committed annotation an amendment reworded, back at the
+    words the amendment replaced (the first amendment whose row and words the
+    committed file still holds; later rejudges rewrote or dropped some)."""
+    record = json.loads(
+        base_blob(Path("annotations") / driver.RUN_NAME / "us_wording-amendments.json")
+    )
+    for amendment in record["amendments"]:
+        if amendment["field"] != "annotation":
+            continue
+        _, scenario, variable = amendment["case_id"].split("__")
+        mask = (
+            (rows.scenario_id == scenario)
+            & (rows.variable == variable)
+            & (rows.model == amendment["model"])
+        )
+        if mask.sum() != 1:
+            continue
+        at = rows.index[mask][0]
+        if amendment["new"] in rows.at[at, "annotation"]:
+            break
+    else:
+        pytest.fail("no committed row holds an amendment's words")
+    rows.at[at, "annotation"] = rows.at[at, "annotation"].replace(
+        amendment["new"], amendment["old"]
+    )
+
+
+def _d2180_sentence_dropped(rows, cases):
+    from policybench.adjudications import adjudication_sentence
+
+    (entry,) = [
+        e
+        for e in driver.base_adjudications()
+        if (e["scenario_id"], e["variable"]) == D2180_CASE
+    ]
+    at = _on(cases, *D2180_CASE)
+    sentence = adjudication_sentence(entry)
+    assert sentence in cases.at[at, "case_annotation"]
+    cases.at[at, "case_annotation"] = cases.at[at, "case_annotation"].replace(
+        sentence, ""
+    )
+
+
+def _case_note_changed(rows, cases):
+    cases.at[cases.index[0], "case_annotation"] += " MOCK edit."
+
+
+def test_the_kept_gate_takes_release_20261111s_own_files():
+    """With no case re-opened, the committed files pass the gate as they
+    stand, with no decision and with the base's 67 decisions applied again
+    (triage passes them)."""
+    rows, cases = driver.base_annotation_frames()
+    decisions = driver.base_adjudications()
+    assert len(decisions) == 67
+    assert driver.kept_annotation_problems(rows, cases, frozenset(), []) == []
+    assert driver.kept_annotation_problems(rows, cases, frozenset(), decisions) == []
+    driver.verify_kept_annotations(rows, cases, frozenset(), decisions)
+
+
+@pytest.mark.parametrize(
+    "fault", [_amendment_undone, _d2180_sentence_dropped, _case_note_changed]
+)
+def test_the_kept_gate_refuses_wording_off_release_20261111s(fault):
+    rows, cases = driver.base_annotation_frames()
+    fault(rows, cases)
+    with pytest.raises(SystemExit, match="must carry the row annotations"):
+        driver.verify_kept_annotations(
+            rows, cases, frozenset(), driver.base_adjudications()
+        )
+
+
+@pytest.mark.skipif(
+    not (SEED_AUDIT / "cases").is_dir(), reason="needs release 20261111's audit seed"
+)
+def test_kept_cases_carry_release_20261111s_wording_on_the_bound_seed():
+    """(local) Fable 5.2's review r3 Q1 test on this release's base: on the
+    bound seed, with every case kept, the carry and release 20261111's
+    decisions rebuild e61eea4c's committed annotation files byte for byte,
+    and the kept-case gate passes them."""
+    from policybench.audit import collect_audit
+
+    driver.verify_seed(driver.seed_digest(SEED_AUDIT))
+    collected = collect_audit(Path("us"), SEED_AUDIT)
+    decisions = driver.base_adjudications()
+    built = driver.annotation_frames(collected, frozenset(), decisions, [])
+    for frame, name in zip(built, driver.ANNOTATION_CSV_NAMES, strict=True):
+        assert driver.annotation_csv_text(frame).encode() == base_blob(
+            Path("annotations") / driver.RUN_NAME / name
+        ), name
+    assert driver.kept_annotation_problems(*built, frozenset(), decisions) == []
 
 
 # --- Kept code: identical to Fable 5.2's driver --------------------------------
@@ -790,7 +1181,6 @@ KEPT = (
     "payload_text",
     "build_payload",
     "verify_base_engine",
-    "verify_publication_record",
     "stage_upgrade",
     "export_stage",
 )
@@ -818,11 +1208,16 @@ def _functions(path: Path, rename: dict[str, str]) -> dict[str, str]:
 @pytest.mark.parametrize("name", KEPT)
 def test_kept_code_is_fable52s(name):
     """Every gate this release keeps is Fable 5.2's code, docstrings aside,
-    once the base's tag and the folder names are read as Fable's."""
+    once the base's tag and the folder names are read as Fable's; and before
+    that renaming, the function holds neither Fable's base tag nor its
+    folder name, which the renaming would hide (review r1,
+    r1-tests-docs-11)."""
     rename = {"20261111": "20261027", "adds1125": "fable52"}
     mine = _functions(REPO / "scripts/finish_adds1125.py", rename)
     theirs = _functions(REPO / "scripts/finish_fable52.py", {})
     assert mine[name] == theirs[name]
+    own = _functions(REPO / "scripts/finish_adds1125.py", {})[name]
+    assert "20261027" not in own and "fable52" not in own
 
 
 # --- Verdicts: a bound sidecar and the template version its case requires -----
@@ -1014,3 +1409,15 @@ def test_carried_verdicts_keep_the_seeds_bytes(audit):
     write_verdict(case, verdict)
     with pytest.raises(SystemExit, match="carried-over verdicts differ"):
         driver.validate_verdicts(root, seed=seed)
+
+
+def test_triage_refuses_a_stage_with_a_pending_verdict(audit, tmp_path, monkeypatch):
+    """Review r1, r1-tests-docs-8: a new verdict without its bound sidecar is
+    pending (validate_verdicts), and triage refuses the stage before it reads
+    the bundle."""
+    root, case, _ = audit
+    assert root == tmp_path / "audit"
+    (case / "verdict.meta.json").unlink()
+    monkeypatch.setattr(driver, "load_seed", lambda stage: {})
+    with pytest.raises(SystemExit, match="missing or invalid verdicts; run judge"):
+        driver.triage(SimpleNamespace(stage_dir=tmp_path), tmp_path / "no-bundle")

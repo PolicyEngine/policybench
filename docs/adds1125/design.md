@@ -8,6 +8,7 @@ The release driver is `scripts/finish_adds1125.py`; `scripts/freeze_adds1125.py`
 |---|---|
 | Base release | `dashboard-data-20261111`; payload sha256 `b171cf6c7f62283c3dd499e78d4e54be7834ecbf1ed6f2c1061cf664e86c2b1d` (141,238,562 bytes); `BASE_COMMIT` `e61eea4ca98eee51473e86990f5788410d3e028c` |
 | References | release 20261111's five files (`BASE_REFERENCE_SHA256`): the policyengine-us 2.60.0 build release 20261027 installed, and the 50-record exclusion record `7b965a30…` |
+| Publication record | `reference_audit/2026-10-22-engine-upgrade/verification/sweep_timing.json` names the 2026-10-22 build's own files: its CSV and metadata, which are release 20261111's, and its 49-record exclusion record `91408c0f…`, which release 20261111's record extends with d2180's. `BUILD_REFERENCE_SHA256` pins those three; `verify_publication_record` holds the record to them |
 | Seed | the 681 judged cases of release 20261111's audit, `~/reviews/policybench-fable-5-2/worktree-results/stage/audit`; `docs/adds1125/seed_digest.csv` sha256 `7321366d…` |
 | Grounding | `PB/results/local/unified_audit/grounding.csv`, sha256 `b1e4a9bc…` |
 | Runs | `docs/adds1125/spec.json` `runs.<slug>.run`, under `--runs-root PB/results/local` |
@@ -35,14 +36,14 @@ Removed, because they served only Max's ruled exclusion d2180: `--step install-e
 Added:
 
 - `scripts/run_gates_adds1125.py` and `--step run-gates`: the eleven run-folder gates below.
-- `require_new_model_costs`: every new model's row must carry a finite `costUsd`, zero or more. PR #273's `require_published_costs` is not on main, so the driver carries this equivalent check for the five new rows; the incumbents are held byte for byte.
+- `require_new_model_costs`: every new model's row must carry a finite `costUsd` above zero, and export prints each beside the spec's gated spend for the lead to compare. PR #273's `require_published_costs` is not on main, so the driver carries this equivalent check for the five new rows; the incumbents are held byte for byte.
 - `discover_new_models` reads each run's folder from the spec's run block (`<runs>/<slug>/run`), since the five runs sit in separate run roots.
 - The freeze requires `release-ready.json` to bind the committed `run_gates.json` and reruns `verify_run_gate_pins`.
 - The dating step fills release 20261111's two waves (2026-11-01 and 2026-11-11), which its evidence left without a commit, from PR #260's merge, as the Terra release filled the 2026-10-14 wave.
 
 ## The run-folder gates
 
-`--step run-gates` reads each run folder and the spec and writes `docs/adds1125/run_gates.json`. It refuses before reading a run when the spec holds a `[LEAD: …]` placeholder in any spelling, a run figure of the wrong type, a block or cap without its sources, or a cap other than Max's ruling (`RULING_CAPS` in `scripts/run_gates_adds1125.py`: d2873 $60 with read r1's verified $54.495381, d3214 $40, d3251 $120), or when a `POLICYBENCH_*` override is set. `prepare` reruns the gates and requires the committed record; `pin-inputs` and `export` require the pinned `predictions.csv` and `run_state.json` to be the files the record gated. `tests/test_run_gates_adds1125.py` builds a mock run in each of the five runs' shapes (Carbon's JSON contract, Hydrogen's tool contract, GPT-6.2's 128,000 ceiling and Neon's start at its ceiling, each under its launcher's log lines) and plants a fault for each check of each gate, on every shape the fault applies to.
+`--step run-gates` reads each run folder and the spec and writes `docs/adds1125/run_gates.json`. It refuses before reading a run when the spec holds a `[LEAD: …]` placeholder in any spelling, a run figure of the wrong type, a block or cap without its sources, or a cap other than Max's ruling (`RULING_CAPS` in `scripts/run_gates_adds1125.py`: d2873 $60 with read r1's verified $54.495381, d3214 $40, d3251 $120), or when a `POLICYBENCH_*` override is set. The step checks each run path's shape (`run_paths`) and passes the rulings to the gates. `prepare` reruns the gates and requires the committed record; export and the freeze require the record's caps to be the spec's and Max's rulings, so a caps edit after prepare stops them; `pin-inputs` and `export` require the pinned `predictions.csv` and `run_state.json` to be the files the record gated. `tests/test_run_gates_adds1125.py` builds a mock run in each of the five runs' shapes (Carbon's JSON contract, Hydrogen's tool contract, GPT-6.2's 128,000 ceiling and Neon's start at its ceiling, each under its launcher's log lines) and plants a fault for each check of each gate, on every shape the fault applies to.
 
 | Gate | Holds |
 |---|---|

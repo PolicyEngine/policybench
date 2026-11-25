@@ -469,10 +469,16 @@ def pin_inputs(args) -> None:
 
 
 def run_gates_result(runs_root: Path) -> dict:
-    """The eleven run-folder gates on every run (run_gates_adds1125)."""
-    from run_gates_adds1125 import run_gates
+    """The eleven run-folder gates on every run (run_gates_adds1125), on the
+    run folders run_paths allows (<runs>/<slug>/run; review r1, r1-finish-6),
+    with the spec's caps held to Max's rulings (RULING_CAPS; r1-gates-8)."""
+    from run_gates_adds1125 import RULING_CAPS, run_gates
 
-    return run_gates(load_spec(), dict(MODELS), runs_root, ROOT / MANIFEST_PATH)
+    spec = load_spec()
+    run_paths(spec)
+    return run_gates(
+        spec, dict(MODELS), runs_root, ROOT / MANIFEST_PATH, rulings=RULING_CAPS
+    )
 
 
 def write_run_gates(args) -> None:
@@ -503,9 +509,18 @@ def committed_run_gates() -> dict:
     """RUN_GATES as committed at HEAD, passing, on the spec committed at HEAD.
 
     The working-tree record and spec must be HEAD's, every gate of every run
-    and every cap must pass (record_passes), and each run's spec block must
-    be the one the record names."""
-    from run_gates_adds1125 import block_sha256, record_passes
+    and every cap must pass (record_passes), each run's spec block must be
+    the one the record names, and the record's caps must be the spec's: the
+    same rulings, each with the spec's cap, runs, spend outside the runs and
+    verified bound (review r1, r1-gates-7, r1-finish-3), which must be Max's
+    rulings (RULING_CAPS). The lead may commit the spec again after prepare;
+    a caps edit then stops export and the freeze here."""
+    from run_gates_adds1125 import (
+        RULING_CAPS,
+        block_sha256,
+        record_passes,
+        ruling_cap_problems,
+    )
 
     blob = head_blob(RUN_GATES_PATH)
     require(
@@ -533,6 +548,25 @@ def committed_run_gates() -> dict:
         ),
         f"{RUN_GATES_PATH} gated other runs or another spec than {SPEC_PATH}",
     )
+    caps = spec.get("caps")
+    require(
+        isinstance(caps, dict)
+        and set(record["caps"]) == set(caps)
+        and all(
+            isinstance(caps[ruling], dict) and record["caps"][ruling].get(key) == value
+            for ruling in caps
+            for key, value in (
+                ("cap_usd", caps[ruling].get("cap_usd")),
+                ("models", sorted(caps[ruling].get("models") or [])),
+                ("outside_runs_usd", caps[ruling].get("outside_runs_usd")),
+                ("verified_bound_usd", caps[ruling].get("verified_bound_usd")),
+            )
+        ),
+        f"{RUN_GATES_PATH} bounded other caps than {SPEC_PATH} holds; run "
+        "--step run-gates again and commit its record",
+    )
+    problems = ruling_cap_problems(caps, RULING_CAPS)
+    require(not problems, f"{SPEC_PATH}'s caps are not Max's rulings: {problems}")
     return record
 
 
@@ -2592,8 +2626,8 @@ def verify_reopened_by_predictions(
     gets wrong must be parse-failure-only as the manifest records it, so a
     kept case needs the new model's prediction right. The staged references
     are release 20261111's (verify_reference_pins), and the rule scores every
-    output, an excluded one included, so installing the release's exclusion
-    record changes no case's wrong models.
+    output, an excluded one included, so the exclusion record changes no
+    case's wrong models.
     """
     from policybench.audit import _case_id
 
@@ -3749,21 +3783,27 @@ def incumbent_drift(stats: list[dict], previous: dict[str, dict]) -> list[str]:
 
 
 def require_new_model_costs(stats: list[dict]) -> None:
-    """Each new model's board row carries its cost: a finite costUsd, zero or
-    more. PR #273's require_published_costs (freeze_snapshot.py) is not on
-    main, so this is its check for the five new rows; the incumbents' rows
-    are release 20261111's byte for byte (incumbent_drift)."""
+    """Each new model's board row carries its cost: a finite costUsd above
+    zero, since each of the five is a paid model whose run gates 2 and 9
+    verified spend (review r1, r1-finish-4). PR #273's
+    require_published_costs (freeze_snapshot.py) is not on main, so this is
+    its check for the five new rows; the incumbents' rows are release
+    20261111's byte for byte (incumbent_drift). Export prints each new row's
+    cost beside the spec's gated spend for the lead to compare."""
     import math
 
     rows = {row["model"]: row for row in stats}
+    spec_runs = load_spec().get("runs") or {}
     wrong = []
-    for model in MODELS.values():
+    for slug, model in MODELS.items():
         cost = rows.get(model, {}).get("costUsd")
+        gated = (spec_runs.get(slug) or {}).get("spent_usd")
+        print(f"{model}: costUsd {cost!r}, the spec's gated spend {gated!r}")
         if not (
             isinstance(cost, int | float)
             and not isinstance(cost, bool)
             and math.isfinite(cost)
-            and cost >= 0
+            and cost > 0
         ):
             wrong.append(f"{model}: {cost!r}")
     require(
@@ -4062,8 +4102,21 @@ CSV_NAME = "reference_outputs.csv"
 META_NAME = "reference_outputs.csv.meta.json"
 EXCLUSIONS_NAME = "reference_exclusions.json"
 # The reference files the 2026-10-22 build wrote and its publication check
-# pins by sha256: release 20261111's, byte for byte.
+# pins by sha256.
 BUILD_REFERENCE_FILES = (CSV_NAME, META_NAME, EXCLUSIONS_NAME)
+# Their bytes as the build and its committed publication record hold them:
+# release 20261111's reference outputs and sidecar, and the build's own
+# 49-record exclusion record (91408c0f), which release 20261111's run
+# directory extends with d2180's record (BASE_REFERENCE_SHA256, 7b965a30).
+# Review r1 (r1-finish-1): the publication check compares the record with
+# these, never with the run directory's 50-record file.
+BUILD_REFERENCE_SHA256 = {
+    CSV_NAME: BASE_REFERENCE_SHA256[CSV_NAME],
+    META_NAME: BASE_REFERENCE_SHA256[META_NAME],
+    EXCLUSIONS_NAME: (
+        "91408c0f3d49e1984b436164a047f8cedc3e501feb2099ba0e7d2782ee8ac73d"
+    ),
+}
 # The committed copy of that build, which sweep_timing.py check reads.
 REFERENCE_BUILD_DIR = REFERENCE_AUDIT / "reference-build"
 
@@ -4113,12 +4166,13 @@ def verify_publication_record(
     to name the build's engine, or a newer one on which no scored output
     moved, the build's three reference files and the committed builder. This
     release installs no build, so the record must name BASE_ENGINE (or a newer
-    engine with scored_differ empty), release 20261111's three reference files
-    (BASE_REFERENCE_SHA256), the builder at its pin, and each build file at
-    the committed reference-build/'s bytes. The check counts outputs as the
-    build's record does, so it counts the output this release newly excludes
-    as scored: an engine that moves it stops the release here too. Returns
-    the record.
+    engine with scored_differ empty), the build's three reference files
+    (BUILD_REFERENCE_SHA256: release 20261111's reference outputs and sidecar,
+    and the build's 49-record exclusion record), the builder at its pin, and
+    each build file at the committed reference-build/'s bytes. The check
+    counts outputs as the build's record does, so it counts the output d2180
+    excluded in release 20261111 as scored: an engine that moves it stops the
+    release here too. Returns the record.
 
     With ``checked_on_or_after`` (the spec's snapshot_date, which the freeze's
     --finalize passes), the record must also come from a check run on or
@@ -4151,7 +4205,7 @@ def verify_publication_record(
             )
         )
         and all(
-            recorded.get(name) == BASE_REFERENCE_SHA256[name]
+            recorded.get(name) == BUILD_REFERENCE_SHA256[name]
             for name in BUILD_REFERENCE_FILES
         )
         and recorded.get("builder") == REFERENCE_BUILDER_SHA256
