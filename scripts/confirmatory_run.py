@@ -678,6 +678,11 @@ def clock() -> float:
         return _clock_last
 
 
+def wall_time() -> float:
+    """The raw wall clock, which a fresh process's first records read."""
+    return time.time()
+
+
 # ---------------------------------------------------------------- host evidence
 
 
@@ -2519,7 +2524,8 @@ def calculator_evidence(design: dict) -> list[float]:
     The existing runner's end evidence is a closed host span, a summary for
     every model, empty in-flight inventories, complete attempt records, and
     the final anchor covering all current logs and manifests with a successful
-    final push. Unresolved requests and unsettled attempts prevent closure.
+    final push, and this host's clock at or after the final push's end.
+    Unresolved requests and unsettled attempts prevent closure.
     A stopped stage may be closed; its confirmatory standing is a report rule.
     """
     from confirmatory_no_tools import (
@@ -2745,6 +2751,11 @@ def calculator_evidence(design: dict) -> list[float]:
         pushes[-1]["started"]
     ) < finite(anchors[-1]["time"]):
         raise ValueError("calculator final push has invalid times")
+    if wall_time() < finite(pushes[-1]["ended"]):
+        raise ValueError(
+            "this host's clock reads before the calculator final push ended; "
+            "the web stage would start before the calculator stage by its records"
+        )
     snapshot = root / f"anchors.{final_head}.push-snapshot.jsonl"
     if read_regular(snapshot) != read_regular(anchors_path):
         raise ValueError("calculator final push snapshot differs from its anchors")
@@ -4733,6 +4744,8 @@ def main(argv=None) -> int:
         print(f"The run cannot start: {error}")
         return 1
     rechecked = fresh_stage_problems(design, stage)
+    if stage.kind == "web":
+        rechecked.extend(web_preflight(design))
     if rechecked:
         print("The run cannot start:\n" + "\n".join(f"- {p}" for p in rechecked))
         return 1

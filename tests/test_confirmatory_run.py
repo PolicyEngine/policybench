@@ -4695,6 +4695,75 @@ def test_web_preflight_refuses_each_unended_calculator_evidence_rule_alone(
     assert detail in problems[0], f"calculator closed-evidence rule: {fault}"
 
 
+WEB_START_CLOCK_REFUSAL = (
+    "the calculator stage has not ended: this host's clock reads before the "
+    "calculator final push ended; the web stage would start before the "
+    "calculator stage by its records"
+)
+
+
+def calculator_final_push_end(w):
+    """The end of the calculator stage's last push, as its records hold it."""
+    rows = (Path(w.design["runs"]) / "anchor-pushes.jsonl").read_text().splitlines()
+    return json.loads(rows[-1])["ended"]
+
+
+def test_web_preflight_refuses_a_host_clock_before_the_calculator_final_push(
+    world, tmp_path, monkeypatch
+):
+    rule = "web start follows the calculator final push end rule"
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
+    # The start check reads the runner's clock; fix it so no result here
+    # depends on the date the test runs. The push-end check reads wall_time.
+    preflight_clock(monkeypatch, cr.DECEMBER_FROM - 1.0)
+    ended = calculator_final_push_end(w)
+    monkeypatch.setattr(cr, "wall_time", lambda: ended - 20.0)
+    problems = cr.preflight(design, cr.WEB_MODELS)
+    assert problems == [WEB_START_CLOCK_REFUSAL], (
+        f"{rule}: a clock 20 s before the push end gave {problems}"
+    )
+    monkeypatch.setattr(cr, "wall_time", lambda: ended)
+    problems = cr.preflight(design, cr.WEB_MODELS)
+    assert problems == [], f"{rule}: a clock at the push end gave {problems}"
+
+
+def test_web_run_rechecks_the_calculator_push_end_before_startup_writes(
+    world, tmp_path, monkeypatch, capsys
+):
+    rule = (
+        "the web stage rechecks the calculator push end before its first "
+        "startup write rule"
+    )
+    w, design = complete_web_design(world, tmp_path, monkeypatch)
+    preflight_clock(monkeypatch, cr.DECEMBER_FROM - 1.0)
+    path = tmp_path / "web-recheck-design.json"
+    path.write_text(json.dumps(design))
+    plan = FakeLaunchPlan()
+    monkeypatch.setattr(cr, "preflight", lambda *_: [])
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(cr, "Run", lambda design, *, design_sha256: plan)
+    # Only main's recheck reads the clock now: the preflight is stubbed.
+    ended = calculator_final_push_end(w)
+    monkeypatch.setattr(cr, "wall_time", lambda: ended - 20.0)
+    capsys.readouterr()  # the world's setup output, as in the stage-lock tests
+    status = cr.main(["run", str(path)])
+    output = capsys.readouterr().out
+    runs = Path(design["runs"])
+    children = sorted(c.name for c in runs.iterdir()) if runs.is_dir() else None
+    assert (
+        status == 1
+        and output.startswith("The run cannot start:\n- ")
+        and f"- {WEB_START_CLOCK_REFUSAL}\n" in output
+        and plan.executed == 0
+        and not os.path.lexists(runs / "host")
+        and children == ["stage.lock"]
+    ), (
+        f"{rule}: main gave {status}, execute ran {plan.executed} times, "
+        f"the runs root holds {children}, output {output!r}"
+    )
+
+
 @pytest.mark.parametrize(
     "fault,detail",
     [
