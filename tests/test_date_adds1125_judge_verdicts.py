@@ -101,6 +101,137 @@ def test_a_wave_beyond_the_bases_without_triage_is_refused():
         dating.new_waves(record, driver.load_spec())
 
 
+# --- The filled waves' decisions: what PR #260 published (review r1, r1-freeze-3)
+
+FILLED = {
+    "us__scenario_122__state_refundable_credits": "2026-11-01",
+    "us__scenario_039__federal_income_tax_before_refundable_credits": "2026-11-11",
+    "us__scenario_100__state_refundable_credits": "2026-11-11",
+    "us__scenario_101__federal_income_tax_before_refundable_credits": "2026-11-11",
+}
+
+
+def filled_evidence() -> dict:
+    """Release 20261111's evidence after this step, with no wave of its own
+    (the committed spec lists no triage decision): the stage is not read."""
+    return dating.updated_evidence(
+        dating.base_evidence(),
+        Path("MOCK-unread-stage"),
+        driver.base_adjudication_record(),
+    )
+
+
+def test_every_decision_of_a_committed_wave_names_what_its_release_published():
+    """tests/test_adjudications.py's rule, on the filled evidence: a committed
+    wave's release published the verdict each of its decisions reviewed."""
+    evidence = filled_evidence()
+    waves = evidence["wave_releases"]
+    assert all(waves[wave]["commit"] for wave in waves)
+    record = driver.base_adjudication_record()["adjudications"]
+    for entry in record:
+        assert "published" in evidence["cases"][dating.case_id(entry)], entry
+    fill = dating.fill_release()
+    found = {}
+    for entry in record:
+        if entry["adjudicated_on"] in dating.FILL_WAVES:
+            case = dating.case_id(entry)
+            found[case] = entry["adjudicated_on"]
+            assert evidence["cases"][case]["published"] == {
+                "release": "dashboard-data-20261111",
+                "commit": fill["commit"],
+                "judge_model": entry["judge_model"],
+                "case_failure_source": entry["judge_failure_source"],
+                "case_failure_subtype": entry["judge_failure_subtype"],
+                "judged_on_utc": entry.get("judged_on_utc"),
+            }
+    assert found == FILLED
+    base = dating.base_evidence()["cases"]
+    assert {
+        case: {k: v for k, v in found.items() if case not in FILLED or k != "published"}
+        for case, found in evidence["cases"].items()
+    } == base
+
+
+def test_a_second_pass_keeps_the_filled_evidence():
+    evidence = filled_evidence()
+    again = dating.updated_evidence(
+        copy.deepcopy(evidence),
+        Path("MOCK-unread-stage"),
+        driver.base_adjudication_record(),
+    )
+    assert again == evidence
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda found: found["published"].update(judge_model="MOCK judge"),
+        lambda found: found.update(MOCK="field"),
+    ],
+    ids=["another published verdict", "another field"],
+)
+def test_a_filled_case_off_the_fill_is_refused(edit):
+    evidence = filled_evidence()
+    edit(
+        evidence["cases"][
+            "us__scenario_101__federal_income_tax_before_refundable_credits"
+        ]
+    )
+    with pytest.raises(SystemExit, match="are not release 20261111's"):
+        dating.updated_evidence(
+            evidence, Path("MOCK-unread-stage"), driver.base_adjudication_record()
+        )
+
+
+def test_a_base_wave_written_after_its_release_was_committed_is_refused(
+    monkeypatch,
+):
+    """Terra's check, restored: release 20261111's waves were written on
+    2026-11-11, before PR #260's merge on 2026-11-13."""
+    base = dating.base_evidence()
+    assert {
+        base["wave_releases"][wave]["adjudications_written_on"]
+        for wave in dating.FILL_WAVES
+    } == {"2026-11-11"}
+    late = copy.deepcopy(base)
+    late["wave_releases"]["2026-11-11"]["adjudications_written_on"] = "2026-11-14"
+    monkeypatch.setattr(dating, "base_evidence", lambda: copy.deepcopy(late))
+    with pytest.raises(SystemExit, match="were written after its release"):
+        dating.base_wave_releases(copy.deepcopy(late["wave_releases"]))
+
+
+def test_the_release_scripts_name_no_earlier_release_in_their_code():
+    """Outside docstrings, no string of the three scripts names Fable 5.2's
+    release or its folder: each such literal was a pin of the fork's base."""
+    stale = []
+    for name in (
+        "finish_adds1125.py",
+        "freeze_adds1125.py",
+        "date_adds1125_judge_verdicts.py",
+    ):
+        tree = ast.parse((REPO / "scripts" / name).read_text())
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Module | ast.FunctionDef | ast.ClassDef)
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+        }
+        stale += [
+            (name, node.lineno, node.value[:60])
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstrings
+            and any(
+                literal in node.value
+                for literal in ("20261027", "fable52", "Fable 5.2", "2026-10-27")
+            )
+        ]
+    assert stale == []
+
+
 # --- Restatements: each committed decision on a re-opened case ----------------
 
 
@@ -202,6 +333,7 @@ def test_the_step_fills_the_base_waves_and_writes_both_files(
     they read the repository at ROOT."""
     write_verdict(stage)
     known, fill = dating.base_evidence(), dating.fill_release()
+    fills = dating.fill_published(fill)
     monkeypatch.setattr(dating, "base_evidence", lambda: copy.deepcopy(known))
     monkeypatch.setattr(dating, "fill_release", lambda: dict(fill))
     base = driver.base_commit_blob(EVIDENCE_PATH)
@@ -218,7 +350,10 @@ def test_the_step_fills_the_base_waves_and_writes_both_files(
     assert list(json.loads(out.read_text())["cases"]) == [CASE]
     written = json.loads(evidence.read_text())
     before = json.loads(base)
-    assert written["cases"] == before["cases"]
+    assert written["cases"] == {
+        case: {**found, **({"published": fills[case]} if case in fills else {})}
+        for case, found in before["cases"].items()
+    }
     assert list(written["wave_releases"]) == dating.BASE_WAVES
     for wave in dating.FILL_WAVES:
         assert written["wave_releases"][wave] == fill
@@ -257,8 +392,6 @@ def _functions(path: Path, rename: dict[str, str]) -> dict[str, str]:
         "bound_provenance",
         "reopened_decisions",
         "base_evidence",
-        "verify_base_cases",
-        "updated_evidence",
         "main",
     ],
 )

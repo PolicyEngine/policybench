@@ -10,8 +10,10 @@ models re-opened. After the freeze commits the record, this step:
   dating step did;
 - fills release 20261111's two waves (2026-11-01 and 2026-11-11), which its
   evidence left without a commit, with the commit, pull request and day that
-  published them (PR #260's squash merge, BASE_COMMIT), as the GPT-6.1 Terra
-  release filled the 2026-10-14 wave (date_terra_judge_verdicts.fill_release);
+  published them (PR #260's squash merge, BASE_COMMIT), and gives each of
+  their decisions the verdict that commit's record published ('published'),
+  as the GPT-6.1 Terra release filled the 2026-10-14 wave
+  (date_terra_judge_verdicts.fill_release and updated_evidence);
 - adds this release's triage wave, if the spec lists triage decisions, with
   each decision's stage verdict.
 
@@ -158,8 +160,8 @@ def new_waves(record: dict, spec: dict | None = None) -> dict[str, str]:
         )
     driver.require(
         waves == sorted(expected),
-        f"this release decides the waves {sorted(expected)} (the spec's ruling "
-        f"and triage decisions), but the record names {waves}",
+        f"this release decides the waves {sorted(expected)} (the spec's triage "
+        f"decisions), but the record names {waves}",
     )
     written = {}
     for wave in waves:
@@ -356,6 +358,19 @@ def base_wave_releases(waves: dict) -> dict:
         f"release 20261111's evidence leaves {unfilled} unfilled, not {FILL_WAVES}",
     )
     filled = fill_release()
+    # Review r1 (r1-freeze-3): Terra's check, restored. Each wave's decisions
+    # were written no later than the commit that published them.
+    late = [
+        wave
+        for wave in FILL_WAVES
+        if not base[wave].get("adjudications_written_on", "9999")
+        <= filled["committed_on"]
+    ]
+    driver.require(
+        not late,
+        f"release 20261111's waves {late} were written after its release was "
+        f"committed ({filled['committed_on']})",
+    )
     changed = [
         wave
         for wave in BASE_WAVES
@@ -372,12 +387,51 @@ def base_wave_releases(waves: dict) -> dict:
     return out
 
 
-def verify_base_cases(evidence: dict, ours: set[str]) -> None:
+def fill_published(filled: dict) -> dict[str, dict]:
+    """For each decision of release 20261111's FILL_WAVES, as BASE_COMMIT's
+    record holds it, the verdict that release published, in the form
+    date_terra_judge_verdicts.updated_evidence wrote for the 2026-10-14 wave.
+
+    Review r1 (r1-freeze-3): a committed wave's release published the verdict
+    each of its decisions reviewed (tests/test_adjudications.py), so filling
+    a wave's commit fills its decisions' 'published' too. Release 20261111's
+    evidence lists each of these cases, without a 'published'."""
+    base = base_evidence()["cases"]
+    published = {}
+    for entry in driver.base_adjudication_record()["adjudications"]:
+        if entry["adjudicated_on"] not in FILL_WAVES:
+            continue
+        case = case_id(entry)
+        driver.require(
+            case in base and "published" not in base[case],
+            f"{case}: release 20261111's evidence does not list it unpublished",
+        )
+        published[case] = {
+            "release": filled["release"],
+            "commit": filled["commit"],
+            "judge_model": entry["judge_model"],
+            "case_failure_source": entry["judge_failure_source"],
+            "case_failure_subtype": entry["judge_failure_subtype"],
+            "judged_on_utc": entry.get("judged_on_utc"),
+        }
+    driver.require(
+        published, f"release 20261111 published no {list(FILL_WAVES)} decision"
+    )
+    return published
+
+
+def verify_base_cases(
+    evidence: dict, ours: set[str], fills: dict[str, dict] | None = None
+) -> None:
     """Review r1, M14 (Z P3-3): every case outside this release's waves is
     release 20261111's evidence for it, and so is the rest of the file
     beside the waves. A case this release's waves decide keeps release
     20261111's fields too, if it has any, besides the two this step writes:
-    'current', the stage verdict, and 'published', which it drops."""
+    'current', the stage verdict, and 'published', which it drops. A case
+    of the filled waves (``fills``, fill_published) may also carry the
+    'published' an earlier pass of this step gave it, and nothing else
+    (review r1, r1-freeze-3)."""
+    fills = fills or {}
     base = base_evidence()
     driver.require(
         {k: v for k, v in evidence.items() if k not in ("wave_releases", "cases")}
@@ -388,7 +442,12 @@ def verify_base_cases(evidence: dict, ours: set[str]) -> None:
     changed = sorted(
         case
         for case in set(cases) | set(before)
-        if case not in ours and cases.get(case) != before.get(case)
+        if case not in ours
+        and cases.get(case) != before.get(case)
+        and not (
+            case in fills
+            and cases.get(case) == {**before[case], "published": fills[case]}
+        )
     )
     written = ("current", "published")
     changed += sorted(
@@ -404,17 +463,23 @@ def verify_base_cases(evidence: dict, ours: set[str]) -> None:
 
 
 def updated_evidence(evidence: dict, stage: Path, record: dict) -> dict:
-    """The evidence, checked against this release and given its waves: the
-    earlier waves are release 20261111's, all published, and stay as they
-    are; this release's waves join uncommitted, and each of their decisions
-    gains the stage verdict it names ('current')."""
+    """The evidence, checked against this release and given its waves:
+    release 20261111's waves are all published, its two unfilled ones now
+    with PR #260's merge and each of their decisions with the verdict that
+    merge published (fill_published); this release's waves join uncommitted,
+    and each of their decisions gains the stage verdict it names
+    ('current') in place of any 'published'."""
     evidence = copy.deepcopy(evidence)
     waves = base_wave_releases(evidence["wave_releases"])
+    fills = fill_published(waves[FILL_WAVES[0]])
     new = new_waves(record)
     verify_base_cases(
         evidence,
         {case_id(e) for e in record["adjudications"] if e["adjudicated_on"] in new},
+        fills,
     )
+    for case, published in fills.items():
+        evidence["cases"][case]["published"] = dict(published)
     for wave, written in new.items():
         waves[wave] = {
             "commit": None,

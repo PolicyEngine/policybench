@@ -180,7 +180,6 @@ FREEZE_KEPT = (
     "verify_repository_inputs",
     "verify_scored_outputs",
     "verify_judge_provenance",
-    "dating_preview",
     "verify_references",
     "verify_explanations",
     "verify_adjudication_record",
@@ -960,3 +959,22 @@ def test_the_dry_run_runs_every_gate_and_writes_nothing(tmp_path, monkeypatch, c
     out = capsys.readouterr().out
     assert "nothing written" in out and "MOCK dating preview" in out
     assert sorted(p.name for p in stage.iterdir()) == ["data-board57.json", "inputs"]
+
+
+# --- The dry run's dating line (review r1, r1-freeze-6) -------------------------
+
+
+def test_the_dating_line_names_the_restated_cases_or_the_stop(tmp_path):
+    record = driver.base_adjudication_record()
+    path = tmp_path / freeze.ADJUDICATIONS
+    path.write_text(json.dumps(record))
+    case = "us__scenario_122__state_refundable_credits"
+    assert freeze.dating_preview(path, frozenset({case})) == (
+        "Dating step: the record the freeze commits holds decisions on 1 "
+        "re-opened case, which date_adds1125_judge_verdicts.py restates: " + case
+    )
+    line = freeze.dating_preview(path, frozenset({"us__scenario_000__MOCK"}))
+    assert "no committed decision is on a re-opened case" in line
+    assert "release 20261111's two waves stay unfilled" in line
+    assert "docs/adds1125/design.md, By hand" in line
+    assert "saved relaxation patch" not in line
