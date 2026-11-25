@@ -400,3 +400,6 @@ def test_kept_dating_code_is_fable52s(name):
     mine = _functions(REPO / "scripts/date_adds1125_judge_verdicts.py", rename)
     theirs = _functions(REPO / "scripts/date_fable52_judge_verdicts.py", {})
     assert mine[name] == theirs[name]
+    # Review r1, r1-tests-docs-11: the renaming would hide a stale literal.
+    own = _functions(REPO / "scripts/date_adds1125_judge_verdicts.py", {})[name]
+    assert "20261027" not in own and "fable52" not in own

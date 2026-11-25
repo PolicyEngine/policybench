@@ -29,7 +29,7 @@ The spec's `runs` block holds each run's expected figures and names a source for
 
 ## What carries over, and what is gone
 
-The driver forks `finish_fable52.py`; `tests/test_finish_adds1125.py` holds 72 of its functions identical to Fable 5.2's code, docstrings aside. That keeps the judge identity and per-case schema gates, the judge transcript and provenance gates, the by-model guards and the reader that opens only the bound combined `us/predictions.csv`, the export's scratch copy and promotion of every bound file triage changed, `require_release_stage`, the receipt's repository-input bindings, the seed binding and `committed_amendments`. `RELEASE_TAG` (`dashboard-data-20261126`) has one definition, in the driver; the spec and the freeze must agree with it. Template v2 (`JUDGE_TEMPLATE_VERSION = 2`) renders every new or re-opened case; a carried verdict keeps its sidecar's version and its seed bytes. A carried verdict without its sidecar is refused; a new one without a bound sidecar, or on another template version, stays pending and is set aside. `CARRIED_USAGE` keeps Fable 5's published usage. PR #230's rule prices an uncosted row only when it recorded both token counts, and PR #231's call-provenance columns must survive the fold. Claude rows pass through unchanged (#261 changed only how new Anthropic runs count thinking tokens; none of the five is a Claude model).
+The driver forks `finish_fable52.py`; `tests/test_finish_adds1125.py` holds 71 of its functions identical to Fable 5.2's code, docstrings aside, and requires each to name neither Fable 5.2's base tag nor its folder before the comparison renames them. `verify_publication_record` left that list in review r1: its code is Fable's, but the pin it reads changed meaning, so it now reads `BUILD_REFERENCE_SHA256` and its tests run on the committed files. The freeze keeps 33 of Fable 5.2's functions the same way; `verify_committed_references`, `verify_frozen` and `dating_preview` changed and are tested directly, and `tests/test_freeze_adds1125.py` binds every call between the three scripts to its callee's signature. That keeps the judge identity and per-case schema gates, the judge transcript and provenance gates, the by-model guards and the reader that opens only the bound combined `us/predictions.csv`, the export's scratch copy and promotion of every bound file triage changed, `require_release_stage`, the receipt's repository-input bindings, the seed binding and `committed_amendments`. `RELEASE_TAG` (`dashboard-data-20261126`) has one definition, in the driver; the spec and the freeze must agree with it. Template v2 (`JUDGE_TEMPLATE_VERSION = 2`) renders every new or re-opened case; a carried verdict keeps its sidecar's version and its seed bytes. A carried verdict without its sidecar is refused; a new one without a bound sidecar, or on another template version, stays pending and is set aside. `CARRIED_USAGE` keeps Fable 5's published usage. PR #230's rule prices an uncosted row only when it recorded both token counts, and PR #231's call-provenance columns must survive the fold. Claude rows pass through unchanged (#261 changed only how new Anthropic runs count thinking tokens; none of the five is a Claude model).
 
 Removed, because they served only Max's ruled exclusion d2180: `--step install-exclusions`, the ruled half of `--step adjudicate-exclusions` (now `--step adjudicate`, which appends triage decisions only), the spec's `proposals`, `record_edits`, `derivation_insert`, `decided_on`, `wave_sentence`, `adjudications`, `restated_adjudications` and `adjudications_written_on` keys (a spec naming any of them is refused), `spec_records`, `build_release_exclusions`, `write_release_exclusions`, `release_exclusions_sha256`, `exclusion_entry`, the stage's `exclusions_installed` record, and export's scope export (`exclusion_scope_problems`). Every step instead holds every staged reference file, the exclusion record included, to release 20261111's bytes (`verify_reference_pins` takes no override). With the base's record, export's incumbent checks run on the release payload itself: every incumbent's `modelStats` must be release 20261111's byte for byte, and so must the rest of what incumbents share with the base (`base_restoration_problems`).
 
@@ -38,8 +38,8 @@ Added:
 - `scripts/run_gates_adds1125.py` and `--step run-gates`: the eleven run-folder gates below.
 - `require_new_model_costs`: every new model's row must carry a finite `costUsd` above zero, and export prints each beside the spec's gated spend for the lead to compare. PR #273's `require_published_costs` is not on main, so the driver carries this equivalent check for the five new rows; the incumbents are held byte for byte.
 - `discover_new_models` reads each run's folder from the spec's run block (`<runs>/<slug>/run`), since the five runs sit in separate run roots.
-- The freeze requires `release-ready.json` to bind the committed `run_gates.json` and reruns `verify_run_gate_pins`.
-- The dating step fills release 20261111's two waves (2026-11-01 and 2026-11-11), which its evidence left without a commit, from PR #260's merge, as the Terra release filled the 2026-10-14 wave.
+- The freeze requires `release-ready.json` to bind the committed `run_gates.json` and reruns `verify_run_gate_pins`. It records the predictions asset's sha256 in the receipt (`predictions_asset_sha256`), and `--finalize` holds the asset and the frozen `predictions.csv.gz` to it. The manifest's exclusion block must keep release 20261111's every leaf.
+- The dating step fills release 20261111's two waves (2026-11-01 and 2026-11-11), which its evidence left without a commit, from PR #260's merge, and gives each of their four decisions the verdict that merge published, as the Terra release filled the 2026-10-14 wave.
 
 ## The run-folder gates
 
@@ -63,7 +63,7 @@ Latency columns are each row's share of its request; no gate reads them as a cal
 
 ## Blank outputs
 
-A blank answer stays blank: gate 11 and the layout check refuse any retry or row-repair output (`retry_eval.response_retry_units` and `row_repair.row_repair_targets` select blanks), and the fold copies each run's cells as text. The audit builds a case only where some model is wrong. A case whose every wrong row is blank is `parse_failure_only`: it gets no prompt, no case folder and no verdict, and collection classifies its rows deterministically (`budget_exhausted_at_ceiling` where the run recorded it, `parse_contract_failure` otherwise). A case with a numeric wrong answer and a new model's blank goes to the judge with the blank listed as "missing"; collection keeps a recorded `budget_exhausted_at_ceiling` whatever the judge says (`audit._row_failure_source`), and such a case is re-opened and needs a new verdict like any other. `verify_verdict_inventory` refuses a judged case without a bound verdict.
+A blank answer stays blank: gate 11 and the layout check refuse any retry or row-repair output (`retry_eval.response_retry_units` and `row_repair.row_repair_targets` select blanks), and the fold copies each run's cells as text. The audit builds a case only where some model is wrong. A case whose every wrong row is blank is `parse_failure_only`: it gets no prompt, no case folder and no verdict, and collection classifies its rows deterministically (`budget_exhausted_at_ceiling` where the run recorded it, `parse_contract_failure` otherwise). A case with a numeric wrong answer and a new model's blank goes to the judge with the blank listed as "missing"; collection keeps a recorded `budget_exhausted_at_ceiling` whatever the judge says (`audit._row_failure_source`), and such a case is re-opened and needs a new verdict like any other. A judged case without a bound verdict stays pending (`validate_verdicts`), and `triage` and `provenance` refuse a stage that holds one ("missing or invalid verdicts; run judge"); `verify_verdict_inventory` refuses a verdict outside the manifest's judged cases.
 
 ## Command sequence
 
@@ -74,6 +74,7 @@ cd ~/PolicyEngine/policybench-wt/board-adds1125
 export OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD" LITELLM_LOCAL_MODEL_COST_MAP=True
 unset OPENAI_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY
 PB_PY="$PWD/.venv/bin/python"
+PB_RUN=us_full_run_20260612_policyengine_4_16_1_populace
 PB_RUNS=~/PolicyEngine/policybench/results/local
 PB_SEED=~/reviews/policybench-fable-5-2/worktree-results/stage/audit
 PB_GROUNDING=~/PolicyEngine/policybench/results/local/unified_audit/grounding.csv
@@ -105,7 +106,10 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
      --audit-seed "$PB_SEED" --grounding "$PB_GROUNDING"
    "$PB_PY" scripts/finish_adds1125.py --step prepare --runs-root "$PB_RUNS" \
      --stage-dir "$PB_STAGE" --audit-seed "$PB_SEED" --grounding "$PB_GROUNDING"
-   # The lead supplies the authorized isolated judge login to these commands.
+   # The lead supplies the authorized isolated judge login to these commands:
+   # the lane's configuration directory and, for a keychain-token lane, its
+   # CLAUDE_CODE_OAUTH_TOKEN and the AUDIT_ACCOUNT it logs in as
+   # (scripts/run_audit_claude.sh, "Credentials").
    export CLAUDE_CONFIG_DIR="[LEAD: the isolated judge login's configuration directory]"
    "$PB_PY" scripts/finish_adds1125.py --step judge --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/restate_gpt61sol_adjudications.py --stage-dir "$PB_STAGE" \
@@ -121,8 +125,15 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/finish_adds1125.py --step provenance --stage-dir "$PB_STAGE"
    ```
 
-   With no triage decision, `adjudicate` writes the restated record back unchanged. If triage stops on flags or unresolved rows, record each permitted decision in the spec's `triage_adjudications` with `triage_decided_on` [LEAD: YYYY-MM-DD] and `triage_adjudications_written_on` [LEAD: YYYY-MM-DD, on or after that day and each of its cases' verdict days, no later than the day `adjudicate` runs]; put the staged record back to release 20261111's (`git show e61eea4c:annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json`), rerun the restate script, then `adjudicate`, `triage` and `provenance`. Commit `docs/adds1125/judge_provenance.json` with its generated note unedited.
-6. Set the spec's `snapshot_date` [LEAD: the UTC day of the freeze, YYYY-MM-DD], commit it, then export and freeze:
+   With no triage decision, `adjudicate` writes the restated record back unchanged. If triage stops on flags or unresolved rows, record each permitted decision in the spec's `triage_adjudications` with `triage_decided_on` [LEAD: YYYY-MM-DD] and `triage_adjudications_written_on` [LEAD: YYYY-MM-DD, on or after that day and each of its cases' verdict days, no later than the day `adjudicate` runs]; put the staged record back to release 20261111's,
+
+   ```bash
+   git show "e61eea4c:annotations/$PB_RUN/us_adjudications.json" \
+     > "$PB_STAGE/publish/$PB_RUN/annotations/us_adjudications.json"
+   ```
+
+   rerun the restate script, then `adjudicate`, `triage` and `provenance`. Commit `docs/adds1125/judge_provenance.json` with its generated note unedited.
+6. Set the spec's `snapshot_date` [LEAD: the UTC day of the freeze, YYYY-MM-DD], commit it, then export and freeze. If the release day moves, change `RELEASE_TAG` in `scripts/finish_adds1125.py` and the spec's `release_tag` in the same commit, before export: the freeze refuses a spec that names another release, and the tests read the tag from the spec.
 
    ```bash
    "$PB_PY" scripts/finish_adds1125.py --step export --stage-dir "$PB_STAGE"
@@ -141,7 +152,18 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE" --finalize
    ```
 
-   The publication check reads PyPI, so only the lead runs it. It requires the build's three reference files to equal the `--snapshot` copies byte for byte; the build's exclusion record holds 49 records and the run directory's 50 (d2180's among them), so it takes the committed build itself, as release 20261111's lead passed it, and counts d2180's output as scored. `--finalize` requires the check's record to name PyPI's newest engine at its read, a read on or after `snapshot_date`, and no scored output moved (`verify_publication_record`).
+   The publication check reads PyPI, so only the lead runs it. It requires the build's three reference files to equal the `--snapshot` copies byte for byte; the build's exclusion record holds 49 records and the run directory's 50 (d2180's among them), so it takes the committed build itself, as release 20261111's lead passed it, and counts d2180's output as scored. `--finalize` requires the check's record to name PyPI's newest engine at its read, a read on or after `snapshot_date`, and no scored output moved (`verify_publication_record`, which holds the record to the build's own files, `BUILD_REFERENCE_SHA256`). It also requires `snapshot_date` to be the day the frozen manifest states, and the stage's `predictions.csv.gz` and the frozen one to be the asset the freeze recorded.
+
+## By hand
+
+- **Run gates.** Gate 7 marks an output exhausted only when its last request used the whole ceiling (`completion_tokens == completion_budget_tokens == ceiling`). Neon's records show that equality; Carbon's are unread here. If the first `--step run-gates` fails gate 7 on Carbon, read the two calls and rule before changing the check: a looser check needs a ruling.
+- **Per-run figures.** The spec holds each run's counts and spend with their sources, and gate 7 holds the exhausted counts; each exhausted output is a blank, which scores as a miss. Keep the branch local until the release pull request publishes the rows, or move the figures to a private file the spec binds by sha256.
+- **The dating step's stop.** The freeze's dry run ends with a "Dating step:" line. If it says the record holds no decision on a re-opened case, `scripts/date_adds1125_judge_verdicts.py` will stop ("no committed decision is on a re-opened case") before it writes either file, so release 20261111's two waves stay unfilled. Rule before the freeze on relaxing that stop, so the step writes the evidence with the filled waves and no restatement file, and have a model other than the five review the change.
+- **Test pins the freeze and the dating step move.** After the dating step, before the full suite, move these pins to the dated files, as Fable 5.2's `7bdfa564` and `8ded88fe` did:
+  - `tests/test_adjudications.py` reads Fable 5.2's dating evidence (`docs/fable52/judge_verdicts_*.json`) and spec. `test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release` pins the uncommitted waves to 2026-11-01 and 2026-11-11, which this release's dating step fills; afterwards only this release's triage wave, if any, is uncommitted. `test_published_verdicts_in_the_evidence_match_each_wave_release` pins the restated set to scenario_039's federal income tax and scenario_100's state refundable credits, which now carry what PR #260 published; afterwards it holds the decisions this release's triage wave decides anew, if any. The decision counts grow by one per triage decision.
+  - The files that pin release 20261111's board, 52 models or its tag: `tests/test_paper_results.py`, `tests/test_snapshot_artifacts.py`, `tests/test_disclosures.py`, `tests/test_call_provenance.py`, `tests/test_build_references_upgrade_1022.py`, `tests/test_date_terra_judge_verdicts.py`, and `tests/test_notes.py`, which adds release 20261111 to the superseded releases. Run each after the freeze and move only the pins the five rows move.
+  - `tests/test_freeze_adds1125.py` reads the spec's snapshot day from a MOCK copy, so committing the day moves no pin there.
+- **Existing tests.** One existing test changed: `tests/test_reasoning_effort_override.py` counts eight freezers, the new freeze among them, and checks that its `main` calls `validate_treatment` before any write. The build ran only the new test files and the files its changes touch; the GPT-6.1 Terra and Gemini 4 Argon test files were not run. No existing script or data file changed, so they read nothing this branch changes (reasoned, not run).
 
 ## Completion record
 

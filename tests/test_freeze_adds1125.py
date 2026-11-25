@@ -236,6 +236,9 @@ def test_kept_freeze_code_is_fable52s(name):
     mine = _functions(REPO / "scripts/freeze_adds1125.py", rename)
     theirs = _functions(REPO / "scripts/freeze_fable52.py", {})
     assert mine[name] == theirs[name]
+    # Review r1, r1-tests-docs-11: the renaming would hide a stale literal.
+    own = _functions(REPO / "scripts/freeze_adds1125.py", {})[name]
+    assert "20261027" not in own and "fable52" not in own
 
 
 # --- Committed wording amendments survive the freeze ---------------------------
@@ -978,3 +981,4 @@ def test_the_dating_line_names_the_restated_cases_or_the_stop(tmp_path):
     assert "release 20261111's two waves stay unfilled" in line
     assert "docs/adds1125/design.md, By hand" in line
     assert "saved relaxation patch" not in line
+    assert "\n## By hand\n" in (REPO / "docs/adds1125/design.md").read_text()
