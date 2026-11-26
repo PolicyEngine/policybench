@@ -37,8 +37,20 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import finish_adds1125 as driver  # noqa: E402
 from date_adds0928_judge_verdicts import _evidence  # noqa: E402
 
-# Named for the release tag's date (dashboard-data-YYYYMMDD).
-OUT = ROOT / f"docs/adds1125/judge_verdicts_{driver.RELEASE_TAG[-8:]}.json"
+
+def release_day_label(tag: str) -> str:
+    """The eight digits of a release tag's day, dashboard-data-YYYYMMDD with
+    an optional letter (the freeze's --tag form). Review r3 (r3-freeze-5):
+    the tag's last eight characters are the day only without the letter."""
+    match = re.fullmatch(r"dashboard-data-(\d{8})[a-z]?", tag)
+    driver.require(match is not None, f"{tag!r} is not dashboard-data-YYYYMMDD[a-z]")
+    return match.group(1)
+
+
+# Named for the release tag's day (dashboard-data-YYYYMMDD[a-z]).
+OUT = (
+    ROOT / f"docs/adds1125/judge_verdicts_{release_day_label(driver.RELEASE_TAG)}.json"
+)
 EVIDENCE = ROOT / "reference_audit/2026-09-28/verification/judge_verdicts.json"
 # Release 20261111's waves: release 20261014's seven, each naming the commit
 # that published it, and its own two, which its evidence left unfilled

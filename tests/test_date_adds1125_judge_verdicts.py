@@ -152,6 +152,54 @@ def test_every_decision_of_a_committed_wave_names_what_its_release_published():
     } == base
 
 
+def test_each_filled_case_publishes_release_20261111s_current_verdict():
+    """Review r3, r3-tests-docs-3: the fill derives 'published' from each
+    decision's own judge fields, so the test above shares its source. Release
+    20261111's dating evidence at BASE_COMMIT records each case's current
+    verdict on its own ('current': judge, classes, judged_at_utc); each
+    filled case's published verdict must be that one."""
+    evidence = filled_evidence()
+    base = dating.base_evidence()["cases"]
+    for case in FILLED:
+        published = evidence["cases"][case]["published"]
+        current = base[case]["current"]
+        assert {
+            "judge_model": published["judge_model"],
+            "case_failure_source": published["case_failure_source"],
+            "case_failure_subtype": published["case_failure_subtype"],
+            "judged_on_utc": published["judged_on_utc"],
+        } == {
+            "judge_model": current["judge_model"],
+            "case_failure_source": current["case_failure_source"],
+            "case_failure_subtype": current["case_failure_subtype"],
+            "judged_on_utc": current["judged_at_utc"][:10],
+        }, case
+
+
+@pytest.mark.parametrize(
+    "tag, label",
+    [
+        ("dashboard-data-20261126", "20261126"),
+        ("dashboard-data-20261126b", "20261126"),
+        ("dashboard-data-20261201", "20261201"),
+    ],
+)
+def test_the_output_is_named_for_the_tags_day(tag, label):
+    """Review r3, r3-freeze-5: a suffixed tag names the file by its day."""
+    assert dating.release_day_label(tag) == label
+    assert dating.OUT.name == (
+        f"judge_verdicts_{dating.release_day_label(driver.RELEASE_TAG)}.json"
+    )
+
+
+@pytest.mark.parametrize(
+    "tag", ["dashboard-data-2026112", "dashboard-data-20261126bb", "data-20261126"]
+)
+def test_a_tag_outside_the_freezes_form_names_no_file(tag):
+    with pytest.raises(SystemExit, match="is not dashboard-data-YYYYMMDD"):
+        dating.release_day_label(tag)
+
+
 def test_a_second_pass_keeps_the_filled_evidence():
     evidence = filled_evidence()
     again = dating.updated_evidence(
