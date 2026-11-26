@@ -127,7 +127,13 @@ clean at the design's run commit (as ``git status --porcelain`` lists it, so
 under the checkout's status settings; a Git read of the checkout that fails
 refuses), the machine is on AC power with the
 lid open, and the runs folder holds no
-records: a run is never resumed. Before its first write a launch takes
+records: a run is never resumed. The launch shell must set
+``LITELLM_LOCAL_MODEL_COST_MAP=True``, so LiteLLM loads its bundled cost map at
+import, and may set no other ``POLICYBENCH_*`` or ``LITELLM_*`` name and no
+provider base URL (``OPENAI_BASE_URL``, ``OPENAI_API_BASE``,
+``ANTHROPIC_BASE_URL``, ``ANTHROPIC_API_BASE`` or ``GEMINI_API_BASE``): each
+can change the treatment's requests, and the design binds none of them. Before
+its first write a launch takes
 ``stage.lock`` in the runs folder with an exclusive create and checks again,
 under it, that the folder holds no records; a second launch, or a lock an
 earlier launch left, refuses. The design's ``workers``, the engine
@@ -312,6 +318,30 @@ DROPPED = {
     "loo-labels-flat": ("labels", "flat"),
 }
 HOUSEHOLDS = 120
+# Names the preflight refuses in the launch shell, since the design binds none of
+# them and each can change the treatment's requests (r8 code 8,
+# launch-env.md:238-266). POLICYBENCH_ names are the treatment's own: the
+# extractor reads the request and wall timeouts at import, the tool choice at
+# each call and the answer contract in model_profile. LITELLM_ names are
+# LiteLLM 1.88.1's: LITELLM_DROP_PARAMS and LITELLM_MODIFY_PARAMS
+# (litellm/__init__.py:220-221), LITELLM_ROUTE_ALL_CHAT_OPENAI_TO_RESPONSES
+# (:226) and LITELLM_REASONING_AUTO_SUMMARY change a request. The five base
+# URLs are the provider endpoints LiteLLM sends to. OPENAI_ORGANIZATION and
+# OPENAI_PROJECT stay allowed: they choose a billing account, which the spend
+# ledger covers.
+AMBIENT_PREFIXES = ("POLICYBENCH_", "LITELLM_")
+AMBIENT_NAMES = (
+    "OPENAI_BASE_URL",
+    "OPENAI_API_BASE",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_API_BASE",
+    "GEMINI_API_BASE",
+)
+# The one LITELLM_ name the run sets, and must: LiteLLM reads it once at import
+# and loads its bundled cost map only when the value, lowered, is "true";
+# otherwise it fetches the map from the network and falls back to the bundled
+# one only on failure (litellm_core_utils/get_model_cost_map.py:248-262).
+BUNDLED_COST_MAP_NAME = "LITELLM_LOCAL_MODEL_COST_MAP"
 # A launch's exclusive lock in the runs folder, taken before the stage's first
 # write and never removed: a second launch, or a leftover lock, refuses.
 STAGE_LOCK = "stage.lock"
@@ -4792,6 +4822,25 @@ def _preflight(
         key = pilot.provider_key(pilot.model_profile(model).model_id)
         if not os.environ.get(key):
             problems.append(f"{model}: {key} is not set")
+    # The launch shell's request settings (r8 code 8): the bundled cost map is
+    # required, with LiteLLM's own test of the value, and every other
+    # POLICYBENCH_ or LITELLM_ name, and each provider base URL, refuses.
+    bundled_cost_map = os.environ.get(BUNDLED_COST_MAP_NAME, "").lower() == "true"
+    if not bundled_cost_map:
+        problems.append(
+            f"the environment must set {BUNDLED_COST_MAP_NAME}=True: without it "
+            "LiteLLM loads its cost map from the network at import, which can "
+            "change the model entries the treatment registers and the requests "
+            "it sends"
+        )
+    for name in sorted(os.environ):
+        if name != BUNDLED_COST_MAP_NAME and (
+            name.startswith(AMBIENT_PREFIXES) or name in AMBIENT_NAMES
+        ):
+            problems.append(
+                f"the environment sets {name}; unset it: names of this kind can "
+                "change the treatment's requests, and the design doesn't bind them"
+            )
     problems.extend(record_leftover_problems(design, stage))
     ac, lid = host_power()
     if not (ac and lid):

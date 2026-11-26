@@ -76,6 +76,30 @@ def keep_litellm_gemini_config(monkeypatch):
     return VertexGeminiConfig
 
 
+# The names the runner's preflight refuses in the launch shell
+# (scripts/confirmatory_run.py, AMBIENT_PREFIXES and AMBIENT_NAMES), written out
+# here so that a reversion of those constants doesn't change what a test clears.
+AMBIENT_REFUSED_PREFIXES = ("POLICYBENCH_", "LITELLM_")
+AMBIENT_REFUSED_NAMES = (
+    "OPENAI_BASE_URL",
+    "OPENAI_API_BASE",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_API_BASE",
+    "GEMINI_API_BASE",
+)
+
+
+@pytest.fixture(autouse=True)
+def clear_ambient_request_settings(monkeypatch):
+    """Start every test with none of the names the preflight refuses and with
+    the bundled cost map it requires, so a shell that sets one of them, or
+    lacks the cost map, fails no unrelated node (r8 code 8)."""
+    for name in list(os.environ):
+        if name.startswith(AMBIENT_REFUSED_PREFIXES) or name in AMBIENT_REFUSED_NAMES:
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+
 # ---------------------------------------------------------------- streams
 
 
@@ -3203,6 +3227,73 @@ def test_preflight_refuses_a_failed_checkout_status(world, tmp_path, monkeypatch
     assert len(refused) == 1 and not any(
         "not the run commit, clean" in problem for problem in problems
     ), f"the runner checkout's failed Git read refuses rule: {problems}"
+
+
+# r8 code 8: one ambient name per case, set over the autouse fixture's clean
+# environment. The first three are the treatment's own knobs, which the
+# extractor reads at import, at each call or in model_profile; the last two are
+# read by LiteLLM.
+AMBIENT_REQUEST_SETTINGS = {
+    "thinking-timeout": ("POLICYBENCH_THINKING_CLAUDE_REQUEST_TIMEOUT_SECONDS", "301"),
+    "tool-choice": ("POLICYBENCH_TOOL_CHOICE", "auto"),
+    "contract": ("POLICYBENCH_CONTRACT_OVERRIDE", "tool"),
+    "drop-params": ("LITELLM_DROP_PARAMS", "1"),
+    "base-url": ("OPENAI_BASE_URL", "http://invalid.example"),
+}
+BUNDLED_COST_MAP_REFUSAL = (
+    "the environment must set LITELLM_LOCAL_MODEL_COST_MAP=True: without it "
+    "LiteLLM loads its cost map from the network at import, which can change the "
+    "model entries the treatment registers and the requests it sends"
+)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [*AMBIENT_REQUEST_SETTINGS, "cost-map-unset", "cost-map-false", "control"],
+)
+def test_preflight_refuses_ambient_request_settings(world, tmp_path, monkeypatch, case):
+    """A launch shell that sets a POLICYBENCH_ or LITELLM_ name, or a provider
+    base URL, refuses before any write, naming it; one without
+    LITELLM_LOCAL_MODEL_COST_MAP=True refuses with the cost map's own words.
+    The control sets OPENAI_PROJECT, which chooses a billing account and stays
+    allowed, over the fixture's bundled cost map."""
+    w = world(models=("gpt-6-luna",))
+    design = complete_preflight_design(w, tmp_path)
+    monkeypatch.setattr(cr, "host_power", lambda: (True, True))
+    runs = Path(design["runs"])
+    before = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
+    if case in AMBIENT_REQUEST_SETTINGS:
+        name, value = AMBIENT_REQUEST_SETTINGS[case]
+        monkeypatch.setenv(name, value)
+    elif case == "cost-map-unset":
+        monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP")
+    elif case == "cost-map-false":
+        monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "False")
+    else:
+        monkeypatch.setenv("OPENAI_PROJECT", "proj_example")
+    problems = cr.preflight(design, ("gpt-6-luna",))
+    after = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
+    assert after == before, (
+        f"preflight ambient request settings rule: the runs root changed: {after}"
+    )
+    cost_map = [p for p in problems if "LITELLM_LOCAL_MODEL_COST_MAP" in p]
+    if case in AMBIENT_REQUEST_SETTINGS:
+        refusal = (
+            f"the environment sets {name}; unset it: names of this kind can change "
+            "the treatment's requests, and the design doesn't bind them"
+        )
+        assert refusal in problems, (
+            f"preflight ambient request settings rule: {problems}"
+        )
+    elif case.startswith("cost-map-"):
+        assert cost_map == [BUNDLED_COST_MAP_REFUSAL], (
+            f"preflight bundled cost map rule: {problems}"
+        )
+    else:
+        assert not any("OPENAI_PROJECT" in p for p in problems), (
+            f"preflight ambient request settings rule: {problems}"
+        )
+        assert cost_map == [], f"preflight bundled cost map rule: {problems}"
 
 
 @pytest.mark.parametrize(
