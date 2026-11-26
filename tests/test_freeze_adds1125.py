@@ -1265,6 +1265,58 @@ def test_the_record_gate_refuses_a_triage_wave_written_before_its_verdict(
         _record_gate(made)
 
 
+# --- What the freeze wrote, with a triage wave (review r5, r5-round-diff-2) ----
+#
+# The frozen fixture on a MOCK triage spec: the staged and the frozen record
+# are the record _record_stage(written=TRIAGE_DAY) builds, release 20261111's
+# with the MOCK triage decision appended and its wave named. verify_frozen
+# must hold the record to conventions naming the spec's wave
+# (driver.decision_wave(driver.triage_items())).
+
+
+def _write_frozen_record(frozen, record: dict) -> None:
+    """``record`` as both the staged and the frozen adjudication record."""
+    text = driver.record_text(record)
+    staged = frozen.arguments["stage"] / "publish" / freeze.RUN / "annotations"
+    for directory in (staged, frozen.annotations):
+        (directory / freeze.ADJUDICATIONS).write_text(text)
+
+
+@pytest.fixture
+def frozen_triage(frozen, tmp_path, monkeypatch):
+    work = tmp_path / "triage"
+    work.mkdir()
+    made = _record_stage(
+        work, monkeypatch, written=TRIAGE_DAY, judged_at="2026-11-26T09:00:00Z"
+    )
+    record = json.loads(made.staged.read_text())
+    _write_frozen_record(frozen, record)
+    return SimpleNamespace(frozen=frozen, record=record)
+
+
+def test_verify_frozen_takes_a_release_with_a_triage_wave(frozen_triage):
+    record = frozen_triage.record
+    assert [driver.case_id(e) for e in record["adjudications"]][-1] == TRIAGE_CASE
+    assert f"The {TRIAGE_DAY} wave's decisions" in record["date_conventions"]
+    freeze.verify_frozen(**frozen_triage.frozen.arguments)
+
+
+@pytest.mark.parametrize(
+    "keep_decision", [True, False], ids=["with the decision", "the base record"]
+)
+def test_verify_frozen_refuses_the_base_conventions_on_a_triage_release(
+    frozen_triage, keep_decision
+):
+    """The frozen record holds release 20261111's date conventions, which
+    name no triage wave, with or without the MOCK decision."""
+    record = copy.deepcopy(frozen_triage.record)
+    base = driver.base_adjudication_record()
+    record["date_conventions"] = base["date_conventions"]
+    _write_frozen_record(frozen_triage.frozen, record if keep_decision else base)
+    with pytest.raises(SystemExit, match="changes its note, schema or date"):
+        freeze.verify_frozen(**frozen_triage.frozen.arguments)
+
+
 def publication_root(root: Path) -> Path:
     """A synthetic checkout root holding release 20261111's publication record
     (the 2026-11-11 check of policyengine-us 2.116.21), its builder and the
