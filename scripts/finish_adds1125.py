@@ -4223,13 +4223,16 @@ def verify_publication_record(
     recorded = record["build_sha256"]
     checked = ENGINE_PREFIX + str(record.get("engine"))
     build = root / REFERENCE_BUILD_DIR
+    # Review r3 (r3-freeze-3): no scored output may move, on either engine.
+    # A record naming BASE_ENGINE needs scored_differ empty too, so a record
+    # that lists a moved scored output, or lists none at all, never passes.
+    # (sweep_timing.py writes no scored_differ when the reference engine is
+    # still PyPI's newest; 2.60.0 stopped being the newest on 2026-10-23, so
+    # --finalize, which requires the record's engine to be PyPI's newest at
+    # its read, could not take such a record either.)
     require(
-        (
-            checked == BASE_ENGINE
-            or (
-                engine_older(BASE_ENGINE, checked) and record.get("scored_differ") == []
-            )
-        )
+        (checked == BASE_ENGINE or engine_older(BASE_ENGINE, checked))
+        and record.get("scored_differ") == []
         and all(
             recorded.get(name) == BUILD_REFERENCE_SHA256[name]
             for name in BUILD_REFERENCE_FILES

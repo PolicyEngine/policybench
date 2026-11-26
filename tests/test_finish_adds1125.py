@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import datetime as dt
 import functools
 import hashlib
 import io
@@ -22,7 +23,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
-from hypothesis import example, given, settings
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 REPO = Path(__file__).resolve().parents[1]
@@ -30,6 +31,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import finish_adds1125 as driver  # noqa: E402
 import run_gates_adds1125 as gates  # noqa: E402
+from restate_gpt61sol_adjudications import JUDGE_FIELDS  # noqa: E402
 
 SNAPSHOT_PATH = driver.SNAPSHOT.relative_to(REPO)
 FIVE = {
@@ -226,7 +228,12 @@ def _pin(name, value):
     "edit, accepted",
     [
         (_set("engine", "2.60.0"), True),
-        (lambda r: r.update(engine="2.60.0", scored_differ=["moved"]), True),
+        # Review r3 (r3-freeze-3): a moved scored output stops the record on
+        # the base's engine too, and so does a record that lists none.
+        (lambda r: r.update(engine="2.60.0", scored_differ=["moved"]), False),
+        (lambda r: (r.update(engine="2.60.0"), r.pop("scored_differ")), False),
+        (lambda r: r.update(engine="2.60.0", scored_differ=None), False),
+        (lambda r: r.pop("scored_differ"), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=[]), True),
         (lambda r: r.update(engine="9.0.0", scored_differ=[["scenario_122"]]), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=None), False),
@@ -319,6 +326,44 @@ def test_at_finalize_the_record_checks_pypis_newest_on_the_snapshot_day(
     else:
         with pytest.raises(SystemExit, match="does not check the newest"):
             driver.verify_publication_record(base_timing_root, checked_on_or_after=day)
+
+
+@pytest.mark.parametrize(
+    "scored_differ",
+    [["scenario_122|state_refundable_credits"], None, "absent"],
+    ids=["a moved scored output", "null", "no scored_differ"],
+)
+def test_at_finalize_a_record_on_the_bases_engine_must_move_no_scored_output(
+    base_timing_root, scored_differ
+):
+    """Review r3, r3-freeze-3: a MOCK record of a check on 2.60.0, read on the
+    snapshot day when (MOCK) 2.60.0 was PyPI's newest, meets the currency
+    rule; it still stops unless it lists no moved scored output."""
+
+    def edit(timing):
+        record = timing["publication_check"]
+        record["engine"] = "2.60.0"
+        if scored_differ == "absent":
+            record.pop("scored_differ")
+        else:
+            record["scored_differ"] = scored_differ
+        timing["pypi"].update(
+            read_at_utc="2026-11-26T08:00:00Z", newest_at_read="2.60.0"
+        )
+
+    _edit_timing(base_timing_root, edit)
+    with pytest.raises(SystemExit, match="publication record disagrees"):
+        driver.verify_publication_record(
+            base_timing_root, checked_on_or_after="2026-11-26"
+        )
+    _edit_timing(
+        base_timing_root,
+        lambda timing: timing["publication_check"].update(scored_differ=[]),
+    )
+    record = driver.verify_publication_record(
+        base_timing_root, checked_on_or_after="2026-11-26"
+    )
+    assert (record["engine"], record["scored_differ"]) == ("2.60.0", [])
 
 
 # The spec's placeholder as the brief spells it, a literal (review r2,
@@ -1633,3 +1678,516 @@ def test_triage_refuses_a_stage_with_a_pending_verdict(audit, tmp_path, monkeypa
     monkeypatch.setattr(driver, "load_seed", lambda stage: {})
     with pytest.raises(SystemExit, match="missing or invalid verdicts; run judge"):
         driver.triage(SimpleNamespace(stage_dir=tmp_path), tmp_path / "no-bundle")
+
+
+# --- The record's allowed changes and the triage wave's day (review r3) -------
+#
+# Review r3 (r3-tests-docs-2): verify_adjudication_changes,
+# ruled_adjudication_problems and verify_written_days are Fable 5.2's code with
+# its ruled wave cut out, so KEPT leaves them out, and Fable's tests test
+# Fable's versions. These port Fable's two blocks to release 20261111's record
+# (driver.base_adjudication_record, read from git at BASE_COMMIT). The triage
+# decision, its case, its verdict and every edit below are MOCK.
+
+TRIAGE_DAY = "2026-11-26"
+TRIAGE_ITEM = {
+    "scenario_id": "scenario_950",
+    "variable": "mock_output",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "thresholds_rates",
+    "adjudicated_on": TRIAGE_DAY,
+    "reference_verdict": "affirmed",
+    "reference_basis": "MOCK: the reference's basis",
+    "reasoning": "MOCK: the developer affirms the flagged reference.",
+}
+TRIAGE_KEY = (TRIAGE_ITEM["scenario_id"], TRIAGE_ITEM["variable"])
+TRIAGE_CASE = "us__scenario_950__mock_output"
+# Identity fields: editing one moves the entry to another case.
+IDENTITY = ("country", "scenario_id", "variable")
+JSON_VALUES = st.recursive(
+    st.none() | st.booleans() | st.integers() | st.text(max_size=8),
+    lambda children: (
+        st.lists(children, max_size=3)
+        | st.dictionaries(st.text(max_size=5), children, max_size=3)
+    ),
+    max_leaves=6,
+)
+
+
+@functools.cache
+def _base_record_text() -> str:
+    return json.dumps(driver.base_adjudication_record())
+
+
+def base_entries() -> list[dict]:
+    """Release 20261111's 67 decisions, parsed, a fresh copy each call."""
+    from policybench.adjudications import parse_adjudications
+
+    return parse_adjudications(json.loads(_base_record_text()), "MOCK base")
+
+
+def triage_spec(written=TRIAGE_DAY, item=TRIAGE_ITEM) -> dict:
+    """A MOCK spec with one triage decision and its two days."""
+    return {
+        "triage_adjudications": [dict(item)],
+        "triage_decided_on": item["adjudicated_on"],
+        "triage_adjudications_written_on": written,
+    }
+
+
+def mock_case(cases: Path, name=TRIAGE_CASE, judged_at="2026-11-26T09:00:00+00:00"):
+    """A MOCK case with a bound verdict that flags its reference."""
+    case = cases / name
+    case.mkdir(parents=True)
+    verdict = _verdict([NEW])
+    verdict["reference_suspect"] = True
+    path = case / "verdict.json"
+    driver.write_json(path, verdict)
+    driver.write_json(
+        case / "verdict.meta.json",
+        {
+            "verdict_sha256": _sha(path),
+            "judge_model_requested": driver.JUDGE_MODEL,
+            "judge_model_reported": [driver.JUDGE_MODEL],
+            "judged_at_utc": judged_at,
+        },
+    )
+    return case
+
+
+@pytest.fixture
+def decided(tmp_path):
+    """The base's decisions, a MOCK case for the triage decision and the
+    entry triage_entry builds for it."""
+    cases = tmp_path / "cases"
+    mock_case(cases)
+    triage = driver.triage_items(triage_spec())
+    return SimpleNamespace(
+        base=base_entries(),
+        cases=cases,
+        triage=triage,
+        entry=driver.triage_entry(triage[0], cases / TRIAGE_CASE),
+    )
+
+
+def changes(decided, staged, rejudged=(), amendments=(), triage=()):
+    return driver.verify_adjudication_changes(
+        decided.base,
+        staged,
+        frozenset(rejudged),
+        list(amendments),
+        decided.cases,
+        triage=triage,
+    )
+
+
+def test_the_base_record_passes_as_it_stands(decided):
+    assert len(decided.base) == 67
+    every = {driver.case_id(entry) for entry in decided.base}
+    assert changes(decided, base_entries()) == 0
+    assert changes(decided, base_entries(), rejudged=every) == 0
+
+
+def test_the_triage_decision_passes_as_triage_entry_builds_it(decided):
+    staged = base_entries() + [decided.entry]
+    assert changes(decided, staged, {TRIAGE_CASE}, triage=decided.triage) == 0
+    after = {driver.case_id(e): e for e in staged}
+    assert driver.ruled_adjudication_problems({}, after, decided.cases, ()) == []
+    assert (
+        driver.ruled_adjudication_problems({}, after, decided.cases, decided.triage)
+        == []
+    )
+
+
+@pytest.mark.parametrize("reopened", [False, True])
+def test_a_dropped_decision_is_refused(decided, reopened):
+    staged = base_entries()
+    dropped = driver.case_id(staged.pop(10))
+    rejudged = {dropped} if reopened else ()
+    with pytest.raises(
+        SystemExit, match=re.escape(f"drop recorded decisions: ['{dropped}']")
+    ):
+        changes(decided, staged, rejudged)
+
+
+@pytest.mark.parametrize("move", [(3, 4), (0, 66), (66, 0)])
+def test_a_reordered_record_is_refused(decided, move):
+    staged = base_entries()
+    staged.insert(move[1], staged.pop(move[0]))
+    every = {driver.case_id(entry) for entry in staged}
+    for rejudged in ((), every):
+        with pytest.raises(SystemExit, match="change the committed entry order"):
+            changes(decided, staged, rejudged)
+
+
+def _swap_adjacent(entry: dict, names: list[str]) -> dict:
+    """``entry`` with the first two adjacent ``names`` swapped in key order."""
+    keys = list(entry)
+    for a, b in zip(keys, keys[1:], strict=False):
+        if a in names and b in names:
+            i = keys.index(a)
+            keys[i], keys[i + 1] = keys[i + 1], keys[i]
+            return {key: entry[key] for key in keys}
+    raise AssertionError("no two adjacent fields to swap")
+
+
+NON_JUDGE_EDITS = {
+    "the reasoning": lambda e: e.update(reasoning=e["reasoning"] + " MOCK edit."),
+    "the decided subtype": lambda e: e.update(adjudicated_failure_subtype="MOCK"),
+    "the decision day": lambda e: e.update(adjudicated_on="2026-11-26"),
+    "the reference basis": lambda e: e.update(reference_basis="MOCK basis"),
+    "an added field": lambda e: e.update(x_mock="MOCK"),
+    "a dropped field": lambda e: e.pop("reference_basis"),
+}
+
+
+@pytest.mark.parametrize("edit", sorted(NON_JUDGE_EDITS))
+@pytest.mark.parametrize("reopened", [False, True])
+def test_a_moved_decision_field_is_refused_on_any_case(decided, edit, reopened):
+    """Only a re-opened case's judge fields may change: a decision field
+    edited, added or dropped stops the record, re-opened or not."""
+    staged = base_entries()
+    NON_JUDGE_EDITS[edit](staged[10])
+    rejudged = {driver.case_id(staged[10])} if reopened else ()
+    with pytest.raises(SystemExit, match="beyond the re-judged cases' judge fields"):
+        changes(decided, staged, rejudged)
+
+
+@pytest.mark.parametrize("reopened", [False, True])
+def test_a_decision_fields_key_order_is_held(decided, reopened):
+    staged = base_entries()
+    names = [k for k in staged[10] if k not in JUDGE_FIELDS]
+    staged[10] = _swap_adjacent(staged[10], names)
+    rejudged = {driver.case_id(staged[10])} if reopened else ()
+    with pytest.raises(SystemExit, match="beyond the re-judged cases' judge fields"):
+        changes(decided, staged, rejudged)
+
+
+def test_a_reopened_cases_judge_fields_may_be_restated(decided):
+    staged = base_entries()
+    entry = staged[10]
+    present = sorted(JUDGE_FIELDS & set(entry))
+    assert present
+    for name in present:
+        entry[name] = f"MOCK restated {name}"
+    entry["judge_reference_suspect_source"] = "MOCK added judge field"
+    case = driver.case_id(entry)
+    assert changes(decided, staged, {case}) == 0
+    with pytest.raises(SystemExit, match="beyond the re-judged cases' judge fields"):
+        changes(decided, staged)
+
+
+@settings(max_examples=150, deadline=None)
+@given(data=st.data(), reopened=st.booleans())
+def test_any_edit_of_a_recorded_decision_stands_exactly_on_a_reopened_judge_field(
+    tmp_path_factory, data, reopened
+):
+    """For every entry, field and new value: the edit passes when the case is
+    re-opened and the field is a judge field, and stops the record otherwise."""
+    cases = tmp_path_factory.mktemp("no-cases")
+    base = base_entries()
+    staged = base_entries()
+    index = data.draw(st.integers(0, len(staged) - 1))
+    entry = staged[index]
+    name = data.draw(st.sampled_from([k for k in entry if k not in IDENTITY]))
+    value = data.draw(JSON_VALUES)
+    assume(json.dumps(value) != json.dumps(entry[name]))
+    entry[name] = value
+    rejudged = frozenset({driver.case_id(entry)} if reopened else ())
+    if reopened and name in JUDGE_FIELDS:
+        assert (
+            driver.verify_adjudication_changes(base, staged, rejudged, [], cases) == 0
+        )
+    else:
+        with pytest.raises(SystemExit, match="beyond the re-judged"):
+            driver.verify_adjudication_changes(base, staged, rejudged, [], cases)
+
+
+def test_a_new_decision_on_a_case_no_new_model_reopened_is_refused(decided):
+    staged = base_entries() + [decided.entry]
+    with pytest.raises(
+        SystemExit, match="add decisions on cases no new model re-opened"
+    ):
+        changes(decided, staged)
+
+
+def test_a_new_decision_the_spec_does_not_list_is_refused(decided):
+    """A decision on a re-opened case that no triage item lists: an
+    affirmation that bypasses triage's restrictions."""
+    staged = base_entries() + [decided.entry]
+    with pytest.raises(SystemExit, match="add decisions the spec does not list"):
+        changes(decided, staged, {TRIAGE_CASE})
+
+
+def test_a_triage_decision_on_a_case_no_new_model_reopened_is_refused(decided):
+    staged = base_entries() + [decided.entry]
+    with pytest.raises(
+        SystemExit, match="triage decisions name cases this stage did not re-open"
+    ):
+        changes(decided, staged, triage=decided.triage)
+
+
+def test_a_triage_decision_that_replaces_a_recorded_one_is_refused(decided):
+    staged = base_entries()
+    entry = staged[10]
+    case = driver.case_id(entry)
+    mock_case(decided.cases, case)
+    item = {**TRIAGE_ITEM, "scenario_id": entry["scenario_id"]}
+    item["variable"] = entry["variable"]
+    triage = driver.triage_items(triage_spec(item=item))
+    with pytest.raises(SystemExit, match="a triage decision replaces a recorded"):
+        changes(decided, staged, {case}, triage=triage)
+
+
+def test_a_listed_triage_decision_missing_from_the_record_is_refused(decided):
+    with pytest.raises(
+        SystemExit,
+        match=re.escape(f"Staged triage decisions: ['{TRIAGE_CASE}: no staged"),
+    ):
+        changes(decided, base_entries(), {TRIAGE_CASE}, triage=decided.triage)
+
+
+TRIAGE_EDITS = {
+    "the reasoning": lambda e: e.update(reasoning=e["reasoning"] + " MOCK edit."),
+    "the decided source": lambda e: e.update(
+        adjudicated_failure_source="parse_contract_failure"
+    ),
+    "the basis": lambda e: e.update(reference_basis="MOCK other basis"),
+    "the decision day": lambda e: e.update(adjudicated_on="2026-11-27"),
+    "the adjudicator": lambda e: e.update(adjudicator="MOCK adjudicator"),
+    "the judge": lambda e: e.update(judge_model="claude-opus-5"),
+    "the judge's subtype": lambda e: e.update(judge_failure_subtype="MOCK"),
+    "the judged day": lambda e: e.update(judged_on_utc="2026-11-25"),
+    "an added field": lambda e: e.update(x_mock="MOCK"),
+    "a dropped field": lambda e: e.pop("reference_basis"),
+}
+
+
+@pytest.mark.parametrize("edit", [*sorted(TRIAGE_EDITS), "the key order"])
+def test_a_triage_decision_off_its_built_entry_is_refused(decided, edit):
+    """Each field of the triage entry, its key order included, is what
+    triage_entry builds from the spec's item and the case's bound verdict."""
+    entry = copy.deepcopy(decided.entry)
+    if edit == "the key order":
+        entry = _swap_adjacent(entry, list(entry))
+    else:
+        TRIAGE_EDITS[edit](entry)
+    assert json.dumps(entry) != json.dumps(decided.entry)
+    staged = base_entries() + [entry]
+    after = {driver.case_id(e): e for e in staged}
+    assert driver.ruled_adjudication_problems(
+        {}, after, decided.cases, decided.triage
+    ) == [f"{TRIAGE_CASE}: differs from the triage decision's entry"]
+    with pytest.raises(SystemExit, match="differs from the triage decision's entry"):
+        changes(decided, staged, {TRIAGE_CASE}, triage=decided.triage)
+
+
+def _amendment(entry: dict, **changes) -> dict:
+    old = entry["reasoning"][:48]
+    assert entry["reasoning"].count(old) == 1
+    return {
+        "case_id": driver.case_id(entry),
+        "field": "reasoning",
+        "old": old,
+        "new": "MOCK amended wording",
+        "reason": "MOCK reason",
+        **changes,
+    }
+
+
+def test_a_listed_reasoning_amendment_is_the_only_wording_change(decided):
+    staged = base_entries()
+    entry = staged[10]
+    case = driver.case_id(entry)
+    amendment = _amendment(entry)
+    # Not applied: the record keeps the old wording the amendment changes.
+    with pytest.raises(SystemExit, match="beyond the re-judged"):
+        changes(decided, staged, {case}, [amendment])
+    entry["reasoning"] = entry["reasoning"].replace(amendment["old"], amendment["new"])
+    assert changes(decided, staged, {case}, [amendment]) == 0
+    # Applied, but not listed.
+    with pytest.raises(SystemExit, match="beyond the re-judged"):
+        changes(decided, staged, {case})
+    # Applied otherwise than it says.
+    entry["reasoning"] += " MOCK"
+    with pytest.raises(SystemExit, match="beyond the re-judged"):
+        changes(decided, staged, {case}, [amendment])
+
+
+def test_an_amendment_of_a_case_without_a_recorded_decision_is_refused(decided):
+    staged = base_entries() + [decided.entry]
+    amendment = _amendment(decided.entry)
+    with pytest.raises(
+        SystemExit, match="Wording amendments name cases with no recorded decision"
+    ):
+        changes(decided, staged, {TRIAGE_CASE}, [amendment], triage=decided.triage)
+
+
+def _dated(key, judged, rejudged=None) -> dict:
+    """A MOCK entry for ``key`` whose recorded verdict is dated ``judged``
+    (judged_on_utc), or ``rejudged`` (judge_rejudged_on) when given."""
+    entry = {"country": "us", "scenario_id": key[0], "variable": key[1]}
+    if judged is not None:
+        entry["judged_on_utc"] = judged
+    if rejudged is not None:
+        entry["judge_rejudged_on"] = rejudged
+    return entry
+
+
+OTHER_KEY = ("scenario_067", "ssi")
+
+
+@pytest.mark.parametrize(
+    "judged, rejudged, written, today, message",
+    [
+        ("2026-11-26", None, "2026-11-26", "2026-11-26", None),
+        ("2026-11-25", None, "2026-11-27", None, None),
+        ("2026-11-27", "2026-11-25", "2026-11-26", None, None),
+        ("2026-11-27", None, "2026-11-26", None, "precedes the day of a verdict"),
+        ("2026-11-20", "2026-11-27", "2026-11-26", None, "precedes the day"),
+        ("2026-11-26", None, "2026-11-28", "2026-11-27", "falls after today's UTC"),
+        (None, None, "2026-11-26", None, "names no day"),
+        ("[LEAD: day]", None, "2026-11-26", None, "names no day"),
+    ],
+)
+def test_the_triage_wave_is_written_after_its_verdicts_and_by_today(
+    judged, rejudged, written, today, message
+):
+    """A decision outside the wave (release 20261111's, judged later than
+    the written day here) never counts."""
+    spec = triage_spec(written=written)
+    entries = [
+        _dated(OTHER_KEY, "2026-12-31"),
+        _dated(TRIAGE_KEY, judged, rejudged),
+    ]
+    if message is None:
+        driver.verify_written_days(entries, spec, today=today)
+    else:
+        with pytest.raises(SystemExit, match=message):
+            driver.verify_written_days(entries, spec, today=today)
+
+
+@pytest.mark.parametrize(
+    "written", ["[LEAD: the UTC day the triage decisions were written]", "", None]
+)
+def test_a_triage_wave_without_a_written_day_is_refused(written):
+    spec = triage_spec(written=written)
+    with pytest.raises(SystemExit, match="names no triage_adjudications_written_on"):
+        driver.verify_written_days([_dated(TRIAGE_KEY, TRIAGE_DAY)], spec)
+
+
+def test_with_no_triage_decision_no_written_day_is_needed():
+    """This release rules no exclusion, so with no triage wave (MOCK spec)
+    nothing is dated, and no written day is read."""
+    late = [_dated(OTHER_KEY, "2026-12-31"), _dated(TRIAGE_KEY, None)]
+    for spec in ({"triage_adjudications": []}, {}):
+        driver.verify_written_days(late, spec, today="2026-11-26")
+
+
+DAYS = st.dates(min_value=dt.date(2026, 11, 1), max_value=dt.date(2026, 12, 31))
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    judged=DAYS,
+    rejudged=st.none() | DAYS,
+    written=DAYS,
+    today=st.none() | DAYS,
+    other=DAYS,
+)
+@example(
+    judged=dt.date(2026, 11, 27),
+    rejudged=None,
+    written=dt.date(2026, 11, 26),
+    today=None,
+    other=dt.date(2026, 11, 1),
+)
+def test_the_triage_wave_is_accepted_exactly_when_its_days_order(
+    judged, rejudged, written, today, other
+):
+    """Accepted exactly when the triage entry's recorded verdict (its
+    judge_rejudged_on when present, else judged_on_utc) falls on or before
+    the written day and, with ``today``, the written day on or before
+    today."""
+    spec = triage_spec(written=written.isoformat())
+    entries = [
+        _dated(OTHER_KEY, other.isoformat()),
+        _dated(
+            TRIAGE_KEY,
+            judged.isoformat(),
+            None if rejudged is None else rejudged.isoformat(),
+        ),
+    ]
+    day = judged if rejudged is None else rejudged
+    on = None if today is None else today.isoformat()
+    if today is not None and written > today:
+        with pytest.raises(SystemExit, match="falls after today's UTC date"):
+            driver.verify_written_days(entries, spec, today=on)
+    elif day > written:
+        with pytest.raises(SystemExit, match="precedes the day of a verdict"):
+            driver.verify_written_days(entries, spec, today=on)
+    else:
+        driver.verify_written_days(entries, spec, today=on)
+
+
+@pytest.fixture
+def triage_stage(tmp_path, monkeypatch):
+    """A MOCK stage holding release 20261111's record and the MOCK triage
+    case, its verdict judged 2026-11-26; stage_upgrade is stubbed (its own
+    tests run it)."""
+    stage = tmp_path / "stage"
+    path = stage / "publish" / driver.RUN_NAME / "annotations" / driver.ADJUDICATIONS
+    path.parent.mkdir(parents=True)
+    path.write_bytes(
+        base_blob(Path("annotations") / driver.RUN_NAME / driver.ADJUDICATIONS)
+    )
+    mock_case(stage / "audit" / "cases")
+    monkeypatch.setattr(driver, "stage_upgrade", lambda stage: None)
+    return stage, path
+
+
+@pytest.mark.parametrize(
+    "written, today, message",
+    [
+        ("2026-11-27", "2026-11-26", "falls after today's UTC date"),
+        ("2026-11-27", "2026-11-27", None),
+        ("2026-11-26", "2026-11-26", None),
+    ],
+)
+def test_adjudicate_holds_the_written_day_and_writes_nothing_on_a_stop(
+    triage_stage, monkeypatch, written, today, message
+):
+    """The adjudicate step runs verify_written_days with today's UTC date
+    (MOCK) before it writes; on a stop the staged record keeps its bytes."""
+    stage, path = triage_stage
+    monkeypatch.setattr(driver, "load_spec", lambda: triage_spec(written=written))
+    monkeypatch.setattr(driver, "utc_today", lambda: today)
+    before = path.read_bytes()
+    if message is not None:
+        with pytest.raises(SystemExit, match=message):
+            driver.adjudicate(SimpleNamespace(stage_dir=stage))
+        assert path.read_bytes() == before
+        return
+    driver.adjudicate(SimpleNamespace(stage_dir=stage))
+    record = json.loads(path.read_text())
+    assert record["adjudications"][:-1] == json.loads(before)["adjudications"]
+    entry = record["adjudications"][-1]
+    assert driver.spec_key(entry) == TRIAGE_KEY
+    assert entry["judged_on_utc"] == "2026-11-26"
+    assert f"written on {written} UTC" in record["date_conventions"]
+
+
+def test_adjudicate_stops_on_a_verdict_judged_after_the_written_day(
+    triage_stage, monkeypatch
+):
+    """The MOCK verdict is re-judged 2026-11-27, after the written day."""
+    stage, path = triage_stage
+    case = stage / "audit" / "cases" / TRIAGE_CASE
+    shutil.rmtree(case)
+    mock_case(stage / "audit" / "cases", judged_at="2026-11-27T01:00:00+00:00")
+    monkeypatch.setattr(driver, "load_spec", lambda: triage_spec(written=TRIAGE_DAY))
+    monkeypatch.setattr(driver, "utc_today", lambda: "2026-11-27")
+    before = path.read_bytes()
+    with pytest.raises(SystemExit, match="precedes the day of a verdict"):
+        driver.adjudicate(SimpleNamespace(stage_dir=stage))
+    assert path.read_bytes() == before
