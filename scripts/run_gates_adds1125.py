@@ -1588,7 +1588,14 @@ def check_run(
 
 def cap_bounds(reports: dict[str, RunReport], spec: dict) -> dict[str, dict]:
     """Gate 10, per ruling: the runs' repriced cost and unknown-call bounds
-    plus the spend outside the run folders, against the cap."""
+    plus the spend outside the run folders, against the cap.
+
+    Where the ruling carries a verified bound (d2873's, the read's own total
+    of every call with each uncertain call at its ceiling), the bound must
+    equal it within REPRICE_TOLERANCE_USD. A bound above it fails, and so
+    does one below it (review r3, r3-round-diff-2): the spec's outside_runs_usd
+    is the read's total less the runs' own calls, so a figure set below the
+    truth lowers the bound under the read's and fails here."""
     bounds = {}
     for ruling, cap in spec["caps"].items():
         known = math.fsum(reports[s].known_usd for s in cap["models"])
@@ -1600,6 +1607,12 @@ def cap_bounds(reports: dict[str, RunReport], spec: dict) -> dict[str, dict]:
         verified = cap["verified_bound_usd"]
         if verified is not None and total > verified + REPRICE_TOLERANCE_USD:
             problems.append(f"bound ${total:.6f} exceeds the verified ${verified}")
+        if verified is not None and total < verified - REPRICE_TOLERANCE_USD:
+            problems.append(
+                f"bound ${total:.6f} falls below the verified ${verified}: the "
+                "spend outside the runs or a run's figures miss calls the read "
+                "counted"
+            )
         bounds[ruling] = {
             "cap_usd": cap["cap_usd"],
             "models": sorted(cap["models"]),

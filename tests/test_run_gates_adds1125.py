@@ -2009,6 +2009,45 @@ def test_gate_10_bounds_each_unknown_call_at_its_ceilings(run, harness):
     )
 
 
+@pytest.mark.parametrize(
+    "outside, message",
+    [
+        (0.5, None),
+        (0.5 - 5e-7, None),
+        (0.0, "falls below the verified"),
+        (0.1, "falls below the verified"),
+        (0.49, "falls below the verified"),
+        (0.51, "exceeds the verified"),
+        (3.0, "exceeds the verified"),
+    ],
+)
+def test_gate_10_holds_the_bound_to_a_verified_figure(run, harness, outside, message):
+    """Review r3, r3-round-diff-2: under a verified bound (MOCK: the run's
+    known and unknown-call figures plus $0.50 outside the runs, as d2873's
+    read summed them), an outside figure set below the truth lowers the bound
+    under the read's and fails; one above it fails too. Within the
+    tolerance, it passes. The mock cap ($60) is far above either."""
+    report = gates.check_run(run.slug, run.model, run.runs_root, run.block, harness)
+    verified = report.known_usd + report.unknown_bound_usd + 0.5
+    spec = run.spec(verified_bound_usd=verified, outside_runs_usd=outside)
+    problems = gates.cap_bounds({run.slug: report}, spec)[f"cap-{run.slug}"]["problems"]
+    if message is None:
+        assert problems == []
+        return
+    assert len(problems) == 1 and message in problems[0], problems
+    record = gates.run_gates(
+        spec,
+        {run.slug: run.model},
+        run.runs_root,
+        harness.manifest,
+        run.rulings(verified_bound_usd=verified),
+    )
+    assert [line for line in record["failures"] if "gate 10" in line] == [
+        f"cap cap-{run.slug} (gate 10, release cap): {problems[0]}"
+    ]
+    assert record["record"]["caps"][f"cap-{run.slug}"]["gate"] == "fail"
+
+
 def test_gate_10_never_bounds_an_unknown_call_at_zero(run, harness):
     """An unknown-cost call that records no budget takes the card's ceiling."""
     record = run.households[2]["records"][0]
@@ -2382,17 +2421,70 @@ def test_the_real_spec_holds_each_models_window_and_blank_outputs():
         assert cap["outside_runs_usd"] >= 0, slug
 
 
+HYDROGEN_TEXT = (
+    "runs.hydrogen.responses_with_text",
+    "runs.hydrogen.sources.responses_with_text",
+)
+
+
+def _hydrogen_filled(spec: dict, figure, source) -> dict:
+    """A MOCK copy of ``spec`` with Hydrogen's figure and its source set."""
+    spec = copy.deepcopy(spec)
+    hydrogen = spec["runs"]["hydrogen"]
+    hydrogen["responses_with_text"] = figure
+    hydrogen["sources"]["responses_with_text"] = source
+    return spec
+
+
+def _models(spec: dict) -> dict[str, str]:
+    return {slug: block["model"] for slug, block in spec["runs"].items()}
+
+
 def test_hydrogens_text_responses_wait_on_the_lead_with_their_source():
     """Review r2, r2-gates-8: the figure and the line naming its source are
-    both the lead's to fill, so the spec stops the gates until both are."""
+    both the lead's to fill, so the spec stops the gates until both are.
+
+    Review r3 (r3-round-diff-1, r3-tests-docs-1): the test holds in both of
+    the committed spec's states, before design step 1 (both placeholders) and
+    after it (a count and a source line without one), so committing the fill
+    moves no pin. No other key of the runs or caps may hold a placeholder."""
     hydrogen = SPEC["runs"]["hydrogen"]
-    assert gates.PLACEHOLDER.search(hydrogen["responses_with_text"])
-    assert gates.PLACEHOLDER.search(hydrogen["sources"]["responses_with_text"])
     held = gates.placeholders({"runs": SPEC["runs"], "caps": SPEC["caps"]})
-    assert held == [
-        "runs.hydrogen.responses_with_text",
-        "runs.hydrogen.sources.responses_with_text",
-    ]
+    assert held in ([], list(HYDROGEN_TEXT))
+    if held:
+        assert gates.PLACEHOLDER.search(hydrogen["responses_with_text"])
+        assert gates.PLACEHOLDER.search(hydrogen["sources"]["responses_with_text"])
+    else:
+        assert gates.is_count(hydrogen["responses_with_text"])
+        source = hydrogen["sources"]["responses_with_text"]
+        assert gates.is_text(source) and not gates.PLACEHOLDER.search(source)
+
+
+@pytest.mark.parametrize(
+    "figure, source, held",
+    [
+        ("[LEAD: count]", "[LEAD: source]", list(HYDROGEN_TEXT)),
+        (0, "[LEAD: source]", [HYDROGEN_TEXT[1]]),
+        ("[LEAD: count]", "MOCK: the read's line", [HYDROGEN_TEXT[0]]),
+    ],
+    ids=["neither", "the figure alone", "the source alone"],
+)
+def test_a_hydrogen_pair_not_filled_in_full_stops_the_gates(figure, source, held):
+    """On a MOCK copy of the committed spec, in whichever state it is: a pair
+    with either half still a placeholder stops validate_spec, which names
+    each half left."""
+    spec = _hydrogen_filled(SPEC, figure, source)
+    assert gates.placeholders({"runs": spec["runs"], "caps": spec["caps"]}) == held
+    with pytest.raises(SystemExit, match=r"still holds \[LEAD: \.\.\.\] placeholders"):
+        gates.validate_spec(spec, _models(spec), gates.RULING_CAPS)
+
+
+@pytest.mark.parametrize("figure", [0, 3])
+def test_a_spec_with_hydrogens_pair_filled_passes_the_spec_check(figure):
+    """With both halves filled (MOCK), the committed spec passes validate_spec
+    against Max's rulings: the pair is the only fill design step 1 needs."""
+    spec = _hydrogen_filled(SPEC, figure, "MOCK: the read's line")
+    gates.validate_spec(spec, _models(spec), gates.RULING_CAPS)
 
 
 def test_carbon_stays_at_novembers_rates_and_both_totals_are_pinned():
