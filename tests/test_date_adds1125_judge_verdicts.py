@@ -18,6 +18,7 @@ from __future__ import annotations
 import ast
 import copy
 import hashlib
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -204,20 +205,44 @@ def test_each_filled_case_publishes_release_20261111s_current_verdict():
         ("dashboard-data-20261201", "20261201"),
     ],
 )
-def test_the_output_is_named_for_the_tags_day(tag, label):
-    """Review r3, r3-freeze-5: a suffixed tag names the file by its day."""
+def test_the_output_is_named_for_the_tags_day(monkeypatch, tag, label):
+    """Review r3, r3-freeze-5: a suffixed tag names the file by its day.
+    Review r4, r4-round-diff-2: OUT itself, from a copy of the module loaded
+    under each MOCK tag, so round 3's RELEASE_TAG[-8:] fails on the suffixed
+    one."""
     assert dating.release_day_label(tag) == label
     assert dating.OUT.name == (
         f"judge_verdicts_{dating.release_day_label(driver.RELEASE_TAG)}.json"
     )
+    loaded = dating_under_tag(monkeypatch, tag)
+    assert loaded.driver is driver
+    assert loaded.OUT == dating.ROOT / "docs/adds1125" / f"judge_verdicts_{label}.json"
+
+
+def dating_under_tag(monkeypatch, tag: str):
+    """A fresh copy of the dating script, loaded while driver.RELEASE_TAG is
+    the MOCK ``tag``; the imported module, the tag and sys.path are restored
+    after the test."""
+    monkeypatch.setattr(driver, "RELEASE_TAG", tag)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    name = "date_adds1125_judge_verdicts_mock_tag"
+    found = importlib.util.spec_from_file_location(
+        name, REPO / "scripts/date_adds1125_judge_verdicts.py"
+    )
+    module = importlib.util.module_from_spec(found)
+    monkeypatch.setitem(sys.modules, name, module)
+    found.loader.exec_module(module)
+    return module
 
 
 @pytest.mark.parametrize(
     "tag", ["dashboard-data-2026112", "dashboard-data-20261126bb", "data-20261126"]
 )
-def test_a_tag_outside_the_freezes_form_names_no_file(tag):
+def test_a_tag_outside_the_freezes_form_names_no_file(monkeypatch, tag):
     with pytest.raises(SystemExit, match="is not dashboard-data-YYYYMMDD"):
         dating.release_day_label(tag)
+    with pytest.raises(SystemExit, match="is not dashboard-data-YYYYMMDD"):
+        dating_under_tag(monkeypatch, tag)
 
 
 @pytest.mark.usefixtures("no_triage")
