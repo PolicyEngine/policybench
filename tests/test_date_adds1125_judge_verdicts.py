@@ -9,21 +9,27 @@ five new models re-opened.
 MOCK DATA: the decision, its verdict, its sidecar and the provenance record
 below are synthetic and live in pytest's temporary directory, and a test that
 pairs the spec with release 20261111's record or evidence reads a copy with no
-triage decision (no_triage). Release 20261111's evidence is read from git at
-the base commit and only read.
+triage decision (no_triage). The triage-wave tests (review r5,
+r5-round-diff-1) read a copy with one MOCK triage decision (triage_spec),
+whose case, verdict and sidecar are synthetic too. Release 20261111's record
+and evidence are read from git at the base commit and only read.
 """
 
 from __future__ import annotations
 
 import ast
 import copy
+import datetime as dt
 import hashlib
 import importlib.util
 import json
 import sys
 from pathlib import Path
+from unittest import mock
 
 import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
@@ -452,6 +458,334 @@ def test_the_step_fills_the_base_waves_and_writes_both_files(
     assert list(written["wave_releases"]) == dating.BASE_WAVES
     for wave in dating.FILL_WAVES:
         assert written["wave_releases"][wave] == fill
+
+
+# --- This release's triage wave (review r5, r5-round-diff-1) -----------------
+#
+# Fable 5.2's tests of new_waves' per-wave checks (its ruled wave's), ported to
+# the triage wave, the one wave this release can add: the wave decides exactly
+# the spec's cases, the spec names a real written day, the wave was not
+# written before it was decided, and the record's date conventions state the
+# spec's day (review r1, M14). Then updated_evidence's branch that adds the
+# wave. MOCK: the triage decision, its case, its verdict and its sidecar, and
+# the spec, the committed one with the decision and its two days
+# (triage_spec). The record is release 20261111's, from git at BASE_COMMIT,
+# with the decision appended by driver.triage_adjudications, as
+# tests/test_freeze_adds1125.py's _record_stage(written=...) builds it.
+
+TRIAGE_DAY = "2026-11-26"
+TRIAGE_ITEM = {
+    "scenario_id": "scenario_950",
+    "variable": "mock_output",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "thresholds_rates",
+    "adjudicated_on": TRIAGE_DAY,
+    "reference_verdict": "affirmed",
+    "reference_basis": "MOCK: the reference's basis",
+    "reasoning": "MOCK: the developer affirms the flagged reference.",
+}
+TRIAGE_CASE = "us__scenario_950__mock_output"
+TRIAGE_JUDGED_AT = "2026-11-26T09:00:00Z"
+
+
+def triage_spec(written=TRIAGE_DAY, decided: str = TRIAGE_DAY) -> dict:
+    """MOCK: the committed spec with the one triage decision, dated by the
+    wave ``decided`` and written on ``written``."""
+    spec = json.loads((REPO / driver.SPEC_PATH).read_text())
+    spec.update(
+        triage_adjudications=[{**TRIAGE_ITEM, "adjudicated_on": decided}],
+        triage_decided_on=decided,
+        triage_adjudications_written_on=written,
+    )
+    return spec
+
+
+def write_triage_case(cases: Path, **verdict_changes) -> dict:
+    """A MOCK verdict for TRIAGE_CASE that flags its reference, judged at
+    TRIAGE_JUDGED_AT, and its sha256-binding sidecar, which is returned."""
+    folder = cases / TRIAGE_CASE
+    folder.mkdir(parents=True, exist_ok=True)
+    verdict = {
+        "reference_suspect": True,
+        "case_failure_source": "llm_error",
+        "case_failure_subtype": "thresholds_rates",
+        "models": [],
+        **verdict_changes,
+    }
+    raw = json.dumps(verdict).encode()
+    (folder / "verdict.json").write_bytes(raw)
+    meta = {
+        "verdict_sha256": sha(raw),
+        "judge_model_requested": driver.JUDGE_MODEL,
+        "judge_model_reported": [driver.JUDGE_MODEL],
+        "judged_at_utc": TRIAGE_JUDGED_AT,
+    }
+    (folder / "verdict.meta.json").write_text(json.dumps(meta))
+    return meta
+
+
+def triage_record(stage: Path, written: str = TRIAGE_DAY) -> dict:
+    """Release 20261111's record with the MOCK triage decision appended by
+    driver.triage_adjudications on triage_spec(written), from the case in
+    ``stage``: the record the freeze commits, its date conventions naming the
+    wave as written on ``written``."""
+    spec = triage_spec(written)
+    with mock.patch.object(driver, "load_spec", lambda: copy.deepcopy(spec)):
+        return driver.triage_adjudications(
+            driver.base_adjudication_record(),
+            stage / "audit" / "cases",
+            driver.triage_items(),
+        )
+
+
+def triage_entry_of(record: dict) -> dict:
+    (entry,) = [e for e in record["adjudications"] if dating.case_id(e) == TRIAGE_CASE]
+    return entry
+
+
+@pytest.fixture(scope="module")
+def triage_stage(tmp_path_factory) -> Path:
+    """A MOCK stage holding the triage case's verdict and sidecar. This
+    section's tests share it (so the Hypothesis tests take no
+    function-scoped fixture) and only read it."""
+    stage = tmp_path_factory.mktemp("triage-stage")
+    write_triage_case(stage / "audit" / "cases")
+    return stage
+
+
+def test_the_triage_wave_is_written_on_the_specs_day(triage_stage):
+    record = triage_record(triage_stage)
+    entry = triage_entry_of(record)
+    assert (entry["adjudicated_on"], entry["judged_on_utc"]) == (TRIAGE_DAY,) * 2
+    assert dating.new_waves(record, triage_spec()) == {TRIAGE_DAY: TRIAGE_DAY}
+    later = triage_record(triage_stage, "2026-11-28")
+    assert dating.new_waves(later, triage_spec("2026-11-28")) == {
+        TRIAGE_DAY: "2026-11-28"
+    }
+
+
+def test_the_record_without_the_triage_decision_is_refused():
+    """The record before the freeze: release 20261111's, which names no
+    triage wave, read on the MOCK triage spec."""
+    with pytest.raises(SystemExit, match=r"decides the waves \['2026-11-26'\]"):
+        dating.new_waves(driver.base_adjudication_record(), triage_spec())
+
+
+def _another_case(record: dict) -> None:
+    triage_entry_of(record)["variable"] = "snap"
+
+
+def _an_extra_case(record: dict) -> None:
+    record["adjudications"].append(
+        {**triage_entry_of(record), "scenario_id": "scenario_951"}
+    )
+
+
+def _an_extra_wave(record: dict) -> None:
+    record["adjudications"].append(
+        {**triage_entry_of(record), "adjudicated_on": "2026-11-27"}
+    )
+
+
+WAVE_FAULTS = {
+    "another case": (_another_case, {}, "the 2026-11-26 wave decides"),
+    "an extra case": (_an_extra_case, {}, "the 2026-11-26 wave decides"),
+    "an extra wave": (
+        _an_extra_wave,
+        {},
+        r"but the record names \['2026-11-26', '2026-11-27'\]",
+    ),
+    "the spec's wave on another day": (
+        None,
+        {"decided": "2026-11-27", "written": "2026-11-27"},
+        r"decides the waves \['2026-11-27'\]",
+    ),
+    "a placeholder written day": (
+        None,
+        {"written": "[LEAD: the UTC day]"},
+        "names no day",
+    ),
+    "no written day": (None, {"written": None}, "names no day"),
+    "a written day before the wave": (
+        None,
+        {"written": "2026-11-25"},
+        "was written before it",
+    ),
+}
+
+
+@pytest.mark.parametrize("fault", list(WAVE_FAULTS))
+def test_a_triage_wave_other_than_the_spec_says_is_refused(triage_stage, fault):
+    edit, spec_changes, message = WAVE_FAULTS[fault]
+    record = triage_record(triage_stage)
+    if edit is not None:
+        edit(record)
+    with pytest.raises(SystemExit, match=message):
+        dating.new_waves(record, triage_spec(**spec_changes))
+
+
+def stating_triage_written_day(record: dict, day: str) -> dict:
+    """``record`` with its conventions edited by hand to say the triage wave
+    was written on ``day``, a day the driver refuses to write before the
+    wave."""
+    old = f" written on {TRIAGE_DAY} UTC"
+    assert record["date_conventions"].count(old) == 1
+    record["date_conventions"] = record["date_conventions"].replace(
+        old, f" written on {day} UTC"
+    )
+    return record
+
+
+@settings(max_examples=80, deadline=None)
+@given(day=st.one_of(st.dates().map(str), st.text(max_size=12)))
+@example(day="2026-11-25")
+@example(day=TRIAGE_DAY)
+@example(day="2026-11-2")
+@example(day="[LEAD: the UTC day]")
+def test_any_real_day_on_or_after_the_triage_wave_is_accepted_and_no_other(
+    triage_stage, day
+):
+    """A day before the wave is refused even when the frozen record states
+    it too, so the wave's own check is the one that stops it."""
+    spec = triage_spec(day)
+    if driver.utc_day(day) is None:
+        with pytest.raises(SystemExit, match="names no day"):
+            dating.new_waves(triage_record(triage_stage), spec)
+    elif day >= TRIAGE_DAY:
+        # The frozen record states the same day the spec does.
+        record = triage_record(triage_stage, day)
+        assert dating.new_waves(record, spec) == {TRIAGE_DAY: day}
+    else:
+        record = stating_triage_written_day(triage_record(triage_stage), day)
+        with pytest.raises(SystemExit, match="was written before it"):
+            dating.new_waves(record, spec)
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    recorded=st.dates(min_value=dt.date(2026, 11, 26), max_value=dt.date(2027, 12, 31)),
+    spec_day=st.dates(min_value=dt.date(2026, 11, 26), max_value=dt.date(2027, 12, 31)),
+)
+def test_the_spec_and_the_frozen_record_must_state_the_same_triage_day(
+    triage_stage, recorded, spec_day
+):
+    record = triage_record(triage_stage, str(recorded))
+    spec = triage_spec(str(spec_day))
+    if recorded == spec_day:
+        assert dating.new_waves(record, spec) == {TRIAGE_DAY: str(spec_day)}
+    else:
+        with pytest.raises(SystemExit, match="the spec changed since the freeze"):
+            dating.new_waves(record, spec)
+
+
+def test_a_spec_moved_after_the_freeze_is_refused_on_the_triage_wave(triage_stage):
+    record = triage_record(triage_stage, TRIAGE_DAY)
+    with pytest.raises(
+        SystemExit, match=r"written on '2026-11-26' and the spec says '2026-11-27'"
+    ):
+        dating.new_waves(record, triage_spec("2026-11-27"))
+
+
+@pytest.mark.parametrize("conventions", ["base", "missing"])
+def test_a_record_that_does_not_name_the_triage_waves_day_is_refused(
+    triage_stage, conventions
+):
+    record = triage_record(triage_stage)
+    if conventions == "base":
+        record["date_conventions"] = driver.base_adjudication_record()[
+            "date_conventions"
+        ]
+    else:
+        del record["date_conventions"]
+    with pytest.raises(SystemExit, match=r"written on None and the spec says"):
+        dating.new_waves(record, triage_spec())
+
+
+@pytest.mark.parametrize(
+    "affirms, resolves",
+    [(True, False), (False, True), (True, True)],
+    ids=["affirms", "resolves", "both"],
+)
+def test_the_dating_parser_reads_the_triage_day_the_driver_writes(
+    monkeypatch, affirms, resolves
+):
+    """A differential check: driver.release_date_conventions writes the
+    triage wave's plural sentence, in each of its forms, and the dating step
+    reads its day back."""
+    monkeypatch.setattr(driver, "load_spec", lambda: triage_spec("2026-11-28"))
+    conventions = driver.release_date_conventions(
+        driver.base_adjudication_record()["date_conventions"],
+        driver.DecisionWave(TRIAGE_DAY, affirms=affirms, resolves=resolves),
+    )
+    assert f"The {TRIAGE_DAY} wave's decisions keep scored outputs" in conventions
+    assert "and were written on 2026-11-28 UTC." in conventions
+    record = {"date_conventions": conventions}
+    assert dating.recorded_written_day(record, TRIAGE_DAY) == "2026-11-28"
+
+
+def test_the_triage_wave_joins_the_evidence_uncommitted_with_its_verdict(
+    triage_stage, no_triage, monkeypatch
+):
+    """updated_evidence's branch for this release's wave, written on a day
+    after the wave's: the evidence is the filled one (filled_evidence, on the
+    MOCK spec of no_triage) with the wave added, uncommitted, and the case's
+    stage verdict ('current') added. A second pass keeps it."""
+    filled = filled_evidence()
+    written = "2026-11-27"
+    spec = triage_spec(written)
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+    record = triage_record(triage_stage, written)
+    meta = json.loads(
+        (triage_stage / "audit/cases" / TRIAGE_CASE / "verdict.meta.json").read_text()
+    )
+    out = dating.updated_evidence(dating.base_evidence(), triage_stage, record)
+    assert list(out["wave_releases"]) == [*dating.BASE_WAVES, TRIAGE_DAY]
+    assert out["wave_releases"] == {
+        **filled["wave_releases"],
+        TRIAGE_DAY: {
+            "commit": None,
+            "release": driver.RELEASE_TAG,
+            "pull_request": None,
+            "adjudications_written_on": written,
+        },
+    }
+    assert TRIAGE_CASE not in filled["cases"]
+    assert out["cases"] == {
+        **filled["cases"],
+        TRIAGE_CASE: {
+            "current": {
+                "tree": "stage",
+                "judge_model": driver.JUDGE_MODEL,
+                "case_failure_source": "llm_error",
+                "case_failure_subtype": "thresholds_rates",
+                "reference_suspect": True,
+                "judged_at_utc": TRIAGE_JUDGED_AT,
+                "verdict_sha256": meta["verdict_sha256"],
+            }
+        },
+    }
+    rest = ("wave_releases", "cases")
+    assert {k: v for k, v in out.items() if k not in rest} == {
+        k: v for k, v in filled.items() if k not in rest
+    }
+    again = dating.updated_evidence(copy.deepcopy(out), triage_stage, record)
+    assert again == out
+
+
+def test_a_triage_decision_that_does_not_name_its_stage_verdict_is_refused(
+    tmp_path, monkeypatch
+):
+    """The stage's verdict changed after the record was written: the wave's
+    decision names a verdict the stage no longer holds."""
+    stage = tmp_path / "stage"
+    write_triage_case(stage / "audit" / "cases")
+    record = triage_record(stage)
+    write_triage_case(stage / "audit" / "cases", case_failure_subtype="MOCK")
+    monkeypatch.setattr(driver, "load_spec", triage_spec)
+    with pytest.raises(
+        SystemExit, match=f"{TRIAGE_CASE}: the decision does not name its verdict"
+    ):
+        dating.updated_evidence(dating.base_evidence(), stage, record)
 
 
 # --- Kept code: identical to Fable 5.2's dating step --------------------------
