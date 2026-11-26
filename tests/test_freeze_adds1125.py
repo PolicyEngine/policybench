@@ -12,6 +12,7 @@ import copy
 import hashlib
 import inspect
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -199,6 +200,179 @@ def test_main_reads_the_exclusions_and_the_treatment():
     }
     assert "verify_base_exclusions" in calls["main"]
     assert "validate_treatment" in calls["main"]
+
+
+# --- Each run's treatment against its card (review r3, r3-freeze-1, -2) -------
+#
+# Each run's treatment fingerprint as the supervisor at its run commit
+# (29d3ca92 for Carbon and Hydrogen, 8fb3a6b8 for Sol and Astra, 8226785d for
+# Neon) writes it, from the cards there: literals, so a card change at HEAD
+# that moves a run's treatment fails here. The build found the five cards'
+# treatment the same at each run commit and at 8226785d; nothing here reads a
+# run's run_state.json.
+PROMPT_CONTRACT = "2026-08-09-v2-scoring-contract"
+TREATMENTS = {  # model_id, contract, tool choice, first budget, ceiling, timeout
+    "carbon": ("gemini/gemini-4-carbon", "json", None, 16384, 32768, 900),
+    "hydrogen": ("gemini/gemini-4-hydrogen", "tool", "forced", 16384, 65536, 600),
+    "sol": ("gpt-6.2-sol", "tool", "forced", 16384, 128000, 300),
+    "astra": ("gpt-6.2-astra", "tool", "forced", 16384, 128000, 300),
+    "neon": ("gemini/gemini-4-neon", "tool", "forced", 65536, 65536, 600),
+}
+SCENARIOS = REPO / "paper/snapshot/20260501/us_scenarios.csv"
+
+
+def run_fingerprint(slug: str) -> dict:
+    model_id, contract, choice, first, ceiling, timeout = TREATMENTS[slug]
+    return {
+        "fingerprint_version": 3,
+        "model_id": model_id,
+        "answer_contract": contract,
+        "tool_choice_mode": choice,
+        "chunk_size": None,
+        "prompt_contract_version": PROMPT_CONTRACT,
+        "completion_budget_ceiling": ceiling,
+        "initial_completion_budget_tokens": first,
+        "thinking": {"mode": "provider_default"},
+        "request_timeout_seconds": timeout,
+        "max_repair_rounds": 2,
+    }
+
+
+def run_state(slug: str, fingerprint: dict) -> dict:
+    return {
+        "model": driver.MODELS[slug],
+        "completed": 100,
+        "total": 100,
+        "stopped_reason": None,
+        "treatment_fingerprint": fingerprint,
+    }
+
+
+TREATMENT_CHANGES = {
+    "model_id": lambda fp: "MOCK/other-model",
+    "answer_contract": lambda fp: {"tool": "json", "json": "tool"}[
+        fp["answer_contract"]
+    ],
+    "tool_choice_mode": lambda fp: "auto",
+    "chunk_size": lambda fp: 8,
+    "prompt_contract_version": lambda fp: "MOCK-contract",
+    "completion_budget_ceiling": lambda fp: fp["completion_budget_ceiling"] + 1,
+    "initial_completion_budget_tokens": lambda fp: (
+        fp["initial_completion_budget_tokens"] + 1
+    ),
+    "thinking": lambda fp: {"mode": "MOCK"},
+    "request_timeout_seconds": lambda fp: fp["request_timeout_seconds"] + 1,
+    "max_repair_rounds": lambda fp: 3,
+}
+
+
+@pytest.mark.parametrize("slug", sorted(TREATMENTS))
+def test_each_runs_treatment_is_its_card_at_head(slug, tmp_path):
+    import freeze_snapshot as freezer
+
+    assert set(TREATMENTS) == set(driver.MODELS)
+    path = tmp_path / slug / "run_state.json"
+    state = run_state(slug, run_fingerprint(slug))
+    freeze.verify_fingerprint_fields(freezer, state, path)
+    freeze.validate_treatment(freezer, state, path, SCENARIOS)
+
+
+@pytest.mark.parametrize("field", sorted(TREATMENT_CHANGES))
+@pytest.mark.parametrize("slug", sorted(TREATMENTS))
+def test_a_treatment_field_off_the_card_stops_the_freeze(slug, field, tmp_path):
+    """Each of the ten compared fields, changed alone, is refused by the
+    freeze's treatment check; the version-3 field check still passes it."""
+    import freeze_snapshot as freezer
+
+    fingerprint = run_fingerprint(slug)
+    fingerprint[field] = TREATMENT_CHANGES[field](fingerprint)
+    assert fingerprint != run_fingerprint(slug)
+    path = tmp_path / slug / "run_state.json"
+    state = run_state(slug, fingerprint)
+    freeze.verify_fingerprint_fields(freezer, state, path)
+    with pytest.raises(SystemExit, match="Run-state treatment disagrees with registry"):
+        freeze.validate_treatment(freezer, state, path, SCENARIOS)
+
+
+FINGERPRINT_FAULTS = {
+    "an extra field": (lambda fp: fp.update(x_mock=1), "beyond and lacks"),
+    "no version label": (lambda fp: fp.pop("fingerprint_version"), "version is None"),
+    "version 2": (lambda fp: fp.update(fingerprint_version=2), "version is 2"),
+    "version 2 without the repair rounds": (
+        lambda fp: (fp.update(fingerprint_version=2), fp.pop("max_repair_rounds")),
+        "version is 2",
+    ),
+    "version 1": (lambda fp: fp.update(fingerprint_version=1), "version is 1"),
+    "version 3 as text": (lambda fp: fp.update(fingerprint_version="3"), "is '3'"),
+    "version 3 as a float": (lambda fp: fp.update(fingerprint_version=3.0), "3.0"),
+    "version true": (lambda fp: fp.update(fingerprint_version=True), "is True"),
+    "no repair rounds": (lambda fp: fp.pop("max_repair_rounds"), "beyond and lacks"),
+    "no thinking": (lambda fp: fp.pop("thinking"), "beyond and lacks"),
+}
+
+
+@pytest.mark.parametrize("fault", sorted(FINGERPRINT_FAULTS))
+@pytest.mark.parametrize("slug", sorted(TREATMENTS))
+def test_a_fingerprint_other_than_version_3s_stops_the_freeze(slug, fault, tmp_path):
+    """Review r3, r3-freeze-2: the shared check takes an extra field, an
+    unlabelled fingerprint and version 2; the freeze's own field check stops
+    each, naming the version or the fields."""
+    import freeze_snapshot as freezer
+
+    fingerprint = run_fingerprint(slug)
+    edit, message = FINGERPRINT_FAULTS[fault]
+    edit(fingerprint)
+    with pytest.raises(SystemExit, match=re.escape(message)):
+        freeze.verify_fingerprint_fields(
+            freezer, run_state(slug, fingerprint), tmp_path / "run_state.json"
+        )
+
+
+def test_main_checks_the_fingerprint_fields_before_the_treatment():
+    source = inspect.getsource(freeze.main)
+    fields = source.index("verify_fingerprint_fields(freezer, state, state_path)")
+    treatment = source.index("validate_treatment(freezer, state, state_path,")
+    assert fields < treatment
+
+
+# --- The snapshot day (review r3, r3-freeze-4) --------------------------------
+
+
+@pytest.mark.parametrize(
+    "snapshot, today, message",
+    [
+        ("2026-11-26", "2026-11-26", None),
+        ("2026-11-25", "2026-11-26", None),
+        ("2026-11-26", "2026-11-28", None),
+        ("2026-11-24", "2026-11-26", "on or after the last answer's UTC date"),
+        ("2026-11-11", "2026-11-26", "on or after the last answer's UTC date"),
+        ("2026-11-27", "2026-11-26", "no later than today's UTC date"),
+    ],
+)
+def test_the_snapshot_day_falls_between_the_last_answer_and_today(
+    snapshot, today, message
+):
+    """MOCK window: the last answer on 2026-11-25."""
+    window = "2026-06-12 to 2026-11-25"
+    if message is None:
+        freeze.verify_snapshot_day(snapshot, window, today)
+    else:
+        with pytest.raises(SystemExit, match=message):
+            freeze.verify_snapshot_day(snapshot, window, today)
+
+
+@pytest.mark.parametrize("window", ["MOCK window", "2026-06-12 to", "", None])
+def test_a_window_without_an_end_day_stops_the_freeze(window):
+    with pytest.raises(SystemExit, match="does not end on a day"):
+        freeze.verify_snapshot_day("2026-11-26", window, "2026-11-26")
+
+
+def test_main_checks_the_snapshot_day_once_the_window_is_dated():
+    source = inspect.getsource(freeze.main)
+    window = source.index("window = freezer.model_response_window(")
+    day = source.index("verify_snapshot_day(snapshot_date, window, driver.utc_today())")
+    dry = source.index("if args.dry_run:")
+    assert window < day < dry
 
 
 # --- The spec and the version description --------------------------------------
@@ -653,6 +827,7 @@ TIMING = str(driver.REPOSITORY_INPUT_FILES[2])
 PUBLICATION_GATE = driver.verify_publication_record
 ASSET = "predictions.csv.gz"
 FREEZER = SimpleNamespace(rendered_paper_artifacts=lambda: {"MOCK": "rendered"})
+BOUND_ANNOTATIONS = COPIED
 
 
 @pytest.fixture
@@ -665,7 +840,37 @@ def finalizing(tmp_path, monkeypatch):
     asset = b"MOCK predictions asset"
     for path in (stage / ASSET, root / FROZEN / ASSET):
         path.write_bytes(asset)
-    manifest = {"snapshot_date": SNAPSHOT_DATE, "rendered_paper_artifacts": {}}
+    # MOCK: the pointer and the annotation files the freeze wrote, as the
+    # frozen manifest states them (verify_frozen_bindings, review r3).
+    pointer = {
+        "asset": "dashboard-data.json",
+        "bytes": 1234,
+        "repo": "PolicyEngine/policybench",
+        "sha256": "1" * 64,
+        "tag": driver.RELEASE_TAG,
+        "url": "https://example.invalid/MOCK/dashboard-data.json",
+        "version": 1,
+    }
+    (root / freeze.POINTER).parent.mkdir(parents=True)
+    freeze.write_json(root / freeze.POINTER, pointer)
+    (root / freeze.ANNOTATIONS).mkdir(parents=True)
+    pins = {}
+    for name in BOUND_ANNOTATIONS:
+        path = root / freeze.ANNOTATIONS / name
+        path.write_text(f"MOCK {name}\n")
+        pins[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest = {
+        "snapshot_date": SNAPSHOT_DATE,
+        "rendered_paper_artifacts": {},
+        "live_dashboard_artifact": {
+            **{key: pointer[key] for key in ARTIFACT_KEYS},
+            "derivation": "MOCK",
+        },
+        "audit_annotation_artifacts": {
+            "path": str(freeze.ANNOTATIONS),
+            "files": pins,
+        },
+    }
     freeze.write_json(root / freeze.SNAPSHOT / "manifest.json", manifest)
     monkeypatch.setattr(freeze, "ROOT", root)
     required = {str(name): "0" * 64 for name in driver.REPOSITORY_INPUT_FILES}
@@ -829,6 +1034,220 @@ def test_the_freeze_records_the_asset_it_compared():
     assert compared < recorded < written
 
 
+# --- Finalize holds the pointer and the frozen annotations (review r3,
+# r3-freeze-6) ------------------------------------------------------------------
+
+
+def _pointer_edit(**changes):
+    def edit(made):
+        path = made.root / freeze.POINTER
+        freeze.write_json(path, {**freeze.read_json(path), **changes})
+
+    return edit
+
+
+def _annotation_edit(name, remove=False):
+    def edit(made):
+        path = made.root / freeze.ANNOTATIONS / name
+        if remove:
+            path.unlink()
+        else:
+            path.write_bytes(path.read_bytes() + b"MOCK edit\n")
+
+    return edit
+
+
+POINTER_MESSAGE = "is not the frozen manifest's live_dashboard_artifact"
+ANNOTATION_MESSAGE = "Frozen annotation files differ from the manifest's pins"
+BINDING_CHANGES = {
+    **{
+        f"the pointer's {key}": (_pointer_edit(**{key: value}), POINTER_MESSAGE)
+        for key, value in {
+            "tag": "dashboard-data-20261111",
+            "asset": "MOCK.json",
+            "url": "https://example.invalid/MOCK/other.json",
+            "sha256": "2" * 64,
+            "bytes": 1235,
+        }.items()
+    },
+    "no pointer": (
+        lambda made: (made.root / freeze.POINTER).unlink(),
+        POINTER_MESSAGE,
+    ),
+    **{
+        f"an edited {name}": (_annotation_edit(name), ANNOTATION_MESSAGE)
+        for name in BOUND_ANNOTATIONS
+    },
+    "a missing case notes file": (
+        _annotation_edit("us_case_notes.csv", remove=True),
+        ANNOTATION_MESSAGE,
+    ),
+}
+
+
+@pytest.mark.parametrize("change", sorted(BINDING_CHANGES))
+def test_finalize_refuses_a_pointer_or_annotation_off_the_frozen_manifest(
+    finalizing, change
+):
+    """A pointer or an annotation file edited between the freeze and
+    finalize stops finalize before it binds the render; the MOCK fixture as
+    it stands passes this check and stops on the render (the test above)."""
+    edit, message = BINDING_CHANGES[change]
+    finalizing.changed.append(TIMING)
+    edit(finalizing)
+    with pytest.raises(SystemExit, match=message):
+        finalize(finalizing)
+    assert finalizing.publication == [{"checked_on_or_after": SNAPSHOT_DATE}]
+
+
+def test_the_pointers_other_fields_are_not_bound(finalizing):
+    """repo and version are the app's own; the manifest states neither."""
+    finalizing.changed.append(TIMING)
+    _pointer_edit(repo="MOCK/repo", version=2)(finalizing)
+    with pytest.raises(SystemExit, match="Rendered paper differs"):
+        finalize(finalizing)
+
+
+@pytest.mark.parametrize(
+    "edit, message",
+    [
+        (lambda m: m.pop("live_dashboard_artifact"), POINTER_MESSAGE),
+        (lambda m: m["live_dashboard_artifact"].pop("bytes"), POINTER_MESSAGE),
+        (lambda m: m.pop("audit_annotation_artifacts"), "pins no annotation files"),
+        (
+            lambda m: m["audit_annotation_artifacts"].update(path="annotations/MOCK"),
+            "pins no annotation files",
+        ),
+        (
+            lambda m: m["audit_annotation_artifacts"].update(files={}),
+            "pins no annotation files",
+        ),
+    ],
+)
+def test_the_bindings_need_the_manifests_own_pins(finalizing, edit, message):
+    manifest = copy.deepcopy(finalizing.manifest)
+    freeze.verify_frozen_bindings(manifest)
+    edit(manifest)
+    with pytest.raises(SystemExit, match=message):
+        freeze.verify_frozen_bindings(manifest)
+
+
+def test_the_committed_pointer_and_annotations_are_the_bases_manifests():
+    """On this checkout the pointer and the four annotation files are what
+    its manifest states: release 20261111's before the freeze, and this
+    release's after it (verify_frozen holds the pointer to the manifest, and
+    the freezer pins the annotation files it writes)."""
+    freeze.verify_frozen_bindings(
+        freeze.read_json(REPO / freeze.SNAPSHOT / "manifest.json")
+    )
+
+
+# --- The freeze's record gate runs the record's change and day checks (review
+# r3, r3-tests-docs-2) ------------------------------------------------------------
+#
+# MOCK: the triage decision, its case and its verdict. The base record and
+# exclusion record are release 20261111's, read from git at BASE_COMMIT.
+
+TRIAGE_DAY = "2026-11-26"
+TRIAGE_ITEM = {
+    "scenario_id": "scenario_950",
+    "variable": "mock_output",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "thresholds_rates",
+    "adjudicated_on": TRIAGE_DAY,
+    "reference_verdict": "affirmed",
+    "reference_basis": "MOCK: the reference's basis",
+    "reasoning": "MOCK: the developer affirms the flagged reference.",
+}
+TRIAGE_CASE = "us__scenario_950__mock_output"
+
+
+def _record_stage(tmp_path, monkeypatch, written=None, judged_at=None):
+    """The staged record and exclusion record; with ``written``, a MOCK spec
+    holding the triage decision and the record with its entry, its case's
+    MOCK verdict judged at ``judged_at``."""
+    source_us = tmp_path / "us"
+    source_us.mkdir()
+    (source_us / EXCLUSIONS).write_bytes(
+        driver.base_commit_blob(freeze.SNAPSHOT / "runs" / freeze.RUN / EXCLUSIONS)
+    )
+    cases = tmp_path / "cases"
+    record = driver.base_adjudication_record()
+    rejudged = frozenset()
+    if written is not None:
+        spec = {
+            "triage_adjudications": [dict(TRIAGE_ITEM)],
+            "triage_decided_on": TRIAGE_DAY,
+            "triage_adjudications_written_on": written,
+        }
+        monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+        case = cases / TRIAGE_CASE
+        case.mkdir(parents=True)
+        verdict = {
+            "reference_suspect": True,
+            "case_failure_source": "llm_error",
+            "case_failure_subtype": "thresholds_rates",
+            "models": [],
+        }
+        freeze.write_json(case / "verdict.json", verdict)
+        freeze.write_json(
+            case / "verdict.meta.json",
+            {
+                "verdict_sha256": freeze.digest(case / "verdict.json"),
+                "judge_model_requested": driver.JUDGE_MODEL,
+                "judge_model_reported": [driver.JUDGE_MODEL],
+                "judged_at_utc": judged_at,
+            },
+        )
+        record = driver.triage_adjudications(record, cases, driver.triage_items())
+        rejudged = frozenset({TRIAGE_CASE})
+    staged = tmp_path / freeze.ADJUDICATIONS
+    staged.write_text(driver.record_text(record))
+    return SimpleNamespace(
+        staged=staged, source_us=source_us, cases=cases, rejudged=rejudged
+    )
+
+
+def _record_gate(made):
+    return freeze.verify_adjudication_record(
+        made.staged, made.source_us, made.rejudged, [], made.cases
+    )
+
+
+def test_the_record_gate_takes_the_bases_record(tmp_path, monkeypatch):
+    assert _record_gate(_record_stage(tmp_path, monkeypatch)) == 0
+
+
+def test_the_record_gate_refuses_a_dropped_decision(tmp_path, monkeypatch):
+    made = _record_stage(tmp_path, monkeypatch)
+    record = json.loads(made.staged.read_text())
+    dropped = record["adjudications"].pop(10)
+    made.staged.write_text(driver.record_text(record))
+    with pytest.raises(SystemExit, match="drop recorded decisions"):
+        _record_gate(made)
+    assert driver.case_id(dropped) == "us__scenario_067__ssi"
+
+
+def test_the_record_gate_takes_a_triage_wave_written_on_its_verdicts_day(
+    tmp_path, monkeypatch
+):
+    made = _record_stage(
+        tmp_path, monkeypatch, written=TRIAGE_DAY, judged_at="2026-11-26T09:00:00Z"
+    )
+    assert _record_gate(made) == 0
+
+
+def test_the_record_gate_refuses_a_triage_wave_written_before_its_verdict(
+    tmp_path, monkeypatch
+):
+    """The MOCK verdict is judged 2026-11-27, after the wave's written day."""
+    made = _record_stage(
+        tmp_path, monkeypatch, written=TRIAGE_DAY, judged_at="2026-11-27T01:00:00Z"
+    )
+    with pytest.raises(SystemExit, match="precedes the day of a verdict"):
+        _record_gate(made)
+
+
 def publication_root(root: Path) -> Path:
     """A synthetic checkout root holding release 20261111's publication record
     (the 2026-11-11 check of policyengine-us 2.116.21), its builder and the
@@ -937,8 +1356,13 @@ DRY_RUN_GATES = (
     "verify_adjudication_record",
     "verify_annotation_amendments",
     "base_prediction_rows",
-    *("validate_treatment" for _ in driver.MODELS),
+    *(
+        name
+        for _ in driver.MODELS
+        for name in ("verify_fingerprint_fields", "validate_treatment")
+    ),
     "freezer.model_response_window",
+    "verify_snapshot_day",
     "freezer.load_adjudications",
     "verify_adjudications_applied",
     "freezer.verify_adjudications_keep_judge_verdicts",
@@ -948,7 +1372,13 @@ DRY_RUN_GATES = (
 )
 
 
-def test_the_dry_run_runs_every_gate_and_writes_nothing(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("stop", [None, *driver.MODELS])
+def test_the_dry_run_runs_every_gate_and_writes_nothing(
+    tmp_path, monkeypatch, capsys, stop
+):
+    """With ``stop``, validate_treatment refuses that model's run state
+    (review r3, r3-freeze-1): main raises its refusal, after the gates before
+    it and before the "nothing written" line."""
     import freeze_snapshot as freezer
     import pandas as pd
 
@@ -987,7 +1417,7 @@ def test_the_dry_run_runs_every_gate_and_writes_nothing(tmp_path, monkeypatch, c
                 "completed": 100,
                 "total": 100,
                 "stopped_reason": None,
-                "treatment_fingerprint": {},
+                "treatment_fingerprint": run_fingerprint(slug),
             },
         )
     for relative in (freeze.VERSIONS, freeze.SNAPSHOT / "manifest.json"):
@@ -1023,6 +1453,15 @@ def test_the_dry_run_runs_every_gate_and_writes_nothing(tmp_path, monkeypatch, c
         if name == "verify_adjudications_applied":
             module = adjudications
         monkeypatch.setattr(module, attribute, gate(name, results.get(name)))
+    refusal = "Run-state treatment disagrees with registry for MOCK"
+
+    def treatment(freezer_, state, state_path, scenarios):
+        calls.append("validate_treatment")
+        assert state["treatment_fingerprint"] == run_fingerprint(state_path.parent.name)
+        if stop is not None and state["model"] == driver.MODELS[stop]:
+            raise SystemExit(refusal)
+
+    monkeypatch.setattr(freeze, "validate_treatment", treatment)
     monkeypatch.setattr(freezer, "_model_prediction_rows_sha256", lambda *a: "MOCK")
     monkeypatch.setattr(
         freezer, "_run_state_prediction_evidence", lambda *a: {"kind": "run_state"}
@@ -1039,6 +1478,20 @@ def test_the_dry_run_runs_every_gate_and_writes_nothing(tmp_path, monkeypatch, c
         (freezer, "gzip_deterministic"),
     ):
         monkeypatch.setattr(module, name, refuse)
+    if stop is not None:
+        with pytest.raises(SystemExit, match=refusal):
+            freeze.main(["--stage-dir", str(stage), "--dry-run"])
+        gates = list(DRY_RUN_GATES)
+        reached = gates.index("validate_treatment") + 2 * list(driver.MODELS).index(
+            stop
+        )
+        assert calls == gates[: reached + 1]
+        assert "nothing written" not in capsys.readouterr().out
+        assert sorted(p.name for p in stage.iterdir()) == [
+            "data-board57.json",
+            "inputs",
+        ]
+        return
     freeze.main(["--stage-dir", str(stage), "--dry-run"])
     assert calls == list(DRY_RUN_GATES)
     out = capsys.readouterr().out

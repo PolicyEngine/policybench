@@ -230,6 +230,104 @@ def release_spec(tag: str) -> dict:
     return spec
 
 
+def verify_snapshot_day(snapshot_date: str, window: str, today: str) -> None:
+    """The spec's snapshot day is the freeze's: on or after the end of the
+    model response window (the last answer's UTC date) and no later than
+    today's UTC date (review r3, r3-freeze-4).
+
+    release_spec takes any real day, so an earlier-day typo would publish a
+    snapshot label that predates the last answer. main checks the day once it
+    has dated the window, before any write, in the dry run too.
+    """
+    parts = window.split(" to ") if isinstance(window, str) else []
+    end = driver.utc_day(parts[-1]) if len(parts) == 2 else None
+    if end is None:
+        raise SystemExit(f"The model response window does not end on a day: {window!r}")
+    if not end <= snapshot_date <= today:
+        raise SystemExit(
+            f"{driver.SPEC_PATH}'s snapshot_date ({snapshot_date}) must fall on "
+            f"or after the last answer's UTC date ({end}) and no later than "
+            f"today's UTC date ({today}): set it to the day the freeze runs"
+        )
+
+
+# The supervisor's treatment fingerprint: version 3 at every run commit
+# (policybench.supervisor.TREATMENT_FINGERPRINT_VERSION at 29d3ca92, 8fb3a6b8
+# and 8226785d), with these eleven fields.
+FINGERPRINT_VERSION = 3
+
+
+def verify_fingerprint_fields(freezer, state: dict, state_path: Path) -> None:
+    """The run state's treatment fingerprint is version 3 with exactly its
+    fields (review r3, r3-freeze-2).
+
+    validate_treatment's shared check (freeze_snapshot's
+    _validate_treatment_fingerprint) also takes versions 1 and 2, a
+    fingerprint without a version label (read as 1) and fields it does not
+    compare. Each of the five runs was made by a supervisor that writes
+    version 3, so any other fingerprint stops the freeze here, before
+    validate_treatment compares the values with the card.
+    """
+    fingerprint = state["treatment_fingerprint"]
+    fields = (
+        freezer.LEGACY_TREATMENT_FINGERPRINT_FIELDS
+        | freezer.V2_TREATMENT_FINGERPRINT_FIELDS
+        | freezer.V3_TREATMENT_FINGERPRINT_FIELDS
+    )
+    version = fingerprint.get("fingerprint_version")
+    if type(version) is not int or version != FINGERPRINT_VERSION:
+        raise SystemExit(
+            f"{state_path}: the treatment fingerprint's version is {version!r}, "
+            f"not the supervisor's {FINGERPRINT_VERSION}"
+        )
+    if set(fingerprint) != fields:
+        raise SystemExit(
+            f"{state_path}: the treatment fingerprint holds "
+            f"{sorted(set(fingerprint) - fields)} beyond and lacks "
+            f"{sorted(fields - set(fingerprint))} of version "
+            f"{FINGERPRINT_VERSION}'s fields"
+        )
+
+
+def verify_frozen_bindings(manifest: dict) -> None:
+    """After the freeze, the app's pointer is the frozen manifest's live
+    dashboard artifact, and each frozen annotation file is the manifest's pin
+    (review r3, r3-freeze-6). finalize runs it, so a pointer or an annotation
+    file edited between the freeze and finalize stops the release before the
+    receipt binds the render."""
+    live = manifest.get("live_dashboard_artifact")
+    live = live if isinstance(live, dict) else {}
+    path = ROOT / POINTER
+    pointer = read_json(path) if path.is_file() else {}
+    keys = ("tag", "asset", "url", "sha256", "bytes")
+    differ = [k for k in keys if live.get(k) is None or pointer.get(k) != live[k]]
+    if differ:
+        raise SystemExit(
+            f"{POINTER} is not the frozen manifest's live_dashboard_artifact: "
+            f"{differ}; re-freeze this stage"
+        )
+    annotations = manifest.get("audit_annotation_artifacts")
+    annotations = annotations if isinstance(annotations, dict) else {}
+    files = annotations.get("files")
+    if annotations.get("path") != str(ANNOTATIONS) or not (
+        isinstance(files, dict) and files
+    ):
+        raise SystemExit(
+            f"The frozen manifest pins no annotation files at {ANNOTATIONS}"
+        )
+    moved = [
+        name
+        for name, pin in sorted(files.items())
+        if not (ROOT / ANNOTATIONS / name).is_file()
+        or digest(ROOT / ANNOTATIONS / name) != pin
+    ]
+    if moved:
+        raise SystemExit(
+            f"Frozen annotation files differ from the manifest's pins: {moved}; "
+            "re-freeze this stage"
+        )
+
+
 def verify_no_upgrade(stage: Path) -> None:
     """Re-gate the stage as this release's: a release stage with no build.
 
@@ -565,6 +663,7 @@ def finalize(stage: Path, receipt: dict, freezer, snapshot_date: str) -> None:
             f"The spec's snapshot_date {snapshot_date!r} is not the day the frozen "
             f"manifest states ({manifest.get('snapshot_date')!r})"
         )
+    verify_frozen_bindings(manifest)
     if manifest.get("rendered_paper_artifacts") != freezer.rendered_paper_artifacts():
         raise SystemExit("Rendered paper differs from the manifest pins")
     expected = (
@@ -1681,6 +1780,7 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(
                 f"Missing completed run or treatment evidence: {state_path}"
             )
+        verify_fingerprint_fields(freezer, state, state_path)
         validate_treatment(freezer, state, state_path, source_us / "scenarios.csv")
         evidence = freezer._run_state_prediction_evidence(
             state_path, staged_rows, model
@@ -1699,6 +1799,7 @@ def main(argv: list[str] | None = None) -> None:
         freezer.MODEL_RESPONSE_START,
         freezer.MODEL_RESPONSE_DATE,
     )
+    verify_snapshot_day(snapshot_date, window, driver.utc_today())
 
     adjudications = freezer.load_adjudications(staged_annotations / ADJUDICATIONS)
     from policybench.adjudications import verify_adjudications_applied
