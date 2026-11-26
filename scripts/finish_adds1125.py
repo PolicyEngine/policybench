@@ -861,6 +861,29 @@ def verify_usage(frame, model: str) -> None:
     # another row. The pinned source text survives the fold unchanged.
 
 
+def verify_no_cache_replays(stage: Path) -> None:
+    """No new model's staged row was answered from a response cache.
+
+    verify_call_provenance (Fable 5.2's) takes a replayed row, and a replay
+    has no ledger record in the bound run: its answer could come from a cache
+    an earlier run or code version wrote. None of the five board runs
+    replayed a call (run gate 3 holds each run's rows and ledger to that), so
+    every staged row must count zero cache hits (review r2, r2-finish-1).
+    """
+    import pandas as pd
+
+    for slug, model in MODELS.items():
+        frame = pd.read_csv(stage / "inputs" / slug / "predictions.csv")
+        require("cache_hit_calls" in frame, f"missing call provenance: {model}")
+        hits = pd.to_numeric(frame["cache_hit_calls"], errors="coerce")
+        replayed = int((hits != 0).sum())
+        require(
+            replayed == 0,
+            f"{model}'s staged run counts cache replays on {replayed} rows; a "
+            "board run replays nothing",
+        )
+
+
 def verify_engine_pins(engine: str, root: Path | None = None) -> None:
     """Hold both dependency declarations and the lock's package to the build.
 
@@ -3677,10 +3700,12 @@ def base_restoration_problems(
     decided: frozenset[str] = frozenset(),
     limit: int = 8,
 ) -> list[str]:
-    """Where the scope export is not release 20261111's outside modelStats.
+    """Where the release payload is not release 20261111's outside modelStats.
 
-    Review r1, M9. With release 20261111's exclusion record put back, the
-    exporter (policybench.analysis.build_dashboard_payload) builds country,
+    Review r1, M9. This release scores on release 20261111's exclusion
+    record (verify_reference_pins), so the check reads the release payload
+    itself; no second export puts the base's record back. The exporter
+    (policybench.analysis.build_dashboard_payload) builds country,
     scenarios (the prompts), policyengineBundles, globalWeights and
     referenceExclusions from the references and the scenarios, and the
     heatmap rows and scenarioPredictions cells one model at a time, so the
@@ -3835,9 +3860,9 @@ def build_payload(
     """Compute and validate every export in a disposable copy of its inputs.
 
     ``reopened`` names the cases this release re-judged (rejudged_cases), and
-    ``decided`` the cases it decides (decided_cases); the scope check lets
-    their annotation fields differ from the base's as
-    base_restoration_problems says. Both are empty by default, so a caller
+    ``decided`` the cases it decides (decided_cases); base_restoration_problems
+    lets their annotation fields differ from the base's as its docstring
+    says. Both are empty by default, so a caller
     that leaves them out holds every case to the base."""
     import tempfile
 
@@ -3971,6 +3996,7 @@ def export(args, bundle, live) -> dict:
     if not args.early:
         verify_parse_failure_flags(args.stage_dir)
         verify_new_model_inputs(args.stage_dir)
+        verify_no_cache_replays(args.stage_dir)
         # The runs passed the eleven run-folder gates on exactly the files
         # the stage folded.
         verify_run_gate_pins()
@@ -3980,11 +4006,11 @@ def export(args, bundle, live) -> dict:
             JUDGE_PROVENANCE,
         )
     outputs = {}
-    # Review r1, M9, and review r2, N1: the cases whose annotation fields the
-    # scope check lets differ from the base's, the cases this release
-    # re-judged and the cases it decides. Review r3, Q5: a partial rehearsal
-    # runs no scope check, and an early one runs both on a stage nothing has
-    # judged or triaged, so neither passes any case.
+    # Review r1, M9, and review r2, N1: the cases whose annotation fields
+    # base_restoration_problems lets differ from the base's, the cases this
+    # release re-judged and the cases it decides. Review r3, Q5: a partial
+    # rehearsal skips base_restoration_problems, and an early one runs it on
+    # a stage nothing has judged or triaged, so neither lets any case differ.
     rehearsal = args.early or args.partial
     reopened = frozenset() if rehearsal else rejudged_cases(args.stage_dir)
     decided = frozenset() if rehearsal else decided_cases()

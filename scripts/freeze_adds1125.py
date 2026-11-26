@@ -920,9 +920,9 @@ def rebuild_payload(
             shutil.copyfile(stage / name, target)
             if digest(target) != expected:
                 raise SystemExit(f"Staged evidence changed since strict export: {name}")
-        # Review r1, M9, and review r2, N1: export's own scope check, with the
-        # cases this release re-judged and the cases it decides, as export
-        # passed them.
+        # Review r1, M9, and review r2, N1: export's base_restoration_problems
+        # check, with the cases this release re-judged and the cases it
+        # decides, as export passed them.
         rebuilt = driver.payload_text(
             driver.build_payload(
                 copy_root,
@@ -1571,6 +1571,9 @@ def main(argv: list[str] | None = None) -> None:
     # The new models' run files are the committed pins' and its bundle rows
     # are its run file's, every column: its cost, tokens and latency included.
     driver.verify_new_model_inputs(stage)
+    # No staged row was answered from a response cache (review r2,
+    # r2-finish-1).
+    driver.verify_no_cache_replays(stage)
     runs = evidence_runs()
     payload_hash = digest(payload_path)
     payload = read_json(payload_path)

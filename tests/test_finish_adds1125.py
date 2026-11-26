@@ -321,8 +321,14 @@ def test_at_finalize_the_record_checks_pypis_newest_on_the_snapshot_day(
             driver.verify_publication_record(base_timing_root, checked_on_or_after=day)
 
 
+# The spec's placeholder as the brief spells it, a literal (review r2,
+# r2-round-diff-1: a case read from the spec becomes a real day once the lead
+# fills it, and the test would then fail for the wrong reason).
+SNAPSHOT_PLACEHOLDER = "[LEAD: the UTC day of the freeze, YYYY-MM-DD]"
+
+
 @pytest.mark.parametrize(
-    "day", [spec()["snapshot_date"], "", "2026-11-1", "26 November 2026", 20261126]
+    "day", [SNAPSHOT_PLACEHOLDER, "", "2026-11-1", "26 November 2026", 20261126]
 )
 def test_at_finalize_the_record_needs_a_real_day(base_timing_root, day):
     with pytest.raises(SystemExit, match="no day to hold the publication check to"):
@@ -939,24 +945,230 @@ def test_export_takes_only_the_full_roster_with_every_incumbent_unmoved(
             _export(tmp, patch, stats)
 
 
-def test_export_and_freeze_read_the_run_gates():
-    """export requires the committed record to pass on the pinned files, and
-    binds it in release-ready.json; prepare reruns the gates."""
+# --- The run gates' wiring, run (review r2, r2-gates-1) ------------------------
+#
+# MOCK: each step before the check under test is a stub that records its
+# call, and the first step after it raises Reached, so each test shows the
+# check stops the step on a failing record and lets a passing one on.
+
+
+class Reached(Exception):
+    """The step went past the check under test."""
+
+
+def _reached(*args, **kwargs):
+    raise Reached
+
+
+def _prepare_stubs(monkeypatch, calls):
+    for name in ("validate_stage_path", "verify_base_engine"):
+        monkeypatch.setattr(driver, name, lambda *a, n=name: calls.append(n))
+    monkeypatch.setattr(
+        driver, "verify_publication_record", lambda *a: calls.append("record")
+    )
+    monkeypatch.setattr(
+        driver, "discover_new_models", lambda root: calls.append("discover") or []
+    )
+    monkeypatch.setattr(driver, "resolve_base", _reached)
+
+
+PREPARE_FLAGS = pytest.mark.parametrize(
+    "flags",
+    [[], ["--early"], ["--early", "--partial"]],
+    ids=["release", "early", "partial"],
+)
+
+
+def _prepare(tmp_path, flags):
+    driver.main(
+        [
+            "--step",
+            "prepare",
+            "--runs-root",
+            str(tmp_path / "runs"),
+            "--stage-dir",
+            str(tmp_path / "stage"),
+            *flags,
+        ]
+    )
+
+
+@PREPARE_FLAGS
+def test_prepare_stops_before_any_fold_on_a_failed_committed_record(
+    committed, monkeypatch, tmp_path, flags
+):
+    record = passing_record()
+    record["runs"]["hydrogen"]["gates"]["5"] = "fail"
+    committed(record, pins_for(record))
+    calls = []
+    _prepare_stubs(monkeypatch, calls)
+    rerun = {"record": record, "failures": [], "caps": {}}
+    monkeypatch.setattr(driver, "run_gates_result", lambda root: rerun)
+    with pytest.raises(SystemExit, match="failed run gate"):
+        _prepare(tmp_path, flags)
+    assert calls[-1] == "discover"
+    assert not (tmp_path / "stage").exists()
+
+
+@PREPARE_FLAGS
+def test_prepare_stops_before_any_fold_when_the_gates_fail_again(
+    committed, monkeypatch, tmp_path, flags
+):
+    record = passing_record()
+    committed(record, pins_for(record))
+    calls = []
+    _prepare_stubs(monkeypatch, calls)
+    rerun = {"record": record, "failures": ["neon gate 7 (MOCK)"], "caps": {}}
+    monkeypatch.setattr(driver, "run_gates_result", lambda root: rerun)
+    with pytest.raises(SystemExit, match="neon gate 7"):
+        _prepare(tmp_path, flags)
+    rerun["failures"] = []
+    rerun["record"] = copy.deepcopy(record)
+    rerun["record"]["runs"]["sol"]["files_sha256"]["supervisor.log"] = "e" * 64
+    with pytest.raises(SystemExit, match="no longer give the record"):
+        _prepare(tmp_path, flags)
+    rerun["record"] = record
+    with pytest.raises(Reached):
+        _prepare(tmp_path, flags)
+
+
+def _export_stubs(monkeypatch, calls):
+    for name in (
+        "require_combined_predictions",
+        "verify_verdict_inventory",
+        "stage_upgrade",
+        "verify_reference_pins",
+        "verify_staged_explanations",
+        "verify_parse_failure_flags",
+        "verify_new_model_inputs",
+        "verify_no_cache_replays",
+    ):
+        monkeypatch.setattr(driver, name, lambda *a, n=name: calls.append(n))
+    monkeypatch.setattr(driver, "rejudged_cases", lambda stage: frozenset())
+    monkeypatch.setattr(driver, "verify_judge_provenance", _reached)
+
+
+def test_export_stops_on_pins_the_record_did_not_gate(committed, monkeypatch, tmp_path):
+    record = passing_record()
+    pins = pins_for(record)
+    pins["inputs"]["sol"]["sha256"]["run_state.json"] = "f" * 64
+    committed(record, pins)
+    calls = []
+    _export_stubs(monkeypatch, calls)
+    args = SimpleNamespace(early=False, partial=False, stage_dir=tmp_path / "stage")
+    with pytest.raises(SystemExit, match="did not gate"):
+        driver.export(args, tmp_path / "bundle", {})
+    committed(record, pins_for(record))
+    with pytest.raises(Reached):
+        driver.export(args, tmp_path / "bundle", {})
+    assert calls[-2:] == ["verify_new_model_inputs", "verify_no_cache_replays"]
+
+
+def test_export_stops_on_a_failed_committed_record(committed, monkeypatch, tmp_path):
+    record = passing_record()
+    record["caps"]["d3214"]["gate"] = "fail"
+    committed(record, pins_for(record))
+    _export_stubs(monkeypatch, [])
+    args = SimpleNamespace(early=False, partial=False, stage_dir=tmp_path / "stage")
+    with pytest.raises(SystemExit, match="failed run gate"):
+        driver.export(args, tmp_path / "bundle", {})
+
+
+@pytest.mark.parametrize("step", ["run-gates", "pin-inputs"])
+def test_main_runs_the_run_gate_steps_without_a_stage(monkeypatch, tmp_path, step):
+    seen = []
+    monkeypatch.setattr(driver, "write_run_gates", lambda args: seen.append("gates"))
+    monkeypatch.setattr(driver, "pin_inputs", lambda args: seen.append("pins"))
+    driver.main(["--step", step, "--runs-root", str(tmp_path)])
+    assert seen == ["gates" if step == "run-gates" else "pins"]
+
+
+def test_export_binds_the_run_gate_record_in_its_receipt():
+    """The freeze's verify_receipt refuses a receipt without this binding
+    (test_the_receipt_check_holds_the_run_gate_record); export writes it."""
     source = (REPO / "scripts/finish_adds1125.py").read_text()
-    tree = ast.parse(source)
-    calls = {
-        node.name: {
-            c.func.id
-            for c in ast.walk(node)
-            if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
-        }
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-    }
-    assert "verify_run_gate_pins" in calls["export"]
-    assert "verify_run_gates" in calls["main"]
-    assert "write_run_gates" in calls["main"]
-    assert '"run_gates": {' in source
+    assert (
+        '"run_gates": {\n                    "path": RUN_GATES_PATH,\n'
+        '                    "sha256": digest(RUN_GATES),' in source
+    )
+
+
+# --- No new model's row is a cache replay (review r2, r2-finish-1) -------------
+
+
+def _staged_rows(stage: Path, edit=None) -> None:
+    import pandas as pd
+
+    for slug in FIVE:
+        frame = pd.DataFrame(
+            {
+                "scenario_id": ["MOCK_000", "MOCK_000", "MOCK_001"],
+                "live_calls": [1, 1, 2],
+                "cache_hit_calls": [0, 0, 0],
+            }
+        )
+        if edit is not None and slug == "astra":
+            edit(frame)
+        path = stage / "inputs" / slug / "predictions.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(path, index=False)
+
+
+def test_staged_rows_without_cache_replays_pass(tmp_path):
+    _staged_rows(tmp_path)
+    driver.verify_no_cache_replays(tmp_path)
+
+
+def _set(**columns):
+    def edit(frame):
+        for name, values in columns.items():
+            if values is None:
+                frame.drop(columns=name, inplace=True)
+            else:
+                frame[name] = values
+
+    return edit
+
+
+REPLAYED = _set(live_calls=[0, 0, 2], cache_hit_calls=[1, 1, 0])
+
+
+def test_fable52s_provenance_check_takes_a_replayed_row(tmp_path):
+    """Why the check below exists: verify_call_provenance (kept) needs only
+    live + replay > 0."""
+    import pandas as pd
+
+    _staged_rows(tmp_path, REPLAYED)
+    frame = pd.read_csv(tmp_path / "inputs/astra/predictions.csv")
+    frame = frame.assign(live_elapsed_seconds=0.0, elapsed_seconds=1.0)
+    driver.verify_call_provenance(frame, FIVE["astra"])
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (REPLAYED, "counts cache replays on 2 rows"),
+        (_set(cache_hit_calls=[0, 0, 1]), "counts cache replays on 1 rows"),
+        (_set(cache_hit_calls=None), "missing call provenance"),
+        (_set(cache_hit_calls=[0, float("nan"), 0]), "counts cache replays on 1"),
+        (_set(cache_hit_calls=[0, 0, -1]), "counts cache replays on 1 rows"),
+        (_set(cache_hit_calls=[0, 0, 0.5]), "counts cache replays on 1 rows"),
+        (_set(cache_hit_calls=["0", "0", "x"]), "counts cache replays on 1 rows"),
+    ],
+    ids=[
+        "replayed household",
+        "one replayed row",
+        "no column",
+        "blank",
+        "negative",
+        "fraction",
+        "text",
+    ],
+)
+def test_a_staged_cache_replay_is_refused(tmp_path, edit, message):
+    _staged_rows(tmp_path, edit)
+    with pytest.raises(SystemExit, match=message):
+        driver.verify_no_cache_replays(tmp_path)
 
 
 # --- Adjudication: no ruled wave; the triage wave alone ------------------------

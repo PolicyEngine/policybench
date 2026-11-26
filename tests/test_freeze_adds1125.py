@@ -103,7 +103,90 @@ def test_the_receipt_must_bind_the_committed_run_gate_record(tmp_path, monkeypat
     assert checked == [1]
 
 
-def test_verify_receipt_and_main_read_the_run_gates():
+def _receipt_stage(tmp_path, monkeypatch):
+    """MOCK: a stage holding a tiny file at every path verify_receipt
+    requires bound, its receipt binding each, and the committed run-gate
+    record a temp file; the verdict inventory and the pins check are stubs
+    that record their calls."""
+    stage = (tmp_path / "stage").resolve()
+    bundle = Path("publish") / freeze.RUN
+    names = [bundle / "us" / name for name in driver.REFERENCE_FILES]
+    names += [
+        bundle / "us/predictions.csv",
+        bundle / "annotations" / freeze.ADJUDICATIONS,
+    ]
+    names += [bundle / "annotations" / name for name in freeze.ANNOTATION_CSVS]
+    names += [bundle / "annotations" / freeze.EXPLANATIONS]
+    names += [
+        Path("inputs") / slug / name
+        for slug in freeze.NEW_MODELS
+        for name in driver.PINNED_INPUTS
+    ]
+    names += [Path("model-provenance.json"), Path(driver.PROMPT_CHANGES)]
+    names += [Path("stage.json"), Path("audit/schema.json")]
+    for name in names:
+        (stage / name).parent.mkdir(parents=True, exist_ok=True)
+        (stage / name).write_text(f"MOCK {name}\n")
+    (stage / "audit/cases.jsonl").write_text("")  # no judged case
+    names.append(Path("audit/cases.jsonl"))
+    payload = stage / f"data-board{freeze.BOARD_MODELS}.json"
+    payload.write_text("{}\n")
+    record = tmp_path / "run_gates.json"
+    record.write_text('{"MOCK": "record"}\n')
+    monkeypatch.setattr(driver, "RUN_GATES", record)
+    calls = []
+    monkeypatch.setattr(
+        driver, "verify_verdict_inventory", lambda audit: calls.append("inventory")
+    )
+    monkeypatch.setattr(driver, "verify_run_gate_pins", lambda: calls.append("pins"))
+    receipt = {
+        "payload_sha256": freeze.digest(payload),
+        "models": freeze.BOARD_MODELS,
+        "partial": False,
+        "release_tag": driver.RELEASE_TAG,
+        "base_tag": driver.BASE_TAG,
+        "base_sha256": driver.BASE_SHA256,
+        "files": {str(name): freeze.digest(stage / name) for name in names},
+        "run_gates": {"path": driver.RUN_GATES_PATH, "sha256": freeze.digest(record)},
+    }
+    return stage, payload, receipt, calls
+
+
+def test_the_receipt_check_holds_the_run_gate_record(tmp_path, monkeypatch):
+    """Review r2, r2-gates-1: verify_receipt itself, on a receipt that binds
+    everything else, stops on a run-gate record at other bytes, and on a
+    bound record it holds the committed pins to the record."""
+    stage, payload, receipt, calls = _receipt_stage(tmp_path, monkeypatch)
+    freeze.write_json(stage / "release-ready.json", receipt)
+    assert freeze.verify_receipt(stage, payload, driver.RELEASE_TAG) == receipt
+    assert calls == ["inventory", "pins"]
+    calls.clear()
+    for wrong in (
+        {**receipt["run_gates"], "sha256": "0" * 64},
+        {**receipt["run_gates"], "path": "docs/adds1125/other.json"},
+        None,
+    ):
+        freeze.write_json(stage / "release-ready.json", {**receipt, "run_gates": wrong})
+        with pytest.raises(SystemExit, match="does not bind docs/adds1125/run_gates"):
+            freeze.verify_receipt(stage, payload, driver.RELEASE_TAG)
+    assert "pins" not in calls
+
+
+def test_the_receipt_check_stops_when_the_pins_are_not_the_records(
+    tmp_path, monkeypatch
+):
+    stage, payload, receipt, _ = _receipt_stage(tmp_path, monkeypatch)
+    freeze.write_json(stage / "release-ready.json", receipt)
+
+    def pins():
+        raise SystemExit("MOCK: the pins name run files the record did not gate")
+
+    monkeypatch.setattr(driver, "verify_run_gate_pins", pins)
+    with pytest.raises(SystemExit, match="did not gate"):
+        freeze.verify_receipt(stage, payload, driver.RELEASE_TAG)
+
+
+def test_main_reads_the_exclusions_and_the_treatment():
     tree = ast.parse((REPO / "scripts/freeze_adds1125.py").read_text())
     calls = {
         node.name: {
@@ -114,8 +197,6 @@ def test_verify_receipt_and_main_read_the_run_gates():
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
     }
-    assert "verify_run_gates_bound" in calls["verify_receipt"]
-    assert "verify_receipt" in calls["main"]
     assert "verify_base_exclusions" in calls["main"]
     assert "validate_treatment" in calls["main"]
 
@@ -836,6 +917,7 @@ DRY_RUN_GATES = (
     "driver.exclusions_text",
     "verify_base_exclusions",
     "driver.verify_new_model_inputs",
+    "driver.verify_no_cache_replays",
     "evidence_runs",
     "validate_dashboard_payload",
     "base_serving_config",
