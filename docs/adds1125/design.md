@@ -38,7 +38,7 @@ Added:
 - `scripts/run_gates_adds1125.py` and `--step run-gates`: the eleven run-folder gates below.
 - `require_new_model_costs`: every new model's row must carry a finite `costUsd` above zero, and export prints each beside the spec's gated spend for the lead to compare. PR #273's `require_published_costs` is not on main, so the driver carries this equivalent check for the five new rows; the incumbents are held byte for byte.
 - `discover_new_models` reads each run's folder from the spec's run block (`<runs>/<slug>/run`), since the five runs sit in separate run roots.
-- The freeze requires `release-ready.json` to bind the committed `run_gates.json` and reruns `verify_run_gate_pins`. It records the predictions asset's sha256 in the receipt (`predictions_asset_sha256`), and `--finalize` holds the asset and the frozen `predictions.csv.gz` to it. The manifest's exclusion block must keep release 20261111's every leaf.
+- The freeze requires `release-ready.json` to bind the committed `run_gates.json` and reruns `verify_run_gate_pins`. It records the predictions asset's sha256 in the receipt (`predictions_asset_sha256`), and `--finalize` holds the asset and the frozen `predictions.csv.gz` to it. `--finalize` also holds `app/src/data.artifact.json` to the frozen manifest's `live_dashboard_artifact` (tag, asset, url, sha256 and bytes) and each frozen annotation file to its manifest pin (`verify_frozen_bindings`). The manifest's exclusion block must keep release 20261111's every leaf. Before any write the freeze requires each run's treatment fingerprint to be version 3 with exactly its eleven fields (`verify_fingerprint_fields`), then the card's values (`validate_treatment`), and the spec's `snapshot_date` to fall on or after the last answer's UTC date and no later than today's (`verify_snapshot_day`); the dry run checks both.
 - The dating step fills release 20261111's two waves (2026-11-01 and 2026-11-11), which its evidence left without a commit, from PR #260's merge, and gives each of their four decisions the verdict that merge published, as the Terra release filled the 2026-10-14 wave.
 
 ## The run-folder gates
@@ -56,7 +56,7 @@ Added:
 | 7 budget sequence | each request opens at the card's start for its outputs, a retry follows a provider error at the same budget, an escalation follows a length-truncated request below the ceiling and doubles to at most the ceiling; an output marked `budget_exhausted_at_ceiling` is blank and follows a parse error with `completion_tokens == completion_budget_tokens == ceiling` (the records carry no `finish_reason`), and no request follows that one in its household; every `failure_source` is empty or `budget_exhausted_at_ceiling`, the two labels the harness writes; escalations, exhausted outputs and blank outputs by label equal the spec's |
 | 8 sidecars and workload | the manifest's workload; each household's scenario hash, programs, response contract, model, ceiling and treatment equal the card's |
 | 9 pricing | the config's rates equal the spec's; every costed record reprices to its ledger cost within $0.000001; the repriced total equals the spec's pin (Carbon's at November's $2/$10/$0.10) |
-| 10 release cap | per ruling: runs repriced, plus each unknown-cost call at its whole input window and its output budget (never $0), plus spend outside the runs, at most the cap and at most a verified bound where the spec names one; the step prints each bound |
+| 10 release cap | per ruling: runs repriced, plus each unknown-cost call at its whole input window and its output budget (never $0), plus spend outside the runs, at most the cap and equal to a verified bound, within $0.000001, where the spec names one (d2873's), so an outside figure set below the truth fails as one set above it does; the step prints each bound |
 | 11 prediction equality | the folder holds only the supervisor's files, `scenarios/` only its household files, and no retry or row-repair artifact sits beside it; `predictions.csv` holds the household files' rows in order, text columns exact and numbers within relative 1e-12 |
 
 Latency columns are each row's share of its request; no gate reads them as a call's latency.
@@ -91,7 +91,12 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/finish_adds1125.py --step run-gates --runs-root "$PB_RUNS"
    ```
 
-   The step prints each ruling's bound. [LEAD: the bounds it printed and the commit of `docs/adds1125/run_gates.json`.]
+   The step prints each ruling's bound. [LEAD: the bounds it printed and the commit of `docs/adds1125/run_gates.json`.] Gate 9 already holds each run's repriced total to the spec's pin. The test that pins Carbon's and Hydrogen's totals on the real folders skips unless `PB_RELEASE_RUNS_ROOT` names them; it checks nothing gate 9 leaves out, and the lead may run it beside the gates:
+
+   ```bash
+   PB_RELEASE_RUNS_ROOT="$PB_RUNS" "$PB_PY" -m pytest tests/test_run_gates_adds1125.py \
+     -k test_the_real_runs_reprice_to_their_pinned_totals -p no:cacheprovider
+   ```
 3. Pin the run files and commit `docs/adds1125/input_pins.json`:
 
    ```bash
@@ -141,7 +146,9 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE"
    ```
 
-7. Check publication, date the verdicts, render and finalize:
+7. Check publication, date the verdicts, render and finalize. Two environments come first, and the worktree's `.venv` stays unchanged:
+   - **The check venv.** `sweep_timing.py check` runs its check sweep whenever PyPI's newest policyengine-us is newer than the reference engine, 2.60.0, as it was at the checks of 2026-10-29 (2.78.0) and 2026-11-11 (2.116.21). It refuses a `$PB_CHECK_VENV` that lacks a single `policyengine_us-<newest>.dist-info` (`dist_info`), and its engine check refuses an editable install, a symlinked file and any package file unlike the wheel's `RECORD` (`ENGINE_RUNNER`). The check sweep runs the audit's builder under that venv's interpreter with the worktree on `PYTHONPATH` (`sweep_env`), so the venv also needs the third-party packages `policybench` imports. Release 20261111's record states the venv's purpose and leaves out its recipe, and the build had no network to make or test one. [LEAD: PyPI's newest policyengine-us at the check, and the commands that made `$PB_CHECK_VENV`.]
+   - **The render.** `paper/render_paper.py` needs Quarto on `PATH` and a Jupyter kernel in the interpreter Quarto runs. The worktree's `.venv` lacks the `docs` extra (`ipykernel`, `nbformat`, `nbclient`), and release 20261111's first render stopped on that; the renders it kept used Quarto 1.9.36. CI's paper workflow sets `QUARTO_PYTHON` to its interpreter and `JUPYTER_PREFER_ENV_PATH=1`. [LEAD: the Quarto version and the interpreter `QUARTO_PYTHON` names.]
 
    ```bash
    "$PB_PY" "$PB_AUDIT/scripts/sweep_timing.py" check --build "$PB_BUILD" \
@@ -156,19 +163,20 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
 
 ## By hand
 
-- **Run gates.** Gate 7 marks an output exhausted only when its last request used the whole ceiling (`completion_tokens == completion_budget_tokens == ceiling`). Neon's records show that equality; Carbon's are unread here. If the first `--step run-gates` fails gate 7 on Carbon, read the two calls and rule before changing the check: a looser check needs a ruling. Gate 3's `live_calls` check rests on the harness's code (`_aggregate_call_provenance` counts a household's answered requests across its rounds); the build read no run's rows for it. If it fails on Carbon or Hydrogen, read that household's rows and ledger and rule before changing the check.
-- **Per-run figures.** [LEAD: rule on this before the branch's first push (review r2, r2-round-diff-2).] Each exhausted output is a blank, which scores as a miss, so the branch states unpublished facts about the five rows in these places:
+- **Run gates.** Gate 7 marks an output exhausted only when its last request used the whole ceiling (`completion_tokens == completion_budget_tokens == ceiling`). The build read no run's records for this. If the first `--step run-gates` fails gate 7 on a run, read that household's calls and rule before changing the check: a looser check needs a ruling. Gate 3's `live_calls` check rests on the harness's code (`_aggregate_call_provenance` counts a household's answered requests across its rounds); the build read no run's rows for it. If it fails on Carbon or Hydrogen, read that household's rows and ledger and rule before changing the check.
+- **Per-run figures and the push rule.** Each exhausted output is a blank, which scores as a miss, so the branch states unpublished facts about the five rows in these places:
   - `docs/adds1125/spec.json`: each run's counts, spend, exhausted and blank outputs, and the reads they come from.
   - `docs/adds1125/run_gates.json`, once committed: each run's `repriced_usd` and each cap's bound.
   - `RULING_CAPS` in `scripts/run_gates_adds1125.py`: d2873's verified bound.
-  - `tests/test_run_gates_adds1125.py`: the pins of Carbon's and Hydrogen's repriced totals and of d2873's verified bound; the mock's comment that Carbon and Neon each leave a household at its ceiling; and this bullet's sibling above, on Neon's records.
+  - `tests/test_run_gates_adds1125.py`: the pins of Carbon's and Hydrogen's repriced totals and of d2873's verified bound, and the module docstring's account of each run's shape.
 
-  A private file that the spec binds by sha256 would move only the first of these. The rule: keep `release-board-adds1125` unpushed until the release publishes the five rows, or screen each push for these figures. The release folder's `tools/screen_and_push.sh` passes these lines as ordinary lines as built, so a screened push needs these figures in its extra-patterns file first.
+  A private file that the spec binds by sha256 would move only the first of these. The lead's rule (2026-11-26T11:58Z): the branch stays local until its final head passes the full suite and the last independent review; then the screen (`--dry`, then the push), the pull request, CI, the merge and the data release run in one sitting. No draft pull request and no early push. The release folder's `tools/screen_and_push.sh` passes these lines as ordinary lines as built, so the screen needs these figures in its extra-patterns file (the folder's `make-extra-patterns.sh`, run after the export) before the push.
 - **The dating step's stop.** The freeze's dry run ends with a "Dating step:" line. If it says the record holds no decision on a re-opened case, `scripts/date_adds1125_judge_verdicts.py` will stop ("no committed decision is on a re-opened case") before it writes either file, so release 20261111's two waves stay unfilled. Rule before the freeze on relaxing that stop, so the step writes the evidence with the filled waves and no restatement file, and have a model other than the five review the change.
 - **Test pins the freeze and the dating step move.** After the dating step, before the full suite, move these pins to the dated files, as Fable 5.2's `7bdfa564` and `8ded88fe` did:
   - `tests/test_adjudications.py` reads Fable 5.2's dating evidence (`docs/fable52/judge_verdicts_*.json`) and spec. `test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release` pins the uncommitted waves to 2026-11-01 and 2026-11-11, which this release's dating step fills; afterwards only this release's triage wave, if any, is uncommitted. `test_published_verdicts_in_the_evidence_match_each_wave_release` pins the restated set to scenario_039's federal income tax and scenario_100's state refundable credits, which now carry what PR #260 published; afterwards it holds the decisions this release's triage wave decides anew, if any. The decision counts grow by one per triage decision.
   - The files that pin release 20261111's board, 52 models or its tag: `tests/test_paper_results.py`, `tests/test_snapshot_artifacts.py`, `tests/test_disclosures.py`, `tests/test_call_provenance.py`, `tests/test_build_references_upgrade_1022.py`, `tests/test_date_terra_judge_verdicts.py`, and `tests/test_notes.py`, which adds release 20261111 to the superseded releases. Run each after the freeze and move only the pins the five rows move.
   - `tests/test_freeze_adds1125.py` reads the spec's snapshot day from a MOCK copy, so committing the day moves no pin there.
+  - Step 1's fill moves no pin: `tests/test_run_gates_adds1125.py` accepts Hydrogen's pair held or filled in full, and stops the gates on a pair filled in part (review r3, r3-round-diff-1).
   - If triage records a decision in the spec (step 5), two pins move (review r2, r2-round-diff-3): `tests/test_finish_adds1125.py`'s `assert spec()["triage_adjudications"] == []`, and `tests/test_date_adds1125_judge_verdicts.py`'s `new_waves(base record, load_spec()) == {}`, which then raises SystemExit ("this release decides the waves …") because release 20261111's record lacks the triage wave.
 - **Existing tests.** One existing test changed: `tests/test_reasoning_effort_override.py` counts eight freezers, the new freeze among them, and checks that its `main` calls `validate_treatment` before any write. The build ran only the new test files and the files its changes touch; the GPT-6.1 Terra and Gemini 4 Argon test files were not run. No existing script or data file changed, so they read nothing this branch changes (reasoned, not run).
 
