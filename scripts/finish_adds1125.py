@@ -4227,9 +4227,11 @@ def verify_publication_record(
     # A record naming BASE_ENGINE needs scored_differ empty too, so a record
     # that lists a moved scored output, or lists none at all, never passes.
     # (sweep_timing.py writes no scored_differ when the reference engine is
-    # still PyPI's newest; 2.60.0 stopped being the newest on 2026-10-23, so
-    # --finalize, which requires the record's engine to be PyPI's newest at
-    # its read, could not take such a record either.)
+    # still PyPI's newest. 2.60.0 was PyPI's newest at the 2026-10-23T02:31Z
+    # read (sweep_timing.json at 719a6e92) and not at the 2026-10-29 read,
+    # which found 2.78.0 (at 875fe1f6), so --finalize, which requires the
+    # record's engine to be PyPI's newest at its read, could not take such a
+    # record either. Review r4, r4-round-diff-3.)
     require(
         (checked == BASE_ENGINE or engine_older(BASE_ENGINE, checked))
         and record.get("scored_differ") == []
