@@ -88,6 +88,22 @@ def test_each_anchor_is_committed_and_pushed(clone, tmp_path, name):
     ]
 
 
+def test_the_runner_checks_the_lock_the_helper_takes(clone, tmp_path):
+    """The runner's preflight checks `.git/<cr.ANCHOR_LOCK_NAME>`; a real
+    helper run leaves exactly that lock file, so the two names can't drift."""
+    rule = "the runner's anchor lock name is the helper's lock rule"
+    remote, repo = clone
+    anchors = tmp_path / "anchors.jsonl"
+    anchors.write_bytes(b'{"time": 1.0}\n')
+    out = anchor_command(repo, anchors)
+    assert out.returncode == 0, out.stderr
+    lock = repo / ".git" / cr.ANCHOR_LOCK_NAME
+    assert lock.is_file() and not lock.is_symlink(), f"{rule}: {lock}"
+    assert sorted(path.name for path in (repo / ".git").glob("*.lock")) == [
+        cr.ANCHOR_LOCK_NAME
+    ], rule
+
+
 def test_the_helper_replaces_the_clone_file_and_never_writes_through_it(
     clone, tmp_path
 ):

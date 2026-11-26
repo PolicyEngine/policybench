@@ -12,6 +12,7 @@ the runner and checks its records with the confirmatory report itself.
 from __future__ import annotations
 
 import copy
+import fcntl
 import hashlib
 import io
 import json
@@ -7283,7 +7284,8 @@ def test_anchor_clone_refuses_an_empty_url_listing(
     def run(command, **kwargs):
         if (
             command[:3] == ["git", "-C", str(repo)]
-            and tuple(command[3:]) in empty_listings
+            and command[3:5] == ["-c", "core.fsmonitor=false"]
+            and tuple(command[5:]) in empty_listings
         ):
             return subprocess.CompletedProcess(command, 0, "", "")
         return real_run(command, **kwargs)
@@ -7398,6 +7400,13 @@ ANCHOR_CLONE_FAULTS = {
     "hook-file": "Git would run a pre-commit hook",
     "hook-config": "Git would run a configured hook (hook.blocker.command",
     "hook-global-path": "Git would run a pre-push hook",
+    "anchor-lock-directory": (
+        "confirmatory-anchor.lock must be absent or a writable regular file"
+    ),
+    "anchor-lock-link": (
+        "confirmatory-anchor.lock must be absent or a writable regular file"
+    ),
+    "git-directory-read-only": ".git must be writable by this user",
 }
 
 
@@ -7523,6 +7532,28 @@ def anchor_clone_fault_layout(tmp_path, monkeypatch, anchor_git_config, kind, fa
         (hooks / "pre-push").write_text("#!/bin/sh\nexit 1\n")
         (hooks / "pre-push").chmod(0o755)
         git_config("--file", str(anchor_git_config), "core.hooksPath", str(hooks))
+    elif fault == "anchor-lock-directory":
+        # The helper opens this path for appending first; a directory there
+        # raises before it commits anything.
+        (repo / ".git" / "confirmatory-anchor.lock").mkdir()
+    elif fault == "anchor-lock-link":
+        held = tmp_path / "anchor-lock-target"
+        held.mkdir()
+        (repo / ".git" / "confirmatory-anchor.lock").symlink_to(
+            held, target_is_directory=True
+        )
+    elif fault == "git-directory-read-only":
+        # A stub, so the case holds when tests run as root and leaves nothing
+        # pytest can't delete.
+        real_access = os.access
+        git_directory = os.fspath(repo / ".git")
+
+        def access(path, mode, *args, **kwargs):
+            if os.fspath(path) == git_directory:
+                return False
+            return real_access(path, mode, *args, **kwargs)
+
+        monkeypatch.setattr(cr.os, "access", access)
     else:
         raise AssertionError(f"no anchor-clone fault named {fault!r}")
     return str(selected)
@@ -7547,6 +7578,63 @@ def test_anchor_clone_refuses_unusable_local_state(
     )
 
 
+def test_anchor_clone_refuses_a_held_helper_lock(tmp_path, anchor_git_config):
+    """A lock another open file holds refuses; the same file unheld passes.
+    BSD flock conflicts across open file descriptions in one process."""
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    lock = repo / ".git" / "confirmatory-anchor.lock"
+    lock.write_text("")
+    with lock.open("a") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        try:
+            problems = cr.anchor_clone_problems(
+                ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+            )
+        finally:
+            fcntl.flock(held.fileno(), fcntl.LOCK_UN)
+    assert problems == [
+        f"the anchor clone {repo}: .git/confirmatory-anchor.lock is held by "
+        "another process"
+    ], f"anchor clone held helper lock rule: {problems}"
+    released = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert released == [], f"anchor clone held helper lock rule: {released}"
+
+
+def test_anchor_clone_refuses_a_git_directory_on_another_device(
+    tmp_path, monkeypatch, anchor_git_config
+):
+    """The helper renames its staged copy from .git into the working tree, so
+    .git on another file system refuses."""
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    assert (
+        cr.anchor_clone_problems(
+            ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+        )
+        == []
+    ), "anchor clone same file system rule: the clone starts valid"
+    real_lstat = cr.Path.lstat
+    git_directory = os.fspath(repo / ".git")
+
+    def lstat(self):
+        result = real_lstat(self)
+        if os.fspath(self) != git_directory:
+            return result
+        fields = list(result)
+        fields[2] += 1
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(cr.Path, "lstat", lstat)
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert problems == [
+        f"the anchor clone {repo}: .git is on another file system than the "
+        "working tree; the helper's rename into the working tree would fail"
+    ], f"anchor clone same file system rule: {problems}"
+
+
 ACCEPTED_ANCHOR_LAYOUTS = [
     "absent",
     "empty",
@@ -7556,6 +7644,7 @@ ACCEPTED_ANCHOR_LAYOUTS = [
     "ignored-stray",
     "negated-ignore",
     "sample-hooks",
+    "stale-anchor-lock",
 ]
 
 
@@ -7584,6 +7673,9 @@ def accepted_anchor_layout(tmp_path, kind, layout):
         sample.parent.mkdir()
         sample.write_text("#!/bin/sh\nexit 1\n")
         sample.chmod(0o755)
+    if layout == "stale-anchor-lock":
+        # The empty, unheld lock file every helper run leaves behind.
+        (repo / ".git" / "confirmatory-anchor.lock").write_text("")
     if layout == "trailing-slash":
         return str(repo) + "/"
     if layout == "symlink-top":
@@ -7614,6 +7706,18 @@ def assert_anchor_helper_prerequisites(repo_argument):
     assert lock.parent.is_dir() and not os.path.lexists(lock), (
         "accepted anchor clone has its lock folder and no stale lock rule"
     )
+    anchor_lock = dotgit / "confirmatory-anchor.lock"
+    assert (
+        (
+            not os.path.lexists(anchor_lock)
+            or (
+                stat.S_ISREG(anchor_lock.lstat().st_mode)
+                and os.access(anchor_lock, os.W_OK)
+            )
+        )
+        and os.access(dotgit, os.W_OK | os.X_OK)
+        and os.stat(repo).st_dev == dotgit.lstat().st_dev
+    ), "accepted anchor clone meets the helper's lock and staging prerequisites rule"
     chain = repo / "anchors.jsonl"
     try:
         saved = chain.lstat()
@@ -7729,13 +7833,12 @@ def test_anchor_clone_ignore_read_failure_is_a_refusal(
     answered = []
 
     def run(command, **kwargs):
-        if command[:3] == ["git", "-C", str(repo)] and command[3:] == [
-            "--no-optional-locks",
-            "check-ignore",
-            "-q",
-            "--",
-            "anchors.jsonl",
-        ]:
+        if (
+            command[:3] == ["git", "-C", str(repo)]
+            and command[3:5] == ["-c", "core.fsmonitor=false"]
+            and command[5:]
+            == ["--no-optional-locks", "check-ignore", "-q", "--", "anchors.jsonl"]
+        ):
             answered.append(command)
             return subprocess.CompletedProcess(command, 128, "", failure + "\n")
         return real_run(command, **kwargs)
@@ -7749,6 +7852,159 @@ def test_anchor_clone_ignore_read_failure_is_a_refusal(
         f"the anchor clone {repo}: whether anchors.jsonl is ignored cannot be "
         f"checked: {failure}"
     ], f"anchor clone ignore read failures refuse rule: {problems}"
+
+
+def test_anchor_clone_preflight_runs_no_configured_monitor(tmp_path, anchor_git_config):
+    """A clone-local core.fsmonitor never runs: each read sets
+    core.fsmonitor=false, as the helper's own Git commands do."""
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    invoked, monitor = tmp_path / "monitor-invoked", tmp_path / "fsmonitor"
+    monitor.write_text(
+        f"#!{sys.executable}\n"
+        "from pathlib import Path\n"
+        f"Path({str(invoked)!r}).touch()\n"
+    )
+    monitor.chmod(0o755)
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "core.fsmonitor", str(monitor)], check=True
+    )
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert problems == [] and not invoked.exists(), (
+        "anchor clone preflight starts no configured monitor rule: "
+        f"{problems}, monitor ran: {invoked.exists()}"
+    )
+
+
+def test_anchor_clone_preflight_never_fetches(tmp_path, monkeypatch, anchor_git_config):
+    """In a blob-less partial clone the preflight reads HEAD's anchors.jsonl
+    entry from its tree and fetches nothing. Only the local `fixture` remote
+    is a promisor, so no read here can reach the registered repository."""
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    source = tmp_path / "partial-anchor-source"
+    subprocess.run(
+        [
+            "git",
+            "init",
+            "--quiet",
+            "--template=",
+            "--initial-branch=anchors/v2-confirmatory",
+            str(source),
+        ],
+        check=True,
+    )
+    (source / "anchors.jsonl").write_text('{"synthetic": true}\n')
+    commit_synthetic_anchor_file(source)
+    subprocess.run(
+        ["git", "-C", str(source), "config", "uploadpack.allowFilter", "true"],
+        check=True,
+    )
+    repo = tmp_path / "partial-anchor-clone"
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "--quiet",
+            "--template=",
+            "--filter=blob:none",
+            "--no-checkout",
+            source.as_uri(),
+            str(repo),
+        ],
+        check=True,
+    )
+
+    def git_config(*args):
+        subprocess.run(["git", "-C", str(repo), "config", *args], check=True)
+
+    # The clone made origin a promisor, and Git tries every promisor, so
+    # origin stops being one before it names the registered repository.
+    git_config("--unset", "remote.origin.promisor")
+    git_config("--unset", "remote.origin.partialclonefilter")
+    git_config("remote.origin.url", REGISTERED_ANCHOR_URL)
+    git_config("remote.fixture.url", source.as_uri())
+    git_config("remote.fixture.promisor", "true")
+    git_config("extensions.partialclone", "fixture")
+    packs = repo / ".git" / "objects" / "pack"
+    before = sorted(path.name for path in packs.iterdir())
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert (
+        f"the anchor clone {repo}: anchors.jsonl at HEAD must be absent or empty"
+        in problems
+        and not any("cannot be checked" in problem for problem in problems)
+        and sorted(path.name for path in packs.iterdir()) == before
+    ), f"anchor clone preflight never fetches rule: {problems}"
+    # The control: a lazy read here does fetch from `fixture`, so the rule
+    # above can fail.
+    lazy = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "-e", "HEAD:anchors.jsonl"],
+        capture_output=True,
+        env={
+            name: value
+            for name, value in os.environ.items()
+            if name != "GIT_NO_LAZY_FETCH"
+        },
+    )
+    assert (
+        lazy.returncode == 0 and sorted(path.name for path in packs.iterdir()) != before
+    ), f"the partial clone's fixture promisor serves a lazy fetch: {lazy}"
+
+
+def test_anchor_clone_head_read_failure_is_a_refusal(
+    tmp_path, monkeypatch, anchor_git_config
+):
+    """A failed read of HEAD's tree refuses; it never reads as an absent
+    anchor file."""
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    real_run = subprocess.run
+    failure = "fatal: synthetic HEAD tree read failure"
+    answered = []
+
+    def run(command, **kwargs):
+        if command[:5] == [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "core.fsmonitor=false",
+        ] and command[5:] == ["ls-tree", "HEAD", "--", "anchors.jsonl"]:
+            answered.append(command)
+            return subprocess.CompletedProcess(command, 128, "", failure + "\n")
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert answered, "the HEAD read reaches the stubbed ls-tree call"
+    assert problems == [
+        f"the anchor clone {repo}: anchors.jsonl at HEAD cannot be checked: {failure}"
+    ], f"anchor clone HEAD read failures refuse rule: {problems}"
+
+
+def test_anchor_clone_reads_the_config_the_helper_commits_with(
+    tmp_path, monkeypatch, anchor_git_config
+):
+    """GIT_CONFIG names a file only `git config` reads (git-config(1)), so the
+    preflight drops it and reads the config the helper's `git commit` reads."""
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "commit.gpgsign", "true"], check=True
+    )
+    other = tmp_path / "git-config-variable"
+    other.write_text("")
+    monkeypatch.setenv("GIT_CONFIG", str(other))
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert problems == [
+        f"the anchor clone {repo}: commit.gpgsign is on; the helper commits "
+        "unattended and a signer that prompts would fail every push (set it to "
+        "false in this clone)"
+    ], f"anchor clone reads the helper's effective config rule: {problems}"
 
 
 def test_preflight_checks_registered_anchor_clone(world, tmp_path, monkeypatch):

@@ -146,6 +146,7 @@ interrupt.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import fnmatch
 import hashlib
 import importlib.metadata
@@ -313,6 +314,7 @@ HOUSEHOLDS = 120
 # A launch's exclusive lock in the runs folder, taken before the stage's first
 # write and never removed: a second launch, or a leftover lock, refuses.
 STAGE_LOCK = "stage.lock"
+ANCHOR_LOCK_NAME = "confirmatory-anchor.lock"  # the helper's lock in the clone's .git
 MAX_RERUNS = 2
 INCONCLUSIVE_STOP = 5  # households of a model one inconclusive error may end
 PRESSURE_WINDOW = 60.0  # seconds
@@ -2155,8 +2157,10 @@ class Run:
         ignores them, but its child would not: they can restore options the
         gate refuses (-OO, -i, -W error) or run other code before the helper
         (PYTHONPATH, PYTHONUSERBASE). Every other variable stays, since the
-        preflight's Git reads run with them (anchor_clone_problems) and Git
-        and ssh need HOME, PATH, SSH_AUTH_SOCK and GIT_* to push. HOME also
+        preflight's Git reads run with them (anchor_clone_problems drops only
+        GIT_CONFIG, which no Git command of the helper reads, and turns lazy
+        fetching off) and Git and ssh need HOME, PATH, SSH_AUTH_SOCK and GIT_*
+        to push. HOME also
         locates the default user site, which an interpreter whose user site
         is on loads before the helper unless -I, -s or -S stops it."""
         return {
@@ -3272,7 +3276,8 @@ def projection_problems(design: dict, stage: Stage) -> list[str]:
 
 
 def anchor_clone_problems(command, stage: Stage) -> list[str]:
-    """Check only local anchor-clone metadata; never fetch or push."""
+    """Check only local anchor-clone metadata; never fetch, push or start a
+    file-system monitor."""
     arguments = [str(value) for value in command] if isinstance(command, list) else []
     repositories = []
     for index, argument in enumerate(arguments):
@@ -3289,10 +3294,23 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
     ):
         return ["the anchor command must name exactly one --repo clone"]
     repo = Path(repositories[0]).expanduser()
+    # Each read runs with core.fsmonitor=false, as the helper's own Git
+    # commands do, so no configured monitor runs or starts; with lazy fetching
+    # off through GIT_NO_LAZY_FETCH (a Git before 2.44 ignores the variable
+    # but would reject --no-lazy-fetch); with stdin closed; and without
+    # GIT_CONFIG, which only `git config` reads, so these reads see the config
+    # the helper's `git commit` sees.
+    anchor_read_environment = {
+        name: value for name, value in os.environ.items() if name != "GIT_CONFIG"
+    } | {"GIT_NO_LAZY_FETCH": "1"}
 
     def git(*args):
         return subprocess.run(
-            ["git", "-C", str(repo), *args], capture_output=True, text=True
+            ["git", "-C", str(repo), "-c", "core.fsmonitor=false", *args],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            env=anchor_read_environment,
         )
 
     try:
@@ -3382,25 +3400,51 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
                 "must be absent or an empty file"
             )
 
+        # HEAD's entry is read from its tree, which names the blob without
+        # reading it, so nothing can fetch, and an absent entry and a failed
+        # read stay apart. Git gives the empty blob's id, so the comparison
+        # holds for either object format.
         try:
-            head_anchor = git("cat-file", "-e", "HEAD:anchors.jsonl")
-            empty_head_anchor = bool(head_anchor.returncode)
-            if not head_anchor.returncode:
-                anchor_type = git("cat-file", "-t", "HEAD:anchors.jsonl")
-                anchor_size = git("cat-file", "-s", "HEAD:anchors.jsonl")
-                empty_head_anchor = (
-                    not anchor_type.returncode
-                    and not anchor_size.returncode
-                    and anchor_type.stdout.strip() == "blob"
-                    and anchor_size.stdout.strip() == "0"
+            head_entry = git("ls-tree", "HEAD", "--", "anchors.jsonl")
+            empty_blob = git("hash-object", "-t", "blob", "--stdin")
+            failed_head_read = next(
+                (read for read in (head_entry, empty_blob) if read.returncode), None
+            )
+            head_read_error = (
+                None
+                if failed_head_read is None
+                else next(
+                    (
+                        line.strip()
+                        for line in failed_head_read.stderr.splitlines()
+                        if line.strip()
+                    ),
+                    f"git exited {failed_head_read.returncode}",
                 )
-        except OSError:
-            empty_head_anchor = False
+            )
+        except OSError as error:
+            head_read_error = str(error)
+        head_read_problem = (
+            None
+            if head_read_error is None
+            else f"the anchor clone {repo}: anchors.jsonl at HEAD cannot be "
+            f"checked: {head_read_error}"
+        )
+        # A failed read is reported by its own refusal below.
+        head_fields = [] if head_read_problem is not None else head_entry.stdout.split()
+        empty_head_anchor = not head_fields or (
+            len(head_fields) == 4
+            and head_fields[0] in ("100644", "100755")
+            and head_fields[1] == "blob"
+            and head_fields[2] == empty_blob.stdout.strip()
+        )
         if not empty_head_anchor:
             problems.append(
                 f"the anchor clone {repo}: anchors.jsonl at HEAD must be "
                 "absent or empty"
             )
+        if head_read_problem is not None:
+            problems.append(head_read_problem)
 
         # The helper's `git add`, `git commit` and `git push` must be able to
         # work in this clone. Each read below is local and leaves .git as it
@@ -3571,6 +3615,72 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
                 lock_problem = f"the anchor clone {repo}: .git/index.lock exists"
         if lock_problem is not None:
             problems.append(lock_problem)
+
+        # The helper first opens .git/confirmatory-anchor.lock for appending
+        # and flocks it, then stages its copy in .git and renames it into the
+        # working tree. So the lock must be absent or a writable regular file
+        # that no other process holds, and .git must be writable and on the
+        # working tree's file system. The probe opens the lock read-only and
+        # creates and writes nothing; the empty, unheld lock every helper run
+        # leaves passes.
+        anchor_lock_problem = None
+        held_lock_problem = None
+        git_directory_problem = None
+        device_problem = None
+        if real_git_directory:
+            anchor_lock = git_directory / ANCHOR_LOCK_NAME
+            anchor_lock_label = f"the anchor clone {repo}: .git/{ANCHOR_LOCK_NAME}"
+            try:
+                anchor_lock_mode = anchor_lock.lstat().st_mode
+            except FileNotFoundError:
+                anchor_lock_mode = None
+            except OSError as error:
+                anchor_lock_mode = None
+                anchor_lock_problem = f"{anchor_lock_label} cannot be checked: {error}"
+            if anchor_lock_mode is not None and (
+                not stat.S_ISREG(anchor_lock_mode)
+                or not os.access(anchor_lock, os.W_OK)
+            ):
+                anchor_lock_problem = (
+                    f"{anchor_lock_label} must be absent or a writable regular file"
+                )
+            if anchor_lock_mode is not None and anchor_lock_problem is None:
+                try:
+                    probe = os.open(
+                        anchor_lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                    )
+                    try:
+                        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        fcntl.flock(probe, fcntl.LOCK_UN)
+                    finally:
+                        os.close(probe)
+                except BlockingIOError:
+                    held_lock_problem = (
+                        f"{anchor_lock_label} is held by another process"
+                    )
+                except OSError as error:
+                    held_lock_problem = (
+                        f"{anchor_lock_label} cannot be checked: {error}"
+                    )
+            if not os.access(git_directory, os.W_OK | os.X_OK):
+                git_directory_problem = (
+                    f"the anchor clone {repo}: .git must be writable by this user; "
+                    "the helper creates its lock and staging file there"
+                )
+            if os.stat(repo).st_dev != git_directory.lstat().st_dev:
+                device_problem = (
+                    f"the anchor clone {repo}: .git is on another file system than "
+                    "the working tree; the helper's rename into the working tree "
+                    "would fail"
+                )
+        if anchor_lock_problem is not None:
+            problems.append(anchor_lock_problem)
+        if held_lock_problem is not None:
+            problems.append(held_lock_problem)
+        if git_directory_problem is not None:
+            problems.append(git_directory_problem)
+        if device_problem is not None:
+            problems.append(device_problem)
         return problems
     except OSError as error:
         return [f"the anchor clone {repo}: cannot read Git metadata: {error}"]
