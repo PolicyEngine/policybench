@@ -76,6 +76,10 @@ def test_the_release_names_its_tag_base_and_five_models():
     assert spec()["release_tag"] == driver.RELEASE_TAG
     assert spec()["base_tag"] == driver.BASE_TAG
     assert spec()["base_sha256"] == driver.BASE_SHA256
+    # The one pin a triage decision recorded at design step 5 moves: every
+    # other test that pairs the spec with release 20261111's record or
+    # evidence reads a MOCK copy (docs/adds1125/design.md, "By hand"; review
+    # r4, r4-round-diff-1).
     assert spec()["triage_adjudications"] == []
     # The tag is defined once in code: the freeze and the dating step read it.
     day = driver.RELEASE_TAG.removeprefix("dashboard-data-")
@@ -1219,7 +1223,13 @@ def test_a_staged_cache_replay_is_refused(tmp_path, edit, message):
 # --- Adjudication: no ruled wave; the triage wave alone ------------------------
 
 
-def test_the_base_date_conventions_stay_without_a_triage_wave():
+def test_the_base_date_conventions_stay_without_a_triage_wave(monkeypatch):
+    """MOCK: the committed spec with no triage decision, so a decision the
+    lead records at design step 5 moves no pin here (review r4,
+    r4-round-diff-1); test_the_release_names_its_tag_base_and_five_models
+    pins the committed spec's empty list."""
+    mock = {**spec(), "triage_adjudications": []}
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(mock))
     record = driver.base_adjudication_record()
     conventions = record["date_conventions"]
     assert driver.release_date_conventions(conventions) == conventions

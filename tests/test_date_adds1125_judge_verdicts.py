@@ -7,8 +7,10 @@ that release's merge, and restates each committed decision on a case the
 five new models re-opened.
 
 MOCK DATA: the decision, its verdict, its sidecar and the provenance record
-below are synthetic and live in pytest's temporary directory. Release
-20261111's evidence is read from git at the base commit and only read.
+below are synthetic and live in pytest's temporary directory, and a test that
+pairs the spec with release 20261111's record or evidence reads a copy with no
+triage decision (no_triage). Release 20261111's evidence is read from git at
+the base commit and only read.
 """
 
 from __future__ import annotations
@@ -51,6 +53,20 @@ def base_waves() -> dict:
     return copy.deepcopy(dating.base_evidence()["wave_releases"])
 
 
+@pytest.fixture
+def no_triage(monkeypatch) -> dict:
+    """MOCK: the committed spec with no triage decision, for the tests that
+    pair it with release 20261111's record or evidence, read from git at
+    BASE_COMMIT. That record holds no triage wave, so a decision the lead
+    records at design step 5 would stop them; on this copy it moves no pin
+    here (review r4, r4-round-diff-1). tests/test_finish_adds1125.py's
+    test_the_release_names_its_tag_base_and_five_models pins the committed
+    spec's empty list."""
+    spec = {**driver.load_spec(), "triage_adjudications": []}
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+    return spec
+
+
 # --- Release 20261111's two waves, filled with its merge ----------------------
 
 
@@ -90,15 +106,16 @@ def test_a_changed_base_wave_is_refused(wave):
         dating.base_wave_releases(waves)
 
 
-def test_no_triage_decision_adds_no_wave():
+def test_no_triage_decision_adds_no_wave(no_triage):
     record = driver.base_adjudication_record()
-    assert dating.new_waves(record, driver.load_spec()) == {}
+    assert dating.new_waves(record, no_triage) == {}
+    assert dating.new_waves(record) == {}
 
 
-def test_a_wave_beyond_the_bases_without_triage_is_refused():
+def test_a_wave_beyond_the_bases_without_triage_is_refused(no_triage):
     record = {"adjudications": [{**ENTRY, "adjudicated_on": "2026-11-26"}]}
     with pytest.raises(SystemExit, match="but the record names"):
-        dating.new_waves(record, driver.load_spec())
+        dating.new_waves(record, no_triage)
 
 
 # --- The filled waves' decisions: what PR #260 published (review r1, r1-freeze-3)
@@ -113,7 +130,8 @@ FILLED = {
 
 def filled_evidence() -> dict:
     """Release 20261111's evidence after this step, with no wave of its own
-    (the committed spec lists no triage decision): the stage is not read."""
+    (the MOCK spec of no_triage, which each test calling this requests, lists
+    no triage decision): the stage is not read."""
     return dating.updated_evidence(
         dating.base_evidence(),
         Path("MOCK-unread-stage"),
@@ -121,6 +139,7 @@ def filled_evidence() -> dict:
     )
 
 
+@pytest.mark.usefixtures("no_triage")
 def test_every_decision_of_a_committed_wave_names_what_its_release_published():
     """tests/test_adjudications.py's rule, on the filled evidence: a committed
     wave's release published the verdict each of its decisions reviewed."""
@@ -152,6 +171,7 @@ def test_every_decision_of_a_committed_wave_names_what_its_release_published():
     } == base
 
 
+@pytest.mark.usefixtures("no_triage")
 def test_each_filled_case_publishes_release_20261111s_current_verdict():
     """Review r3, r3-tests-docs-3: the fill derives 'published' from each
     decision's own judge fields, so the test above shares its source. Release
@@ -200,6 +220,7 @@ def test_a_tag_outside_the_freezes_form_names_no_file(tag):
         dating.release_day_label(tag)
 
 
+@pytest.mark.usefixtures("no_triage")
 def test_a_second_pass_keeps_the_filled_evidence():
     evidence = filled_evidence()
     again = dating.updated_evidence(
@@ -218,6 +239,7 @@ def test_a_second_pass_keeps_the_filled_evidence():
     ],
     ids=["another published verdict", "another field"],
 )
+@pytest.mark.usefixtures("no_triage")
 def test_a_filled_case_off_the_fill_is_refused(edit):
     evidence = filled_evidence()
     edit(
@@ -305,9 +327,9 @@ def write_verdict(stage: Path, **changes) -> dict:
 
 
 @pytest.fixture
-def stage(tmp_path, monkeypatch):
+def stage(tmp_path, monkeypatch, no_triage):
     """A MOCK exported stage whose receipt binds a provenance record that
-    names CASE as re-opened."""
+    names CASE as re-opened, on the MOCK spec of no_triage."""
     record = tmp_path / "judge_provenance.json"
     record.write_text(json.dumps({"verdicts": [{"case_id": CASE}]}))
     monkeypatch.setattr(driver, "JUDGE_PROVENANCE", record)

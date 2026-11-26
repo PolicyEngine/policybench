@@ -30,6 +30,19 @@ EXCLUSIONS = "reference_exclusions.json"
 BOUND = f"publish/{driver.RUN_NAME}/us/{EXCLUSIONS}"
 
 
+def no_triage_spec(monkeypatch) -> dict:
+    """MOCK: the committed spec with no triage decision, for the tests that
+    pair it with release 20261111's record, read from git at BASE_COMMIT.
+    That record holds no triage wave, so a decision the lead records at
+    design step 5 would stop them; on this copy it moves no pin here (review
+    r4, r4-round-diff-1). tests/test_finish_adds1125.py's
+    test_the_release_names_its_tag_base_and_five_models pins the committed
+    spec's empty list."""
+    spec = {**driver.load_spec(), "triage_adjudications": []}
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+    return spec
+
+
 def test_the_freeze_adds_the_drivers_five_models():
     assert freeze.NEW_MODELS == driver.MODELS
     assert len(freeze.NEW_MODELS) == 5
@@ -647,10 +660,10 @@ def test_a_committed_reference_off_its_pin_is_refused(tmp_path, relative):
 # --- What the freeze wrote (review r1, r1-freeze-1, r1-freeze-5, r1-freeze-8) ----
 #
 # verify_frozen on release 20261111's committed annotation files, references
-# and serving rows, with a manifest that states this release. MOCK: the
-# snapshot day, the response window, the dashboard artifact, and the serving
-# check (serving_problems; the new rows are the freezer's, and Fable 5.2's
-# harness tests that check on its own).
+# and serving rows, with a manifest that states this release. MOCK: the spec
+# (no triage decision, no_triage_spec), the snapshot day, the response window,
+# the dashboard artifact, and the serving check (serving_problems; the new rows
+# are the freezer's, and Fable 5.2's harness tests that check on its own).
 
 SNAPSHOT_DATE = "2026-11-26"  # MOCK: the spec holds "[LEAD: ...]"
 ARTIFACT_KEYS = ("tag", "asset", "url", "sha256", "bytes")
@@ -663,6 +676,7 @@ def base_manifest() -> dict:
 
 @pytest.fixture
 def frozen(tmp_path, monkeypatch):
+    no_triage_spec(monkeypatch)
     stage = tmp_path / "stage"
     staged = stage / "publish" / freeze.RUN / "annotations"
     annotations = tmp_path / "frozen-annotations"
@@ -1165,7 +1179,10 @@ TRIAGE_CASE = "us__scenario_950__mock_output"
 def _record_stage(tmp_path, monkeypatch, written=None, judged_at=None):
     """The staged record and exclusion record; with ``written``, a MOCK spec
     holding the triage decision and the record with its entry, its case's
-    MOCK verdict judged at ``judged_at``."""
+    MOCK verdict judged at ``judged_at``; without it, release 20261111's
+    record on a MOCK spec with no triage decision (no_triage_spec)."""
+    if written is None:
+        no_triage_spec(monkeypatch)
     source_us = tmp_path / "us"
     source_us.mkdir()
     (source_us / EXCLUSIONS).write_bytes(
