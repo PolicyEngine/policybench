@@ -1261,15 +1261,25 @@ def _replayed_rows(run):
     )
 
 
-def _replayed_record(run):
-    """Household 0's ledger record marked as a cache replay."""
-    _edit_ledger(
-        run,
-        0,
-        lambda r: r[0].update(
-            cache_hit=True, cached_response_cost_usd=r[0]["total_cost_usd"]
-        ),
-    )
+def _replayed_record(how):
+    """Household 0's first ledger record marks a cache replay ``how``: by
+    its flag, by its cached cost, by both, or by dropping the flag the
+    writer always sets (review r2, r2-gates-10)."""
+
+    def edit(records):
+        record = records[0]
+        if how in ("flag", "both"):
+            record["cache_hit"] = True
+        if how in ("cost", "both"):
+            record["cached_response_cost_usd"] = record["total_cost_usd"]
+        if how == "no flag":
+            del record["cache_hit"]
+
+    def fault(run):
+        _edit_ledger(run, 0, edit)
+
+    fault.__name__ = f"_replayed_record_{how.replace(' ', '_')}"
+    return fault
 
 
 def _live_calls_off(run):
@@ -1483,7 +1493,15 @@ FAULTS = [
     ("3", _repeated_key, "a call_key repeats", ALL),
     ("3", _no_call_key, "a record has no call_key", ALL),
     ("3", _replayed_rows, "scenario_000's rows count cache replays", ALL),
-    ("3", _replayed_record, "scenario_000 has a ledger record of a cache replay", ALL),
+    *(
+        (
+            "3",
+            _replayed_record(how),
+            "scenario_000 has a ledger record of a cache replay",
+            ALL,
+        )
+        for how in ("flag", "cost", "both", "no flag")
+    ),
     ("3", _live_calls_off, "scenario_001's rows count", ALL),
     ("4", _wrong_model_id, "/gemini/gemini-4-argon", ALL),
     ("4", _wrong_model_field, "names gemini-4-argon/", ALL),
