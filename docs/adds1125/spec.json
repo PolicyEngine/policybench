@@ -37,6 +37,10 @@
       "empty_responses": 22,
       "responses_with_text": 0,
       "exhausted_outputs": 32,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 32,
+        "unlabelled": 0
+      },
       "ruling": "d2873",
       "sources": {
         "head": "supervisor.log start line (29d3ca92, tree clean)",
@@ -51,7 +55,8 @@
         "escalations": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 20 Carbon escalations",
         "empty_responses": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 6 (22 empty length-truncated responses)",
         "responses_with_text": "JSON contract: the gate counts text beside a tool call only on tool-contract runs",
-        "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, 'Calls 32 and 33' (scenario_018 and scenario_110, 16 each)"
+        "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, 'Calls 32 and 33' (scenario_018 and scenario_110, 16 each)",
+        "blank_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, Carbon's gate table: 'Outputs parsed' 1,952 of 1,984 and 'Ceiling exhaustion' 32 rows, so the 32 blank outputs are the 32 budget_exhausted_at_ceiling ones and none is unlabelled"
       }
     },
     "hydrogen": {
@@ -79,6 +84,10 @@
       "empty_responses": 47,
       "responses_with_text": "[LEAD: the number of Hydrogen's tool responses that carry content text beside the call, from its raw responses, with its source]",
       "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
       "ruling": "d2873",
       "sources": {
         "head": "supervisor.log start line (29d3ca92, tree clean)",
@@ -92,8 +101,9 @@
         "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M['gemini-4-hydrogen']",
         "escalations": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 47 Hydrogen escalations",
         "empty_responses": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 47 empty length responses",
-        "responses_with_text": "not stated by the read; the lead counts it",
-        "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: ceiling exhaustion zero"
+        "responses_with_text": "[LEAD: the count or read that gives Hydrogen's responses_with_text]",
+        "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: ceiling exhaustion zero",
+        "blank_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, Hydrogen's gate table: 'Outputs parsed' 1,984 of 1,984 and 'Ceiling exhaustion' zero"
       }
     },
     "sol": {
@@ -121,13 +131,18 @@
       "empty_responses": 0,
       "responses_with_text": 1,
       "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
       "ruling": "d3214",
       "sources": {
         "head": "supervisor.log start and exit lines (8fb3a6b8, dirty 0; tagged keep/gpt62-board-run)",
         "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD)",
         "input_ceiling_tokens": "policybench/eval_no_tools.py GPT_RESPONSES_MAX_INPUT_TOKENS['gpt-6.2-sol'] (OpenAI's maximum input)",
         "figures": "~/reviews/policybench-board-20261125/reads/sol/read.md, gate table (gates 2-9 and 11)",
-        "responses_with_text": "~/reviews/policybench-board-20261125/reads/sol/read.md P3-1 (scenario_004's text beside its call)"
+        "responses_with_text": "~/reviews/policybench-board-20261125/reads/sol/read.md P3-1 (scenario_004's text beside its call)",
+        "blank_outputs": "~/reviews/policybench-board-20261125/reads/sol/read.md, 'Outputs' (blank outputs 0, failure_source 0)"
       }
     },
     "astra": {
@@ -155,13 +170,18 @@
       "empty_responses": 0,
       "responses_with_text": 0,
       "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
       "ruling": "d3214",
       "sources": {
         "head": "supervisor.log start and exit lines (8fb3a6b8, dirty 0; tagged keep/gpt62-board-run)",
         "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD)",
         "input_ceiling_tokens": "policybench/eval_no_tools.py GPT_RESPONSES_MAX_INPUT_TOKENS['gpt-6.2-astra'] (OpenAI's maximum input)",
         "figures": "~/reviews/policybench-board-20261125/reads/astra/read.md, gate table (gates 1-11)",
-        "responses_with_text": "~/reviews/policybench-board-20261125/reads/astra/read.md gate 5 (100/100 responses have empty content)"
+        "responses_with_text": "~/reviews/policybench-board-20261125/reads/astra/read.md gate 5 (100/100 responses have empty content)",
+        "blank_outputs": "~/reviews/policybench-board-20261125/reads/astra/read.md, gate 11 (blank_predictions 0, nonblank_failure_source 0)"
       }
     },
     "neon": {
@@ -189,6 +209,10 @@
       "empty_responses": 3,
       "responses_with_text": 0,
       "exhausted_outputs": 66,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 66,
+        "unlabelled": 0
+      },
       "ruling": "d3251",
       "sources": {
         "head": "supervisor.log start and exit lines (8226785d, dirty 0)",
@@ -196,7 +220,8 @@
         "input_ceiling_tokens": "Models API inputTokenLimit, ~/reviews/policybench-gemini-4-neon/onboard/models-get-gemini-4-neon.json:6",
         "figures": "~/reviews/policybench-board-20261125/reads/neon/read.md, gate table (gates 1-11)",
         "empty_responses": "~/reviews/policybench-board-20261125/reads/neon/read.md gate 6 (3 empty length-truncated responses: files scenario_018, scenario_066, scenario_095)",
-        "exhausted_outputs": "~/reviews/policybench-board-20261125/reads/neon/read.md (66 budget_exhausted_at_ceiling outputs: 16, 22 and 28 in those files)"
+        "exhausted_outputs": "~/reviews/policybench-board-20261125/reads/neon/read.md (66 budget_exhausted_at_ceiling outputs: 16, 22 and 28 in those files)",
+        "blank_outputs": "~/reviews/policybench-board-20261125/reads/neon/read.md, 'outputs' (blank 66, failure_source budget_exhausted_at_ceiling 66)"
       }
     }
   },

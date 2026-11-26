@@ -198,8 +198,6 @@ def _log(slug: str, model: str) -> str:
             "=== 2026-11-16T13:25:09Z preflight MOCK ok",
             "=== 2026-11-16T13:25:09Z watchdog: supervisor pid 123 (MOCK)",
             "worker output",
-            "=== 2026-11-16T14:51:50Z CSV and JSON files written in the 15 seconds "
-            "before the end (MOCK): run_state.json",
             "=== 2026-11-16T14:51:51Z disk: the last measurement that passed (MOCK)",
             "=== 2026-11-16T14:51:51Z exited rc=0; check it with check_board_run.py "
             "/mock",
@@ -270,6 +268,7 @@ class MockRun:
             "empty_responses": 2 if self.contract == "json" else 1,
             "responses_with_text": 1 if self.contract == "tool" else 0,
             "exhausted_outputs": self.exhausted,
+            "blank_outputs": {gates.EXHAUSTED: self.exhausted, "unlabelled": 0},
             "ruling": f"cap-{slug}",
             "sources": {"all": "MOCK"},
         }
@@ -365,6 +364,9 @@ class MockRun:
             if len(responses) == 1
             else (json.dumps({"responses": responses}) if responses else "")
         )
+        # Each row repeats its household's live calls: the requests the
+        # provider answered, a provider error not among them.
+        answered = sum(r["status"] != "provider_error" for r in records)
         rows = []
         for variable in variables:
             entry = outputs[variable]
@@ -396,7 +398,7 @@ class MockRun:
                     "provider_response_id": f"resp_{index}",
                     "provider_system_fingerprint": "",
                     "provider_resolved_model": self.model_id.split("/")[-1],
-                    "live_calls": "1",
+                    "live_calls": str(answered),
                     "cache_hit_calls": "0",
                     "live_elapsed_seconds": "0.6944444444444444",
                 }
@@ -1206,107 +1208,396 @@ def _fingerprint_changed(run):
     )
 
 
-# (gate, fault, the shapes it applies to)
+# --- Review r2's faults (r2-gates-3 to r2-gates-10): each meets its own check --
+
+
+def _two_exits(run):
+    """A second clean exit line after the first."""
+    _edit_log(run, lambda lines: lines.append(lines[-1]))
+
+
+def _failed_counts_missing(run):
+    _edit_json(run.run_dir / "run_state.json", lambda s: s.pop("failed_counts"))
+
+
+def _other_models_log(run):
+    """Carbon's and Hydrogen's launcher names the model only on its "model"
+    line, and both runs started at one head: the other run's log."""
+    other = "gemini-4-hydrogen" if run.slug == "carbon" else "gemini-4-carbon"
+    run.log.write_text(
+        run.log.read_text().replace(f" model {run.model} ", f" model {other} ", 1)
+    )
+
+
+def _no_model_line(run):
+    _edit_log(run, lambda lines: lines.pop(1))
+
+
+def _files_written_line(run):
+    """The Carbon launcher's list of files written in the last 15 s, which it
+    writes only after a stop or a signal (review r2, r2-gates-9)."""
+    _before_exit(
+        run,
+        "=== 2026-11-16T14:51:50Z CSV and JSON files written in the 15 seconds "
+        "before the end (MOCK): run_state.json",
+    )
+
+
+def _unterminated_ledger(run):
+    path = run.path(0, ".spend.jsonl")
+    path.write_text(path.read_text().rstrip("\n"))
+
+
+def _no_call_key(run):
+    _edit_ledger(run, 0, lambda r: r[0].pop("call_key"))
+
+
+def _replayed_rows(run):
+    """Household 0's rows marked as a cache replay in both files."""
+    _edit_both(
+        run,
+        0,
+        lambda rows: [row.update(live_calls="0", cache_hit_calls="1") for row in rows],
+    )
+
+
+def _replayed_record(run):
+    """Household 0's ledger record marked as a cache replay."""
+    _edit_ledger(
+        run,
+        0,
+        lambda r: r[0].update(
+            cache_hit=True, cached_response_cost_usd=r[0]["total_cost_usd"]
+        ),
+    )
+
+
+def _live_calls_off(run):
+    """Household 1's rows count one live call more than its ledger answered."""
+
+    def edit(rows):
+        for row in rows:
+            row["live_calls"] = str(int(row["live_calls"]) + 1)
+
+    _edit_both(run, 1, edit)
+
+
+def _unnamed_swapped(run):
+    """Household 2's provider error names the model and household 0's
+    answered record names none: the count of unnamed records holds."""
+    resolved = run.model_id.split("/")[-1]
+    _edit_ledger(run, 2, lambda r: r[0].update(provider_resolved_model=resolved))
+    _edit_ledger(run, 0, lambda r: r[0].update(provider_resolved_model=None))
+
+
+def _second_invalid_call(run):
+    """A second call, of a name the contract does not define, after a valid
+    submit_outputs call."""
+
+    def edit(rows):
+        for row in rows:
+            payload, arguments = _tool_payload(row)
+            payload["tool_calls"].append(
+                {"name": "submit_answer", "arguments": json.dumps(arguments)}
+            )
+            row["raw_response"] = json.dumps(payload)
+
+    _edit_both(run, 0, edit)
+
+
+def _stray_output(run):
+    """submit_outputs answers an output the household does not ask."""
+
+    def edit(rows):
+        for row in rows:
+            payload, arguments = _tool_payload(row)
+            arguments["outputs"]["not_a_household_output"] = {
+                "value": 1,
+                "explanation": "MOCK\nvalue = 1",
+            }
+            payload["tool_calls"][0]["arguments"] = json.dumps(arguments)
+            row["raw_response"] = json.dumps(payload)
+
+    _edit_both(run, 0, edit)
+
+
+def _tool_calls_key(value):
+    """A JSON-contract response written as a payload holding a tool_calls key
+    of ``value`` (review r2, r2-gates-5)."""
+
+    def fault(run):
+        def edit(rows):
+            for row in rows:
+                row["raw_response"] = json.dumps(
+                    {"content": row["raw_response"], "tool_calls": value}
+                )
+
+        _edit_both(run, 0, edit)
+
+    fault.__name__ = f"_tool_calls_key_{type(value).__name__}"
+    return fault
+
+
+def _prediction_nudged(run):
+    """A prediction moved by a relative 5e-10 in both files (review r2,
+    r2-gates-7)."""
+
+    def edit(rows):
+        row = next(r for r in rows if float(r["prediction"]) > 1)
+        row["prediction"] = repr(float(row["prediction"]) * (1 + 5e-10))
+
+    _edit_both(run, 0, edit)
+
+
+def _prose_around_fence(where):
+    """Prose before or after household 2's fenced JSON answer."""
+
+    def fault(run):
+        def edit(rows):
+            for row in rows:
+                text = row["raw_response"]
+                row["raw_response"] = (
+                    "Here are the answers:\n" + text
+                    if where == "before"
+                    else text + "\nHope this helps."
+                )
+
+        _edit_both(run, 2, edit)
+
+    fault.__name__ = f"_prose_{where}_fence"
+    return fault
+
+
+def _escalation_from_unasked(run):
+    """An escalation that says it came from half the start and asks the start
+    (the doubling holds; no request asked that budget)."""
+    start = run.card["initial_completion_budget_tokens"]
+    _edit_ledger(
+        run,
+        1,
+        lambda r: r[1].update(
+            escalated_from_budget_tokens=start // 2, completion_budget_tokens=start
+        ),
+    )
+
+
+def _escalation_after_answer(run):
+    """The request an escalation follows answered (status ok)."""
+    _edit_ledger(run, 1, lambda r: r[0].update(status="ok"))
+
+
+def _retry_in_another_phase(run):
+    _edit_ledger(run, 2, lambda r: r[1].update(phase="repair"))
+
+
+def _retry_after_parse_error(run):
+    """A retry (attempt 2) after a parse error, not a provider error."""
+    _edit_ledger(run, 2, lambda r: r[0].update(status="parse_error"))
+
+
+def _label_on_an_answer(run):
+    """An answered row labelled parse_error in both files."""
+    _edit_both(
+        run,
+        0,
+        lambda rows: rows[0].update(failure_source="parse_error", error="MOCK"),
+    )
+
+
+def _blank_output(label):
+    """Household 0's response drops one output, which both files leave blank
+    under ``label`` (review r2, r2-gates-3)."""
+
+    def fault(run):
+        def edit(rows):
+            target = rows[0]["variable"]
+            for row in rows:
+                if run.contract == "tool":
+                    payload, arguments = _tool_payload(row)
+                    arguments["outputs"].pop(target)
+                    payload["tool_calls"][0]["arguments"] = json.dumps(arguments)
+                    row["raw_response"] = json.dumps(payload)
+                else:
+                    body = json.loads(row["raw_response"])
+                    body["outputs"].pop(target)
+                    row["raw_response"] = json.dumps(body)
+            rows[0].update(prediction="", explanation="", failure_source=label)
+
+        _edit_both(run, 0, edit)
+
+    fault.__name__ = f"_blank_output_{label or 'unlabelled'}"
+    return fault
+
+
+def _scenarios_extra(run):
+    (run.run_dir / "scenarios" / "scenario_000.csv.bak").write_text("MOCK\n")
+
+
+ESCALATING_TOOL = tuple(s for s in ESCALATING if s in TOOL)
+JSON = ("carbon",)
+
+# (gate, fault, the message of the check the fault is planted for, the shapes
+# it applies to). Each fault must meet its own check, not only its gate:
+# review r2 (r2-gates-4) found single-check deletions that a test asking only
+# which gate failed let pass, where another check of the gate also refused
+# the fault.
 FAULTS = [
-    ("1", _no_log, ALL),
-    ("1", _two_starts, ALL),
-    ("1", _other_head, ALL),
-    ("1", _started_other_model, TIMED_LOG),
-    ("1", _carbon_dirty, CARBON_LOG),
-    ("1", _dirty_start, TIMED_LOG),
-    ("1", _resume, ALL),
-    ("1", _continue, ALL),
-    ("1", _continue_with_exits, ("neon",)),
-    ("1", _hard_stop, ALL),
-    ("1", _disk_stop, ALL),
-    ("1", _warning, ALL),
-    ("1", _signal, ALL),
-    ("1", _exit_trap, ALL),
-    ("1", _ends_after_exit, ALL),
-    ("1", _rc1, ALL),
-    ("1", _exit_other_head, TIMED_LOG),
-    ("1", _exit_dirty, TIMED_LOG),
-    ("1", _exit_without_head, TIMED_LOG),
-    ("1", _failed_counts, ALL),
-    ("2", _spent_text, ALL),
-    ("2", _spent_missing, ALL),
-    ("2", _spent_off, ALL),
-    ("2", _doubled_cost, ALL),
-    ("3", _bad_line, ALL),
-    ("3", _dropped_record, ALL),
-    ("3", _drop_provider_error, ALL),
-    ("3", _repeated_key, ALL),
-    ("4", _wrong_model_id, ALL),
-    ("4", _wrong_model_field, ALL),
-    ("4", _wrong_resolved, ALL),
-    ("4", _estimated, ALL),
-    ("5", _renamed_tool, ALL),
-    ("5", _moved_value, ALL),
-    ("5", _moved_explanation, ALL),
-    ("5", _tool_value_string, TOOL),
-    ("5", _tool_extra_property, TOOL),
-    ("5", _tool_prose_only, TOOL),
-    ("5", _legacy_function_call, TOOL),
-    ("5", _explanations_beside_values, TOOL),
-    ("5", _json_through_tool, ("carbon",)),
-    ("6", _prose, ALL),
-    ("6", _json_prose_before, ("carbon",)),
-    ("6", _extra_response, ALL),
-    ("7", _jump, ESCALATING),
-    ("7", _triple, TRIPLING),
-    ("7", _late_start, ALL),
-    ("7", _over_ceiling, ALL),
-    ("7", _not_initial, ALL),
-    ("7", _retry_of_nothing, ALL),
-    ("7", _escalate_after_ok, ALL),
-    ("7", _escalation_from_ceiling, ("neon",)),
-    ("7", _exhausted_low, ALL),
-    ("7", _exhausted_with_value, EXHAUSTING),
-    ("7", _exhausted_below_ceiling, EXHAUSTING),
-    ("7", _state_escalations, ALL),
-    ("8", _scenario_hash, ALL),
-    ("8", _prompt_hash, ALL),
-    ("8", _treatment_changed, ALL),
-    ("8", _programs_changed, ALL),
-    ("8", _models_changed, ALL),
-    ("8", _ceiling_changed, ALL),
-    ("8", _no_sidecar, ALL),
-    ("8", _workload_changed, ALL),
-    ("9", _doubled_cost, ALL),
-    ("9", _costed_without_tokens, ALL),
-    ("9", _costed_unpriced, ALL),
-    ("11", _explanation_cell, ALL),
-    ("11", _raw_only, ALL),
-    ("11", _failure_source_only, ALL),
-    ("11", _error_only, ALL),
-    ("11", _number_text, ALL),
-    ("11", _prediction_text, ALL),
-    ("11", _header_reordered, ALL),
-    ("11", _row_dropped, ALL),
-    ("11", _rows_reordered, ALL),
-    ("11", _extra_file, ALL),
-    ("11", _retry_artifact, ALL),
-    ("11", _row_repair_beside, ALL),
-    ("11", _retry_beside, ALL),
-    ("card", _fingerprint_changed, ALL),
+    ("1", _no_log, "no supervisor.log beside the run", ALL),
+    ("1", _two_starts, "2 start lines, not one", ALL),
+    ("1", _other_head, "started at ffffffffffff", ALL),
+    ("1", _started_other_model, "started gemini-4-argon", TIMED_LOG),
+    ("1", _carbon_dirty, "started on a dirty tree", CARBON_LOG),
+    ("1", _dirty_start, "started on a dirty tree", TIMED_LOG),
+    ("1", _other_models_log, "the log's model lines name", CARBON_LOG),
+    ("1", _no_model_line, "the start line names no model", CARBON_LOG),
+    ("1", _resume, "1 resume or continue lines", ALL),
+    ("1", _continue, "1 resume or continue lines", ALL),
+    ("1", _continue_with_exits, "1 resume or continue lines", ("neon",)),
+    ("1", _hard_stop, "1 stop lines", ALL),
+    ("1", _disk_stop, "1 stop lines", ALL),
+    ("1", _warning, "never writes, the first '=== 2026-11-16T14:00:00Z WARN", ALL),
+    ("1", _signal, "never writes, the first '=== 2026-11-16T14:00:00Z SIGN", ALL),
+    ("1", _exit_trap, 'never writes, the first "=== EXIT:', ALL),
+    (
+        "1",
+        _files_written_line,
+        "never writes, the first '=== 2026-11-16T14:51:50Z CSV",
+        ALL,
+    ),
+    ("1", _ends_after_exit, "the log does not end on its one exit line", ALL),
+    ("1", _two_exits, "the log does not end on its one exit line", ALL),
+    ("1", _rc1, "exited rc=1", ALL),
+    ("1", _exit_other_head, "exited on another head or a dirty tree", TIMED_LOG),
+    ("1", _exit_dirty, "exited on another head or a dirty tree", TIMED_LOG),
+    ("1", _exit_without_head, "the exit line names no head and tree", TIMED_LOG),
+    ("1", _failed_counts, "failed_counts is {'1': 1}, not empty", ALL),
+    ("1", _failed_counts_missing, "failed_counts is None, not empty", ALL),
+    ("2", _spent_text, "run_state's spent_usd is '", ALL),
+    ("2", _spent_missing, "run_state's spent_usd is None", ALL),
+    ("2", _spent_off, "is not the ledger total", ALL),
+    ("2", _doubled_cost, "is not the ledger total", ALL),
+    ("3", _bad_line, "line 2 is not JSON", ALL),
+    ("3", _unterminated_ledger, "the ledger does not end with a newline", ALL),
+    ("3", _dropped_record, "records, the spec says", ALL),
+    ("3", _drop_provider_error, "records, the spec says", ALL),
+    ("3", _repeated_key, "a call_key repeats", ALL),
+    ("3", _no_call_key, "a record has no call_key", ALL),
+    ("3", _replayed_rows, "scenario_000's rows count cache replays", ALL),
+    ("3", _replayed_record, "scenario_000 has a ledger record of a cache replay", ALL),
+    ("3", _live_calls_off, "scenario_001's rows count", ALL),
+    ("4", _wrong_model_id, "/gemini/gemini-4-argon", ALL),
+    ("4", _wrong_model_field, "names gemini-4-argon/", ALL),
+    ("4", _wrong_resolved, "resolved to 'other-model-2026'", ALL),
+    ("4", _unnamed_swapped, "resolved to None", ALL),
+    ("4", _estimated, "'s cost is estimated", ALL),
+    ("5", _renamed_tool, "tool 'submit_answer' is neither", TOOL),
+    ("5", _renamed_tool, "response 1 answers through a tool", JSON),
+    ("5", _moved_value, "the cell is not the response's value", ALL),
+    ("5", _prediction_nudged, "the cell is not the response's value", ALL),
+    ("5", _moved_explanation, "the explanation is not the response's", ALL),
+    ("5", _tool_value_string, "arguments break its schema", TOOL),
+    ("5", _tool_extra_property, "arguments break its schema", TOOL),
+    ("5", _tool_prose_only, "response 1 has no tool call", TOOL),
+    ("5", _legacy_function_call, "response 1 has no tool call", TOOL),
+    ("5", _second_invalid_call, "tool 'submit_answer' is neither", TOOL),
+    ("5", _stray_output, "answers outputs the household lacks", TOOL),
+    ("5", _explanations_beside_values, "responses carry no submit_outputs call", TOOL),
+    ("5", _json_through_tool, "response 1 answers through a tool", JSON),
+    ("5", _tool_calls_key(None), "response 1 answers through a tool", JSON),
+    ("5", _tool_calls_key("submit_outputs"), "response 1 answers through a tool", JSON),
+    ("6", _prose, "response 1 is not an outputs object", JSON),
+    ("6", _prose, "only 0 length-truncated requests", TOOL),
+    ("6", _json_prose_before, "response 1 is not an outputs object", JSON),
+    ("6", _prose_around_fence("before"), "response 1 is not an outputs object", JSON),
+    ("6", _prose_around_fence("after"), "response 1 is not an outputs object", JSON),
+    ("6", _tool_calls_key(None), "response 1 is not an outputs object", JSON),
+    ("6", _extra_response, "holds more responses than its ledger records", ALL),
+    ("7", _jump, "escalates 8192", ESCALATING),
+    ("7", _triple, "escalates 16384 to 49152", TRIPLING),
+    ("7", _escalation_from_unasked, "escalates 8192 to 16384", ESCALATING),
+    ("7", _escalation_after_answer, "record 2 escalates", ESCALATING),
+    ("7", _escalate_after_ok, "record 2 escalates", ALL),
+    ("7", _escalation_from_ceiling, "record 2 escalates 65536", ("neon",)),
+    ("7", _late_start, "record 1 starts at", ALL),
+    ("7", _over_ceiling, "record 1 asks", ALL),
+    ("7", _not_initial, "does not open on an initial first attempt", ALL),
+    ("7", _retry_of_nothing, "record 2 is a retry of nothing", ALL),
+    ("7", _retry_in_another_phase, "record 2 is a retry of nothing", ALL),
+    ("7", _retry_after_parse_error, "record 2 is a retry of nothing", ALL),
+    ("7", _exhausted_low, "has outputs exhausted below the ceiling", ALL),
+    ("7", _exhausted_with_value, "has an exhausted output with a value", EXHAUSTING),
+    (
+        "7",
+        _exhausted_below_ceiling,
+        "has outputs exhausted below the ceiling",
+        EXHAUSTING,
+    ),
+    ("7", _state_escalations, "run_state counts", ALL),
+    ("7", _label_on_an_answer, "'parse_error', which the harness never writes", ALL),
+    (
+        "7",
+        _blank_output("parse_error"),
+        "'parse_error', which the harness never writes",
+        ALL,
+    ),
+    ("7", _blank_output(""), "blank outputs by label are", ALL),
+    ("8", _scenario_hash, "scenario_hash is not the manifest's", ALL),
+    ("8", _prompt_hash, "response contract is not the harness's", ALL),
+    (
+        "8",
+        _treatment_changed,
+        "differs from the card: ['request_timeout_seconds']",
+        ALL,
+    ),
+    ("8", _programs_changed, "programs are not the harness's", ALL),
+    ("8", _models_changed, "names models", ALL),
+    ("8", _ceiling_changed, "ceiling is not the card's", ALL),
+    ("8", _no_sidecar, "scenario_000 has no sidecar", ALL),
+    ("8", _workload_changed, "workload is not the manifest's", ALL),
+    ("9", _doubled_cost, "reprices to", ALL),
+    ("9", _costed_without_tokens, "is costed without its tokens", ALL),
+    ("9", _costed_unpriced, "unknown-cost calls, the spec says", ALL),
+    ("11", _explanation_cell, "row 1 explanation differs", ALL),
+    ("11", _raw_only, "row 1 raw_response differs", ALL),
+    ("11", _failure_source_only, "row 1 failure_source differs", ALL),
+    ("11", _error_only, "row 1 error differs", ALL),
+    ("11", _number_text, "row 1 prediction differs", ALL),
+    ("11", _prediction_text, "row 1 prediction differs", ALL),
+    ("11", _header_reordered, "columns are not the household files'", ALL),
+    ("11", _row_dropped, "predictions.csv has", ALL),
+    ("11", _rows_reordered, "does not hold the manifest's outputs", ALL),
+    ("11", _extra_file, "the run folder holds other files: ['notes.txt']", ALL),
+    ("11", _scenarios_extra, "scenarios/ holds other files", ALL),
+    ("11", _retry_artifact, "retry or row-repair artifacts beside the run", ALL),
+    ("11", _row_repair_beside, "retry or row-repair artifacts beside the run", ALL),
+    ("11", _retry_beside, "retry or row-repair artifacts beside the run", ALL),
+    ("card", _fingerprint_changed, "treatment names another model id", ALL),
 ]
 
 
 @pytest.mark.parametrize(
-    ("slug", "gate", "fault"),
+    ("slug", "gate", "fault", "message"),
     [
-        pytest.param(slug, gate, fault, id=f"{slug}-{gate}-{fault.__name__}")
-        for gate, fault, shapes in FAULTS
+        pytest.param(
+            slug,
+            gate,
+            fault,
+            message,
+            id=f"{slug}-{gate}-{fault.__name__}-{index}",
+        )
+        for index, (gate, fault, message, shapes) in enumerate(FAULTS)
         for slug in shapes
     ],
 )
-def test_each_check_fails_on_its_planted_fault(tmp_path, harness, slug, gate, fault):
-    """Every check refuses its own fault on each shape it applies to, and the
-    step's record then fails."""
+def test_each_check_fails_on_its_planted_fault(
+    tmp_path, harness, slug, gate, fault, message
+):
+    """Every check refuses its own fault, with its own message, on each shape
+    it applies to, and the step's record then fails."""
     run = MockRun(tmp_path, slug, harness)
     fault(run)
     found = failures(run, harness)
-    assert gate in found, (gate, found)
+    assert any(message in line for line in found.get(gate, [])), (message, found)
     record = gates.run_gates(
         run.spec(), {run.slug: run.model}, run.runs_root, harness.manifest
     )
@@ -1314,38 +1605,210 @@ def test_each_check_fails_on_its_planted_fault(tmp_path, harness, slug, gate, fa
     assert not gates.record_passes(record["record"])
 
 
-# Review r1's mutants of the fixed gates: three checks whose faults another
-# check of the same gate also refuses survived a test that asks only which
-# gate failed. These faults must meet their own check.
-OWN_MESSAGES = [
-    ("5", _legacy_function_call, "response 1 has no tool call", TOOL),
-    ("7", _over_ceiling, "record 1 asks", ALL),
-    ("9", _costed_without_tokens, "is costed without its tokens", ALL),
-]
-
-
-@pytest.mark.parametrize(
-    ("slug", "gate", "fault", "message"),
-    [
-        pytest.param(slug, gate, fault, message, id=f"{slug}-{fault.__name__}")
-        for gate, fault, message, shapes in OWN_MESSAGES
-        for slug in shapes
-    ],
-)
-def test_a_fault_another_check_also_refuses_meets_its_own_check(
-    tmp_path, harness, slug, gate, fault, message
-):
-    run = MockRun(tmp_path, slug, harness)
-    fault(run)
-    found = failures(run, harness)
-    assert any(message in line for line in found.get(gate, [])), found
-
-
 def test_every_shape_meets_a_fault_of_every_gate():
     """Each gate's faults reach each of the five shapes."""
     for gate in [*(g for g in gates.GATES if g != "10"), "card"]:
-        reached = {s for g, _, shapes in FAULTS if g == gate for s in shapes}
+        reached = {s for g, _, _, shapes in FAULTS if g == gate for s in shapes}
         assert reached == set(ALL), gate
+
+
+# The seven treatment fields gate 8 reads, as literals (review r2,
+# r2-gates-4: a test that loops over the module's TREATMENT_FIELDS loses a
+# field's case when the field leaves the module).
+TREATMENT_LITERALS = (
+    "answer_contract",
+    "explanation_chunk_size",
+    "initial_completion_budget_tokens",
+    "max_repair_rounds",
+    "request_timeout_seconds",
+    "thinking",
+    "tool_choice_mode",
+)
+
+
+def test_gate_8_reads_the_seven_treatment_fields():
+    assert sorted(gates.TREATMENT_FIELDS) == list(TREATMENT_LITERALS)
+
+
+@pytest.mark.parametrize("field", TREATMENT_LITERALS)
+@pytest.mark.parametrize("slug", ALL)
+def test_each_treatment_field_fails_gate_8(tmp_path, harness, slug, field):
+    run = MockRun(tmp_path, slug, harness)
+    _edit_json(
+        run.path(1, ".meta.json"),
+        lambda meta: meta["treatment"][run.model].update({field: "MOCK-other"}),
+    )
+    found = failures(run, harness)
+    message = f"scenario_001's treatment differs from the card: [{field!r}]"
+    assert message in found.get("8", []), found
+
+
+@pytest.mark.parametrize("slug", ["astra", "sol"])
+def test_an_estimated_reprice_fails_gate_9(tmp_path, harness, monkeypatch, slug):
+    """Review r2, r2-gates-4: with the config's override gone, LiteLLM's cost
+    map still prices a GPT-6.2 call, as an estimate, at the ledger's own cost,
+    so only the estimate check refuses each costed record."""
+    from policybench.config import PRICE_OVERRIDES_PER_1M
+
+    run = MockRun(tmp_path, slug, harness)
+    monkeypatch.delitem(PRICE_OVERRIDES_PER_1M, run.model)
+    costed = [r for h in run.households for r in h["records"] if gates.costed(r)]
+    for record in costed:
+        cost, estimated = gates.reprice(run.model, run.model_id, record)
+        assert estimated is True
+        assert abs(cost - record["total_cost_usd"]) <= gates.REPRICE_TOLERANCE_USD
+    data = gates.read_run(run.slug, run.model, run.run_dir, harness.scenario_ids)
+    problems = gates.gate_pricing(data, run.block, harness, run.card)
+    refused = [p for p in problems if p.endswith(" has no override price")]
+    assert len(refused) == len(costed) == run.block["priced_calls"], problems
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "parse_error",
+        "PARSE_ERROR",
+        "infrastructure_error",
+        f" {gates.EXHAUSTED}",
+        f"{gates.EXHAUSTED} ",
+        "None",
+    ],
+)
+def test_a_label_the_harness_never_writes_fails_gate_7(tmp_path, harness, label):
+    """Review r2, r2-gates-3: analysis.py publishes any non-empty label as a
+    row's failureSource, and the harness writes only an empty one or
+    budget_exhausted_at_ceiling."""
+    run = MockRun(tmp_path, "neon", harness)
+    _blank_output(label)(run)
+    found = failures(run, harness)
+    message = f"carries the failure_source {label!r}, which the harness never writes"
+    assert any(message in line for line in found.get("7", [])), found
+
+
+# --- The spec's own checks, each with its message (review r2) ----------------
+
+
+def _stops(spec, run, tmp_path, message, rulings=None):
+    with pytest.raises(SystemExit) as stopped:
+        gates.run_gates(
+            spec, {run.slug: run.model}, tmp_path / "nowhere", MANIFEST, rulings
+        )
+    assert message in str(stopped.value), str(stopped.value)
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda window: 0,
+        lambda window: window - 1,
+        lambda window: window + 1,
+        lambda window: 2 * window,
+        lambda window: 922000 if window == 1048576 else 1048576,
+    ],
+    ids=["zero", "one under", "one over", "doubled", "the other family's"],
+)
+def test_an_input_window_other_than_the_models_stops_the_gates(run, tmp_path, edit):
+    """Review r2, r2-gates-2: gate 10 bounds an unknown-cost call at the
+    model's input window, which code holds; the spec can't narrow it."""
+    spec = run.spec()
+    window = gates.input_window(run.model)
+    spec["runs"][run.slug]["input_ceiling_tokens"] = edit(window)
+    _stops(spec, run, tmp_path, "the model's input window")
+
+
+def test_each_models_input_window_is_codes():
+    from policybench.eval_no_tools import GPT_RESPONSES_MAX_INPUT_TOKENS
+
+    assert {m: gates.input_window(m) for m, _ in SHAPES.values()} == {
+        "gemini-4-carbon": 1_048_576,
+        "gemini-4-hydrogen": 1_048_576,
+        "gemini-4-neon": 1_048_576,
+        "gpt-6.2-sol": GPT_RESPONSES_MAX_INPUT_TOKENS["gpt-6.2-sol"],
+        "gpt-6.2-astra": GPT_RESPONSES_MAX_INPUT_TOKENS["gpt-6.2-astra"],
+    }
+    assert gates.input_window("another-model") is None
+
+
+@pytest.mark.parametrize("outside", [-50.0, -0.01, -1])
+def test_a_negative_outside_spend_stops_the_gates(run, tmp_path, outside):
+    """Review r2, r2-gates-2: spend outside the run folders only adds."""
+    _stops(run.spec(outside_runs_usd=outside), run, tmp_path, "below zero")
+
+
+def test_a_zero_outside_spend_stands(run, harness):
+    record = gates.run_gates(
+        run.spec(outside_runs_usd=0),
+        {run.slug: run.model},
+        run.runs_root,
+        harness.manifest,
+    )
+    assert record["failures"] == []
+
+
+def test_a_run_block_for_another_model_stops_the_gates(run, tmp_path):
+    spec = run.spec()
+    spec["runs"][run.slug]["model"] = "gemini-4-other"
+    _stops(spec, run, tmp_path, f"run block {run.slug} names 'gemini-4-other'")
+
+
+def test_a_run_block_naming_no_listed_cap_stops_the_gates(run, tmp_path):
+    spec = run.spec()
+    spec["runs"][run.slug]["ruling"] = "cap-other"
+    _stops(spec, run, tmp_path, "names no cap ruling the spec lists")
+
+
+def test_a_spec_without_one_block_per_run_stops_the_gates(run, tmp_path):
+    spec = run.spec()
+    spec["runs"]["other"] = copy.deepcopy(spec["runs"][run.slug])
+    _stops(spec, run, tmp_path, "must be one block for each of")
+
+
+@pytest.mark.parametrize(
+    "where", ["sources", "cap sources", "rates_per_1m", "blank_outputs"]
+)
+def test_a_placeholder_in_a_key_stops_the_gates(run, tmp_path, where):
+    """Review r2, r2-gates-8: a key is text the spec carries too."""
+    key = "[LEAD: the figure's source]"
+    spec = run.spec()
+    block = spec["runs"][run.slug]
+    if where == "cap sources":
+        spec["caps"][f"cap-{run.slug}"]["sources"][key] = "MOCK"
+    else:
+        block[where][key] = "MOCK" if where == "sources" else 0
+    _stops(spec, run, tmp_path, "(the key)")
+
+
+@pytest.mark.parametrize(
+    ("blanks", "message"),
+    [
+        (None, "not a count for each of"),
+        ([0, 0], "not a count for each of"),
+        ({gates.EXHAUSTED: 0}, "not a count for each of"),
+        (
+            {gates.EXHAUSTED: 0, "unlabelled": 0, "parse_error": 0},
+            "not a count for each of",
+        ),
+        ({gates.EXHAUSTED: 0, "unlabelled": -1}, "not a count for each of"),
+        ({gates.EXHAUSTED: 0, "unlabelled": 1.0}, "not a count for each of"),
+        ({gates.EXHAUSTED: True, "unlabelled": 0}, "not a count for each of"),
+    ],
+)
+def test_blank_outputs_of_the_wrong_shape_stop_the_gates(
+    run, tmp_path, blanks, message
+):
+    """Review r2, r2-gates-3: one count for each label the harness writes."""
+    spec = run.spec()
+    spec["runs"][run.slug]["blank_outputs"] = blanks
+    _stops(spec, run, tmp_path, message)
+
+
+def test_blank_outputs_must_hold_the_exhausted_outputs(run, tmp_path):
+    spec = run.spec()
+    block = spec["runs"][run.slug]
+    block["blank_outputs"] = dict(
+        block["blank_outputs"], **{gates.EXHAUSTED: block["exhausted_outputs"] + 1}
+    )
+    _stops(spec, run, tmp_path, f"{gates.EXHAUSTED} outputs, exhausted_outputs")
 
 
 # --- Former gaps of review r1: each fault now fails its gate ----------------
@@ -1388,6 +1851,12 @@ def test_a_request_after_one_that_used_the_ceiling_fails_gate_7(
         records.append(again)
 
     _edit_ledger(run, 1, edit)
+
+    def one_more_call(rows):  # the rows count the extra request (gate 3)
+        for row in rows:
+            row["live_calls"] = str(int(row["live_calls"]) + 1)
+
+    _edit_both(run, 1, one_more_call)
     cost = last["total_cost_usd"]
     spent = round(run.spent + cost, 4)
     _edit_json(run.run_dir / "run_state.json", lambda s: s.update(spent_usd=spent))
@@ -1546,6 +2015,7 @@ def test_gate_10_never_bounds_an_unknown_call_at_zero(run, harness):
         ("empty_responses", "6"),
         ("escalations", "7"),
         ("exhausted_outputs", "7"),
+        ("blank_outputs", "7"),
         ("priced_calls", "9"),
         ("unknown_cost_calls", "9"),
         ("repriced_total_usd", "9"),
@@ -1561,6 +2031,8 @@ def test_a_figure_off_the_spec_fails_its_gate(run, harness, figure, gate):
         block[figure] = "f" * 40
     elif figure == "rates_per_1m":
         block[figure] = dict(block[figure], input=2 * block[figure]["input"])
+    elif figure == "blank_outputs":
+        block[figure] = dict(block[figure], unlabelled=block[figure]["unlabelled"] + 1)
     else:
         block[figure] = block[figure] + 1
     found = failures(run, harness, block)
@@ -1632,9 +2104,13 @@ def test_a_figure_of_the_wrong_type_stops_the_gates(run, tmp_path, key, value):
 
 def test_every_run_figure_has_a_type():
     typed = gates.COUNT_KEYS | gates.DOLLAR_KEYS | gates.TEXT_KEYS
-    assert typed | {"head", "answer_contract", "rates_per_1m", "sources"} == (
-        gates.RUN_KEYS
-    )
+    assert typed | {
+        "head",
+        "answer_contract",
+        "rates_per_1m",
+        "blank_outputs",
+        "sources",
+    } == (gates.RUN_KEYS)
     assert not (gates.COUNT_KEYS & gates.DOLLAR_KEYS)
 
 
@@ -1873,6 +2349,32 @@ def test_the_ruling_caps_are_maxs_rulings():
         },
         "d3251": {"cap_usd": 120.0, "models": ["neon"], "verified_bound_usd": None},
     }
+
+
+def test_the_real_spec_holds_each_models_window_and_blank_outputs():
+    """Review r2, r2-gates-2 and r2-gates-3: each block's input window is the
+    model's, and its blank outputs, split by label, name their source."""
+    for slug, block in SPEC["runs"].items():
+        assert block["input_ceiling_tokens"] == gates.input_window(block["model"])
+        blanks = block["blank_outputs"]
+        assert set(blanks) == set(gates.BLANK_LABELS), slug
+        assert blanks[gates.EXHAUSTED] == block["exhausted_outputs"], slug
+        assert gates.is_text(block["sources"].get("blank_outputs")), slug
+    for slug, cap in SPEC["caps"].items():
+        assert cap["outside_runs_usd"] >= 0, slug
+
+
+def test_hydrogens_text_responses_wait_on_the_lead_with_their_source():
+    """Review r2, r2-gates-8: the figure and the line naming its source are
+    both the lead's to fill, so the spec stops the gates until both are."""
+    hydrogen = SPEC["runs"]["hydrogen"]
+    assert gates.PLACEHOLDER.search(hydrogen["responses_with_text"])
+    assert gates.PLACEHOLDER.search(hydrogen["sources"]["responses_with_text"])
+    held = gates.placeholders({"runs": SPEC["runs"], "caps": SPEC["caps"]})
+    assert held == [
+        "runs.hydrogen.responses_with_text",
+        "runs.hydrogen.sources.responses_with_text",
+    ]
 
 
 def test_carbon_stays_at_novembers_rates_and_both_totals_are_pinned():

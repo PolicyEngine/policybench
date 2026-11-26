@@ -6,31 +6,36 @@ held to its block in docs/adds1125/spec.json and to its model card at HEAD.
 The gates generalize the eleven that release-prep listed for Carbon and
 Hydrogen (release-driver-gates.md) to all five runs:
 
-1. Supervisor history: one start, no resume, continue or stop, no line of
-   a kind a run that went start to finish never writes (a WARNING, SIGNAL or
-   "=== EXIT:" line among them), the pinned head on a clean tree at the start
-   and, where the launcher records it, at the exit, one final exit with rc 0,
-   and empty ``failed_counts``.
+1. Supervisor history: one start, of the run's model (on the start line or,
+   for the Carbon and Hydrogen launcher, its one "model" line), no resume,
+   continue or stop, no line of a kind a run that went start to finish never
+   writes (a WARNING, SIGNAL or "=== EXIT:" line among them), the pinned
+   head on a clean tree at the start and, where the launcher records it, at
+   the exit, one final exit with rc 0, and empty ``failed_counts``.
 2. Spend in run_state: ``spent_usd`` is a number, equal to the ledger total to
    the cent and to the spec's figure.
 3. Strict ledger parse: every line is a JSON object in the writer's form, no
-   call key repeats, and the record count is the spec's.
+   call key repeats, the record count is the spec's, no record or row is a
+   cache replay, and each household's rows count as live calls its ledger's
+   answered requests.
 4. Identity: every record names the model and its id, every response record
    the provider's resolved model, provider errors without one are counted, and
    no costed record is estimated.
 5. Answer transport: a tool-contract run answers through submit_outputs or
    submit_explanations with schema-valid arguments (submit_explanations
    alone only in an explanation repair), a JSON-contract run never through a
-   tool, and the values the responses carry (a tool run's from its tool
-   arguments alone) are the household files' cells.
+   tool (no response holds a tool_calls or function_call key), and the
+   values the responses carry (a tool run's from its tool arguments alone)
+   are the household files' cells, exactly.
 6. Response parse: a JSON-contract run's every response parses as an outputs
    object, and on either contract the responses with no recorded payload are
    counted and length-truncated.
 7. Budget sequence: each request starts at the card's start budget, each
    escalation doubles a length-truncated request's budget up to the card's
    ceiling, nothing escalates from the ceiling, no request follows one that
-   used the whole ceiling, and the outputs left at the ceiling
-   (``budget_exhausted_at_ceiling``) are counted.
+   used the whole ceiling, the outputs left at the ceiling
+   (``budget_exhausted_at_ceiling``) are counted, no row carries another
+   failure_source, and the blank outputs are counted by label.
 8. Sidecars: every household's sidecar holds the manifest's scenario hash, the
    harness's response contract and programs, the model and the card's
    treatment, and run_state's workload is the manifest's.
@@ -45,9 +50,10 @@ Hydrogen (release-driver-gates.md) to all five runs:
     text columns byte for byte and numbers within float re-serialization.
 
 The module reads only; it writes nothing and calls no provider. A spec block
-holding a "[LEAD: ...]" placeholder, a figure of the wrong type, or (when the
-driver passes RULING_CAPS) a cap other than Max's ruling stops every gate
-before it reads a run.
+holding a "[LEAD: ...]" placeholder (in a value or a key), a figure of the
+wrong type, an input window other than the model's, a negative spend outside
+the runs, or (when the driver passes RULING_CAPS) a cap other than Max's
+ruling stops every gate before it reads a run.
 """
 
 from __future__ import annotations
@@ -103,6 +109,7 @@ RUN_KEYS = frozenset(
         "empty_responses",
         "responses_with_text",
         "exhausted_outputs",
+        "blank_outputs",
         "ruling",
         "sources",
     }
@@ -144,6 +151,17 @@ RULING_CAPS = {
     "d3214": {"cap_usd": 40.0, "models": ["astra", "sol"], "verified_bound_usd": None},
     "d3251": {"cap_usd": 120.0, "models": ["neon"], "verified_bound_usd": None},
 }
+# Each model's input window, the most input tokens one request can carry,
+# held in code so that a spec edit cannot shrink the bound gate 10 gives an
+# unknown-cost call (review r2, r2-gates-2): the Gemini Models API's
+# inputTokenLimit (the spec's sources cite the three probes) and, for
+# GPT-6.2, OpenAI's maximum input as the harness holds it
+# (eval_no_tools.GPT_RESPONSES_MAX_INPUT_TOKENS, read by input_window).
+GEMINI_INPUT_WINDOWS = {
+    "gemini-4-carbon": 1_048_576,
+    "gemini-4-hydrogen": 1_048_576,
+    "gemini-4-neon": 1_048_576,
+}
 ANSWER_FUNCTION = "submit_outputs"
 EXPLANATION_FUNCTION = "submit_explanations"
 RESPONSE_STATUSES = ("ok", "parse_error")
@@ -169,6 +187,14 @@ TEXT_COLUMNS = frozenset(
     }
 )
 EXHAUSTED = "budget_exhausted_at_ceiling"
+# The failure_source labels the harness writes on a row: none, or EXHAUSTED
+# for an output left at the ceiling (run_single_no_tools' failure_sources).
+# analysis.py publishes any other label as the row's failureSource, so gate 7
+# refuses it (review r2, r2-gates-3).
+FAILURE_SOURCES = frozenset({"", EXHAUSTED})
+# blank_outputs counts a run's blank predictions by their label: EXHAUSTED,
+# or "unlabelled" for an empty failure_source.
+BLANK_LABELS = {EXHAUSTED: EXHAUSTED, "unlabelled": ""}
 # The only files a supervised run folder holds; a retry or row-repair
 # artifact (retry_eval, row_repair) or any other file there stops gate 11.
 RUN_FILES = frozenset(
@@ -211,14 +237,16 @@ EXIT = re.compile(
     r"(?:(?: head (?P<head>[0-9a-f]{40}) dirty (?P<dirty>\d+))|[;:].*)?$"
 )
 # The other "===" lines a run that went start to finish writes: the Carbon
-# launcher's model, free-space, preflight, watchdog and disk lines and its
-# list of files written in the last 15 s, and the Neon launcher's watchdog
-# lines. Any other line (a WARNING, SIGNAL, NO GROUP, REFUSED or "=== EXIT:"
-# line, a process-group ending, an exit line in neither form) fails gate 1.
-INFO = re.compile(
-    rf"^=== {STAMP} (?:model|free|preflight|watchdog:|disk:|"
-    r"CSV and JSON files written) "
-)
+# launcher's model, free-space, preflight, watchdog and disk lines, and the
+# Neon launcher's watchdog lines. Any other line (a WARNING, SIGNAL, NO
+# GROUP, REFUSED or "=== EXIT:" line, a process-group ending, the Carbon
+# launcher's list of files written in the last 15 s, which it writes only
+# after a stop or a signal (review r2, r2-gates-9), an exit line in neither
+# form) fails gate 1.
+INFO = re.compile(rf"^=== {STAMP} (?:model|free|preflight|watchdog:|disk:) ")
+# The Carbon and Hydrogen launcher names the model on its "model" line, not
+# its start line, so gate 1 reads the model there (review r2, r2-gates-6).
+MODEL_LINE = re.compile(rf"^=== {STAMP} model (?P<model>\S+) ")
 
 
 class GateError(SystemExit):
@@ -226,14 +254,18 @@ class GateError(SystemExit):
 
 
 def placeholders(value, at: str = "") -> list[str]:
-    """Every path in ``value`` whose string holds a "[LEAD: ...]" placeholder."""
+    """Every path in ``value`` whose string, or whose key, holds a "[LEAD:
+    ...]" placeholder (review r2, r2-gates-8: a sources key is text too)."""
     found = []
     if isinstance(value, str):
         if PLACEHOLDER.search(value):
             found.append(at or "<value>")
     elif isinstance(value, dict):
         for key, item in value.items():
-            found += placeholders(item, f"{at}.{key}" if at else str(key))
+            path = f"{at}.{key}" if at else str(key)
+            if PLACEHOLDER.search(str(key)):
+                found.append(f"{path} (the key)")
+            found += placeholders(item, path)
     elif isinstance(value, list):
         for index, item in enumerate(value):
             found += placeholders(item, f"{at}[{index}]")
@@ -301,7 +333,30 @@ def figure_problems(block: dict) -> list[str]:
         and all(is_text(k) and is_number(v) and v >= 0 for k, v in rates.items())
     ):
         problems.append(f"rates_per_1m is {rates!r}, not an object of prices")
+    blanks = block["blank_outputs"]
+    if not (
+        isinstance(blanks, dict)
+        and set(blanks) == set(BLANK_LABELS)
+        and all(is_count(v) for v in blanks.values())
+    ):
+        problems.append(
+            f"blank_outputs is {blanks!r}, not a count for each of "
+            f"{sorted(BLANK_LABELS)}"
+        )
+    elif blanks[EXHAUSTED] != block["exhausted_outputs"]:
+        problems.append(
+            f"blank_outputs counts {blanks[EXHAUSTED]} {EXHAUSTED} outputs, "
+            f"exhausted_outputs {block['exhausted_outputs']!r}"
+        )
     return problems + sources_problems(block["sources"])
+
+
+def input_window(model: str) -> int | None:
+    """The model's input window as code holds it (GEMINI_INPUT_WINDOWS, or
+    the harness's GPT_RESPONSES_MAX_INPUT_TOKENS), or None."""
+    from policybench.eval_no_tools import GPT_RESPONSES_MAX_INPUT_TOKENS
+
+    return GEMINI_INPUT_WINDOWS.get(model, GPT_RESPONSES_MAX_INPUT_TOKENS.get(model))
 
 
 def ruling_cap_problems(caps: dict, rulings: dict) -> list[str]:
@@ -353,6 +408,13 @@ def validate_spec(
         problems = figure_problems(block)
         if problems:
             raise GateError(f"run block {slug}: {'; '.join(problems)}")
+        window = input_window(models[slug])
+        if block["input_ceiling_tokens"] != window:
+            raise GateError(
+                f"run block {slug}: input_ceiling_tokens is "
+                f"{block['input_ceiling_tokens']!r}, the model's input window "
+                f"{window!r} (review r2, r2-gates-2)"
+            )
         if block["ruling"] not in caps:
             raise GateError(f"run block {slug} names no cap ruling the spec lists")
     for ruling, cap in caps.items():
@@ -369,6 +431,13 @@ def validate_spec(
             )
         if not is_number(cap["cap_usd"]) or not is_number(cap["outside_runs_usd"]):
             raise GateError(f"cap {ruling} needs numeric cap_usd and outside_runs_usd")
+        # Spend outside the run folders only adds to the bound (review r2,
+        # r2-gates-2): a negative figure would print a bound below the truth.
+        if cap["outside_runs_usd"] < 0:
+            raise GateError(
+                f"cap {ruling}'s outside_runs_usd is {cap['outside_runs_usd']!r}, "
+                "below zero"
+            )
         verified = cap["verified_bound_usd"]
         if verified is not None and not is_number(verified):
             raise GateError(f"cap {ruling}'s verified_bound_usd is not a number")
@@ -679,6 +748,20 @@ def response_parts(text: str) -> tuple[object, list[dict] | None, dict | None]:
     return text, None, None
 
 
+def names_a_tool(text: str) -> bool:
+    """Whether ``text`` is a JSON object holding a tool_calls or function_call
+    key, whatever its value. The harness writes the key only for a call
+    (_serialize_response_payload), so a JSON-contract response must hold
+    neither (release-driver-gates.md gate 6; review r2, r2-gates-5)."""
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(parsed, dict) and bool(
+        {"tool_calls", "function_call"} & set(parsed)
+    )
+
+
 def outputs_object(text) -> dict | None:
     """``text`` parsed as {"outputs": {...}}, allowing a Markdown code fence
     around it and the trailing quote characters _parse_json_object_string
@@ -789,10 +872,23 @@ def number(text: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def same_number(a: float | None, b: float | None, rel_tol: float = 1e-9) -> bool:
+def same_number(a: float | None, b: float | None, rel_tol: float) -> bool:
     if a is None or b is None:
         return a is None and b is None
     return math.isclose(a, b, rel_tol=rel_tol, abs_tol=0.0)
+
+
+def same_value(cell: float | None, value) -> bool:
+    """A household cell against the value its response carries, exactly
+    (review r2, r2-gates-7): the harness writes the parsed value as a float
+    with to_csv(index=False), whose repr reads back to the same float, so
+    only the value's own conversion to float may round it."""
+    if cell is None or value is None:
+        return cell is None and value is None
+    try:
+        return cell == float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 # --- The gates ----------------------------------------------------------------
@@ -828,6 +924,14 @@ def gate_supervisor(
             problems.append(f"started {start['model']}")
         if (start["tree"] or "clean") != "clean" or int(start["dirty"] or 0) != 0:
             problems.append("started on a dirty tree")
+    named = [m["model"] for line in lines if (m := MODEL_LINE.match(line))]
+    if any(name != run.model for name in named):
+        problems.append(f"the log's model lines name {named}, not {run.model}")
+    if any(start["model"] is None for start in starts) and len(named) != 1:
+        problems.append(
+            f"the start line names no model, and the log has {len(named)} model "
+            "lines, not one"
+        )
     if resumes:
         problems.append(f"{resumes} resume or continue lines")
     if stops:
@@ -895,6 +999,33 @@ def gate_ledger(run: RunData, block: dict, harness: Harness, card: dict) -> list
     count = len(keys)
     if count != block["ledger_records"]:
         problems.append(f"{count} records, the spec says {block['ledger_records']}")
+    # The rows' own call counts against the ledger (release-driver-gates.md
+    # gate 3; review r2, r2-gates-10). A response the LiteLLM cache replayed
+    # was answered by an earlier call this run did not make or bill, so no
+    # record and no row may name one. Each row repeats its household's
+    # live_calls, the requests the provider answered (_aggregate_call_
+    # provenance over every round's results); a provider error appears only in
+    # the ledger, so live_calls is the household's ok and parse_error records.
+    for household in run.households:
+        where = f"scenario_{household.index:03d}"
+        if any(
+            r.get("cache_hit") is not False
+            or r.get("cached_response_cost_usd") is not None
+            for r in household.records
+        ):
+            problems.append(f"{where} has a ledger record of a cache replay")
+        answered = sum(r.get("status") in RESPONSE_STATUSES for r in household.records)
+        replays = {number(row.get("cache_hit_calls")) for row in household.rows}
+        live = {number(row.get("live_calls")) for row in household.rows}
+        if replays - {0.0}:
+            problems.append(
+                f"{where}'s rows count cache replays {sorted(replays, key=str)}"
+            )
+        if live - {float(answered)}:
+            problems.append(
+                f"{where}'s rows count {sorted(live, key=str)} live calls, its "
+                f"ledger {answered} answered requests"
+            )
     return problems
 
 
@@ -972,7 +1103,11 @@ def gate_transport(
                     for call in tool_calls
                 ):
                     unanswered += 1
-            elif tool_calls is not None or function_call is not None:
+            elif (
+                tool_calls is not None
+                or function_call is not None
+                or names_a_tool(text)
+            ):
                 problems.append(f"{where} response {number_} answers through a tool")
         # Only an explanation repair answers through submit_explanations alone
         # (review r1, r1-gates-6).
@@ -994,7 +1129,7 @@ def gate_transport(
             row = rows.get(variable)
             if row is None:
                 continue
-            if not same_number(number(row.get("prediction")), predictions[variable]):
+            if not same_value(number(row.get("prediction")), predictions[variable]):
                 problems.append(
                     f"{where} {variable}: the cell is not the response's value"
                 )
@@ -1056,7 +1191,11 @@ def gate_parse(run: RunData, block: dict, harness: Harness, card: dict) -> list[
         if card["answer_contract"] == "json":
             for number_, text in enumerate(responses, 1):
                 content, tool_calls, function_call = response_parts(text)
-                if tool_calls is not None or outputs_object(content) is None:
+                if (
+                    tool_calls is not None
+                    or names_a_tool(text)
+                    or outputs_object(content) is None
+                ):
                     problems.append(
                         f"{where} response {number_} is not an outputs object"
                     )
@@ -1099,6 +1238,8 @@ def exhausted_request(record: dict, ceiling: int) -> bool:
 def gate_budget(run: RunData, block: dict, harness: Harness, card: dict) -> list[str]:
     ceiling = card["completion_budget_ceiling"]
     problems, escalations, exhausted = [], 0, 0
+    blanks = dict.fromkeys(BLANK_LABELS, 0)
+    labels = {label: name for name, label in BLANK_LABELS.items()}
     for household in run.households:
         where = f"scenario_{household.index:03d}"
         records = household.records
@@ -1158,6 +1299,22 @@ def gate_budget(run: RunData, block: dict, harness: Harness, card: dict) -> list
         if any(row.get("prediction") not in ("", None) for row in cells):
             problems.append(f"{where} has an exhausted output with a value")
         exhausted += len(cells)
+        # Every blank output and every label is counted (review r2,
+        # r2-gates-3): the harness labels only an output left at the ceiling.
+        for row in household.rows:
+            label = row.get("failure_source")
+            if label not in FAILURE_SOURCES:
+                problems.append(
+                    f"{where} {row.get('variable')} carries the failure_source "
+                    f"{label!r}, which the harness never writes"
+                )
+            elif row.get("prediction") in ("", None):
+                blanks[labels[label]] += 1
+    if blanks != block["blank_outputs"]:
+        problems.append(
+            f"blank outputs by label are {blanks}, the spec says "
+            f"{block['blank_outputs']}"
+        )
     state = run.state or {}
     if escalations != block["escalations"]:
         problems.append(
