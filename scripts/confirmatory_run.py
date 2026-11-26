@@ -124,7 +124,8 @@ The runner runs the treatment harness's code. It refuses to start unless its
 ``tool_pilot_argon.py``, school-meal rule and state records, ``policybench``
 package and fix module are the treatment commit's (206a19bc), its tree is
 clean at the design's run commit (as ``git status --porcelain`` lists it, so
-under the checkout's status settings), the machine is on AC power with the
+under the checkout's status settings; a Git read of the checkout that fails
+refuses), the machine is on AC power with the
 lid open, and the runs folder holds no
 records: a run is never resumed. Before its first write a launch takes
 ``stage.lock`` in the runs folder with an exclusive create and checks again,
@@ -1821,8 +1822,8 @@ class Lanes:
         return {
             "design_sha256": self.run.design_sha256,
             "started_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "git_head": pilot._git("rev-parse", "HEAD"),
-            "git_dirty": bool(pilot._git("status", "--porcelain")),
+            "git_head": checkout_git("rev-parse", "HEAD"),
+            "git_dirty": bool(checkout_git("status", "--porcelain")),
             "script_sha256": sha256_file(Path(__file__)),
             "harness_sha256": sha256_file(Path(pilot.__file__)),
             "treatment_commit": TREATMENT_COMMIT,
@@ -4540,6 +4541,31 @@ def stage_lock_problem(root: Path) -> str | None:
     return None
 
 
+def checkout_git(*args: str) -> str:
+    """Read the runner checkout's Git state, as the preflight and each manifest
+    do. A read that exits nonzero, or that Git can't start, raises with Git's
+    message: it is never read as a clean tree or an empty head."""
+    try:
+        read = subprocess.run(
+            ["git", "-C", str(pilot.ROOT), "--no-optional-locks", *args],
+            capture_output=True,
+            text=True,
+        )
+    except OSError as error:
+        raise ValueError(
+            f"git {' '.join(args)} in {pilot.ROOT} failed (not started): {error}"
+        ) from None
+    if read.returncode:
+        stderr = "; ".join(
+            line.strip() for line in read.stderr.splitlines() if line.strip()
+        )
+        raise ValueError(
+            f"git {' '.join(args)} in {pilot.ROOT} failed "
+            f"(exit {read.returncode}): {stderr or 'Git wrote no message'}"
+        )
+    return read.stdout.strip()
+
+
 def preflight(
     design: dict, models: tuple[str, ...], design_sha256: str | None = None
 ) -> list[str]:
@@ -4691,12 +4717,21 @@ def _preflight(
                 )
     except BOARD_INPUT_ERRORS as error:
         problems.append(f"{pool_path}: cannot read the eligible pool: {error}")
-    head, dirty = pilot._git("rev-parse", "HEAD"), pilot._git("status", "--porcelain")
-    if head != design["run_commit"] or dirty:
-        problems.append(
-            f"the runner is at {head[:12]} (dirty {bool(dirty)}), "
-            "not the run commit, clean"
+    try:
+        head, dirty = (
+            checkout_git("rev-parse", "HEAD"),
+            checkout_git("status", "--porcelain"),
         )
+    except ValueError as error:
+        # Appended here, so the outer handler can't reword it as a malformed
+        # design.
+        problems.append(f"the runner checkout's Git state cannot be read: {error}")
+    else:
+        if head != design["run_commit"] or dirty:
+            problems.append(
+                f"the runner is at {head[:12]} (dirty {bool(dirty)}), "
+                "not the run commit, clean"
+            )
     changed = subprocess.run(
         [
             "git",

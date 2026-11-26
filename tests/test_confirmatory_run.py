@@ -3171,6 +3171,40 @@ def test_the_preflight_refuses_a_changed_draw_and_a_dirty_runner(
     )
 
 
+# Git parses status.showUntrackedFiles before any option, so this setting makes
+# `git status` exit 128 while `git rev-parse HEAD` and a diff between commits
+# still succeed (r8 code 7). Git 2.55 writes the cause and then the failed key
+# on two stderr lines.
+FAILED_STATUS_CONFIG = {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "status.showUntrackedFiles",
+    "GIT_CONFIG_VALUE_0": "invalid-review-mode",
+}
+
+
+def test_preflight_refuses_a_failed_checkout_status(world, tmp_path, monkeypatch):
+    """A failed status read of the runner checkout refuses with Git's message
+    and is never read as a clean tree. The anchor clone's status read fails
+    under the same setting, so the assertion names the runner checkout's
+    refusal."""
+    w = world(models=("gpt-6-luna",))
+    design = complete_preflight_design(w, tmp_path)
+    monkeypatch.setattr(cr, "host_power", lambda: (True, True))
+    for name, value in FAILED_STATUS_CONFIG.items():
+        monkeypatch.setenv(name, value)
+    problems = cr.preflight(design, ("gpt-6-luna",))
+    refused = [
+        problem
+        for problem in problems
+        if problem.startswith("the runner checkout's Git state cannot be read: ")
+        and f"git status --porcelain in {pilot.ROOT} failed (exit " in problem
+        and "status.showuntrackedfiles" in problem
+    ]
+    assert len(refused) == 1 and not any(
+        "not the run commit, clean" in problem for problem in problems
+    ), f"the runner checkout's failed Git read refuses rule: {problems}"
+
+
 @pytest.mark.parametrize(
     "drawing, clamshell, expected",
     [
@@ -3323,7 +3357,7 @@ def complete_web_design(world, tmp_path, monkeypatch, *, archives=False, validat
     )
     design["december"] = december_block(design, w.design)
     monkeypatch.setattr(
-        pilot, "_git", lambda *args: "0" * 40 if args[0] == "rev-parse" else ""
+        cr, "checkout_git", lambda *args: "0" * 40 if args[0] == "rev-parse" else ""
     )
     real = subprocess.run
 
@@ -6085,6 +6119,41 @@ def test_a_supervision_error_drains_active_lanes_before_final_anchor(
     assert run_problems(w) == []
 
 
+def test_manifest_refuses_a_failed_checkout_status(world, monkeypatch):
+    """Each manifest records git_dirty from a status read of the runner
+    checkout. A read that fails raises in the startup loop's write, after the
+    setup-start lines and before any paid call, so no manifest records it as a
+    clean tree."""
+    w = world(models=("gpt-6-luna",))
+    lanes = w.run.lanes["gpt-6-luna"]
+    control = lanes.manifest()
+    assert len(control["git_head"]) == 40 and type(control["git_dirty"]) is bool, (
+        f"a manifest records the runner checkout's Git state control rule: {control}"
+    )
+    for name, value in FAILED_STATUS_CONFIG.items():
+        monkeypatch.setenv(name, value)
+    stamp = time.strftime("%Y-%m-%dT%H%M%SZ", time.gmtime())
+    try:
+        # The startup loop's write, as Run.execute makes it.
+        cr.write_json(
+            lanes.folder / f"manifest-{stamp}.json", lanes.manifest(), indent=2
+        )
+    except ValueError as error:
+        refused = str(error)
+    else:
+        refused = None
+    written = sorted(path.name for path in lanes.folder.glob("manifest-*.json"))
+    assert (
+        refused is not None
+        and f"git status --porcelain in {pilot.ROOT} failed (exit " in refused
+        and "status.showuntrackedfiles" in refused
+        and written == []
+    ), (
+        "a manifest never records a failed status read as clean rule: "
+        f"{refused!r}, {written}"
+    )
+
+
 def final_push_world(world, monkeypatch, fail_all=False, models=("gpt-6-luna",)):
     """A run with no periodic pushes, whose first final push fails."""
     w = world(models=models)
@@ -8225,7 +8294,7 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
         assert args == ("status", "--porcelain")
         return ""
 
-    monkeypatch.setattr(pilot, "_git", runner_git)
+    monkeypatch.setattr(cr, "checkout_git", runner_git)
     harness = tmp_path / "frozen-harness"
     harness.mkdir()
 
