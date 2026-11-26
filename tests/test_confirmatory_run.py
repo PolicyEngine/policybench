@@ -9844,11 +9844,19 @@ R5D_MALFORMED_WORKERS = [
     pytest.param(0, id="zero"),
     pytest.param(-3, id="negative"),
 ]
+# r5e item 31 (r8 code 11a): ints above the registered bound refuse in its words.
+R5E_WORKERS_ABOVE_BOUND = [
+    pytest.param(10**400, id="huge"),
+    pytest.param(cr.MAX_WORKERS + 1, id="above-max"),
+]
 WORKERS_RULE = "workers must be a positive integer before spend rule"
 
 
 def workers_refusal(value):
-    """The guard's own words, which the report's check_design also uses."""
+    """The guard's own words, which the report's check_design also uses: an int
+    above MAX_WORKERS gets the bound's."""
+    if type(value) is int and value > cr.MAX_WORKERS:
+        return f"the design's workers must be at most {cr.MAX_WORKERS}: {value!r}"
     return f"the design's workers must be a positive integer: {value!r}"
 
 
@@ -9869,7 +9877,7 @@ def allow_every_stage_provider(monkeypatch, stage):
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
-@pytest.mark.parametrize("value", R5D_MALFORMED_WORKERS)
+@pytest.mark.parametrize("value", R5D_MALFORMED_WORKERS + R5E_WORKERS_ABOVE_BOUND)
 def test_workers_must_be_a_positive_integer_before_spend(
     tmp_path, write_location_preflight, monkeypatch, capsys, kind, value
 ):
@@ -9910,7 +9918,7 @@ def test_workers_must_be_a_positive_integer_before_spend(
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
-@pytest.mark.parametrize("value", [1, 4])
+@pytest.mark.parametrize("value", [1, cr.MAX_WORKERS])
 def test_workers_of_one_or_more_pass_preflight(
     write_location_preflight, monkeypatch, kind, value
 ):

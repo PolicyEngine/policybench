@@ -137,7 +137,8 @@ its first write a launch takes
 ``stage.lock`` in the runs folder with an exclusive create and checks again,
 under it, that the folder holds no records; a second launch, or a lock an
 earlier launch left, refuses. The design's ``workers``, the engine
-workers per model, must be an int of at least 1, never a boolean, and
+workers per model, must be an int from 1 to ``MAX_WORKERS`` (4, the
+registered bound), never a boolean, and
 ``--workers`` must equal it. The design's ``stage`` and each folder value in
 its arm sections must be one ordinary path component, by the gate's test, and
 neither the eligible pool nor ``draw_order`` may repeat a household. A Gemini
@@ -321,6 +322,10 @@ DROPPED = {
     "loo-labels-flat": ("labels", "flat"),
 }
 HOUSEHOLDS = 120
+# The most engine workers per model a design may name: execute starts every
+# model's pool at once, each with this many engine processes (r8 code 11a).
+# registered: preregistration-draft.md, "One engine pool per model" (2026-11-21)
+MAX_WORKERS = 4
 # Names the preflight refuses in the launch shell, since the design binds none of
 # them and each can change the treatment's requests (r8 code 8,
 # launch-env.md:238-266). POLICYBENCH_ names are the treatment's own: the
@@ -4702,9 +4707,14 @@ def _preflight(
         problems = []
     # Run.__init__ converts workers with int(): refuse every value but an int of
     # at least 1 here, before any spend. A bool is an int subclass and refuses.
+    # An int above the registered MAX_WORKERS refuses in the bound's words.
     workers = design["workers"]
     if type(workers) is not int or workers < 1:
         problems.append(f"the design's workers must be a positive integer: {workers!r}")
+    elif workers > MAX_WORKERS:
+        problems.append(
+            f"the design's workers must be at most {MAX_WORKERS}: {workers!r}"
+        )
     problems.extend(write_location_problems(design))
     problems.extend(restart_manifest_problems(design, stage, design_sha256))
     problems.extend(leftover_stage_problems(design, stage))
