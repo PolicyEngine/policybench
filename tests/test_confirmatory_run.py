@@ -3195,6 +3195,64 @@ def test_the_preflight_refuses_a_changed_draw_and_a_dirty_runner(
     )
 
 
+def test_preflight_refuses_a_pool_that_repeats_an_id(world, tmp_path, monkeypatch):
+    """r8 code 9: draw picks positions, so a repeated pool row's id can be
+    drawn twice. The preflight refuses the pool in the report's words; the
+    recomputed draw's own refusal may be listed beside it."""
+    w = world(models=("gpt-6-luna",))
+    design = complete_preflight_design(w, tmp_path)
+    monkeypatch.setattr(cr, "host_power", lambda: (True, True))
+    refusal = "the eligible pool repeats an id"
+    assert refusal not in cr.preflight(design, ("gpt-6-luna",)), (
+        "a pool of distinct ids passes this check"
+    )
+    pool = Path(design["eligible_pool"]["path"])
+    pool.write_text(json.dumps([{"id": sid} for sid in [*POOL, POOL[0]]]))
+    design["eligible_pool"] = {"path": str(pool), "sha256": cr.sha256_file(pool)}
+    problems = cr.preflight(design, ("gpt-6-luna",))
+    assert refusal in problems, (
+        f"preflight refuses a pool that repeats an id rule: {problems}"
+    )
+
+
+def test_run_refuses_a_draw_order_that_repeats_a_household(
+    world, tmp_path, monkeypatch
+):
+    """The lanes key each household's state, spend and records by its id: a
+    second pass would reset a finished household. Run refuses, in the no-tools
+    runner's words, before it builds any model's lanes."""
+    rule = "Run refuses a repeated household before any lane state rule"
+    w = world()
+    built = []
+    lanes = cr.Lanes
+
+    def recording_lanes(run, model, *rest):
+        built.append(model)
+        return lanes(run, model, *rest)
+
+    monkeypatch.setattr(cr, "Lanes", recording_lanes)
+    design = dict(w.design, draw_order=[*w.draw_order, w.draw_order[0]])
+    try:
+        cr.Run(
+            design,
+            design_sha256=cr.sha256_bytes(json.dumps(design).encode("utf-8")),
+            models=w.models,
+            converse=w.provider,
+            pool_factory=FakePool,
+            completion_for=lambda profile: None,
+            host_factory=w.readers.host,
+            out=io.StringIO(),
+        )
+    except Exception as error:
+        refused = f"{type(error).__name__}: {error}"
+    else:
+        refused = None
+    assert refused == "ValueError: draw_order repeats a household" and not built, (
+        f"{rule}: Run gave {refused!r} after building lanes for {built}"
+    )
+    assert not os.path.lexists(w.runs()), f"{rule}: the runs folder exists"
+
+
 # Git parses status.showUntrackedFiles before any option, so this setting makes
 # `git status` exit 128 while `git rev-parse HEAD` and a diff between commits
 # still succeed (r8 code 7). Git 2.55 writes the cause and then the failed key
@@ -9048,6 +9106,90 @@ def test_preflight_stats_dangling_arm_entries_before_skipping_names(
     assert any(f"{link}: [Errno 2]" in problem for problem in problems), (
         f"listed arm entries are statted before skipping in-flight rule: {problems}"
     )
+
+
+# r8 code 9: values the gate's one_component refuses (layouts.md:54-74).
+FOLDER_VALUES = {
+    "sub-folder": "outer/inner/deeper",
+    "two-part": "a/b",
+    "dot-dot": "..",
+    "absolute": "/abs",
+    "empty": "",
+    "nul": "a\0b",
+    "long": "a" * 256,
+}
+
+
+def bad_folder(design, kind, where, value):
+    """Set the stage, or the first model's first arm, to ``value``; return the
+    preflight's refusal."""
+    if where == "stage":
+        design["stage"] = value
+        return f"the design's stage must be one ordinary path component: {value!r}"
+    stage = cr.STAGES[kind]
+    model = stage.models[0]
+    key, label = stage.folder_key_for(model), stage.arms_for(model)[0]
+    design[key][label] = value
+    return f"the design's {key}.{label} must be one ordinary path component: {value!r}"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("where", ["stage", "arm"])
+@pytest.mark.parametrize("value", list(FOLDER_VALUES.values()), ids=list(FOLDER_VALUES))
+def test_preflight_refuses_multi_component_stage_and_arm_folders(
+    tmp_path, write_location_preflight, kind, where, value
+):
+    """Every check below the arms check joins these values to runs; each must
+    be one component, by the gate's test, before any of them runs."""
+    _, make = write_location_preflight
+    design = make(kind)
+    refusal = bad_folder(design, kind, where, value)
+    before = sorted(tmp_path.rglob("*"))
+    problems = cr.preflight(design, (cr.STAGES[kind].models[0],))
+    after = sorted(tmp_path.rglob("*"))
+    assert problems == [refusal] and after == before, (
+        "stage and arm folders are one ordinary path component rule: "
+        f"{problems}; the tree changed: {after != before}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_a_dangling_transit_link_under_a_sub_folder_arm_refuses_before_spend(
+    tmp_path, write_location_preflight, monkeypatch, capsys, kind
+):
+    """The failing layout (layouts.md:54-64): the arm value outer/inner/deeper,
+    with outer/inner real and deeper a dangling link, passes every scan, and
+    only the first final write's mkdir fails, after paid attempts. main refuses
+    it at the preflight, before the stage lock."""
+    rule = "stage and arm folders are one ordinary path component rule"
+    _, make = write_location_preflight
+    design = make(kind)
+    stage = cr.STAGES[kind]
+    for model in stage.models:
+        profile = pilot.model_profile(model)
+        monkeypatch.setenv(pilot.provider_key(profile.model_id), "synthetic-unused-key")
+    refusal = bad_folder(design, kind, "arm", FOLDER_VALUES["sub-folder"])
+    runs = Path(design["runs"])
+    inner = runs / stage.models[0] / "outer" / "inner"
+    inner.mkdir(parents=True)
+    (inner / "deeper").symlink_to(tmp_path / "absent-arm", target_is_directory=True)
+    path = tmp_path / "sub-folder-arm-design.json"
+    path.write_text(json.dumps(design))
+    monkeypatch.setattr(
+        pilot, "_require_engine", lambda _: pytest.fail(f"{rule}: preflight passed")
+    )
+    monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
+    before = sorted(runs.rglob("*"))
+    capsys.readouterr()  # the fixture's setup output, so the read below is main's
+    status = cr.main(["run", str(path)])
+    output = capsys.readouterr().out
+    after = sorted(runs.rglob("*"))
+    assert (
+        status == 1
+        and output == f"The run cannot start:\n- {refusal}\n"
+        and after == before
+        and not os.path.lexists(runs / "stage.lock")
+    ), f"{rule}: main gave {status} and {output!r}; the runs tree changed: {after}"
 
 
 def test_web_write_locations_refuse_an_escaped_calculator_arm(

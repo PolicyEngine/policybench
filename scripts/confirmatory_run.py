@@ -138,7 +138,10 @@ its first write a launch takes
 under it, that the folder holds no records; a second launch, or a lock an
 earlier launch left, refuses. The design's ``workers``, the engine
 workers per model, must be an int of at least 1, never a boolean, and
-``--workers`` must equal it. A Gemini web model also requires the exact LiteLLM
+``--workers`` must equal it. The design's ``stage`` and each folder value in
+its arm sections must be one ordinary path component, by the gate's test, and
+neither the eligible pool nor ``draw_order`` may repeat a household. A Gemini
+web model also requires the exact LiteLLM
 version checked by the treatment's search patch at preflight. During execute,
 after setup-start and before the completion factory or any completion call,
 the runner applies that patch so search survives beside function tools.
@@ -2007,6 +2010,9 @@ class Run:
         self._say_lock = threading.Lock()
         self.master = master_seed(design["frozen_sha256"])
         self.draw_order = list(design["draw_order"])
+        # The lanes key state, spend and records by household id.
+        if len(set(self.draw_order)) != len(self.draw_order):
+            raise ValueError("draw_order repeats a household")
         board_path = Path(design["board"])
         pilot.set_stated_engine(pilot.board_engine(board_path))
         self.board = pilot.load_board(board_path)
@@ -4596,6 +4602,29 @@ def checkout_git(*args: str) -> str:
     return read.stdout.strip()
 
 
+NAME_MAX = 255  # characters; this Mac's data volume refuses a longer name
+
+
+def one_component(value) -> bool:
+    """Whether ``value`` can be one folder name under a model's folder, by the
+    gate's test (``design_checks.py``'s ``one_component``): text that isn't
+    ``""``, ``.`` or ``..``, holds no NUL, UTF-8 can encode, has at most
+    NAME_MAX characters and is its own last path component."""
+    if (
+        not isinstance(value, str)
+        or value in ("", ".", "..")
+        or "\0" in value
+        or len(value) > NAME_MAX
+        or Path(value).name != value
+    ):
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def preflight(
     design: dict, models: tuple[str, ...], design_sha256: str | None = None
 ) -> list[str]:
@@ -4654,6 +4683,21 @@ def _preflight(
         and any(key in design for key in ("frontier_arms", "frontier_models"))
     ):
         return ["the design's arms are not the registered ones"]
+    # r8 code 9: the stage and each arm value name one folder under a model's
+    # folder, by the gate's test, before any check below joins them to runs.
+    folders = [("stage", design["stage"])]
+    for key in mappings:
+        if isinstance(design[key], dict):
+            folders += [
+                (f"{key}.{label}", value) for label, value in design[key].items()
+            ]
+    bad_folders = [
+        f"the design's {where} must be one ordinary path component: {value!r}"
+        for where, value in folders
+        if not one_component(value)
+    ]
+    if bad_folders:
+        return bad_folders
     if problems is None:
         problems = []
     # Run.__init__ converts workers with int(): refuse every value but an int of
@@ -4739,6 +4783,9 @@ def _preflight(
             problems.append(f"{pool_path}: the eligible pool does not hash as frozen")
         else:
             ids = [e["id"] for e in json.loads(pool_bytes.decode("utf-8"))]
+            pool_repeats = len(set(ids)) != len(ids)
+            if pool_repeats:
+                problems.append("the eligible pool repeats an id")
             if draw(master_seed(design["frozen_sha256"]), ids) != list(
                 design["draw_order"]
             ):
