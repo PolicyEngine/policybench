@@ -12,6 +12,7 @@ the runner and checks its records with the confirmatory report itself.
 from __future__ import annotations
 
 import copy
+import errno
 import fcntl
 import hashlib
 import io
@@ -2967,13 +2968,35 @@ def synthetic_development_tree(root, kind, expected):
                 )
 
 
-def synthetic_anchor_clone(tmp_path, kind):
-    """A local clone with synthetic history and registered remote metadata."""
+def anchor_setup_environment():
+    """The environment of a synthetic anchor clone's setup Git commands: the
+    process's own, without any GIT_CONFIG* name, and with no global or system
+    config file. So no host setting (a hooks path, a file-system monitor, an
+    excludes file) runs or applies while the source and the clone are built.
+    The preflight's own reads still see the test's global file
+    (anchor_git_config)."""
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith("GIT_CONFIG")
+    } | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def synthetic_anchor_clone(tmp_path, kind, source_root=None):
+    """A local clone with synthetic history and registered remote metadata.
+
+    Its source sits in `source_root`, by default tmp_path's parent, which the
+    session's tests share; a test that must watch the source being built
+    passes a folder of its own. Every setup command reads no host config
+    (anchor_setup_environment)."""
     branches = {
         "calculator": "anchors/v2-confirmatory",
         "web": "anchors/v2-confirmatory-web",
     }
-    source = tmp_path.parent / "anchor-fixture-source"
+    setup = anchor_setup_environment()
+    if source_root is None:
+        source_root = tmp_path.parent
+    source = source_root / "anchor-fixture-source"
     if not source.exists():
         subprocess.run(
             [
@@ -2985,6 +3008,7 @@ def synthetic_anchor_clone(tmp_path, kind):
                 str(source),
             ],
             check=True,
+            env=setup,
         )
         subprocess.run(
             [
@@ -3006,6 +3030,7 @@ def synthetic_anchor_clone(tmp_path, kind):
                 "Create synthetic anchor history.",
             ],
             check=True,
+            env=setup,
         )
     repo = tmp_path / f"anchor-clone-{kind}"
     if not repo.exists():
@@ -3021,10 +3046,12 @@ def synthetic_anchor_clone(tmp_path, kind):
                 str(repo),
             ],
             check=True,
+            env=setup,
         )
         subprocess.run(
             ["git", "-C", str(repo), "checkout", "--quiet", "-b", branches[kind]],
             check=True,
+            env=setup,
         )
         subprocess.run(
             [
@@ -3037,6 +3064,7 @@ def synthetic_anchor_clone(tmp_path, kind):
                 "https://github.com/PolicyEngine/policybench-v2-anchors.git",
             ],
             check=True,
+            env=setup,
         )
         # Clone-local values beat global and system ones, so the preflight's
         # reads of the helper's prerequisites give every host the same answer
@@ -3051,7 +3079,9 @@ def synthetic_anchor_clone(tmp_path, kind):
             ("commit.gpgsign", "false"),
             ("core.hooksPath", str(repo.absolute() / ".git" / "hooks")),
         ):
-            subprocess.run(["git", "-C", str(repo), "config", key, value], check=True)
+            subprocess.run(
+                ["git", "-C", str(repo), "config", key, value], check=True, env=setup
+            )
     return repo
 
 
@@ -7257,29 +7287,53 @@ def test_synthetic_anchor_clones_ignore_host_git_settings(
     tmp_path, monkeypatch, anchor_git_config, kind
 ):
     """Host-wide settings that would refuse the clone don't reach a fresh
-    synthetic clone, so every node built on one answers the same on any host."""
+    synthetic clone, so every node built on one answers the same on any host.
+    Nor do they take part in building it: a host hook or file-system monitor
+    never runs while the fixture makes its source and clone."""
     ignore = tmp_path / "host-ignore"
     ignore.write_text("*.jsonl\n")
     hooks = tmp_path / "host-hooks"
     hooks.mkdir()
     (hooks / "pre-commit").write_text("#!/bin/sh\nexit 1\n")
     (hooks / "pre-commit").chmod(0o755)
+    # Hooks that Git runs while it initializes, clones and checks out: each
+    # appends its name to a marker and exits 1, which fails that command.
+    hook_ran = tmp_path / "host-hook-ran"
+    for event in ("post-checkout", "reference-transaction"):
+        (hooks / event).write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            f"with open({str(hook_ran)!r}, 'a') as marker:\n"
+            f"    marker.write({event!r} + '\\n')\n"
+            "sys.exit(1)\n"
+        )
+        (hooks / event).chmod(0o755)
+    monitor_ran, monitor = tmp_path / "host-monitor-ran", tmp_path / "host-fsmonitor"
+    monitor.write_text(
+        f"#!{sys.executable}\n"
+        "from pathlib import Path\n"
+        f"Path({str(monitor_ran)!r}).touch()\n"
+    )
+    monitor.chmod(0o755)
     anchor_git_config.write_text(
         "[user]\n"
         "\tuseConfigOnly = true\n"
         "[core]\n"
         f"\texcludesFile = {ignore}\n"
         f"\thooksPath = {hooks}\n"
+        f"\tfsmonitor = {monitor}\n"
         "[commit]\n"
         "\tgpgsign = true\n"
     )
     delete_git_identity_variables(monkeypatch)
-    repo = synthetic_anchor_clone(tmp_path, kind)
+    # A source of this test's own, so its init runs under the host settings too.
+    repo = synthetic_anchor_clone(tmp_path, kind, source_root=tmp_path)
     problems = cr.anchor_clone_problems(
         ["anchor", "--repo", str(repo)], cr.STAGES[kind]
     )
-    assert problems == [], (
-        f"synthetic anchor clones ignore host Git settings rule: {problems}"
+    assert problems == [] and not hook_ran.exists() and not monitor_ran.exists(), (
+        f"synthetic anchor clones ignore host Git settings rule: {problems}, "
+        f"hook ran: {hook_ran.exists()}, monitor ran: {monitor_ran.exists()}"
     )
 
 
@@ -7525,10 +7579,14 @@ def test_anchor_clone_requires_a_working_tree_and_commit(tmp_path, kind, fault):
         "calculator": "anchors/v2-confirmatory",
         "web": "anchors/v2-confirmatory-web",
     }[kind]
+    # The setup reads no host config, as synthetic_anchor_clone's doesn't.
+    setup = anchor_setup_environment()
     if fault == "bare":
         source = synthetic_anchor_clone(tmp_path, kind)
         subprocess.run(
-            ["git", "clone", "--quiet", "--bare", str(source), str(repo)], check=True
+            ["git", "clone", "--quiet", "--bare", str(source), str(repo)],
+            check=True,
+            env=setup,
         )
     else:
         subprocess.run(
@@ -7541,6 +7599,7 @@ def test_anchor_clone_requires_a_working_tree_and_commit(tmp_path, kind, fault):
                 str(repo),
             ],
             check=True,
+            env=setup,
         )
     subprocess.run(
         [
@@ -7552,6 +7611,7 @@ def test_anchor_clone_requires_a_working_tree_and_commit(tmp_path, kind, fault):
             "https://github.com/PolicyEngine/policybench-v2-anchors.git",
         ],
         check=True,
+        env=setup,
     )
     assert cr.anchor_clone_problems(
         ["anchor", "--repo", str(repo)], cr.STAGES[kind]
@@ -8070,6 +8130,107 @@ def test_anchor_clone_ignore_read_failure_is_a_refusal(
         f"the anchor clone {repo}: whether anchors.jsonl is ignored cannot be "
         f"checked: {failure}"
     ], f"anchor clone ignore read failures refuse rule: {problems}"
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "signing-unreadable",
+        "hook-keys-unreadable",
+        "hooks-path-unreadable",
+        "hooks-folder-unreadable",
+    ],
+)
+def test_anchor_clone_failed_config_reads_are_refusals(
+    tmp_path, monkeypatch, anchor_git_config, branch
+):
+    """A failed read of commit.gpgsign, the hook.* keys, the hooks path or the
+    hooks folder refuses. Only Git's "not set" (exit 1) reads as unset, and
+    only a missing hook file, or a hooks path that isn't a folder, as no
+    hook."""
+    rule = f"anchor clone {branch} read failures refuse rule"
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    prefix = ["git", "-C", str(repo), "-c", "core.fsmonitor=false"]
+    real_run = subprocess.run
+    failure = f"fatal: synthetic {branch} failure"
+    answered = []
+    if branch == "signing-unreadable":
+        # Real Git: a misspelled boolean is rejected only by a read of the key.
+        subprocess.run(
+            ["git", "-C", str(repo), "config", "commit.gpgsign", "ture"], check=True
+        )
+        signing = ["config", "--type=bool", "--get", "commit.gpgsign"]
+
+        def run(command, **kwargs):
+            result = real_run(command, **kwargs)
+            if command[:5] == prefix and command[5:] == signing:
+                answered.append(result)
+            return result
+
+        monkeypatch.setattr(cr.subprocess, "run", run)
+    elif branch in ("hook-keys-unreadable", "hooks-path-unreadable"):
+        stubbed = {
+            "hook-keys-unreadable": [
+                "config",
+                "--name-only",
+                "--get-regexp",
+                r"^hook\.",
+            ],
+            "hooks-path-unreadable": ["rev-parse", "--git-path", "hooks"],
+        }[branch]
+
+        def run(command, **kwargs):
+            if command[:5] == prefix and command[5:] == stubbed:
+                answered.append(command)
+                return subprocess.CompletedProcess(command, 128, "", failure + "\n")
+            return real_run(command, **kwargs)
+
+        monkeypatch.setattr(cr.subprocess, "run", run)
+    else:
+        hooks = real_run(
+            ["git", "-C", str(repo), "rev-parse", "--git-path", "hooks"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.removesuffix("\n")
+        denied = repo / hooks / "pre-commit"
+        error = PermissionError(
+            errno.EACCES, "synthetic hooks folder denial", str(denied)
+        )
+        real_lstat = cr.Path.lstat
+
+        def lstat(self):
+            if self == denied:
+                answered.append(self)
+                raise error
+            return real_lstat(self)
+
+        monkeypatch.setattr(cr.Path, "lstat", lstat)
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+    )
+    assert answered, f"{rule}: the failed read reaches its stub"
+    if branch == "signing-unreadable":
+        assert answered[0].returncode not in (0, 1), (
+            f"{rule}: the misspelled boolean fails its read: {answered[0]}"
+        )
+        expected = (
+            f"the anchor clone {repo}: commit.gpgsign cannot be checked: "
+            f"{answered[0].stderr.strip()}"
+        )
+    elif branch == "hook-keys-unreadable":
+        expected = (
+            f"the anchor clone {repo}: configured hooks cannot be checked: {failure}"
+        )
+    elif branch == "hooks-path-unreadable":
+        expected = (
+            f"the anchor clone {repo}: the hooks folder cannot be checked: {failure}"
+        )
+    else:
+        expected = (
+            f"the anchor clone {repo}: the hooks folder cannot be checked: {error}"
+        )
+    assert problems == [expected], f"{rule}: {problems}"
 
 
 def test_anchor_clone_preflight_runs_no_configured_monitor(tmp_path, anchor_git_config):

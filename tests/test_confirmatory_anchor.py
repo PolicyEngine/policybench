@@ -1,5 +1,6 @@
 """The anchor command: each call commits the run's anchors and pushes them."""
 
+import errno
 import fcntl
 import hashlib
 import io
@@ -139,6 +140,63 @@ def test_the_helper_replaces_the_clone_file_and_never_writes_through_it(
     assert (repo / "anchors.jsonl").read_bytes() == longer, rule
     assert remote_file(remote).encode() == longer, rule
     assert sorted((repo / ".git").glob("anchors.jsonl.*.tmp")) == [], rule
+
+
+def test_the_helper_never_opens_a_taken_staging_name(clone, tmp_path, monkeypatch):
+    """A random staging name that is already taken costs a draw of a new name;
+    the taken entry, here a hard link to a file outside the clone, is never
+    opened."""
+    rule = "the anchor helper never opens a taken staging name rule"
+    remote, repo = clone
+    canary = tmp_path / "canary.bin"
+    canary.write_bytes(b"a file outside the clone\n")
+    fixed = bytes(range(8))
+    real = os.urandom
+    draws = []
+
+    def urandom(n):
+        draws.append(n)
+        return fixed[:n] if len(draws) == 1 else real(n)
+
+    monkeypatch.setattr(confirmatory_anchor.os, "urandom", urandom)
+    taken = repo / ".git" / f"anchors.jsonl.{fixed.hex()}.tmp"
+    os.link(canary, taken)
+    inode = canary.stat().st_ino
+    anchors = tmp_path / "snapshot.jsonl"
+    anchors.write_bytes(b'{"time": 1.0, "prev": "a"}\n')
+    assert confirmatory_anchor.main(["--repo", str(repo), str(anchors)]) == 0, rule
+    assert canary.read_bytes() == b"a file outside the clone\n", rule
+    assert canary.stat().st_ino == inode == taken.lstat().st_ino, rule
+    assert (repo / "anchors.jsonl").read_bytes() == anchors.read_bytes(), rule
+    assert remote_file(remote).encode() == anchors.read_bytes(), rule
+    assert len(draws) == 2, f"{rule}: {draws}"
+
+
+def test_a_failed_anchor_staging_leaves_no_temporary_file(clone, tmp_path, monkeypatch):
+    """A staged copy whose rename over the clone file fails, here across file
+    systems, is removed, and the helper raises with the clone file as it was."""
+    rule = "a failed anchor staging leaves no temporary file rule"
+    remote, repo = clone
+    first = b'{"time": 1.0, "prev": "a"}\n'
+    (repo / "anchors.jsonl").write_bytes(first)
+    anchors = tmp_path / "snapshot.jsonl"
+    anchors.write_bytes(first + b'{"time": 2.0, "prev": "b"}\n')
+    real = os.replace
+    renamed = []
+
+    def replace(source, destination):
+        if Path(destination) == repo / "anchors.jsonl":
+            renamed.append(Path(source))
+            raise OSError(errno.EXDEV, "synthetic cross-device rename", str(source))
+        return real(source, destination)
+
+    monkeypatch.setattr(confirmatory_anchor.os, "replace", replace)
+    with pytest.raises(OSError) as raised:
+        confirmatory_anchor.main(["--repo", str(repo), str(anchors)])
+    left = sorted((repo / ".git").glob("anchors.jsonl.*.tmp"))
+    assert raised.value.errno == errno.EXDEV and len(renamed) == 1, rule
+    assert (repo / "anchors.jsonl").read_bytes() == first, rule
+    assert left == [], f"{rule}: {left}"
 
 
 def test_an_unchanged_file_makes_no_commit(clone, tmp_path):
