@@ -11,8 +11,11 @@ below are synthetic and live in pytest's temporary directory, and a test that
 pairs the spec with release 20261111's record or evidence reads a copy with no
 triage decision (no_triage). The triage-wave tests (review r5,
 r5-round-diff-1) read a copy with one MOCK triage decision (triage_spec),
-whose case, verdict and sidecar are synthetic too. Release 20261111's record
-and evidence are read from git at the base commit and only read.
+whose case, verdict and sidecar are synthetic too. Review r6's tests add a
+second MOCK triage decision on a case release 20261111's evidence lists
+(LISTED_CASE): the case id is that evidence's, and its decision, verdict and
+sidecar are synthetic. Release 20261111's record and evidence are read from
+git at the base commit and only read.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from unittest import mock
@@ -486,24 +490,40 @@ TRIAGE_ITEM = {
 }
 TRIAGE_CASE = "us__scenario_950__mock_output"
 TRIAGE_JUDGED_AT = "2026-11-26T09:00:00Z"
+# Review r6, r6-round-diff-1: a second MOCK triage decision, on the first case
+# release 20261111's evidence lists and its record does not decide
+# (listed_undecided_cases). The base evidence gives that case 'current',
+# 'previous' and 'published', and driver.triage_adjudications refuses only a
+# case the record decides, so the wave can decide it. TRIAGE_CASE is in no
+# base file.
+LISTED_ITEM = {
+    **TRIAGE_ITEM,
+    "scenario_id": "scenario_003",
+    "variable": "federal_income_tax_before_refundable_credits",
+}
+LISTED_CASE = "us__scenario_003__federal_income_tax_before_refundable_credits"
 
 
-def triage_spec(written=TRIAGE_DAY, decided: str = TRIAGE_DAY) -> dict:
-    """MOCK: the committed spec with the one triage decision, dated by the
-    wave ``decided`` and written on ``written``."""
+def triage_spec(
+    written=TRIAGE_DAY, decided: str = TRIAGE_DAY, items=(TRIAGE_ITEM,)
+) -> dict:
+    """MOCK: the committed spec with the triage decisions ``items`` (the one
+    on TRIAGE_CASE by default), dated by the wave ``decided`` and written on
+    ``written``."""
     spec = json.loads((REPO / driver.SPEC_PATH).read_text())
     spec.update(
-        triage_adjudications=[{**TRIAGE_ITEM, "adjudicated_on": decided}],
+        triage_adjudications=[{**item, "adjudicated_on": decided} for item in items],
         triage_decided_on=decided,
         triage_adjudications_written_on=written,
     )
     return spec
 
 
-def write_triage_case(cases: Path, **verdict_changes) -> dict:
-    """A MOCK verdict for TRIAGE_CASE that flags its reference, judged at
-    TRIAGE_JUDGED_AT, and its sha256-binding sidecar, which is returned."""
-    folder = cases / TRIAGE_CASE
+def write_triage_case(cases: Path, case: str = TRIAGE_CASE, **verdict_changes) -> dict:
+    """A MOCK verdict for ``case`` (TRIAGE_CASE by default) that flags its
+    reference, judged at TRIAGE_JUDGED_AT, and its sha256-binding sidecar,
+    which is returned."""
+    folder = cases / case
     folder.mkdir(parents=True, exist_ok=True)
     verdict = {
         "reference_suspect": True,
@@ -524,12 +544,12 @@ def write_triage_case(cases: Path, **verdict_changes) -> dict:
     return meta
 
 
-def triage_record(stage: Path, written: str = TRIAGE_DAY) -> dict:
-    """Release 20261111's record with the MOCK triage decision appended by
-    driver.triage_adjudications on triage_spec(written), from the case in
-    ``stage``: the record the freeze commits, its date conventions naming the
-    wave as written on ``written``."""
-    spec = triage_spec(written)
+def triage_record(stage: Path, written: str = TRIAGE_DAY, items=(TRIAGE_ITEM,)) -> dict:
+    """Release 20261111's record with the MOCK triage decisions ``items``
+    appended by driver.triage_adjudications on triage_spec(written,
+    items=items), from the cases in ``stage``: the record the freeze commits,
+    its date conventions naming the wave as written on ``written``."""
+    spec = triage_spec(written, items=items)
     with mock.patch.object(driver, "load_spec", lambda: copy.deepcopy(spec)):
         return driver.triage_adjudications(
             driver.base_adjudication_record(),
@@ -545,11 +565,13 @@ def triage_entry_of(record: dict) -> dict:
 
 @pytest.fixture(scope="module")
 def triage_stage(tmp_path_factory) -> Path:
-    """A MOCK stage holding the triage case's verdict and sidecar. This
-    section's tests share it (so the Hypothesis tests take no
-    function-scoped fixture) and only read it."""
+    """A MOCK stage holding the verdicts and sidecars of the two triage
+    cases, TRIAGE_CASE and LISTED_CASE. This section's tests share it (so
+    the Hypothesis tests take no function-scoped fixture) and only read
+    it."""
     stage = tmp_path_factory.mktemp("triage-stage")
-    write_triage_case(stage / "audit" / "cases")
+    for case in (TRIAGE_CASE, LISTED_CASE):
+        write_triage_case(stage / "audit" / "cases", case)
     return stage
 
 
@@ -786,6 +808,135 @@ def test_a_triage_decision_that_does_not_name_its_stage_verdict_is_refused(
         SystemExit, match=f"{TRIAGE_CASE}: the decision does not name its verdict"
     ):
         dating.updated_evidence(dating.base_evidence(), stage, record)
+
+
+# --- A triage decision on a case the base evidence lists (review r6) ----------
+#
+# Review r6, r6-round-diff-1: updated_evidence's two branches for a wave's case
+# that release 20261111's evidence already lists. verify_base_cases holds the
+# case's carried fields ('previous') to that evidence's, and updated_evidence
+# drops the case's 'published' when the stage verdict becomes its 'current'.
+# TRIAGE_CASE is in no base file, so the tests above reach neither. MOCK: the
+# decision on LISTED_CASE, its verdict and its sidecar; the case's base fields
+# are release 20261111's, read from git at BASE_COMMIT.
+
+
+def listed_undecided_cases() -> list[str]:
+    """The cases release 20261111's evidence lists and its record does not
+    decide, sorted, both read from git at BASE_COMMIT: the cases on which
+    driver.triage_adjudications takes a triage decision that this step finds
+    in the base evidence."""
+    decided = {
+        dating.case_id(e) for e in driver.base_adjudication_record()["adjudications"]
+    }
+    return sorted(set(dating.base_evidence()["cases"]) - decided)
+
+
+def test_the_listed_triage_case_is_the_first_case_the_base_lists_undecided():
+    base = dating.base_evidence()["cases"]
+    assert listed_undecided_cases()[0] == LISTED_CASE
+    assert dating.case_id({"country": "us", **LISTED_ITEM}) == LISTED_CASE
+    assert set(base[LISTED_CASE]) == {"current", "previous", "published"}
+    assert TRIAGE_CASE not in base
+
+
+def stage_current(stage: Path, case: str) -> dict:
+    """The 'current' the evidence gives ``case``: its MOCK verdict in
+    ``stage`` (write_triage_case's), spelled out."""
+    meta = json.loads((stage / "audit/cases" / case / "verdict.meta.json").read_text())
+    return {
+        "tree": "stage",
+        "judge_model": driver.JUDGE_MODEL,
+        "case_failure_source": "llm_error",
+        "case_failure_subtype": "thresholds_rates",
+        "reference_suspect": True,
+        "judged_at_utc": TRIAGE_JUDGED_AT,
+        "verdict_sha256": meta["verdict_sha256"],
+    }
+
+
+def test_a_listed_triage_case_keeps_its_carried_fields_and_drops_published(
+    triage_stage, no_triage, monkeypatch
+):
+    """The wave decides TRIAGE_CASE and LISTED_CASE. LISTED_CASE keeps
+    release 20261111's 'previous', loses its 'published' (the stage verdict
+    is not published yet) and takes the stage verdict as 'current'.
+    TRIAGE_CASE gains only 'current', and every other case is the filled
+    evidence's (filled_evidence, on the MOCK spec of no_triage). A second
+    pass keeps it."""
+    filled = filled_evidence()
+    base = dating.base_evidence()["cases"][LISTED_CASE]
+    assert filled["cases"][LISTED_CASE] == base
+    items = (TRIAGE_ITEM, LISTED_ITEM)
+    spec = triage_spec(items=items)
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+    record = triage_record(triage_stage, items=items)
+    out = dating.updated_evidence(dating.base_evidence(), triage_stage, record)
+    assert out["cases"][LISTED_CASE] == {
+        **{k: v for k, v in base.items() if k != "published"},
+        "current": stage_current(triage_stage, LISTED_CASE),
+    }
+    assert out["cases"] == {
+        **filled["cases"],
+        TRIAGE_CASE: {"current": stage_current(triage_stage, TRIAGE_CASE)},
+        LISTED_CASE: {
+            "current": stage_current(triage_stage, LISTED_CASE),
+            "previous": base["previous"],
+        },
+    }
+    assert list(out["wave_releases"]) == [*dating.BASE_WAVES, TRIAGE_DAY]
+    again = dating.updated_evidence(copy.deepcopy(out), triage_stage, record)
+    assert again == out
+
+
+CARRIED_EDITS = {
+    "the listed case's previous edited": (
+        LISTED_CASE,
+        lambda cases: cases[LISTED_CASE]["previous"].update(
+            case_failure_subtype="MOCK"
+        ),
+    ),
+    "the listed case's previous dropped": (
+        LISTED_CASE,
+        lambda cases: cases[LISTED_CASE].pop("previous"),
+    ),
+    "a field added to the listed case": (
+        LISTED_CASE,
+        lambda cases: cases[LISTED_CASE].update(MOCK="field"),
+    ),
+    # Fable 5.2's CASE_EDITS row "the ruled case with a carried field".
+    "the unlisted case with a carried field": (
+        TRIAGE_CASE,
+        lambda cases: cases.setdefault(TRIAGE_CASE, {}).update(
+            previous={"judge_model": "MOCK"}
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("second_pass", [False, True], ids=["first", "second"])
+@pytest.mark.parametrize("edit", list(CARRIED_EDITS))
+def test_a_triage_case_off_release_20261111s_carried_fields_is_refused(
+    triage_stage, monkeypatch, edit, second_pass
+):
+    """The evidence the step reads, release 20261111's or (second pass) the
+    step's own output, with a wave case's carried fields edited, is refused.
+    The step would otherwise write the edit into the evidence: nothing
+    downstream holds a triage case's 'previous'."""
+    case, change = CARRIED_EDITS[edit]
+    items = (TRIAGE_ITEM, LISTED_ITEM)
+    spec = triage_spec(items=items)
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+    record = triage_record(triage_stage, items=items)
+    evidence = dating.base_evidence()
+    if second_pass:
+        evidence = dating.updated_evidence(evidence, triage_stage, record)
+    change(evidence["cases"])
+    with pytest.raises(
+        SystemExit,
+        match=re.escape(f"the evidence's cases ['{case}'] are not release 20261111's"),
+    ):
+        dating.updated_evidence(evidence, triage_stage, record)
 
 
 # --- Kept code: identical to Fable 5.2's dating step --------------------------
