@@ -365,11 +365,18 @@ def write_verdict(stage: Path, **changes) -> dict:
 def stage(tmp_path, monkeypatch, no_triage):
     """A MOCK exported stage whose receipt binds a provenance record that
     names CASE as re-opened, on the MOCK spec of no_triage."""
-    record = tmp_path / "judge_provenance.json"
-    record.write_text(json.dumps({"verdicts": [{"case_id": CASE}]}))
+    return bound_stage(tmp_path, monkeypatch, [CASE])
+
+
+def bound_stage(root: Path, monkeypatch, reopened: list[str]) -> Path:
+    """``root``/stage, a MOCK exported stage whose receipt binds a MOCK
+    provenance record, ``root``/judge_provenance.json, that names the cases
+    ``reopened`` as re-opened; driver.JUDGE_PROVENANCE points at it."""
+    record = root / "judge_provenance.json"
+    record.write_text(json.dumps({"verdicts": [{"case_id": c} for c in reopened]}))
     monkeypatch.setattr(driver, "JUDGE_PROVENANCE", record)
-    stage = tmp_path / "stage"
-    stage.mkdir()
+    stage = root / "stage"
+    stage.mkdir(exist_ok=True)
     (stage / "release-ready.json").write_text(
         json.dumps(
             {
@@ -937,6 +944,59 @@ def test_a_triage_case_off_release_20261111s_carried_fields_is_refused(
         match=re.escape(f"the evidence's cases ['{case}'] are not release 20261111's"),
     ):
         dating.updated_evidence(evidence, triage_stage, record)
+
+
+@pytest.mark.parametrize(
+    "items, reopened, sentence",
+    [
+        (
+            (TRIAGE_ITEM,),
+            [TRIAGE_CASE],
+            " The 2026-11-26 wave's decision is new and restates nothing.",
+        ),
+        (
+            (TRIAGE_ITEM, LISTED_ITEM),
+            [TRIAGE_CASE, LISTED_CASE],
+            " The 2026-11-26 wave's 2 decisions are new and restate nothing.",
+        ),
+        (
+            (TRIAGE_ITEM, LISTED_ITEM),
+            [TRIAGE_CASE],
+            " The 2026-11-26 wave's decision is new and restates nothing.",
+        ),
+    ],
+    ids=["one decision", "two decisions", "two decisions, one re-opened"],
+)
+def test_the_restatements_note_says_the_triage_waves_decisions_restate_nothing(
+    tmp_path, monkeypatch, items, reopened, sentence
+):
+    """Review r6, r6-round-diff-2: Fable 5.2's
+    test_a_decision_on_a_reopened_case_is_restated_with_its_verdict, ported
+    to the triage wave. The note docs/adds1125/judge_verdicts_<day>.json
+    publishes ends with one sentence on the wave, which counts the wave's
+    decisions on re-opened cases. MOCK: the stage, its two cases' verdicts
+    and the provenance record its receipt binds (bound_stage)."""
+    stage = bound_stage(tmp_path, monkeypatch, reopened)
+    metas = {
+        case: write_triage_case(stage / "audit" / "cases", case)
+        for case in (TRIAGE_CASE, LISTED_CASE)
+    }
+    spec = triage_spec(items=items)
+    monkeypatch.setattr(driver, "load_spec", lambda: copy.deepcopy(spec))
+    out = dating.restatements(stage, triage_record(stage, items=items))
+    assert out["cases"] == {
+        case: {
+            "judge_model": driver.JUDGE_MODEL,
+            "case_failure_source": "llm_error",
+            "case_failure_subtype": "thresholds_rates",
+            "reference_suspect": True,
+            "judged_at_utc": TRIAGE_JUDGED_AT,
+            "verdict_sha256": metas[case]["verdict_sha256"],
+        }
+        for case in reopened
+    }
+    assert out["note"].endswith(sentence)
+    assert out["note"].count(" wave's ") == 1
 
 
 # --- Kept code: identical to Fable 5.2's dating step --------------------------
