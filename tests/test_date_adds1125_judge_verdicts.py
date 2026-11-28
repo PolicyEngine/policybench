@@ -911,6 +911,12 @@ CARRIED_EDITS = {
         LISTED_CASE,
         lambda cases: cases[LISTED_CASE].update(MOCK="field"),
     ),
+    # Review r7, r7-round-diff-1: the step would otherwise recreate the case
+    # with only 'current' and lose release 20261111's 'previous'.
+    "the listed case dropped": (
+        LISTED_CASE,
+        lambda cases: cases.pop(LISTED_CASE),
+    ),
     # Fable 5.2's CASE_EDITS row "the ruled case with a carried field".
     "the unlisted case with a carried field": (
         TRIAGE_CASE,
@@ -927,9 +933,10 @@ def test_a_triage_case_off_release_20261111s_carried_fields_is_refused(
     triage_stage, monkeypatch, edit, second_pass
 ):
     """The evidence the step reads, release 20261111's or (second pass) the
-    step's own output, with a wave case's carried fields edited, is refused.
-    The step would otherwise write the edit into the evidence: nothing
-    downstream holds a triage case's 'previous'."""
+    step's own output, with a wave case's carried fields edited, or with the
+    listed case dropped (review r7, r7-round-diff-1), is refused. The step
+    would otherwise write the edit into the evidence: nothing downstream
+    holds a triage case's 'previous'."""
     case, change = CARRIED_EDITS[edit]
     items = (TRIAGE_ITEM, LISTED_ITEM)
     spec = triage_spec(items=items)

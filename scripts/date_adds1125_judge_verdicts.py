@@ -442,7 +442,10 @@ def verify_base_cases(
     'current', the stage verdict, and 'published', which it drops. A case
     of the filled waves (``fills``, fill_published) may also carry the
     'published' an earlier pass of this step gave it, and nothing else
-    (review r1, r1-freeze-3)."""
+    (review r1, r1-freeze-3). The check reads every case of this release's
+    waves that either file lists, so the evidence cannot drop one that
+    carries other fields in release 20261111's evidence, and the step never
+    recreates such a case without them (review r7, r7-round-diff-1)."""
     fills = fills or {}
     base = base_evidence()
     driver.require(
@@ -464,8 +467,8 @@ def verify_base_cases(
     written = ("current", "published")
     changed += sorted(
         case
-        for case in ours & set(cases)
-        if {k: v for k, v in cases[case].items() if k not in written}
+        for case in ours & (set(cases) | set(before))
+        if {k: v for k, v in cases.get(case, {}).items() if k not in written}
         != {k: v for k, v in before.get(case, {}).items() if k not in written}
     )
     driver.require(
