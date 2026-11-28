@@ -82,7 +82,7 @@
       },
       "escalations": 47,
       "empty_responses": 47,
-      "responses_with_text": "[LEAD: the number of Hydrogen's tool responses that carry content text beside the call, from its raw responses, with its source]",
+      "responses_with_text": 0,
       "exhausted_outputs": 0,
       "blank_outputs": {
         "budget_exhausted_at_ceiling": 0,
@@ -101,7 +101,7 @@
         "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M['gemini-4-hydrogen']",
         "escalations": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 47 Hydrogen escalations",
         "empty_responses": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 47 empty length responses",
-        "responses_with_text": "[LEAD: the count or read that gives Hydrogen's responses_with_text]",
+        "responses_with_text": "~/reviews/policybench-board-20261125/spec-fills/count_text_beside_call.py over the 100 households' raw_response cells: 100 responses, 100 tool payloads, 0 with text beside the call (the same count gives Sol 1 and Astra 0, as their rows here)",
         "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: ceiling exhaustion zero",
         "blank_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, Hydrogen's gate table, the 'Outputs parsed' and 'Ceiling exhaustion' rows"
       }
