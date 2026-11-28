@@ -6814,18 +6814,52 @@ def test_a_final_push_log_failure_is_stopped_and_locally_anchored(world, monkeyp
     assert last["host-log.jsonl"] == w.run.host.heads()
 
 
+# r5e item 32c (r8 tests 5): a treatment pin that names no commit fails in a
+# full checkout. Only a shallow checkout, which may lack the commit, skips.
+TREATMENT_PIN_RULE = "a mistyped treatment pin fails in a full checkout rule"
+TREATMENT_PIN_SHALLOW_SKIP = "this shallow checkout may lack the treatment commit"
+
+
+def _treatment_pin_problem(root, commit):
+    """None when `commit` is 40 lowercase hex digits that name a commit in the
+    checkout at `root`. A pin of any other form gets a failure message. A
+    40-digit pin that names no commit gets TREATMENT_PIN_SHALLOW_SKIP, a skip
+    reason, only when the checkout is shallow, and a failure message
+    otherwise."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return f"the treatment pin must be 40 lowercase hex digits: {commit!r}"
+    git = ["git", "-C", str(root)]
+    found = subprocess.run(
+        [*git, "cat-file", "-e", f"{commit}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if found.returncode == 0:
+        return None
+    pin_checkout_shallow = subprocess.run(
+        [*git, "rev-parse", "--is-shallow-repository"],
+        capture_output=True,
+        text=True,
+    )
+    if pin_checkout_shallow.stdout.strip() == "true":
+        return TREATMENT_PIN_SHALLOW_SKIP
+    detail = found.stderr.strip() or f"git exited {found.returncode}"
+    return f"the treatment pin {commit} names no commit in {root}: {detail}"
+
+
 def test_the_treatment_code_is_the_treatment_commits():
     """The preflight refuses a run whose treatment code differs from the
     treatment commit's, so this fails in CI first, while the confirmatory run
     is pending. It comes out after that run, before v2-microcosm-batches
     reaches main, where it would fail every unrelated change to policybench/
-    (#249, reply 6596821678)."""
+    (#249, reply 6596821678). It skips only in a shallow checkout; in a full
+    one, a short pin or one that names no commit fails before the diff."""
     root = Path(cr.__file__).resolve().parents[1]
+    problem = _treatment_pin_problem(root, cr.TREATMENT_COMMIT)
+    if problem == TREATMENT_PIN_SHALLOW_SKIP:
+        pytest.skip(problem)
+    assert problem is None, f"{TREATMENT_PIN_RULE}: {problem}"
     git = ["git", "-C", str(root)]
-    if subprocess.run(
-        [*git, "cat-file", "-e", f"{cr.TREATMENT_COMMIT}^{{commit}}"]
-    ).returncode:
-        pytest.skip("this checkout lacks the treatment commit")
     changed = subprocess.run(
         [
             *git,
@@ -6840,6 +6874,28 @@ def test_the_treatment_code_is_the_treatment_commits():
     assert changed == 0, (
         "move TREATMENT_COMMIT to the last commit that touches TREATMENT_PATHS"
     )
+
+
+def test_a_mistyped_treatment_pin_fails_in_a_full_checkout():
+    """A typing slip in a pin-move commit fails CI's full checkout and never
+    skips it (r8 tests 5): a 40-digit pin that names no commit and a short form
+    of the real pin each get a failure message from the pin check. The node
+    reads the checkout's shallowness itself, so a pin check that skipped every
+    missing commit fails here."""
+    root = Path(cr.__file__).resolve().parents[1]
+    checkout_is_shallow = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    if checkout_is_shallow.stdout.strip() == "true":
+        pytest.skip("a shallow checkout can't tell a mistyped pin from a missing one")
+    for pin in ("0" * 39 + "1", cr.TREATMENT_COMMIT[:8]):
+        problem = _treatment_pin_problem(root, pin)
+        assert problem is not None and problem != TREATMENT_PIN_SHALLOW_SKIP, (
+            f"{TREATMENT_PIN_RULE}: the pin {pin!r} gave {problem!r}"
+        )
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web", "linked"])
@@ -10077,13 +10133,14 @@ def test_workers_must_be_a_positive_integer_before_spend(
         status = cr.main(["run", str(path)])
     except Exception as error:
         pytest.fail(f"{WORKERS_RULE}: main raised {type(error).__name__}: {error}")
-    output = capsys.readouterr().out
+    captured = capsys.readouterr()
     assert (
         status == 1
-        and output.startswith("The run cannot start:")
-        and f"- {refusal}\n" in output
-        and "Traceback" not in output
-    ), f"{WORKERS_RULE}: main gave {status} and {output!r}"
+        and captured.out.startswith("The run cannot start:")
+        and f"- {refusal}\n" in captured.out
+        and "Traceback" not in captured.out
+        and captured.err == ""
+    ), f"{WORKERS_RULE}: main gave {status}, {captured.out!r} and {captured.err!r}"
     after = tuple(sorted(runs.rglob("*"))) if runs.exists() else None
     assert after == before, f"{WORKERS_RULE}: main wrote in the runs folder"
 
@@ -10111,7 +10168,8 @@ def test_workers_of_one_or_more_pass_preflight(
 
 def test_main_refuses_run_construction_input_errors(tmp_path, monkeypatch, capsys):
     """Run.__init__ converts its inputs before any spend; main's handler turns a
-    conversion error into a refusal even when preflight did not stop it."""
+    conversion error into a refusal even when preflight did not stop it. The
+    refusal is all main prints: stderr stays empty."""
     rule = "run construction input errors become startup refusals rule"
     path = tmp_path / "constructor-design.json"
     path.write_text(
@@ -10133,12 +10191,14 @@ def test_main_refuses_run_construction_input_errors(tmp_path, monkeypatch, capsy
         status = cr.main(["run", str(path)])
     except Exception as error:
         pytest.fail(f"{rule}: main raised {type(error).__name__}: {error}")
-    output = capsys.readouterr().out
+    captured = capsys.readouterr()
     assert (
         status == 1
-        and output
+        and captured.out
         == "The run cannot start: invalid literal for int() with base 10: 'oops'\n"
-    ), f"{rule}: main gave {status} and {output!r}"
+        and "Traceback" not in captured.out
+        and captured.err == ""
+    ), f"{rule}: main gave {status}, {captured.out!r} and {captured.err!r}"
     assert tuple(sorted(tmp_path.rglob("*"))) == before, f"{rule}: main wrote files"
 
 
