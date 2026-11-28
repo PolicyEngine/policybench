@@ -1250,6 +1250,47 @@ def test_a_truncated_argon_request_is_timed_and_priced_on_its_own(monkeypatch):
     assert spend.spent_usd == pytest.approx(0.0342, abs=1e-12)
 
 
+def test_a_truncated_argon_request_crossing_midnight_pays_december(monkeypatch):
+    """A truncated-and-retried Argon request that started at 23:59:50Z on
+    2026-11-30 and returned at 00:00:05Z on 2026-12-01 pays December's rate at
+    its own return time, $0.0524; priced at its start it would pay November's
+    $0.0262. The retry that replaces it pays $0.008, so the household's total
+    and the shared spend are $0.0604."""
+    scripted_harness_clock(
+        monkeypatch,
+        [ARGON_STEP - 10, ARGON_STEP + 5, ARGON_STEP + 6, ARGON_STEP + 7],
+    )
+    truncated = argon_fixture_response([calculate()])
+    truncated.choices[0].finish_reason = "length"
+    model = FakeModel([truncated, response([submit({"snap": 1, VARIABLES[1]: 2})])])
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    rule = "the truncated Argon request is priced at its own return time rule"
+    assert record["status"] == "complete", record.get("error")
+    cut, kept = record["turns"]
+    assert cut["truncated_and_retried"] is True
+    assert (cut["request_started_at"], cut["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    assert cut["total_cost_usd"] == pytest.approx(0.0524, abs=1e-12), (
+        f"{rule}: the truncated request that returned after midnight cost "
+        f"{cut['total_cost_usd']}"
+    )
+    assert (kept["request_started_at"], kept["request_completed_at"]) == (
+        ARGON_STEP + 6,
+        ARGON_STEP + 7,
+    )
+    # 1,000 prompt and 200 completion tokens at $4 / $20 per 1M.
+    assert kept["total_cost_usd"] == pytest.approx(0.008, abs=1e-12)
+    assert record["totals"]["cost_usd"] == pytest.approx(0.0604, abs=1e-12), (
+        f"{rule}: the household's total is {record['totals']['cost_usd']}"
+    )
+    assert spend.spent_usd == pytest.approx(0.0604, abs=1e-12), (
+        f"{rule}: the shared spend is {spend.spent_usd}"
+    )
+
+
 def zero_completion_argon_reply(finish_reason):
     """A reply with no content and no calls, 10,000 prompt tokens and an
     explicit 0 completion tokens: litellm's shape for a blocked prompt or a

@@ -4368,22 +4368,32 @@ def test_the_ceiling_is_the_overall_cap_in_force_plus_its_margin(monkeypatch):
     )
 
 
-def test_the_run_ceiling_takes_the_designs_december_overall_cap(world):
-    """Run.__init__ builds the ceiling from both overall caps."""
-    december = 150.0 + SYNTHETIC_D
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_the_run_ceiling_takes_the_designs_december_overall_cap(world, kind):
+    """Run.__init__ builds the ceiling from both overall caps. It does so in
+    either stage, so a web stage that runs into December stops at December's
+    ceiling."""
+    november = {"calculator": 150.0, "web": 270.0}[kind]
+    models = {"calculator": cr.CHEAP + cr.FRONTIER, "web": cr.WEB_MODELS}[kind]
     w = world(
-        overall_cap=150.0,
+        kind=kind,
+        overall_cap=november,
         december={
             "from": cr.DECEMBER_FROM,
-            "caps": {m: 10.0 for m in cr.CHEAP + cr.FRONTIER},
-            "reserves": {m: 7 * 3 * COST for m in cr.CHEAP + cr.FRONTIER},
-            "overall_cap": december,
+            "caps": {m: 10.0 for m in models},
+            "reserves": {m: 7 * 3 * COST for m in models},
+            "overall_cap": november + SYNTHETIC_D,
         },
     )
     ceiling = w.run.ceiling
-    assert ceiling.ceiling_at(cr.DECEMBER_FROM - 1.0) == 175.0
-    assert ceiling.ceiling_at(cr.DECEMBER_FROM) == december + cr.CEILING_MARGIN, (
-        DATED_CEILING_RULE
+    expected = {"calculator": 175.0, "web": 295.0}[kind]
+    before = ceiling.ceiling_at(cr.DECEMBER_FROM - 1.0)
+    assert before == expected, (
+        f"{DATED_CEILING_RULE}: the {kind} ceiling before midnight is {before}"
+    )
+    after = ceiling.ceiling_at(cr.DECEMBER_FROM)
+    assert after == expected + SYNTHETIC_D, (
+        f"{DATED_CEILING_RULE}: the {kind} ceiling from midnight is {after}"
     )
 
 
