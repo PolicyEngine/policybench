@@ -6,6 +6,7 @@ import {
   sha256Hex,
 } from "../src/lib/dataArtifact";
 import missingPredictions from "./fixtures/dashboard-missing-predictions.json";
+import unknownSchema from "./fixtures/dashboard-unknown-schema.json";
 
 const VALID_POINTER = {
   version: 1,
@@ -52,6 +53,18 @@ describe("sha256Hex", () => {
 describe("assertDashboardShape", () => {
   test("accepts the combined payload with an empty predictions object", () => {
     expect(() => assertDashboardShape(VALID_PAYLOAD, "data.json")).not.toThrow();
+  });
+
+  test("accepts dashboard schema version 1", () => {
+    const payload = { ...VALID_PAYLOAD, schemaVersion: 1 };
+    expect(() => assertDashboardShape(payload, "data.json")).not.toThrow();
+  });
+
+  test.each([unknownSchema.schemaVersion, "1", null])("rejects dashboard schema version %j", (schemaVersion) => {
+    const payload = { ...VALID_PAYLOAD, schemaVersion };
+    expect(() => assertDashboardShape(payload, "data.json")).toThrow(
+      `unsupported dashboard schema version ${JSON.stringify(schemaVersion)}`,
+    );
   });
 
   test("rejects a missing predictions section", () => {

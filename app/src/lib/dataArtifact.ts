@@ -78,6 +78,11 @@ export function assertDashboardShape(payload: unknown, source: string): void {
   if (!isJsonObject(payload)) {
     throw new Error(`${source}: dashboard payload must be a JSON object`);
   }
+  if (Object.hasOwn(payload, "schemaVersion") && payload.schemaVersion !== 1) {
+    throw new Error(
+      `${source}: unsupported dashboard schema version ${JSON.stringify(payload.schemaVersion)}`,
+    );
+  }
   if (!("countries" in payload)) {
     if ("country" in payload && "modelStats" in payload) {
       throw new Error(
