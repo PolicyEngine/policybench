@@ -40,6 +40,7 @@ reference leave the score along with rows that did not.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -109,6 +110,8 @@ def load_reference_exclusions(path: Path) -> list[dict]:
             raise ReferenceExclusionError(
                 f"{path}: non-numeric values: {entry}"
             ) from exc
+        if not math.isfinite(frozen) or not math.isfinite(alternative):
+            raise ReferenceExclusionError(f"{path}: non-finite values: {entry}")
         if abs(frozen - alternative) <= 1e-6:
             raise ReferenceExclusionError(
                 f"{path}: {entry['scenario_id']}/{entry['variable']} has the same "
@@ -147,9 +150,14 @@ def verify_exclusions_against_reference(
         key = (str(entry["scenario_id"]), str(entry["variable"]))
         if key not in indexed.index:
             raise ReferenceExclusionError(f"excluded output {key} is not a reference")
-        if abs(float(indexed[key]) - float(entry["frozen_value"])) > 1e-3:
+        actual, frozen = float(indexed[key]), float(entry["frozen_value"])
+        if not math.isfinite(actual) or not math.isfinite(frozen):
             raise ReferenceExclusionError(
-                f"excluded output {key}: reference {float(indexed[key])} does not "
+                f"excluded output {key}: non-finite reference"
+            )
+        if abs(actual - frozen) > 1e-3:
+            raise ReferenceExclusionError(
+                f"excluded output {key}: reference {actual} does not "
                 f"match the recorded frozen_value {entry['frozen_value']}"
             )
 
