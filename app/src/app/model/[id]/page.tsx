@@ -398,7 +398,7 @@ export default async function ModelPage({
         })}
 
         <p className="mt-12 text-xs text-text-muted max-w-2xl leading-relaxed">
-          Scores are from the frozen manuscript snapshot under the AI-alone
+          Scores are from the current dashboard snapshot under the AI-alone
           condition: structured responses over the same household facts
           (whole-scenario or in output subsets, per the serving-configuration
           table), no tools, graded against PolicyEngine reference outputs. See

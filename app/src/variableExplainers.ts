@@ -26,7 +26,6 @@ const US_EXPLAINERS: Record<string, VariableExplainer> = {
     summary:
       "Positive SNAP cases are the main miss; many models zero them out using raw asset or net-worth heuristics.",
     bullets: [
-      "In scenarios_035 and _047, several models return $0 on households with reference values above $11,000.",
       "In scenario_092, Gemini Pro cites SNAP asset limits and returns $0 even though the visible prompt inputs do not support that denial.",
     ],
   },
@@ -66,7 +65,6 @@ const US_EXPLAINERS: Record<string, VariableExplainer> = {
     summary:
       "Most rows are easy zeros; the informative misses are the few positive state credits that models leave at zero.",
     bullets: [
-      "In Colorado scenario_090, several models return $0 against a $6,836 reference value.",
       "When models do predict a positive state credit, they often derive it from a rough federal-credit ratio instead of the state program itself.",
     ],
   },

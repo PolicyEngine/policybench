@@ -338,7 +338,7 @@ export default function ServingSensitivityChip({
             : "Read the sensitivity note"}
         </NoteLink>
         {" · "}
-        <NoteLink href={SENSITIVITY_DOC_HREF}>All four runs</NoteLink>
+        <NoteLink href={SENSITIVITY_DOC_HREF}>All sensitivity runs</NoteLink>
         {" · "}
         <NoteLink href={NEXT_BOARD_HREF}>
           Next board moves every model to auto
