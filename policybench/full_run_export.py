@@ -458,6 +458,9 @@ def export_country(
     )
     ground_truth = _filter_to_canonical_outputs(ground_truth, country, program_set)
     predictions = _filter_to_canonical_outputs(predictions, country, program_set)
+    prediction_key = ["model", "scenario_id", "variable"]
+    if predictions.duplicated(prediction_key).any():
+        raise ValueError("Duplicate prediction rows for model, scenario_id, variable")
 
     # Outputs whose reference depends on an input the data never carried are
     # scored for no model; they stay in the payload marked scored=false.
