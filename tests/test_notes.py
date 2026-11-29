@@ -5531,6 +5531,10 @@ def test_release_20261014_note_claims() -> None:
     # Gemini 4 Argon reached the public API the day before the release, and
     # is the best Gemini row; Gemini 3.8 Flash was the best before it.
     released = date.fromisoformat(MODEL_RELEASE_DATES[ARGON])
+    assert (
+        f"released it on the Gemini API on {released:%B} {released.day}."
+        in note["paragraphs"][1]
+    )
     assert (date.fromisoformat(note["date"]) - released).days == 1
     gemini = [m for m in names if m.startswith("gemini")]
     assert gemini[0] == ARGON and gemini[1] == "gemini-3.8-flash"
@@ -5653,6 +5657,12 @@ def test_america_gov_note_facts(monkeypatch) -> None:
     assert hashlib.sha256(AGOV_ROWS_PATH.read_bytes()).hexdigest() == meta["sha256"]
     rows = agov.load_rows()
     assert len(rows) == meta["rows"]
+    ref, _ = agov.references()
+    weights = agov.weights(ref, payload["globalWeights"]["household"])
+    replies = agov.view(rows, payload, meta, retried=True)
+    missing = {key: value for key, value in ref.items() if replies.get(key) is None}
+    ceiling = agov.weighted_exact(replies | missing, ref, weights)
+    assert 0 <= note["facts"]["rowRepairMaxRate"] - ceiling < 0.1
     assert agov.facts(payload, rows, meta) == note["facts"]
 
 
@@ -5901,6 +5911,22 @@ def test_tool_pilot_note_facts(monkeypatch) -> None:
         with path.open(encoding="utf-8", newline="") as source:
             assert sum(1 for _ in csv.DictReader(source)) == recorded["rows"]
     assert tool.facts(payload) == note["facts"]
+    excluded_labels = {"state", "tax year", "age", "gross wages and salaries"}
+    prompt_labels = Counter()
+    for scenario in payload["scenarios"].values():
+        household = scenario["prompt"]["json"].split("Household:", 1)[1]
+        household = household.split(
+            "Provide the following policy quantities for this household:", 1
+        )[0]
+        prompt_labels.update(
+            line[2:].partition(":")[0]
+            for line in household.splitlines()
+            if line.startswith("- ")
+        )
+    stated_facts = sum(
+        count for label, count in prompt_labels.items() if label not in excluded_labels
+    )
+    assert stated_facts == note["facts"]["statedFacts"]
 
 
 def test_tool_pilot_note_predicates(monkeypatch) -> None:

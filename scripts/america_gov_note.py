@@ -469,7 +469,8 @@ def facts(payload: dict, rows: list[dict], meta: dict) -> dict:
         "rowRepairChats": sum(
             len(unit_requested(u, payload, meta)) for u in still_refused
         ),
-        "rowRepairMaxRate": one(weighted_exact(best, ref, w)),
+        # "At most" is an upper bound, so round it up.
+        "rowRepairMaxRate": math.ceil(weighted_exact(best, ref, w) * 10) / 10,
     }
 
 
