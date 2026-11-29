@@ -44,6 +44,8 @@ from policybench.config import (
     US_HEADLINE_PROGRAMS,
     get_programs,
 )
+from policybench.prompts import make_no_tools_batch_prompt
+from policybench.scenarios import Person, Scenario, scenario_manifest
 
 TEST_POLICYENGINE_BUNDLES = {"us": {"model_version": "test"}}
 
@@ -1019,6 +1021,35 @@ class TestSummaries:
             '"outputs": {"income_tax": {"value": 1234.5'
             in prompt_map["s1"]["income_tax"]["json"]
         )
+
+    def test_build_scenario_prompt_map_keeps_households_without_applicable_outputs(
+        self,
+    ):
+        childless = Scenario("childless", "CA", "single", [Person("head", 35, 50_000)])
+        with_child = Scenario(
+            "with_child",
+            "CA",
+            "head_of_household",
+            [Person("head", 35, 50_000)],
+            children=[Person("child1", 4, 0)],
+        )
+        variables = ["child1_head_start_eligible"]
+
+        prompt_map = build_scenario_prompt_map(
+            scenario_manifest([childless, with_child]), variables
+        )
+
+        assert prompt_map == {
+            "childless": {},
+            "with_child": {
+                variables[0]: {
+                    contract: make_no_tools_batch_prompt(
+                        with_child, variables, answer_contract=contract
+                    )
+                    for contract in ("tool", "json")
+                }
+            },
+        }
 
     def test_build_scenario_prompt_map_collapses_person_outputs_to_templates(self):
         scenario = {

@@ -2681,6 +2681,9 @@ def build_scenario_prompt_map(
     for _, row in scenarios.dropna(subset=["scenario_json"]).iterrows():
         scenario = scenario_from_dict(json.loads(row["scenario_json"]))
         scenario_variables = expand_programs_for_scenario(variable_groups, scenario)
+        if not scenario_variables:
+            prompt_map[row["scenario_id"]] = {}
+            continue
         tool_prompt = make_no_tools_batch_prompt(
             scenario,
             scenario_variables,
