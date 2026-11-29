@@ -28,6 +28,10 @@ class PublishError(RuntimeError):
     pass
 
 
+def _reject_json_constant(token: str) -> None:
+    raise PublishError(f"Nonstandard JSON constant in dashboard payload: {token}")
+
+
 def _run_gh(args: list[str]) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -83,7 +87,7 @@ def publish_dashboard(
         raise PublishError(f"Missing dashboard payload: {source_path}")
 
     raw = source_path.read_bytes()
-    payload = json.loads(raw)
+    payload = json.loads(raw, parse_constant=_reject_json_constant)
     assert_valid_dashboard_payload(
         payload, source=str(source_path), require_failure_annotations=True
     )

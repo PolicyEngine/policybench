@@ -53,6 +53,17 @@ def test_invalid_payload_aborts_before_upload(tmp_path):
     run.assert_not_called()
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_dry_run_rejects_nonstandard_json_constants(tmp_path, value):
+    payload = make_payload()
+    payload["countries"]["us"]["programStats"][0]["mae"] = value
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(PublishError, match="Nonstandard JSON constant"):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
 def test_missing_source_raises(tmp_path):
     with pytest.raises(PublishError, match="Missing dashboard payload"):
         publish_dashboard(tmp_path / "absent.json", "tag", pointer_output=None)
