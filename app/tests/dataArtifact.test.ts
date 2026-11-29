@@ -5,6 +5,7 @@ import {
   parseArtifactPointer,
   sha256Hex,
 } from "../src/lib/dataArtifact";
+import missingPredictions from "./fixtures/dashboard-missing-predictions.json";
 
 const VALID_POINTER = {
   version: 1,
@@ -15,6 +16,12 @@ const VALID_POINTER = {
   sha256: "a".repeat(64),
   bytes: 57_000_000,
 };
+
+const VALID_COUNTRY = {
+  ...missingPredictions.countries.us,
+  scenarioPredictions: {},
+};
+const VALID_PAYLOAD = { countries: { us: VALID_COUNTRY } };
 
 describe("parseArtifactPointer", () => {
   test("accepts a valid pointer", () => {
@@ -43,10 +50,29 @@ describe("sha256Hex", () => {
 });
 
 describe("assertDashboardShape", () => {
-  test("accepts the combined payload", () => {
-    expect(() =>
-      assertDashboardShape({ countries: { us: {} } }, "data.json"),
-    ).not.toThrow();
+  test("accepts the combined payload with an empty predictions object", () => {
+    expect(() => assertDashboardShape(VALID_PAYLOAD, "data.json")).not.toThrow();
+  });
+
+  test("rejects a missing predictions section", () => {
+    expect(() => assertDashboardShape(missingPredictions, "data.json")).toThrow(
+      /countries\.us.*scenarioPredictions/,
+    );
+  });
+
+  test.each([[null], [[]], [1]])("rejects non-object predictions: %j", (scenarioPredictions) => {
+    const us = { ...VALID_COUNTRY, scenarioPredictions };
+    expect(() => assertDashboardShape({ countries: { us } }, "data.json")).toThrow(
+      /countries\.us\.scenarioPredictions must be an object/,
+    );
+  });
+
+  test.each(Object.keys(missingPredictions.countries.us))("requires country key %s", (section) => {
+    const us = { ...VALID_COUNTRY };
+    Reflect.deleteProperty(us, section);
+    expect(() => assertDashboardShape({ countries: { us } }, "data.json")).toThrow(
+      `countries.us: missing required keys: ${section}`,
+    );
   });
 
   test("names the per-country mistake specifically", () => {
