@@ -181,7 +181,12 @@ async function buildVersion(
   isDefault: boolean,
 ): Promise<string> {
   const { bytes, origin } = await resolveVersionSource(version, isDefault);
-  const bundle = JSON.parse(bytes.toString("utf8")) as unknown;
+  const bundle: unknown = JSON.parse(bytes.toString("utf8"), (key, value) => {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error(`${origin}: non-finite number at key "${key}"`);
+    }
+    return value;
+  });
   assertDashboardShape(bundle, `${origin} (version ${version.id})`);
   const { summary, explanations } = splitDashboardExplanations(
     bundle as DashboardBundle,

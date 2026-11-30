@@ -8,6 +8,7 @@ import {
   programRows,
 } from "../src/lib/modelPage";
 import type { BenchData, DashboardBundle } from "../src/types";
+import nonpositiveReferences from "./fixtures/nonpositive-references.json";
 
 function makeBench(): BenchData {
   return {
@@ -157,6 +158,16 @@ describe("hardestCases", () => {
     });
     // 1% miss on ssi is within tolerance and excluded; binary flags excluded.
     expect(cases).toHaveLength(2);
+  });
+
+  test("excludes nonpositive references even when the prediction is unparsed", () => {
+    const bench = makeBench();
+    bench.scenarioPredictions = { ...bench.scenarioPredictions, ...nonpositiveReferences };
+
+    expect(hardestCases(bench, "model-a").map((row) => row.scenarioId)).toEqual([
+      "scenario_002",
+      "scenario_001",
+    ]);
   });
 });
 

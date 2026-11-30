@@ -118,6 +118,7 @@ export function hardestCases(
       if (!record || record.scored === false) continue;
       if (isBinaryVariable(variable, bench.country)) continue;
       const truth = record.groundTruth;
+      if (truth <= 0) continue;
       if (record.prediction === null || Number.isNaN(record.prediction)) {
         cases.push({
           scenarioId,
@@ -128,7 +129,6 @@ export function hardestCases(
         });
         continue;
       }
-      if (truth === 0) continue;
       const relativeError = Math.abs(record.prediction - truth) / Math.abs(truth);
       if (relativeError <= 0.01) continue;
       cases.push({

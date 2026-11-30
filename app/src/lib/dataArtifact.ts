@@ -58,18 +58,33 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
     .join("");
 }
 
-/**
- * Guard against the most common malformed export: a per-country payload
- * (<run>/<country>/data.json) copied to the app path instead of the combined
- * {"countries": {...}} shape.
- */
+// Mirrors _BENCH_REQUIRED_KEYS in policybench/dashboard_schema.py.
+const BENCH_REQUIRED_KEYS = [
+  "country",
+  "scenarios",
+  "modelStats",
+  "programStats",
+  "heatmap",
+  "scenarioPredictions",
+  "failureModes",
+] as const;
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Guard the combined dashboard payload and its required country sections. */
 export function assertDashboardShape(payload: unknown, source: string): void {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+  if (!isJsonObject(payload)) {
     throw new Error(`${source}: dashboard payload must be a JSON object`);
   }
-  const record = payload as Record<string, unknown>;
-  if (!("countries" in record)) {
-    if ("country" in record && "modelStats" in record) {
+  if (Object.hasOwn(payload, "schemaVersion") && payload.schemaVersion !== 1) {
+    throw new Error(
+      `${source}: unsupported dashboard schema version ${JSON.stringify(payload.schemaVersion)}`,
+    );
+  }
+  if (!("countries" in payload)) {
+    if ("country" in payload && "modelStats" in payload) {
       throw new Error(
         `${source}: this is a per-country export (<run>/<country>/data.json); ` +
           'the app needs the combined {"countries": {...}} payload written ' +
@@ -78,12 +93,21 @@ export function assertDashboardShape(payload: unknown, source: string): void {
     }
     throw new Error(`${source}: dashboard payload missing top-level "countries"`);
   }
-  const countries = record.countries;
-  if (
-    typeof countries !== "object" ||
-    countries === null ||
-    Object.keys(countries as object).length === 0
-  ) {
+  const countries = payload.countries;
+  if (!isJsonObject(countries) || Object.keys(countries).length === 0) {
     throw new Error(`${source}: "countries" must be a non-empty object`);
+  }
+  for (const [country, bench] of Object.entries(countries)) {
+    const prefix = `${source}: countries.${country}`;
+    if (!isJsonObject(bench)) {
+      throw new Error(`${prefix} must be an object`);
+    }
+    const missing = BENCH_REQUIRED_KEYS.filter((key) => !Object.hasOwn(bench, key));
+    if (missing.length > 0) {
+      throw new Error(`${prefix}: missing required keys: ${missing.join(", ")}`);
+    }
+    if (!isJsonObject(bench.scenarioPredictions)) {
+      throw new Error(`${prefix}.scenarioPredictions must be an object`);
+    }
   }
 }

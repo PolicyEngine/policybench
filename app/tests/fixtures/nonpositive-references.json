@@ -1,0 +1,11 @@
+{
+  "zero_unparsed": {
+    "snap": { "model-a": { "prediction": null, "error": null, "groundTruth": 0 } }
+  },
+  "negative_parsed": {
+    "snap": { "model-a": { "prediction": 0, "error": 100, "groundTruth": -100 } }
+  },
+  "negative_unparsed": {
+    "snap": { "model-a": { "prediction": null, "error": null, "groundTruth": -100 } }
+  }
+}
