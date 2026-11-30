@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from policybench.cli import main
 from policybench.dashboard_schema import DashboardValidationError
 from policybench.publish_dashboard import (
     PublishError,
@@ -62,6 +63,35 @@ def test_dry_run_rejects_nonstandard_json_constants(tmp_path, value):
 
     with pytest.raises(PublishError, match="Nonstandard JSON constant"):
         publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_validate_dashboard_cli_rejects_what_the_publisher_rejects(
+    tmp_path, monkeypatch, value
+):
+    payload = make_payload()
+    payload["countries"]["us"]["programStats"][0]["mae"] = value
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["policybench", "validate-dashboard", str(path)])
+
+    with pytest.raises(SystemExit, match="Nonstandard JSON constant"):
+        main()
+    with pytest.raises(PublishError, match="Nonstandard JSON constant"):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
+def test_validate_dashboard_cli_accepts_what_the_publisher_accepts(
+    payload_file, monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "sys.argv", ["policybench", "validate-dashboard", str(payload_file)]
+    )
+
+    main()
+
+    assert "is a valid dashboard payload" in capsys.readouterr().out
+    publish_dashboard(payload_file, "tag", dry_run=True, pointer_output=None)
 
 
 def test_missing_source_raises(tmp_path):

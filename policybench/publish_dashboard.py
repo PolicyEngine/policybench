@@ -32,6 +32,15 @@ def _reject_json_constant(token: str) -> None:
     raise PublishError(f"Nonstandard JSON constant in dashboard payload: {token}")
 
 
+def load_dashboard_json(raw: bytes | str):
+    """Parse a dashboard payload, refusing NaN and Infinity constants.
+
+    ``validate-dashboard`` and ``publish-dashboard`` both parse with this, so the
+    pre-publish check accepts exactly the payloads the publisher accepts.
+    """
+    return json.loads(raw, parse_constant=_reject_json_constant)
+
+
 def _run_gh(args: list[str]) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -87,7 +96,7 @@ def publish_dashboard(
         raise PublishError(f"Missing dashboard payload: {source_path}")
 
     raw = source_path.read_bytes()
-    payload = json.loads(raw, parse_constant=_reject_json_constant)
+    payload = load_dashboard_json(raw)
     assert_valid_dashboard_payload(
         payload, source=str(source_path), require_failure_annotations=True
     )
