@@ -32,6 +32,7 @@ from policybench.held_references import (
     HOLD_TOLERANCE,
     NOT_APPLIED_REASONS,
     SCHEMA_VERSION,
+    _member_answers,
     apply_held_references,
     load_held_references,
     prompt_sha256,
@@ -1468,3 +1469,54 @@ def test_the_manifest_pins_every_evidence_file():
         "law/excerpts.md",
         "law/sources.json",
     ]
+
+
+def test_an_empty_tool_prompt_has_no_digest():
+    assert prompt_sha256(_prompts(s=""), "s") is None
+
+
+def test_tool_prompt_digest_is_utf8():
+    prompt = "Rémunération"
+    assert (
+        prompt_sha256(_prompts(s=prompt), "s")
+        == hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    )
+
+
+def test_held_digest_refuses_a_64_hex_prefix():
+    record = _record()
+    record["prompt_sha256"] += "b"
+    with pytest.raises(ValueError, match="64 lowercase hex"):
+        validate_held_references(_document(record))
+
+
+def test_disk_loader_validates_document(tmp_path):
+    path = tmp_path / "held.json"
+    path.write_text(json.dumps({"schema_version": 2, "records": []}))
+    with pytest.raises(ValueError, match="schema_version must be 1"):
+        load_held_references(path)
+
+
+def test_predictions_must_be_a_mapping():
+    flag = _flag()
+    cluster = flag["clusters"][0]
+    cluster["predictions"] = [[model, 50.0] for model in cluster["models"]]
+    kept, report = apply_held_references([flag], [_record()], PROMPTS)
+    assert kept == [flag]
+    assert report["not_applied"][0]["reason"] == "unexplained_consensus"
+
+
+def test_member_answers_are_normalized_to_floats():
+    cluster = {"models": ["a"], "n_models": 1, "predictions": {"a": 50}}
+    (answer,) = _member_answers(cluster)
+    assert type(answer) is float
+
+
+def test_missing_cluster_metadata_uses_empty_trigger_and_zero_top():
+    flag = _flag()
+    del flag["trigger"]
+    del flag["clusters"][0]["n_top"]
+    _, report = apply_held_references([flag], [_record()], PROMPTS)
+    (held,) = report["held"]
+    assert held["trigger"] == []
+    assert held["clusters"][0]["n_top"] == 0
