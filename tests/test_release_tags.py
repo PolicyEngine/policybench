@@ -1077,3 +1077,294 @@ def test_the_runbook_names_each_older_releases_board_commit():
     runbook = (ROOT / "docs/runbook.md").read_text(encoding="utf-8")
     for tag in NEVER_ON_MAIN | NO_RELEASE:
         assert tag.removeprefix("dashboard-data") in runbook
+
+
+def test_equal_digest_prefixes_are_not_release_matches(github, monkeypatch):
+    expected = SHAS["a"]
+    changed = expected[:-1] + "b"
+    history = [PointerCommit("board", T1, expected)]
+    assert rt.board_commit(history, T1, changed) is None
+
+    monkeypatch.setattr(rt, "fetch_release", lambda *args: Release(7, changed))
+    plan = rt.TagPlan(T1, "old", "board", expected)
+    github.tags[T1] = plan.current
+    with pytest.raises(rt.ReleaseTagError, match="changed before the move"):
+        rt.checked_move(plan)
+    assert github.calls == []
+
+    monkeypatch.setattr(rt, "live_pointer", lambda *args, **kwargs: (T1, expected))
+    with pytest.raises(rt.ReleaseTagError, match="not marking it Latest"):
+        rt.promote_live()
+    assert github.calls == []
+
+
+def test_fetch_release_ignores_non_sha256_digest(monkeypatch):
+    payload = {
+        "id": 7,
+        "assets": [{"name": "dashboard-data.json", "digest": "sha512:" + "a" * 128}],
+    }
+    monkeypatch.setattr(rt, "_gh_api", lambda *args: payload)
+    assert rt.fetch_release(REPO, T1) == Release(7, None)
+
+
+def test_fetch_release_uses_dashboard_asset_and_allows_missing_assets(monkeypatch):
+    payload = {
+        "id": 7,
+        "assets": [
+            {"name": "dashboard-data.json", "digest": f"sha256:{SHAS['a']}"},
+            {"name": "dashboard.json", "digest": f"sha256:{SHAS['b']}"},
+        ],
+    }
+    monkeypatch.setattr(rt, "_gh_api", lambda *args: payload)
+    assert rt.fetch_release(REPO, T1) == Release(7, SHAS["a"])
+    del payload["assets"]
+    assert rt.fetch_release(REPO, T1) == Release(7, None)
+
+
+def test_pointer_rejects_non_string_tag_even_with_a_digest(scratch):
+    pointer = scratch.root / rt.POINTER_PATH
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text(json.dumps({"tag": 42, "sha256": SHAS["a"]}))
+    scratch.commit("write a pointer with a numeric tag")
+    with pytest.raises(rt.ReleaseTagError, match="names no tag and sha256"):
+        rt.pointer_history(**where(scratch))
+
+
+def test_live_pointer_reports_missing_file(scratch):
+    with pytest.raises(
+        rt.ReleaseTagError, match="main has no app/src/data.artifact.json"
+    ):
+        rt.live_pointer(**where(scratch))
+
+
+def test_checked_move_reports_release_disappearing_before_move(monkeypatch):
+    plan = rt.TagPlan(T1, "a" * 40, "b" * 40, SHAS["a"])
+    requests = []
+    monkeypatch.setattr(rt, "_gh_api", lambda *args: requests.append(args))
+    monkeypatch.setattr(rt, "fetch_release", lambda *args: None)
+    with pytest.raises(rt.ReleaseTagError, match=r"changed before the move.*now none"):
+        rt.checked_move(plan)
+    assert requests == []
+
+
+def test_checked_move_refuses_already_sealed_plan_before_io(monkeypatch):
+    plan = rt.TagPlan(T1, "a" * 40, "a" * 40, SHAS["a"])
+    monkeypatch.setattr(
+        rt, "_require_digest", lambda *args: pytest.fail("unexpected digest read")
+    )
+    with pytest.raises(rt.ReleaseTagError, match=r"nothing to move \(sealed\)"):
+        rt.checked_move(plan)
+
+
+@pytest.mark.parametrize(
+    "release", [None, Release(7, SHAS["c"])], ids=["missing", "changed"]
+)
+def test_promote_live_refusal_names_the_observed_digest(monkeypatch, release):
+    requests = []
+    monkeypatch.setattr(rt, "_gh_api", lambda *args: requests.append(args))
+    monkeypatch.setattr(rt, "live_pointer", lambda *args, **kwargs: (T1, SHAS["a"]))
+    monkeypatch.setattr(rt, "fetch_release", lambda *args: release)
+    held = SHAS["c"][:12] if release else "none"
+    with pytest.raises(rt.ReleaseTagError, match=f"release holds {held};"):
+        rt.promote_live()
+    assert requests == []
+
+
+def test_make_latest_uses_patch_arguments(monkeypatch):
+    requests = []
+    monkeypatch.setattr(rt, "_gh_api", lambda *args: requests.append(args))
+    rt.make_latest("example/project", Release(42, None))
+    assert requests == [
+        ("-X", "PATCH", "repos/example/project/releases/42", "-f", "make_latest=true")
+    ]
+
+
+def test_apply_plans_forwards_explicit_repository(github):
+    plan = rt.TagPlan(T1, "a" * 40, "b" * 40, SHAS["a"])
+    github.tags[T1] = plan.current
+    github.release(T1, plan.sha256)
+    assert rt.apply_plans([plan], repo="example/project") == ([T1], {})
+    assert github.writes == [
+        (
+            "-X",
+            "PATCH",
+            f"repos/example/project/git/refs/tags/{T1}",
+            "-f",
+            f"sha={plan.board}",
+            "-F",
+            "force=true",
+        )
+    ]
+
+
+def test_remote_tag_listing_handles_empty_output_and_full_names(github, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(rt, "_gh_api", lambda *args: None)
+        assert rt.remote_release_tags(REPO) == {}
+    github.tags = {T1: "c", T1 + "a": "d", T1 + "-extra": "e"}
+    assert rt.remote_release_tags(REPO) == {T1: "c", T1 + "a": "d"}
+
+
+def test_plan_all_orders_tags_independently_of_remote_order(scratch, github):
+    first = scratch.release(T1, SHAS["a"])
+    second = scratch.release(T2, SHAS["b"])
+    github.tags = {T2: second, T1: first}
+    assert [plan.tag for plan in rt.plan_all(**where(scratch))] == [T1, T2]
+
+
+def test_landed_peels_an_annotated_start_and_excludes_its_pointer(scratch, github):
+    start = scratch.release(T1, SHAS["a"])
+    git(scratch.root, "tag", "-a", "start", "-m", "boundary", start)
+    assert rt.plan_landed("start", **where(scratch)) == []
+    assert github.calls == []
+
+
+def test_landed_deduplicates_and_ignores_other_tags_bytes(scratch, github):
+    root = git(scratch.root, "rev-parse", "HEAD")
+    start = scratch.release(T1, SHAS["a"])
+    board = scratch.release(T2, SHAS["b"])
+    scratch.release(T1, SHAS["a"])
+    scratch.release(T2, SHAS["b"])
+    github.tags = {T1: root, T2: start}
+    github.release(T1, SHAS["a"])
+    github.release(T2, SHAS["b"])
+    assert [
+        (p.tag, p.action, p.board) for p in rt.plan_landed(start, **where(scratch))
+    ] == [(T2, "move", board)]
+
+
+def test_landed_reuses_the_start_ancestry(scratch, github, monkeypatch):
+    root = git(scratch.root, "rev-parse", "HEAD")
+    scratch.release(T1, SHAS["a"])
+    start = scratch.release(T2, SHAS["b"])
+    scratch.release(T1, SHAS["a"])
+    scratch.release(T2, SHAS["b"])
+    github.tags = {T1: root, T2: root}
+    github.release(T1, SHAS["a"])
+    github.release(T2, SHAS["b"])
+    original = rt._git
+    calls = []
+
+    def spy(root, *args):
+        calls.append(args)
+        return original(root, *args)
+
+    monkeypatch.setattr(rt, "_git", spy)
+    assert rt.plan_landed(start, **where(scratch)) == []
+    assert calls.count(("rev-list", start)) == 1
+
+
+def test_landed_manual_only_plan_has_null_commit_and_digest_fields(scratch, github):
+    older = scratch.release(T1, SHAS["a"])
+    start = scratch.other()
+    scratch.release(T1, SHAS["b"])
+    github.tags = {T1: older}
+    github.release(T1, SHAS["b"])
+    (plan,) = rt.plan_landed(start, **where(scratch))
+    assert (plan.action, plan.current, plan.board, plan.sha256) == (
+        "leave",
+        None,
+        None,
+        None,
+    )
+
+
+def test_pointer_history_defaults_to_origin_main(scratch):
+    old = scratch.release(T1, SHAS["a"])
+    git(scratch.root, "update-ref", "refs/remotes/origin/main", old)
+    scratch.release(T2, SHAS["b"])
+    assert [entry.tag for entry in rt.pointer_history(root=str(scratch.root))] == [T1]
+
+
+def test_gh_api_accepts_blank_success(monkeypatch):
+    monkeypatch.setattr(
+        rt.subprocess,
+        "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, " \n"),
+    )
+    assert rt._gh_api("repos/example/project") is None
+
+
+def test_plan_without_a_release_preserves_the_tag_target():
+    assert rt.plan_tag(T1, "a" * 40, None, []) == rt.TagPlan(
+        T1, "a" * 40, None, None, "no GitHub release has this tag"
+    )
+
+
+def test_cli_parser_defaults():
+    release = rt.argparse.ArgumentParser()
+    rt.configure_release_commit_parser(release)
+    assert release.parse_args([T1]).repo == "PolicyEngine/policybench"
+    seal = rt.argparse.ArgumentParser()
+    rt.configure_seal_parser(seal)
+    assert seal.parse_args(["--tag", T1]).ref == "origin/main"
+
+
+def test_json_plan_includes_commits_digest_reason_and_indentation(
+    scratch, github, landed, monkeypatch, capsys
+):
+    before, board = landed
+    monkeypatch.chdir(scratch.root)
+    rt.main(["seal-release", "--live", "--ref", "main", "--json"])
+    out = capsys.readouterr().out
+    assert out.startswith("[\n  {")
+    assert json.loads(out) == [
+        {
+            "tag": T2,
+            "current": before,
+            "board": board,
+            "sha256": SHAS["b"],
+            "reason": None,
+            "action": "move",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "release", [None, Release(7, None)], ids=["missing", "no-digest"]
+)
+def test_release_commit_explains_how_to_supply_a_missing_digest(monkeypatch, release):
+    monkeypatch.setattr(rt, "pointer_history", lambda *args: [])
+    monkeypatch.setattr(rt, "fetch_release", lambda *args: release)
+    with pytest.raises(
+        SystemExit, match="GitHub has no release asset sha256; pass --sha256"
+    ):
+        rt.main(["release-commit", T1])
+
+
+def test_module_requires_a_subcommand():
+    with pytest.raises(SystemExit) as raised:
+        rt.main([])
+    assert raised.value.code == 2
+
+
+def test_module_entrypoint_dispatches(monkeypatch, capsys):
+    import runpy
+
+    monkeypatch.setattr(sys, "argv", ["release_tags.py", "--help"])
+    with pytest.raises(SystemExit) as raised:
+        runpy.run_path(rt.__file__, run_name="__main__")
+    assert raised.value.code == 0
+    assert "seal-release" in capsys.readouterr().out
+
+
+def test_git_and_gh_errors_include_stdout_fallback(monkeypatch):
+    def failed(args, **kwargs):
+        raise subprocess.CalledProcessError(
+            1, args, stderr=" \n", output="detail from stdout\n"
+        )
+
+    monkeypatch.setattr(rt.subprocess, "run", failed)
+    with pytest.raises(rt.ReleaseTagError, match="detail from stdout"):
+        rt._git(".", "rev-parse", "HEAD")
+    with pytest.raises(rt.ReleaseTagError, match="detail from stdout"):
+        rt._gh_api("repos/example/project")
+
+
+def test_plan_text_has_short_commits_subject_and_reason(scratch):
+    board = scratch.release(T1, SHAS["a"])
+    current = "1" * 40
+    plan = rt.TagPlan(T1, current, board, SHAS["a"], "reason")
+    line = rt._plan_line(plan, str(scratch.root))
+    assert line.split()[:6] == [T1, "move", "tag", "1" * 12, "board", board[:12]]
+    assert line.endswith(f"  point at {T1}  (reason)")
