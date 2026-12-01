@@ -94,6 +94,51 @@ def test_validate_dashboard_cli_accepts_what_the_publisher_accepts(
     publish_dashboard(payload_file, "tag", dry_run=True, pointer_output=None)
 
 
+def _encoded_payload(case: str) -> bytes:
+    text = json.dumps(make_payload())
+    utf8 = text.encode("utf-8")
+    raw = {
+        "utf-16-le": text.encode("utf-16-le"),
+        "utf-8-bom": b"\xef\xbb\xbf" + utf8,
+        "utf-16-bom": text.encode("utf-16"),
+        "utf-32": text.encode("utf-32"),
+        "surrogate": utf8.replace(b'"us"', b'"u\xed\xa0\x80s"', 1),
+        "invalid-byte": utf8.replace(b'"us"', b'"u\xffs"', 1),
+    }[case]
+    assert raw != utf8
+    return raw
+
+
+@pytest.mark.parametrize("case", ["utf-16-bom", "utf-32", "surrogate", "invalid-byte"])
+def test_validate_dashboard_cli_and_publisher_reject_non_utf8(
+    tmp_path, monkeypatch, case
+):
+    path = tmp_path / "data.json"
+    path.write_bytes(_encoded_payload(case))
+    monkeypatch.setattr("sys.argv", ["policybench", "validate-dashboard", str(path)])
+
+    with pytest.raises(SystemExit, match="not UTF-8"):
+        main()
+    with pytest.raises(PublishError, match="not UTF-8"):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
+# json.loads on bytes would detect these encodings and accept them. ASCII text
+# in UTF-16-LE is also valid UTF-8 (every other byte NUL), so it fails as JSON.
+@pytest.mark.parametrize("case", ["utf-16-le", "utf-8-bom"])
+def test_validate_dashboard_cli_and_publisher_reject_other_encodings(
+    tmp_path, monkeypatch, case
+):
+    path = tmp_path / "data.json"
+    path.write_bytes(_encoded_payload(case))
+    monkeypatch.setattr("sys.argv", ["policybench", "validate-dashboard", str(path)])
+
+    with pytest.raises(SystemExit, match="is not valid JSON"):
+        main()
+    with pytest.raises(json.JSONDecodeError):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
 def test_missing_source_raises(tmp_path):
     with pytest.raises(PublishError, match="Missing dashboard payload"):
         publish_dashboard(tmp_path / "absent.json", "tag", pointer_output=None)
