@@ -8378,6 +8378,122 @@ def test_anchor_clone_refuses_unusable_local_state(
     )
 
 
+ANCHOR_CLONE_OVERLAP_CASES = (
+    "runs-is-clone",
+    "runs-inside-clone",
+    "clone-inside-runs",
+    "clone-alias-link",
+    "clone-is-no-tools-runs",
+    "clone-is-calculator-runs",
+    "apart",
+)
+
+
+def anchor_clone_overlap_line(clone, which, root):
+    """The runner's refusal for a publishing clone that overlaps a runs root."""
+    return (
+        f"the anchor clone {clone} overlaps the {which} runs root {root}; the clone "
+        "must lie apart from every runs root (in the same folder the helper would "
+        "commit a file a stage is still writing)"
+    )
+
+
+@pytest.mark.parametrize(
+    "case,kind",
+    [
+        pytest.param(case, kind, id=f"{case}-{kind}")
+        for case in ANCHOR_CLONE_OVERLAP_CASES
+        for kind in ("calculator", "web")
+        # Only a web design links a calculator design.
+        if case != "clone-is-calculator-runs" or kind == "web"
+    ],
+)
+def test_preflight_refuses_an_anchor_clone_that_overlaps_a_runs_root(
+    tmp_path, write_location_preflight, case, kind
+):
+    """r9 code 3: the clone the helper publishes from lies apart from every runs
+    root of the design, whether it is that root, holds it, lies inside it or
+    names it through a link. The fixture stubs anchor_clone_problems, so this
+    check is the only one that reads the clone."""
+    _, make = write_location_preflight
+    design = make(kind)
+    selected = (cr.STAGES[kind].models[0],)
+    assert cr.preflight(design, selected) == [], (
+        "anchor clone overlap valid control rule"
+    )
+    runs = Path(design["runs"])
+    no_tools_runs = design["no_tools"]["runs"]
+    if case == "runs-is-clone":
+        clone = runs
+        expected = [anchor_clone_overlap_line(clone, "stage's", design["runs"])]
+    elif case == "runs-inside-clone":
+        clone = tmp_path / "publishing-clone"
+        design["runs"] = str(clone / runs.name)
+        expected = [anchor_clone_overlap_line(clone, "stage's", design["runs"])]
+    elif case == "clone-inside-runs":
+        clone = runs / "publishing-clone"
+        expected = [anchor_clone_overlap_line(clone, "stage's", design["runs"])]
+    elif case == "clone-alias-link":
+        runs.mkdir()
+        clone = tmp_path / "publishing-clone-alias"
+        clone.symlink_to(runs, target_is_directory=True)
+        expected = [anchor_clone_overlap_line(clone, "stage's", design["runs"])]
+    elif case == "clone-is-no-tools-runs":
+        clone = Path(no_tools_runs)
+        expected = [anchor_clone_overlap_line(clone, "no-tools", no_tools_runs)]
+    elif case == "clone-is-calculator-runs":
+        linked = json.loads(Path(design["calculator"]["path"]).read_text())
+        clone = Path(linked["runs"])
+        expected = [
+            anchor_clone_overlap_line(clone, "linked calculator's", linked["runs"])
+        ]
+    else:
+        clone = tmp_path / "publishing-clone"
+        expected = []
+    design["anchor_command"] = [sys.executable, "anchor.py", "--repo", str(clone)]
+    problems = cr.preflight(design, selected)
+    assert problems == expected, (
+        f"the anchor clone overlaps no runs root rule: {case}: {problems}"
+    )
+
+
+@pytest.mark.parametrize("fault", ["eio", "changed-bytes"])
+def test_preflight_refuses_an_unread_linked_design_in_the_clone_overlap_check(
+    tmp_path, write_location_preflight, monkeypatch, fault
+):
+    """r9 code 3: the overlap check reads the linked calculator design itself and
+    refuses when that read fails, though the earlier reads of the same file
+    passed (a transient I/O error, or bytes changed between the reads)."""
+    import confirmatory_no_tools as no_tools
+
+    _, make = write_location_preflight
+    design = make("web")
+    clone = tmp_path / "publishing-clone"
+    design["anchor_command"] = [sys.executable, "anchor.py", "--repo", str(clone)]
+    # They stand for the earlier reads of the linked design, which succeeded.
+    monkeypatch.setattr(cr, "write_location_problems", lambda _: [])
+    monkeypatch.setattr(cr, "web_preflight", lambda _: [])
+    linked = Path(design["calculator"]["path"])
+    real_read_regular = no_tools.read_regular
+
+    def read_regular(path):
+        if Path(path) == linked:
+            if fault == "eio":
+                raise OSError(errno.EIO, "Input/output error")
+            return real_read_regular(path) + b" "
+        return real_read_regular(path)
+
+    monkeypatch.setattr(no_tools, "read_regular", read_regular)
+    problems = cr.preflight(design, (cr.STAGES["web"].models[0],))
+    prefix = "the anchor clone overlap cannot be checked: the linked calculator design "
+    unread = [problem for problem in problems if problem.startswith(prefix)]
+    words = {"eio": "Input/output error", "changed-bytes": "does not hash as recorded"}
+    assert len(unread) == 1 and words[fault] in unread[0], (
+        "the anchor clone overlap check refuses an unread linked design rule: "
+        f"{fault}: {problems}"
+    )
+
+
 def test_anchor_clone_refuses_a_held_helper_lock(tmp_path, anchor_git_config):
     """A lock another open file holds refuses; the same file unheld passes.
     BSD flock conflicts across open file descriptions in one process."""

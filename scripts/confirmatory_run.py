@@ -3917,6 +3917,71 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
         return [f"the anchor clone {repo}: cannot read Git metadata: {error}"]
 
 
+def anchor_clone_overlap_problems(design: dict, stage: Stage) -> list[str]:
+    """r9 code 3: the clone the helper publishes from (the `--repo` folder)
+    lies apart from every runs root a stage of this design writes or reads:
+    the stage's own `runs`, the no-tools `runs` and, for a web design, the
+    linked calculator design's `runs`. Apart is decided after links and `~`:
+    neither folder is the other under another name, and neither lies inside
+    the other. In the same folder the helper would commit a file a stage is
+    still writing; nesting is refused as a conservative layout rule. This
+    check reads the linked calculator design itself and refuses when that read
+    fails, whatever the earlier reads found. A command without exactly one
+    non-empty `--repo` value gives nothing here: `anchor_clone_problems`
+    refuses it. Apart folders don't prove that the clone shares no file with a
+    stage: a link planted in the clone after the preflight is outside it."""
+    command = design["anchor_command"]
+    values = [str(value) for value in command] if isinstance(command, list) else []
+    clone_values = [
+        values[position + 1]
+        for position, value in enumerate(values[:-1])
+        if value == "--repo"
+    ] + [
+        value.removeprefix("--repo=") for value in values if value.startswith("--repo=")
+    ]
+    if len(clone_values) != 1 or not clone_values[0]:
+        return []
+    clone = Path(clone_values[0]).expanduser()
+    problems = []
+    linked_calculator_root = None
+    linked_read_problem = None
+    roots = [("stage's", design["runs"]), ("no-tools", design["no_tools"]["runs"])]
+    if stage.kind == "web":
+        from confirmatory_no_tools import read_regular
+
+        linked_path = Path(design["calculator"]["path"])
+        try:
+            linked_bytes = read_regular(linked_path)
+            if sha256_bytes(linked_bytes) != design["calculator"]["sha256"]:
+                raise ValueError("the calculator design does not hash as recorded")
+            linked_design = json.loads(linked_bytes.decode("utf-8"))
+            if (
+                not isinstance(linked_design, dict)
+                or linked_design.get("kind") != "calculator"
+            ):
+                raise ValueError("the linked design must be a calculator design")
+            linked_calculator_root = linked_design["runs"]
+        except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+            linked_read_problem = (
+                "the anchor clone overlap cannot be checked: the linked calculator "
+                f"design {linked_path} cannot be read: {error}"
+            )
+    if linked_read_problem is not None:
+        problems.append(linked_read_problem)
+    if linked_calculator_root is not None:
+        roots.append(("linked calculator's", linked_calculator_root))
+    clone_overlaps = [
+        f"the anchor clone {clone} overlaps the {which} runs root {root}; the clone "
+        "must lie apart from every runs root (in the same folder the helper would "
+        "commit a file a stage is still writing)"
+        for which, root in roots
+        if PathIdentity().overlap(clone, Path(root))
+    ]
+    if clone_overlaps:
+        problems.extend(clone_overlaps)
+    return problems
+
+
 class PathIdentity:
     """Compare paths by existing inode ancestors and names not yet created.
 
@@ -4956,6 +5021,11 @@ def _preflight(
             problems.append(f"the no-tools and {stage.kind} runs roots overlap")
     except (KeyError, TypeError, OSError, ValueError, RuntimeError) as error:
         problems.append(f"the no-tools runs root is invalid: {error}")
+    # r9 code 3: the publishing clone lies apart from every runs root.
+    try:
+        problems.extend(anchor_clone_overlap_problems(design, stage))
+    except (KeyError, TypeError, OSError, ValueError, RuntimeError) as error:
+        problems.append(f"the anchor clone overlap cannot be checked: {error}")
     command = design["anchor_command"]
     if (
         not isinstance(command, list)
