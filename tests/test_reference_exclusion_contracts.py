@@ -20,7 +20,9 @@ from tests.test_reference_exclusions import _entry, _reference
 def test_exclusion_required_null(tmp_path):
     path = tmp_path / FILENAME
     path.write_text(json.dumps({"exclusions": [_entry(decided_by=None)]}))
-    with pytest.raises(ReferenceExclusionError, match="decided_by"):
+    with pytest.raises(
+        ReferenceExclusionError, match=r"entry missing \['decided_by'\]:"
+    ):
         load_reference_exclusions(path)
 
 
@@ -31,17 +33,31 @@ def test_exclusion_nonnumeric_string(tmp_path):
         load_reference_exclusions(path)
 
 
-def test_exclusion_readings_at_micro_threshold(tmp_path):
+@pytest.mark.parametrize(
+    ("frozen_value", "alternative_value"),
+    [(0, 1e-6), (1e-6, 0)],
+    ids=["alternative-higher", "alternative-lower"],
+)
+def test_exclusion_readings_at_micro_threshold(
+    tmp_path, frozen_value, alternative_value
+):
     path = tmp_path / FILENAME
-    entry = _entry(frozen_value=0, alternative_value=1e-6)
+    entry = _entry(frozen_value=frozen_value, alternative_value=alternative_value)
     path.write_text(json.dumps({"exclusions": [entry]}))
     with pytest.raises(ReferenceExclusionError, match="same reference"):
         load_reference_exclusions(path)
 
 
-def test_exclusion_readings_above_micro_threshold(tmp_path):
+@pytest.mark.parametrize(
+    ("frozen_value", "alternative_value"),
+    [(0, 2e-6), (2e-6, 0)],
+    ids=["alternative-higher", "alternative-lower"],
+)
+def test_exclusion_readings_above_micro_threshold(
+    tmp_path, frozen_value, alternative_value
+):
     path = tmp_path / FILENAME
-    entry = _entry(frozen_value=0, alternative_value=2e-6)
+    entry = _entry(frozen_value=frozen_value, alternative_value=alternative_value)
     path.write_text(json.dumps({"exclusions": [entry]}))
     assert load_reference_exclusions(path) == [entry]
 
@@ -58,10 +74,18 @@ def test_exclusion_lookup_preserves_key_order_and_entry():
     assert exclusion_lookup([record]) == {("42", "ssi"): record}
 
 
-def test_exclusion_reference_tolerance_boundary():
-    verify_exclusions_against_reference(_reference(), [_entry(frozen_value=0.001)])
+@pytest.mark.parametrize(
+    ("at_tolerance", "outside_tolerance"),
+    [(0.001, 0.002), (-0.001, -0.002)],
+    ids=["frozen-higher", "frozen-lower"],
+)
+def test_exclusion_reference_tolerance_boundary(at_tolerance, outside_tolerance):
+    reference = _reference()
+    verify_exclusions_against_reference(reference, [_entry(frozen_value=at_tolerance)])
     with pytest.raises(ReferenceExclusionError, match="does not match"):
-        verify_exclusions_against_reference(_reference(), [_entry(frozen_value=0.002)])
+        verify_exclusions_against_reference(
+            reference, [_entry(frozen_value=outside_tolerance)]
+        )
 
 
 def test_no_exclusions_returns_empty_slice():

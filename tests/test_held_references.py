@@ -32,7 +32,6 @@ from policybench.held_references import (
     HOLD_TOLERANCE,
     NOT_APPLIED_REASONS,
     SCHEMA_VERSION,
-    _member_answers,
     apply_held_references,
     load_held_references,
     prompt_sha256,
@@ -1506,10 +1505,16 @@ def test_predictions_must_be_a_mapping():
     assert report["not_applied"][0]["reason"] == "unexplained_consensus"
 
 
-def test_member_answers_are_normalized_to_floats():
-    cluster = {"models": ["a"], "n_models": 1, "predictions": {"a": 50}}
-    (answer,) = _member_answers(cluster)
-    assert type(answer) is float
+def test_integer_member_predictions_receive_the_correct_explanation():
+    flag = _flag(answers=(50,))
+    record = _record(answers=(1.0, 50.0))
+    kept, report = apply_held_references([flag], [record], PROMPTS)
+    assert kept == []
+    assert report["not_applied"] == []
+    (held,) = report["held"]
+    (cluster,) = held["clusters"]
+    assert cluster["explained_answer"] == 50.0
+    assert cluster["explanation"] == "why 50.0 is wrong"
 
 
 def test_missing_cluster_metadata_uses_empty_trigger_and_zero_top():
