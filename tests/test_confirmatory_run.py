@@ -962,6 +962,76 @@ def test_host_coverage_contains_runner_readings_after_a_wall_clock_step_back(
     )
 
 
+def test_a_sample_after_close_writes_no_host_row(tmp_path):
+    """A sampler stalled in its pressure read takes the log's lock only after
+    close has marked the log closed, and writes nothing: close's heads stay
+    the chain on disk, the heads the final anchor carries (item 36, Where 7).
+    The stalled read waits with no timeout until the test releases it, so it
+    can't land before the test reads `before`."""
+    entered, release = threading.Event(), threading.Event()
+    sampler_reads = [0]
+
+    def pressure():
+        if threading.current_thread().name == "host-log":
+            sampler_reads[0] += 1
+            if sampler_reads[0] >= 2:
+                entered.set()
+                release.wait()
+        return 1
+
+    log = cr.HostLog(
+        tmp_path,
+        timezone=TZ,
+        interval=0.02,
+        read_load=lambda: (1.0, 2.0, 3.0),
+        read_pressure=pressure,
+        read_guard=lambda: "",
+        read_power=lambda: "",
+    )
+    real = log._thread
+    path = tmp_path / "host-log.jsonl"
+
+    def rows():
+        return [x for x in path.read_text().splitlines() if x.strip()]
+
+    class Joined:
+        """The sampler as close sees it: joined at once, still alive."""
+
+        def join(self, timeout=None):
+            return None
+
+        def is_alive(self):
+            return True
+
+    try:
+        assert entered.wait(5), (
+            "test setup: the sampler never reached its second pressure read"
+        )
+        log._thread = Joined()
+        log.close()
+        before = log.heads()
+        count = len(rows())
+    finally:
+        release.set()
+        log._stop.set()
+        real.join(timeout=5)
+    assert not real.is_alive(), (
+        "test cleanup: the released sampler did not end within 5 s"
+    )
+    assert log.heads() == before, (
+        f"no host row is appended after close rule: heads {log.heads()}, "
+        f"at close {before}"
+    )
+    assert len(rows()) == count, (
+        f"no host row is appended after close rule: {len(rows())} rows, "
+        f"{count} at close"
+    )
+    assert cr.line_sha(rows()[-1]) == before["sha256"], (
+        "no host row is appended after close rule: the last row is not the "
+        "head at close"
+    )
+
+
 def test_host_start_precedes_every_runner_reading_after_an_immediate_clock_step(
     tmp_path, monkeypatch
 ):
@@ -6343,9 +6413,11 @@ def test_manifest_refuses_a_failed_checkout_status(world, monkeypatch):
     )
 
 
-def final_push_world(world, monkeypatch, fail_all=False, models=("gpt-6-luna",)):
+def final_push_world(
+    world, monkeypatch, fail_all=False, models=("gpt-6-luna",), kind="calculator"
+):
     """A run with no periodic pushes, whose first final push fails."""
-    w = world(models=models)
+    w = world(kind=kind, models=models)
     w.run.no_output.update(w.draw_order)
     monkeypatch.setattr(w.run, "anchor_due", lambda: False)
     monkeypatch.setattr(cr, "ANCHOR_RETRY", 0.013)
@@ -6490,8 +6562,10 @@ def test_main_exits_nonzero_when_the_record_is_incomplete(
         expected = None
     elif case == "final-push-all-fail":
         expected = [
-            "- the final anchor push did not succeed (last outcome failed); "
-            "the report will not close this stage (see anchor-pushes.jsonl)"
+            "- no successful final anchor push was recorded (last outcome "
+            "failed): the analysis records that as a deviation, and a web "
+            "stage can't start on a calculator stage without it (see "
+            "anchor-pushes.jsonl)"
         ]
     elif case == "in-flight-cleanup":
         left = sorted(p.name for p in (w.runs() / model / "in-flight").iterdir())
@@ -6511,6 +6585,388 @@ def test_main_exits_nonzero_when_the_record_is_incomplete(
         gaps = sorted(gaps) if gaps is not None else None
     assert (status, gaps) == (expected_status, expected), (
         f"{rule}: {case}: main gave {status}, output {output!r}"
+    )
+
+
+def main_with_record_stubs(w, tmp_path, monkeypatch, capsys, kind):
+    """`cr.main` on the world's design with item 24's stubs, and for a web
+    stage `web_preflight`'s too: a plain web world has no linked calculator
+    stage, which main's recheck under the lock reads. Its status, the gap
+    lines it printed (None without the incomplete-record header) and its
+    output."""
+    path = tmp_path / "unwritten-record-design.json"
+    path.write_text(json.dumps(w.design))
+
+    def plan(design, *, design_sha256):
+        w.run.design_sha256 = design_sha256
+        return w.run
+
+    monkeypatch.setattr(cr, "preflight", lambda *args: [])
+    monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
+    if kind == "web":
+        monkeypatch.setattr(cr, "web_preflight", lambda design: [])
+    monkeypatch.setattr(cr, "Run", plan)
+    monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
+    capsys.readouterr()  # the world's setup output, before main's
+    status = cr.main(["run", str(path)])
+    output = capsys.readouterr().out
+    lines = output.splitlines()
+    header = "The stage ended with its record incomplete:"
+    gaps = lines[lines.index(header) + 1 :] if header in lines else None
+    return status, gaps, output
+
+
+UNWRITTEN_RECORD_CASES = (
+    "host-power-timeout",
+    "host-guard-unreadable",
+    "host-close-skipped",
+    "host-log-torn-row",
+    "host-log-uncounted-row",
+    "host-log-no-pressure",
+    "host-meta-not-closed",
+    "host-excerpt-eio",
+    "host-excerpt-eacces",
+    "host-guard-excerpt-changed",
+    "host-power-excerpt-changed",
+    "host-meta-changed",
+    "host-error-stat-eio",
+    "host-log-stat-eio",
+    "host-error-unreadable",
+    "stop-event-ceiling",
+    "stop-event-interrupt",
+)
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+@pytest.mark.parametrize("case", UNWRITTEN_RECORD_CASES)
+def test_main_names_every_unwritten_record(
+    world, tmp_path, monkeypatch, capsys, case, kind
+):
+    """A stage that ends missing any record the runner writes and the report
+    requires exits 1 and names each, whatever caused it (lead's call 4, item
+    36): a host record missing, unreadable, changed since close wrote it or
+    not as the report's host rules read it, and a stop event whose run-log
+    append failed. Each case plants one fault in a run whose final push
+    succeeds and must list only its own lines."""
+    rule = "a stage exits nonzero naming every record it failed to write rule"
+    model = "gpt-6-luna"
+    w = final_push_world(world, monkeypatch, kind=kind)
+    monkeypatch.setattr(cr, "READ_WAIT", 0)
+    real_close = cr.HostLog.close
+    read = cr.Path.read_bytes
+    real_stat = cr.os.stat
+    not_written = [
+        f"- host/{name} was not written; the report reads it as host evidence"
+        for name in ("clamshell-guard.log", "pmset.log")
+    ]
+    could_not_read = "- the host evidence could not be read at close: "
+
+    def wrap_close(before=None, after=None):
+        """HostLog.close with a plant before or after the real close."""
+
+        def close(self):
+            if before is not None:
+                before(self)
+            real_close(self)
+            if after is not None:
+                after(self)
+
+        monkeypatch.setattr(cr.HostLog, "close", close)
+
+    def fail_reads(name, error):
+        """Path.read_bytes raising `error` for `name`; every other read is
+        real."""
+
+        def failing(self):
+            if self.name == name:
+                raise error
+            return read(self)
+
+        monkeypatch.setattr(cr.Path, "read_bytes", failing)
+
+    def fail_event_once(event, cause, error):
+        """The lane's run-log append raising `error` once, for its first line
+        of this event and cause; every other line is written."""
+        lanes = w.run.lanes[model]
+        write = lanes.write_line
+        failed = []
+
+        def broken(line, name="run-log.jsonl"):
+            if line.get("event") == event and line.get("cause") == cause:
+                if not failed:
+                    failed.append(line)
+                    raise error
+            return write(line, name)
+
+        monkeypatch.setattr(lanes, "write_line", broken)
+
+    def rewrite(name, data):
+        """Bytes written over a host record after the real close."""
+
+        def after(self):
+            (self.folder / name).write_bytes(data)
+
+        return after
+
+    if case in ("host-power-timeout", "host-error-unreadable"):
+        timeout = subprocess.TimeoutExpired(["pmset", "-g", "log"], 5)
+
+        def timed_out():
+            raise timeout
+
+        def hung_power(self):
+            self._read_power = timed_out
+
+        wrap_close(before=hung_power)
+        expected = not_written + [
+            f"{could_not_read}the guard's or the power log: TimeoutExpired: {timeout}"
+        ]
+        if case == "host-error-unreadable":
+            fail_reads(
+                "host-error.txt",
+                OSError(errno.EIO, "a planted host-error read failure"),
+            )
+            expected = not_written + [
+                f"{could_not_read}host/host-error.txt cannot be read: OSError: "
+                "[Errno 5] a planted host-error read failure"
+            ]
+    elif case == "host-guard-unreadable":
+        denied = PermissionError(errno.EACCES, "a planted guard log permission failure")
+
+        def unreadable():
+            raise denied
+
+        def unreadable_guard(self):
+            self._read_guard = unreadable
+
+        wrap_close(before=unreadable_guard)
+        expected = not_written + [
+            f"{could_not_read}the guard's or the power log: PermissionError: {denied}"
+        ]
+    elif case == "host-close-skipped":
+
+        def skipped(self):
+            """close's stop, join, end and metadata, then a return: no last
+            sample, no excerpts and nothing logged."""
+            self._stop.set()
+            self._thread.join(timeout=self.interval + 10)
+            with self._cond:
+                self.end = cr.clock()
+            self._write_meta()
+
+        monkeypatch.setattr(cr.HostLog, "close", skipped)
+        expected = not_written
+    elif case == "host-log-torn-row":
+        real_open = cr.Path.open
+        torn = []
+
+        class Torn:
+            """A host-log append that writes half its row, then fails."""
+
+            def __init__(self, handle):
+                self.handle = handle
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.handle.close()
+                return False
+
+            def write(self, text):
+                self.handle.write(text[: len(text) // 2])
+                self.handle.flush()
+                raise OSError(errno.ENOSPC, "a planted torn host-log append")
+
+        def tearing(self, mode="r", *args, **kwargs):
+            handle = real_open(self, mode, *args, **kwargs)
+            if self.name == "host-log.jsonl" and mode == "a" and not torn:
+                torn.append(self)
+                return Torn(handle)
+            return handle
+
+        monkeypatch.setattr(cr.Path, "open", tearing)
+        expected = [
+            "- host/host-log.jsonl line 1 is not the next row of its hash chain; "
+            "the report refuses the host log"
+        ]
+    elif case == "host-log-uncounted-row":
+
+        def uncounted(self):
+            row = {
+                "time": time.time(),
+                "monotonic": time.monotonic(),
+                "load1": 1.0,
+                "load5": 2.0,
+                "load15": 3.0,
+                "pressure": 1,
+                "prev": self.heads()["sha256"],
+            }
+            with (self.folder / "host-log.jsonl").open("a") as handle:
+                handle.write(json.dumps(row) + "\n")
+
+        wrap_close(after=uncounted)
+        expected = None  # from the sampler's count, after main
+    elif case == "host-log-no-pressure":
+        w.readers.pressure = None
+        monkeypatch.setattr(cr, "SAMPLER_SILENCE", 3600)
+        expected = [
+            "- host/host-log.jsonl holds no sample with a memory-pressure "
+            "reading; the report reads that as no host samples"
+        ]
+    elif case == "host-meta-not-closed":
+
+        def no_meta(self):
+            self._write_meta = lambda: None
+
+        wrap_close(before=no_meta)
+        expected = ["- host/host.json is not a closed host record: KeyError: 'end'"]
+    elif case == "host-excerpt-eio":
+        fail_reads("pmset.log", OSError(errno.EIO, "a planted excerpt read failure"))
+        expected = [
+            "- host/pmset.log cannot be read: OSError: [Errno 5] a planted "
+            "excerpt read failure"
+        ]
+    elif case == "host-excerpt-eacces":
+        fail_reads(
+            "clamshell-guard.log",
+            PermissionError(errno.EACCES, "a planted excerpt permission failure"),
+        )
+        expected = [
+            "- host/clamshell-guard.log cannot be read: PermissionError: "
+            "[Errno 13] a planted excerpt permission failure"
+        ]
+    elif case == "host-guard-excerpt-changed":
+        wrap_close(
+            after=rewrite(
+                "clamshell-guard.log", b"2026-19-28 10:00:00 [guard] paused pids: 7\n"
+            )
+        )
+        expected = [
+            "- host/clamshell-guard.log is not the bytes the runner wrote at "
+            "close; the report reads it as host evidence"
+        ]
+    elif case == "host-power-excerpt-changed":
+        wrap_close(
+            after=rewrite("pmset.log", b"2026-11-28 10:00:00 -0500 Sleep \x80\t\n")
+        )
+        expected = [
+            "- host/pmset.log is not the bytes the runner wrote at close; the "
+            "report reads it as host evidence"
+        ]
+    elif case == "host-meta-changed":
+
+        def other_zone(self):
+            path = self.folder / "host.json"
+            meta = json.loads(path.read_text())
+            meta["timezone"] = "America/New_Yorl"
+            path.write_bytes(json.dumps(meta, indent=1).encode())
+
+        wrap_close(after=other_zone)
+        expected = [
+            "- host/host.json is not the bytes the runner wrote at close; the "
+            "report reads it as host evidence"
+        ]
+    elif case == "host-error-stat-eio":
+
+        def failing_stat(path, *args, **kwargs):
+            if (
+                isinstance(path, (str, os.PathLike))
+                and Path(path).name == "host-error.txt"
+            ):
+                raise OSError(errno.EIO, "a planted stat failure")
+            return real_stat(path, *args, **kwargs)
+
+        monkeypatch.setattr(cr.os, "stat", failing_stat)
+        expected = [
+            f"{could_not_read}host/host-error.txt cannot be read: OSError: "
+            "[Errno 5] a planted stat failure"
+        ]
+    elif case == "host-log-stat-eio":
+        real_records = type(w.run).incomplete_records
+        armed = []
+
+        def arming(self):
+            armed.append(True)
+            return real_records(self)
+
+        def failing_log_stat(path, *args, **kwargs):
+            if (
+                armed
+                and isinstance(path, (str, os.PathLike))
+                and Path(path).name == "host-log.jsonl"
+            ):
+                raise OSError(errno.EIO, "a planted host-log stat failure")
+            return real_stat(path, *args, **kwargs)
+
+        monkeypatch.setattr(type(w.run), "incomplete_records", arming)
+        monkeypatch.setattr(cr.os, "stat", failing_log_stat)
+        expected = [
+            "- host/host-log.jsonl cannot be read: OSError: [Errno 5] a planted "
+            "host-log stat failure"
+        ]
+    elif case == "stop-event-ceiling":
+        w.run.ceiling.crossed_at = cr.clock()
+        fail_event_once(
+            "ceiling", "ceiling", OSError("a planted ceiling event write failure")
+        )
+        expected = [
+            f"- {model}: its ceiling event (ceiling) was not written: OSError: "
+            "a planted ceiling event write failure"
+        ]
+    elif case == "stop-event-interrupt":
+        w.run.interrupt(signal.SIGINT, None)
+        fail_event_once(
+            "stop", "interrupt", OSError("a planted interrupt event write failure")
+        )
+        expected = [
+            f"- {model}: its stop event (interrupt) was not written: OSError: "
+            "a planted interrupt event write failure"
+        ]
+    status, gaps, output = main_with_record_stubs(
+        w, tmp_path, monkeypatch, capsys, kind
+    )
+    if case == "host-log-uncounted-row":
+        n = w.run.host.heads()["lines"]
+        expected = [
+            f"- host/host-log.jsonl's hash chain ({n + 1} lines) does not end at "
+            f"the sampler's head ({n} lines); the final anchor's host head will "
+            "not match it"
+        ]
+    gaps = sorted(gaps) if gaps is not None else None
+    assert (status, gaps) == (1, sorted(expected)), (
+        f"{rule}: {case} ({kind}): main gave {status}, output {output!r}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_a_stop_event_s_console_failure_is_no_record_gap(
+    world, tmp_path, monkeypatch, capsys, kind
+):
+    """A console line that fails after its stop event was appended leaves the
+    record whole: the stage exits 0 with its one ceiling event (item 36,
+    Where 3)."""
+    rule = "a stop event's console failure is not a record gap rule"
+    model = "gpt-6-luna"
+    w = final_push_world(world, monkeypatch, kind=kind)
+    w.run.ceiling.crossed_at = cr.clock()
+    say = w.run.say
+    failed = []
+
+    def broken(text):
+        if text.startswith(f"{model}: ceiling (") and not failed:
+            failed.append(text)
+            raise OSError("a planted console failure")
+        return say(text)
+
+    monkeypatch.setattr(w.run, "say", broken)
+    status, gaps, output = main_with_record_stubs(
+        w, tmp_path, monkeypatch, capsys, kind
+    )
+    causes = [event.get("cause") for event in w.events(model, "ceiling")]
+    assert (status, gaps, len(failed), causes) == (0, None, 1, ["ceiling"]), (
+        f"{rule}: {kind}: main gave {status}, output {output!r}, console "
+        f"failures {failed}, ceiling events' causes {causes}"
     )
 
 

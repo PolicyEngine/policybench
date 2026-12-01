@@ -112,8 +112,11 @@ stages. Both web profiles prohibit benchmark searches, as in development.
   is a deviation.
   Final pushes get up to three tries per set of heads, waiting a minute
   after each failed try ends before starting the next, and a stage whose
-  final push never succeeds, or whose record is otherwise incomplete, exits 1
-  and names what is missing.
+  final push never succeeds, or that ends missing a record the runner checks
+  at its end (a runner-error stop, an uncleared in-flight entry, a host record
+  missing, changed since the runner wrote it, or not as the report reads it,
+  or a stop event it couldn't append), exits 1 and names each; an exception
+  out of the run exits 1 with its traceback.
 
 The records' format is the confirmatory report's (its module docstring). The
 report recomputes every class, action, order and admission decision from the
@@ -897,9 +900,12 @@ class HostLog:
         self.failure: str | None = None  # the sampler's last error
         self.failing_since: float | None = None  # failed samples since then
         self._head, self._lines = HOST_SEED, 0  # the log's hash chain
+        self._closed = False
         self.start = clock()
         self.written = self.start  # the last sample written
         self.end: float | None = None
+        # sha256 of each host record as last written
+        self.record_sha256: dict[str, str] = {}
         self._write_meta()
         self.sample()
         self._thread = threading.Thread(target=self._loop, name="host-log", daemon=True)
@@ -909,7 +915,7 @@ class HostLog:
         meta = {"timezone": self.timezone, "start": self.start}
         if self.end is not None:
             meta["end"] = self.end
-        write_json(self.folder / "host.json", meta)
+        self.record_sha256["host.json"] = write_json(self.folder / "host.json", meta)
 
     def sample(self) -> None:
         """One sample. A load or pressure the host would not give is written
@@ -921,6 +927,8 @@ class HostLog:
             load1 = load5 = load15 = None
         pressure = self._read_pressure()
         with self._cond:
+            if self._closed:
+                return
             t = time.time()
             line = {
                 "time": t,
@@ -1071,7 +1079,9 @@ class HostLog:
         """A last sample, the run's end, and the guard's and power log's lines
         from a day before the run's start to its end. If the logs cannot be
         read, `host-error.txt` says why and the excerpts are not written: the
-        report then has no host evidence to check against."""
+        report then has no host evidence to check against. The excerpts are
+        written as UTF-8 whatever the locale. Once `end` is set the log is
+        closed: a sample that takes the lock after that writes no row."""
         self._stop.set()
         self._thread.join(timeout=self.interval + 10)
         try:
@@ -1080,6 +1090,7 @@ class HostLog:
             self.failure = f"{type(error).__name__}: {error}"
         with self._cond:
             self.end = clock()
+            self._closed = True
         self._write_meta()
         since, zone = self.start - EXCERPT_LEAD, ZoneInfo(self.timezone)
         try:
@@ -1088,9 +1099,152 @@ class HostLog:
             (self.folder / "host-error.txt").write_text(f"{error}\n")
             return
         guard = excerpt(guard_text, lambda x: guard_times(x, zone), since, self.end)
-        (self.folder / "clamshell-guard.log").write_text(guard)
+        (self.folder / "clamshell-guard.log").write_text(guard, encoding="utf-8")
+        self.record_sha256["clamshell-guard.log"] = sha256_bytes(guard.encode("utf-8"))
         power = excerpt(power_text, power_times, since, self.end)
-        (self.folder / "pmset.log").write_text(power)
+        (self.folder / "pmset.log").write_text(power, encoding="utf-8")
+        self.record_sha256["pmset.log"] = sha256_bytes(power.encode("utf-8"))
+
+
+# These names and the checks in host_record_gaps are the report's _host_evidence
+# rules (report :861-975: host-error.txt :871-878, host.json :879-883, the
+# excerpts :825-842 and :912-924, host-log.jsonl :929-935 and read_chain
+# :1765-1800, the samples :966-970); a later change to one must change the
+# other. host.json and the two excerpts must be the bytes HostLog last wrote
+# (record_sha256): close keeps only the excerpt lines that guard_times or
+# power_times parse, in the zone host.json records, with the report's patterns,
+# formats and zone reading (report :781-822), so the same bytes parse there.
+# host-log.jsonl is walked as read_chain walks it; a whole chain that ends at
+# the sampler's head is the sampler's own rows, which the report's sample checks
+# (report :937-961) refuse only for a reading the host gave wrongly (Limits).
+HOST_RECORDS = ("host.json", "host-log.jsonl", "clamshell-guard.log", "pmset.log")
+HOST_ROW_BREAKS = re.compile(rb"\r\n|[\n\r\v\f\x1c-\x1e]|\xc2\x85|\xe2\x80[\xa8\xa9]")
+
+
+def host_record_gaps(folder: Path, heads: dict, written: dict) -> list[str]:
+    """What the stage's host records lack at its end, each as one gap, read as
+    the report's host rules read them. Each of HOST_RECORDS is read whole,
+    following a final link (host-log.jsonl after an os.stat); host.json and
+    the two excerpts must be the bytes HostLog last wrote (`written`, its
+    record_sha256); host-error.txt must be absent by os.stat; host.json must
+    hold a closed span; and host-log.jsonl, split into rows as the report
+    splits it, must be a hash chain from HOST_SEED that ends at the sampler's
+    own line count and head (`heads`, HostLog.heads()) with at least one
+    memory-pressure reading. A gap between samples is evidence the report
+    classes, never a gap here."""
+    folder = Path(folder)
+    gaps: list[str] = []
+    data: dict[str, bytes] = {}
+    for name in HOST_RECORDS:
+        not_written = host_read_failure = None
+        try:
+            if name == "host-log.jsonl":
+                os.stat(folder / name)
+            data[name] = (folder / name).read_bytes()
+        except (FileNotFoundError, NotADirectoryError):
+            not_written = name
+        except OSError as error:
+            host_read_failure = f"{type(error).__name__}: {error}"
+        if not_written:
+            gaps.append(
+                f"host/{name} was not written; the report reads it as host evidence"
+            )
+        if host_read_failure:
+            gaps.append(f"host/{name} cannot be read: {host_read_failure}")
+    # Only the bytes HostLog last wrote are checked for content: those parse
+    # in the report as they parsed here.
+    for name in ("host.json", "clamshell-guard.log", "pmset.log"):
+        if name not in data:
+            continue
+        rewritten = sha256_bytes(data[name]) != written.get(name)
+        if rewritten:
+            gaps.append(
+                f"host/{name} is not the bytes the runner wrote at close; "
+                "the report reads it as host evidence"
+            )
+            del data[name]
+    error_stat_failure = None
+    error_file_present = False
+    try:
+        os.stat(folder / "host-error.txt")
+        error_file_present = True
+    except (FileNotFoundError, NotADirectoryError):
+        pass
+    except OSError as error:
+        error_stat_failure = f"{type(error).__name__}: {error}"
+    if error_stat_failure:
+        gaps.append(
+            "the host evidence could not be read at close: "
+            f"host/host-error.txt cannot be read: {error_stat_failure}"
+        )
+    if error_file_present:
+        try:
+            says = (folder / "host-error.txt").read_bytes().decode("utf-8")
+            says = (says.splitlines() or [""])[0]
+        except (OSError, UnicodeDecodeError) as error:
+            says = (
+                f"host/host-error.txt cannot be read: {type(error).__name__}: {error}"
+            )
+        gaps.append(f"the host evidence could not be read at close: {says}")
+    meta_problem = None
+    if "host.json" in data:
+        try:
+            meta = json.loads(data["host.json"].decode("utf-8"))
+            start, end = float(meta["start"]), float(meta["end"])
+            if not (math.isfinite(start) and math.isfinite(end) and end >= start):
+                raise ValueError("its start and end are not a finite, ordered span")
+            meta["timezone"]  # present, as the report reads it (report :881)
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            OverflowError,
+            RecursionError,
+        ) as error:
+            meta_problem = f"{type(error).__name__}: {error}"
+    if meta_problem:
+        gaps.append(f"host/host.json is not a closed host record: {meta_problem}")
+    log = data.get("host-log.jsonl")
+    if log is not None:
+        pieces = HOST_ROW_BREAKS.split(log)
+        if not pieces[-1]:
+            pieces.pop()
+        head, count, usable = HOST_SEED, 0, False
+        chain_problem = None
+        for i, raw in enumerate(pieces, start=1):
+            try:
+                text = raw.decode("utf-8")
+                if not text or text.isspace():
+                    continue
+                row = json.loads(text)
+                if not isinstance(row, dict) or row.get("prev") != head:
+                    raise ValueError("its prev is not the last row's sha256")
+            except (UnicodeDecodeError, ValueError, RecursionError):
+                chain_problem = f"line {i} is not the next row of its hash chain"
+                break
+            head, count = sha256_bytes(raw), count + 1
+            usable = usable or row.get("pressure") is not None
+        if chain_problem:
+            gaps.append(
+                f"host/host-log.jsonl {chain_problem}; the report refuses the host log"
+            )
+        chain_differs = chain_problem is None and (count, head) != (
+            heads["lines"],
+            heads["sha256"],
+        )
+        if chain_differs:
+            gaps.append(
+                f"host/host-log.jsonl's hash chain ({count} lines) does not end at "
+                f"the sampler's head ({heads['lines']} lines); the final anchor's "
+                "host head will not match it"
+            )
+        no_usable_sample = chain_problem is None and not usable
+        if no_usable_sample:
+            gaps.append(
+                "host/host-log.jsonl holds no sample with a memory-pressure "
+                "reading; the report reads that as no host samples"
+            )
+    return gaps
 
 
 # ---------------------------------------------------------------- spend
@@ -1366,13 +1520,19 @@ class Lanes:
                 for name in self._heads
             }
 
-    def event(
+    def write_event(
         self, kind: str, reason: str, at: float | None = None, cause=None, **extra
     ) -> None:
+        """The event's run-log line alone, with no console line."""
         line = {"event": kind, "time": clock() if at is None else at, "reason": reason}
         if cause is not None:
             line["cause"] = cause
         self.write_line({**line, **extra})
+
+    def event(
+        self, kind: str, reason: str, at: float | None = None, cause=None, **extra
+    ) -> None:
+        self.write_event(kind, reason, at, cause, **extra)
         self.run.say(f"{self.model}: {kind} ({reason})")
 
     def attempt_line(self, sid: str, lane: int, a: Attempt, sha: str) -> None:
@@ -2054,6 +2214,7 @@ class Run:
         self._push_pending: dict | None = None
         self._last_push_outcome: str | None = None
         self._runner_error_stops: list[str] = []
+        self._unwritten_events: list[str] = []
 
     def say(self, text: str) -> None:
         with self._say_lock:
@@ -2071,10 +2232,20 @@ class Run:
             with lanes.cond:
                 lanes.stopped = True
                 lanes.cond.notify_all()
+        # A failed event append is a gap in the stage's record: main exits 1.
+        # A console line that fails after its event was appended is not.
         for lanes in self.lanes.values():
+            event_written = False
             try:
-                lanes.event(kind, reason, at, cause=cause)
-            except Exception:
+                lanes.write_event(kind, reason, at, cause=cause)
+                event_written = True
+                self.say(f"{lanes.model}: {kind} ({reason})")
+            except Exception as error:
+                if not event_written:
+                    self._unwritten_events.append(
+                        f"{lanes.model}: its {kind} event ({cause}) was not "
+                        f"written: {type(error).__name__}: {error}"
+                    )
                 self.say(traceback.format_exc())
 
     # Anchors: the logs' chain heads, written and pushed outside the run.
@@ -2544,16 +2715,34 @@ class Run:
 
     def incomplete_records(self) -> list[str]:
         """What the stage's record lacks at its end: main exits 1 when
-        anything is listed. Each runner-error stop, a final push that never
-        succeeded, and each model's in-flight entries that were not cleared."""
+        anything is listed. Each runner-error stop, each host record missing,
+        unreadable, changed since the runner wrote it or not as the report's
+        host rules read it (host_record_gaps), each stop event whose run-log
+        append failed, a final push that never succeeded, and each model's
+        in-flight entries that were not cleared."""
         from confirmatory_no_tools import saved_children
 
         gaps = [f"a runner-error stop: {reason}" for reason in self._runner_error_stops]
+        # finish closes the host before its final anchor, and close marks the log
+        # closed under its lock after its own last sample, so no row lands after
+        # it: these are the heads the final anchor carries.
+        host_gaps = (
+            host_record_gaps(
+                self.host.folder, self.host.heads(), self.host.record_sha256
+            )
+            if self.host is not None
+            else []
+        )
+        if host_gaps:
+            gaps.extend(host_gaps)
+        if self._unwritten_events:
+            gaps.extend(self._unwritten_events)
         if self._last_push_outcome != "success":
             gaps.append(
-                "the final anchor push did not succeed (last outcome "
-                f"{self._last_push_outcome}); the report will not close this stage "
-                "(see anchor-pushes.jsonl)"
+                "no successful final anchor push was recorded (last outcome "
+                f"{self._last_push_outcome}): the analysis records that as a "
+                "deviation, and a web stage can't start on a calculator stage "
+                "without it (see anchor-pushes.jsonl)"
             )
         for lanes in self.lanes.values():
             try:
