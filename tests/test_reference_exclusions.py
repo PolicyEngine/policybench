@@ -88,6 +88,31 @@ def test_load_validates_the_record(tmp_path: Path):
         load_reference_exclusions(path)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"), [("frozen_value", "nan"), ("alternative_value", "inf")]
+)
+def test_scored_reference_rejects_nonfinite_exclusion_amount(tmp_path, field, value):
+    reference_path = tmp_path / "reference_outputs.csv"
+    _reference().to_csv(reference_path, index=False)
+    (tmp_path / FILENAME).write_text(
+        json.dumps({"exclusions": [_entry(**{field: value})]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="non-finite values"):
+        scored_reference_for(reference_path)
+
+
+def test_scored_reference_rejects_nonfinite_excluded_csv_value(tmp_path):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference = _reference()
+    reference.loc[0, "value"] = float("nan")
+    reference.to_csv(reference_path, index=False)
+    (tmp_path / FILENAME).write_text(json.dumps({"exclusions": [_entry()]}))
+
+    with pytest.raises(ReferenceExclusionError, match="non-finite reference"):
+        scored_reference_for(reference_path)
+
+
 def test_scoring_ignores_excluded_outputs_symmetrically(tmp_path: Path):
     reference = _reference()
     predictions = pd.DataFrame(

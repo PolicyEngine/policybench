@@ -1986,13 +1986,15 @@ def main():
         import json as json_module
 
         from policybench.dashboard_schema import validate_dashboard_payload
+        from policybench.publish_dashboard import PublishError, load_dashboard_json
 
         payload_path = Path(args.path)
         if not payload_path.exists():
             raise SystemExit(f"Missing dashboard payload: {payload_path}")
         try:
-            payload = json_module.loads(payload_path.read_text(encoding="utf-8"))
-        except json_module.JSONDecodeError as exc:
+            # The publisher's own parser, so NaN and Infinity fail here too.
+            payload = load_dashboard_json(payload_path.read_bytes())
+        except (json_module.JSONDecodeError, PublishError) as exc:
             raise SystemExit(f"{payload_path} is not valid JSON: {exc}") from exc
         # The CLI check is the pre-publish gate, so it matches
         # publish-dashboard strictness: wrong answers need judge annotations.

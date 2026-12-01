@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from policybench.cli import main
 from policybench.dashboard_schema import DashboardValidationError
 from policybench.publish_dashboard import (
     PublishError,
@@ -51,6 +52,91 @@ def test_invalid_payload_aborts_before_upload(tmp_path):
         with pytest.raises(DashboardValidationError):
             publish_dashboard(bad, "tag", pointer_output=None)
     run.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_dry_run_rejects_nonstandard_json_constants(tmp_path, value):
+    payload = make_payload()
+    payload["countries"]["us"]["programStats"][0]["mae"] = value
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(PublishError, match="Nonstandard JSON constant"):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_validate_dashboard_cli_rejects_what_the_publisher_rejects(
+    tmp_path, monkeypatch, value
+):
+    payload = make_payload()
+    payload["countries"]["us"]["programStats"][0]["mae"] = value
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["policybench", "validate-dashboard", str(path)])
+
+    with pytest.raises(SystemExit, match="Nonstandard JSON constant"):
+        main()
+    with pytest.raises(PublishError, match="Nonstandard JSON constant"):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
+def test_validate_dashboard_cli_accepts_what_the_publisher_accepts(
+    payload_file, monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "sys.argv", ["policybench", "validate-dashboard", str(payload_file)]
+    )
+
+    main()
+
+    assert "is a valid dashboard payload" in capsys.readouterr().out
+    publish_dashboard(payload_file, "tag", dry_run=True, pointer_output=None)
+
+
+def _encoded_payload(case: str) -> bytes:
+    text = json.dumps(make_payload())
+    utf8 = text.encode("utf-8")
+    raw = {
+        "utf-16-le": text.encode("utf-16-le"),
+        "utf-8-bom": b"\xef\xbb\xbf" + utf8,
+        "utf-16-bom": text.encode("utf-16"),
+        "utf-32": text.encode("utf-32"),
+        "surrogate": utf8.replace(b'"us"', b'"u\xed\xa0\x80s"', 1),
+        "invalid-byte": utf8.replace(b'"us"', b'"u\xffs"', 1),
+    }[case]
+    assert raw != utf8
+    return raw
+
+
+@pytest.mark.parametrize("case", ["utf-16-bom", "utf-32", "surrogate", "invalid-byte"])
+def test_validate_dashboard_cli_and_publisher_reject_non_utf8(
+    tmp_path, monkeypatch, case
+):
+    path = tmp_path / "data.json"
+    path.write_bytes(_encoded_payload(case))
+    monkeypatch.setattr("sys.argv", ["policybench", "validate-dashboard", str(path)])
+
+    with pytest.raises(SystemExit, match="not UTF-8"):
+        main()
+    with pytest.raises(PublishError, match="not UTF-8"):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
+
+
+# json.loads on bytes would detect these encodings and accept them. ASCII text
+# in UTF-16-LE is also valid UTF-8 (every other byte NUL), so it fails as JSON.
+@pytest.mark.parametrize("case", ["utf-16-le", "utf-8-bom"])
+def test_validate_dashboard_cli_and_publisher_reject_other_encodings(
+    tmp_path, monkeypatch, case
+):
+    path = tmp_path / "data.json"
+    path.write_bytes(_encoded_payload(case))
+    monkeypatch.setattr("sys.argv", ["policybench", "validate-dashboard", str(path)])
+
+    with pytest.raises(SystemExit, match="is not valid JSON"):
+        main()
+    with pytest.raises(json.JSONDecodeError):
+        publish_dashboard(path, "tag", dry_run=True, pointer_output=None)
 
 
 def test_missing_source_raises(tmp_path):
