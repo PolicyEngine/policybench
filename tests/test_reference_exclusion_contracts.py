@@ -13,6 +13,7 @@ from policybench.reference_exclusions import (
     split_reference,
     verify_exclusions_against_reference,
 )
+from scripts import freeze_snapshot
 from tests.test_reference_exclusions import _entry, _reference
 
 
@@ -79,3 +80,59 @@ def test_split_preserves_scored_columns_and_reindexes():
     reference = _reference()
     scored, _ = split_reference(reference, [_entry()])
     pd.testing.assert_frame_equal(scored, reference.iloc[1:].reset_index(drop=True))
+
+
+@pytest.mark.parametrize(
+    ("sidecar_overrides", "csv_frozen_value", "error"),
+    [
+        pytest.param(
+            {"frozen_value": "NaN"}, 0.0, "non-finite values", id="sidecar-frozen-nan"
+        ),
+        pytest.param(
+            {"alternative_value": "NaN"},
+            0.0,
+            "non-finite values",
+            id="sidecar-alternative-nan",
+        ),
+        pytest.param(
+            {}, float("nan"), "non-finite reference", id="reference-csv-blank"
+        ),
+    ],
+)
+def test_snapshot_refuses_nonfinite_exclusions(
+    tmp_path, monkeypatch, sidecar_overrides, csv_frozen_value, error
+):
+    run_dir = tmp_path / "run"
+    annotations_dir = tmp_path / "annotations"
+    run_dir.mkdir()
+    annotations_dir.mkdir()
+    monkeypatch.setattr(freeze_snapshot, "RUN_DEST", run_dir)
+    monkeypatch.setattr(freeze_snapshot, "ANNOTATIONS_DEST", annotations_dir)
+
+    entry = _entry(**sidecar_overrides)
+    (run_dir / FILENAME).write_text(json.dumps({"exclusions": [entry]}))
+
+    reference = _reference()
+    reference.loc[0, "value"] = csv_frozen_value
+    reference.to_csv(run_dir / "reference_outputs.csv", index=False)
+
+    adjudication = {
+        "country": "us",
+        "scenario_id": entry["scenario_id"],
+        "variable": entry["variable"],
+        "judge_model": "synthetic-judge",
+        "judge_failure_source": "llm_error",
+        "judge_failure_subtype": "other",
+        "adjudicated_failure_source": "prompt_ambiguity",
+        "adjudicated_failure_subtype": "other",
+        "adjudicated_on": "2026-09-05",
+        "adjudicator": "developer",
+        "reasoning": "The synthetic prompt does not specify the input.",
+        "excluded_from_scoring": True,
+    }
+    (annotations_dir / freeze_snapshot.ADJUDICATIONS_NAME).write_text(
+        json.dumps({"adjudications": [adjudication]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match=error):
+        freeze_snapshot.reference_exclusions_block()
