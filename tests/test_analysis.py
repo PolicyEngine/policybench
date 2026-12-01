@@ -44,6 +44,8 @@ from policybench.config import (
     US_HEADLINE_PROGRAMS,
     get_programs,
 )
+from policybench.prompts import make_no_tools_batch_prompt
+from policybench.scenarios import Person, Scenario, scenario_manifest
 
 TEST_POLICYENGINE_BUNDLES = {"us": {"model_version": "test"}}
 
@@ -1019,6 +1021,85 @@ class TestSummaries:
             '"outputs": {"income_tax": {"value": 1234.5'
             in prompt_map["s1"]["income_tax"]["json"]
         )
+
+    def test_build_scenario_prompt_map_keeps_households_without_applicable_outputs(
+        self,
+    ):
+        childless = Scenario("childless", "CA", "single", [Person("head", 35, 50_000)])
+        with_child = Scenario(
+            "with_child",
+            "CA",
+            "head_of_household",
+            [Person("head", 35, 50_000)],
+            children=[Person("child1", 4, 0)],
+        )
+        variables = ["child1_head_start_eligible"]
+
+        prompt_map = build_scenario_prompt_map(
+            scenario_manifest([childless, with_child]), variables
+        )
+
+        assert prompt_map == {
+            "childless": {},
+            "with_child": {
+                variables[0]: {
+                    contract: make_no_tools_batch_prompt(
+                        with_child, variables, answer_contract=contract
+                    )
+                    for contract in ("tool", "json")
+                }
+            },
+        }
+
+    def test_dashboard_payload_keeps_households_without_applicable_outputs(self):
+        childless = Scenario("childless", "CA", "single", [Person("head", 35, 50_000)])
+        with_child = Scenario(
+            "with_child",
+            "CA",
+            "head_of_household",
+            [Person("head", 35, 50_000)],
+            children=[Person("child1", 4, 0)],
+        )
+        scenarios_df = scenario_manifest([childless, with_child])
+        variables = ["child1_head_start_eligible"]
+        prompt_map = build_scenario_prompt_map(scenarios_df, variables)
+        ground_truth_df = pd.DataFrame(
+            {
+                "scenario_id": ["childless", "with_child"],
+                "variable": ["income_tax", "income_tax"],
+                "value": [100.0, 200.0],
+            }
+        )
+        predictions_df = pd.DataFrame(
+            {
+                "model": ["model_a", "model_a"],
+                "scenario_id": ["childless", "with_child"],
+                "variable": ["income_tax", "income_tax"],
+                "prediction": [100.0, 210.0],
+            }
+        )
+
+        payload = build_dashboard_payload(
+            ground_truth_df,
+            predictions_df,
+            analyze_no_tools(ground_truth_df, predictions_df),
+            scenarios_df,
+            policyengine_bundles=TEST_POLICYENGINE_BUNDLES,
+            scenario_prompts=prompt_map,
+        )
+
+        # The childless household's entry in the prompt map is empty: it keeps
+        # its metadata and gets no prompt, and the other household keeps both.
+        assert prompt_map["childless"] == {}
+        assert set(payload["scenarios"]) == {"childless", "with_child"}
+        assert payload["scenarios"]["childless"]["numChildren"] == 0
+        assert "prompt" not in payload["scenarios"]["childless"]
+        assert payload["scenarios"]["with_child"]["prompt"] == {
+            contract: make_no_tools_batch_prompt(
+                with_child, variables, answer_contract=contract
+            )
+            for contract in ("tool", "json")
+        }
 
     def test_build_scenario_prompt_map_collapses_person_outputs_to_templates(self):
         scenario = {
