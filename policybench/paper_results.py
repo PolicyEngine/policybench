@@ -3740,6 +3740,12 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # OpenRouter lists meta/muse-spark-1.3 from 2026-09-02. Proprietary: no
     # weights.
     "muse-spark-1.3": "2026-09-02",
+    # aboutamazon.com/amazon-ergo (Amazon's launch post, "Published: December
+    # 01, 2026") and the Bedrock model card (docs.aws.amazon.com/bedrock/
+    # latest/userguide/model-card-amazon-ergo-1-0.html, model launch date
+    # December 1, 2026), both read 2026-12-02; on Amazon Bedrock from launch.
+    # Both pages name its license, the Amazon Ergo Open-Weights License.
+    "ergo-1.0": "2026-12-01",
     # openrouter.ai/stealth/ox-alpha ("released on August 20, 2026" as a
     # stealth preview; the 2026-09-01 table carried 08-21 from the listing's
     # first observed day). After the row's run Z.ai identified the preview as

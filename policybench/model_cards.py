@@ -1393,6 +1393,50 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "requests), as the smoke households of earlier rows do."
         ),
     ),
+    # Amazon Ergo 1.0. Written 2026-12-02, the day after Amazon released the
+    # model, from Amazon's own pages read that day. Not yet onboarded: no
+    # probe, smoke or board request has run under this card. Field by field:
+    # - openrouter_provider "amazon-bedrock/us": every request goes through
+    #   OpenRouter to that one endpoint, with fallbacks off (config.py MODELS
+    #   lists OpenRouter's three endpoints for the model). PolicyBench has no
+    #   Bedrock access of its own.
+    # - thinking_budget True: Amazon says the model always reasons ("Amazon
+    #   Ergo-1.0 always reasons. A reasoning effort of `none` returns a 400
+    #   error."; docs.aws.amazon.com/bedrock/latest/userguide/
+    #   model-card-amazon-ergo-1-0-coding-tools.html, read 2026-12-02) and
+    #   that reasoning uses part of the output limit, which it says to keep at
+    #   8,192 tokens or more (docs.aws.amazon.com/bedrock/latest/userguide/
+    #   model-card-amazon-ergo-1-0.html, read 2026-12-02). The thinking class
+    #   starts at 16,384 tokens. The harness sends no reasoning parameter.
+    #   Amazon's Chat Completions sample lists effort levels low, medium,
+    #   high, xhigh and max, and no Amazon page says which effort Bedrock
+    #   applies when a request names none.
+    # - answer_contract None: the board's default, the forced answer tool.
+    #   Amazon's model card lists client-side tool use and structured outputs
+    #   among the supported features; the onboarding gauntlet decides.
+    # - request_timeout_seconds, completion_token_cap and
+    #   expected_cost_per_scenario_usd None: onboarding measures them. Until
+    #   then the thinking class's 300s timeout and 16,384-token starting
+    #   budget apply.
+    # - provider_max_completion_tokens None: Amazon lists a maximum output of
+    #   128K tokens (131,072), above the harness's 128,000-token escalation
+    #   ceiling.
+    "openrouter/amazon/ergo-1.0": ModelCard(
+        litellm_id="openrouter/amazon/ergo-1.0",
+        thinking_budget=True,
+        openrouter_provider="amazon-bedrock/us",
+        notes=(
+            "Written 2026-12-02 from Amazon's own pages, before onboarding; "
+            "Amazon released the model on 2026-12-01. Requests go through "
+            "OpenRouter to its amazon-bedrock/us endpoint only, with "
+            "fallbacks off. They carry no reasoning parameter and no "
+            "temperature or other sampling setting. Amazon says the model "
+            "always reasons and that a reasoning effort of none is an error on "
+            "Bedrock; its pages do not say which effort Bedrock applies when a "
+            "request names none. The answer contract, timeout, starting budget "
+            "and expected cost wait on onboarding."
+        ),
+    ),
     "openrouter/z-ai/glm-5.2": ModelCard(
         litellm_id="openrouter/z-ai/glm-5.2",
         answer_contract="json",

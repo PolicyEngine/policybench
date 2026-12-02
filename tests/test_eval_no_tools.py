@@ -3208,6 +3208,49 @@ def test_muse_wonder_override_reconstructs_token_costs(
     assert reconstructed.is_estimated is False
 
 
+def test_ergo_routes_through_openrouter_to_amazon_bedrock_us_at_amazons_us_rate():
+    """Amazon Ergo-1.0 runs through OpenRouter, routed to its
+    amazon-bedrock/us endpoint alone, at the rate Amazon's pricing page and
+    Bedrock model card list for the US cross-Region profile: $1.10 / $3.30
+    per 1M input/output tokens and $0.033 cached input."""
+    from policybench.model_cards import card_for
+
+    assert MODELS["ergo-1.0"] == "openrouter/amazon/ergo-1.0"
+    assert PRICE_OVERRIDES_PER_1M["ergo-1.0"] == {
+        "input": 1.10,
+        "output": 3.30,
+        "cache_read": 0.033,
+    }
+    assert card_for("openrouter/amazon/ergo-1.0").openrouter_provider == (
+        "amazon-bedrock/us"
+    )
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "expected"),
+    [
+        (1_000_000, 0, 0, 1.10),
+        (0, 1_000_000, 0, 3.30),
+        (1_000_000, 1_000_000, 0, 4.40),
+        (1_000_000, 0, 1_000_000, 0.033),
+        (1_000_000, 0, 250_000, 0.83325),
+    ],
+)
+def test_ergo_override_reconstructs_token_costs(
+    prompt_tokens, completion_tokens, cached_prompt_tokens, expected
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name="ergo-1.0",
+        model_id="openrouter/amazon/ergo-1.0",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
 def test_gemini_4_argon_runs_first_party_at_googles_dated_rate():
     """Gemini 4 Argon runs on the first-party Gemini API, like the other
     Gemini rows, at the rate Google's pricing page lists through 2026-11-30:
@@ -3913,6 +3956,66 @@ def test_gemini_4_neon_request_forces_the_answer_tool_and_sets_no_reasoning(
     assert "response_format" not in kwargs
     for reasoning_key in ("reasoning", "reasoning_effort", "thinking"):
         assert reasoning_key not in kwargs
+
+
+def test_ergo_request_forces_the_answer_tool_routes_to_bedrock_us_and_sets_no_reasoning(
+    mini_scenario,
+):
+    """Amazon Ergo-1.0's card, written before the model's onboarding, takes
+    the board's forced answer tool and the thinking class's 300s timeout and
+    16,384-token starting budget. Amazon says the model always reasons and
+    that a reasoning effort of none is an error, so the request carries no
+    reasoning parameter, and no temperature or other sampling setting. Every
+    request goes to OpenRouter's amazon-bedrock/us endpoint alone, with
+    fallbacks off, and caches under a namespace that names that routing."""
+    from policybench.eval_no_tools import (
+        ANSWER_FUNCTION_NAME,
+        _answer_contract_for_model,
+        _chat_completion_request_kwargs,
+        _initial_completion_budget_tokens,
+    )
+
+    model_id = "openrouter/amazon/ergo-1.0"
+    routing = {"only": ["amazon-bedrock/us"], "allow_fallbacks": False}
+    assert _answer_contract_for_model(model_id, env={}) == "tool"
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    assert _request_timeout_seconds(model_id) == 300
+    assert _initial_completion_budget_tokens(model_id, ["income_tax"]) == 16_384
+
+    _, kwargs = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
+    _, repair = _chat_completion_request_kwargs(
+        mini_scenario,
+        ["income_tax"],
+        model_id,
+        repair=True,
+        include_explanations=False,
+    )
+
+    for request in (kwargs, repair):
+        assert request["tool_choice"] == {
+            "type": "function",
+            "function": {"name": ANSWER_FUNCTION_NAME},
+        }
+        assert [tool["function"]["name"] for tool in request["tools"]] == [
+            ANSWER_FUNCTION_NAME
+        ]
+        assert request["max_completion_tokens"] == 16_384
+        assert request["timeout"] == 300
+        assert request["extra_body"] == {"provider": routing}
+        assert request["cache"]["namespace"].endswith(
+            ":openrouter/amazon/ergo-1.0:openrouter_provider="
+            + json.dumps(routing, sort_keys=True, separators=(",", ":"))
+        )
+        assert "response_format" not in request
+        for unsent_key in (
+            "reasoning",
+            "reasoning_effort",
+            "thinking",
+            "temperature",
+            "top_p",
+            "seed",
+        ):
+            assert unsent_key not in request
 
 
 # The gemini/ ids whose starting budget is the Gemini family's 16,384 tokens
