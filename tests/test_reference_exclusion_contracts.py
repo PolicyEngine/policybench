@@ -1,0 +1,162 @@
+"""Validation and scoring contracts for reference exclusions."""
+
+import json
+
+import pandas as pd
+import pytest
+
+from policybench.reference_exclusions import (
+    FILENAME,
+    ReferenceExclusionError,
+    exclusion_lookup,
+    load_reference_exclusions,
+    split_reference,
+    verify_exclusions_against_reference,
+)
+from scripts import freeze_snapshot
+from tests.test_reference_exclusions import _entry, _reference
+
+
+def test_exclusion_required_null(tmp_path):
+    path = tmp_path / FILENAME
+    path.write_text(json.dumps({"exclusions": [_entry(decided_by=None)]}))
+    with pytest.raises(
+        ReferenceExclusionError, match=r"entry missing \['decided_by'\]:"
+    ):
+        load_reference_exclusions(path)
+
+
+def test_exclusion_nonnumeric_string(tmp_path):
+    path = tmp_path / FILENAME
+    path.write_text(json.dumps({"exclusions": [_entry(frozen_value="bad")]}))
+    with pytest.raises(ReferenceExclusionError, match="non-numeric"):
+        load_reference_exclusions(path)
+
+
+@pytest.mark.parametrize(
+    ("frozen_value", "alternative_value"),
+    [(0, 1e-6), (1e-6, 0)],
+    ids=["alternative-higher", "alternative-lower"],
+)
+def test_exclusion_readings_at_micro_threshold(
+    tmp_path, frozen_value, alternative_value
+):
+    path = tmp_path / FILENAME
+    entry = _entry(frozen_value=frozen_value, alternative_value=alternative_value)
+    path.write_text(json.dumps({"exclusions": [entry]}))
+    with pytest.raises(ReferenceExclusionError, match="same reference"):
+        load_reference_exclusions(path)
+
+
+@pytest.mark.parametrize(
+    ("frozen_value", "alternative_value"),
+    [(0, 2e-6), (2e-6, 0)],
+    ids=["alternative-higher", "alternative-lower"],
+)
+def test_exclusion_readings_above_micro_threshold(
+    tmp_path, frozen_value, alternative_value
+):
+    path = tmp_path / FILENAME
+    entry = _entry(frozen_value=frozen_value, alternative_value=alternative_value)
+    path.write_text(json.dumps({"exclusions": [entry]}))
+    assert load_reference_exclusions(path) == [entry]
+
+
+def test_exclusion_keys_normalize_scenario_id():
+    reference = _reference()
+    reference.loc[0, "scenario_id"] = "42"
+    _, excluded = split_reference(reference, [_entry(scenario_id=42)])
+    assert excluded["scenario_id"].tolist() == ["42"]
+
+
+def test_exclusion_lookup_preserves_key_order_and_entry():
+    record = _entry(scenario_id=42)
+    assert exclusion_lookup([record]) == {("42", "ssi"): record}
+
+
+@pytest.mark.parametrize(
+    ("at_tolerance", "outside_tolerance"),
+    [(0.001, 0.002), (-0.001, -0.002)],
+    ids=["frozen-higher", "frozen-lower"],
+)
+def test_exclusion_reference_tolerance_boundary(at_tolerance, outside_tolerance):
+    reference = _reference()
+    verify_exclusions_against_reference(reference, [_entry(frozen_value=at_tolerance)])
+    with pytest.raises(ReferenceExclusionError, match="does not match"):
+        verify_exclusions_against_reference(
+            reference, [_entry(frozen_value=outside_tolerance)]
+        )
+
+
+def test_no_exclusions_returns_empty_slice():
+    reference = _reference().rename_axis("source")
+    scored, excluded = split_reference(reference, [])
+    pd.testing.assert_frame_equal(scored, reference.reset_index(drop=True))
+    pd.testing.assert_frame_equal(excluded, reference.iloc[:0])
+
+
+def test_split_refuses_a_mismatched_frozen_value():
+    with pytest.raises(ReferenceExclusionError, match="does not match"):
+        split_reference(_reference(), [_entry(frozen_value=7.0)])
+
+
+def test_split_preserves_scored_columns_and_reindexes():
+    reference = _reference()
+    scored, _ = split_reference(reference, [_entry()])
+    pd.testing.assert_frame_equal(scored, reference.iloc[1:].reset_index(drop=True))
+
+
+@pytest.mark.parametrize(
+    ("sidecar_overrides", "csv_frozen_value", "error"),
+    [
+        pytest.param(
+            {"frozen_value": "NaN"}, 0.0, "non-finite values", id="sidecar-frozen-nan"
+        ),
+        pytest.param(
+            {"alternative_value": "NaN"},
+            0.0,
+            "non-finite values",
+            id="sidecar-alternative-nan",
+        ),
+        pytest.param(
+            {}, float("nan"), "non-finite reference", id="reference-csv-blank"
+        ),
+    ],
+)
+def test_snapshot_refuses_nonfinite_exclusions(
+    tmp_path, monkeypatch, sidecar_overrides, csv_frozen_value, error
+):
+    run_dir = tmp_path / "run"
+    annotations_dir = tmp_path / "annotations"
+    run_dir.mkdir()
+    annotations_dir.mkdir()
+    monkeypatch.setattr(freeze_snapshot, "RUN_DEST", run_dir)
+    monkeypatch.setattr(freeze_snapshot, "ANNOTATIONS_DEST", annotations_dir)
+
+    entry = _entry(**sidecar_overrides)
+    (run_dir / FILENAME).write_text(json.dumps({"exclusions": [entry]}))
+
+    reference = _reference()
+    reference.loc[0, "value"] = csv_frozen_value
+    reference.to_csv(run_dir / "reference_outputs.csv", index=False)
+
+    adjudication = {
+        "country": "us",
+        "scenario_id": entry["scenario_id"],
+        "variable": entry["variable"],
+        "judge_model": "synthetic-judge",
+        "judge_failure_source": "llm_error",
+        "judge_failure_subtype": "other",
+        "adjudicated_failure_source": "prompt_ambiguity",
+        "adjudicated_failure_subtype": "other",
+        "adjudicated_on": "2026-09-05",
+        "adjudicator": "developer",
+        "reasoning": "The synthetic prompt does not specify the input.",
+        "excluded_from_scoring": True,
+    }
+    (annotations_dir / freeze_snapshot.ADJUDICATIONS_NAME).write_text(
+        json.dumps({"adjudications": [adjudication]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match=error):
+        freeze_snapshot.reference_exclusions_block()
