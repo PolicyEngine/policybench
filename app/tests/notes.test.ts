@@ -8,6 +8,7 @@ import {
   NotesPageContent,
   interpolateNoteText,
 } from "../src/components/NotesContent";
+import { MODEL_RELEASE_DATES } from "../src/modelMeta";
 import { notes } from "../src/notes";
 import artifact from "../src/data.artifact.json";
 import paperSnapshot from "../src/paperSnapshot.json";
@@ -400,7 +401,7 @@ describe("notes", () => {
       "not board rows, since the board scores models answering alone, and the result is circular",
     );
     expect(markup).toContain(
-      "1,065 of the 1,632 facts the prompts state, not counting ages and wages",
+      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name with underscores replaced by spaces, ignoring case.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/tool_pilot_20261015.csv"',
@@ -463,7 +464,7 @@ describe("notes", () => {
     );
     expect(markup).toContain("it replied to the prompt for a Virginia single parent of two.");
     expect(markup).toContain(
-      "The General Services Administration has run America.gov since September 29.",
+      "The General Services Administration runs America.gov.",
     );
     expect(markup).toContain(
       "Between October 14 and 18, PolicyBench sent each of its 100 households to America.gov in a new chat, with the board&#x27;s own prompt in the JSON answer format. It scored every reply as it scores the board.",
@@ -484,12 +485,27 @@ describe("notes", () => {
       "PolicyBench tested America.gov once and skipped the last retry it gives board models, in which it asks again, one at a time, for each answer still missing.",
     );
     expect(markup).toContain(
-      "If PolicyBench ran that retry, it would need at least 73 more chats, and America.gov could rise to 89.8% at most.",
+      "If PolicyBench ran that retry, it would need at least 73 more chats, and America.gov could rise to 89.9% at most.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/america_gov_20261019.csv"',
     );
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+  });
+
+  test("the Gemini 4 Argon note names the public API release date", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-10-14-gemini-4-argon-joins-the-board",
+    )!;
+    const releaseDate = new Date(MODEL_RELEASE_DATES["gemini-4-argon"]);
+    const dateLabel = releaseDate.toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    expect(note.paragraphs[1]).toContain(
+      `released it on the Gemini API on ${dateLabel}.`,
+    );
   });
 
   test("the Gemini 4 Argon note renders its figures", () => {

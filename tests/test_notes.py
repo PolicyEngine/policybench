@@ -10,6 +10,7 @@ import re
 import sys
 from collections import Counter
 from datetime import date, datetime, timezone
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
@@ -5531,6 +5532,10 @@ def test_release_20261014_note_claims() -> None:
     # Gemini 4 Argon reached the public API the day before the release, and
     # is the best Gemini row; Gemini 3.8 Flash was the best before it.
     released = date.fromisoformat(MODEL_RELEASE_DATES[ARGON])
+    assert (
+        f"released it on the Gemini API on {released:%B} {released.day}."
+        in note["paragraphs"][1]
+    )
     assert (date.fromisoformat(note["date"]) - released).days == 1
     gemini = [m for m in names if m.startswith("gemini")]
     assert gemini[0] == ARGON and gemini[1] == "gemini-3.8-flash"
@@ -5653,7 +5658,50 @@ def test_america_gov_note_facts(monkeypatch) -> None:
     assert hashlib.sha256(AGOV_ROWS_PATH.read_bytes()).hexdigest() == meta["sha256"]
     rows = agov.load_rows()
     assert len(rows) == meta["rows"]
+    ref, _ = agov.references()
+    global_weights = payload["globalWeights"]["household"]
+    weights = agov.weights(ref, global_weights)
+    replies = agov.view(rows, payload, meta, retried=True)
+    missing = {key: value for key, value in ref.items() if replies.get(key) is None}
+    # The row-repair bound: every unanswered output answered right. Its exact
+    # score is the board's score, in rationals.
+    best = replies | missing
+    share = agov.rational_share(best, ref, agov.rational_weights(ref, global_weights))
+    assert float(100 * share) == pytest.approx(agov.weighted_exact(best, ref, weights))
+    # "At most": on or above the exact score, by less than a tenth of a point.
+    bound = Fraction(str(note["facts"]["rowRepairMaxRate"])) / 100
+    assert bound - Fraction(1, 1000) < share <= bound
     assert agov.facts(payload, rows, meta) == note["facts"]
+
+
+def test_america_gov_rate_bound_keeps_an_exact_tenth() -> None:
+    """The row-repair bound rounds up from the exact score, so a score exactly on
+    a tenth of a point keeps that tenth. One household with two outputs weighted
+    8.082 and 0.918, only the first right, scores 8.082 / 9 = 89.8% exactly; its
+    float score reads 89.80000000000001, which a float ceiling turns into 89.9."""
+    agov = _america_gov()
+    ref = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 600.0}
+    preds = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 0.0}
+    global_weights = {"snap": 8.082, "ssi": 0.918}
+    weights = agov.rational_weights(ref, global_weights)
+    assert agov.rational_share(preds, ref, weights) == Fraction(898, 1000)
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 89.8
+    # A second household, all right, counts equally: (0.898 + 1) / 2 = 94.9%.
+    ref[("scenario_001", "snap")] = 300.0
+    preds[("scenario_001", "snap")] = 300.0
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 94.9
+
+
+def test_america_gov_rate_bound_rounds_up_above_a_tenth() -> None:
+    """A score just above a tenth of a point takes the next tenth: weights 8.0821
+    and 0.9179 give 8.0821 / 9 = 89.80111...%, so the bound reads 89.9."""
+    agov = _america_gov()
+    ref = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 600.0}
+    preds = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 0.0}
+    global_weights = {"snap": 8.0821, "ssi": 0.9179}
+    weights = agov.rational_weights(ref, global_weights)
+    assert agov.rational_share(preds, ref, weights) == Fraction(80821, 90000)
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 89.9
 
 
 def test_america_gov_split_units_partition_the_prompt() -> None:
@@ -5888,7 +5936,8 @@ def _tool_pilot():
 def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
-    remaining misses, costs, and the prompt labels that are engine variable names."""
+    remaining misses, costs, and the prompt labels that match the household
+    input's name with underscores replaced by spaces, ignoring case."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
     assert note["release"] == RELEASE_20261014
@@ -5901,6 +5950,22 @@ def test_tool_pilot_note_facts(monkeypatch) -> None:
         with path.open(encoding="utf-8", newline="") as source:
             assert sum(1 for _ in csv.DictReader(source)) == recorded["rows"]
     assert tool.facts(payload) == note["facts"]
+    excluded_labels = {"state", "tax year", "age", "gross wages and salaries"}
+    prompt_labels = Counter()
+    for scenario in payload["scenarios"].values():
+        household = scenario["prompt"]["json"].split("Household:", 1)[1]
+        household = household.split(
+            "Provide the following policy quantities for this household:", 1
+        )[0]
+        prompt_labels.update(
+            line[2:].partition(":")[0]
+            for line in household.splitlines()
+            if line.startswith("- ")
+        )
+    stated_facts = sum(
+        count for label, count in prompt_labels.items() if label not in excluded_labels
+    )
+    assert stated_facts == note["facts"]["statedFacts"]
 
 
 def test_tool_pilot_note_predicates(monkeypatch) -> None:

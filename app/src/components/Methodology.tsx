@@ -337,7 +337,8 @@ export default function Methodology({
             </div>
           </div>
           <div className="text-text-muted text-xs">
-            Fixed test set, no tools, US tax year 2026
+            Fixed test set, no tools,{" "}
+            {country === "uk" ? "UK fiscal year 2026-27" : "US tax year 2026"}
           </div>
         </div>
 
