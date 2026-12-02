@@ -286,18 +286,22 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # the OpenRouter endpoint listing, both read 2026-10-13); litellm's price
     # map is not relied on for the id.
     "muse-spark-1.3": {"input": 1.25, "output": 4.25, "cache_read": 0.15},
-    # ergo-1.0: $1.10 / $3.30 per 1M input/output tokens and $0.033 cached
-    # input: Amazon's rate for the US cross-Region inference profile
-    # (aws.amazon.com/ergo/pricing/ and the Bedrock model card,
-    # docs.aws.amazon.com/bedrock/latest/userguide/
+    # ergo-1.0: $1.10 / $3.30 per 1M input/output tokens, $0.033 cached
+    # input and $1.375 cache writes (30-minute cache): Amazon's rate for the
+    # US cross-Region inference profile (aws.amazon.com/ergo/pricing/ and the
+    # Bedrock model card, docs.aws.amazon.com/bedrock/latest/userguide/
     # model-card-amazon-ergo-1-0.html, both read 2026-12-02); the card routes
     # every request to OpenRouter's amazon-bedrock/us endpoint. Amazon's
-    # global profile is $1.00 / $3.00 / $0.03. Amazon also lists cache
-    # writes at $1.375 per 1M on the US profile; with no cache_write rate
-    # here, any cache-write tokens a response reports are reconstructed at
-    # the input rate. litellm 1.95.0's bundled price map has no entry for the
-    # id.
-    "ergo-1.0": {"input": 1.10, "output": 3.30, "cache_read": 0.033},
+    # global profile is $1.00 / $3.00 / $0.03 / $1.25. Cache-write tokens a
+    # response reports are reconstructed at the $1.375 cache-write rate, not
+    # the input rate; OpenRouter's listing for the id gives no cache-write
+    # price. litellm 1.95.0's bundled price map has no entry for the id.
+    "ergo-1.0": {
+        "input": 1.10,
+        "output": 3.30,
+        "cache_read": 0.033,
+        "cache_write": 1.375,
+    },
     # gemini-3.6-flash: $1.50 / $7.50 per 1M input/output tokens (Google
     # launch pricing, 2026-07-21); litellm's price map does not yet cover it.
     "gemini-3.6-flash": {"input": 1.5, "output": 7.5},

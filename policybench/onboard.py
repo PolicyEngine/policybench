@@ -40,7 +40,7 @@ from litellm import completion, responses
 
 from policybench import eval_no_tools as harness
 from policybench.completion_budget import completion_budget_from_kwargs
-from policybench.model_cards import ModelCard, provisional_card
+from policybench.model_cards import ModelCard, card_for, provisional_card
 
 PROBE_FULL_VARIABLE_COUNT = 16
 PROBE_TIMEOUT_SECONDS = 240
@@ -126,8 +126,18 @@ def provisional_probe_card(model_id: str) -> ModelCard:
     Every derived card is thinking-class; the gauntlet fills in the probe
     findings (contract, timeout, cost) on top of this one, and probes a
     model that has no card under it.
+
+    A model whose own card routes it to one OpenRouter endpoint
+    (``openrouter_provider``) keeps that routing: its probes ran on that
+    endpoint, so the derived card must send the board's requests there too.
+    A model with no card, or an unrouted one, gets no routing.
     """
-    return ModelCard(litellm_id=model_id, thinking_budget=True)
+    own = card_for(model_id)
+    return ModelCard(
+        litellm_id=model_id,
+        thinking_budget=True,
+        openrouter_provider=own.openrouter_provider if own is not None else None,
+    )
 
 
 def _probe_request(scenario, variables, model_id, contract):
@@ -341,6 +351,9 @@ def _probe_and_derive(
     if expected is not None:
         expected = round(expected, 3)
 
+    # ``replace`` keeps the provisional card's OpenRouter routing (the
+    # model's own card's), so the suggested card, ``to_dict`` and
+    # ``format_report`` all name the endpoint the probes ran on.
     report.card = replace(
         provisional,
         answer_contract=contract,

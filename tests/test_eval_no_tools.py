@@ -3212,7 +3212,8 @@ def test_ergo_routes_through_openrouter_to_amazon_bedrock_us_at_amazons_us_rate(
     """Amazon Ergo-1.0 runs through OpenRouter, routed to its
     amazon-bedrock/us endpoint alone, at the rate Amazon's pricing page and
     Bedrock model card list for the US cross-Region profile: $1.10 / $3.30
-    per 1M input/output tokens and $0.033 cached input."""
+    per 1M input/output tokens, $0.033 cached input and $1.375 cache
+    writes."""
     from policybench.model_cards import card_for
 
     assert MODELS["ergo-1.0"] == "openrouter/amazon/ergo-1.0"
@@ -3220,6 +3221,7 @@ def test_ergo_routes_through_openrouter_to_amazon_bedrock_us_at_amazons_us_rate(
         "input": 1.10,
         "output": 3.30,
         "cache_read": 0.033,
+        "cache_write": 1.375,
     }
     assert card_for("openrouter/amazon/ergo-1.0").openrouter_provider == (
         "amazon-bedrock/us"
@@ -3227,17 +3229,31 @@ def test_ergo_routes_through_openrouter_to_amazon_bedrock_us_at_amazons_us_rate(
 
 
 @pytest.mark.parametrize(
-    ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "expected"),
+    (
+        "prompt_tokens",
+        "completion_tokens",
+        "cached_prompt_tokens",
+        "cache_write_prompt_tokens",
+        "expected",
+    ),
     [
-        (1_000_000, 0, 0, 1.10),
-        (0, 1_000_000, 0, 3.30),
-        (1_000_000, 1_000_000, 0, 4.40),
-        (1_000_000, 0, 1_000_000, 0.033),
-        (1_000_000, 0, 250_000, 0.83325),
+        (1_000_000, 0, 0, 0, 1.10),
+        (0, 1_000_000, 0, 0, 3.30),
+        (1_000_000, 1_000_000, 0, 0, 4.40),
+        (1_000_000, 0, 1_000_000, 0, 0.033),
+        (1_000_000, 0, 250_000, 0, 0.83325),
+        # 500,000 uncached at $1.10, 250,000 cached at $0.033, 250,000
+        # written to the cache at $1.375 and 1M output at $3.30. At the input
+        # rate the cache writes would come to $4.13325.
+        (1_000_000, 1_000_000, 250_000, 250_000, 4.202),
     ],
 )
 def test_ergo_override_reconstructs_token_costs(
-    prompt_tokens, completion_tokens, cached_prompt_tokens, expected
+    prompt_tokens,
+    completion_tokens,
+    cached_prompt_tokens,
+    cache_write_prompt_tokens,
+    expected,
 ):
     reconstructed = _reconstruct_token_cost(
         model_name="ergo-1.0",
@@ -3245,6 +3261,7 @@ def test_ergo_override_reconstructs_token_costs(
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         cached_prompt_tokens=cached_prompt_tokens,
+        cache_write_prompt_tokens=cache_write_prompt_tokens,
     )
 
     assert reconstructed.usd == pytest.approx(expected)
