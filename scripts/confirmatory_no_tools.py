@@ -56,6 +56,7 @@ from confirmatory_run import (
     classify,
     completed_turns,
     default_completion,
+    longest_write_lines,
     pilot,
     sha256_file,
     write_json,
@@ -595,6 +596,21 @@ def check_baseline(design: dict) -> None:
         raise StateError(f"{at}: {error}") from error
 
 
+def no_tools_write_paths(
+    root: Path, models, folder: str, stage: str, ids
+) -> list[tuple[Path, bool]]:
+    """Every file the stage writes under its runs root, as (path, written
+    whole): each household's final through write_json, its archives by
+    rename, and the invocation lock, opened for append."""
+    paths = [(root / ".confirmatory-no-tools.lock", False)]
+    for model in models:
+        households = root / model / folder / stage / "households"
+        for sid in ids:
+            paths.append((households / f"{sid}.json", True))
+            paths.append((households / "attempts" / f"{sid}-{MAX_RERUNS}.json", False))
+    return paths
+
+
 def stage_problems(design: dict) -> list[str]:
     """Check the baseline, saved histories, treatment, standing and spend
     without a provider.
@@ -750,6 +766,14 @@ class Stage:
         )
         self._lock_file = None
         check_baseline(design)
+        # r9 code 7: every path the stage writes fits before its first write.
+        write_refusals = longest_write_lines(
+            no_tools_write_paths(
+                self.root, self.models, self.folder, self.stage, self.draw_order
+            )
+        )
+        if write_refusals:
+            raise StateError("; ".join(write_refusals))
         self.root.mkdir(parents=True, exist_ok=True)
         self._lock_file = (self.root / ".confirmatory-no-tools.lock").open("a")
         try:

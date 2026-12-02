@@ -10562,6 +10562,409 @@ def test_preflight_refuses_multi_component_stage_and_arm_folders(
     )
 
 
+# r9 code 7: the longest path a stage writes fits before spend. The cases are
+# sized by literal formulas from the names they set, never by the builder:
+# M = 21 (gemini-3.5-flash-lite, the longest model name in both kinds), F the
+# folder of that model's longest arm label, S the stage folder (7), B that
+# label (15 or 7) and b an id's UTF-8 bytes. The households folder is
+# H = R + M + F + S + 14; an attempts temp is H + b + 39 and its final
+# H + b + 17; a households temp H + b + 28; an in-flight temp R + M + b + B + 42;
+# the push snapshot's temp R + 115. A temporary name ends in sixteen 0.
+LONGEST_RULE = "the longest path a stage writes fits before spend rule"
+LONGEST_MODEL = "gemini-3.5-flash-lite"
+ZEROS = "0" * 16
+SNAPSHOT_TEMP = f".anchors.{'0' * 64}.push-snapshot.jsonl.{ZEROS}.tmp"
+
+
+def padded_path(base: Path, total: int, fill: str = "p") -> Path:
+    """A path of exactly `total` bytes under `base`, of components of at most
+    200 characters each."""
+    remaining = total - len(os.fsencode(str(base)))
+    assert remaining > 1, f"{base} leaves no room for {total} bytes"
+    count = -(-remaining // 201)
+    size, longer = divmod(remaining - count, count)
+    sizes = [size + 1] * longer + [size] * (count - longer)
+    path = base.joinpath(*(fill * n for n in sizes))
+    assert len(os.fsencode(str(path))) == total and 0 < min(sizes) <= max(sizes) <= 200
+    return path
+
+
+def longest_path_line(path, count: int) -> str:
+    return (
+        f"the stage would write {path} ({count} bytes); this host's paths must be "
+        "shorter than 1024 bytes: shorten the runs root, a linked folder's path "
+        "or the names"
+    )
+
+
+def longest_name_line(name: str, characters: int) -> str:
+    return (
+        f"the stage would write a file named {name} ({characters} characters), "
+        "past NAME_MAX (255)"
+    )
+
+
+def one_character_folders(design, kind):
+    """Distinct one-character folders, a to g for the calculator arms in ARMS
+    order, a and b for the frontier arms and the web arms, and stage s."""
+    if kind == "calculator":
+        design["arms"] = dict(zip(cr.ARMS, "abcdefg"))
+        design["frontier_arms"] = dict(zip(cr.FRONTIER_ARMS, "ab"))
+    else:
+        design["arms"] = dict(zip(cr.WEB_ARMS, "ab"))
+    design["stage"] = "s"
+
+
+def existing_folder(tmp_path: Path, total: int, fill: str) -> Path:
+    """An existing directory of exactly `total` bytes under tmp_path."""
+    folder = padded_path(tmp_path, total, fill)
+    folder.mkdir(parents=True)
+    return folder
+
+
+LONGEST_CASES = [
+    (case, kind)
+    for case in (
+        "deep-runs",
+        "temp-only",
+        "push-snapshot-temp",
+        "in-flight-longest",
+        "long-household-id",
+        "linked-model-folder",
+        "linked-arm-folder",
+        "mixed-width-name",
+        "mixed-width-path",
+        "linked-host",
+        "just-fits",
+    )
+    for kind in ("calculator", "web")
+    # Web labels are at most 7 characters: an attempts temp leads every
+    # in-flight temp there.
+    if (case, kind) != ("in-flight-longest", "web")
+]
+
+
+def plant_longest_write_case(tmp_path, design, case, kind):
+    """Plant `case` on `design`; return the line the preflight must list, or
+    None for a control."""
+    calculator = kind == "calculator"
+    label = "loo-labels-flat" if calculator else "web+pe3"
+    runs = Path(design["runs"])
+    design["draw_order"] = ["h" * 6]
+    attempt = f".{'h' * 6}-3.json.{ZEROS}.tmp"
+    expected = None
+    if case == "deep-runs":
+        # H = 1,000: the households temp (1,034), the archive temp (1,045) and
+        # the in-flight temp (1,027) cross; the push snapshot's temp is longest.
+        runs = padded_path(tmp_path, 943 if calculator else 951)
+        expected = longest_path_line(runs / SNAPSHOT_TEMP, 1058 if calculator else 1066)
+    elif case == "temp-only":
+        # H = 990: the archive temp, 1,035, is the unique longest; every final fits.
+        design["stage"] = "s" * 30
+        design["arms"][label] = "f" * 30
+        runs = padded_path(tmp_path, 895)
+        expected = longest_path_line(
+            runs
+            / LONGEST_MODEL
+            / ("f" * 30)
+            / ("s" * 30)
+            / "households"
+            / "attempts"
+            / attempt,
+            1035,
+        )
+    elif case in ("push-snapshot-temp", "just-fits"):
+        one_character_folders(design, kind)
+        if case == "push-snapshot-temp":
+            runs = padded_path(tmp_path, 909)
+            expected = longest_path_line(runs / SNAPSHOT_TEMP, 1024)
+        else:
+            runs = padded_path(tmp_path, 908)
+    elif case == "in-flight-longest":
+        one_character_folders(design, kind)
+        design["draw_order"] = ["h" * 60]
+        runs = padded_path(tmp_path, 886)
+        expected = longest_path_line(
+            runs
+            / LONGEST_MODEL
+            / "in-flight"
+            / ("h" * 60)
+            / f".loo-labels-flat-3.json.{ZEROS}.tmp",
+            1024,
+        )
+    elif case == "long-household-id":
+        design["draw_order"] = ["h" * 228]
+        expected = longest_name_line(f".{'h' * 228}-3.json.{ZEROS}.tmp", 257)
+    elif case == "linked-model-folder":
+        # Expanded, the attempts folder is 999 bytes and its archive temp 1,035.
+        target = existing_folder(tmp_path, 955 if calculator else 963, "d")
+        runs.mkdir()
+        (runs / LONGEST_MODEL).symlink_to(target, target_is_directory=True)
+        expected = longest_path_line(
+            target
+            / design["arms"][label]
+            / "confirm"
+            / "households"
+            / "attempts"
+            / attempt,
+            1035,
+        )
+    elif case == "linked-arm-folder":
+        target = existing_folder(tmp_path, 971, "e")
+        (runs / LONGEST_MODEL).mkdir(parents=True)
+        (runs / LONGEST_MODEL / design["arms"][label]).symlink_to(
+            target, target_is_directory=True
+        )
+        expected = longest_path_line(
+            target / "confirm" / "households" / "attempts" / attempt, 1035
+        )
+    elif case == "mixed-width-name":
+        # The CJK id has more bytes (300), the ASCII id more characters.
+        design["draw_order"] = ["a" * 228, "名" * 100]
+        expected = longest_name_line(f".{'a' * 228}-3.json.{ZEROS}.tmp", 257)
+    elif case == "mixed-width-path":
+        # H = 685: the CJK id's archive temp is exactly 1,024 bytes.
+        design["draw_order"] = ["a" * 200, "名" * 100]
+        runs = padded_path(tmp_path, 628 if calculator else 636)
+        expected = longest_path_line(
+            runs
+            / LONGEST_MODEL
+            / design["arms"][label]
+            / "confirm"
+            / "households"
+            / "attempts"
+            / f".{'名' * 100}-3.json.{ZEROS}.tmp",
+            1024,
+        )
+    elif case == "linked-host":
+        # Expanded, host.json's temporary form is 1,014 bytes and
+        # clamshell-guard.log, written in place, 1,002.
+        target = existing_folder(tmp_path, 982, "k")
+        runs.mkdir()
+        (runs / "host").symlink_to(target, target_is_directory=True)
+    design["runs"] = str(runs)
+    return expected
+
+
+@pytest.mark.parametrize(
+    "case, kind", LONGEST_CASES, ids=[f"{case}-{kind}" for case, kind in LONGEST_CASES]
+)
+def test_preflight_refuses_a_stage_whose_longest_write_passes_path_max(
+    tmp_path, write_location_preflight, case, kind
+):
+    """Before spend, every path the stage will create is shorter than 1,024
+    bytes, as passed and with its folders' links followed, a file written
+    whole counted by its temporary name, and every name is within 255
+    characters (r9 code 7). The draw comparison follows and adds its own
+    line, so other lines may be listed beside the expected one."""
+    assert tmp_path == tmp_path.resolve(), "the two spellings agree under tmp_path"
+    _, make = write_location_preflight
+    design = make(kind)
+    expected = plant_longest_write_case(tmp_path, design, case, kind)
+    before = sorted(tmp_path.rglob("*"))
+    problems = cr.preflight(design, (cr.STAGES[kind].models[0],))
+    after = sorted(tmp_path.rglob("*"))
+    if expected is None:
+        assert not any(
+            problem.startswith("the stage would write ") for problem in problems
+        ), f"{LONGEST_RULE}: a control refused: {problems}"
+    else:
+        assert expected in problems and after == before, (
+            f"{LONGEST_RULE}: expected {expected!r} in {problems}; "
+            f"the tree changed: {after != before}"
+        )
+
+
+# r9 code 7, test 2: the writers' families, by a literal table, not the
+# runner's constants. Each pattern is matched against a path relative to the
+# runs root, with its last name unwrapped when it is a temporary write.
+WRITE_FAMILIES = {
+    "in-flight": r"(?P<model>[^/]+)/in-flight/[^/]+/[^/]+-[0-9]+\.json",
+    "household": r"(?P<model>[^/]+)/(?P<arm>[^/]+)/[^/]+/households/[^/]+\.json",
+    "attempt": (
+        r"(?P<model>[^/]+)/(?P<arm>[^/]+)/[^/]+/households/attempts/[^/]+-[0-9]+\.json"
+    ),
+    "model-file": (
+        r"(?P<model>[^/]+)/(?P<name>run-log\.jsonl|admission-log\.jsonl|RESUME\.json)"
+    ),
+    "manifest": r"(?P<model>[^/]+)/manifest-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.json",
+    "run-summary": (
+        r"(?P<model>[^/]+)/run-summary-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.json"
+    ),
+    "resume": (
+        r"(?P<model>[^/]+)/(?P<name>resume|resume-ignored)-[0-9]+\.[0-9]{3}\.json"
+    ),
+    "host": (
+        r"host/(?P<name>host\.json|host-log\.jsonl|host-error\.txt"
+        r"|clamshell-guard\.log|pmset\.log)"
+    ),
+    "root": r"(?P<name>anchors\.jsonl|anchor-pushes\.jsonl|stage\.lock)",
+    "push-snapshot": r"anchors\.[0-9a-f]{64}\.push-snapshot\.jsonl",
+}
+TEMPORARY_FORM = re.compile(r"\.(?P<name>.+)\.[0-9a-f]{16}\.tmp")
+BOUND_RULE = "the longest-write candidates bound every path a stage writes rule"
+
+
+def write_key(root: Path, path, temporary: bool):
+    """(family, temporary or final, model, arm, name) of `path` under `root`,
+    or None when no family matches."""
+    parts = Path(path).relative_to(root).parts
+    last = parts[-1]
+    if temporary:
+        unwrapped = TEMPORARY_FORM.fullmatch(last)
+        if unwrapped is None:
+            return None
+        last = unwrapped["name"]
+    relative = "/".join((*parts[:-1], last))
+    for family, pattern in WRITE_FAMILIES.items():
+        found = re.fullmatch(pattern, relative)
+        if found:
+            groups = found.groupdict()
+            return (
+                family,
+                "temporary" if temporary else "final",
+                groups.get("model") or "",
+                groups.get("arm") or "",
+                groups.get("name") or "",
+            )
+    return None
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_longest_write_bounds_every_path_a_stage_writes(world, monkeypatch, kind):
+    """Every path a run writes under its runs root, temporary or final, has a
+    candidate of the same family, model, arm and fixed name at least as long,
+    and a candidate counts a temporary form exactly when its writer makes one
+    (r9 code 7). The run forces a provider rerun, an operator pause with its
+    RESUME.json and rename, both archives and the final push."""
+    replaced = []
+    real_replace = os.replace
+
+    def recording_replace(src, dst, *args, **kwargs):
+        replaced.append((os.fspath(src), os.fspath(dst)))
+        return real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", recording_replace)
+    model = "gpt-6-luna"
+    if kind == "calculator":
+        w = world(models=(model, "gemini-4-argon"))
+        rerun, paused = "pe", "pe3"
+    else:
+        w = world(kind="web", models=(model,))
+        rerun, paused = "web", "web+pe3"
+    sid = w.draw_order[0]
+    w.provider.specs = {
+        (model, rerun, sid, 1): {
+            "status": "provider_error",
+            "error": "RateLimitError: synthetic transport",
+        },
+        (model, paused, sid, 1): {
+            "status": "provider_error",
+            "error": "AuthenticationError: synthetic account",
+            "turns": 0,
+            "resume_after": 0.03,
+        },
+    }
+    w.execute()
+    root = w.runs()
+    recorded = []
+    for src, dst in replaced:
+        for path, temporary in ((src, True), (dst, False)):
+            if Path(path).is_relative_to(root):
+                recorded.append((Path(path), temporary))
+    recorded += [(path, False) for path in root.rglob("*") if path.is_file()]
+    keys = {
+        (path, temporary): write_key(root, path, temporary)
+        for path, temporary in recorded
+    }
+    # (a) every recorded or listed path matches a family.
+    unmatched = sorted(str(path) for (path, _), key in keys.items() if key is None)
+    assert not unmatched, f"{BOUND_RULE}: writes the table doesn't name: {unmatched}"
+    # (b) the run forced each writer.
+    found = set(keys.values())
+    fixed = {
+        ("model-file", "run-log.jsonl"),
+        ("model-file", "admission-log.jsonl"),
+        ("model-file", "RESUME.json"),
+        ("host", "host.json"),
+        ("host", "host-log.jsonl"),
+        ("host", "clamshell-guard.log"),
+        ("host", "pmset.log"),
+        ("root", "anchors.jsonl"),
+        ("root", "anchor-pushes.jsonl"),
+    }
+    temporaries = {
+        "in-flight",
+        "household",
+        "attempt",
+        "model-file",
+        "manifest",
+        "run-summary",
+        "host",
+        "push-snapshot",
+    }
+    assert (
+        {key[0] for key in found} == set(WRITE_FAMILIES)
+        and fixed <= {(key[0], key[4]) for key in found}
+        and temporaries <= {key[0] for key in found if key[1] == "temporary"}
+        and {("model-file", "RESUME.json"), ("host", "host.json")}
+        <= {(key[0], key[4]) for key in found if key[1] == "temporary"}
+    ), f"{BOUND_RULE}: the run didn't force every writer: {sorted(found)}"
+    # (c) each path has a candidate with its key at least as long in bytes.
+    candidates = cr.longest_write_paths(w.design)
+    bounds: dict = {}
+    for path, whole in candidates:
+        forms = [(path, False)]
+        if whole:
+            forms.append((path.parent / f".{path.name}.{'0' * 16}.tmp", True))
+        for form, temporary in forms:
+            key = write_key(root, form, temporary)
+            if key is not None:
+                size = len(os.fsencode(str(form)))
+                bounds[key] = max(bounds.get(key, 0), size)
+    short = sorted(
+        (str(path), len(os.fsencode(str(path))), bounds.get(key))
+        for (path, _), key in keys.items()
+        if bounds.get(key, -1) < len(os.fsencode(str(path)))
+    )
+    assert not short, f"{BOUND_RULE}: paths no candidate bounds: {short}"
+    # (d) a candidate is whole exactly when its writer makes a temporary form.
+    written_whole = {(key[0], key[4]) for key in found if key[1] == "temporary"}
+    wrong = sorted(
+        (str(path), whole)
+        for path, whole in candidates
+        if (key := write_key(root, path, False)) is not None
+        and whole != ((key[0], key[4]) in written_whole)
+    )
+    assert not wrong, f"{BOUND_RULE}: candidates with the wrong temporary form: {wrong}"
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_preflight_lists_workers_with_folder_refusals(
+    tmp_path, write_location_preflight, kind
+):
+    """A design that reaches the folder guard lists its workers and folder
+    refusals together (r9 code 9ii)."""
+    _, make = write_location_preflight
+    design = make(kind)
+    design["stage"] = "/abs"
+    design["workers"] = 5
+    before = sorted(tmp_path.rglob("*"))
+    problems = cr.preflight(design, (cr.STAGES[kind].models[0],))
+    after = sorted(tmp_path.rglob("*"))
+    assert (
+        problems
+        == [
+            "the design's workers must be at most 4: 5",
+            "the design's stage must be one ordinary path component: '/abs'",
+        ]
+        and after == before
+    ), (
+        "a workers refusal is listed with the folder refusals rule: "
+        f"{problems}; the tree changed: {after != before}"
+    )
+
+
 @pytest.mark.parametrize("kind", ["calculator", "web"])
 def test_a_dangling_transit_link_under_a_sub_folder_arm_refuses_before_spend(
     tmp_path, write_location_preflight, monkeypatch, capsys, kind

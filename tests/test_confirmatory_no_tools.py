@@ -514,6 +514,82 @@ def test_baseline_exclusions_must_exist_and_hash_before_startup(setup, fault):
         stage(setup)
 
 
+# r9 code 7: the no-tools stage's longest write, sized by literal formulas:
+# with R the runs root's bytes and b an id's, the households folder of
+# gemini-3.5-flash-lite (21) under none/confirmatory is H = R + 51; its final
+# is H + b + 6, its temporary form H + b + 28, the archive attempts/<id>-2.json
+# H + b + 17 and the lock R + 28.
+LONGEST_RULE = "the longest path a stage writes fits before spend rule"
+
+
+def padded_path(base: Path, total: int, fill: str = "p") -> Path:
+    """A path of exactly `total` bytes under `base`, of components of at most
+    200 characters each."""
+    remaining = total - len(os.fsencode(str(base)))
+    assert remaining > 1, f"{base} leaves no room for {total} bytes"
+    count = -(-remaining // 201)
+    size, longer = divmod(remaining - count, count)
+    sizes = [size + 1] * longer + [size] * (count - longer)
+    path = base.joinpath(*(fill * n for n in sizes))
+    assert len(os.fsencode(str(path))) == total and 0 < min(sizes) <= max(sizes) <= 200
+    return path
+
+
+@pytest.mark.parametrize("case", ["deep-root", "long-household-id", "just-fits"])
+def test_stage_refuses_a_longest_write_past_path_max_before_its_first_write(
+    setup, tmp_path, case
+):
+    """The stage checks every path it writes, for every drawn id, before its
+    first write: a final by its temporary name, an archive and the lock by
+    their own (r9 code 7)."""
+    assert tmp_path == tmp_path.resolve(), "the two spellings agree under tmp_path"
+    design = setup["design"]
+    if case == "long-household-id":
+        draw = ["h" * 229]
+    else:
+        draw = ["h" * 6]
+        runs = padded_path(tmp_path, 939 if case == "deep-root" else 938)
+        design["no_tools"]["runs"] = str(runs)
+    root = Path(design["no_tools"]["runs"])
+    design["draw_order"] = draw
+    setup["board"] = {
+        "scenarios": {sid: SimpleNamespace(id=sid) for sid in draw},
+        "variables": {sid: ["snap"] for sid in draw},
+    }
+    provider = Provider()
+    caught = None
+    held = False
+    try:
+        with stage(setup, provider) as plan:
+            lock = root / ".confirmatory-no-tools.lock"
+            held = plan._lock_file is not None and lock.is_file()
+    except nt.StateError as error:
+        caught = str(error)
+    if case == "just-fits":
+        # The households temp is 1,023 bytes. Counted with a temporary form,
+        # which a rename never gets, the archive would be 1,034 and refuse.
+        assert caught is None and held, (
+            f"{LONGEST_RULE}: the control refused: {caught!r}; lock held: {held}"
+        )
+        return
+    if case == "deep-root":
+        expected = (
+            f"the stage would write {root}/gemini-3.5-flash-lite/none/confirmatory/"
+            f"households/.hhhhhh.json.{'0' * 16}.tmp (1024 bytes); this host's paths "
+            "must be shorter than 1024 bytes: shorten the runs root, a linked "
+            "folder's path or the names"
+        )
+    else:
+        expected = (
+            f"the stage would write a file named .{'h' * 229}.json.{'0' * 16}.tmp "
+            "(256 characters), past NAME_MAX (255)"
+        )
+    assert caught == expected and not root.exists() and provider.calls == [], (
+        f"{LONGEST_RULE}: caught {caught!r}; runs root exists: {root.exists()}; "
+        f"calls {provider.calls}"
+    )
+
+
 def test_archive_identity_and_rerun_eligibility_are_checked_directly(setup):
     first = paused(setup)
     first.archive(nt.CHEAP[0], "h2")

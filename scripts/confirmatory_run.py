@@ -4697,6 +4697,143 @@ def write_location_problems(design: dict) -> list[str]:
     return problems
 
 
+def longest_write_paths(design: dict) -> list[tuple[Path, bool]]:
+    """Every file the stage writes under its runs root, once, as (path, whole)
+    (r9 code 7): `path` is its final name, as stage_write_locations names the
+    locations and the writers name the files, and `whole` is true for a file
+    written through write_whole (directly or through write_json) and false
+    for one appended to, written in place or renamed into place.
+
+    It lists current destinations only, and names the model folder's files
+    itself: MODEL_FOLDER_FILES' three .tmp names are never opened. Two drawn
+    ids set the household names: the one with the most bytes, which sets the
+    longest paths, and the one with the most characters, which sets the
+    longest names. Parts it can't know are stand-ins of the same length: the
+    anchor head as sixty-four 0, and the %Y-%m-%dT%H%M%SZ and
+    f"{time.time():.3f}" stamps as zeros. A model's in-flight names take its
+    longest arm label, and its archives the last number the rerun limit
+    allows."""
+    stage = stage_for(design)
+    root = Path(design["runs"])
+    ids = list(design["draw_order"])
+    drawn = []
+    if ids:
+        byte_id = max(ids, key=lambda sid: len(os.fsencode(sid)))
+        name_id = max(ids, key=len)
+        drawn = list(dict.fromkeys((byte_id, name_id)))
+    stamp = "0000-00-00T000000Z"  # time.strftime("%Y-%m-%dT%H%M%SZ")
+    resumed = "0000000000.000"  # f"{time.time():.3f}"
+    candidates = []
+    for model in stage.models:
+        folder = root / model
+        labels = stage.arms_for(model)
+        longest_label = max(labels, key=len)
+        for sid in drawn:
+            in_flight = folder / "in-flight" / sid
+            candidates.append(
+                (in_flight / f"{longest_label}-{1 + MAX_RERUNS}.json", True)
+            )
+        for label in labels:
+            households = (
+                folder
+                / design[stage.folder_key_for(model)][label]
+                / design["stage"]
+                / "households"
+            )
+            for sid in drawn:
+                finals = [
+                    households / f"{sid}.json",
+                    households / "attempts" / f"{sid}-{1 + MAX_RERUNS}.json",
+                ]
+                candidates.extend((final, True) for final in finals)
+        candidates.extend(
+            [
+                (folder / "run-log.jsonl", False),
+                (folder / "admission-log.jsonl", False),
+                (folder / "RESUME.json", True),
+                (folder / f"manifest-{stamp}.json", True),
+                (folder / f"run-summary-{stamp}.json", True),
+                (folder / f"resume-{resumed}.json", False),
+                (folder / f"resume-ignored-{resumed}.json", False),
+            ]
+        )
+    host = root / "host"
+    candidates.extend(
+        [
+            (host / "host.json", True),
+            (host / "host-log.jsonl", False),
+            (host / "host-error.txt", False),
+            (host / "clamshell-guard.log", False),
+            (host / "pmset.log", False),
+        ]
+    )
+    candidates.extend(
+        [
+            (root / "anchors.jsonl", False),
+            (root / "anchor-pushes.jsonl", False),
+            (root / STAGE_LOCK, False),
+            (root / f"anchors.{'0' * 64}.push-snapshot.jsonl", True),
+        ]
+    )
+    return candidates
+
+
+def longest_write_lines(candidates: list[tuple[Path, bool]]) -> list[str]:
+    """Refuse a path past PATH_MAX or a name past NAME_MAX among `candidates`
+    (r9 code 7), each a (final path, written whole) pair.
+
+    Each path counts in two spellings, as passed and with every existing link
+    in its folder followed, its own name not followed (the writers' exclusive
+    create, os.replace, Path.rename and the stage lock's O_NOFOLLOW don't
+    follow it), and a file written whole counts its temporary form,
+    WRITE_TEMP_EXTRA bytes longer. The path line names the longest spelling
+    at or past PATH_MAX as its writer creates it: a temporary form with its
+    random digits as sixteen 0. The name line names the first name past
+    NAME_MAX among the names as passed. A resolution error is
+    PathIdentity.resolve's ValueError."""
+    identities = PathIdentity()
+    too_long = None
+    name_too_long = None
+    for path, whole in candidates:
+        extra = WRITE_TEMP_EXTRA if whole else 0
+        expanded = identities.resolve(path.parent) / path.name
+        for spelling in (path, expanded):
+            count = len(os.fsencode(str(spelling))) + extra
+            if count >= PATH_MAX and (too_long is None or count > too_long[0]):
+                created = spelling
+                if whole:
+                    created = spelling.with_name(f".{spelling.name}.{'0' * 16}.tmp")
+                too_long = (count, created)
+        if name_too_long is None:
+            for name in path.parts[:-1]:
+                if len(name) > NAME_MAX:
+                    name_too_long = (name, len(name))
+                    break
+        if name_too_long is None and len(path.name) + extra > NAME_MAX:
+            name = f".{path.name}.{'0' * 16}.tmp" if whole else path.name
+            name_too_long = (name, len(path.name) + extra)
+    lines = []
+    if too_long:
+        count, created = too_long
+        lines.append(
+            f"the stage would write {created} ({count} bytes); this host's paths "
+            f"must be shorter than {PATH_MAX} bytes: shorten the runs root, a "
+            "linked folder's path or the names"
+        )
+    if name_too_long:
+        name, characters = name_too_long
+        lines.append(
+            f"the stage would write a file named {name} ({characters} characters), "
+            f"past NAME_MAX ({NAME_MAX})"
+        )
+    return lines
+
+
+def longest_write_problems(design: dict) -> list[str]:
+    """The longest path a stage writes fits before spend (r9 code 7)."""
+    return longest_write_lines(longest_write_paths(design))
+
+
 def restart_manifest_problems(
     design: dict, stage: Stage, design_sha256: str | None
 ) -> list[str]:
@@ -5121,6 +5258,11 @@ def bytecode_problems(interpreter=None) -> list[str]:
 
 
 NAME_MAX = 255  # characters; this Mac's data volume refuses a longer name
+# The longest-write check (r9 code 7) counts a file written through
+# write_whole by the temporary name write_whole opens beside it, and holds
+# every path a stage writes under PATH_MAX.
+PATH_MAX = 1024  # bytes, with the terminating NUL; this Mac's limit
+WRITE_TEMP_EXTRA = 22  # write_whole's "." and ".<16 hex>.tmp"
 
 
 def one_component(value) -> bool:
@@ -5201,21 +5343,6 @@ def _preflight(
         and any(key in design for key in ("frontier_arms", "frontier_models"))
     ):
         return ["the design's arms are not the registered ones"]
-    # r8 code 9: the stage and each arm value name one folder under a model's
-    # folder, by the gate's test, before any check below joins them to runs.
-    folders = [("stage", design["stage"])]
-    for key in mappings:
-        if isinstance(design[key], dict):
-            folders += [
-                (f"{key}.{label}", value) for label, value in design[key].items()
-            ]
-    bad_folders = [
-        f"the design's {where} must be one ordinary path component: {value!r}"
-        for where, value in folders
-        if not one_component(value)
-    ]
-    if bad_folders:
-        return bad_folders
     if problems is None:
         problems = []
     # Run.__init__ converts workers with int(): refuse every value but an int of
@@ -5228,7 +5355,26 @@ def _preflight(
         problems.append(
             f"the design's workers must be at most {MAX_WORKERS}: {workers!r}"
         )
+    # r8 code 9: the stage and each arm value name one folder under a model's
+    # folder, by the gate's test, before any check below joins them to runs.
+    # A workers refusal above is listed with them (r9 code 9ii).
+    folders = [("stage", design["stage"])]
+    for key in mappings:
+        if isinstance(design[key], dict):
+            folders += [
+                (f"{key}.{label}", value) for label, value in design[key].items()
+            ]
+    bad_folders = [
+        f"the design's {where} must be one ordinary path component: {value!r}"
+        for where, value in folders
+        if not one_component(value)
+    ]
+    if bad_folders:
+        problems.extend(bad_folders)
+        return problems
     problems.extend(write_location_problems(design))
+    # r9 code 7: every path the stage writes fits PATH_MAX and NAME_MAX.
+    problems.extend(longest_write_problems(design))
     problems.extend(restart_manifest_problems(design, stage, design_sha256))
     problems.extend(leftover_stage_problems(design, stage))
     lock_left = stage_lock_problem(Path(design["runs"]))
