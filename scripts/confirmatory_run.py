@@ -4949,7 +4949,7 @@ def checkout_git_bytes(root: Path, *args: str) -> bytes:
     ``checkout_git`` fails: a read that exits nonzero, or that Git can't
     start, raises with Git's message."""
     try:
-        read = subprocess.run(
+        answer = subprocess.run(
             ["git", "-C", str(root), "--no-optional-locks", *args],
             capture_output=True,
         )
@@ -4957,17 +4957,17 @@ def checkout_git_bytes(root: Path, *args: str) -> bytes:
         raise ValueError(
             f"git {' '.join(args)} in {root} failed (not started): {error}"
         ) from None
-    if read.returncode:
+    if answer.returncode:
         stderr = "; ".join(
             line.strip()
-            for line in read.stderr.decode(errors="replace").splitlines()
+            for line in answer.stderr.decode(errors="replace").splitlines()
             if line.strip()
         )
         raise ValueError(
             f"git {' '.join(args)} in {root} failed "
-            f"(exit {read.returncode}): {stderr or 'Git wrote no message'}"
+            f"(exit {answer.returncode}): {stderr or 'Git wrote no message'}"
         )
-    return read.stdout
+    return answer.stdout
 
 
 IMPORTABLE_SUFFIXES = tuple(s.encode() for s in importlib.machinery.all_suffixes())
