@@ -8207,7 +8207,54 @@ ANCHOR_CLONE_FAULTS = {
         "confirmatory-anchor.lock must be absent or a writable regular file"
     ),
     "git-directory-read-only": ".git must be writable by this user",
+    "worktree-read-only": "its top folder must accept the helper's rename",
+    "worktree-immutable": "its top folder must accept the helper's rename",
+    "worktree-entry-immutable": "anchors.jsonl is immutable or append-only",
+    "worktree-sticky-foreign": "its top folder must accept the helper's rename",
+    "worktree-alias-immutable": "its top folder must accept the helper's rename",
+    "worktree-alias-sticky-foreign": "its top folder must accept the helper's rename",
+    "git-directory-immutable": ".git must accept the helper's staging file",
 }
+
+# The effective user the sticky-folder faults and their control stub in, so
+# they hold whoever runs the tests, root included. Their planted owner is the
+# next number.
+STICKY_TEST_USER = 4242
+
+
+def plant_metadata(monkeypatch, names, *, link=None, **fields):
+    """Make os.stat and os.lstat report `fields` over the real values for
+    `names` (one file or folder under each of its names), and os.stat
+    report them for `link`, a symlink naming it, when it follows the link;
+    os.lstat(link) keeps the link's own metadata. It wraps the current
+    os.stat and os.lstat, so two plants compose."""
+    from types import SimpleNamespace
+
+    planted = {os.fspath(name) for name in names}
+    followed = planted | ({os.fspath(link)} if link is not None else set())
+    real_stat, real_lstat = os.stat, os.lstat
+
+    def named(path):
+        return os.fspath(path) if isinstance(path, (str, os.PathLike)) else None
+
+    def altered(result):
+        values = {f: getattr(result, f) for f in dir(result) if f.startswith("st_")}
+        return SimpleNamespace(**(values | fields))
+
+    def fake_stat(path, *args, **kwargs):
+        result = real_stat(path, *args, **kwargs)
+        key = named(path)
+        follow = kwargs.get("follow_symlinks", True)
+        if key in planted or (follow and key in followed):
+            return altered(result)
+        return result
+
+    def fake_lstat(path, *args, **kwargs):
+        result = real_lstat(path, *args, **kwargs)
+        return altered(result) if named(path) in planted else result
+
+    monkeypatch.setattr(cr.os, "stat", fake_stat)
+    monkeypatch.setattr(cr.os, "lstat", fake_lstat)
 
 
 def anchor_clone_fault_layout(tmp_path, monkeypatch, anchor_git_config, kind, fault):
@@ -8354,6 +8401,68 @@ def anchor_clone_fault_layout(tmp_path, monkeypatch, anchor_git_config, kind, fa
             return real_access(path, mode, *args, **kwargs)
 
         monkeypatch.setattr(cr.os, "access", access)
+    elif fault == "worktree-read-only":
+        # The review's trigger, as a stub, as git-directory-read-only is: the
+        # helper's rename into a top folder this user can't write fails.
+        real_top_access = os.access
+        top = os.fspath(repo)
+
+        def top_access(path, mode, *args, **kwargs):
+            if os.fspath(path) == top:
+                return False
+            return real_top_access(path, mode, *args, **kwargs)
+
+        monkeypatch.setattr(cr.os, "access", top_access)
+    elif fault == "worktree-immutable":
+        plant_metadata(monkeypatch, [repo], st_flags=stat.UF_IMMUTABLE)
+    elif fault in ("worktree-entry-immutable", "worktree-sticky-foreign"):
+        # An empty anchors.jsonl, committed so the clone stays clean, that the
+        # rename would replace.
+        (repo / "anchors.jsonl").write_text("")
+        commit_synthetic_anchor_file(repo)
+        if fault == "worktree-entry-immutable":
+            plant_metadata(
+                monkeypatch, [repo / "anchors.jsonl"], st_flags=stat.UF_IMMUTABLE
+            )
+        else:
+            monkeypatch.setattr(cr.os, "geteuid", lambda: STICKY_TEST_USER)
+            mode = repo.stat().st_mode
+            plant_metadata(
+                monkeypatch,
+                [repo],
+                st_mode=mode | stat.S_ISVTX,
+                st_uid=STICKY_TEST_USER + 1,
+            )
+            plant_metadata(
+                monkeypatch, [repo / "anchors.jsonl"], st_uid=STICKY_TEST_USER + 1
+            )
+    elif fault in ("worktree-alias-immutable", "worktree-alias-sticky-foreign"):
+        # --repo names the top folder through a link, as accepted_anchor_layout's
+        # symlink-top does; the helper's rename writes into the link's target.
+        alias = tmp_path / "anchor-top-alias"
+        alias.symlink_to(repo, target_is_directory=True)
+        selected = alias
+        if fault == "worktree-alias-immutable":
+            plant_metadata(monkeypatch, [repo], link=alias, st_flags=stat.UF_IMMUTABLE)
+        else:
+            (repo / "anchors.jsonl").write_text("")
+            commit_synthetic_anchor_file(repo)
+            monkeypatch.setattr(cr.os, "geteuid", lambda: STICKY_TEST_USER)
+            mode = repo.stat().st_mode
+            plant_metadata(
+                monkeypatch,
+                [repo],
+                link=alias,
+                st_mode=mode | stat.S_ISVTX,
+                st_uid=STICKY_TEST_USER + 1,
+            )
+            plant_metadata(
+                monkeypatch,
+                [repo / "anchors.jsonl", alias / "anchors.jsonl"],
+                st_uid=STICKY_TEST_USER + 1,
+            )
+    elif fault == "git-directory-immutable":
+        plant_metadata(monkeypatch, [repo / ".git"], st_flags=stat.UF_IMMUTABLE)
     else:
         raise AssertionError(f"no anchor-clone fault named {fault!r}")
     return str(selected)
@@ -8376,6 +8485,95 @@ def test_anchor_clone_refuses_unusable_local_state(
     assert any(ANCHOR_CLONE_FAULTS[fault] in problem for problem in problems), (
         f"anchor clone {fault} prerequisite rule: {problems}"
     )
+
+
+def test_a_read_only_clone_root_fails_the_helper_s_rename(
+    tmp_path, monkeypatch, anchor_git_config
+):
+    """The review's own repro on the real file system: a searchable 0555
+    clone root with a writable .git on the same device. The preflight refuses
+    it, and the helper's rename of its staged copy into the root fails there,
+    with nothing left behind. Git stays unreachable: the synthetic clone's
+    origin is the registered repository, and a run whose rename succeeded
+    would go on to push to it. Root writes into any folder, so this skips
+    under root; it is no catcher."""
+    if os.geteuid() == 0:
+        pytest.skip("root can rename into a read-only folder")
+    import confirmatory_anchor
+
+    rule = "a read-only clone root fails the helper's rename itself rule"
+    repo = synthetic_anchor_clone(tmp_path, "calculator")
+    snapshot = tmp_path / "snapshot.jsonl"
+    snapshot.write_bytes(b'{"time": 1.0}\n')
+    git_calls = []
+
+    def unreachable(*args):
+        git_calls.append(args)
+        raise AssertionError(f"{rule}: the helper reached Git: {args}")
+
+    monkeypatch.setattr(confirmatory_anchor, "git", unreachable)
+    real_replace = confirmatory_anchor.os.replace
+    replaced = []
+
+    def replace(source, destination):
+        replaced.append((Path(source), Path(destination)))
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(confirmatory_anchor.os, "replace", replace)
+    mode = stat.S_IMODE(repo.stat().st_mode)
+    repo.chmod(0o555)
+    try:
+        problems = cr.anchor_clone_problems(
+            ["anchor", "--repo", str(repo)], cr.STAGES["calculator"]
+        )
+        assert any(
+            "its top folder must accept the helper's rename" in problem
+            for problem in problems
+        ), f"{rule}: {problems}"
+        with pytest.raises(PermissionError) as raised:
+            confirmatory_anchor.main(["--repo", str(repo), str(snapshot)])
+        assert raised.value.errno == errno.EACCES, f"{rule}: {raised.value!r}"
+        assert os.fspath(raised.value.filename2) == os.fspath(repo / "anchors.jsonl"), (
+            f"{rule}: {raised.value!r}"
+        )
+        assert [destination for _, destination in replaced] == [
+            repo / "anchors.jsonl"
+        ], f"{rule}: {replaced}"
+        assert git_calls == [], f"{rule}: {git_calls}"
+        left = sorted((repo / ".git").glob("anchors.jsonl.*.tmp"))
+        assert left == [], f"{rule}: {left}"
+        assert not os.path.lexists(repo / "anchors.jsonl"), rule
+    finally:
+        repo.chmod(mode)
+
+
+@pytest.mark.parametrize("kind", ["calculator", "web"])
+def test_anchor_clone_accepts_a_sticky_foreign_top_folder_without_anchors_jsonl(
+    tmp_path, monkeypatch, anchor_git_config, kind
+):
+    """With no anchors.jsonl the helper's rename replaces nothing, so a sticky
+    top folder that belongs to another user can't refuse it: the preflight
+    accepts the clone, and the helper's prerequisites hold as data. The
+    effective user is stubbed, so this holds under root too."""
+    rule = "the anchor clone's rename destinations accept the helper's renames rule"
+    repo = synthetic_anchor_clone(tmp_path, kind)
+    monkeypatch.setattr(cr.os, "geteuid", lambda: STICKY_TEST_USER)
+    mode = repo.stat().st_mode
+    plant_metadata(
+        monkeypatch,
+        [repo],
+        st_mode=mode | stat.S_ISVTX,
+        st_uid=STICKY_TEST_USER + 1,
+    )
+    planted = os.stat(repo)
+    assert planted.st_mode & stat.S_ISVTX and planted.st_uid != os.geteuid(), (
+        f"{rule}: the top folder reads sticky and another user's"
+    )
+    problems = cr.anchor_clone_problems(
+        ["anchor", "--repo", str(repo)], cr.STAGES[kind]
+    )
+    assert problems == [], f"{rule}: {problems}"
+    assert_anchor_helper_prerequisites(str(repo))
 
 
 ANCHOR_CLONE_OVERLAP_CASES = (
@@ -8623,6 +8821,15 @@ def assert_anchor_helper_prerequisites(repo_argument):
         "accepted anchor clone has its lock folder and no stale lock rule"
     )
     anchor_lock = dotgit / "confirmatory-anchor.lock"
+    # The helper's rename writes into the top folder (os.stat follows a
+    # top-level link to it) and replaces anchors.jsonl when it exists; it
+    # creates and removes its staging file in .git.
+    blocking = cr.RENAME_BLOCKING_FLAGS
+    top_status = os.stat(repo)
+    try:
+        chain_status = os.lstat(repo / "anchors.jsonl")
+    except FileNotFoundError:
+        chain_status = None
     assert (
         (
             not os.path.lexists(anchor_lock)
@@ -8633,6 +8840,20 @@ def assert_anchor_helper_prerequisites(repo_argument):
         )
         and os.access(dotgit, os.W_OK | os.X_OK)
         and os.stat(repo).st_dev == dotgit.lstat().st_dev
+        and os.access(repo, os.W_OK | os.X_OK)
+        and not getattr(top_status, "st_flags", 0) & blocking
+        and not getattr(os.stat(dotgit), "st_flags", 0) & blocking
+        and (
+            chain_status is None
+            or (
+                not getattr(chain_status, "st_flags", 0) & blocking
+                and (
+                    not top_status.st_mode & stat.S_ISVTX
+                    or os.geteuid() == 0
+                    or os.geteuid() in (top_status.st_uid, chain_status.st_uid)
+                )
+            )
+        )
     ), "accepted anchor clone meets the helper's lock and staging prerequisites rule"
     chain = repo / "anchors.jsonl"
     try:

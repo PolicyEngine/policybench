@@ -3506,6 +3506,56 @@ def projection_problems(design: dict, stage: Stage) -> list[str]:
         return [f"the registered expected-cost projection: {error}"]
 
 
+# The file flags under which rename(2) refuses to write into or remove from a
+# folder, or to replace a file, whoever runs it (EPERM; `man 2 rename`).
+RENAME_BLOCKING_FLAGS = (
+    stat.UF_IMMUTABLE | stat.SF_IMMUTABLE | stat.UF_APPEND | stat.SF_APPEND
+)
+
+
+def rename_folder_problem(
+    folder: Path, entry: Path | None, *, access: bool = True
+) -> str | None:
+    """Say why `folder` would refuse the anchor helper's rename for this user,
+    or return None.
+
+    These are the conditions rename(2) and open(2) name for EACCES, EPERM and
+    EROFS: a folder this user can't write and search (read only when `access`
+    is true), an immutable or append-only folder, an immutable or append-only
+    `entry` the rename would replace, and a sticky folder where neither the
+    folder nor the existing `entry` belongs to this user. The folder is read
+    with `os.stat`, which follows a link that names it, as the rename writes
+    into the link's target; the entry with `os.lstat`, since the rename
+    replaces the entry itself. An absent entry blocks nothing: the rename then
+    replaces nothing, so a sticky folder can't refuse it. Each check reads
+    modes, flags and owners only; it creates and renames nothing."""
+    folder_unwritable = access and not os.access(folder, os.W_OK | os.X_OK)
+    if folder_unwritable:
+        return "it is not writable by this user"
+    folder_status = os.stat(folder)
+    blocking_flags = getattr(folder_status, "st_flags", 0) & RENAME_BLOCKING_FLAGS
+    if blocking_flags:
+        return "it is immutable or append-only"
+    try:
+        entry_status = None if entry is None else os.lstat(entry)
+    except FileNotFoundError:
+        entry_status = None
+    if entry_status is None:
+        return None
+    entry_flags = getattr(entry_status, "st_flags", 0) & RENAME_BLOCKING_FLAGS
+    if entry_flags:
+        return f"{entry.name} is immutable or append-only"
+    effective_user = os.geteuid()
+    sticky_foreign = (
+        bool(folder_status.st_mode & stat.S_ISVTX)
+        and effective_user != 0
+        and effective_user not in (folder_status.st_uid, entry_status.st_uid)
+    )
+    if sticky_foreign:
+        return f"it is sticky and neither it nor {entry.name} belongs to this user"
+    return None
+
+
 def anchor_clone_problems(command, stage: Stage) -> list[str]:
     """Check only local anchor-clone metadata; never fetch, push or start a
     file-system monitor."""
@@ -3853,11 +3903,20 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
         # that no other process holds, and .git must be writable and on the
         # working tree's file system. The probe opens the lock read-only and
         # creates and writes nothing; the empty, unheld lock every helper run
-        # leaves passes.
+        # leaves passes. The helper renames into the working tree's top folder
+        # (through a top-level link, into the link's target), so that folder
+        # must accept the rename: writable and searchable by this user, neither
+        # it nor an existing anchors.jsonl immutable or append-only, and, when
+        # it is sticky with anchors.jsonl present, the folder or the file this
+        # user's. In .git the helper creates its lock and staging file and
+        # removes the staged name, so .git must not be immutable or
+        # append-only either (rename_folder_problem).
         anchor_lock_problem = None
         held_lock_problem = None
         git_directory_problem = None
         device_problem = None
+        worktree_problem = None
+        git_rename_problem = None
         if real_git_directory:
             anchor_lock = git_directory / ANCHOR_LOCK_NAME
             anchor_lock_label = f"the anchor clone {repo}: .git/{ANCHOR_LOCK_NAME}"
@@ -3904,6 +3963,18 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
                     "the working tree; the helper's rename into the working tree "
                     "would fail"
                 )
+            worktree_reason = rename_folder_problem(repo, repo / "anchors.jsonl")
+            if worktree_reason is not None:
+                worktree_problem = (
+                    f"the anchor clone {repo}: its top folder must accept the "
+                    f"helper's rename of anchors.jsonl: {worktree_reason}"
+                )
+            git_rename_reason = rename_folder_problem(git_directory, None, access=False)
+            if git_rename_reason is not None:
+                git_rename_problem = (
+                    f"the anchor clone {repo}: .git must accept the helper's "
+                    f"staging file: {git_rename_reason}"
+                )
         if anchor_lock_problem is not None:
             problems.append(anchor_lock_problem)
         if held_lock_problem is not None:
@@ -3912,6 +3983,10 @@ def anchor_clone_problems(command, stage: Stage) -> list[str]:
             problems.append(git_directory_problem)
         if device_problem is not None:
             problems.append(device_problem)
+        if worktree_problem is not None:
+            problems.append(worktree_problem)
+        if git_rename_problem is not None:
+            problems.append(git_rename_problem)
         return problems
     except OSError as error:
         return [f"the anchor clone {repo}: cannot read Git metadata: {error}"]
