@@ -2,17 +2,20 @@
 
 A card may name the one OpenRouter endpoint allowed to serve its model. Every
 request builder then sends ``extra_body={"provider": {"only": [<slug>],
-"allow_fallbacks": False}}``, the routing joins the disk-cache namespace and
-the run's treatment fingerprint, and a card without the field sends, caches
-and fingerprints exactly what it did before the field existed.
+"allow_fallbacks": False, "require_parameters": True}}``, the routing joins
+the disk-cache namespace and the run's treatment fingerprint, and a card
+without the field sends, caches and fingerprints exactly what it did before
+the field existed. A card-less OpenRouter variant of a routed model
+(``<id>:nitro``) is refused rather than sent unrouted.
 
-These are unit tests and send nothing. The wire test runs LiteLLM's own
-request path and replaces only ``httpx.Client.send`` with a stub that records
+These are unit tests and send nothing. The wire tests run LiteLLM's own
+request path and replace only ``httpx.Client.send`` with a stub that records
 the body and answers from this file; a socket connection fails any test.
 """
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import hashlib
 import json
@@ -33,6 +36,7 @@ from policybench.config import MODELS
 from policybench.eval_no_tools import (
     _apply_openrouter_routing,
     _chat_completion_request_kwargs,
+    _extract_usage_metadata,
     _litellm_call_kwargs,
     _request_explanations_once,
     _response_cache_hit,
@@ -46,6 +50,7 @@ from policybench.model_cards import (
     PROMPT_CONTRACT_VERSION,
     ModelCard,
     openrouter_routing_for,
+    refuse_unrouted_variant,
 )
 from policybench.scenarios import Person, Scenario, scenario_to_dict
 from policybench.supervisor import Supervisor
@@ -63,11 +68,12 @@ BASE_NAMESPACE = f"policybench:{PROMPT_CONTRACT_VERSION}"
 # An existing OpenRouter card, routed only inside the tests that say so.
 ROUTED = "openrouter/meta/muse-wonder"
 SLUG = "example-host/us"
-ROUTING = {"only": [SLUG], "allow_fallbacks": False}
+ROUTING = {"only": [SLUG], "allow_fallbacks": False, "require_parameters": True}
 ROUTING_NAMESPACE = (
     f"{BASE_NAMESPACE}:{ROUTED}:openrouter_provider="
-    '{"allow_fallbacks":false,"only":["example-host/us"]}'
+    '{"allow_fallbacks":false,"only":["example-host/us"],"require_parameters":true}'
 )
+ERGO = "openrouter/amazon/ergo-1.0"
 CALLBACK_LISTS = (
     "input_callback",
     "success_callback",
@@ -395,9 +401,45 @@ def test_routing_extends_an_effort_namespace(monkeypatch):
     assert request["cache"] == {
         "namespace": (
             f"{BASE_NAMESPACE}:{ROUTED}:effort=high:openrouter_provider="
-            '{"allow_fallbacks":false,"only":["example-host/us"]}'
+            '{"allow_fallbacks":false,"only":["example-host/us"],'
+            '"require_parameters":true}'
         )
     }
+
+
+def test_ergo_requires_its_endpoint_to_support_every_parameter():
+    """OpenRouter refuses a routed request carrying a parameter the endpoint
+    does not support, rather than sending it there with the parameter
+    dropped, so a probe fails loudly instead of changing the treatment."""
+    assert openrouter_routing_for(ERGO) == {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    for request in _harness_requests(ERGO).values():
+        assert request["extra_body"]["provider"]["require_parameters"] is True
+
+
+@pytest.mark.parametrize(
+    "namespace", [None, f"{BASE_NAMESPACE}:{ROUTED}:effort=high"], ids=["own", "effort"]
+)
+def test_routing_a_request_twice_changes_nothing(namespace, monkeypatch):
+    _route(monkeypatch)
+    request = {"model": ROUTED, "extra_body": {"transforms": []}}
+    if namespace is not None:
+        request["cache"] = {"namespace": namespace}
+
+    _apply_openrouter_routing(request, ROUTED)
+    once = copy.deepcopy(request)
+    _apply_openrouter_routing(request, ROUTED)
+
+    assert request == once
+    assert request["cache"]["namespace"].count(":openrouter_provider=") == 1
+    for builder in ("answers", "repair", "explanations"):
+        built = _harness_requests(ROUTED)[builder]
+        as_built = copy.deepcopy(built)
+        _apply_openrouter_routing(built, ROUTED)
+        assert built == as_built
 
 
 def test_the_fingerprint_records_the_routing_and_a_resume_refuses_a_change(
@@ -449,6 +491,74 @@ def test_routing_on_an_id_openrouter_does_not_serve_fails_closed(model_id, monke
         openrouter_routing_for(model_id)
     with pytest.raises(ValueError, match="openrouter_provider"):
         _harness_requests(model_id)
+
+
+# OpenRouter serves a model under variant suffixes after ":" too. A card-less
+# variant would carry no routing, so any of the model's endpoints could serve it.
+VARIANTS = ("nitro", "floor", "free", "thinking")
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_a_card_less_variant_of_a_routed_model_fails_closed(variant, monkeypatch):
+    model_id = f"{ERGO}:{variant}"
+    assert MODEL_CARDS.get(model_id) is None
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        refuse_unrouted_variant(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _apply_openrouter_routing({"model": model_id}, model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _harness_requests(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _probe_requests(model_id)
+    # A card routed only inside this test refuses its variants the same way.
+    routed_variant = f"{ROUTED}:{variant}"
+    assert openrouter_routing_for(routed_variant) is None
+    _route(monkeypatch)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(routed_variant)
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    [
+        # A card's own id keeps its routing, or its lack of one.
+        (
+            ERGO,
+            {
+                "only": ["amazon-bedrock/us"],
+                "allow_fallbacks": False,
+                "require_parameters": True,
+            },
+        ),
+        ("openrouter/z-ai/glm-5.3", None),
+        # A variant of an unrouted card, and of an id with no card at all.
+        ("openrouter/z-ai/glm-5.3:nitro", None),
+        ("openrouter/example/no-card:nitro", None),
+        ("openrouter/example/no-card", None),
+        # Ids OpenRouter does not serve, with and without a colon.
+        ("gpt-6.2-astra", None),
+        ("claude-opus-5-5", None),
+        ("example/ergo-1.0:nitro", None),
+    ],
+)
+def test_other_ids_keep_their_routing_lookup(model_id, expected):
+    refuse_unrouted_variant(model_id)
+    assert openrouter_routing_for(model_id) == expected
+
+
+def test_a_variant_with_a_card_of_its_own_uses_that_card(monkeypatch):
+    variant = f"{ERGO}:nitro"
+    monkeypatch.setitem(MODEL_CARDS, variant, ModelCard(litellm_id=variant))
+    refuse_unrouted_variant(variant)
+    assert openrouter_routing_for(variant) is None
+    monkeypatch.setitem(
+        MODEL_CARDS,
+        variant,
+        ModelCard(litellm_id=variant, openrouter_provider="example-host/us"),
+    )
+    assert openrouter_routing_for(variant)["only"] == ["example-host/us"]
 
 
 @pytest.mark.parametrize("slug", ["", " example-host/us", "example-host/us ", 1])
@@ -538,3 +648,67 @@ def test_the_routing_reaches_openrouter_and_never_shares_an_answer(
     assert _send_answers() == (plain, True)
     assert len(wire) == 2
     assert plain != routed
+
+
+# --- Cache-write cost through LiteLLM's OpenRouter response path -------------
+#
+# OpenRouter reports cache traffic in ``usage.prompt_tokens_details``:
+# ``cached_tokens`` (reads) and ``cache_write_tokens`` (writes), beside
+# ``prompt_tokens``, ``completion_tokens`` and its own ``cost``. LiteLLM 1.95.0's
+# OpenRouter transformation keeps that block: OpenrouterConfig.transform_response
+# goes through the OpenAI one, which builds ``litellm.Usage(**usage)``, and
+# ``PromptTokensDetailsWrapper`` keeps ``cache_write_tokens`` (its canonical
+# name for writes). The harness's extractor then prices the counts at Ergo's
+# override. The test sends the request through LiteLLM, so a release that
+# dropped or renamed the field would fail it.
+
+ERGO_USAGE = {
+    "prompt_tokens": 1_000_000,
+    "completion_tokens": 1_000_000,
+    "total_tokens": 2_000_000,
+    "prompt_tokens_details": {"cached_tokens": 500_000, "cache_write_tokens": 250_000},
+    "completion_tokens_details": {"reasoning_tokens": 600_000},
+    # OpenRouter's own figure, kept apart from the reconstruction.
+    "cost": 3.5,
+}
+
+
+def test_ergos_cache_writes_and_reads_are_priced_at_amazons_us_rates(monkeypatch):
+    sent: list[dict] = []
+
+    def send(self, request, **_kwargs):
+        sent.append(json.loads(request.content))
+        answer = {
+            **_chat_answer(len(sent)),
+            "model": "amazon/ergo-1.0",
+            "provider": "Amazon Bedrock",
+            "usage": ERGO_USAGE,
+        }
+        return httpx.Response(200, json=answer, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-value-not-a-key")
+    messages, request = _chat_completion_request_kwargs(SCENARIO, VARIABLES, ERGO)
+
+    response = _run_request_with_wall_timeout(harness.completion, request)
+    usage = _extract_usage_metadata(
+        response, ERGO, messages, response.choices[0].message.content or ""
+    )
+
+    assert len(sent) == 1
+    assert sent[0]["provider"] == openrouter_routing_for(ERGO)
+    assert usage["prompt_tokens"] == 1_000_000
+    assert usage["completion_tokens"] == 1_000_000
+    assert usage["cached_prompt_tokens"] == 500_000
+    assert usage["cache_write_prompt_tokens"] == 250_000
+    # 250,000 uncached at $1.10, 500,000 cache reads at $0.033, 250,000 cache
+    # writes at $1.375 and 1M output at $3.30 per 1M. With the writes at the
+    # input rate the total would be $3.8665; with the reads there, $4.46875.
+    expected = (
+        250_000 * 1.10 + 500_000 * 0.033 + 250_000 * 1.375 + 1_000_000 * 3.30
+    ) / 1_000_000
+    assert expected == pytest.approx(3.93525)
+    assert usage["reconstructed_cost_usd"] == pytest.approx(expected)
+    assert usage["total_cost_usd"] == pytest.approx(expected)
+    assert usage["cost_is_estimated"] is False
+    assert usage["provider_reported_cost_usd"] == pytest.approx(3.5)

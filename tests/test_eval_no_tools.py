@@ -3243,8 +3243,8 @@ def test_ergo_routes_through_openrouter_to_amazon_bedrock_us_at_amazons_us_rate(
         (1_000_000, 0, 1_000_000, 0, 0.033),
         (1_000_000, 0, 250_000, 0, 0.83325),
         # 500,000 uncached at $1.10, 250,000 cached at $0.033, 250,000
-        # written to the cache at $1.375 and 1M output at $3.30. At the input
-        # rate the cache writes would come to $4.13325.
+        # written to the cache at $1.375 and 1M output at $3.30. With the
+        # writes at the input rate the whole cost would be $4.13325.
         (1_000_000, 1_000_000, 250_000, 250_000, 4.202),
     ],
 )
@@ -3993,7 +3993,11 @@ def test_ergo_request_forces_the_answer_tool_routes_to_bedrock_us_and_sets_no_re
     )
 
     model_id = "openrouter/amazon/ergo-1.0"
-    routing = {"only": ["amazon-bedrock/us"], "allow_fallbacks": False}
+    routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
     assert _answer_contract_for_model(model_id, env={}) == "tool"
     assert _thinking_configuration(model_id) == {"mode": "provider_default"}
     assert _request_timeout_seconds(model_id) == 300

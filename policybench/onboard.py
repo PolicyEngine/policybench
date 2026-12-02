@@ -40,7 +40,12 @@ from litellm import completion, responses
 
 from policybench import eval_no_tools as harness
 from policybench.completion_budget import completion_budget_from_kwargs
-from policybench.model_cards import ModelCard, card_for, provisional_card
+from policybench.model_cards import (
+    ModelCard,
+    card_for,
+    provisional_card,
+    refuse_unrouted_variant,
+)
 
 PROBE_FULL_VARIABLE_COUNT = 16
 PROBE_TIMEOUT_SECONDS = 240
@@ -113,11 +118,24 @@ class GauntletReport:
             "model_id": self.model_id,
             "probes": [vars(p) for p in self.probes],
             "unscorable_reason": self.unscorable_reason,
-            "card": vars(self.card) if self.card else None,
+            "card": _card_record(self.card) if self.card else None,
             "aborted": self.aborted,
-            "probe_card": vars(self.probe_card) if self.probe_card else None,
+            "probe_card": _card_record(self.probe_card) if self.probe_card else None,
             "probe_card_provisional": self.probe_card_provisional,
         }
+
+
+def _card_record(card: ModelCard) -> dict:
+    """A card's fields as the report writes them.
+
+    ``openrouter_provider`` appears only when the card routes its model, so
+    every unrouted model's report is byte for byte what it was before routing
+    existed. ``ModelCard(**record)`` gives the card back either way.
+    """
+    record = dict(vars(card))
+    if record.get("openrouter_provider") is None:
+        record.pop("openrouter_provider", None)
+    return record
 
 
 def provisional_probe_card(model_id: str) -> ModelCard:
@@ -130,8 +148,12 @@ def provisional_probe_card(model_id: str) -> ModelCard:
     A model whose own card routes it to one OpenRouter endpoint
     (``openrouter_provider``) keeps that routing: its probes ran on that
     endpoint, so the derived card must send the board's requests there too.
-    A model with no card, or an unrouted one, gets no routing.
+    A model with no card, or an unrouted one, gets no routing. A card-less
+    OpenRouter variant of a routed model (``openrouter/amazon/ergo-1.0:nitro``)
+    raises ValueError instead (``refuse_unrouted_variant``): its probes would
+    otherwise run on whichever endpoint OpenRouter picks.
     """
+    refuse_unrouted_variant(model_id)
     own = card_for(model_id)
     return ModelCard(
         litellm_id=model_id,
@@ -283,7 +305,8 @@ def run_gauntlet(model_id: str, scenario, full_variables: list[str]) -> Gauntlet
     ``provisional_probe_card``, which ``card_for`` serves only while the
     probes run, so the completion budget and timeout match the card the
     gauntlet derives and ``MODEL_CARDS`` is unchanged afterwards, even if a
-    probe raises.
+    probe raises. A card-less OpenRouter variant of a routed model raises
+    ValueError before any probe or registration (``provisional_probe_card``).
     """
     report = GauntletReport(model_id=model_id)
     provisional = provisional_probe_card(model_id)
@@ -416,5 +439,5 @@ def format_report(report: GauntletReport) -> str:
         )
     else:
         lines.append("Suggested ModelCard (add to policybench/model_cards.py):")
-        lines.append(json.dumps(vars(report.card), indent=2))
+        lines.append(json.dumps(_card_record(report.card), indent=2))
     return "\n".join(lines)

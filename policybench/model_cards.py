@@ -74,9 +74,9 @@ class ModelCard:
     provider_max_completion_tokens: int | None = None
     # OpenRouter provider routing: the slug of the one OpenRouter endpoint
     # allowed to serve the model, as OpenRouter's endpoint listing tags it
-    # (provider, then region). None sends no routing preference and leaves
-    # the choice of host to OpenRouter. Only an ``openrouter/`` id may set
-    # it; see ``openrouter_routing_for``.
+    # (provider, then variant or region). None sends no routing preference
+    # and leaves the choice of host to OpenRouter. Only an ``openrouter/`` id
+    # may set it; see ``openrouter_routing_for``.
     openrouter_provider: str | None = None
     # Measured during onboarding; informs the run supervisor's projection
     # before live per-scenario costs exist.
@@ -1399,7 +1399,10 @@ MODEL_CARDS: dict[str, ModelCard] = {
     # - openrouter_provider "amazon-bedrock/us": every request goes through
     #   OpenRouter to that one endpoint, with fallbacks off (config.py MODELS
     #   lists OpenRouter's three endpoints for the model). PolicyBench has no
-    #   Bedrock access of its own.
+    #   Bedrock access of its own. The routing also turns require_parameters
+    #   on, so OpenRouter refuses a request that carries a parameter the
+    #   endpoint does not support instead of dropping it: chosen so the first
+    #   probe fails loudly if a parameter is unsupported.
     # - thinking_budget True: Amazon says the model always reasons ("Amazon
     #   Ergo-1.0 always reasons. A reasoning effort of `none` returns a 400
     #   error."; docs.aws.amazon.com/bedrock/latest/userguide/
@@ -1409,8 +1412,9 @@ MODEL_CARDS: dict[str, ModelCard] = {
     #   model-card-amazon-ergo-1-0.html, read 2026-12-02). The thinking class
     #   starts at 16,384 tokens. The harness sends no reasoning parameter.
     #   Amazon's Chat Completions sample lists effort levels low, medium,
-    #   high, xhigh and max, and no Amazon page says which effort Bedrock
-    #   applies when a request names none.
+    #   high, xhigh and max. Neither Amazon's pages nor OpenRouter's model
+    #   listing says which effort OpenRouter forwards or Bedrock applies when
+    #   a request names none.
     # - answer_contract None: the board's default, the forced answer tool.
     #   Amazon's model card lists client-side tool use and structured outputs
     #   among the supported features; the onboarding gauntlet decides.
@@ -1429,12 +1433,16 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "Written 2026-12-02 from Amazon's own pages, before onboarding; "
             "Amazon released the model on 2026-12-01. Requests go through "
             "OpenRouter to its amazon-bedrock/us endpoint only, with "
-            "fallbacks off. They carry no reasoning parameter and no "
-            "temperature or other sampling setting. Amazon says the model "
-            "always reasons and that a reasoning effort of none is an error on "
-            "Bedrock; its pages do not say which effort Bedrock applies when a "
-            "request names none. The answer contract, timeout, starting budget "
-            "and expected cost wait on onboarding."
+            "fallbacks off and require_parameters on, so OpenRouter refuses "
+            "a request carrying a parameter the endpoint does not support "
+            "instead of dropping it; chosen so the first probe fails loudly "
+            "if a parameter is unsupported. They carry no reasoning parameter "
+            "and no temperature or other sampling setting. Amazon says the "
+            "model always reasons and that a reasoning effort of none is an "
+            "error on Bedrock; neither Amazon's pages nor OpenRouter's model "
+            "listing says which effort OpenRouter forwards or Bedrock applies "
+            "when a request names none. The answer contract, timeout, "
+            "starting budget and expected cost wait on onboarding."
         ),
     ),
     "openrouter/z-ai/glm-5.2": ModelCard(
@@ -1476,27 +1484,66 @@ def card_for(model_id: str) -> ModelCard | None:
     return MODEL_CARDS.get(model_id)
 
 
+def refuse_unrouted_variant(model_id: str) -> None:
+    """Refuse an OpenRouter variant id that would run without its routing.
+
+    OpenRouter also serves a model under a variant suffix after ``:`` (for
+    example ``openrouter/amazon/ergo-1.0:nitro``). An ``openrouter/`` id with
+    no card of its own carries no routing, so OpenRouter may serve it from
+    any of the model's endpoints. When the id before the ``:`` belongs to a
+    card that sets ``openrouter_provider``, this raises ValueError rather
+    than let the variant run unrouted. Every other id
+    passes: one with a card of its own, one with no ``:``, one that is not an
+    ``openrouter/`` id, and one whose base has no card or an unrouted one.
+    """
+    if not model_id.startswith("openrouter/") or ":" not in model_id:
+        return
+    if card_for(model_id) is not None:
+        return
+    base = model_id.split(":", 1)[0]
+    base_card = card_for(base)
+    if base_card is None or base_card.openrouter_provider is None:
+        return
+    raise ValueError(
+        f"{model_id} has no card, but {base}'s card sets openrouter_provider "
+        f"{base_card.openrouter_provider!r}, so the variant would run with no "
+        "routing; use the card's id or give the variant a card of its own"
+    )
+
+
 def openrouter_routing_for(model_id: str) -> dict | None:
     """Return the OpenRouter ``provider`` preferences a model's requests carry.
 
     None when the model's card sets no ``openrouter_provider``: its requests
     then carry no routing at all. Otherwise the requests name that one
     endpoint in ``only``, OpenRouter's provider allowlist, and turn
-    ``allow_fallbacks`` off, so no other host may serve them (OpenRouter's
-    provider-selection guide, openrouter.ai/docs/guides/routing/
-    provider-selection). Raises ValueError for routing on an id OpenRouter
-    does not serve, so the request never goes out without the routing its
-    card records.
+    ``allow_fallbacks`` off, so no other host may serve them. They also turn
+    ``require_parameters`` on, so OpenRouter refuses a request carrying a
+    parameter the endpoint does not support instead of sending it there and
+    dropping the parameter: the first probe of a routed model fails loudly if
+    a parameter is unsupported (OpenRouter's provider-selection guide,
+    openrouter.ai/docs/guides/routing/provider-selection).
+
+    Raises ValueError for routing on an id OpenRouter does not serve, and
+    for a card-less variant of a routed model (``refuse_unrouted_variant``),
+    so no request goes out without the routing its card records.
     """
     card = card_for(model_id)
-    if card is None or card.openrouter_provider is None:
+    if card is None:
+        refuse_unrouted_variant(model_id)
+        return None
+    if card.openrouter_provider is None:
         return None
     if not model_id.startswith("openrouter/"):
         raise ValueError(
             f"{model_id}'s card sets openrouter_provider, but only an "
             "openrouter/ id is served through OpenRouter"
         )
-    return {"only": [card.openrouter_provider], "allow_fallbacks": False}
+    return {
+        "only": [card.openrouter_provider],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
 
 
 @contextmanager

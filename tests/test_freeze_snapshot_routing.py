@@ -39,8 +39,12 @@ from policybench.supervisor import Supervisor  # noqa: E402
 ERGO = "ergo-1.0"
 # An existing OpenRouter card without routing.
 UNROUTED = "muse-wonder"
-ERGO_ROUTING = {"only": ["amazon-bedrock/us"], "allow_fallbacks": False}
-OTHER_ROUTING = {"only": ["amazon-bedrock/global"], "allow_fallbacks": False}
+ERGO_ROUTING = {
+    "only": ["amazon-bedrock/us"],
+    "allow_fallbacks": False,
+    "require_parameters": True,
+}
+OTHER_ROUTING = {**ERGO_ROUTING, "only": ["amazon-bedrock/global"]}
 SCENARIO = Scenario(
     id="mini",
     state="CA",
@@ -61,8 +65,8 @@ EXPECTED = {
     "request_timeout_seconds": 300,
     "max_repair_rounds": 2,
 }
-US = {"only": ["example-host/us"], "allow_fallbacks": False}
-GLOBAL = {"only": ["example-host/global"], "allow_fallbacks": False}
+US = {"only": ["example-host/us"], "allow_fallbacks": False, "require_parameters": True}
+GLOBAL = {**US, "only": ["example-host/global"]}
 
 
 @pytest.fixture(autouse=True)
@@ -100,6 +104,10 @@ def _validate(fingerprint: dict, expected: dict, tmp_path: Path):
 # --- The check ------------------------------------------------------------------
 
 
+# The two one-sided cases fail without the explicit openrouter_provider
+# comparison. The two-slugs case passes without it: both sides carry the field,
+# so the comparison of the fields they share already refuses it. It guards that
+# shared-field path.
 @pytest.mark.parametrize(
     ("run_routing", "registry_routing"),
     [(US, None), (None, US), (US, GLOBAL)],

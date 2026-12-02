@@ -1578,8 +1578,9 @@ def _apply_openrouter_routing(request_kwargs: dict, model_id: str) -> None:
     a routed request and an unrouted one for the same prompt would share a
     key, and the disk cache would replay an answer from a host the routing
     excludes. The routing's own namespace keeps the two apart, as the effort
-    override's does. Raises ValueError (``openrouter_routing_for``) for
-    routing on an id OpenRouter does not serve.
+    override's does. A second call on the same request changes nothing.
+    Raises ValueError (``openrouter_routing_for``) for routing on an id
+    OpenRouter does not serve, or for a card-less variant of a routed model.
     """
     routing = openrouter_routing_for(model_id)
     if routing is None:
@@ -1606,15 +1607,20 @@ def _openrouter_routing_cache_namespace(
     """The disk-cache namespace of a request that carries OpenRouter routing.
 
     ``namespace`` is one the request already has (an effort override's, which
-    names the model); without one the routing extends the cache's own.
+    names the model); without one the routing extends the cache's own. A
+    namespace that already ends with this routing is returned as it is, so
+    routing a request twice gives the namespace of routing it once.
     """
     preferences = json.dumps(routing, sort_keys=True, separators=(",", ":"))
+    suffix = f":openrouter_provider={preferences}"
     if namespace is None:
         base = getattr(litellm.cache, "namespace", None) or (
             f"policybench:{PROMPT_CONTRACT_VERSION}"
         )
         namespace = f"{base}:{model_id}"
-    return f"{namespace}:openrouter_provider={preferences}"
+    elif namespace.endswith(suffix):
+        return namespace
+    return f"{namespace}{suffix}"
 
 
 def _chat_completion_request_kwargs(
