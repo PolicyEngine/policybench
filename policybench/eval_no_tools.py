@@ -38,6 +38,7 @@ from policybench.model_cards import (
     card_for,
     completion_budget_ceiling_for,
     explanation_chunk_size_for,
+    openrouter_routing_for,
 )
 from policybench.policyengine_runtime import resolve_policyengine_bundles
 from policybench.prompts import (
@@ -1561,6 +1562,61 @@ def _effort_cache_namespace(model_id: str, effort: str) -> str:
     return f"{base}:{model_id}:effort={effort}"
 
 
+def _apply_openrouter_routing(request_kwargs: dict, model_id: str) -> None:
+    """Add the card's OpenRouter provider routing to a request, in place.
+
+    Every request builder calls this once the rest of the request is built:
+    the answer and explanation requests on the chat and Responses transports
+    here, and both branches of the onboarding probe. A model whose card sets
+    no ``openrouter_provider`` gets nothing: no key is added, so its request,
+    disk-cache key and namespace are byte for byte what they were before
+    routing existed.
+
+    With routing, the preferences go in ``extra_body``. LiteLLM 1.95.0 merges
+    ``extra_body`` into the top level of the body it sends OpenRouter, so the
+    request carries ``provider``. Its cache key leaves ``extra_body`` out, so
+    a routed request and an unrouted one for the same prompt would share a
+    key, and the disk cache would replay an answer from a host the routing
+    excludes. The routing's own namespace keeps the two apart, as the effort
+    override's does. Raises ValueError (``openrouter_routing_for``) for
+    routing on an id OpenRouter does not serve.
+    """
+    routing = openrouter_routing_for(model_id)
+    if routing is None:
+        return
+    extra_body = dict(request_kwargs.get("extra_body") or {})
+    if extra_body.get("provider", routing) != routing:
+        raise ValueError(
+            f"{model_id}'s request already carries OpenRouter provider "
+            f"preferences {extra_body['provider']!r}; its card records {routing!r}"
+        )
+    request_kwargs["extra_body"] = {**extra_body, "provider": routing}
+    cache = dict(request_kwargs.get("cache") or {})
+    request_kwargs["cache"] = {
+        **cache,
+        "namespace": _openrouter_routing_cache_namespace(
+            model_id, routing, namespace=cache.get("namespace")
+        ),
+    }
+
+
+def _openrouter_routing_cache_namespace(
+    model_id: str, routing: dict, *, namespace: str | None = None
+) -> str:
+    """The disk-cache namespace of a request that carries OpenRouter routing.
+
+    ``namespace`` is one the request already has (an effort override's, which
+    names the model); without one the routing extends the cache's own.
+    """
+    preferences = json.dumps(routing, sort_keys=True, separators=(",", ":"))
+    if namespace is None:
+        base = getattr(litellm.cache, "namespace", None) or (
+            f"policybench:{PROMPT_CONTRACT_VERSION}"
+        )
+        namespace = f"{base}:{model_id}"
+    return f"{namespace}:openrouter_provider={preferences}"
+
+
 def _chat_completion_request_kwargs(
     scenario: Scenario,
     variables: list[str],
@@ -1602,6 +1658,7 @@ def _chat_completion_request_kwargs(
     else:
         request_kwargs["response_format"] = {"type": "json_object"}
     _apply_thinking_configuration(request_kwargs, model_id)
+    _apply_openrouter_routing(request_kwargs, model_id)
     return messages, request_kwargs
 
 
@@ -1650,6 +1707,7 @@ def _responses_request_kwargs(
             }
         )
     _apply_thinking_configuration(request_kwargs, model_id)
+    _apply_openrouter_routing(request_kwargs, model_id)
     return [{"role": "user", "content": prompt}], request_kwargs
 
 
@@ -2606,6 +2664,7 @@ def _request_explanations_once(
             },
         }
         _apply_thinking_configuration(request_kwargs, model_id)
+        _apply_openrouter_routing(request_kwargs, model_id)
         request_fn = responses
     else:
         messages = [{"role": "user", "content": prompt}]
@@ -2635,6 +2694,7 @@ def _request_explanations_once(
         else:
             request_kwargs["response_format"] = {"type": "json_object"}
         _apply_thinking_configuration(request_kwargs, model_id)
+        _apply_openrouter_routing(request_kwargs, model_id)
         request_fn = completion
 
     if completion_budget_tokens is not None:
@@ -3699,6 +3759,11 @@ def _treatment_metadata(
             "thinking": _thinking_configuration(model_id, env=env),
             "request_timeout_seconds": _request_timeout_seconds(model_id, env=env),
         }
+        # Only a routed model records routing, so every other model's resume
+        # metadata is unchanged; a change of routing then fails the resume.
+        routing = openrouter_routing_for(model_id)
+        if routing is not None:
+            treatment[name]["openrouter_provider"] = routing
     return treatment
 
 

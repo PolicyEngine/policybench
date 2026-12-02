@@ -72,10 +72,33 @@ class ModelCard:
     # escalation ceiling. This is distinct from ``completion_token_cap``,
     # which selects the model's starting budget rather than limiting retries.
     provider_max_completion_tokens: int | None = None
+    # OpenRouter provider routing: the slug of the one OpenRouter endpoint
+    # allowed to serve the model, as OpenRouter's endpoint listing tags it
+    # (provider, then region). None sends no routing preference and leaves
+    # the choice of host to OpenRouter. Only an ``openrouter/`` id may set
+    # it; see ``openrouter_routing_for``.
+    openrouter_provider: str | None = None
     # Measured during onboarding; informs the run supervisor's projection
     # before live per-scenario costs exist.
     expected_cost_per_scenario_usd: float | None = None
     notes: str = ""
+
+    def __post_init__(self) -> None:
+        # Fail closed: routing on another provider's id would otherwise be
+        # recorded on the card while no request could carry it.
+        if self.openrouter_provider is None:
+            return
+        if not self.litellm_id.startswith("openrouter/"):
+            raise ValueError(
+                f"{self.litellm_id} sets openrouter_provider, but only an "
+                "openrouter/ id is served through OpenRouter"
+            )
+        slug = self.openrouter_provider
+        if not isinstance(slug, str) or not slug or slug != slug.strip():
+            raise ValueError(
+                f"{self.litellm_id}'s openrouter_provider must be an endpoint "
+                f"slug with no surrounding space, got {slug!r}"
+            )
 
 
 MODEL_CARDS: dict[str, ModelCard] = {
@@ -1407,6 +1430,29 @@ MODEL_CARDS: dict[str, ModelCard] = {
 
 def card_for(model_id: str) -> ModelCard | None:
     return MODEL_CARDS.get(model_id)
+
+
+def openrouter_routing_for(model_id: str) -> dict | None:
+    """Return the OpenRouter ``provider`` preferences a model's requests carry.
+
+    None when the model's card sets no ``openrouter_provider``: its requests
+    then carry no routing at all. Otherwise the requests name that one
+    endpoint in ``only``, OpenRouter's provider allowlist, and turn
+    ``allow_fallbacks`` off, so no other host may serve them (OpenRouter's
+    provider-selection guide, openrouter.ai/docs/guides/routing/
+    provider-selection). Raises ValueError for routing on an id OpenRouter
+    does not serve, so the request never goes out without the routing its
+    card records.
+    """
+    card = card_for(model_id)
+    if card is None or card.openrouter_provider is None:
+        return None
+    if not model_id.startswith("openrouter/"):
+        raise ValueError(
+            f"{model_id}'s card sets openrouter_provider, but only an "
+            "openrouter/ id is served through OpenRouter"
+        )
+    return {"only": [card.openrouter_provider], "allow_fallbacks": False}
 
 
 @contextmanager

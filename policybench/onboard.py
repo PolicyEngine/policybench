@@ -169,6 +169,7 @@ def _probe_request(scenario, variables, model_id, contract):
                     },
                 }
             )
+        harness._apply_openrouter_routing(kwargs, model_id)
         return messages, kwargs, responses
 
     kwargs = {
@@ -195,6 +196,9 @@ def _probe_request(scenario, variables, model_id, contract):
         )
     else:
         kwargs["response_format"] = {"type": "json_object"}
+    # Probes reach the same host the board's requests do: a probe on another
+    # host would shape the card from a different serving stack.
+    harness._apply_openrouter_routing(kwargs, model_id)
     return messages, kwargs, completion
 
 
