@@ -10,6 +10,7 @@ import re
 import sys
 from collections import Counter
 from datetime import date, datetime, timezone
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
@@ -5658,12 +5659,49 @@ def test_america_gov_note_facts(monkeypatch) -> None:
     rows = agov.load_rows()
     assert len(rows) == meta["rows"]
     ref, _ = agov.references()
-    weights = agov.weights(ref, payload["globalWeights"]["household"])
+    global_weights = payload["globalWeights"]["household"]
+    weights = agov.weights(ref, global_weights)
     replies = agov.view(rows, payload, meta, retried=True)
     missing = {key: value for key, value in ref.items() if replies.get(key) is None}
-    ceiling = agov.weighted_exact(replies | missing, ref, weights)
-    assert 0 <= note["facts"]["rowRepairMaxRate"] - ceiling < 0.1
+    # The row-repair bound: every unanswered output answered right. Its exact
+    # score is the board's score, in rationals.
+    best = replies | missing
+    share = agov.rational_share(best, ref, agov.rational_weights(ref, global_weights))
+    assert float(100 * share) == pytest.approx(agov.weighted_exact(best, ref, weights))
+    # "At most": on or above the exact score, by less than a tenth of a point.
+    bound = Fraction(str(note["facts"]["rowRepairMaxRate"])) / 100
+    assert bound - Fraction(1, 1000) < share <= bound
     assert agov.facts(payload, rows, meta) == note["facts"]
+
+
+def test_america_gov_rate_bound_keeps_an_exact_tenth() -> None:
+    """The row-repair bound rounds up from the exact score, so a score exactly on
+    a tenth of a point keeps that tenth. One household with two outputs weighted
+    8.082 and 0.918, only the first right, scores 8.082 / 9 = 89.8% exactly; its
+    float score reads 89.80000000000001, which a float ceiling turns into 89.9."""
+    agov = _america_gov()
+    ref = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 600.0}
+    preds = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 0.0}
+    global_weights = {"snap": 8.082, "ssi": 0.918}
+    weights = agov.rational_weights(ref, global_weights)
+    assert agov.rational_share(preds, ref, weights) == Fraction(898, 1000)
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 89.8
+    # A second household, all right, counts equally: (0.898 + 1) / 2 = 94.9%.
+    ref[("scenario_001", "snap")] = 300.0
+    preds[("scenario_001", "snap")] = 300.0
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 94.9
+
+
+def test_america_gov_rate_bound_rounds_up_above_a_tenth() -> None:
+    """A score just above a tenth of a point takes the next tenth: weights 8.0821
+    and 0.9179 give 8.0821 / 9 = 89.80111...%, so the bound reads 89.9."""
+    agov = _america_gov()
+    ref = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 600.0}
+    preds = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 0.0}
+    global_weights = {"snap": 8.0821, "ssi": 0.9179}
+    weights = agov.rational_weights(ref, global_weights)
+    assert agov.rational_share(preds, ref, weights) == Fraction(80821, 90000)
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 89.9
 
 
 def test_america_gov_split_units_partition_the_prompt() -> None:
@@ -5898,7 +5936,8 @@ def _tool_pilot():
 def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
-    remaining misses, costs, and the prompt labels that are engine variable names."""
+    remaining misses, costs, and the prompt labels that match the household
+    input's name with underscores replaced by spaces, ignoring case."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
     assert note["release"] == RELEASE_20261014

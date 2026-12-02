@@ -401,7 +401,7 @@ describe("notes", () => {
       "not board rows, since the board scores models answering alone, and the result is circular",
     );
     expect(markup).toContain(
-      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, use the engine&#x27;s variable name with spaces.",
+      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name with underscores replaced by spaces, ignoring case.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/tool_pilot_20261015.csv"',

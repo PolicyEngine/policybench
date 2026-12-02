@@ -41,6 +41,7 @@ import json
 import math
 import sys
 from collections import defaultdict
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -333,6 +334,47 @@ def weighted_exact(preds: dict, ref: dict, w: dict) -> float:
     return 100 * sum(scores) / len(scores)
 
 
+def rational_weights(keys, global_weights: dict) -> dict:
+    """weights() in exact rationals: each global weight is the decimal the release
+    JSON shows, Fraction(str(weight)), split equally within its output group and
+    renormalised within each household as weights() does."""
+    by = defaultdict(list)
+    for sid, var in keys:
+        by[(sid, output_group_id(var))].append(var)
+    w = {}
+    for (sid, group), variables in by.items():
+        weight = Fraction(str(global_weights.get(group, 0.0)))
+        for var in variables:
+            w[(sid, var)] = weight / len(variables)
+    total = defaultdict(Fraction)
+    for (sid, _), x in w.items():
+        total[sid] += x
+    return {
+        k: (x / total[k[0]] if total[k[0]] > 0 else Fraction(0)) for k, x in w.items()
+    }
+
+
+def rational_share(preds: dict, ref: dict, w: dict) -> Fraction:
+    """weighted_exact() in exact rationals, as a share from 0 to 1: the
+    equal-household mean of each household's weighted hits."""
+    households = sorted({k[0] for k in ref})
+    scores = []
+    for sid in households:
+        keys = [k for k in ref if k[0] == sid]
+        if sum(w[k] for k in keys) <= 0:
+            continue
+        hit = {k: row_hit_scores(k[1], ref[k], preds.get(k))["exact"] for k in keys}
+        scores.append(sum((w[k] * Fraction(hit[k]) for k in keys), Fraction(0)))
+    return sum(scores, Fraction(0)) / len(scores)
+
+
+def rate_upper_bound(preds: dict, ref: dict, global_weights: dict) -> float:
+    """The board's exact score as a percentage to one decimal, rounded up: computed
+    in exact rationals, so a score exactly on a tenth keeps that tenth."""
+    share = rational_share(preds, ref, rational_weights(ref.keys(), global_weights))
+    return math.ceil(share * 1000) / 10
+
+
 def board_predictions(payload: dict) -> dict:
     board = defaultdict(dict)
     for sid, variables in payload["scenarioPredictions"].items():
@@ -469,8 +511,8 @@ def facts(payload: dict, rows: list[dict], meta: dict) -> dict:
         "rowRepairChats": sum(
             len(unit_requested(u, payload, meta)) for u in still_refused
         ),
-        # "At most" is an upper bound, so round it up.
-        "rowRepairMaxRate": math.ceil(weighted_exact(best, ref, w) * 10) / 10,
+        # "At most" is an upper bound, so round it up, from the exact score.
+        "rowRepairMaxRate": rate_upper_bound(best, ref, gw),
     }
 
 

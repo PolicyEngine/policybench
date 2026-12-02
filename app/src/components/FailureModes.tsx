@@ -110,9 +110,7 @@ function ErrorReadPatterns({
         What the error reads show
       </div>
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-secondary">
-        These expanders summarize recurring miss patterns from direct reads of
-        model answers and explanations. They sit here with failure modes because
-        they describe why the low-scoring program slices break.
+        These expanders summarize recurring miss patterns.
       </p>
 
       <div className="mt-5 space-y-3">
@@ -136,10 +134,11 @@ function ErrorReadPatterns({
                     <div className="text-text text-sm font-medium">
                       {getVariableLabel(variable, data.country)}
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-text-secondary">
-                      {explainer?.summary ??
-                        "This target combines multiple policy rules, and errors usually come from positive cases."}
-                    </p>
+                    {explainer?.summary && (
+                      <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+                        {explainer.summary}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {avg !== undefined && (
@@ -149,19 +148,21 @@ function ErrorReadPatterns({
                 )}
               </summary>
 
-              <div className="mt-4 border-t border-border-subtle pt-4">
-                <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-                  Common misses
+              {explainer && explainer.bullets.length > 0 && (
+                <div className="mt-4 border-t border-border-subtle pt-4">
+                  <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
+                    Common misses
+                  </div>
+                  <ul className="mt-3 space-y-2 text-sm leading-relaxed text-text-secondary">
+                    {explainer.bullets.map((bullet) => (
+                      <li key={bullet} className="flex gap-2">
+                        <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="mt-3 space-y-2 text-sm leading-relaxed text-text-secondary">
-                  {(explainer?.bullets ?? []).map((bullet) => (
-                    <li key={bullet} className="flex gap-2">
-                      <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
-                      <span>{bullet}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              )}
             </details>
           );
         })}
@@ -174,7 +175,9 @@ export default function FailureModes({ data }: { data: BenchData }) {
   const country = data.country;
   const failureModes: FailureModesPayload = data.failureModes;
   const hardestPrograms = [...failureModes.programs].slice(0, 10);
-  const errorReadVariables = hardestPrograms.map((program) => program.variable);
+  const errorReadVariables = hardestPrograms
+    .map((program) => program.variable)
+    .filter((variable) => getVariableExplainer(country, variable) !== null);
 
   return (
     <div>
@@ -225,7 +228,9 @@ export default function FailureModes({ data }: { data: BenchData }) {
         ))}
       </div>
 
-      <ErrorReadPatterns data={data} variables={errorReadVariables} />
+      {errorReadVariables.length > 0 && (
+        <ErrorReadPatterns data={data} variables={errorReadVariables} />
+      )}
     </div>
   );
 }
