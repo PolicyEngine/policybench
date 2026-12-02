@@ -3608,6 +3608,10 @@ def complete_web_design(world, tmp_path, monkeypatch, *, archives=False, validat
     monkeypatch.setattr(
         cr, "checkout_git", lambda *args: "0" * 40 if args[0] == "rev-parse" else ""
     )
+    # The byte check and the bytecode rule read this checkout and this test
+    # process (r9 code 5); their own tests cover them.
+    monkeypatch.setattr(cr, "checkout_byte_problems", lambda root, modules=None: [])
+    monkeypatch.setattr(cr, "bytecode_problems", lambda interpreter=None: [])
     real = subprocess.run
 
     def git_pins(args, *a, **kw):
@@ -7332,6 +7336,345 @@ def test_the_treatment_code_is_the_treatment_commits():
     )
 
 
+# r5f item 39 (r9 code 5): every file HEAD tracks holds HEAD's blob, whatever
+# the index's flags or status settings say; no untracked file an import could
+# load lies in the checkout; and the runner and its tool workers compile the
+# checkout's source, reading no cached bytecode.
+CHECKOUT_BYTES_RULE = "the runner checkout's bytes are its commit's blobs rule"
+UNTRACKED_IMPORTABLE_RULE = (
+    "the runner checkout holds no untracked importable file rule"
+)
+CACHED_BYTECODE_RULE = (
+    "the runner and its tool workers compile the checkout's source rule"
+)
+WORKER_CACHE_PREFIX_RULE = "the runner's tool workers compile their source rule"
+
+
+def byte_check_git(repo, *args):
+    """One Git command in a synthetic byte-check repository. It reads no
+    global or system config (anchor_setup_environment), runs no hook, signs
+    nothing and commits under a fixed fixture identity, so no host setting
+    changes what the repository holds."""
+    return subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Byte check fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        env=anchor_setup_environment(),
+    )
+
+
+def byte_check_repository(repo, files, before_commit=None):
+    """A repository at `repo` with one commit of `files` (path to bytes),
+    made with no template. `before_commit(repo)` runs after `git init`, before
+    the files are added."""
+    repo.mkdir()
+    byte_check_git(repo, "init", "--quiet", "--template=")
+    if before_commit is not None:
+        before_commit(repo)
+    for name, data in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_bytes(data)
+    byte_check_git(repo, "add", "--", *files)
+    byte_check_git(repo, "commit", "--quiet", "-m", "Synthetic byte-check commit.")
+    return repo
+
+
+BYTE_CHECK_FILES = {
+    "README.md": b"Synthetic byte-check repository.\n",
+    "scripts/a.py": b'NAME = "committed"\n',
+    "scripts/school_meal_state_records.json": b'{"records": []}\n',
+}
+
+BYTE_CHECK_EDITS = {
+    "treatment-data": "scripts/school_meal_state_records.json",
+    "assume-unchanged": "scripts/a.py",
+    "skip-worktree": "scripts/a.py",
+    "ignore-stat": "scripts/a.py",
+    "status-sees-it": "scripts/a.py",
+    "clean": None,
+}
+
+
+@pytest.mark.parametrize("route", list(BYTE_CHECK_EDITS))
+def test_checkout_byte_problems_names_edited_tracked_files(tmp_path, route):
+    """An edit the index hides (assume-unchanged, skip-worktree or
+    core.ignoreStat), or one status lists, is a differing tracked file; the
+    flagged routes show status reading clean where the byte check doesn't."""
+
+    def ignore_stat(repo):
+        byte_check_git(repo, "config", "core.ignoreStat", "true")
+
+    repo = byte_check_repository(
+        tmp_path / "repo",
+        BYTE_CHECK_FILES,
+        before_commit=ignore_stat if route == "ignore-stat" else None,
+    )
+    edited = BYTE_CHECK_EDITS[route]
+    if route in ("treatment-data", "assume-unchanged"):
+        byte_check_git(repo, "update-index", "--assume-unchanged", "--", edited)
+    elif route == "skip-worktree":
+        byte_check_git(repo, "update-index", "--skip-worktree", "--", edited)
+    if edited is not None:
+        (repo / edited).write_bytes(BYTE_CHECK_FILES[edited] + b"# edited\n")
+    status = byte_check_git(repo, "status", "--porcelain").stdout
+    problems = cr.checkout_byte_problems(repo, modules={})
+    if edited is None:
+        assert problems == [], f"{CHECKOUT_BYTES_RULE}: clean control: {problems}"
+        return
+    assert any(
+        line.startswith("the runner checkout's bytes differ from HEAD's")
+        and edited in line
+        for line in problems
+    ), f"{CHECKOUT_BYTES_RULE}: {route} edit of {edited} is named: {problems}"
+    if route != "status-sees-it":
+        assert status == b"", (
+            f"{CHECKOUT_BYTES_RULE}: the {route} route hides the edit from "
+            f"status: {status!r}"
+        )
+
+
+@pytest.mark.parametrize("route", ["shadow", "link-alias", "linked-launch"])
+def test_checkout_byte_problems_names_untracked_loaded_modules(tmp_path, route):
+    """A loaded module whose file lies under the checkout, by its path with
+    links unresolved or else by its resolved path, must be a file HEAD
+    tracks; a launch through a link to the checkout checks its modules under
+    the root and raises nothing."""
+    from types import SimpleNamespace
+
+    repo = byte_check_repository(tmp_path / "repo", BYTE_CHECK_FILES)
+    if route == "shadow":
+        (repo / "scripts" / "shadow.py").write_bytes(b'NAME = "shadow"\n')
+        name = "shadow"
+        file = repo / "scripts" / "shadow.py"
+    elif route == "link-alias":
+        elsewhere = tmp_path / "elsewhere" / "analysis"
+        elsewhere.mkdir(parents=True)
+        (elsewhere / "__init__.py").write_bytes(b'NAME = "elsewhere"\n')
+        (repo / "pkg").mkdir()
+        (repo / "pkg" / "analysis").symlink_to(elsewhere)
+        name = "pkg.analysis"
+        file = repo / "pkg" / "analysis" / "__init__.py"
+    else:
+        (tmp_path / "via").symlink_to(repo)
+        name = "__main__"
+        file = tmp_path / "via" / "scripts" / "a.py"
+    modules = {name: SimpleNamespace(__file__=str(file))}
+    try:
+        problems = cr.checkout_byte_problems(repo, modules=modules)
+    except Exception as error:
+        problems = [f"raised {type(error).__name__}: {error}"]
+    raised = [line for line in problems if line.startswith("raised")]
+    loaded = [line for line in problems if line.startswith("the runner loaded ")]
+    if route == "linked-launch":
+        assert raised == [] and loaded == [], (
+            f"{CHECKOUT_BYTES_RULE}: a launch through a link to the checkout "
+            f"checks its tracked modules under the root: {problems}"
+        )
+        return
+    assert raised == [] and any(
+        line.startswith(f"the runner loaded {name} from ") for line in loaded
+    ), f"{CHECKOUT_BYTES_RULE}: the {route} module is named: {problems}"
+
+
+UNTRACKED_IMPORTABLE_ROUTES = (
+    "package-shadow",
+    "ignored-extension",
+    "link-alias",
+    "nested-repository",
+    "pycache",
+    "notes",
+    "clean",
+)
+
+
+@pytest.mark.parametrize("route", UNTRACKED_IMPORTABLE_ROUTES)
+def test_checkout_byte_problems_names_untracked_importable_files(tmp_path, route):
+    """An untracked file an import could load, an untracked link or a nested
+    repository refuses, ignored or hidden from status as it may be; a
+    bytecode file under __pycache__ and a file no import loads don't."""
+    import importlib.machinery
+
+    repo = byte_check_repository(
+        tmp_path / "repo",
+        {"pkg/analysis.py": b'NAME = "tracked"\n', ".gitignore": b"*.so\n"},
+    )
+    expected = None
+    if route == "package-shadow":
+        (repo / "pkg" / "analysis").mkdir()
+        (repo / "pkg" / "analysis" / "__init__.py").write_bytes(b"")
+        expected = "pkg/analysis/__init__.py"
+    elif route == "ignored-extension":
+        expected = "pkg/analysis" + importlib.machinery.EXTENSION_SUFFIXES[0]
+        (repo / expected).write_bytes(b"")
+        status = byte_check_git(repo, "status", "--porcelain").stdout
+        assert status == b"", (
+            f"{UNTRACKED_IMPORTABLE_RULE}: status shows no ignored file: {status!r}"
+        )
+    elif route == "link-alias":
+        elsewhere = tmp_path / "elsewhere" / "analysis"
+        elsewhere.mkdir(parents=True)
+        (elsewhere / "__init__.py").write_bytes(b'NAME = "elsewhere"\n')
+        (repo / "pkg" / "analysis").symlink_to(elsewhere)
+        byte_check_git(repo, "config", "status.showUntrackedFiles", "no")
+        status = byte_check_git(repo, "status", "--porcelain").stdout
+        assert status == b"", (
+            f"{UNTRACKED_IMPORTABLE_RULE}: status with showUntrackedFiles=no "
+            f"lists no link: {status!r}"
+        )
+        expected = "pkg/analysis"
+    elif route == "nested-repository":
+        byte_check_repository(
+            repo / "pkg" / "analysis", {"__init__.py": b'NAME = "nested"\n'}
+        )
+        others = byte_check_git(repo, "ls-files", "--others", "-z").stdout
+        assert others == b"pkg/analysis/\0", (
+            f"{UNTRACKED_IMPORTABLE_RULE}: Git lists a nested repository as its "
+            f"folder alone: {others!r}"
+        )
+        expected = "pkg/analysis/"
+    elif route == "pycache":
+        cached = repo / "pkg" / "__pycache__"
+        cached.mkdir()
+        (cached / f"analysis.{sys.implementation.cache_tag}.pyc").write_bytes(b"")
+    elif route == "notes":
+        (repo / "notes.txt").write_bytes(b"Synthetic notes.\n")
+    problems = cr.checkout_byte_problems(repo, modules={})
+    holds = [line for line in problems if line.startswith("the runner checkout holds")]
+    if expected is None:
+        assert holds == [], f"{UNTRACKED_IMPORTABLE_RULE}: {route} control: {problems}"
+        return
+    assert any(expected in line for line in holds), (
+        f"{UNTRACKED_IMPORTABLE_RULE}: the {route} path {expected} is named: {problems}"
+    )
+
+
+BYTECODE_ROUTES = (
+    "cached-files",
+    "option-only",
+    "ignores-environment",
+    "writes-on",
+    "no-prefix",
+    "clean",
+)
+
+
+@pytest.mark.parametrize("route", BYTECODE_ROUTES)
+def test_bytecode_problems_requires_a_cache_free_interpreter(
+    tmp_path, monkeypatch, route
+):
+    """The runner starts only with bytecode writes off and an empty cache
+    prefix it read from PYTHONPYCACHEPREFIX, so its spawned tool workers,
+    which inherit the environment but no -X pycache_prefix, use it too."""
+    from types import SimpleNamespace
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    writes_off, ignore_environment = 1, 0
+    prefix = variable = str(empty)
+    if route == "cached-files":
+        holding = tmp_path / "holding"
+        holding.mkdir()
+        (holding / "m.cpython-312.pyc").write_bytes(b"")
+        prefix = variable = str(holding)
+    elif route == "option-only":
+        variable = None
+    elif route == "ignores-environment":
+        ignore_environment = 1
+    elif route == "writes-on":
+        writes_off = 0
+    elif route == "no-prefix":
+        prefix = variable = None
+    if variable is None:
+        monkeypatch.delenv("PYTHONPYCACHEPREFIX", raising=False)
+    else:
+        monkeypatch.setenv("PYTHONPYCACHEPREFIX", variable)
+    interpreter = SimpleNamespace(
+        flags=SimpleNamespace(
+            dont_write_bytecode=writes_off, ignore_environment=ignore_environment
+        ),
+        pycache_prefix=prefix,
+    )
+    problems = cr.bytecode_problems(interpreter)
+    if route == "clean":
+        assert problems == [], f"{CACHED_BYTECODE_RULE}: clean control: {problems}"
+        return
+    assert len(problems) == 1 and problems[0].startswith(
+        "the runner must start with bytecode writes off"
+    ), f"{CACHED_BYTECODE_RULE}: {route} refuses: {problems}"
+
+
+def test_spawned_workers_take_the_cache_prefix_only_from_the_environment(tmp_path):
+    """A spawned worker reads a cached .pyc beside its source when the parent's
+    prefix came from -X pycache_prefix, and compiles the source when it came
+    from PYTHONPYCACHEPREFIX: spawn passes the environment on, not that
+    option. It reverts nothing and imports no project code."""
+    import importlib.util
+    import marshal
+    import struct
+
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    path = mod / "m.py"
+    source = b'NAME = "source"\n'
+    path.write_bytes(source)
+    stamp = path.stat()
+    cached = mod / "__pycache__" / f"m.{sys.implementation.cache_tag}.pyc"
+    cached.parent.mkdir()
+    cached.write_bytes(
+        importlib.util.MAGIC_NUMBER
+        + struct.pack("<III", 0, int(stamp.st_mtime), len(source))
+        + marshal.dumps(compile(b'NAME = "cached"\n', str(path), "exec"))
+    )
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    probe = (
+        "import multiprocessing as mp\n"
+        "if __name__ == '__main__':\n"
+        "    p = mp.get_context('spawn').Process(target=exec, "
+        "args=('import m; print(m.NAME, flush=True)',))\n"
+        "    p.start(); p.join()\n"
+    )
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in ("PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH")
+    }
+    option = subprocess.run(
+        [sys.executable, "-B", "-X", f"pycache_prefix={empty}", "-c", probe],
+        cwd=mod,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=environment,
+    )
+    variable = subprocess.run(
+        [sys.executable, "-B", "-c", probe],
+        cwd=mod,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={**environment, "PYTHONPYCACHEPREFIX": str(empty)},
+    )
+    assert option.stdout == "cached\n" and variable.stdout == "source\n", (
+        f"{WORKER_CACHE_PREFIX_RULE}: option {option.stdout!r} "
+        f"{option.stderr[-400:]!r}, variable {variable.stdout!r} "
+        f"{variable.stderr[-400:]!r}"
+    )
+
+
 def test_a_mistyped_treatment_pin_fails_in_a_full_checkout():
     """A typing slip in a pin-move commit fails CI's full checkout and never
     skips it (r8 tests 5): a 40-digit pin that names no commit and a short form
@@ -9456,6 +9799,10 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
     monkeypatch.setattr(cr, "calculator_evidence", lambda _: [])
     monkeypatch.setattr(pilot, "_versions", lambda: {"policyengine-us": ENGINE})
     monkeypatch.setattr(cr, "host_power", lambda: (True, True))
+    # The checkout here has no commit, and this test process sets no cache
+    # prefix: the byte check and the bytecode rule have their own tests.
+    monkeypatch.setattr(cr, "checkout_byte_problems", lambda root, modules=None: [])
+    monkeypatch.setattr(cr, "bytecode_problems", lambda interpreter=None: [])
 
     def runner_git(*args):
         if args == ("rev-parse", "HEAD"):
@@ -9548,6 +9895,48 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
         return design
 
     return checkout, make
+
+
+def test_preflight_lists_checkout_byte_problems(
+    tmp_path, write_location_preflight, monkeypatch
+):
+    """The preflight runs the byte check on the harness's checkout and lists
+    its lines with the other refusals (r9 code 5). The fixture stubs the
+    check; this test plants one line through it."""
+    checkout, make = write_location_preflight
+    design = make("calculator")
+    roots = []
+
+    def planted(root, modules=None):
+        roots.append(root)
+        return ["synthetic checkout byte problem"]
+
+    monkeypatch.setattr(cr, "checkout_byte_problems", planted)
+    problems = cr.preflight(design, (cr.STAGES["calculator"].models[0],))
+    assert "synthetic checkout byte problem" in problems and roots == [checkout], (
+        f"{CHECKOUT_BYTES_RULE}: the preflight lists the byte check's lines for "
+        f"the harness's checkout: {problems}, roots {roots}"
+    )
+
+
+def test_preflight_lists_bytecode_problems(
+    tmp_path, write_location_preflight, monkeypatch
+):
+    """The preflight lists the bytecode rule's line with the other refusals
+    (r9 code 5). The fixture stubs the rule; this test plants one line
+    through it."""
+    checkout, make = write_location_preflight
+    design = make("calculator")
+    monkeypatch.setattr(
+        cr,
+        "bytecode_problems",
+        lambda interpreter=None: ["synthetic cached bytecode problem"],
+    )
+    problems = cr.preflight(design, (cr.STAGES["calculator"].models[0],))
+    assert "synthetic cached bytecode problem" in problems, (
+        f"{CACHED_BYTECODE_RULE}: the preflight lists the bytecode rule's line: "
+        f"{problems}"
+    )
 
 
 RESERVED_MODEL_FOLDER_ARMS = {

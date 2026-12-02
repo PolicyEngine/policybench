@@ -124,11 +124,18 @@ records, with its own copy of these rules; the study's differential test runs
 this runner on fakes and checks that its records pass the report.
 
 The runner runs the treatment harness's code. It refuses to start unless its
+tracked files hold their run commit's bytes (each compared with ``HEAD``'s
+blob, so index flags and status settings can't hide an edit; the checkout
+must be materialized without line-ending, attribute or sparse-checkout
+changes), no untracked link, nested repository or file outside
+``__pycache__`` that an import could load lies in its checkout, it and its
+tool workers compile every module from source (bytecode writes off, and
+``PYTHONPYCACHEPREFIX`` naming an empty directory, read from the
+environment), its tree is clean at the design's run commit as ``git status
+--porcelain`` lists it (a Git read of the checkout that fails refuses), its
 ``tool_pilot_argon.py``, school-meal rule and state records, ``policybench``
-package and fix module are the treatment commit's (206a19bc), its tree is
-clean at the design's run commit (as ``git status --porcelain`` lists it, so
-under the checkout's status settings; a Git read of the checkout that fails
-refuses), the machine is on AC power with the
+package and fix module are the treatment commit's (206a19bc), the machine is
+on AC power with the
 lid open, and the runs folder holds no
 records: a run is never resumed. The launch shell must set
 ``LITELLM_LOCAL_MODEL_COST_MAP=True``, so LiteLLM loads its bundled cost map at
@@ -163,6 +170,7 @@ import argparse
 import fcntl
 import fnmatch
 import hashlib
+import importlib.machinery
 import importlib.metadata
 import json
 import math
@@ -4936,6 +4944,182 @@ def checkout_git(*args: str) -> str:
     return read.stdout.strip()
 
 
+def checkout_git_bytes(root: Path, *args: str) -> bytes:
+    """One Git read of the checkout at ``root``, as bytes. It fails as
+    ``checkout_git`` fails: a read that exits nonzero, or that Git can't
+    start, raises with Git's message."""
+    try:
+        read = subprocess.run(
+            ["git", "-C", str(root), "--no-optional-locks", *args],
+            capture_output=True,
+        )
+    except OSError as error:
+        raise ValueError(
+            f"git {' '.join(args)} in {root} failed (not started): {error}"
+        ) from None
+    if read.returncode:
+        stderr = "; ".join(
+            line.strip()
+            for line in read.stderr.decode(errors="replace").splitlines()
+            if line.strip()
+        )
+        raise ValueError(
+            f"git {' '.join(args)} in {root} failed "
+            f"(exit {read.returncode}): {stderr or 'Git wrote no message'}"
+        )
+    return read.stdout
+
+
+IMPORTABLE_SUFFIXES = tuple(s.encode() for s in importlib.machinery.all_suffixes())
+
+
+def importable_untracked_name(root: bytes, name: bytes) -> bool:
+    """Whether an untracked path `ls-files --others -z` printed could serve an
+    import: a folder Git lists alone (it holds its own repository), a link
+    (an extensionless link to a package folder aliases it), or a file with an
+    importable suffix outside __pycache__."""
+    if name.endswith(b"/"):
+        return True
+    try:
+        mode = os.lstat(os.path.join(root, name)).st_mode
+    except OSError:
+        return True
+    if stat.S_ISLNK(mode):
+        return True
+    return name.endswith(IMPORTABLE_SUFFIXES) and b"__pycache__" not in name.split(b"/")
+
+
+def checkout_byte_problems(root: Path, modules=None) -> list[str]:
+    """The runner checkout's bytes are its commit's blobs (r9 code 5).
+
+    Every file ``HEAD`` tracks must hold, in the working tree, exactly the
+    bytes of ``HEAD``'s blob for its path. Each is hashed as Git hashes a blob,
+    in the checkout's object format, and compared with the id ``ls-tree``
+    lists, so an edit the index hides (assume-unchanged, skip-worktree or
+    core.ignoreStat), or a status setting, can't pass. A regular file is read
+    without following a link in its place, a tracked link by its text; a
+    missing or unreadable file, and a submodule, count as differing.
+
+    Every module of ``modules`` (by default ``sys.modules``) whose file lies
+    under ``root`` must be a file ``HEAD`` tracks. A module's file counts as
+    under ``root`` when its absolute path, links unresolved, lies there, or
+    else when its resolved path does, and is checked under the first of those
+    that lies there. The checkout must hold no untracked path an import could
+    load (``importable_untracked_name``): ``ls-files --others`` reads no
+    exclude file, so ignored files count too. A failed Git read refuses."""
+    if modules is None:
+        modules = sys.modules
+    try:
+        listing = checkout_git_bytes(root, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+        object_format = checkout_git_bytes(root, "rev-parse", "--show-object-format")
+        others = checkout_git_bytes(root, "ls-files", "--others", "-z")
+        object_format = object_format.decode("ascii").strip()
+        hashlib.new(object_format)
+        entries = []
+        for entry in listing.split(b"\0"):
+            if entry:
+                info, name = entry.split(b"\t", 1)
+                mode, _kind, object_id = info.split(b" ")
+                entries.append((mode, object_id.decode("ascii"), name))
+    except ValueError as error:
+        return [f"the runner checkout's bytes cannot be checked: {error}"]
+    raw_root = os.fsencode(root)
+    tracked = set()
+    differing = []
+    for mode, listed, name in entries:
+        tracked.add(name)
+        path = os.path.join(raw_root, name)
+        try:
+            if mode in (b"100644", b"100755"):
+                descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+                with open(descriptor, "rb") as handle:
+                    data = handle.read()
+            elif mode == b"120000":
+                data = os.readlink(path)
+            else:
+                data = None
+        except OSError:
+            data = None
+        if data is None:
+            differing.append(name)
+            continue
+        digest = hashlib.new(object_format, b"blob %d\0" % len(data) + data).hexdigest()
+        if digest != listed:
+            differing.append(name)
+    problems = []
+    if differing:
+        shown = ", ".join(os.fsdecode(name) for name in differing[:5])
+        problems.append(
+            f"the runner checkout's bytes differ from HEAD's for {len(differing)} "
+            f"tracked files ({shown}); git status can miss an edit its index "
+            "hides (assume-unchanged, skip-worktree or core.ignoreStat)"
+        )
+    untracked_loaded = []
+    for name, module in list(modules.items()):
+        file = getattr(module, "__file__", None)
+        if not isinstance(file, str):
+            continue
+        unresolved = Path(os.path.abspath(file))
+        resolved = Path(file).resolve()
+        if not (unresolved.is_relative_to(root) or resolved.is_relative_to(root)):
+            continue
+        if unresolved.is_relative_to(root):
+            relative = unresolved.relative_to(root)
+        else:
+            relative = resolved.relative_to(root)
+        if os.fsencode(relative.as_posix()) not in tracked:
+            untracked_loaded.append(
+                f"the runner loaded {name} from {unresolved}, which HEAD doesn't track"
+            )
+    if untracked_loaded:
+        problems.extend(untracked_loaded)
+    importable_untracked = [
+        name
+        for name in others.split(b"\0")
+        if name and importable_untracked_name(raw_root, name)
+    ]
+    if importable_untracked:
+        shown = ", ".join(os.fsdecode(name) for name in importable_untracked[:5])
+        problems.append(
+            f"the runner checkout holds {len(importable_untracked)} untracked "
+            f"files an import could load ({shown}); one could run in place of a "
+            "tracked module"
+        )
+    return problems
+
+
+def bytecode_problems(interpreter=None) -> list[str]:
+    """The runner and its tool workers compile every module from its source.
+
+    CPython runs a cached .pyc whose header matches its source's
+    whole-second mtime and size without reading the source, and -B stops
+    only writes. The tool workers are spawned interpreters, which inherit
+    -B, -E, -I and the environment but no -X pycache_prefix, so the prefix
+    must come from PYTHONPYCACHEPREFIX, read by an interpreter that reads
+    its environment, and name an empty directory, with writes off."""
+    interpreter = interpreter or sys
+    prefix = interpreter.pycache_prefix
+    try:
+        cached = os.listdir(prefix) if prefix else None
+    except OSError:
+        cached = None
+    flags = interpreter.flags
+    inherited = (
+        not flags.ignore_environment and os.environ.get("PYTHONPYCACHEPREFIX") == prefix
+    )
+    if flags.dont_write_bytecode and inherited and cached == []:
+        return []
+    return [
+        "the runner must start with bytecode writes off (-B or "
+        "PYTHONDONTWRITEBYTECODE) and PYTHONPYCACHEPREFIX naming an empty "
+        "directory, read from its environment (no -E or -I), so neither it "
+        "nor its tool workers can run cached bytecode in place of the "
+        f"checkout's files (writes off {bool(flags.dont_write_bytecode)}, "
+        f"environment read {not flags.ignore_environment}, "
+        f"cache prefix {prefix!r})"
+    ]
+
+
 NAME_MAX = 255  # characters; this Mac's data volume refuses a longer name
 
 
@@ -5232,6 +5416,17 @@ def _preflight(
                 f"the environment sets {name}; unset it: names of this kind can "
                 "change the treatment's requests, and the design doesn't bind them"
             )
+    # The source the stage runs is the run commit's (r9 code 5): every tracked
+    # file holds HEAD's blob, every module loaded from the checkout is
+    # tracked, no untracked file could serve an import, and neither the runner
+    # nor its tool workers can run cached bytecode in place of the source.
+    # After the treatment imports above, so the loaded modules include them.
+    checkout_bytes = checkout_byte_problems(pilot.ROOT)
+    if checkout_bytes:
+        problems.extend(checkout_bytes)
+    cached_bytecode = bytecode_problems()
+    if cached_bytecode:
+        problems.extend(cached_bytecode)
     problems.extend(record_leftover_problems(design, stage))
     ac, lid = host_power()
     if not (ac and lid):
