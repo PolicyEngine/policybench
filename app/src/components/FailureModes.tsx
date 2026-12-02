@@ -80,7 +80,7 @@ function ProgramCard({
   );
 }
 
-function ErrorReadPatterns({
+export function ErrorReadPatterns({
   data,
   variables,
 }: {
@@ -107,62 +107,64 @@ function ErrorReadPatterns({
   return (
     <div className="mt-10">
       <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-        What the error reads show
+        Program notes
       </div>
-      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-secondary">
-        These expanders summarize recurring miss patterns.
-      </p>
 
       <div className="mt-5 space-y-3">
         {variables.map((variable) => {
           const explainer = getVariableExplainer(data.country, variable);
           const avg = averageScores[variable];
-          return (
-            <details
-              key={variable}
-              className="card px-5 py-4 open:border-primary/30 group"
-            >
-              <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
-                <div className="min-w-0 flex items-start gap-2">
+          const hasBullets = explainer !== null && explainer.bullets.length > 0;
+          const heading = (
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 flex items-start gap-2">
+                {hasBullets && (
                   <span
                     aria-hidden
                     className="mt-0.5 inline-block text-text-muted transition-transform group-open:rotate-90"
                   >
                     ▸
                   </span>
-                  <div className="min-w-0">
-                    <div className="text-text text-sm font-medium">
-                      {getVariableLabel(variable, data.country)}
-                    </div>
-                    {explainer?.summary && (
-                      <p className="mt-1 text-sm leading-relaxed text-text-secondary">
-                        {explainer.summary}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                {avg !== undefined && (
-                  <div className="shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-                    Avg {avg.toFixed(0)}%
-                  </div>
                 )}
-              </summary>
-
-              {explainer && explainer.bullets.length > 0 && (
-                <div className="mt-4 border-t border-border-subtle pt-4">
-                  <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-                    Common misses
+                <div className="min-w-0">
+                  <div className="text-text text-sm font-medium">
+                    {getVariableLabel(variable, data.country)}
                   </div>
-                  <ul className="mt-3 space-y-2 text-sm leading-relaxed text-text-secondary">
-                    {explainer.bullets.map((bullet) => (
-                      <li key={bullet} className="flex gap-2">
-                        <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
-                        <span>{bullet}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {explainer?.summary && (
+                    <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+                      {explainer.summary}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {avg !== undefined && (
+                <div className="shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
+                  Avg {avg.toFixed(0)}%
                 </div>
               )}
+            </div>
+          );
+          if (explainer === null || explainer.bullets.length === 0) {
+            return (
+              <div key={variable} className="card px-5 py-4">
+                {heading}
+              </div>
+            );
+          }
+          return (
+            <details
+              key={variable}
+              className="card px-5 py-4 open:border-primary/30 group"
+            >
+              <summary className="cursor-pointer list-none">{heading}</summary>
+              <ul className="mt-4 space-y-2 border-t border-border-subtle pt-4 text-sm leading-relaxed text-text-secondary">
+                {explainer.bullets.map((bullet) => (
+                  <li key={bullet} className="flex gap-2">
+                    <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ul>
             </details>
           );
         })}
