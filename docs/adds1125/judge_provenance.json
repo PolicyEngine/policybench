@@ -1,7 +1,7 @@
 {
  "counts": {
-  "isolated: first-party api_key": 4,
-  "isolated: setup-token 2": 170
+  "isolated: first-party api_key": 6,
+  "isolated: setup-token 2": 168
  },
  "note": "Provenance of the 174 new judge verdicts in the stage that adds Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon, GPT-6.2 Astra and GPT-6.2 Sol: the cases it re-opened, each because one of those models joined it. Each entry gives its verdict's and prompt's sha256 and the fields its sidecar (verdict.meta.json) records. Judge model reported: claude-opus-5-5 (174). Effort recorded: xhigh (174). Judge template: v2 (174). Isolation: isolated (174). An isolated entry's sidecar records the isolation scripts/run_audit_claude.sh ran its judge under (judge_isolation) and a token or first-party API key login (judge_auth method oauth_token or api_key), and its transcript passes the runner's checks. Counts are by the group of the account each sidecar declares.",
  "verdicts": [
@@ -2093,17 +2093,17 @@
   },
   {
    "case_id": "us__scenario_117__state_income_tax_before_refundable_credits",
-   "group": "isolated: setup-token 2",
+   "group": "isolated: first-party api_key",
    "isolated": true,
-   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_account_declared": "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03",
    "judge_effort": "xhigh",
    "judge_model_reported": [
     "claude-opus-5-5"
    ],
    "judge_template_version": 2,
-   "judged_at_utc": "2026-12-01T16:45:00.962713+00:00",
-   "prompt_sha256": "c5b15b43f96c35145b94d5538eec9a81c3991bc281554c6c4831e4f7d19a8aeb",
-   "verdict_sha256": "a6e4523b558a49bdfd3d6bb80be8e6706e62824be87161b2fab9cb5d30c35049"
+   "judged_at_utc": "2026-12-03T22:30:38.931767+00:00",
+   "prompt_sha256": "6a906b9bf663c2d5427ee26ab4ccaba4c5ee4bff79da7413a7411987afad4f7d",
+   "verdict_sha256": "e55ab861d027d136d53af92212956854460fce9911fdcedb379121893132fc76"
   },
   {
    "case_id": "us__scenario_118__snap",
@@ -2359,17 +2359,17 @@
   },
   {
    "case_id": "us__scenario_122__state_income_tax_before_refundable_credits",
-   "group": "isolated: setup-token 2",
+   "group": "isolated: first-party api_key",
    "isolated": true,
-   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_account_declared": "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03",
    "judge_effort": "xhigh",
    "judge_model_reported": [
     "claude-opus-5-5"
    ],
    "judge_template_version": 2,
-   "judged_at_utc": "2026-12-01T17:11:53.839736+00:00",
-   "prompt_sha256": "d0ce68ce5aca2f821f328bec3af0dd253395842bab392fc45293478e4494978c",
-   "verdict_sha256": "101c9030378cdfb4a35899e06965170fc40af089da3b6ce52d51317ebb076b40"
+   "judged_at_utc": "2026-12-03T22:33:10.542342+00:00",
+   "prompt_sha256": "cc70758457811921af9636bd77d1469b85bd9ea2a5055017b534bd91c49c4ef2",
+   "verdict_sha256": "73b9b6164fd606bf08b1e0c4075f6976c4f0e4c02aa6e8a32f578d54e7406399"
   },
   {
    "case_id": "us__scenario_122__state_refundable_credits",
