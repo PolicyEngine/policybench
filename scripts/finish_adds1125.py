@@ -39,7 +39,7 @@ ANNOTATIONS = ROOT / "annotations" / RUN_NAME
 BASE_TAG = "dashboard-data-20261111"
 # The one place the new release's tag is named. The lead may change it at
 # freeze time; freeze_adds1125.py and the design note read it from here.
-RELEASE_TAG = "dashboard-data-20261126"
+RELEASE_TAG = "dashboard-data-20261203"
 # Release 20261111's payload (141,238,562 bytes), which PR #260's squash
 # merge (e61eea4c) committed.
 BASE_SHA256 = "b171cf6c7f62283c3dd499e78d4e54be7834ecbf1ed6f2c1061cf664e86c2b1d"

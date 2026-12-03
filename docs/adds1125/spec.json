@@ -1,9 +1,9 @@
 {
   "note": "Inputs of the release after dashboard-data-20261111, read by scripts/finish_adds1125.py. The release adds five supervised runs (Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, GPT-6.2 Astra and Gemini 4 Neon) to release dashboard-data-20261111's 52-model board. It rules no exclusion and changes no engine: the references, the exclusion record (50 records) and every incumbent's predictions stay release dashboard-data-20261111's, so every model is scored on 1,934 outputs. runs holds each run's expected figures, which the run-gates step holds the run folder to; caps holds each spend ruling's cap. triage_adjudications starts empty: a developer decision triage needs goes there, with triage_decided_on and triage_adjudications_written_on, as docs/adds1125/design.md says.",
-  "release_tag": "dashboard-data-20261126",
+  "release_tag": "dashboard-data-20261203",
   "base_tag": "dashboard-data-20261111",
   "base_sha256": "b171cf6c7f62283c3dd499e78d4e54be7834ecbf1ed6f2c1061cf664e86c2b1d",
-  "snapshot_date": "[LEAD: the UTC day of the freeze, YYYY-MM-DD]",
+  "snapshot_date": "2026-12-03",
   "rulings": {
     "engine": "Max, 2026-09-28: 'we should be using the latest pe for this always!'. This release changes no engine: the references stay release dashboard-data-20261111's, computed on policyengine-us 2.60.0 from reference_audit/2026-10-22-engine-upgrade/reference-build/, and the lead reruns that audit's publication check before publication.",
     "d2873": "Max, 2026-11-14 (21:12 UTC, 'all y', ruling key f099cd3e): a $60 cap on every paid Gemini 4 Carbon and Gemini 4 Hydrogen call for one release, the calls outside the run folders included.",
