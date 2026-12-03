@@ -294,7 +294,7 @@ CHILD_ENV+=("CLAUDE_CODE_EFFORT_LEVEL=$EFFORT")
 # The desktop login is found only under the CLI's default config directory,
 # so under the opt-in the judges run with CLAUDE_CONFIG_DIR unset.
 [ "$DESKTOP_OPT_IN" = 1 ] || CHILD_ENV+=("CLAUDE_CONFIG_DIR=$CONFIG_DIR")
-CHILD_ENV+=("CLAUDE_CODE_SAFE_MODE=1" "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1")
+CHILD_ENV+=("CLAUDE_CODE_SAFE_MODE=1" "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1" "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1")
 DESKTOP_ENV=()
 while IFS= read -r line; do [ -n "$line" ] && DESKTOP_ENV+=("$line"); done <<EOF
 $(allowlist PATH HOME USER LOGNAME TMPDIR LANG LC_ALL LC_CTYPE)

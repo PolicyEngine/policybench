@@ -71,6 +71,7 @@ ALLOWED_ENV = {
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_CODE_SAFE_MODE",
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
 }
 FAKE_CLAUDE = """#!{python}
 import hashlib, json, os, sys
@@ -113,6 +114,7 @@ session = f"session-{{number}}"
     "effort": os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"),
     "safe_mode": os.environ.get("CLAUDE_CODE_SAFE_MODE"),
     "no_claude_mds": os.environ.get("CLAUDE_CODE_DISABLE_CLAUDE_MDS"),
+    "no_advisor_tool": os.environ.get("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
     "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
 }}))
 if fake["error"]:
@@ -340,6 +342,7 @@ def test_each_judge_runs_isolated_on_the_lanes_login(lane):
         assert _flag(argv, "--setting-sources") == "project,local"
         assert _flag(argv, "--effort") == "xhigh"
         assert call["safe_mode"] == "1" and call["no_claude_mds"] == "1"
+        assert call["no_advisor_tool"] == "1"
         # A fresh empty directory, outside the repository and the audit.
         cwd = Path(call["cwd"]).resolve()
         assert call["cwd_entries"] == []
@@ -863,6 +866,7 @@ def test_the_desktop_opt_in_runs_on_the_desktop_login_and_records_it(lane, confi
         assert _flag(argv, "--effort") == "xhigh" and call["effort"] == "xhigh"
         assert "--strict-mcp-config" in argv and "--disable-slash-commands" in argv
         assert call["safe_mode"] == "1" and call["no_claude_mds"] == "1"
+        assert call["no_advisor_tool"] == "1"
         assert call["cwd_entries"] == []
         assert Path(call["cwd"]).resolve().parent == scratch.resolve()
     for name in CASES:
