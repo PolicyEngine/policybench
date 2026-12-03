@@ -662,8 +662,9 @@ def test_run_batch_eval_resumes_existing_round_without_resubmitting(tmp_path, sc
     first_ledger = read_spend_ledger(ledger_path)
     assert len(first_ledger) == len(prior_requests)
 
-    # Re-polling the same completed provider batch upserts by batch/custom id
-    # instead of charging the same physical calls twice.
+    # Simulate a stop before the final CSV was published. Re-polling the
+    # collected batch must not charge the same physical calls twice.
+    (tmp_path / "by_model" / "claude-sonnet-5.csv").unlink()
     second_adapter = ResumeAdapter(prior_requests)
     run_batch_eval(
         scenarios=[scenario],
@@ -676,6 +677,7 @@ def test_run_batch_eval_resumes_existing_round_without_resubmitting(tmp_path, sc
         sleep=lambda _s: None,
         log=lambda *_a, **_k: None,
     )
+    assert second_adapter.status_calls == 1
     second_ledger = read_spend_ledger(ledger_path)
     assert len(second_ledger) == len(first_ledger)
     assert {record["call_key"] for record in second_ledger} == {
@@ -813,8 +815,7 @@ def test_batch_result_iteration_failure_preserves_all_submitted_calls(
 #   1. A present prediction or explanation is never replaced or cleared.
 #   2. A missing one takes the first value any later round supplies.
 #   3. An errored, missing or empty result changes no cell.
-#   4. Merging is idempotent: re-applying a response changes nothing, and
-#      re-running a finished batch over the same results gives the same frame.
+#   4. Merging is idempotent: re-applying a response changes nothing.
 #   5. Batch and sync keep the same cells for the same scripted responses.
 
 WHOLE_SCENARIO_MODEL = "claude-opus-4-6"
@@ -1286,6 +1287,35 @@ def test_missing_repairs_keep_an_earlier_infrastructure_error(
     assert is_infrastructure_error_text(row["error"])
 
 
+def test_completed_batch_keeps_repairs_when_rerun_with_lower_cap(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 1)
+    _, cells, adapter = _run_batch_script(
+        tmp_path, scenario, programs, script, model_id=WHOLE_SCENARIO_MODEL
+    )
+    assert cells == {"eitc": (5.0, "A. value = 5"), "snap": (None, None)}
+
+    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    published = output.read_bytes()
+    status_calls = adapter.status_calls
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    _, rerun_cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+    )
+
+    assert output.read_bytes() == published
+    assert rerun_cells == cells
+    assert adapter.status_calls == status_calls
+
+
 def test_repeated_result_entries_are_merged_once(tmp_path, scenario, repair_rounds):
     """A provider repeating a request's entry (even as an error) neither
     doubles its usage nor pins the repeat's error on the completed cell."""
@@ -1403,8 +1433,8 @@ def test_batch_repair_matches_first_value_oracle(
 ):
     """Property check over random scripts with failures and missing results
     anywhere, whole-scenario and chunked: final cells and each round's repair
-    targets match the first-value-wins oracle, and re-running the finished
-    batch over the same results reproduces the frame exactly."""
+    targets match the first-value-wins oracle, and a finished batch returns
+    its persisted output on rerun."""
     assert _required_explanation_chunk_size(model_id, True) == (
         None if model_id == WHOLE_SCENARIO_MODEL else 1
     )
@@ -1456,6 +1486,8 @@ def test_batch_repair_matches_first_value_oracle(
                 sum(record[column] or 0 for record in ledger)
             ), (case, column)
 
+        output = run_dir / "by_model" / f"{model_id}.csv"
+        published = pd.read_csv(output)
         submissions = len(adapter.submissions)
         rerun = run_batch_eval(
             scenarios=[scenario, second_scenario],
@@ -1469,4 +1501,4 @@ def test_batch_repair_matches_first_value_oracle(
             log=lambda *_a, **_k: None,
         )
         assert len(adapter.submissions) == submissions
-        pd.testing.assert_frame_equal(rerun, frame)
+        pd.testing.assert_frame_equal(rerun, published)

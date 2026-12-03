@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -591,6 +592,18 @@ class BatchRunState:
             return None
         return cls(**json.loads(path.read_text(encoding="utf-8")))
 
+    def validate_resume(self, model_id: str, provider: str) -> None:
+        if self.model_id != model_id:
+            raise ValueError(
+                "Cannot resume batch: state field 'model_id' differs "
+                f"(stored={self.model_id!r}, requested={model_id!r})."
+            )
+        if self.provider != provider:
+            raise ValueError(
+                "Cannot resume batch: state field 'provider' differs "
+                f"(stored={self.provider!r}, requested={provider!r})."
+            )
+
 
 def build_units(
     scenarios: list[Scenario],
@@ -927,9 +940,10 @@ def run_batch_eval(
     """Submit, poll, collect, and repair one model's run via its batch API.
 
     Writes ``<run_dir>/by_model/<model>.csv`` in the sync schema and returns
-    the frame. Rounds beyond the first re-request only units whose response
-    violated the answer contract, mirroring the sync repair loop, and merge
-    cell by cell as it does (see ``merge_attempt_rows``).
+    the frame. If that CSV already exists, return the persisted output.
+    Rounds beyond the first re-request only units whose response violated
+    the answer contract, mirroring the sync repair loop, and merge cell
+    by cell as it does (see ``merge_attempt_rows``).
     """
     adapter = adapter or adapter_for_model(model_id)
     if adapter is None:
@@ -940,6 +954,26 @@ def run_batch_eval(
         raise ValueError(
             f"{adapter.provider} batch adapter does not support {model_id}"
         )
+
+    output = run_dir / "by_model" / f"{model_name}.csv"
+
+    def read_completed_output() -> pd.DataFrame:
+        state = BatchRunState.load(run_dir, model_name, 0)
+        if state is not None:
+            state.validate_resume(model_id, adapter.provider)
+        try:
+            frame = pd.read_csv(output)
+        except pd.errors.EmptyDataError:
+            frame = pd.DataFrame()
+        missing = frame["prediction"].isna().sum() if not frame.empty else 0
+        log(
+            f"[{model_name}] already complete: {len(frame):,} rows, "
+            f"{missing:,} missing predictions. Use a new --output-dir to redo."
+        )
+        return frame
+
+    if output.exists():
+        return read_completed_output()
 
     scenario_by_id = {scenario.id: scenario for scenario in scenarios}
     rows_by_key: dict[tuple[str, str], dict] = {}
@@ -989,16 +1023,7 @@ def run_batch_eval(
             )
             state.save(run_dir)
         else:
-            if state.model_id != model_id:
-                raise ValueError(
-                    "Cannot resume batch: state field 'model_id' differs "
-                    f"(stored={state.model_id!r}, requested={model_id!r})."
-                )
-            if state.provider != adapter.provider:
-                raise ValueError(
-                    "Cannot resume batch: state field 'provider' differs "
-                    f"(stored={state.provider!r}, requested={adapter.provider!r})."
-                )
+            state.validate_resume(model_id, adapter.provider)
             log(f"[{model_name}] round {round_index}: resuming batch {state.batch_id}")
 
         unit_index = {
@@ -1146,19 +1171,26 @@ def run_batch_eval(
             )
 
         units = _repair_targets(scenario_by_id, programs, model_id, rows_by_key)
-        if units:
+        if units and round_index < MAX_REPAIR_ROUNDS:
             log(
                 f"[{model_name}] round {round_index}: {len(units)} units "
                 "violate the answer contract; scheduling repair round"
             )
 
     frame = pd.DataFrame(list(rows_by_key.values()))
-    _apply_spend_ledger_costs(frame, read_spend_ledger(spend_ledger_path))
-    by_model = run_dir / "by_model"
-    by_model.mkdir(parents=True, exist_ok=True)
-    output = by_model / f"{model_name}.csv"
-    frame.to_csv(output, index=False)
-    replace_spend_ledger(ledger_path_for(output), read_spend_ledger(spend_ledger_path))
+    ledger = read_spend_ledger(spend_ledger_path)
+    _apply_spend_ledger_costs(frame, ledger)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as staging_dir:
+        staged_output = Path(staging_dir) / output.name
+        frame.to_csv(staged_output, index=False)
+        replace_spend_ledger(ledger_path_for(output), ledger)
+        # The final CSV marks completion. Publish it atomically only if the
+        # destination is still absent.
+        try:
+            os.link(staged_output, output)
+        except FileExistsError:
+            return read_completed_output()
     log(f"[{model_name}] wrote {output} ({len(frame):,} rows)")
     return frame
 
