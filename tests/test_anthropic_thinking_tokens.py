@@ -585,16 +585,15 @@ def test_sync_treats_a_null_thinking_count_as_absent():
 
 
 @pytest.mark.parametrize(("thinking", "expected"), [(0, 0), (1, None)])
-def test_a_response_with_no_output_tokens_keeps_an_empty_completion(thinking, expected):
-    """MOCK: zero output tokens. The row's completion count stays empty, as
-    before this change, and the bound is the zero the response reported."""
+def test_a_response_with_no_output_tokens_records_zero_completion(thinking, expected):
+    """MOCK: record zero completion tokens and use zero to bound thinking."""
     body = _with_count(THINKING, thinking)
     body["usage"]["output_tokens"] = 0
     after = _usage(_litellm_response(body)[0])
     with _litellm_before_the_capture():
         before = _usage(_litellm_response(body)[0])
 
-    assert (before["completion_tokens"], before["reasoning_tokens"]) == (None, 0)
+    assert (before["completion_tokens"], before["reasoning_tokens"]) == (0, 0)
     assert after["reasoning_tokens"] == expected
     assert _without_response_id({**after, "reasoning_tokens": 0}) == (
         _without_response_id(before)

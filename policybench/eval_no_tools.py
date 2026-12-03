@@ -807,10 +807,9 @@ def _extract_usage_metadata(
     prompt_tokens = _get_usage_value(usage, "prompt_tokens") or _get_usage_value(
         usage, "input_tokens"
     )
-    output_tokens = _get_usage_value(usage, "output_tokens")
     completion_tokens = _get_usage_value(usage, "completion_tokens")
     if completion_tokens is None:
-        completion_tokens = output_tokens
+        completion_tokens = _get_usage_value(usage, "output_tokens")
     # Anthropic's own count, when the response carried one, replaces litellm's
     # count of the returned thinking text (see ANTHROPIC_THINKING_TOKENS_FIELD).
     anthropic_thinking_tokens = _recorded_anthropic_thinking_tokens(usage)
@@ -828,16 +827,12 @@ def _extract_usage_metadata(
         )
 
     provider_reported_cost_usd = _get_usage_value(usage, "cost")
-    cost_completion_tokens = completion_tokens
-    if provider_reported_cost_usd is not None and completion_tokens == 0:
-        # Keep the existing cost for responses that already carry a charge.
-        cost_completion_tokens = output_tokens
     override = _price_override_for(model_id, model_id)
     reconstructed = _reconstruct_token_cost(
         model_name=model_id,
         model_id=model_id,
         prompt_tokens=prompt_tokens,
-        completion_tokens=cost_completion_tokens,
+        completion_tokens=completion_tokens,
         cached_prompt_tokens=cached_prompt_tokens,
         cache_write_prompt_tokens=cache_write_prompt_tokens,
     )

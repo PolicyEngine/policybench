@@ -98,6 +98,26 @@ def test_price_override_fills_missing_cost():
     assert out["grok-build-0.1"]["costUsd"] == pytest.approx(5.0)
 
 
+@pytest.mark.parametrize(
+    "model,cached", [("gemini-3.6-flash", 0), ("grok-build-0.1", 1)]
+)
+def test_price_override_at_input_rate_matches_aggregate_cost(model, cached):
+    preds = pd.DataFrame(
+        [
+            _row(model, "s1", np.nan, 5.0, prompt=1, completion=1),
+            _row(model, "s2", np.nan, 5.0, prompt=1, completion=6),
+        ]
+    )
+    preds["cached_prompt_tokens"] = [cached, 0]
+    price = PRICE_OVERRIDES_PER_1M[model]
+
+    out = model_cost_latency(preds, {model: price})
+
+    expected = float(2) * price["input"] / 1e6 + float(7) * price["output"] / 1e6
+    assert out[model]["costUsd"] == expected
+    assert out[model]["costPerHousehold"] == expected / 2
+
+
 def test_price_override_uses_cache_read_and_write_rates():
     preds = pd.DataFrame(
         [
@@ -116,6 +136,23 @@ def test_price_override_uses_cache_read_and_write_rates():
 
     # 500k uncached, 200k cache reads, 300k cache writes, and 2M output.
     assert out["m"]["costUsd"] == pytest.approx(9.77)
+
+
+def test_price_override_bounds_cache_counts_per_row():
+    model = "gpt-5.6-sol"
+    preds = pd.DataFrame(
+        [
+            _row(model, scenario, np.nan, 5.0, prompt=200_000, completion=0)
+            for scenario in ("s1", "s2")
+        ]
+    )
+    preds["cached_prompt_tokens"] = [250_000, 0]
+    preds["cache_write_prompt_tokens"] = [100_000, 100_000]
+
+    out = model_cost_latency(preds, {model: PRICE_OVERRIDES_PER_1M[model]})
+
+    # 100k uncached, 200k reads and 100k writes at standard rates.
+    assert out[model]["costUsd"] == pytest.approx(1.225)
 
 
 def test_missing_cost_without_override_is_omitted_not_zero():

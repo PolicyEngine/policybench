@@ -2665,12 +2665,9 @@ def test_zero_completion_tokens_still_reconstructs_input_cost(reported_cost):
 
     assert usage["provider_reported_cost_usd"] == reported_cost
     assert usage["completion_tokens"] == 0
-    if reported_cost is None:
-        assert usage["reconstructed_cost_usd"] == pytest.approx(0.0000435)
-        assert usage["total_cost_usd"] == pytest.approx(0.0000435)
-    else:
-        assert usage["reconstructed_cost_usd"] is None
-        assert usage["total_cost_usd"] == reported_cost
+    assert usage["reconstructed_cost_usd"] == pytest.approx(0.0000435)
+    assert usage["total_cost_usd"] == pytest.approx(0.0000435)
+    assert usage["cost_is_estimated"] is False
 
 
 def test_combined_cost_is_estimated_when_any_call_uses_map():
