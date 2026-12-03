@@ -13,6 +13,7 @@ import pytest
 from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
 from policybench.cli import main
 from policybench.prompts import make_no_tools_batch_prompt
+from policybench.reference_exclusions import ReferenceExclusionError
 from policybench.scenarios import Person, Scenario, scenario_manifest
 
 BUNDLE = {
@@ -298,3 +299,55 @@ def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
             )
             for contract in ("tool", "json")
         }
+
+
+def test_analyze_rejects_exclusion_for_coerced_csv_id(tmp_path, monkeypatch):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
+    (tmp_path / "reference_exclusions.json").write_text(
+        json.dumps({"exclusions": [{**EXCLUSION, "scenario_id": "<NA>"}]})
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "policybench",
+            "analyze",
+            "-g",
+            str(reference_path),
+            "-p",
+            str(tmp_path / "predictions.csv"),
+        ],
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        main()
+
+
+def test_analyze_accepts_local_file_url_ground_truth(tmp_path, monkeypatch):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\n1,snap,500\n")
+    predictions_path = tmp_path / "predictions.csv"
+    predictions_path.write_text(
+        "model,scenario_id,variable,prediction\nmodel-a,1,snap,500\n"
+    )
+    output_dir = tmp_path / "analysis"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "policybench",
+            "analyze",
+            "-g",
+            f"file://localhost{reference_path.as_posix()}",
+            "-p",
+            str(predictions_path),
+            "--scenario-manifest",
+            str(tmp_path / "missing_scenarios.csv"),
+            "-o",
+            str(output_dir),
+        ],
+    )
+
+    main()
+    summary = pd.read_csv(output_dir / "summary_by_model.csv")
+    assert summary.loc[0, "model"] == "model-a"
+    assert summary.loc[0, "mean_exact"] == 1.0

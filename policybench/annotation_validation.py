@@ -23,6 +23,7 @@ from policybench.reference_exclusions import (
     exclusion_keys,
     exclusions_path_for,
     load_reference_exclusions,
+    read_reference_csv,
     split_reference,
 )
 
@@ -82,8 +83,10 @@ def scored_reference(country_dir: Path) -> tuple[pd.DataFrame, list[dict]]:
     reference_path = country_dir / "reference_outputs.csv"
     if not reference_path.exists():
         reference_path = country_dir / "ground_truth.csv"
-    reference = pd.read_csv(reference_path, dtype=PREDICTION_KEY_DTYPES)
     exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+    reference = read_reference_csv(
+        reference_path, exclusions, dtype=PREDICTION_KEY_DTYPES
+    )
     scored, _ = split_reference(reference, exclusions)
     return scored, exclusions
 

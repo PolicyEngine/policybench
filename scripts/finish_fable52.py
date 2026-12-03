@@ -869,7 +869,15 @@ def resolve_base(args):
     # Their full original CSV remains hash-pinned and untouched in the snapshot.
     usecols = (lambda column: column != "raw_response") if args.partial else None
     base = pd.read_csv(args.base_predictions, low_memory=True, usecols=usecols)
-    reference = pd.read_csv(SNAPSHOT / "reference_outputs.csv")
+    from policybench.reference_exclusions import (
+        load_reference_exclusions,
+        read_reference_csv,
+    )
+
+    reference = read_reference_csv(
+        SNAPSHOT / "reference_outputs.csv",
+        load_reference_exclusions(SNAPSHOT),
+    )
     require(
         len(reference) == BASE_OUTPUTS and reference.scenario_id.nunique() == 100,
         "unexpected reference universe",
