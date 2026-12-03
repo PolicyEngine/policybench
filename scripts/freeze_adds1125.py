@@ -1,22 +1,23 @@
 """Build the board additions' release from a strictly gated stage.
 
-Adapted from freeze_fable52.py. It configures the existing freezer in process
-and never calls a release upload. Run only after finish_adds1125.py --step
-export has written release-ready.json. The optional --dry-run validates inputs
-without changing repository files. Both rebuild the payload from the bound
-bundle, as export builds it, and refuse a staged payload that differs. After
-the publication check, render and re-pin, --finalize validates their outputs
-and atomically updates only the receipt.
+Adapted from freeze_fable52.py and freeze_terra.py. It configures the existing
+freezer in process and never calls a release upload. Run only after
+finish_adds1125.py --step export has written release-ready.json. The optional
+--dry-run validates inputs without changing repository files. Both rebuild the
+payload from the bound bundle, as export builds it, and refuse a staged payload
+that differs. After the publication check, render and re-pin, --finalize
+validates their outputs and atomically updates only the receipt.
 
 The release adds Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, GPT-6.2
-Astra and Gemini 4 Neon to release 20261111. It installs no reference build
-and rules no exclusion: the references, the exclusion record (50 records),
-the scenarios, explanations and held references keep release 20261111's
-bytes. The engine pins, the audit's publication record, the run gates'
-committed record and every staged audit artifact pass their original gates
-before any destination changes. Adjudications may change through the spec's
-triage decisions and the bound verdicts of re-opened cases; wording
-amendments remain explicit.
+Astra and Gemini 4 Neon to release 20261111 and upgrades US scored references
+from policyengine-us 2.60.0 to policyengine-us 2.165.7
+(reference_audit/2026-12-03-engine-upgrade/) with zero exclusion changes (all
+50 exclusion records stay release 20261111's, 1,934 scored outputs; scenarios
+and held references keep release 20261111's bytes). The engine pins, the
+audit's publication record, the run gates' committed record and every staged
+audit artifact pass their gates before any destination changes. Adjudications
+may change through the spec's triage decisions and the bound verdicts of
+re-opened cases; wording amendments remain explicit.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
+import datetime
 import functools
 import hashlib
 import json
@@ -54,15 +56,14 @@ BOARD_MODELS = driver.BOARD_MODELS
 ADJUDICATIONS = "us_adjudications.json"
 # The published annotations the adjudications and amendments are applied to.
 ANNOTATION_CSVS = ("us_audit_row_annotations.csv", "us_case_notes.csv")
-# The reference narratives keep release 20261111's bytes.
+# The reference narratives are the 2026-12-03 engine upgrade's rewritten bytes.
 EXPLANATIONS = "us_case_reference_explanations.csv"
 # The wording amendments record, as it is committed beside the adjudications.
 COMMITTED_AMENDMENTS = f"us_{driver.AMENDMENTS}"
 EXCLUSIONS = "reference_exclusions.json"
-# The references that keep release 20261111's pins.
-PINNED_REFERENCES = tuple(
-    name for name in driver.BASE_REFERENCE_SHA256 if name != EXCLUSIONS
-)
+# The references that keep release 20261111's pins unchanged (scenarios and
+# their sidecar; the three upgraded reference files follow RELEASE_REFERENCE_SHA256).
+PINNED_REFERENCES = ("scenarios.csv", "scenarios.csv.meta.json")
 SNAPSHOT = Path("paper/snapshot/20260501")
 ANNOTATIONS = Path("annotations") / RUN
 POINTER = Path("app/src/data.artifact.json")
@@ -74,9 +75,8 @@ BASE_EXCLUSION_ENGINES = (
     "policyengine-us 2.15.17",
     "policyengine-us 2.38.6",
 )
-# Release 20261111's records add d2180's, decided on the references' engine
-# (driver.BASE_ENGINE); the description counts it after the three before it.
-# This release adds none, so its description keeps those counts.
+# Release 20261111's records add d2180's, decided on BASE_ENGINE (2.60.0);
+# this release adds no exclusion record, so its 50 records keep those counts.
 RELEASE_EXCLUSION_ENGINES = (*BASE_EXCLUSION_ENGINES, driver.BASE_ENGINE)
 EXCLUSION_ENGINES = frozenset(RELEASE_EXCLUSION_ENGINES)
 # Manifest paths the freeze may change from release 20261111's; every other
@@ -89,6 +89,7 @@ MANIFEST_CHANGES = (
     ("audit_annotation_artifacts", "note"),
     ("committed_snapshot_artifacts", "model_serving_config.json"),
     ("committed_snapshot_artifacts", "us_impact_summary_by_model.csv"),
+    ("committed_snapshot_artifacts", "us_reference_outputs.csv"),
     ("description",),
     ("files",),
     ("live_dashboard_artifact",),
@@ -96,9 +97,18 @@ MANIFEST_CHANGES = (
     ("published_dashboard_artifact",),
     # Review r1 (r1-freeze-8): no ("reference_exclusions",). This release
     # rules no exclusion, so the manifest's exclusion block keeps release
-    # 20261111's every leaf: the freezer derives it from the base's record
-    # and references alone (freeze_snapshot.reference_exclusions_block).
+    # 20261111's every leaf: the freezer derives it from the 50 unchanged
+    # exclusion entries.
     ("reference_output_refresh", "snapshot_date"),
+    ("reference_output_refresh", "date"),
+    ("reference_output_refresh", "regenerated_at_utc"),
+    ("reference_output_refresh", "reference_csv_sha256"),
+    ("reference_output_refresh", "policyengine_version"),
+    ("reference_output_refresh", "policyengine_us_version"),
+    ("reference_output_refresh", "policyengine_us_data_build_id"),
+    ("reference_output_refresh", "policyengine_us_dataset"),
+    ("reference_output_refresh", "policyengine_us_dataset_uri"),
+    ("reference_output_refresh", "policyengine_us_data_artifact_sha256"),
     ("rendered_paper_artifacts",),
     ("reproducibility_notes",),
     ("scope", "models"),
@@ -107,10 +117,7 @@ MANIFEST_CHANGES = (
 )
 # Pins under those paths that must stay release 20261111's all the same.
 MANIFEST_PINNED = frozenset(
-    {
-        *(("source_run_artifacts", RUN, "files", name) for name in PINNED_REFERENCES),
-        ("audit_annotation_artifacts", "files", EXPLANATIONS),
-    }
+    {*(("source_run_artifacts", RUN, "files", name) for name in PINNED_REFERENCES)}
 )
 
 
@@ -328,25 +335,18 @@ def verify_frozen_bindings(manifest: dict) -> None:
         )
 
 
-def verify_no_upgrade(stage: Path) -> None:
-    """Re-gate the stage as this release's: a release stage with no build.
+def verify_upgrade(stage: Path) -> dict:
+    """Re-gate the stage's installed 2026-12-03 engine upgrade (2.165.7).
 
-    stage.json must record a release stage: its early and partial flags both
-    False (driver.require_release_stage). This release installs no engine
-    upgrade of the references, so a stage that records one, or holds the
-    install's files, came from another driver: driver.stage_upgrade refuses
-    it, then checks the base's engine pins (driver.verify_base_engine) and the
-    audit's publication record (driver.verify_publication_record) again, as
-    freeze_terra.py re-gated its installed build. Every staged scoring source
-    keeps release 20261111's pin, the exclusion record included: this release
-    rules no exclusion, so nothing installs one.
+    stage.json must record a release stage (early=False, partial=False) and the
+    pinned 2026-12-03 reference build (driver.stage_upgrade), and every staged
+    scoring file must match RELEASE_REFERENCE_SHA256.
     """
     prepared = read_json(stage / "stage.json")
-    # A rehearsal stage (prepare --early, or --early --partial) never freezes,
-    # whatever its receipt says: both flags must be recorded as False.
     driver.require_release_stage(prepared)
-    driver.stage_upgrade(stage)
+    installed = driver.stage_upgrade(stage)
     driver.verify_reference_pins(stage / "scoring", "Staged scoring")
+    return installed
 
 
 def verify_held_references(source_us: Path) -> None:
@@ -449,6 +449,10 @@ def verify_receipt(stage: Path, payload_path: Path, tag: str) -> dict:
         Path("inputs") / slug / name
         for slug in NEW_MODELS
         for name in driver.PINNED_INPUTS
+    ]
+    required += [
+        Path(driver.BUILD_COPY) / name
+        for name in (*driver.BUILD_REFERENCE_FILES, "final_actions.json", EXPLANATIONS)
     ]
     required += [Path("model-provenance.json")]
     # What the adjudication and verdict gates allow rests on these.
@@ -688,28 +692,30 @@ def finalize(stage: Path, receipt: dict, freezer, snapshot_date: str) -> None:
 
 
 def verify_base_exclusions(stage: Path, receipt: dict, text: str) -> str:
-    """The stage scores on release 20261111's exclusion record.
+    """The stage scores on the 2026-12-03 upgrade's exclusion record (which
+    keeps release 20261111's exact 50 exclusion records unchanged).
 
-    ``text`` is that record, read from git at BASE_COMMIT and spelled by
-    exclusions_text (its pinned bytes). The staged record must be those
-    bytes, the receipt must bind them, and stage.json, which the receipt
-    binds, must record them as prepare staged them and record no exclusion
-    install: finish_fable52's install-exclusions step is gone, since this
-    release rules no exclusion. Returns the record's sha256.
+    ``text`` is that record spelled by exclusions_text (pinned by
+    driver.RELEASE_REFERENCE_SHA256[EXCLUSIONS]). The staged record must be
+    those bytes, the receipt must bind them, and stage.json must record them
+    and record no separate exclusion install. Returns the record's sha256.
     """
     bound = str(Path("publish") / RUN / "us" / EXCLUSIONS)
     expected = hashlib.sha256(text.encode()).hexdigest()
-    if expected != driver.BASE_REFERENCE_SHA256[EXCLUSIONS]:
-        raise SystemExit(f"Release 20261111's {EXCLUSIONS} does not match its pin")
+    if expected != driver.RELEASE_REFERENCE_SHA256[EXCLUSIONS]:
+        raise SystemExit(
+            f"The {driver.RELEASE_ENGINE} {EXCLUSIONS} does not match its pin"
+        )
     staged = stage / bound
     if not staged.is_file() or staged.read_bytes() != text.encode():
         raise SystemExit(
-            f"Staged {EXCLUSIONS} is not release 20261111's record; this release "
-            "rules no exclusion; prepare a new stage"
+            f"Staged {EXCLUSIONS} is not the {driver.RELEASE_ENGINE} record; "
+            "this release rules no exclusion; run --step install-references"
         )
     if receipt["files"].get(bound) != expected:
         raise SystemExit(
-            f"Strict export receipt does not bind release 20261111's {EXCLUSIONS}"
+            f"Strict export receipt does not bind {driver.RELEASE_ENGINE}'s "
+            f"{EXCLUSIONS}"
         )
     prepared = read_json(stage / "stage.json")
     recorded = prepared.get("files")
@@ -719,9 +725,8 @@ def verify_base_exclusions(stage: Path, receipt: dict, text: str) -> str:
         or recorded.get(bound) != expected
     ):
         raise SystemExit(
-            "stage.json does not record release 20261111's exclusion record as "
-            "prepare staged it, or records an exclusion install; prepare a new "
-            "stage"
+            f"stage.json does not record {driver.RELEASE_ENGINE}'s exclusion "
+            "record, or records an exclusion install; run --step install-references"
         )
     return expected
 
@@ -820,72 +825,81 @@ def verify_references(
     manifest: dict,
     exclusions_sha256: str,
 ) -> None:
-    """References keep release 20261111's pins; the exclusion record is the
-    release's.
-
-    The reference outputs, the scenarios and their sidecars must equal release
-    20261111's pins in the stage, in the committed snapshot and in the
-    manifest. The staged exclusion record must be the release's
-    (``exclusions_sha256``). Its committed copy and its manifest pin are
-    release 20261111's before this freeze and the release's after it, so a
-    second freeze finds either. The snapshot's us_reference_outputs.csv, its
-    manifest pin and the manifest's pin for the reference explanations stay
-    release 20261111's, as freeze_terra.py required of the installed build's.
-    """
+    """Staged references match RELEASE_REFERENCE_SHA256; committed snapshot
+    references and manifest pins are release 20261111's (before this freeze)
+    or this release's upgraded pins (after this freeze). Scenarios and their
+    sidecar stay pinned to release 20261111."""
     pins = manifest["source_run_artifacts"][RUN]["files"]
 
     def matches(path: Path, allowed: set[str]) -> bool:
         return path.is_file() and digest(path) in allowed
 
-    for name, pin in driver.BASE_REFERENCE_SHA256.items():
-        staged, committed = {pin}, {pin}
-        reason = "this release revises no reference value"
-        whose = "not release 20261111's"
+    for name, base_pin in driver.BASE_REFERENCE_SHA256.items():
+        release_pin = driver.RELEASE_REFERENCE_SHA256[name]
         if name == EXCLUSIONS:
-            staged, committed = {exclusions_sha256}, {pin, exclusions_sha256}
+            staged, committed = {exclusions_sha256}, {base_pin, exclusions_sha256}
             reason = "it is not the release's record"
             whose = "neither release 20261111's nor this release's"
+        elif name in driver.UPGRADED_REFERENCE_FILES:
+            staged, committed = {release_pin}, {base_pin, release_pin}
+            reason = f"it is not the {driver.RELEASE_ENGINE} upgrade's file"
+            whose = f"neither release 20261111's nor {driver.RELEASE_ENGINE}'s"
+        else:
+            staged, committed = {base_pin}, {base_pin}
+            reason = "scenarios keep release 20261111's bytes"
+            whose = "not release 20261111's"
         if not matches(source_us / name, staged):
             raise SystemExit(f"Staged {name} changed: {reason}")
         if not matches(frozen_run / name, committed):
             raise SystemExit(f"Committed {name} changed: it is {whose}")
         if pins.get(name) not in committed:
             raise SystemExit(f"Manifest pin for {name} is {whose}")
-    csv_pin = driver.BASE_REFERENCE_SHA256[driver.CSV_NAME]
-    if not matches(frozen_run.parents[1] / "us_reference_outputs.csv", {csv_pin}):
+    csv_allowed = {
+        driver.BASE_REFERENCE_SHA256[driver.CSV_NAME],
+        driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME],
+    }
+    if not matches(frozen_run.parents[1] / "us_reference_outputs.csv", csv_allowed):
         raise SystemExit(
-            "Committed us_reference_outputs.csv changed: it is not release 20261111's"
+            "Committed us_reference_outputs.csv changed: it is neither release "
+            f"20261111's nor {driver.RELEASE_ENGINE}'s"
         )
-    if manifest["committed_snapshot_artifacts"].get("us_reference_outputs.csv") != (
-        csv_pin
+    if (
+        manifest["committed_snapshot_artifacts"].get("us_reference_outputs.csv")
+        not in csv_allowed
     ):
         raise SystemExit(
-            "Manifest pin for us_reference_outputs.csv is not release 20261111's"
+            "Manifest pin for us_reference_outputs.csv is neither release "
+            f"20261111's nor {driver.RELEASE_ENGINE}'s"
         )
-    explanations = hashlib.sha256(
+    base_explanations = hashlib.sha256(
         driver.base_commit_blob(ANNOTATIONS / EXPLANATIONS)
     ).hexdigest()
-    if manifest["audit_annotation_artifacts"]["files"].get(EXPLANATIONS) != (
-        explanations
+    explanations_allowed = {base_explanations, driver.UPGRADED_EXPLANATIONS_SHA256}
+    if manifest["audit_annotation_artifacts"]["files"].get(EXPLANATIONS) not in (
+        explanations_allowed
     ):
-        raise SystemExit(f"Manifest pin for {EXPLANATIONS} is not release 20261111's")
-
-
-def verify_explanations(staged_annotations: Path) -> None:
-    """Explanations keep release 20261111's bytes.
-
-    A judge's prompt carries them, and this release rewords none: prepare
-    copies the committed file, and no step writes it. The payload publishes
-    them, so an explanation edited after export, with the payload rebuilt to
-    match and every hash updated, would otherwise pass.
-    """
-    base = driver.base_commit_blob(ANNOTATIONS / EXPLANATIONS)
-    staged = staged_annotations / EXPLANATIONS
-    if not staged.is_file() or staged.read_bytes() != base:
         raise SystemExit(
-            f"Staged {EXPLANATIONS} changed: this release rewords no reference "
-            "explanation"
+            f"Manifest pin for {EXPLANATIONS} is neither release 20261111's "
+            f"nor {driver.RELEASE_ENGINE}'s"
         )
+
+
+def verify_explanations(
+    staged_annotations: Path, *, stage: Path | None = None
+) -> None:
+    """Explanations match the pinned 2026-12-03 engine upgrade's bytes."""
+    staged = staged_annotations / EXPLANATIONS
+    if not staged.is_file() or digest(staged) != driver.UPGRADED_EXPLANATIONS_SHA256:
+        raise SystemExit(
+            f"Staged {EXPLANATIONS} does not match the {driver.RELEASE_ENGINE} "
+            "upgrade pin"
+        )
+    if stage is not None:
+        built = stage / driver.BUILD_COPY / EXPLANATIONS
+        if not built.is_file() or staged.read_bytes() != built.read_bytes():
+            raise SystemExit(
+                f"Staged {EXPLANATIONS} differs from {driver.BUILD_COPY}/{EXPLANATIONS}"
+            )
 
 
 def verify_adjudication_record(
@@ -1028,6 +1042,7 @@ def rebuild_payload(
                 live,
                 reopened=driver.rejudged_cases(stage),
                 decided=driver.decided_cases(),
+                upgraded=driver.UPGRADED_CASES,
             )
         )
     staged = payload_path.read_bytes()
@@ -1325,17 +1340,14 @@ def release_pointer(tag: str, payload_path: Path, payload_hash: str) -> dict:
 
 
 def count_exclusions(text: str, exclusions: list[dict]) -> str:
-    """The live version's description with the exclusions counted by engine.
+    """The live version's description with the exclusions counted by engine
+    and the reference engine upgraded from BASE_ENGINE (2.60.0) to
+    RELEASE_ENGINE (2.165.7).
 
-    Release 20261111's description counts its records on 1.755.4, 2.15.17 and
-    2.38.6, names driver.BASE_ENGINE as the reference engine and says how many
-    excluded outputs move on it. Release 20261111's ruled record (d2180) was
-    decided on that engine, so the count names it after the base's three
-    engines (RELEASE_EXCLUSION_ENGINES); this release adds no record, so the
-    count keeps release 20261111's numbers (review r1, r1-freeze-9). The reference
-    engine and the re-review clause keep release 20261111's words, and the
-    clause must still follow the count. Applying this to its own result
-    changes nothing.
+    Release 20261111's 50 exclusion records stay unchanged (decided on
+    1.755.4, 2.15.17, 2.38.6 and 2.60.0). The reference engine and the
+    re-review clause (16 excluded outputs that move on 2.165.7) update to
+    RELEASE_ENGINE. Applying this to its own result changes nothing.
     """
     engines = list(RELEASE_EXCLUSION_ENGINES)
     numbers = [engine.removeprefix("policyengine-us ") for engine in engines]
@@ -1368,22 +1380,30 @@ def count_exclusions(text: str, exclusions: list[dict]) -> str:
         + ", ".join(described)
     )
     text = re.sub(pattern, lambda _: counted, text)
-    if (
-        len(
-            re.findall(
-                rf"^Scored reference outputs from {re.escape(driver.BASE_ENGINE)} \(",
-                text,
-            )
-        )
-        != 1
-    ):
-        raise SystemExit("the version description names an unexpected reference engine")
-    version = re.escape(driver.BASE_ENGINE.removeprefix("policyengine-us "))
-    clause = (
-        rf"{re.escape(counted)}, and the \d+ that move on {version} were "
-        r"re-reviewed and stay excluded\); same household facts"
+    previous = driver.BASE_ENGINE.removeprefix("policyengine-us ")
+    current = driver.RELEASE_ENGINE.removeprefix("policyengine-us ")
+    versions = rf"(?:{re.escape(previous)}|{re.escape(current)})"
+    text, changed = re.subn(
+        rf"^Scored reference outputs from policyengine-us {versions} \(",
+        f"Scored reference outputs from {driver.RELEASE_ENGINE} (",
+        text,
     )
-    if len(re.findall(clause, text)) != 1:
+    if changed != 1:
+        raise SystemExit("the version description names an unexpected reference engine")
+    rechecked = driver.EXCLUSIONS_RECHECKED
+    clause = (
+        f", and the {rechecked} that move on {current} were re-reviewed "
+        "and stay excluded"
+        if rechecked
+        else ""
+    )
+    text, changed = re.subn(
+        rf"({re.escape(counted)})(?:, and the \d+ that move on {versions} "
+        r"were re-reviewed and stay excluded)?\); same household facts",
+        lambda match: match[1] + clause + "); same household facts",
+        text,
+    )
+    if changed != 1:
         raise SystemExit("the version description has an unexpected re-review shape")
     return text
 
@@ -1453,23 +1473,62 @@ def manifest_problems(before: dict, after: dict) -> list[tuple]:
     ]
 
 
-def verify_committed_references(snapshot: Path) -> None:
-    """The committed references are release 20261111's: the frozen run's
-    five reference files, its exclusion record included
-    (driver.verify_reference_pins, which takes no override in this release),
-    and the snapshot's us_reference_outputs.csv.
+def upgraded_reference_refresh(stage: Path) -> dict:
+    """The exact reference_output_refresh leaves the retained sidecar writes
+    to the manifest, verified before and after freezing."""
+    meta = read_json(stage / driver.BUILD_COPY / driver.META_NAME)
+    regenerated = meta.get("regenerated_at_utc")
+    try:
+        if not isinstance(regenerated, str) or not re.match(
+            r"\d{4}-\d{2}-\d{2}T", regenerated
+        ):
+            raise ValueError
+        timestamp = datetime.datetime.fromisoformat(regenerated)
+        if timestamp.utcoffset() != datetime.timedelta(0):
+            raise ValueError
+    except ValueError:
+        raise SystemExit(
+            "The installed engine upgrade's regenerated_at_utc must be a "
+            "nonempty ISO timestamp in UTC"
+        ) from None
+    bundle = meta["policyengine_bundles"]["us"]
+    fields = {
+        "policyengine_version": "policyengine_version",
+        "policyengine_us_version": "model_version",
+        "policyengine_us_data_build_id": "certified_data_build_id",
+        "policyengine_us_dataset": "default_dataset",
+        "policyengine_us_dataset_uri": "default_dataset_uri",
+        "policyengine_us_data_artifact_sha256": "certified_data_artifact_sha256",
+    }
+    invalid = [
+        field
+        for field in fields.values()
+        if not isinstance(bundle.get(field), str) or not bundle[field].strip()
+    ]
+    if invalid:
+        raise SystemExit(
+            "The installed engine upgrade's reference bundle metadata is "
+            f"incomplete or malformed: {invalid}"
+        )
+    return {
+        "date": regenerated[:10],
+        "regenerated_at_utc": regenerated,
+        "reference_csv_sha256": driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME],
+        **{name: bundle[field] for name, field in fields.items()},
+    }
 
-    verify_frozen holds them right after the freezer writes them. Fable 5.2's
-    review r1, M13: finalize holds them again, every time, before it reads
-    anything else in the repository, so an edit between the freeze and
-    finalize stops it. Review r1 (r1-freeze-1): Fable 5.2's exclusions_sha256
-    argument is gone with the driver's parameter it fed.
-    """
+
+def verify_committed_references(snapshot: Path) -> None:
+    """The committed references match this release's upgraded pins: the frozen
+    run's five reference files (driver.verify_reference_pins ->
+    RELEASE_REFERENCE_SHA256) and the snapshot's us_reference_outputs.csv."""
     driver.verify_reference_pins(snapshot / "runs" / RUN, "frozen reference")
     path = snapshot / "us_reference_outputs.csv"
-    csv_pin = driver.BASE_REFERENCE_SHA256[driver.CSV_NAME]
+    csv_pin = driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME]
     if not path.is_file() or digest(path) != csv_pin:
-        raise SystemExit("Frozen us_reference_outputs.csv is not release 20261111's")
+        raise SystemExit(
+            f"Frozen us_reference_outputs.csv does not match {driver.RELEASE_ENGINE}'s pin"
+        )
 
 
 def verify_frozen(
@@ -1485,18 +1544,7 @@ def verify_frozen(
     incumbents: set[str],
     runs: dict[str, str],
 ) -> None:
-    """What the freezer wrote is the release, checked file by file.
-
-    The frozen references are release 20261111's and the frozen exclusion
-    record is the release's. The annotations directory holds the staged
-    adjudications and annotation CSVs, byte for byte, and the wording
-    amendments record; the frozen adjudication record is in the committed
-    form with any wave the release adds named. The serving configuration keeps
-    release 20261111's rows and adds the new model's. The manifest differs
-    from release 20261111's only where the release may change it, and states
-    the release's snapshot date, model count, response window, exclusion
-    counts, artifact and exclusion pin.
-    """
+    """What the freezer wrote is the release, checked file by file."""
     staged_annotations = stage / "publish" / RUN / "annotations"
     verify_committed_references(snapshot)
     copied = (ADJUDICATIONS, *ANNOTATION_CSVS, EXPLANATIONS)
@@ -1557,20 +1605,32 @@ def verify_frozen(
             exclusions_sha256,
         ),
     }
-    # The references keep release 20261111's pins. manifest_problems refuses
-    # a change there too; these name each one.
     stated.update(
         {
             f"source_run_artifacts {name}": (
                 manifest["source_run_artifacts"][RUN]["files"].get(name),
-                driver.BASE_REFERENCE_SHA256[name],
+                pin,
             )
-            for name in PINNED_REFERENCES
+            for name, pin in driver.RELEASE_REFERENCE_SHA256.items()
         }
     )
     stated["committed_snapshot_artifacts.us_reference_outputs.csv"] = (
         manifest["committed_snapshot_artifacts"].get("us_reference_outputs.csv"),
-        driver.BASE_REFERENCE_SHA256[driver.CSV_NAME],
+        driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME],
+    )
+    stated[f"audit_annotation_artifacts.files.{EXPLANATIONS}"] = (
+        manifest["audit_annotation_artifacts"]["files"].get(EXPLANATIONS),
+        driver.UPGRADED_EXPLANATIONS_SHA256,
+    )
+    refresh = upgraded_reference_refresh(stage)
+    stated.update(
+        {
+            f"reference_output_refresh.{name}": (
+                manifest["reference_output_refresh"].get(name),
+                value,
+            )
+            for name, value in refresh.items()
+        }
     )
     wrong = {name: got for name, (got, want) in stated.items() if got != want}
     if wrong:
@@ -1601,9 +1661,7 @@ def configure_freezer(
     freezer.SOURCE_US = source_run / "us"
     freezer.SOURCE_ANNOTATIONS = source_run / "annotations"
     freezer.REFERENCE_META_SOURCE = source_run / "us/reference_outputs.csv.meta.json"
-    # No build replaces the references: the freezer pairs the staged sidecar
-    # with the committed manifest's pins, which are release 20261111's.
-    freezer.REFERENCE_PINS = None
+    freezer.REFERENCE_PINS = dict(driver.RELEASE_REFERENCE_SHA256)
     freezer.PUBLISHED_DASHBOARD_SOURCE = payload_path
     freezer.PUBLISHED_DASHBOARD_ARTIFACT = {
         key: pointer[key] for key in ("tag", "asset", "url", "sha256", "bytes")
@@ -1660,11 +1718,11 @@ def main(argv: list[str] | None = None) -> None:
         return
     verify_repository_inputs(receipt)
     spec = release_spec(args.tag)
-    verify_no_upgrade(stage)
+    verify_upgrade(stage)
     snapshot_date = spec["snapshot_date"]
-    # The release's exclusion record, release 20261111's from git: what the
-    # stage must score on and the freeze commits unchanged.
-    exclusions = driver.base_exclusion_record()
+    # The release's exclusion record (the 2026-12-03 engine-upgrade build's
+    # file, keeping release 20261111's exact 50 exclusion records unchanged).
+    exclusions = driver.release_exclusion_record()
     exclusions_text = driver.exclusions_text(exclusions)
     exclusions_sha256 = verify_base_exclusions(stage, receipt, exclusions_text)
     # The new models' run files are the committed pins' and its bundle rows
@@ -1712,7 +1770,7 @@ def main(argv: list[str] | None = None) -> None:
         read_json(snapshot / "manifest.json"),
         exclusions_sha256,
     )
-    verify_explanations(staged_annotations)
+    verify_explanations(staged_annotations, stage=stage)
     verify_held_references(source_us)
     # The freezer reads the references' engine setup and provenance from the
     # staged sidecar. Check both before the freeze writes any destination, the
@@ -1724,11 +1782,12 @@ def main(argv: list[str] | None = None) -> None:
             "The staged references name an unsupported publication convention "
             f"count: {setup['convention_count']}"
         )
+    upgraded_reference_refresh(stage)
     freezer.reference_policyengine_bundles(
         source_us / driver.CSV_NAME,
         "us",
         require_digest=True,
-        manifest_reference_sha256=driver.BASE_REFERENCE_SHA256[driver.CSV_NAME],
+        manifest_reference_sha256=driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME],
     )
     del payload, stats
     # Export's own build (build_payload), on a scratch copy of the bundle.
@@ -1818,9 +1877,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.dry_run:
         print(
             f"Validated local release inputs: {args.tag}, {BOARD_MODELS} models, "
-            f"{payload_hash}; references unchanged; {driver.RELEASE_EXCLUSIONS} "
-            f"exclusions ({driver.NEW_EXCLUSIONS} new); {added} adjudications "
-            f"added beyond the spec's; {len(amendments)} wording "
+            f"{payload_hash}; references upgraded to {driver.RELEASE_ENGINE}; "
+            f"{driver.RELEASE_EXCLUSIONS} exclusions ({driver.NEW_EXCLUSIONS} new); "
+            f"{added} adjudications added beyond the spec's; {len(amendments)} wording "
             f"amendments; model responses {window}; snapshot {snapshot_date}; "
             "nothing written"
         )

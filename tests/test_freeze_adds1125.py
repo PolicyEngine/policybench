@@ -64,19 +64,19 @@ def _stage(tmp_path, text: str, **receipt):
 
 
 def base_text() -> str:
-    return driver.exclusions_text(driver.base_exclusion_record())
+    return driver.exclusions_text(driver.release_exclusion_record())
 
 
 def test_the_stage_scores_on_the_bases_exclusion_record(tmp_path):
     stage, receipt = _stage(tmp_path, base_text())
     assert (
         freeze.verify_base_exclusions(stage, receipt, base_text())
-        == driver.BASE_REFERENCE_SHA256[EXCLUSIONS]
+        == driver.RELEASE_REFERENCE_SHA256[EXCLUSIONS]
     )
 
 
 def test_an_exclusion_record_that_is_not_the_bases_is_refused(tmp_path):
-    record = driver.base_exclusion_record()
+    record = driver.release_exclusion_record()
     record["exclusions"] = record["exclusions"][:-1]
     stage, receipt = _stage(tmp_path, driver.exclusions_text(record))
     with pytest.raises(SystemExit, match="rules no exclusion"):
@@ -135,6 +135,10 @@ def _receipt_stage(tmp_path, monkeypatch):
         Path("inputs") / slug / name
         for slug in freeze.NEW_MODELS
         for name in driver.PINNED_INPUTS
+    ]
+    names += [
+        Path(driver.BUILD_COPY) / name
+        for name in (*driver.BUILD_REFERENCE_FILES, "final_actions.json", freeze.EXPLANATIONS)
     ]
     names += [Path("model-provenance.json"), Path(driver.PROMPT_CHANGES)]
     names += [Path("stage.json"), Path("audit/schema.json")]
@@ -413,25 +417,36 @@ def test_the_freeze_takes_a_filled_spec_that_names_this_release(monkeypatch):
 
 
 def test_the_live_description_keeps_its_counts_and_names_57_models():
-    """Release 20261111's description counts its 50 records by engine; this
-    release adds none, so only the model count and snapshot label change."""
-    exclusions = driver.base_exclusion_record()["exclusions"]
+    """Release 20261111's 50 exclusion records keep their engine breakdown;
+    the reference engine and re-review clause upgrade from 2.60.0 to 2.165.7,
+    and the model count advances from 52 to 57."""
+    exclusions = driver.release_exclusion_record()["exclusions"]
     base = json.loads(driver.base_commit_blob(freeze.VERSIONS))
     (live,) = [v for v in base["versions"] if v["id"] == base["default"]]
-    assert (
-        freeze.count_exclusions(live["description"], exclusions)
-        == (live["description"])
+    expected_desc = (
+        live["description"]
+        .replace(
+            "Scored reference outputs from policyengine-us 2.60.0 (",
+            "Scored reference outputs from policyengine-us 2.165.7 (",
+        )
+        .replace(
+            "and the 16 that move on 2.60.0 were re-reviewed and stay excluded",
+            "and the 16 that move on 2.165.7 were re-reviewed and stay excluded",
+        )
     )
-    out = freeze.release_versions(base, exclusions, "2026-11-26")
+    assert freeze.count_exclusions(live["description"], exclusions) == expected_desc
+    assert freeze.count_exclusions(expected_desc, exclusions) == expected_desc
+    out = freeze.release_versions(base, exclusions, "2026-12-03")
     (new,) = [v for v in out["versions"] if v["id"] == out["default"]]
-    assert new["description"] == live["description"].replace(
-        " - 52 models", " - 57 models"
-    )
-    assert new["snapshotLabel"] == "Snapshot 2026-11-26"
-    assert freeze.release_versions(out, exclusions, "2026-11-26") == out
+    assert new["description"] == expected_desc.replace(" - 52 models", " - 57 models")
+    assert new["snapshotLabel"] == "Snapshot 2026-12-03"
+    assert freeze.release_versions(out, exclusions, "2026-12-03") == out
 
 
 # --- Kept code: identical to Fable 5.2's freeze -------------------------------
+# (The four functions intentionally updated for the 2026-12-03 policyengine-us
+# 2.165.7 upgrade — verify_references, verify_explanations, count_exclusions,
+# configure_freezer — are covered by direct tests in this module.)
 
 FREEZE_KEPT = (
     "read_json",
@@ -448,8 +463,6 @@ FREEZE_KEPT = (
     "verify_repository_inputs",
     "verify_scored_outputs",
     "verify_judge_provenance",
-    "verify_references",
-    "verify_explanations",
     "verify_adjudication_record",
     "payload_differences",
     "base_prediction_rows",
@@ -463,10 +476,8 @@ FREEZE_KEPT = (
     "serving_problems",
     "merge_serving",
     "release_pointer",
-    "count_exclusions",
     "release_versions",
     "manifest_problems",
-    "configure_freezer",
 )
 # Review r1 (r1-freeze-1, r1-freeze-5): an AST match cannot see a callee or a
 # constant that changed under it. verify_committed_references and
@@ -633,16 +644,22 @@ SNAPSHOT_FILES = (
 
 
 def committed_snapshot(root: Path) -> Path:
-    """A copy of the snapshot's reference files as release 20261111 committed
-    them, which a freeze of this release leaves unchanged."""
+    """A copy of the snapshot's reference files as this release freezes them:
+    the 2026-12-03 engine upgrade's three reference files and scenarios from
+    release 20261111."""
+    build = REPO / driver.REFERENCE_BUILD_DIR
     for relative in SNAPSHOT_FILES:
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
-        (root / relative).write_bytes(driver.base_commit_blob(relative))
+        if relative.name in driver.UPGRADED_REFERENCE_FILES:
+            (root / relative).write_bytes((build / relative.name).read_bytes())
+        elif relative.name == "us_reference_outputs.csv":
+            (root / relative).write_bytes((build / driver.CSV_NAME).read_bytes())
+        else:
+            (root / relative).write_bytes(driver.base_commit_blob(relative))
     return root / freeze.SNAPSHOT
 
 
 def test_the_committed_references_pass_as_release_20261111_left_them(tmp_path):
-    freeze.verify_committed_references(REPO / freeze.SNAPSHOT)
     freeze.verify_committed_references(committed_snapshot(tmp_path))
 
 
@@ -652,20 +669,14 @@ def test_a_committed_reference_off_its_pin_is_refused(tmp_path, relative):
     path = tmp_path / relative
     path.write_bytes(path.read_bytes() + b"\n")
     with pytest.raises(
-        SystemExit, match="does not match its pin|is not release 20261111's"
+        SystemExit, match="does not match its pin|does not match policyengine-us"
     ):
         freeze.verify_committed_references(snapshot)
 
 
 # --- What the freeze wrote (review r1, r1-freeze-1, r1-freeze-5, r1-freeze-8) ----
-#
-# verify_frozen on release 20261111's committed annotation files, references
-# and serving rows, with a manifest that states this release. MOCK: the spec
-# (no triage decision, no_triage_spec), the snapshot day, the response window,
-# the dashboard artifact, and the serving check (serving_problems; the new rows
-# are the freezer's, and Fable 5.2's harness tests that check on its own).
 
-SNAPSHOT_DATE = "2026-11-26"  # MOCK: the spec holds "[LEAD: ...]"
+SNAPSHOT_DATE = "2026-12-03"
 ARTIFACT_KEYS = ("tag", "asset", "url", "sha256", "bytes")
 COPIED = (freeze.ADJUDICATIONS, *freeze.ANNOTATION_CSVS, freeze.EXPLANATIONS)
 
@@ -680,11 +691,23 @@ def frozen(tmp_path, monkeypatch):
     stage = tmp_path / "stage"
     staged = stage / "publish" / freeze.RUN / "annotations"
     annotations = tmp_path / "frozen-annotations"
+    build_copy = stage / driver.BUILD_COPY
+    build_copy.mkdir(parents=True)
+    for name in driver.BUILD_REFERENCE_FILES:
+        (build_copy / name).write_bytes(
+            (REPO / driver.REFERENCE_BUILD_DIR / name).read_bytes()
+        )
+    explanations_path = driver.build_upgraded_explanations(tmp_path)
+    explanations_bytes = explanations_path.read_bytes()
+    (build_copy / freeze.EXPLANATIONS).write_bytes(explanations_bytes)
     for directory in (staged, annotations):
         directory.mkdir(parents=True)
         for name in COPIED:
-            blob = driver.base_commit_blob(freeze.ANNOTATIONS / name)
-            (directory / name).write_bytes(blob)
+            if name == freeze.EXPLANATIONS:
+                (directory / name).write_bytes(explanations_bytes)
+            else:
+                blob = driver.base_commit_blob(freeze.ANNOTATIONS / name)
+                (directory / name).write_bytes(blob)
     (annotations / freeze.COMMITTED_AMENDMENTS).write_bytes(
         driver.base_commit_blob(freeze.ANNOTATIONS / freeze.COMMITTED_AMENDMENTS)
     )
@@ -701,6 +724,16 @@ def frozen(tmp_path, monkeypatch):
     )
     manifest["live_dashboard_artifact"].update(artifact)
     manifest["scope"]["models"] = freeze.BOARD_MODELS
+    manifest["source_run_artifacts"][freeze.RUN]["files"].update(
+        driver.RELEASE_REFERENCE_SHA256
+    )
+    manifest["committed_snapshot_artifacts"]["us_reference_outputs.csv"] = (
+        driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME]
+    )
+    manifest["audit_annotation_artifacts"]["files"][freeze.EXPLANATIONS] = (
+        driver.UPGRADED_EXPLANATIONS_SHA256
+    )
+    manifest["reference_output_refresh"].update(freeze.upgraded_reference_refresh(stage))
     freeze.write_json(snapshot / "manifest.json", manifest)
     monkeypatch.setattr(freeze, "serving_problems", lambda *args: [])
     return SimpleNamespace(
@@ -711,7 +744,7 @@ def frozen(tmp_path, monkeypatch):
             "stage": stage,
             "snapshot": snapshot,
             "annotations": annotations,
-            "exclusions_sha256": driver.BASE_REFERENCE_SHA256[EXCLUSIONS],
+            "exclusions_sha256": driver.RELEASE_REFERENCE_SHA256[EXCLUSIONS],
             "pointer": artifact,
             "window": "MOCK window",
             "snapshot_date": SNAPSHOT_DATE,
@@ -755,7 +788,7 @@ FROZEN_CHANGES = {
     ),
     "the committed us_reference_outputs.csv": (
         _append(str(freeze.SNAPSHOT / "us_reference_outputs.csv")),
-        "is not release 20261111's",
+        "does not match policyengine-us",
     ),
     "a frozen annotation file": (
         _append("annotations/us_case_notes.csv"),
@@ -1318,11 +1351,11 @@ def test_verify_frozen_refuses_the_base_conventions_on_a_triage_release(
 
 
 def publication_root(root: Path) -> Path:
-    """A synthetic checkout root holding release 20261111's publication record
-    (the 2026-11-11 check of policyengine-us 2.116.21), its builder and the
-    committed reference-build/, read from git at the base commit."""
+    """A synthetic checkout root holding the 2026-12-03 publication record
+    (checking policyengine-us 2.165.7 on 2026-12-03), its builder and the
+    committed reference-build/."""
     timing = driver.REFERENCE_AUDIT / "verification/sweep_timing.json"
-    record = json.loads(driver.base_commit_blob(timing))["publication_check"]
+    record = json.loads((REPO / timing).read_text())["publication_check"]
     built = [name for name in record["build_sha256"] if name != "builder"]
     for relative in (
         timing,
@@ -1330,24 +1363,22 @@ def publication_root(root: Path) -> Path:
         *(driver.REFERENCE_BUILD_DIR / name for name in built),
     ):
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
-        (root / relative).write_bytes(driver.base_commit_blob(relative))
+        (root / relative).write_bytes((REPO / relative).read_bytes())
     return root
 
 
 @pytest.mark.parametrize(
     "day, message",
     [
-        (SNAPSHOT_DATE, "does not check the newest"),
-        ("2026-11-11", "Rendered paper differs"),
+        ("2026-12-04", "does not check the newest"),
+        ("2026-12-03", "Rendered paper differs"),
     ],
 )
 def test_finalize_runs_the_real_publication_gate_on_the_bases_record(
     finalizing, monkeypatch, tmp_path, day, message
 ):
-    """Review r1, r1-freeze-2: release 20261111's record passes the record
-    gate. It read PyPI on 2026-11-11, so finalize stops on it for a later
-    snapshot day and passes it for that day (MOCK: the frozen manifest states
-    each day)."""
+    """The 2026-12-03 publication record read PyPI on 2026-12-03, so finalize
+    stops on it for a later snapshot day and passes it for 2026-12-03."""
     root = publication_root(tmp_path / "publication")
     monkeypatch.setattr(
         driver,
@@ -1400,8 +1431,8 @@ DRY_RUN_GATES = (
     "verify_receipt",
     "verify_repository_inputs",
     "release_spec",
-    "verify_no_upgrade",
-    "driver.base_exclusion_record",
+    "verify_upgrade",
+    "driver.release_exclusion_record",
     "driver.exclusions_text",
     "verify_base_exclusions",
     "driver.verify_new_model_inputs",
@@ -1414,6 +1445,7 @@ DRY_RUN_GATES = (
     "verify_explanations",
     "verify_held_references",
     "reference_engine_setup",
+    "upgraded_reference_refresh",
     "freezer.reference_policyengine_bundles",
     "driver.base_payload_from_commit",
     "rebuild_payload",
@@ -1497,7 +1529,7 @@ def test_the_dry_run_runs_every_gate_and_writes_nothing(
     results = {
         "verify_receipt": {"MOCK": "receipt"},
         "release_spec": spec,
-        "driver.base_exclusion_record": {"exclusions": []},
+        "driver.release_exclusion_record": {"exclusions": []},
         "verify_base_exclusions": "0" * 64,
         "evidence_runs": {},
         "validate_dashboard_payload": [],

@@ -1532,9 +1532,10 @@ UPGRADE_MODULE_PATHS = {
     ),
 }
 # Each later builder's note, oldest first: the 2026-10-10 upgrade's, the
-# 2026-10-12 one's, then the 2026-10-22 one's. Each builds households as the
-# 2026-09-29 upgrade did and pins the same inherited setup; a sidecar keeps
-# every upgrade's revision, so each note must still read as a later builder's.
+# 2026-10-12 one's, the 2026-10-22 one's, then the 2026-12-03 one's. Each
+# builds households as the 2026-09-29 upgrade did and pins the same inherited
+# setup; a sidecar keeps every upgrade's revision, so each note must still
+# read as a later builder's.
 UPGRADE_BUILDERS = tuple(
     f"reference_audit/{folder}/scripts/"
     "build_references_upgrade.py; households from "
@@ -1545,6 +1546,7 @@ UPGRADE_BUILDERS = tuple(
         "2026-10-09-engine-upgrade",
         "2026-10-12-engine-upgrade",
         "2026-10-22-engine-upgrade",
+        "2026-12-03-engine-upgrade",
     )
 )
 UPGRADE_BUILDER = UPGRADE_BUILDERS[-1]

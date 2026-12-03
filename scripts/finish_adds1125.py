@@ -1,18 +1,21 @@
 """Stage the board additions: Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol,
-GPT-6.2 Astra and Gemini 4 Neon.
+GPT-6.2 Astra and Gemini 4 Neon, and upgrade US references to policyengine-us
+2.165.7.
 
 Forked from scripts/finish_fable52.py, so its release gates, seed binding,
 judge identity and schema gates, provenance gates, export promotion and
 finalize bindings remain in force. Max ruled d3310 on 2026-11-25 to publish
 new models as they are ready; the five board runs had finished, so this
-release carries all five. It changes no engine and rules no exclusion: the
-references and the exclusion record stay release 20261111's bytes at every
-step, so Fable 5.2's install-exclusions step, the ruled half of its
-adjudicate-exclusions step and the scope export that served only Max's d2180
-are gone. Each run must pass the eleven run-folder gates
-(scripts/run_gates_adds1125.py, --step run-gates) before prepare folds it.
-All release data stays in the scratch stage until the lead runs the freeze.
-See docs/adds1125/design.md for the command sequence.
+release carries all five. After the publication check found two scored outputs
+moved between policyengine-us 2.60.0 and 2.165.5 (scenario_117 AR state income
+tax and scenario_122 MN state income tax), Max ruled on 2026-12-03 to upgrade
+US scored references inside this release to the newest policyengine-us
+(2.165.7, reference_audit/2026-12-03-engine-upgrade/) with zero exclusion
+changes (all 50 exclusions stay unchanged; 1,934 scored outputs). Each run
+must pass the eleven run-folder gates (scripts/run_gates_adds1125.py, --step
+run-gates) before prepare folds it. All release data stays in the scratch
+stage until the lead runs the freeze. See docs/adds1125/design.md for the
+command sequence.
 """
 
 from __future__ import annotations
@@ -109,7 +112,7 @@ MANIFEST_PATH = Path("paper/snapshot/20260501/us_scenarios.csv")
 REPOSITORY_INPUT_FILES = (
     Path("pyproject.toml"),
     Path("uv.lock"),
-    Path("reference_audit/2026-10-22-engine-upgrade/verification/sweep_timing.json"),
+    Path("reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json"),
     Path("paper/snapshot/20260501/manifest.json"),
     Path("app/src/data.versions.json"),
 )
@@ -282,21 +285,57 @@ REFERENCE_EXPLANATIONS = (
 # and the base. Both are release 20261111, so none: reworded_since_seed()
 # derives the set from git and must find it empty.
 REWORDED_SINCE_SEED: frozenset[str] = frozenset()
-# The engine release 20261111's references were computed on, which this
-# release keeps: the sidecar's last revision names it, the pyproject and lock
-# pin it (verify_engine_pins).
+# The engine release 20261111's references were computed on (BASE_ENGINE) and
+# the engine this release upgrades US scored references to (RELEASE_ENGINE,
+# reference_audit/2026-12-03-engine-upgrade/). The upgraded sidecar's last
+# revision names RELEASE_ENGINE, and pyproject.toml and uv.lock pin it
+# (verify_engine_pins).
 BASE_ENGINE = "policyengine-us 2.60.0"
+RELEASE_ENGINE = "policyengine-us 2.165.7"
 ENGINE_PREFIX = "policyengine-us "
-# The 2026-10-22 audit, whose reference build release 20261027 installed and
-# whose publication check (scripts/sweep_timing.py check) the lead reruns
-# before publication; verify_publication_record holds its record to the
-# base's references and the committed builder.
-REFERENCE_AUDIT = Path("reference_audit/2026-10-22-engine-upgrade")
-# finish_terra.REFERENCE_BUILD's builder pin: the sha256 of the audit's
-# scripts/build_references_upgrade.py, which the build's sidecar names.
+# The 2026-12-03 audit, whose reference build --step install-references
+# installs into the stage and whose publication check (scripts/sweep_timing.py
+# check) the lead reruns before publication.
+REFERENCE_AUDIT = Path("reference_audit/2026-12-03-engine-upgrade")
 REFERENCE_BUILDER_SHA256 = (
-    "d4b00204390c6ada97bdf91358dc3d60ae3307d101062b8982fa62923cc9c645"
+    "3568e06166b61fd08ba283221bb2d3cdd21cb7ff036216b2145978ee56a9454f"
 )
+UPGRADE_ACTIONS_SHA256 = (
+    "799127b2db389aed914b42bd0281fa8324c91725d7cdcbddc84f0f8bc67a6b1c"
+)
+UPGRADE_NARRATIVES_SCRIPT_SHA256 = (
+    "49df32c9b679ccb522424cc404ebfa9d6cad0837632ebff626f9ea96b0a906d8"
+)
+UPGRADE_HAND_NARRATIVES_SHA256 = (
+    "ce7b7ff2b15d656e9bdcfe6885a74b0a11b72e12435654307489d561ec5c26d4"
+)
+UPGRADED_EXPLANATIONS_SHA256 = (
+    "d7e4b2590f4e6f7475eaf590d2acfbcde198874354ac93c0d0d3784cf344161a"
+)
+UPGRADED_CASES = frozenset(
+    {
+        "us__scenario_117__state_income_tax_before_refundable_credits",
+        "us__scenario_122__state_income_tax_before_refundable_credits",
+    }
+)
+UPGRADED_REFERENCE_FILES = (
+    "reference_outputs.csv",
+    "reference_outputs.csv.meta.json",
+    "reference_exclusions.json",
+)
+EXCLUSIONS_RECHECKED = 16
+RELEASE_REFERENCE_SHA256 = {
+    **BASE_REFERENCE_SHA256,
+    "reference_outputs.csv": (
+        "a958373c5ff1e5bc82b2767f0c3b26b2d6b1133a67c725bcefbce88a28e34cf5"
+    ),
+    "reference_outputs.csv.meta.json": (
+        "3ca5ddf061e1bd1acd9ba45d6231a69469bf1c3abc600fa4c1cc277812c57911"
+    ),
+    "reference_exclusions.json": (
+        "160be08089ca72c39a3539655eb9818e893e3be682f31465d3d81056a3fcc300"
+    ),
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -319,40 +358,55 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n")
 
 
-def verify_reference_pins(directory: Path, label: str) -> None:
-    """Every reference file in ``directory`` must equal its 20261111 pin.
-
-    finish_fable52's ``exclusions_sha256`` argument, which let the release's
-    exclusion record (Max's d2180) replace the base's, is gone: this release
-    rules no exclusion, so the reference outputs, their sidecar, the
-    exclusion record, the scenarios and theirs are release 20261111's bytes
-    at every step."""
+def verify_base_reference_pins(directory: Path, label: str) -> None:
+    """Every reference file in ``directory`` must equal its 20261111 pin."""
     for name, pin in BASE_REFERENCE_SHA256.items():
         path = directory / name
         require(
             path.is_file() and digest(path) == pin,
-            f"{label} {name} does not match its pin; this release revises no "
-            "reference value and rules no exclusion",
+            f"{label} {name} does not match its 20261111 base pin",
         )
 
 
-def verify_staged_explanations(bundle: Path) -> None:
-    """The bundle's reference explanations are release 20261111's bytes.
+def verify_reference_pins(directory: Path, label: str) -> None:
+    """Every reference file in ``directory`` must equal its 2026-12-03 pin.
 
-    Review r1, M7. Judge prompts render from bundle/annotations ahead of the
-    committed tree, and export binds whatever bytes the file holds, while
-    this release rewords no explanation. prepare_inputs keeps a copy it finds,
-    so a stage that stopped partway can hold an edited one. main checks the
-    file right after prepare_inputs, before a prompt renders, and at every
-    later step; export checks it before it writes release-ready.json; the
-    freeze's verify_explanations checks it again.
+    This release upgrades US scored references to policyengine-us 2.165.7
+    (reference_audit/2026-12-03-engine-upgrade/) and rules no exclusion (all
+    50 exclusion entries stay release 20261111's; the scenarios and their
+    sidecar keep release 20261111's bytes). Every post-install step holds
+    every staged reference file to RELEASE_REFERENCE_SHA256."""
+    for name, pin in RELEASE_REFERENCE_SHA256.items():
+        path = directory / name
+        require(
+            path.is_file() and digest(path) == pin,
+            f"{label} {name} does not match its pin; install the committed "
+            f"{RELEASE_ENGINE} reference build",
+        )
+
+
+def verify_staged_explanations(bundle: Path, *, upgraded: bool = True) -> None:
+    """The bundle's reference explanations are the release's exact bytes.
+
+    Before --step install-references (upgraded=False), they keep release
+    20261111's bytes. After install-references (upgraded=True), they match
+    UPGRADED_EXPLANATIONS_SHA256, produced deterministically from release
+    20261111's explanations and the 2026-12-03 engine upgrade's hand-corrected
+    narratives for the two moved outputs.
     """
     path = bundle / "annotations" / REFERENCE_EXPLANATIONS.name
+    if upgraded:
+        require(
+            path.is_file() and digest(path) == UPGRADED_EXPLANATIONS_SHA256,
+            f"staged {REFERENCE_EXPLANATIONS.name} does not match the "
+            f"{RELEASE_ENGINE} upgrade pin; run --step install-references",
+        )
+        return
     require(
         path.is_file()
         and path.read_bytes() == base_commit_blob(REFERENCE_EXPLANATIONS),
-        f"staged {REFERENCE_EXPLANATIONS.name} is not release 20261111's; this "
-        "release rewords no reference explanation; prepare a new stage",
+        f"staged {REFERENCE_EXPLANATIONS.name} is not release 20261111's; "
+        "prepare a new stage",
     )
 
 
@@ -1031,7 +1085,7 @@ def resolve_base(args):
     if hasattr(pd.options, "future") and hasattr(pd.options.future, "infer_string"):
         pd.options.future.infer_string = False
 
-    verify_reference_pins(SNAPSHOT, "committed reference")
+    verify_base_reference_pins(SNAPSHOT, "committed reference")
     pointer = live_pointer()
     require(
         pointer["tag"] == BASE_TAG and pointer["sha256"] == BASE_SHA256,
@@ -1236,6 +1290,24 @@ def base_exclusion_record() -> dict:
         "release 20261111's exclusion record does not match its pin",
     )
     return json.loads(blob)
+
+
+def release_exclusion_record() -> dict:
+    """This release's exclusion record: the 2026-12-03 engine-upgrade build's
+    file, which carries release 20261111's exact 50 exclusion records unchanged
+    and updates only the top-level derivation for policyengine-us 2.165.7."""
+    path = ROOT / REFERENCE_BUILD_DIR / EXCLUSIONS_NAME
+    require(
+        path.is_file() and digest(path) == RELEASE_REFERENCE_SHA256[EXCLUSIONS_NAME],
+        f"{REFERENCE_BUILD_DIR / EXCLUSIONS_NAME} does not match its pin",
+    )
+    record = json.loads(path.read_text())
+    require(
+        record.get("exclusions") == base_exclusion_record().get("exclusions"),
+        f"{REFERENCE_BUILD_DIR / EXCLUSIONS_NAME} changes release 20261111's "
+        "50 exclusion entries",
+    )
+    return record
 
 
 def exclusions_text(doc: dict) -> str:
@@ -2438,7 +2510,7 @@ def prepare_inputs(args, runs, base, reference) -> tuple[Path, dict]:
         write_json(scoring / "reference_exclusions.json", exclusions)
         base = base[base.scenario_id.isin(shared)]
     else:
-        verify_reference_pins(scoring, "staged reference")
+        verify_base_reference_pins(scoring, "staged reference")
     base_path = stage / "base-predictions.csv"
     base.to_csv(base_path, index=False)
     additions = []
@@ -3688,12 +3760,34 @@ def triage(args, bundle) -> None:
 
 
 # Review r1, M9: the sections check (a) holds to release 20261111 whole.
+# With the 2026-12-03 engine upgrade installed, policyengineBundles changes
+# only at us.model_version (2.60.0 -> 2.165.7); the other four stay identical.
 BASE_RESTORED_SECTIONS = (
     "country",
     "scenarios",
     "policyengineBundles",
     "globalWeights",
     "referenceExclusions",
+)
+
+# modelStats fields unchanged by the two moved scored references (0/57 models
+# hit within $1 of either old or new value on scenario_117 AR or scenario_122 MN).
+UPGRADE_STABLE_STATS = (
+    "condition",
+    "n",
+    "nParsed",
+    "coverage",
+    "exact",
+    "costUsd",
+    "costPerHousehold",
+    "latencySeconds",
+    "totalTokens",
+)
+
+# scenarioPredictions cell fields that a moved scored reference (where no model
+# crosses the exact-match boundary) may change.
+UPGRADE_VALUE_CELL_FIELDS = frozenset(
+    {"reference", "error", "absError", "pctError", "score"}
 )
 
 
@@ -3704,38 +3798,25 @@ def base_restoration_problems(
     reopened: frozenset[str] = frozenset(),
     *,
     decided: frozenset[str] = frozenset(),
+    upgraded: frozenset[str] = frozenset(),
     limit: int = 8,
 ) -> list[str]:
     """Where the release payload is not release 20261111's outside modelStats.
 
-    Review r1, M9. This release scores on release 20261111's exclusion
-    record (verify_reference_pins), so the check reads the release payload
-    itself; no second export puts the base's record back. The exporter
-    (policybench.analysis.build_dashboard_payload) builds country,
-    scenarios (the prompts), policyengineBundles, globalWeights and
-    referenceExclusions from the references and the scenarios, and the
-    heatmap rows and scenarioPredictions cells one model at a time, so the
-    new model moves none of an incumbent's. Each of the five sections, each
-    incumbent's heatmap row and each incumbent's cell must be release
-    20261111's, serialized as the payload serializes it (key order counts,
-    as in incumbent_drift); a row or cell on one side only counts.
+    Review r1, M9. Checks country, scenarios, policyengineBundles, globalWeights
+    and referenceExclusions, every incumbent's heatmap row, and every
+    incumbent's scenarioPredictions cell against release 20261111.
 
-    Two kinds of case let a cell's annotation fields differ, both as case
-    ids (rejudged_cases' form). On a case in ``reopened`` (rejudged_cases)
-    this release judged the verdict again, so every annotation field may
-    differ (release_20261006.TEXT_CELL_FIELDS | CLASS_CELL_FIELDS). Review
-    r2, N1: on a case in ``decided`` (decided_cases) that is not in
-    ``reopened``, triage applied this release's decision to the rows and
-    case note release 20261111 published, which review r3's Q1 has triage
-    carry onto every kept case (carry_kept_wording); apply_adjudications
-    changes the rows' and the case note's classes and the case note's
-    sentence and nothing else the exporter writes, so only
-    CLASS_CELL_FIELDS and caseAnnotation may differ, and the row's
-    annotation and referenceExplanation stay release 20261111's. Triage's
-    verify_adjudications_applied and verify_kept_annotations, export's
-    verify_staged_annotations and the freeze's verify_annotation_amendments
-    hold the annotation files those fields come from. Every other case keeps
-    every field. At most ``limit``.
+    Three kinds of case let fields differ, all as case ids (rejudged_cases'
+    form):
+    - ``reopened``: every annotation field (TEXT_CELL_FIELDS | CLASS_CELL_FIELDS)
+    - ``decided`` (outside ``reopened``): CLASS_CELL_FIELDS | {"caseAnnotation"}
+    - ``upgraded`` (moved scored references from the 2026-12-03 engine upgrade):
+      policyengineBundles.us.model_version (2.60.0 -> 2.165.7), the heatmap row
+      metrics of upgraded variables (holding exact and n fixed), and the
+      upgraded cells' reference/error/score/annotation fields (holding
+      prediction, exact, scored and exclusion fields fixed).
+    Every other case keeps every field byte-for-byte. At most ``limit``.
     """
     from release_20261006 import CLASS_CELL_FIELDS, TEXT_CELL_FIELDS
 
@@ -3743,11 +3824,26 @@ def base_restoration_problems(
         return json.dumps(value, allow_nan=False)
 
     scope_us, base_us = scoped["countries"]["us"], live["countries"]["us"]
-    problems = [
-        f"{section} changed"
-        for section in BASE_RESTORED_SECTIONS
-        if text(scope_us.get(section)) != text(base_us.get(section))
-    ]
+    problems = []
+    for section in BASE_RESTORED_SECTIONS:
+        got, want = scope_us.get(section), base_us.get(section)
+        if section == "policyengineBundles" and upgraded:
+            if isinstance(got, dict) and isinstance(want, dict):
+                got_us = got.get("us")
+                want_us = want.get("us")
+                expected_version = RELEASE_ENGINE.removeprefix(ENGINE_PREFIX)
+                if (
+                    isinstance(got_us, dict)
+                    and isinstance(want_us, dict)
+                    and got_us.get("model_version") == expected_version
+                    and text({**got, "us": {**got_us, "model_version": want_us.get("model_version")}})
+                    == text(want)
+                ):
+                    continue
+        if text(got) != text(want):
+            problems.append(f"{section} changed")
+
+    upgraded_vars = {case.split("__", 2)[2] for case in upgraded}
 
     def heatmap(country: dict) -> dict:
         return {
@@ -3757,12 +3853,18 @@ def base_restoration_problems(
         }
 
     scope_rows, base_rows = heatmap(scope_us), heatmap(base_us)
-    problems += [
-        f"heatmap {model} {variable} changed"
-        for model, variable in sorted(set(scope_rows) | set(base_rows))
-        if text(scope_rows.get((model, variable)))
-        != text(base_rows.get((model, variable)))
-    ]
+    for model, variable in sorted(set(scope_rows) | set(base_rows)):
+        got_row = scope_rows.get((model, variable))
+        want_row = base_rows.get((model, variable))
+        if variable in upgraded_vars and None not in (got_row, want_row):
+            if (
+                got_row.get("exact") == want_row.get("exact")
+                and got_row.get("n") == want_row.get("n")
+                and set(got_row) == set(want_row)
+            ):
+                continue
+        if text(got_row) != text(want_row):
+            problems.append(f"heatmap {model} {variable} changed")
 
     def cells(country: dict) -> dict:
         return {
@@ -3780,13 +3882,13 @@ def base_restoration_problems(
         scenario, variable, model = key
         got, want = scope_cells.get(key), base_cells.get(key)
         case = f"us__{scenario}__{variable}"
-        exempt = (
-            rejudged_fields
-            if case in reopened
-            else decided_fields
-            if case in decided
-            else frozenset()
-        )
+        exempt: frozenset[str] = frozenset()
+        if case in reopened:
+            exempt |= rejudged_fields
+        elif case in decided:
+            exempt |= decided_fields
+        if case in upgraded:
+            exempt |= UPGRADE_VALUE_CELL_FIELDS | rejudged_fields
         if exempt and None not in (got, want):
             got = {k: v for k, v in got.items() if k not in exempt}
             want = {k: v for k, v in want.items() if k not in exempt}
@@ -3795,6 +3897,32 @@ def base_restoration_problems(
                 f"scenarioPredictions {scenario} {variable} {model} changed"
             )
     return problems[:limit]
+
+
+def export_on_base_references(bundle: Path, live: dict) -> dict:
+    """release_20261006.export_payload on a scratch copy of the bundle with
+    release 20261111's five reference files and reference explanations put back
+    (from git at BASE_COMMIT): the upgrade's scope export, proving zero
+    incumbent drift on release 20261111's references."""
+    import tempfile
+
+    from release_20261006 import EXPORT_INPUTS, export_payload
+
+    with tempfile.TemporaryDirectory(dir=bundle.parent, prefix="base-refs-") as scratch:
+        copy_root = Path(scratch) / bundle.name
+        for rel in EXPORT_INPUTS:
+            (copy_root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(bundle / rel, copy_root / rel)
+        for name in REFERENCE_FILES:
+            (copy_root / "us" / name).write_bytes(
+                base_commit_blob(SNAPSHOT.relative_to(ROOT) / name)
+            )
+        (copy_root / "annotations" / REFERENCE_EXPLANATIONS.name).write_bytes(
+            base_commit_blob(REFERENCE_EXPLANATIONS)
+        )
+        return export_payload(
+            copy_root, live, require_failure_annotations=False
+        )
 
 
 def incumbent_drift(stats: list[dict], previous: dict[str, dict]) -> list[str]:
@@ -3862,14 +3990,16 @@ def build_payload(
     outputs: dict[str, bytes] | None = None,
     reopened: frozenset[str] = frozenset(),
     decided: frozenset[str] = frozenset(),
+    upgraded: frozenset[str] = frozenset(),
 ) -> dict:
     """Compute and validate every export in a disposable copy of its inputs.
 
-    ``reopened`` names the cases this release re-judged (rejudged_cases), and
-    ``decided`` the cases it decides (decided_cases); base_restoration_problems
-    lets their annotation fields differ from the base's as its docstring
-    says. Both are empty by default, so a caller
-    that leaves them out holds every case to the base."""
+    ``reopened`` names the cases this release re-judged (rejudged_cases),
+    ``decided`` the cases it decides (decided_cases), and ``upgraded`` the
+    scored outputs moved by the 2026-12-03 engine upgrade (UPGRADED_CASES);
+    base_restoration_problems lets their fields differ from the base's as its
+    docstring says. All three are empty by default, so a caller that leaves
+    them out holds every case to the base."""
     import tempfile
 
     from release_20261006 import EXPORT_INPUTS
@@ -3888,6 +4018,7 @@ def build_payload(
             early=early,
             reopened=reopened,
             decided=decided,
+            upgraded=upgraded,
         )
         if outputs is not None:
             generated = [working / "us/data.json"]
@@ -3910,26 +4041,22 @@ def _build_payload_in_scratch(
     early: bool = False,
     reopened: frozenset[str] = frozenset(),
     decided: frozenset[str] = frozenset(),
+    upgraded: frozenset[str] = frozenset(),
 ) -> dict:
     """The payload export writes, built from ``bundle``; the one definition.
 
     export_full_run's US payload must hold all 57 models. For a release, its
     roster must be the base's incumbents plus the five additions, Fable 5's
     usage is carried from ``live`` (CARRIED_USAGE), every model is scored on
-    RELEASE_SCORED outputs, every new model's row carries a cost
-    (require_new_model_costs), every incumbent's modelStats is release
-    20261111's byte for byte, and so is the rest of what the incumbents share
-    with the base (base_restoration_problems): the five sections, the heatmap
-    rows and the cells, outside every annotation field of the ``reopened``
-    cases and outside the class fields and caseAnnotation of the ``decided``
-    cases. Then the dashboard schema. The freeze rebuilds the staged payload
-    with this. export_full_run writes data.json, us/data.json and
-    us/analysis/ into its disposable ``bundle``.
-
-    finish_fable52 exported the bundle a second time with the base's
-    exclusion record put back (its scope export) and held the release payload
-    to it beyond its one ruled output. This release's record is the base's,
-    so the incumbents are held to the base on the release payload itself.
+    RELEASE_SCORED outputs, and every new model's row carries a cost
+    (require_new_model_costs). With ``upgraded`` (the 2026-12-03 engine
+    upgrade), putting release 20261111's references back reproduces every
+    incumbent's modelStats byte for byte (export_on_base_references), every
+    incumbent's UPGRADE_STABLE_STATS (exact, n, coverage, cost, tokens,
+    latency) stays identical on the upgraded references, and
+    base_restoration_problems holds every unaffected section, heatmap row, and
+    cell to release 20261111 byte for byte. Without ``upgraded``, every
+    incumbent's modelStats must equal release 20261111 byte for byte.
     """
     from policybench.dashboard_schema import validate_dashboard_payload
     from policybench.full_run_export import export_full_run
@@ -3961,17 +4088,34 @@ def _build_payload_in_scratch(
             f"every model must be scored on {RELEASE_SCORED} outputs: {scored}",
         )
         require_new_model_costs(stats)
-        # Every incumbent's stats are release 20261111's byte for byte, and so
-        # is the rest of what the incumbents share with the base, outside the
-        # annotation fields of the ``reopened`` cases and the class fields and
-        # caseAnnotation of the ``decided`` cases. This release's exclusion
-        # record is the base's (verify_reference_pins), so finish_fable52's
-        # scope export, which put the base's record back, would export this
-        # payload again; the release payload is checked directly.
-        drift = incumbent_drift(stats, previous)
-        require(not drift, f"incumbent modelStats drift: {drift}")
+        if upgraded:
+            scoped = export_on_base_references(bundle, live)
+            scoped_stats = scoped["countries"]["us"]["modelStats"]
+            require(len(scoped_stats) == BOARD_MODELS, "scope export lost a model")
+            base_drift = incumbent_drift(scoped_stats, previous)
+            require(
+                not base_drift,
+                f"with release 20261111's references put back, incumbent "
+                f"modelStats drift: {base_drift}",
+            )
+            by_model = {row["model"]: row for row in stats}
+            stable_drift = sorted(
+                f"{model}.{field}"
+                for model, prev in previous.items()
+                for field in UPGRADE_STABLE_STATS
+                if json.dumps(by_model[model].get(field), allow_nan=False)
+                != json.dumps(prev.get(field), allow_nan=False)
+            )
+            require(
+                not stable_drift,
+                f"incumbent stable modelStats moved on {RELEASE_ENGINE}: "
+                f"{stable_drift[:8]}",
+            )
+        else:
+            drift = incumbent_drift(stats, previous)
+            require(not drift, f"incumbent modelStats drift: {drift}")
         restored = base_restoration_problems(
-            payload, live, set(previous), reopened, decided=decided
+            payload, live, set(previous), reopened, decided=decided, upgraded=upgraded
         )
         require(
             not restored,
@@ -3986,6 +4130,15 @@ def _build_payload_in_scratch(
     return payload
 
 
+def verify_snapshot_reference_pins(snapshot: Path) -> None:
+    """Committed snapshot references equal release 20261111's before the freeze
+    and this release's upgraded pins after the freeze."""
+    if live_pointer()["tag"] == RELEASE_TAG:
+        verify_reference_pins(snapshot, "committed reference")
+    else:
+        verify_base_reference_pins(snapshot, "committed reference")
+
+
 def export(args, bundle, live) -> dict:
     """Export into scratch, preserve incumbent statistics, and gate release."""
     require_combined_predictions(bundle)
@@ -3993,9 +4146,7 @@ def export(args, bundle, live) -> dict:
         verify_verdict_inventory(args.stage_dir / "audit")
     if not args.partial:
         stage_upgrade(args.stage_dir)
-        # The committed and staged references, the exclusion record included,
-        # are release 20261111's before and after the freeze.
-        verify_reference_pins(SNAPSHOT, "committed reference")
+        verify_snapshot_reference_pins(SNAPSHOT)
         verify_reference_pins(bundle / "us", "staged reference")
     # Review r1, M7: export binds these bytes into release-ready.json.
     verify_staged_explanations(bundle)
@@ -4012,14 +4163,10 @@ def export(args, bundle, live) -> dict:
             JUDGE_PROVENANCE,
         )
     outputs = {}
-    # Review r1, M9, and review r2, N1: the cases whose annotation fields
-    # base_restoration_problems lets differ from the base's, the cases this
-    # release re-judged and the cases it decides. Review r3, Q5: a partial
-    # rehearsal skips base_restoration_problems, and an early one runs it on
-    # a stage nothing has judged or triaged, so neither lets any case differ.
     rehearsal = args.early or args.partial
     reopened = frozenset() if rehearsal else rejudged_cases(args.stage_dir)
     decided = frozenset() if rehearsal else decided_cases()
+    upgraded = frozenset() if rehearsal else UPGRADED_CASES
     if not rehearsal:
         # Review r3, Q3 and Q1: the annotation files the decided and the
         # re-opened cases' fields come from.
@@ -4032,6 +4179,7 @@ def export(args, bundle, live) -> dict:
         outputs=outputs,
         reopened=reopened,
         decided=decided,
+        upgraded=upgraded,
     )
     repository_inputs = None if args.early else repository_input_hashes()
     stats = payload["countries"]["us"]["modelStats"]
@@ -4062,6 +4210,11 @@ def export(args, bundle, live) -> dict:
             bundle / "us" / name for name in (*REFERENCE_FILES, "predictions.csv")
         ]
         pinned += [p for p in (args.stage_dir / "inputs").rglob("*") if p.is_file()]
+        pinned += [
+            args.stage_dir / "reference-build" / name
+            for name in (*BUILD_REFERENCE_FILES, "final_actions.json", REFERENCE_EXPLANATIONS.name)
+            if (args.stage_dir / "reference-build" / name).is_file()
+        ]
         # The cases the new models re-opened, the listed wording amendments and the
         # seed binding decide what the adjudication and verdict gates allow;
         # stage.json and model-provenance.json hold the prepare-time hashes.
@@ -4116,41 +4269,28 @@ def export(args, bundle, live) -> dict:
     return payload
 
 
-# --- No engine change: the references stay release 20261111's -----------------
+# --- Engine upgrade: reference_audit/2026-12-03-engine-upgrade (2.165.7) ------
 #
-# Max, 2026-09-28: "we should be using the latest pe for this always!" Release
-# 20261027 installed the 2026-10-22 audit's policyengine-us 2.60.0 build, and
-# releases 20261111 and this one keep it: no step installs references. finish_terra's
-# install-references step and the gates that served only it are gone. What
-# that build made true is checked against the base's state instead: the
-# staged and committed references equal BASE_REFERENCE_SHA256
-# (verify_reference_pins), the committed sidecar names BASE_ENGINE and the
-# pyproject and lock pin it (verify_base_engine), and the audit's publication
-# check record names the base's reference files, the committed builder and
-# an engine that moves no scored output (verify_publication_record, lifted
-# from finish_terra's load_build).
+# Max, 2026-09-28: "we should be using the latest pe for this always!";
+# reaffirmed 2026-12-03 after the publication check found two scored outputs
+# moved on policyengine-us 2.165.5. --step install-references installs the
+# committed 2026-12-03-engine-upgrade build (policyengine-us 2.165.7) into the
+# stage, rewrites us_case_reference_explanations.csv deterministically from its
+# hand-corrected narratives for the two moved outputs, sets aside only verdicts
+# whose prompts changed, and re-runs prepare_audit in place.
 
 CSV_NAME = "reference_outputs.csv"
 META_NAME = "reference_outputs.csv.meta.json"
 EXCLUSIONS_NAME = "reference_exclusions.json"
-# The reference files the 2026-10-22 build wrote and its publication check
+# The reference files the 2026-12-03 build wrote and its publication check
 # pins by sha256.
 BUILD_REFERENCE_FILES = (CSV_NAME, META_NAME, EXCLUSIONS_NAME)
-# Their bytes as the build and its committed publication record hold them:
-# release 20261111's reference outputs and sidecar, and the build's own
-# 49-record exclusion record (91408c0f), which release 20261111's run
-# directory extends with d2180's record (BASE_REFERENCE_SHA256, 7b965a30).
-# Review r1 (r1-finish-1): the publication check compares the record with
-# these, never with the run directory's 50-record file.
 BUILD_REFERENCE_SHA256 = {
-    CSV_NAME: BASE_REFERENCE_SHA256[CSV_NAME],
-    META_NAME: BASE_REFERENCE_SHA256[META_NAME],
-    EXCLUSIONS_NAME: (
-        "91408c0f3d49e1984b436164a047f8cedc3e501feb2099ba0e7d2782ee8ac73d"
-    ),
+    name: RELEASE_REFERENCE_SHA256[name] for name in BUILD_REFERENCE_FILES
 }
 # The committed copy of that build, which sweep_timing.py check reads.
 REFERENCE_BUILD_DIR = REFERENCE_AUDIT / "reference-build"
+BUILD_COPY = "reference-build"
 
 
 def engine_older(older: str, newer: str) -> bool:
@@ -4169,56 +4309,54 @@ def engine_older(older: str, newer: str) -> bool:
 
 
 def verify_base_engine(root: Path | None = None) -> None:
-    """The references' engine is BASE_ENGINE, and the project pins it.
+    """The upgraded build's engine is RELEASE_ENGINE, and the project pins it.
 
-    The committed sidecar's last revision (pinned by BASE_REFERENCE_SHA256)
-    must name BASE_ENGINE, and the pyproject and lock must pin that release
-    (verify_engine_pins), as finish_terra required of its installed build.
+    The committed upgrade sidecar's last revision (pinned by
+    BUILD_REFERENCE_SHA256) must name RELEASE_ENGINE, and pyproject.toml and
+    uv.lock must pin that release (verify_engine_pins).
     """
     root = ROOT if root is None else root
-    meta_path = root / SNAPSHOT.relative_to(ROOT) / META_NAME
+    meta_path = root / REFERENCE_BUILD_DIR / META_NAME
     require(
-        meta_path.is_file() and digest(meta_path) == BASE_REFERENCE_SHA256[META_NAME],
-        f"the committed {META_NAME} is not release 20261111's",
+        meta_path.is_file() and digest(meta_path) == BUILD_REFERENCE_SHA256[META_NAME],
+        f"the committed {REFERENCE_BUILD_DIR / META_NAME} is off its pin",
     )
     revisions = json.loads(meta_path.read_text()).get("revisions") or [{}]
     require(
-        revisions[-1].get("engine_version") == BASE_ENGINE,
-        f"the committed references' last revision is not on {BASE_ENGINE}",
+        revisions[-1].get("engine_version") == RELEASE_ENGINE,
+        f"the committed upgrade's last revision is not on {RELEASE_ENGINE}",
     )
-    verify_engine_pins(BASE_ENGINE, root=root)
+    rechecked = revisions[-1].get("excluded_outputs_rechecked")
+    require(
+        isinstance(rechecked, list) and len(rechecked) == EXCLUSIONS_RECHECKED,
+        f"the committed upgrade rechecked {len(rechecked) if isinstance(rechecked, list) else rechecked!r} "
+        f"exclusions, expected {EXCLUSIONS_RECHECKED}",
+    )
+    verify_engine_pins(RELEASE_ENGINE, root=root)
 
 
 def verify_publication_record(
     root: Path | None = None, *, checked_on_or_after: str | None = None
 ) -> dict:
-    """The audit's publication check record agrees with the base's references.
+    """The 2026-12-03 audit's publication check record agrees with its build.
 
-    finish_terra's load_build required sweep_timing.json's publication_check
-    to name the build's engine, or a newer one on which no scored output
-    moved, the build's three reference files and the committed builder. This
-    release installs no build, so the record must name BASE_ENGINE (or a newer
-    engine with scored_differ empty), the build's three reference files
-    (BUILD_REFERENCE_SHA256: release 20261111's reference outputs and sidecar,
-    and the build's 49-record exclusion record), the builder at its pin, and
-    each build file at the committed reference-build/'s bytes. The check
-    counts outputs as the build's record does, so it counts the output d2180
-    excluded in release 20261111 as scored: an engine that moves it stops the
-    release here too. Returns the record.
+    The record must name RELEASE_ENGINE (with scored_differ absent when PyPI's
+    newest is still RELEASE_ENGINE, or empty []) or a newer engine with
+    scored_differ == [], the build's three reference files
+    (BUILD_REFERENCE_SHA256), the committed builder (REFERENCE_BUILDER_SHA256),
+    and every build file at the committed reference-build/'s bytes.
 
-    With ``checked_on_or_after`` (the spec's snapshot_date, which the freeze's
-    --finalize passes), the record must also come from a check run on or
-    after that day of the newest release on PyPI: its engine must equal the
-    newest release the check read (pypi.newest_at_read), and pypi.read_at_utc
-    must be a UTC stamp on or after the day. An older record, such as the
-    2026-10-29 check of 2.78.0, then stops the release.
+    With ``checked_on_or_after`` (the spec's snapshot_date, which --finalize
+    passes), the record must also come from a check run on or after that day
+    of the newest release on PyPI: its engine must equal pypi.newest_at_read,
+    and pypi.read_at_utc must be a UTC stamp on or after that day.
     """
     root = ROOT if root is None else root
     audit = root / REFERENCE_AUDIT
     builder = audit / "scripts/build_references_upgrade.py"
     require(
         builder.is_file() and digest(builder) == REFERENCE_BUILDER_SHA256,
-        "the 2026-10-22 audit's builder is off its pin",
+        f"the {REFERENCE_AUDIT.name} builder is off its pin",
     )
     timing = json.loads((audit / "verification/sweep_timing.json").read_text())
     record = timing.get("publication_check")
@@ -4229,18 +4367,14 @@ def verify_publication_record(
     recorded = record["build_sha256"]
     checked = ENGINE_PREFIX + str(record.get("engine"))
     build = root / REFERENCE_BUILD_DIR
-    # Review r3 (r3-freeze-3): no scored output may move, on either engine.
-    # A record naming BASE_ENGINE needs scored_differ empty too, so a record
-    # that lists a moved scored output, or lists none at all, never passes.
-    # (sweep_timing.py writes no scored_differ when the reference engine is
-    # still PyPI's newest. 2.60.0 was PyPI's newest at the 2026-10-23T02:31Z
-    # read (sweep_timing.json at 719a6e92) and not at the 2026-10-29 read,
-    # which found 2.78.0 (at 875fe1f6), so --finalize, which requires the
-    # record's engine to be PyPI's newest at its read, could not take such a
-    # record either. Review r4, r4-round-diff-3.)
+    same_engine_ok = checked == RELEASE_ENGINE and (
+        "scored_differ" not in record or record.get("scored_differ") == []
+    )
+    newer_engine_ok = (
+        engine_older(RELEASE_ENGINE, checked) and record.get("scored_differ") == []
+    )
     require(
-        (checked == BASE_ENGINE or engine_older(BASE_ENGINE, checked))
-        and record.get("scored_differ") == []
+        (same_engine_ok or newer_engine_ok)
         and all(
             recorded.get(name) == BUILD_REFERENCE_SHA256[name]
             for name in BUILD_REFERENCE_FILES
@@ -4251,7 +4385,7 @@ def verify_publication_record(
             for name, pin in recorded.items()
             if name != "builder"
         ),
-        "the audit's publication record disagrees with release 20261111's "
+        f"the audit's publication record disagrees with {RELEASE_ENGINE}'s "
         "references, engine or builder, or with the committed reference-build/; "
         "rerun sweep_timing.py check as docs/adds1125/design.md says",
     )
@@ -4293,33 +4427,200 @@ def grounding_lookup(path: Path) -> dict[tuple[str, str], str]:
     }
 
 
-# The files finish_terra's install-references step wrote into a stage. A
-# stage holding any of them was staged by another release's driver.
-INSTALL_MARKERS = ("reference-build", "reference-install.json")
+def expected_upgrade_record() -> dict:
+    """The references_installed record stage.json binds for this release."""
+    return {
+        "audit": str(REFERENCE_AUDIT),
+        "engine_version": RELEASE_ENGINE,
+        "upgraded_cases": sorted(UPGRADED_CASES),
+        "sha256": {
+            **BUILD_REFERENCE_SHA256,
+            "final_actions.json": UPGRADE_ACTIONS_SHA256,
+            REFERENCE_EXPLANATIONS.name: UPGRADED_EXPLANATIONS_SHA256,
+        },
+    }
 
 
-def stage_upgrade(stage: Path) -> None:
-    """Refuse a stage that records an installed engine upgrade; return None.
+def build_upgraded_explanations(scratch: Path) -> Path:
+    """Deterministically rewrite us_case_reference_explanations.csv from release
+    20261111's committed explanations and the pinned 2026-12-03 narratives."""
+    audit = ROOT / REFERENCE_AUDIT
+    script = audit / "scripts/narratives_upgrade.py"
+    hand = audit / "hand_corrected_narratives.json"
+    require(
+        script.is_file() and digest(script) == UPGRADE_NARRATIVES_SCRIPT_SHA256,
+        f"{script.relative_to(ROOT)} is off its pin",
+    )
+    require(
+        hand.is_file() and digest(hand) == UPGRADE_HAND_NARRATIVES_SHA256,
+        f"{hand.relative_to(ROOT)} is off its pin",
+    )
+    base_csv = scratch / "base_explanations.csv"
+    base_csv.write_bytes(base_commit_blob(REFERENCE_EXPLANATIONS))
+    out_csv = scratch / REFERENCE_EXPLANATIONS.name
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--references",
+            str(ROOT / REFERENCE_BUILD_DIR),
+            "--explanations",
+            str(base_csv),
+            "--hand-corrected",
+            str(hand),
+            "--out",
+            str(out_csv),
+        ],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
+    require(
+        out_csv.is_file() and digest(out_csv) == UPGRADED_EXPLANATIONS_SHA256,
+        f"rebuilt {REFERENCE_EXPLANATIONS.name} does not match pin "
+        f"{UPGRADED_EXPLANATIONS_SHA256}",
+    )
+    return out_csv
 
-    finish_terra required its installed build here at every later step. This
-    release installs none, so a stage.json naming references_installed, or a
-    stage holding the install's files, came from another driver. It
-    re-checks the base's engine pins and the audit's publication record
-    instead, as finish_terra re-gated its build at every step. None is the
-    no-upgrade value every gate below takes.
+
+def install_references(args) -> None:
+    """Install the committed 2026-12-03 engine upgrade (policyengine-us 2.165.7)
+    in place on a prepared stage, preserving every unchanged verdict byte for
+    byte and re-opening only the cases whose prompts change."""
+    import tempfile
+
+    import pandas as pd
+
+    from policybench.audit import prepare_audit
+
+    if hasattr(pd.options, "future") and hasattr(pd.options.future, "infer_string"):
+        pd.options.future.infer_string = False
+
+    stage = args.stage_dir
+    require(args.grounding is not None, "install-references requires --grounding")
+    require(
+        digest(args.grounding) == GROUNDING_SHA256,
+        "grounding differs from the one the 20260929 audit was rendered with",
+    )
+    receipt_path = stage / "stage.json"
+    require(receipt_path.is_file(), "install-references needs a prepared stage")
+    receipt = json.loads(receipt_path.read_text())
+    require_release_stage(receipt)
+    require("seed" in receipt, "stage.json does not bind the audit seed")
+    seed = receipt["seed"]
+    verify_seed(seed)
+    verify_prepared_inputs(stage)
+    verify_base_engine()
+    verify_publication_record()
+
+    build = ROOT / REFERENCE_BUILD_DIR
+    actions = ROOT / REFERENCE_AUDIT / "final_actions.json"
+    for name, pin in BUILD_REFERENCE_SHA256.items():
+        path = build / name
+        require(path.is_file() and digest(path) == pin, f"{path} is off its pin")
+    require(
+        actions.is_file() and digest(actions) == UPGRADE_ACTIONS_SHA256,
+        f"{actions} is off its pin",
+    )
+    release_exclusion_record()
+
+    bundle = stage / "publish" / RUN_NAME
+    audit = stage / "audit"
+    with tempfile.TemporaryDirectory(prefix="adds1125-narratives-") as scratch:
+        explanations_path = build_upgraded_explanations(Path(scratch))
+        explanations_bytes = explanations_path.read_bytes()
+
+    sources = {name: (build / name).read_bytes() for name in BUILD_REFERENCE_FILES}
+    sources["final_actions.json"] = actions.read_bytes()
+    sources[REFERENCE_EXPLANATIONS.name] = explanations_bytes
+
+    copy_dir = stage / BUILD_COPY
+    copy_dir.mkdir(exist_ok=True)
+    for name, blob in sources.items():
+        (copy_dir / name).write_bytes(blob)
+    for target in (stage / "scoring", bundle / "us"):
+        for name in UPGRADED_REFERENCE_FILES:
+            (target / name).write_bytes(sources[name])
+    (bundle / "annotations").mkdir(exist_ok=True)
+    (bundle / "annotations" / REFERENCE_EXPLANATIONS.name).write_bytes(
+        explanations_bytes
+    )
+
+    for name in UPGRADED_REFERENCE_FILES:
+        receipt["files"][f"publish/{RUN_NAME}/us/{name}"] = RELEASE_REFERENCE_SHA256[
+            name
+        ]
+    receipt["files"][f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}"] = (
+        UPGRADED_EXPLANATIONS_SHA256
+    )
+    receipt["references_installed"] = expected_upgrade_record()
+    pending_receipt = receipt_path.with_name("stage.json.installing")
+    try:
+        write_json(pending_receipt, receipt)
+        os.replace(pending_receipt, receipt_path)
+    finally:
+        pending_receipt.unlink(missing_ok=True)
+
+    # Preserve existing verdicts on upgraded cases in rejected-verdicts/ before
+    # prepare_audit re-renders their prompts on policyengine-us 2.165.7.
+    for case in sorted(UPGRADED_CASES):
+        set_aside(
+            audit,
+            case,
+            f"install-references: its prompt re-renders on {RELEASE_ENGINE}, "
+            "whose reference value and explanation moved",
+        )
+    lookup = grounding_lookup(args.grounding)
+    prepare_audit(
+        bundle / "us",
+        audit,
+        grounding_lookup=lookup,
+        template_version=JUDGE_TEMPLATE_VERSION,
+        prediction_reader=load_combined_predictions,
+    )
+    seeded = {case: item["prompt_sha256"] for case, item in seed.items()}
+    changes = check_prompt_changes(audit, seeded)
+    write_json(
+        stage / PROMPT_CHANGES,
+        {key: sorted(value) for key, value in changes.items()},
+    )
+    pending = validate_verdicts(audit, remove_invalid=True, seed=seed)
+    write_json(stage / "pending.json", pending)
+    print(
+        f"Installed {RELEASE_ENGINE} into {stage}: {len(changes['kept'])} kept, "
+        f"{len(changes['changed'])} changed, {len(changes['added'])} new; "
+        f"{len(pending)} pending verdicts: {pending}"
+    )
+
+
+def stage_upgrade(stage: Path) -> dict:
+    """Require the pinned 2026-12-03 engine upgrade to be installed in ``stage``.
+
+    Verifies stage.json's references_installed record, every retained copy
+    under stage/reference-build/, the committed engine pins (verify_base_engine)
+    and the 2026-12-03 audit's publication record (verify_publication_record).
     """
     path = stage / "stage.json"
     require(path.is_file(), "stage lacks stage.json; run --step prepare")
     receipt = json.loads(path.read_text())
+    expected = expected_upgrade_record()
     require(
-        not receipt.get("references_installed")
-        and not any((stage / name).exists() for name in INSTALL_MARKERS),
-        "the stage records an installed reference build, which this release "
-        "does not install; prepare a new stage",
+        receipt.get("references_installed") == expected,
+        f"the stage does not record the pinned {RELEASE_ENGINE} reference "
+        "build; run --step install-references",
     )
+    copy_dir = stage / BUILD_COPY
+    for name, pin in expected["sha256"].items():
+        copied = copy_dir / name
+        require(
+            copied.is_file() and digest(copied) == pin,
+            f"staged {BUILD_COPY}/{name} is missing or off its pin; run "
+            "--step install-references",
+        )
     verify_base_engine()
     verify_publication_record()
-    return None
+    return receipt["references_installed"]
 
 
 def parse_args(argv=None):
@@ -4346,6 +4647,7 @@ def parse_args(argv=None):
             "run-gates",
             "pin-inputs",
             "prepare",
+            "install-references",
             "bind-seed",
             "judge",
             "adjudicate",
@@ -4356,9 +4658,11 @@ def parse_args(argv=None):
         default="prepare",
         help=f"run-gates writes the run folders' gate record to {RUN_GATES_PATH} "
         "(no stage); pin-inputs writes the finished runs' file hashes to "
-        f"{INPUT_PINS_PATH} (no stage); bind-seed, before prepare, checks the "
-        "audit seed (and --grounding) against their pins and writes nothing, "
-        "and on a stage prepared before prepare bound the seed, binds it",
+        f"{INPUT_PINS_PATH} (no stage); install-references installs the "
+        f"committed {RELEASE_ENGINE} build into a prepared stage; bind-seed, "
+        "before prepare, checks the audit seed (and --grounding) against their "
+        "pins and writes nothing, and on a stage prepared before prepare bound "
+        "the seed, binds it",
     )
     args = parser.parse_args(argv)
     if args.partial and not args.early:
@@ -4367,6 +4671,8 @@ def parse_args(argv=None):
         parser.error("--early only applies to prepare")
     if args.step in ("prepare", "pin-inputs", "run-gates") and not args.runs_root:
         parser.error(f"{args.step} requires --runs-root")
+    if args.step == "install-references" and not args.grounding:
+        parser.error("install-references requires --grounding")
     if args.step not in ("pin-inputs", "run-gates"):
         if args.stage_dir is None:
             parser.error(f"{args.step} requires --stage-dir")
@@ -4444,9 +4750,6 @@ def main(argv=None) -> None:
         return
     if args.step == "prepare":
         if not args.partial:
-            # What finish_terra's load_build checked of its build, checked
-            # here of the base's references: their engine and its pins, and
-            # the audit's publication record.
             verify_base_engine()
             verify_publication_record()
         runs = discover_new_models(args.runs_root)
@@ -4463,16 +4766,12 @@ def main(argv=None) -> None:
             "or resume judge/triage/export",
         )
         bundle, frames = prepare_inputs(args, runs, base, reference)
-        verify_staged_explanations(bundle)
+        verify_staged_explanations(bundle, upgraded=False)
         if args.partial:
             partial_scores(args, base, reference, frames)
         seed = None
         if args.early:
             if not args.partial:
-                # A full early rehearsal scores what the release scores: the
-                # base's exclusion record, which prepare staged, under a
-                # provisional stage.json that marks the stage early (so it can
-                # never become a release).
                 write_json(receipt_path, {"early": True, "partial": False, "files": {}})
             export(args, bundle, live)
         else:
@@ -4517,11 +4816,14 @@ def main(argv=None) -> None:
             "the stage records an exclusion install, which this release does not "
             "make; prepare a new stage",
         )
+        if args.step == "install-references":
+            install_references(args)
+            return
         if args.step != "bind-seed":
             stage_upgrade(stage)
         # Review r1, M7: at every later step the scoring source and the bundle
-        # keep their code-held pins: release 20261111's, the exclusion record
-        # included. The explanations keep release 20261111's bytes.
+        # keep their code-held pins: the 2026-12-03 upgraded references and
+        # explanations.
         verify_reference_pins(stage / "scoring", "staged scoring")
         verify_reference_pins(bundle / "us", "staged reference")
         verify_staged_explanations(bundle)

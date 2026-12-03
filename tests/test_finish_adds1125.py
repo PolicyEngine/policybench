@@ -108,16 +108,35 @@ def test_the_base_pins_are_release_20261111s_bytes():
     assert (pointer["tag"], pointer["sha256"]) == (driver.BASE_TAG, driver.BASE_SHA256)
 
 
-@pytest.mark.parametrize("name", list(driver.BASE_REFERENCE_SHA256))
+def release_references(directory: Path) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in driver.REFERENCE_FILES:
+        if name in driver.UPGRADED_REFERENCE_FILES:
+            (directory / name).write_bytes(
+                (REPO / driver.REFERENCE_BUILD_DIR / name).read_bytes()
+            )
+        else:
+            (directory / name).write_bytes(base_blob(SNAPSHOT_PATH / name))
+    return directory
+
+
+@pytest.mark.parametrize("name", list(driver.RELEASE_REFERENCE_SHA256))
 def test_a_reference_file_that_is_not_the_bases_is_refused(tmp_path, name):
-    """The references, their sidecar, the scenarios, theirs and the exclusion
-    record: one changed byte in any of them stops every step."""
-    directory = base_references(tmp_path / "refs")
-    driver.verify_reference_pins(directory, "staged reference")
-    path = directory / name
+    """Both base (20261111) and upgraded (2.165.7) reference pins stop on one
+    changed byte in any reference file."""
+    base_dir = base_references(tmp_path / "base-refs")
+    driver.verify_base_reference_pins(base_dir, "base reference")
+    path = base_dir / name
     path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(SystemExit, match=f"{name} does not match its 20261111 base pin"):
+        driver.verify_base_reference_pins(base_dir, "base reference")
+
+    rel_dir = release_references(tmp_path / "rel-refs")
+    driver.verify_reference_pins(rel_dir, "staged reference")
+    rel_path = rel_dir / name
+    rel_path.write_bytes(rel_path.read_bytes() + b" ")
     with pytest.raises(SystemExit, match=f"{name} does not match its pin"):
-        driver.verify_reference_pins(directory, "staged reference")
+        driver.verify_reference_pins(rel_dir, "staged reference")
 
 
 def test_the_exclusion_pin_has_no_release_override():
@@ -146,25 +165,16 @@ def test_the_exclusion_pin_has_no_release_override():
         driver.parse_args(["--step", "adjudicate-exclusions", "--stage-dir", "x"])
 
 
-# --- The base's engine and the audit's publication record ---------------------
-#
-# Ported from test_finish_fable52.py. Review r1 (r1-finish-1, r1-freeze-2):
-# the 2026-10-22 build and its publication record hold the build's own
-# 49-record exclusion record (BUILD_REFERENCE_SHA256), which release
-# 20261111's run directory extends with d2180's record; the check compares
-# the record with the build's files, never with the run directory's.
+# --- The upgraded engine and the 2026-12-03 audit's publication record --------
 
 TIMING = driver.REFERENCE_AUDIT / "verification/sweep_timing.json"
 BUILDER = driver.REFERENCE_AUDIT / "scripts/build_references_upgrade.py"
 CSV_NAME, META_NAME, EXCLUSIONS_NAME = driver.BUILD_REFERENCE_FILES
-BUILD_EXCLUSIONS_SHA256 = (
-    "91408c0f3d49e1984b436164a047f8cedc3e501feb2099ba0e7d2782ee8ac73d"
-)
 
 
 @pytest.fixture
 def engine_root(tmp_path):
-    """A synthetic checkout root: copies of the committed files the base-engine
+    """A synthetic checkout root: copies of the committed files the engine-pin
     and publication-record gates read."""
     root = tmp_path / "root"
     record = json.loads((REPO / TIMING).read_text())["publication_check"]
@@ -172,7 +182,6 @@ def engine_root(tmp_path):
     for relative in (
         Path("pyproject.toml"),
         Path("uv.lock"),
-        SNAPSHOT_PATH / META_NAME,
         BUILDER,
         TIMING,
         *(driver.REFERENCE_BUILD_DIR / name for name in built),
@@ -191,16 +200,18 @@ def _edit_record(root: Path, edit) -> None:
 
 
 def test_the_build_pins_are_the_builds_own_files():
-    """The build's reference outputs and sidecar are release 20261111's; its
-    exclusion record is the 49-record file the committed reference-build/
-    holds, which is not the run directory's 50-record record."""
-    for name in (CSV_NAME, META_NAME):
-        assert driver.BUILD_REFERENCE_SHA256[name] == driver.BASE_REFERENCE_SHA256[name]
-    assert driver.BUILD_REFERENCE_SHA256[EXCLUSIONS_NAME] == BUILD_EXCLUSIONS_SHA256
-    assert BUILD_EXCLUSIONS_SHA256 != driver.BASE_REFERENCE_SHA256[EXCLUSIONS_NAME]
-    build = REPO / driver.REFERENCE_BUILD_DIR / EXCLUSIONS_NAME
-    assert driver.digest(build) == BUILD_EXCLUSIONS_SHA256
-    assert len(json.loads(build.read_text())["exclusions"]) == 49
+    """The 2026-12-03 build's three files match BUILD_REFERENCE_SHA256 and
+    RELEASE_REFERENCE_SHA256, keeping release 20261111's exact 50 exclusions."""
+    for name in driver.BUILD_REFERENCE_FILES:
+        assert driver.BUILD_REFERENCE_SHA256[name] == driver.RELEASE_REFERENCE_SHA256[name]
+        path = REPO / driver.REFERENCE_BUILD_DIR / name
+        assert driver.digest(path) == driver.BUILD_REFERENCE_SHA256[name]
+    build_exclusions = driver.release_exclusion_record()
+    assert len(build_exclusions["exclusions"]) == 50
+    assert (
+        build_exclusions["exclusions"]
+        == driver.base_exclusion_record()["exclusions"]
+    )
 
 
 def test_the_base_engine_and_publication_record_pass_on_the_committed_files(
@@ -217,9 +228,9 @@ def test_the_base_engine_and_publication_record_pass_on_the_committed_files(
 
 
 def test_a_committed_sidecar_off_the_base_stops_the_base_engine_gate(engine_root):
-    path = engine_root / SNAPSHOT_PATH / META_NAME
+    path = engine_root / driver.REFERENCE_BUILD_DIR / META_NAME
     path.write_bytes(path.read_bytes() + b"\n")
-    with pytest.raises(SystemExit, match=f"committed {re.escape(META_NAME)} is not"):
+    with pytest.raises(SystemExit, match="is off its pin"):
         driver.verify_base_engine(engine_root)
 
 
@@ -234,21 +245,19 @@ def _pin(name, value):
 @pytest.mark.parametrize(
     "edit, accepted",
     [
-        (_set("engine", "2.60.0"), True),
-        # Review r3 (r3-freeze-3): a moved scored output stops the record on
-        # the base's engine too, and so does a record that lists none.
-        (lambda r: r.update(engine="2.60.0", scored_differ=["moved"]), False),
-        (lambda r: (r.update(engine="2.60.0"), r.pop("scored_differ")), False),
-        (lambda r: r.update(engine="2.60.0", scored_differ=None), False),
-        (lambda r: r.pop("scored_differ"), False),
+        (_set("engine", "2.165.7"), True),
+        (lambda r: r.update(engine="2.165.7", scored_differ=[]), True),
+        (lambda r: r.update(engine="2.165.7", scored_differ=["moved"]), False),
+        (lambda r: r.update(engine="2.165.7", scored_differ=None), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=[]), True),
         (lambda r: r.update(engine="9.0.0", scored_differ=[["scenario_122"]]), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=None), False),
-        (_set("engine", "2.59.9"), False),
+        (lambda r: (r.update(engine="9.0.0"), r.pop("scored_differ", None)), False),
+        (_set("engine", "2.165.6"), False),
+        (_set("engine", "2.60.0"), False),
         (_set("engine", "unknown"), False),
         (_pin(CSV_NAME, "0" * 64), False),
         (_pin(META_NAME, "0" * 64), False),
-        # The run directory's 50-record file is not the build's.
         (_pin(EXCLUSIONS_NAME, driver.BASE_REFERENCE_SHA256[EXCLUSIONS_NAME]), False),
         (_pin("builder", "0" * 64), False),
         (lambda r: r["build_sha256"].pop(CSV_NAME), False),
@@ -286,14 +295,18 @@ def test_the_audits_builder_must_keep_its_pin(engine_root):
 
 @pytest.fixture
 def base_timing_root(engine_root):
-    """Release 20261111's record, read from git: the lead's rerun rewrites
-    the working tree's. It read PyPI at 2026-11-11T17:29:57Z, newest
-    2.116.21, and checked that release."""
-    (engine_root / TIMING).write_bytes(base_blob(TIMING))
+    """A synthetic timing record on the 2026-12-03 build with a known PyPI
+    read on 2026-12-03T12:00:00Z, newest 2.165.7."""
+    _edit_timing(
+        engine_root,
+        lambda t: t["pypi"].update(
+            read_at_utc="2026-12-03T12:00:00Z", newest_at_read="2.165.7"
+        ),
+    )
     return engine_root
 
 
-def _read(stamp, newest="2.116.21"):
+def _read(stamp, newest="2.165.7"):
     def edit(timing):
         timing["pypi"].update(read_at_utc=stamp, newest_at_read=newest)
 
@@ -310,17 +323,17 @@ def _edit_timing(root: Path, edit) -> None:
 @pytest.mark.parametrize(
     "edit, day, accepted",
     [
-        (lambda timing: None, "2026-11-11", True),
-        (lambda timing: None, "2026-11-10", True),
-        (lambda timing: None, "2026-11-12", False),
-        (lambda timing: None, "2026-11-26", False),
-        (_read("2026-11-26T00:00:00Z"), "2026-11-26", True),
-        (_read("2026-11-25T23:59:59Z"), "2026-11-26", False),
-        (_read("2026-11-26T08:00:00Z", newest="2.130.0"), "2026-11-26", False),
-        (_read("2026-11-26T12:00:00+00:00"), "2026-11-26", False),
-        (_read(None), "2026-11-26", False),
-        (_read("2026-11-26T12:00:00Z", newest=None), "2026-11-26", False),
-        (lambda timing: timing.pop("pypi"), "2026-11-26", False),
+        (lambda timing: None, "2026-12-03", True),
+        (lambda timing: None, "2026-12-02", True),
+        (lambda timing: None, "2026-12-04", False),
+        (lambda timing: None, "2026-12-10", False),
+        (_read("2026-12-10T00:00:00Z"), "2026-12-10", True),
+        (_read("2026-12-09T23:59:59Z"), "2026-12-10", False),
+        (_read("2026-12-10T08:00:00Z", newest="2.166.0"), "2026-12-10", False),
+        (_read("2026-12-10T12:00:00+00:00"), "2026-12-10", False),
+        (_read(None), "2026-12-10", False),
+        (_read("2026-12-10T12:00:00Z", newest=None), "2026-12-10", False),
+        (lambda timing: timing.pop("pypi"), "2026-12-10", False),
     ],
 )
 def test_at_finalize_the_record_checks_pypis_newest_on_the_snapshot_day(
@@ -343,34 +356,34 @@ def test_at_finalize_the_record_checks_pypis_newest_on_the_snapshot_day(
 def test_at_finalize_a_record_on_the_bases_engine_must_move_no_scored_output(
     base_timing_root, scored_differ
 ):
-    """Review r3, r3-freeze-3: a MOCK record of a check on 2.60.0, read on the
-    snapshot day when (MOCK) 2.60.0 was PyPI's newest, meets the currency
-    rule; it still stops unless it lists no moved scored output."""
+    """A newer engine (MOCK 2.166.0) must record scored_differ == []; on the
+    reference engine itself (2.165.7), absent or [] passes while None or a
+    moved output stops."""
 
-    def edit(timing):
+    def edit_newer(timing):
         record = timing["publication_check"]
-        record["engine"] = "2.60.0"
+        record["engine"] = "2.166.0"
         if scored_differ == "absent":
-            record.pop("scored_differ")
+            record.pop("scored_differ", None)
         else:
             record["scored_differ"] = scored_differ
         timing["pypi"].update(
-            read_at_utc="2026-11-26T08:00:00Z", newest_at_read="2.60.0"
+            read_at_utc="2026-12-03T18:00:00Z", newest_at_read="2.166.0"
         )
 
-    _edit_timing(base_timing_root, edit)
+    _edit_timing(base_timing_root, edit_newer)
     with pytest.raises(SystemExit, match="publication record disagrees"):
         driver.verify_publication_record(
-            base_timing_root, checked_on_or_after="2026-11-26"
+            base_timing_root, checked_on_or_after="2026-12-03"
         )
     _edit_timing(
         base_timing_root,
         lambda timing: timing["publication_check"].update(scored_differ=[]),
     )
     record = driver.verify_publication_record(
-        base_timing_root, checked_on_or_after="2026-11-26"
+        base_timing_root, checked_on_or_after="2026-12-03"
     )
-    assert (record["engine"], record["scored_differ"]) == ("2.60.0", [])
+    assert (record["engine"], record["scored_differ"]) == ("2.166.0", [])
 
 
 # The spec's placeholder as the brief spells it, a literal (review r2,
@@ -389,14 +402,30 @@ def test_at_finalize_the_record_needs_a_real_day(base_timing_root, day):
 
 def test_every_later_step_rechecks_the_publication_record(tmp_path, monkeypatch):
     """stage_upgrade, which judge, adjudicate, provenance, triage and export
-    call, runs the publication check on a stage that installs nothing."""
+    call, verifies the installed 2.165.7 build and runs the engine and
+    publication checks."""
     calls = []
     monkeypatch.setattr(driver, "verify_base_engine", lambda: calls.append("engine"))
     monkeypatch.setattr(
         driver, "verify_publication_record", lambda: calls.append("record")
     )
     driver.write_json(tmp_path / "stage.json", {})
-    assert driver.stage_upgrade(tmp_path) is None
+    with pytest.raises(SystemExit, match="does not record the pinned"):
+        driver.stage_upgrade(tmp_path)
+
+    expected = driver.expected_upgrade_record()
+    copy_dir = tmp_path / driver.BUILD_COPY
+    copy_dir.mkdir()
+    for name in driver.BUILD_REFERENCE_FILES:
+        shutil.copyfile(REPO / driver.REFERENCE_BUILD_DIR / name, copy_dir / name)
+    shutil.copyfile(
+        REPO / driver.REFERENCE_AUDIT / "final_actions.json",
+        copy_dir / "final_actions.json",
+    )
+    explanations = driver.build_upgraded_explanations(tmp_path)
+    shutil.copyfile(explanations, copy_dir / driver.REFERENCE_EXPLANATIONS.name)
+    driver.write_json(tmp_path / "stage.json", {"references_installed": expected})
+    assert driver.stage_upgrade(tmp_path) == expected
     assert calls == ["engine", "record"]
 
 
@@ -1089,6 +1118,7 @@ def _export_stubs(monkeypatch, calls):
         "require_combined_predictions",
         "verify_verdict_inventory",
         "stage_upgrade",
+        "verify_snapshot_reference_pins",
         "verify_reference_pins",
         "verify_staged_explanations",
         "verify_parse_failure_flags",
@@ -1381,11 +1411,14 @@ def test_kept_cases_carry_release_20261111s_wording_on_the_bound_seed():
 
 # Functions this release keeps from finish_fable52.py unchanged, up to the
 # base's tag (20261027 there, 20261111 here) and the release's folder name.
+# (The seven functions intentionally updated for the 2026-12-03 policyengine-us
+# 2.165.7 upgrade — verify_staged_explanations, resolve_base, prepare_inputs,
+# base_restoration_problems, build_payload, verify_base_engine, stage_upgrade —
+# are covered by direct tests in this module.)
 KEPT = (
     "require",
     "digest",
     "write_json",
-    "verify_staged_explanations",
     "head_blob",
     "committed_input_pins",
     "verify_input_pins",
@@ -1401,7 +1434,6 @@ KEPT = (
     "require_release_stage",
     "validate_stage_path",
     "validate_keys",
-    "resolve_base",
     "base_commit_blob",
     "verify_base_predictions",
     "base_payload_from_commit",
@@ -1429,7 +1461,6 @@ KEPT = (
     "verify_kept_annotations",
     "verify_staged_annotations",
     "resolved_model_id",
-    "prepare_inputs",
     "seed_digest",
     "verify_seed",
     "load_seed",
@@ -1446,12 +1477,8 @@ KEPT = (
     "judge_provenance_record",
     "judge",
     "triage",
-    "base_restoration_problems",
     "incumbent_drift",
     "payload_text",
-    "build_payload",
-    "verify_base_engine",
-    "stage_upgrade",
     "export_stage",
 )
 
