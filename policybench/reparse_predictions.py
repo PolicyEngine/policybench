@@ -50,11 +50,20 @@ def _serialized_function_call(payload: dict):
     return function_call
 
 
+def _fill_missing_values(base: dict, incoming: dict) -> dict:
+    merged = dict(base)
+    for variable, value in incoming.items():
+        if merged.get(variable) is None and value is not None:
+            merged[variable] = value
+    return merged
+
+
 def parse_serialized_response(
     raw_response: object,
     variables: list[str],
     *,
     include_explanations: bool = True,
+    preserve_first: bool = False,
 ) -> tuple[dict[str, float | None], dict[str, str | None]]:
     """Extract predictions and explanations from a stored raw_response field."""
     predictions = {variable: None for variable in variables}
@@ -76,15 +85,20 @@ def parse_serialized_response(
                 chunk.get("raw_response"),
                 chunk_variables,
                 include_explanations=include_explanations,
+                preserve_first=preserve_first,
             )
-            predictions = _merge_predictions(predictions, chunk_predictions)
-            explanations.update(
-                {
-                    variable: value
-                    for variable, value in chunk_explanations.items()
-                    if value is not None
-                }
-            )
+            if preserve_first:
+                predictions = _fill_missing_values(predictions, chunk_predictions)
+                explanations = _fill_missing_values(explanations, chunk_explanations)
+            else:
+                predictions = _merge_predictions(predictions, chunk_predictions)
+                explanations.update(
+                    {
+                        variable: value
+                        for variable, value in chunk_explanations.items()
+                        if value is not None
+                    }
+                )
         return _enforce_explanation_value_contract(
             predictions,
             explanations,
@@ -97,15 +111,20 @@ def parse_serialized_response(
                 response,
                 variables,
                 include_explanations=include_explanations,
+                preserve_first=preserve_first,
             )
-            predictions = _merge_predictions(predictions, response_predictions)
-            explanations.update(
-                {
-                    variable: value
-                    for variable, value in response_explanations.items()
-                    if value is not None
-                }
-            )
+            if preserve_first:
+                predictions = _fill_missing_values(predictions, response_predictions)
+                explanations = _fill_missing_values(explanations, response_explanations)
+            else:
+                predictions = _merge_predictions(predictions, response_predictions)
+                explanations.update(
+                    {
+                        variable: value
+                        for variable, value in response_explanations.items()
+                        if value is not None
+                    }
+                )
         return _enforce_explanation_value_contract(
             predictions,
             explanations,
@@ -185,6 +204,7 @@ def reparse_predictions_frame(
     predictions: pd.DataFrame,
     *,
     include_explanations: bool = True,
+    preserve_existing: bool = False,
 ) -> pd.DataFrame:
     """Return predictions with missing values repaired from raw responses.
 
@@ -210,6 +230,7 @@ def reparse_predictions_frame(
             raw_response,
             variables,
             include_explanations=include_explanations,
+            preserve_first=preserve_existing,
         )
         combined_predictions = {
             str(row["variable"]): (
@@ -223,17 +244,27 @@ def reparse_predictions_frame(
             )
             for _, row in group.iterrows()
         }
-        combined_predictions = _merge_predictions(
-            combined_predictions,
-            parsed_predictions,
-        )
-        combined_explanations.update(
-            {
-                variable: value
-                for variable, value in parsed_explanations.items()
-                if value is not None
-            }
-        )
+        if preserve_existing:
+            combined_predictions = _fill_missing_values(
+                combined_predictions,
+                parsed_predictions,
+            )
+            combined_explanations = _fill_missing_values(
+                combined_explanations,
+                parsed_explanations,
+            )
+        else:
+            combined_predictions = _merge_predictions(
+                combined_predictions,
+                parsed_predictions,
+            )
+            combined_explanations.update(
+                {
+                    variable: value
+                    for variable, value in parsed_explanations.items()
+                    if value is not None
+                }
+            )
         combined_predictions, combined_explanations = (
             _enforce_explanation_value_contract(
                 combined_predictions,
@@ -259,16 +290,97 @@ def reparse_predictions_frame(
 def reparse_prediction_file(path: str | Path) -> int:
     """Reparse a prediction CSV in place. Return number of changed rows."""
     path = Path(path)
-    original = pd.read_csv(path)
-    reparsed = reparse_predictions_frame(original)
-    changed = (
-        original[["prediction", "explanation", "error"]]
-        .fillna("<NA>")
-        .ne(reparsed[["prediction", "explanation", "error"]].fillna("<NA>"))
-        .any(axis=1)
+    provenance_path = path.with_suffix(".batch.json")
+    if not provenance_path.exists():
+        original = pd.read_csv(path)
+        reparsed = reparse_predictions_frame(original)
+        changed = (
+            original[["prediction", "explanation", "error"]]
+            .fillna("<NA>")
+            .ne(reparsed[["prediction", "explanation", "error"]].fillna("<NA>"))
+            .any(axis=1)
+        )
+        reparsed.to_csv(path, index=False)
+        return int(changed.sum())
+
+    import os
+
+    from policybench.batch_eval import (
+        _batch_output_lock,
+        _file_sha256,
+        _staged_batch_file,
+        _write_json_atomic,
     )
-    reparsed.to_csv(path, index=False)
-    return int(changed.sum())
+
+    with _batch_output_lock(path):
+        try:
+            stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                f"Cannot reparse {path}: unreadable batch provenance {provenance_path}"
+            ) from exc
+        if not isinstance(stored, dict):
+            raise ValueError(
+                f"Cannot reparse {path}: invalid batch provenance {provenance_path}"
+            )
+        current_sha = _file_sha256(path)
+        original = pd.read_csv(path)
+        pending = stored.get("pending_reparse")
+        matched_primary = current_sha == stored.get("csv_sha256") and len(
+            original
+        ) == stored.get("row_count")
+        matched_pending = (
+            isinstance(pending, dict)
+            and current_sha == pending.get("csv_sha256")
+            and len(original) == pending.get("row_count")
+        )
+        if not matched_primary and not matched_pending:
+            if current_sha != stored.get("csv_sha256"):
+                raise ValueError(
+                    f"Cannot reparse {path}: CSV sha256 differs from batch provenance"
+                )
+            raise ValueError(
+                f"Cannot reparse {path}: row count differs from batch provenance"
+            )
+
+        base_stored = {
+            key: value for key, value in stored.items() if key != "pending_reparse"
+        }
+        base_stored["csv_sha256"] = current_sha
+        base_stored["row_count"] = len(original)
+
+        reparsed = reparse_predictions_frame(original, preserve_existing=True)
+        changed = (
+            original[["prediction", "explanation", "error"]]
+            .fillna("<NA>")
+            .ne(reparsed[["prediction", "explanation", "error"]].fillna("<NA>"))
+            .any(axis=1)
+        )
+        with _staged_batch_file(path) as staged_csv:
+            reparsed.to_csv(staged_csv, index=False)
+            new_sha = _file_sha256(staged_csv)
+            if new_sha == current_sha and len(reparsed) == len(original):
+                if "pending_reparse" in stored:
+                    _write_json_atomic(provenance_path, base_stored)
+                return int(changed.sum())
+            # Two-phase transition so a crash before or after the CSV rename
+            # always leaves the on-disk CSV verified by .batch.json.
+            transition = {
+                **base_stored,
+                "pending_reparse": {
+                    "csv_sha256": new_sha,
+                    "row_count": len(reparsed),
+                },
+            }
+            _write_json_atomic(provenance_path, transition)
+            os.replace(staged_csv, path)
+        finalized = {
+            **base_stored,
+            "row_count": len(reparsed),
+            "csv_sha256": new_sha,
+        }
+        _write_json_atomic(provenance_path, finalized)
+        return int(changed.sum())
 
 
 def reparse_country_run(country_dir: str | Path) -> dict[str, int]:
