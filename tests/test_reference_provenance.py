@@ -172,6 +172,113 @@ def test_freeze_run_rejects_nonstandard_dashboard_json(reference_pair, monkeypat
     assert all(older_run.is_dir() for older_run in older_runs)
 
 
+def test_freeze_cleanup_failure_leaves_active_run_and_committed_csvs_intact(
+    reference_pair, tmp_path, monkeypatch
+):
+    from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
+    from scripts import freeze_snapshot
+
+    reference, sidecar, metadata = reference_pair
+    dashboard = reference.parent / "dashboard.json"
+    raw = json.dumps({"countries": {"us": {"programStats": []}}}).encode("utf-8")
+    dashboard.write_bytes(raw)
+
+    snapshot = reference.parent / "snapshot"
+    run = snapshot / "runs" / freeze_snapshot.RUN_LABEL
+    run.mkdir(parents=True)
+    symlink_target = tmp_path / "external-dir"
+    symlink_target.mkdir()
+    stale_symlink = run.parent / "previous-us"
+    stale_symlink.symlink_to(symlink_target, target_is_directory=True)
+
+    committed = (
+        snapshot / "us_scenarios.csv",
+        snapshot / "us_reference_outputs.csv",
+        snapshot / "us_impact_summary_by_model.csv",
+    )
+    for path in committed:
+        path.write_bytes(b"previous snapshot CSV")
+    manifest = snapshot / "manifest.json"
+    manifest.write_bytes(b'{"previous": true}\n')
+    previous = run / "data.json.gz"
+    previous.write_bytes(b"previous snapshot payload")
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(freeze_snapshot, "SNAPSHOT_DIR", snapshot)
+    monkeypatch.setattr(freeze_snapshot, "SOURCE_RUN", reference.parent)
+    monkeypatch.setattr(freeze_snapshot, "SOURCE_US", reference.parent)
+    monkeypatch.setattr(
+        freeze_snapshot, "model_response_window", lambda *_: "2026-06-12 to 2026-06-13"
+    )
+    monkeypatch.setattr(freeze_snapshot, "REFERENCE_META_SOURCE", sidecar)
+    monkeypatch.setattr(
+        freeze_snapshot,
+        "REFERENCE_PINS",
+        {
+            reference.name: metadata["reference_csv_sha256"],
+            sidecar.name: hashlib.sha256(sidecar.read_bytes()).hexdigest(),
+        },
+    )
+    monkeypatch.setattr(freeze_snapshot, "RUN_DEST", run)
+    monkeypatch.setattr(freeze_snapshot, "PUBLISHED_DASHBOARD_SOURCE", dashboard)
+    monkeypatch.setattr(
+        freeze_snapshot,
+        "PUBLISHED_DASHBOARD_ARTIFACT",
+        {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
+    )
+
+    def unexpected_write(*_):
+        pytest.fail("Active run was replaced before cleanup finished")
+
+    monkeypatch.setattr(freeze_snapshot, "write_run_payload", unexpected_write)
+    with pytest.raises(OSError):
+        freeze_snapshot.main()
+
+    assert previous.read_bytes() == b"previous snapshot payload"
+    for path in committed:
+        assert path.read_bytes() == b"previous snapshot CSV"
+    assert manifest.read_bytes() == b'{"previous": true}\n'
+
+
+def test_remove_stale_artifacts_preserves_active_run_and_us_committed_csvs(
+    tmp_path, monkeypatch
+):
+    from scripts import freeze_snapshot
+
+    snapshot = tmp_path / "snapshot"
+    active_run = snapshot / "runs" / freeze_snapshot.RUN_LABEL
+    active_run.mkdir(parents=True)
+    (active_run / "data.json.gz").write_bytes(b"active")
+    obsolete_run = snapshot / "runs" / "previous-us"
+    obsolete_run.mkdir()
+    (obsolete_run / "data.json.gz").write_bytes(b"old")
+
+    us_csvs = [
+        snapshot / "us_scenarios.csv",
+        snapshot / "us_reference_outputs.csv",
+        snapshot / "us_impact_summary_by_model.csv",
+    ]
+    uk_csvs = [
+        snapshot / "uk_scenarios.csv",
+        snapshot / "uk_reference_outputs.csv",
+        snapshot / "uk_impact_summary_by_model.csv",
+    ]
+    for path in us_csvs:
+        path.write_bytes(b"keep-until-overwritten")
+    for path in uk_csvs:
+        path.write_bytes(b"remove")
+
+    monkeypatch.setattr(freeze_snapshot, "SNAPSHOT_DIR", snapshot)
+    freeze_snapshot.remove_stale_artifacts()
+
+    assert (active_run / "data.json.gz").read_bytes() == b"active"
+    assert not obsolete_run.exists()
+    for path in us_csvs:
+        assert path.read_bytes() == b"keep-until-overwritten"
+    for path in uk_csvs:
+        assert not path.exists()
+
+
 def test_freeze_analysis_reads_only_staged_run_paths(tmp_path, monkeypatch):
     from scripts import freeze_snapshot
 
