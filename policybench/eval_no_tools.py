@@ -3603,6 +3603,14 @@ def _build_resume_metadata(
     they are resolved for this process.
     """
     countries = _scenario_countries(scenarios)
+    first_scenario_variables = next(
+        (
+            variables
+            for scenario in scenarios
+            if (variables := expand_programs_for_scenario(programs, scenario))
+        ),
+        None,
+    )
     return {
         "metadata_version": RESUME_METADATA_VERSION,
         "task": task,
@@ -3615,11 +3623,7 @@ def _build_resume_metadata(
         "treatment": _treatment_metadata(
             models,
             include_explanations,
-            first_scenario_variables=(
-                expand_programs_for_scenario(programs, scenarios[0])
-                if scenarios
-                else None
-            ),
+            first_scenario_variables=first_scenario_variables,
             single_output=task == "eval_no_tools_single_output",
             env=env,
         ),
@@ -3743,7 +3747,9 @@ def _write_resume_metadata(output_path: str | None, metadata: dict) -> None:
     )
 
 
-def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
+def _validate_resume_metadata(
+    output_path: str | None, expected: dict, scenarios: list[Scenario]
+) -> None:
     if not output_path:
         return
 
@@ -3782,6 +3788,21 @@ def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
     ):
         if existing.get(key) != expected.get(key):
             mismatches.append(key)
+
+    if (
+        mismatches == ["treatment"]
+        and scenarios
+        and not expand_programs_for_scenario(expected["programs"], scenarios[0])
+    ):
+        # Legacy sidecars budgeted for the first household's empty output list.
+        legacy_treatment = _treatment_metadata(
+            expected["models"],
+            expected["include_explanations"],
+            first_scenario_variables=[],
+            single_output=expected["task"] == "eval_no_tools_single_output",
+        )
+        if existing["treatment"] == legacy_treatment:
+            return
 
     if mismatches:
         mismatch_list = ", ".join(mismatches)
@@ -3922,7 +3943,7 @@ def run_no_tools_eval(
         run_id=run_id,
         include_explanations=include_explanations,
     )
-    _validate_resume_metadata(output_path, resume_metadata)
+    _validate_resume_metadata(output_path, resume_metadata, scenarios)
     _write_resume_metadata(output_path, resume_metadata)
     all_rows, completed = _load_existing_rows(
         output_path,
@@ -4189,7 +4210,7 @@ def run_no_tools_single_output_eval(
         run_id=run_id,
         include_explanations=include_explanations,
     )
-    _validate_resume_metadata(output_path, resume_metadata)
+    _validate_resume_metadata(output_path, resume_metadata, scenarios)
     _write_resume_metadata(output_path, resume_metadata)
     all_rows, completed = _load_existing_single_output_rows(
         output_path,
