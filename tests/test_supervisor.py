@@ -895,6 +895,10 @@ def test_budget_governor_prices_unrecorded_cost_with_override(
     path, _ = write_current_worker_output(supervisor, 0)
     frame = pd.read_csv(path)
     frame["total_cost_usd"] = None
+    frame["prompt_tokens"] = 100_000 / len(frame)
+    frame["completion_tokens"] = 20_000 / len(frame)
+    frame["live_calls"] = 1
+    frame["cache_hit_calls"] = 0
     if source == "ledger":
         upsert_spend_ledger(
             spend_ledger_path(path),
@@ -906,9 +910,6 @@ def test_budget_governor_prices_unrecorded_cost_with_override(
                 }
             ],
         )
-    else:
-        frame["prompt_tokens"] = 100_000 / len(frame)
-        frame["completion_tokens"] = 20_000 / len(frame)
     frame.to_csv(path, index=False)
     supervisor.write_heartbeat()
     monkeypatch.setattr(
@@ -1110,19 +1111,89 @@ def test_spend_falls_back_to_disk_without_credits(manifest, tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize("recorded_cost", [0.0, 0.7])
-def test_spend_override_preserves_recorded_model_cost(
-    manifest, tmp_path, monkeypatch, recorded_cost
+@pytest.mark.parametrize("same_csv", [False, True])
+def test_spend_override_preserves_recorded_csv_cost(
+    manifest, tmp_path, monkeypatch, recorded_cost, same_csv
 ):
     monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
     supervisor = make_supervisor(manifest, tmp_path)
     path = supervisor.scenario_csv(0)
     path.parent.mkdir(parents=True)
-    pd.DataFrame({"total_cost_usd": [recorded_cost]}).to_csv(path, index=False)
-    pd.DataFrame({"prompt_tokens": [100_000], "completion_tokens": [20_000]}).to_csv(
-        supervisor.scenario_csv(1), index=False
+    rows = pd.DataFrame(
+        {
+            "total_cost_usd": [recorded_cost, None],
+            "prompt_tokens": 100_000,
+            "completion_tokens": 20_000,
+            "live_calls": 1,
+            "cache_hit_calls": 0,
+        }
     )
+    if same_csv:
+        rows.to_csv(path, index=False)
+    else:
+        rows.iloc[:1].to_csv(path, index=False)
+        rows.iloc[1:].to_csv(supervisor.scenario_csv(1), index=False)
 
+    assert supervisor._spent() == pytest.approx(recorded_cost + 0.30)
+
+
+@pytest.mark.parametrize(("cache_hit", "recorded_cost"), [(True, 0.0), (False, 0.01)])
+def test_spend_override_prices_only_unrecorded_ledger_calls(
+    manifest, tmp_path, monkeypatch, cache_hit, recorded_cost
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    # The CSV may retain the replay's original charge.
+    pd.DataFrame({"total_cost_usd": [0.30 if cache_hit else recorded_cost]}).to_csv(
+        path, index=False
+    )
+    usage = {"prompt_tokens": 100_000, "completion_tokens": 20_000}
+    ledger = spend_ledger_path(path)
+    upsert_spend_ledger(
+        ledger,
+        [
+            {
+                "call_key": "sync:recorded",
+                "cache_hit": cache_hit,
+                "total_cost_usd": recorded_cost,
+                **usage,
+            }
+        ],
+    )
     assert supervisor._spent() == pytest.approx(recorded_cost)
+
+    upsert_spend_ledger(
+        ledger, [{"call_key": "sync:unpriced", "cache_hit": False, **usage}]
+    )
+    assert supervisor._spent() == pytest.approx(recorded_cost + 0.30)
+
+
+@pytest.mark.parametrize(
+    "provenance",
+    [
+        pytest.param({"live_calls": 0, "cache_hit_calls": 0}, id="no-live"),
+        pytest.param({"live_calls": 0, "cache_hit_calls": 1}, id="replay-only"),
+        pytest.param({"live_calls": None, "cache_hit_calls": 0}, id="blank-live"),
+        pytest.param({"cache_hit_calls": 0}, id="missing-live"),
+        pytest.param({"live_calls": 1, "cache_hit_calls": None}, id="blank-replays"),
+        pytest.param({"live_calls": 1}, id="missing-replays"),
+        pytest.param({"live_calls": 1, "cache_hit_calls": 1}, id="mixed"),
+    ],
+)
+def test_spend_override_requires_live_only_csv_provenance(
+    manifest, tmp_path, monkeypatch, provenance
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [{"prompt_tokens": 200_000, "completion_tokens": 40_000, **provenance}]
+    ).to_csv(path, index=False)
+
+    assert supervisor._spent() == 0.0
 
 
 def test_spend_prefers_scenario_ledger_over_matching_csv(

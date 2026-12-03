@@ -98,14 +98,15 @@ def test_price_override_fills_missing_cost():
     assert out["grok-build-0.1"]["costUsd"] == pytest.approx(5.0)
 
 
+@pytest.mark.parametrize("completion", [6, 4])
 @pytest.mark.parametrize(
     "model,cached", [("gemini-3.6-flash", 0), ("grok-build-0.1", 1)]
 )
-def test_price_override_at_input_rate_matches_aggregate_cost(model, cached):
+def test_price_override_at_input_rate_matches_aggregate_cost(model, cached, completion):
     preds = pd.DataFrame(
         [
             _row(model, "s1", np.nan, 5.0, prompt=1, completion=1),
-            _row(model, "s2", np.nan, 5.0, prompt=1, completion=6),
+            _row(model, "s2", np.nan, 5.0, prompt=1, completion=completion),
         ]
     )
     preds["cached_prompt_tokens"] = [cached, 0]
@@ -113,7 +114,9 @@ def test_price_override_at_input_rate_matches_aggregate_cost(model, cached):
 
     out = model_cost_latency(preds, {model: price})
 
-    expected = float(2) * price["input"] / 1e6 + float(7) * price["output"] / 1e6
+    expected = (
+        float(2) * price["input"] / 1e6 + float(1 + completion) * price["output"] / 1e6
+    )
     assert out[model]["costUsd"] == expected
     assert out[model]["costPerHousehold"] == expected / 2
 

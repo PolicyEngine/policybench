@@ -579,47 +579,30 @@ class Supervisor:
             return 0.0
 
         override = _price_override_for(self.model, self.litellm_id)
-        has_recorded_cost = False
-        estimates: dict[Path, float] = {}
-        ledger_backed_csvs: set[Path] = set()
-        expected_csvs = [
-            self.scenario_csv(index) for index in range(len(self.scenario_ids))
-        ]
-        for csv_path in expected_csvs:
-            path = Path(f"{csv_path}{SPEND_LEDGER_SUFFIX}")
-            records = read_spend_ledger(path)
-            if not records:
-                continue
-            ledger_total = 0.0
-            has_ledger_cost = False
-            for record in records:
-                cost = record.get("total_cost_usd")
-                if cost is None:
-                    continue
+        for index in range(len(self.scenario_ids)):
+            path = self.scenario_csv(index)
+            ledger_total = None
+            for record in read_spend_ledger(f"{path}{SPEND_LEDGER_SUFFIX}"):
                 try:
-                    parsed_cost = float(cost)
-                except (TypeError, ValueError):
-                    continue
-                if not math.isfinite(parsed_cost):
-                    continue
-                ledger_total += parsed_cost
-                has_ledger_cost = True
-            if has_ledger_cost:
-                ledger_backed_csvs.add(csv_path)
+                    cost = float(record.get("total_cost_usd"))
+                except (TypeError, ValueError, OverflowError):
+                    cost = math.nan
+                if not math.isfinite(cost):
+                    if record.get("cache_hit"):
+                        cost = 0.0
+                    elif override is not None:
+                        cost = override_cost_for_usage(
+                            (record,), *override, per_request=True
+                        )
+                    else:
+                        continue
+                if cost is not None:
+                    ledger_total = (ledger_total or 0.0) + cost
+            if ledger_total is not None:
+                # The matching CSV can aggregate these same calls.
                 total += ledger_total
-                has_recorded_cost = True
-            elif override is not None and not has_recorded_cost:
-                estimate = override_cost_for_usage(
-                    (record for record in records if not record.get("cache_hit")),
-                    *override,
-                    per_request=True,
-                )
-                if estimate is not None:
-                    estimates[csv_path] = estimate
-
-        for path in expected_csvs:
-            if path in ledger_backed_csvs:
                 continue
+
             try:
                 frame = pd.read_csv(path)
             except Exception:
@@ -627,18 +610,17 @@ class Supervisor:
             col = frame.get("total_cost_usd")
             if col is not None:
                 total += float(col.fillna(0).sum())
-                has_recorded_cost = has_recorded_cost or col.notna().any()
-            if override is not None and not has_recorded_cost and path not in estimates:
-                if "live_calls" in frame:
-                    frame = frame[frame["live_calls"].ne(0)]
-                estimate = override_cost_for_usage(frame.to_dict("records"), *override)
-                if estimate is not None:
-                    estimates[path] = estimate
+                frame = frame[col.isna()]
+            if override is None or not {"live_calls", "cache_hit_calls"} <= set(frame):
+                continue
+            live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
+            cache_hit_calls = pd.to_numeric(frame["cache_hit_calls"], errors="coerce")
+            live_only = frame[live_calls.gt(0) & cache_hit_calls.eq(0)]
+            estimate = override_cost_for_usage(live_only.to_dict("records"), *override)
+            if estimate is not None:
+                total += estimate
 
-        # Match the export fallback: a model's recorded costs take precedence.
-        if has_recorded_cost:
-            return total
-        return sum(estimates.values(), 0.0)
+        return total
 
     def budget_allows_dispatch(self) -> bool:
         if self.budget_usd is None:
