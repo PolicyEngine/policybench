@@ -679,6 +679,28 @@ def test_export_rejects_duplicate_canonical_prediction_keys(tmp_path):
         export_full_run(run_dir, reference_digest=pin, skip_app_data=True)
 
 
+def test_export_preserves_combined_predictions_when_by_model_rows_repeat(tmp_path):
+    import hashlib
+
+    from policybench.full_run_export import export_country
+
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    reference.write_text("scenario_id,variable,value\ns001,snap,100\n")
+    combined = country_dir / "predictions.csv"
+    original = b"model,scenario_id,variable,prediction\nmodel-a,s001,snap,100\n"
+    combined.write_bytes(original)
+    by_model = country_dir / "by_model"
+    by_model.mkdir()
+    (by_model / "model-a.csv").write_bytes(original)
+    (by_model / "duplicate.csv").write_bytes(original)
+    pin = hashlib.sha256(reference.read_bytes()).hexdigest()
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        export_country(country_dir, reference_digest=pin)
+
+    assert combined.read_bytes() == original
+
+
 def test_export_full_run_cli_requires_a_digest_for_legacy_sidecars(
     tmp_path, monkeypatch
 ):

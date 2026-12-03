@@ -5,8 +5,11 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from policybench.cli import main
+from policybench.prompts import make_no_tools_batch_prompt
+from policybench.scenarios import Person, Scenario, scenario_manifest
 
 BUNDLE = {
     "model_package": "policyengine-us",
@@ -32,15 +35,8 @@ EXCLUSION = {
 }
 
 
-def _write_inputs(root: Path) -> None:
-    reference = pd.DataFrame(
-        [
-            ("scenario_001", "ssi", 0.0),
-            ("scenario_001", "snap", 1200.0),
-            ("scenario_002", "ssi", 500.0),
-        ],
-        columns=["scenario_id", "variable", "value"],
-    )
+def _write_reference(root: Path, rows: list[tuple[str, str, float]]) -> None:
+    reference = pd.DataFrame(rows, columns=["scenario_id", "variable", "value"])
     ground_truth = root / "reference_outputs.csv"
     reference.to_csv(ground_truth, index=False)
     (root / "reference_outputs.csv.meta.json").write_text(
@@ -57,6 +53,17 @@ def _write_inputs(root: Path) -> None:
     )
     (root / "reference_exclusions.json").write_text(
         json.dumps({"exclusions": [EXCLUSION]})
+    )
+
+
+def _write_inputs(root: Path) -> None:
+    _write_reference(
+        root,
+        [
+            ("scenario_001", "ssi", 0.0),
+            ("scenario_001", "snap", 1200.0),
+            ("scenario_002", "ssi", 500.0),
+        ],
     )
     pd.DataFrame(
         [
@@ -84,28 +91,33 @@ def _write_inputs(root: Path) -> None:
     ).to_csv(root / "scenarios.csv", index=False)
 
 
-def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
-    tmp_path, monkeypatch, capsys
-):
-    _write_inputs(tmp_path)
-    dashboard = tmp_path / "data.json"
+def _set_analyze_args(root: Path, monkeypatch) -> Path:
+    dashboard = root / "data.json"
     monkeypatch.setattr(
         "sys.argv",
         [
             "policybench",
             "analyze",
             "-g",
-            str(tmp_path / "reference_outputs.csv"),
+            str(root / "reference_outputs.csv"),
             "-p",
-            str(tmp_path / "predictions.csv"),
+            str(root / "predictions.csv"),
             "-s",
-            str(tmp_path / "scenarios.csv"),
+            str(root / "scenarios.csv"),
             "-o",
-            str(tmp_path / "analysis"),
+            str(root / "analysis"),
             "--app-data-output",
             str(dashboard),
         ],
     )
+    return dashboard
+
+
+def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
+    tmp_path, monkeypatch, capsys
+):
+    _write_inputs(tmp_path)
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
 
     main()
 
@@ -130,3 +142,61 @@ def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
         for models in variables.values()
     )
     assert row_count == 6
+
+
+def test_analyze_rejects_duplicate_prediction_rows(tmp_path, monkeypatch):
+    _write_inputs(tmp_path)
+    predictions_path = tmp_path / "predictions.csv"
+    predictions = pd.read_csv(predictions_path)
+    duplicate = predictions.iloc[[1]].assign(prediction=0.0)
+    pd.concat([predictions, duplicate], ignore_index=True).to_csv(
+        predictions_path, index=False
+    )
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        main()
+
+    assert not (tmp_path / "analysis").exists()
+    assert not dashboard.exists()
+
+
+def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
+    tmp_path, monkeypatch
+):
+    reference_rows = [
+        ("scenario_001", "ssi", 0.0),
+        ("scenario_002", "child1_head_start_eligible", 1.0),
+    ]
+    _write_reference(tmp_path, reference_rows)
+    pd.DataFrame(
+        [("a", *row) for row in reference_rows],
+        columns=["model", "scenario_id", "variable", "prediction"],
+    ).to_csv(tmp_path / "predictions.csv", index=False)
+    childless = Scenario("scenario_001", "WI", "single", [Person("adult1", 35, 10_000)])
+    with_child = Scenario(
+        "scenario_002",
+        "CA",
+        "head_of_household",
+        [Person("adult1", 35, 20_000)],
+        children=[Person("child1", 4, 0)],
+    )
+    scenario_manifest([childless, with_child]).to_csv(
+        tmp_path / "scenarios.csv", index=False
+    )
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+
+    main()
+
+    payload = json.loads(dashboard.read_text(encoding="utf-8"))["countries"]["us"]
+    assert payload["scenarioPredictions"][childless.id]["ssi"]["a"]["scored"] is False
+    for scenario, variables in [
+        (childless, ["ssi"]),
+        (with_child, ["ssi", "child1_head_start_eligible"]),
+    ]:
+        assert payload["scenarios"][scenario.id].get("prompt") == {
+            contract: make_no_tools_batch_prompt(
+                scenario, variables, answer_contract=contract
+            )
+            for contract in ("tool", "json")
+        }

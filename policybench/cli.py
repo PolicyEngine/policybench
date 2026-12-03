@@ -1862,6 +1862,7 @@ def main():
             ReferenceProvenanceError,
             reference_policyengine_bundles,
             resolve_reference_digest,
+            validate_unique_prediction_rows,
         )
         from policybench.reference_exclusions import (
             exclusions_path_for,
@@ -1870,6 +1871,7 @@ def main():
         )
 
         gt = pd.read_csv(args.ground_truth)
+        reference_variables = gt["variable"].drop_duplicates().tolist()
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
         reference_exclusions = load_reference_exclusions(
@@ -1882,6 +1884,7 @@ def main():
                 "from scoring (reference_exclusions.json)"
             )
         no_tools = pd.read_csv(args.predictions)
+        validate_unique_prediction_rows(no_tools)
         repeated_predictions = None
         if args.runs_dir:
             repeated_predictions = load_repeated_predictions(args.runs_dir)
@@ -1934,7 +1937,7 @@ def main():
                 )
             scenario_prompts = build_scenario_prompt_map(
                 scenarios,
-                gt["variable"].drop_duplicates().tolist(),
+                reference_variables,
             )
             dashboard_path = export_dashboard_data(
                 gt,

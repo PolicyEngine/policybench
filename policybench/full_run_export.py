@@ -64,6 +64,12 @@ def _filter_to_canonical_outputs(
     )
 
 
+def validate_unique_prediction_rows(predictions: pd.DataFrame) -> None:
+    prediction_key = ["model", "scenario_id", "variable"]
+    if predictions.duplicated(prediction_key).any():
+        raise ValueError("Duplicate prediction rows for model, scenario_id, variable")
+
+
 def load_predictions(country_dir: Path) -> pd.DataFrame:
     """Load a country run's predictions, preferring per-model CSVs when present."""
     by_model_dir = country_dir / "by_model"
@@ -75,6 +81,7 @@ def load_predictions(country_dir: Path) -> pd.DataFrame:
             (pd.read_csv(path, low_memory=False) for path in files),
             ignore_index=True,
         )
+        validate_unique_prediction_rows(predictions)
         predictions.to_csv(predictions_path, index=False)
         return predictions
     if predictions_path.exists():
@@ -458,9 +465,7 @@ def export_country(
     )
     ground_truth = _filter_to_canonical_outputs(ground_truth, country, program_set)
     predictions = _filter_to_canonical_outputs(predictions, country, program_set)
-    prediction_key = ["model", "scenario_id", "variable"]
-    if predictions.duplicated(prediction_key).any():
-        raise ValueError("Duplicate prediction rows for model, scenario_id, variable")
+    validate_unique_prediction_rows(predictions)
 
     # Outputs whose reference depends on an input the data never carried are
     # scored for no model; they stay in the payload marked scored=false.
