@@ -4266,6 +4266,29 @@ def test_run_single_no_tools_falls_back_to_litellm_cost_map(
 
 
 @patch("policybench.eval_no_tools.run_single_no_tools")
+def test_run_no_tools_eval_skips_households_without_applicable_outputs(
+    mock_run_single_no_tools,
+    mini_scenario,
+    rich_scenario,
+):
+    variable = "child1_head_start_eligible"
+    mock_run_single_no_tools.return_value = {
+        "predictions": {variable: 0.0},
+        "raw_response": None,
+    }
+
+    df = run_no_tools_eval(
+        [mini_scenario, rich_scenario],
+        models={"gemini-3.1-pro-preview": "gemini/gemini-3.1-pro-preview"},
+        programs=["person_head_start_eligible"],
+    )
+
+    mock_run_single_no_tools.assert_called_once()
+    assert df["scenario_id"].tolist() == [rich_scenario.id]
+    assert df["variable"].tolist() == [variable]
+
+
+@patch("policybench.eval_no_tools.run_single_no_tools")
 def test_run_no_tools_eval_skips_remaining_model_after_fatal_error(
     mock_run_single_no_tools,
     mini_scenario,

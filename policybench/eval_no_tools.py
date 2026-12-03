@@ -3940,6 +3940,8 @@ def run_no_tools_eval(
             if key in completed:
                 continue
             scenario_programs = expand_programs_for_scenario(programs, scenario)
+            if not scenario_programs:
+                continue
             try:
                 result = run_single_no_tools(
                     scenario,
