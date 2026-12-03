@@ -570,6 +570,55 @@ class Supervisor:
             return self._credits_spent_offset + self._credits_spent
         return self._spent_from_disk()
 
+    @staticmethod
+    def _finite_float(value) -> float | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return parsed if math.isfinite(parsed) else None
+
+    @classmethod
+    def _ledger_record_disjoint_from_csv_row(cls, record: dict, row: dict) -> bool:
+        """Return True when provenance proves the ledger call is disjoint from row."""
+        rec_start = cls._finite_float(record.get("request_started_at"))
+        rec_end = cls._finite_float(record.get("request_completed_at"))
+        row_start = cls._finite_float(row.get("request_started_at"))
+        row_end = cls._finite_float(row.get("request_completed_at"))
+        if rec_end is not None and row_start is not None and rec_end < row_start:
+            return True
+        if rec_start is not None and row_end is not None and rec_start > row_end:
+            return True
+
+        rec_vars = record.get("variables")
+        row_var = row.get("variable")
+        if (
+            isinstance(rec_vars, (list, tuple))
+            and rec_vars
+            and isinstance(row_var, str)
+            and row_var
+            and row_var not in rec_vars
+        ):
+            return True
+
+        live_calls = cls._finite_float(row.get("live_calls"))
+        cache_hits = cls._finite_float(row.get("cache_hit_calls"))
+        rec_resp = record.get("provider_response_id")
+        row_resp = row.get("provider_response_id")
+        if (
+            live_calls == 1.0
+            and cache_hits == 0.0
+            and isinstance(rec_resp, str)
+            and rec_resp
+            and isinstance(row_resp, str)
+            and row_resp
+            and rec_resp != row_resp
+        ):
+            return True
+        return False
+
     def _spent_from_disk(self) -> float:
         from policybench.eval_no_tools import _price_override_for
 
@@ -581,88 +630,118 @@ class Supervisor:
         override = _price_override_for(self.model, self.litellm_id)
         for index in range(len(self.scenario_ids)):
             path = self.scenario_csv(index)
-            ledger_total = 0.0
-            ledger_recorded = False
-            ledger_estimated = False
+            recorded_live: list[tuple[dict, float]] = []
+            recorded_replays: list[tuple[dict, float]] = []
+            unpriced_live: list[tuple[dict, float | None]] = []
             for record in read_spend_ledger(f"{path}{SPEND_LEDGER_SUFFIX}"):
-                try:
-                    cost = float(record.get("total_cost_usd"))
-                except (TypeError, ValueError, OverflowError):
-                    cost = math.nan
-                if math.isfinite(cost):
-                    ledger_recorded = True
-                    ledger_total += cost
-                elif record.get("cache_hit"):
-                    ledger_recorded = True
-                elif override is not None:
-                    estimate = override_cost_for_usage(
-                        (record,), *override, per_request=True
+                cost = self._finite_float(record.get("total_cost_usd"))
+                if record.get("cache_hit"):
+                    recorded_replays.append((record, cost if cost is not None else 0.0))
+                elif cost is not None:
+                    recorded_live.append((record, cost))
+                else:
+                    estimate = (
+                        override_cost_for_usage((record,), *override, per_request=True)
+                        if override is not None
+                        else None
                     )
-                    if estimate is not None:
-                        ledger_estimated = True
-                        ledger_total += estimate
-            if ledger_recorded:
-                # Authoritative recorded charges or replay evidence supersede
-                # the matching CSV, which can retain original replay charges.
-                total += ledger_total
+                    unpriced_live.append((record, estimate))
+
+            recorded_ledger_total = sum(c for _, c in recorded_live) + sum(
+                c for _, c in recorded_replays
+            )
+            has_estimated_ledger = any(est is not None for _, est in unpriced_live)
+
+            if not unpriced_live and (recorded_live or recorded_replays):
+                # Complete authoritative ledger (recorded live calls and/or
+                # replays) supersedes the matching CSV.
+                total += recorded_ledger_total
                 continue
 
+            has_ledger_evidence = bool(
+                recorded_live or recorded_replays or has_estimated_ledger
+            )
             try:
                 frame = pd.read_csv(path)
             except Exception:
-                if ledger_estimated:
-                    total += ledger_total
+                total += recorded_ledger_total + sum(
+                    est for _, est in unpriced_live if est is not None
+                )
                 continue
-            if {"live_calls", "cache_hit_calls"} <= set(frame):
+
+            has_provenance = {"live_calls", "cache_hit_calls"} <= set(frame)
+            if has_provenance:
                 live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
                 cache_hit_calls = pd.to_numeric(
                     frame["cache_hit_calls"], errors="coerce"
                 )
-                billable = frame[~(live_calls.eq(0) & cache_hit_calls.gt(0))]
+                is_replay_only = live_calls.eq(0) & cache_hit_calls.gt(0)
+                is_live_only = live_calls.gt(0) & cache_hit_calls.eq(0)
             else:
-                billable = frame
-            col = billable.get("total_cost_usd")
+                is_replay_only = pd.Series(False, index=frame.index)
+                is_live_only = pd.Series(False, index=frame.index)
+
+            col = frame.get("total_cost_usd")
             recorded = (
                 pd.to_numeric(col, errors="coerce")
                 if col is not None
-                else pd.Series(dtype=float, index=billable.index)
+                else pd.Series(dtype=float, index=frame.index)
             )
             is_recorded = recorded.notna() & recorded.map(
                 lambda value: math.isfinite(float(value))
             )
-            if is_recorded.any():
-                # A recorded live CSV charge takes precedence over an unpriced
-                # ledger estimate for the same scenario.
-                total += float(recorded[is_recorded].sum())
-                unpriced = billable[~is_recorded]
-                if override is not None and {"live_calls", "cache_hit_calls"} <= set(
-                    unpriced
+
+            if not has_ledger_evidence:
+                # No usable ledger evidence: fall back to non-replay-only
+                # recorded CSV charges plus override estimates on unpriced
+                # live-only CSV rows.
+                billable_recorded = is_recorded & ~is_replay_only
+                if billable_recorded.any():
+                    total += float(recorded[billable_recorded].sum())
+                if override is not None and has_provenance:
+                    unpriced_live_rows = frame[~is_recorded & is_live_only]
+                    if not unpriced_live_rows.empty:
+                        estimate = override_cost_for_usage(
+                            unpriced_live_rows.to_dict("records"), *override
+                        )
+                        if estimate is not None:
+                            total += estimate
+                continue
+
+            # Ledger has unpriced live calls alongside replays, recorded calls,
+            # or override estimates. Only a recorded live-only CSV row that is
+            # provably disjoint from every recorded live ledger call may
+            # displace covered unpriced ledger estimates; disjoint ledger
+            # attempts keep their estimates.
+            live_only_recorded_rows: list[tuple[dict, float]] = []
+            if has_provenance:
+                candidates = frame[is_recorded & is_live_only]
+                for row_idx, row_dict in zip(
+                    candidates.index, candidates.to_dict("records")
                 ):
-                    live_calls = pd.to_numeric(unpriced["live_calls"], errors="coerce")
-                    cache_hit_calls = pd.to_numeric(
-                        unpriced["cache_hit_calls"], errors="coerce"
-                    )
-                    live_only = unpriced[live_calls.gt(0) & cache_hit_calls.eq(0)]
-                    estimate = override_cost_for_usage(
-                        live_only.to_dict("records"), *override
-                    )
-                    if estimate is not None:
-                        total += estimate
-            elif ledger_estimated:
-                total += ledger_total
-            elif override is not None and {"live_calls", "cache_hit_calls"} <= set(
-                billable
-            ):
-                live_calls = pd.to_numeric(billable["live_calls"], errors="coerce")
-                cache_hit_calls = pd.to_numeric(
-                    billable["cache_hit_calls"], errors="coerce"
+                    if all(
+                        self._ledger_record_disjoint_from_csv_row(rec, row_dict)
+                        for rec, _ in recorded_live
+                    ):
+                        live_only_recorded_rows.append(
+                            (row_dict, float(recorded.loc[row_idx]))
+                        )
+
+            if not live_only_recorded_rows:
+                total += recorded_ledger_total + sum(
+                    est for _, est in unpriced_live if est is not None
                 )
-                live_only = billable[live_calls.gt(0) & cache_hit_calls.eq(0)]
-                estimate = override_cost_for_usage(
-                    live_only.to_dict("records"), *override
-                )
-                if estimate is not None:
-                    total += estimate
+                continue
+
+            total += recorded_ledger_total + sum(
+                row_cost for _, row_cost in live_only_recorded_rows
+            )
+            for rec, est in unpriced_live:
+                if est is not None and all(
+                    self._ledger_record_disjoint_from_csv_row(rec, row_dict)
+                    for row_dict, _ in live_only_recorded_rows
+                ):
+                    total += est
 
         return total
 

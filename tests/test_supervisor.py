@@ -1237,6 +1237,164 @@ def test_recorded_csv_cost_wins_over_unpriced_ledger_estimate(
         assert not supervisor.budget_allows_dispatch()
 
 
+def test_recorded_live_csv_replaces_unpriced_estimate_even_with_ledger_replay(
+    manifest, tmp_path, monkeypatch
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.60, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": 0.70,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+                "live_calls": 1,
+                "cache_hit_calls": 0,
+            }
+        ]
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:earlier-replay",
+                "cache_hit": True,
+                "total_cost_usd": 0.0,
+            },
+            {
+                "call_key": "sync:unpriced-live",
+                "cache_hit": False,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+            },
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.70)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert not supervisor.budget_allows_dispatch()
+
+
+def test_recorded_live_csv_preserves_disjoint_earlier_ledger_estimate(
+    manifest, tmp_path, monkeypatch
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.30, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": 0.10,
+                "prompt_tokens": 50_000,
+                "completion_tokens": 10_000,
+                "live_calls": 1,
+                "cache_hit_calls": 0,
+                "request_started_at": 200.0,
+                "request_completed_at": 205.0,
+            }
+        ]
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:earlier-attempt",
+                "cache_hit": False,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+                "request_started_at": 100.0,
+                "request_completed_at": 105.0,
+            }
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.40)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert not supervisor.budget_allows_dispatch()
+
+
+def test_mixed_csv_charge_does_not_displace_unpriced_ledger_estimate(
+    manifest, tmp_path, monkeypatch
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.60, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": 0.90,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+                "live_calls": 1,
+                "cache_hit_calls": 1,
+            }
+        ]
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:unpriced-live",
+                "cache_hit": False,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+            }
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.30)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert supervisor.budget_allows_dispatch()
+
+
+def test_disjoint_recorded_live_csv_replaces_only_covered_unpriced_call(
+    manifest, tmp_path, monkeypatch
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": 0.70,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+                "live_calls": 1,
+                "cache_hit_calls": 0,
+                "request_started_at": 200.0,
+                "request_completed_at": 205.0,
+            }
+        ]
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:earlier-recorded",
+                "cache_hit": False,
+                "total_cost_usd": 0.20,
+                "request_started_at": 100.0,
+                "request_completed_at": 105.0,
+            },
+            {
+                "call_key": "sync:later-unpriced",
+                "cache_hit": False,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+                "request_started_at": 200.0,
+                "request_completed_at": 205.0,
+            },
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.90)
+
+
 def test_recorded_replay_only_csv_cost_does_not_consume_budget(
     manifest, tmp_path, monkeypatch
 ):
