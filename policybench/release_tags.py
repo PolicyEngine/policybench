@@ -110,6 +110,8 @@ def _pointer_at(root: str, commit: str, path: str) -> dict | None:
         raise ReleaseTagError(
             f"{path} at {commit[:12]} is not valid JSON: {exc}"
         ) from exc
+    if not isinstance(pointer, dict):
+        raise ReleaseTagError(f"{path} at {commit[:12]} is not a JSON object")
     if not isinstance(pointer.get("tag"), str) or not isinstance(
         pointer.get("sha256"), str
     ):
@@ -318,14 +320,14 @@ def plan_landed(
     ``after`` must be on ``ref``'s first-parent line. A tag counts when a
     first-parent commit after ``after`` names it. A tag that ``after``'s own
     history names belongs to an earlier release, and its tag is re-pointed by
-    hand. When main points back at such a release with the bytes it named by
+    hand. When ``ref`` points back at such a release with the bytes it named by
     ``after``, and the tag still names a commit in ``after``'s history, it is
     passed over. Otherwise someone reused the release's name, replaced its asset
     or deleted its tag. Unless the tag already names the board for the
     release's current bytes, the plan then has no board, and its reason says
-    what clears it: push a deleted tag back, and seal the tag by hand when main
-    names other bytes under it or the tag names a commit after ``after``. The
-    caller reports the tag instead of moving it. Any other plan with no board
+    what clears it: push a deleted tag back, and seal the tag by hand when
+    ``ref`` names other bytes under it or the tag names a commit after ``after``.
+    The caller reports the tag instead of moving it. Any other plan with no board
     also stays in, for the caller to report.
     """
     history = pointer_history(ref, root=root)
@@ -353,7 +355,7 @@ def plan_landed(
             continue
         fix = "check the release and seal it by hand with seal-release --tag"
         if any(pair[0] == tag and pair not in earlier_pairs for pair in named):
-            why = "main now names other bytes under it"
+            why = f"{ref} now names other bytes under it"
             if not current:
                 why += " and its tag no longer exists"
                 fix = "push it back at the commit it named, then " + fix
@@ -373,7 +375,7 @@ def plan_landed(
                 None,
                 None,
                 None,
-                f"main named this tag before sealing began, and {why}; {fix}",
+                f"{ref} named this tag before sealing began, and {why}; {fix}",
             )
         )
     return plans

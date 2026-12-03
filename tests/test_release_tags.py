@@ -2,6 +2,7 @@
 
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -28,12 +29,21 @@ GIT = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
 GIT += ["-c", "user.name=t", "-c", "user.email=t@t"]
 
 
+def scratch_git_env() -> dict[str, str]:
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return env
+
+
 def git(root: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(root), *GIT, *args],
         check=True,
         capture_output=True,
         text=True,
+        env=scratch_git_env(),
     ).stdout.strip()
 
 
@@ -140,6 +150,7 @@ def raw_blob(root: Path, commit: str) -> bytes:
         ["git", "-C", str(root), "show", f"{commit}:{rt.POINTER_PATH}"],
         check=True,
         capture_output=True,
+        env=scratch_git_env(),
     ).stdout
 
 
@@ -166,6 +177,24 @@ def expected_history(root: Path) -> list[tuple[str, tuple[str, str]]]:
             expected.append((commit, (pointer["tag"], pointer["sha256"])))
         previous = blob
     return expected
+
+
+def test_scratch_git_ignores_caller_routing_and_config(tmp_path, monkeypatch):
+    routing = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+    for name in routing:
+        monkeypatch.setenv(name, str(tmp_path / name))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "global-config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "0")
+
+    def run(args, **kwargs):
+        env = kwargs.get("env", os.environ)
+        assert set(routing).isdisjoint(env)
+        assert env["GIT_CONFIG_GLOBAL"] == os.devnull
+        assert env["GIT_CONFIG_NOSYSTEM"] == "1"
+        return subprocess.CompletedProcess(args, 0, stdout="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    git(tmp_path, "add", "-A")
 
 
 # --- the board commit --------------------------------------------------------
@@ -229,6 +258,22 @@ def test_an_unreadable_pointer_is_refused(scratch):
     scratch.commit("break the pointer")
     with pytest.raises(rt.ReleaseTagError, match="is not valid JSON"):
         rt.pointer_history("main", root=str(scratch.root))
+
+
+@pytest.mark.parametrize("contents", ["null", "[]", '"pointer"'])
+def test_the_cli_refuses_a_non_object_pointer(scratch, github, monkeypatch, contents):
+    pointer = scratch.root / rt.POINTER_PATH
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text(contents)
+    commit = scratch.commit("write a non-object pointer")
+    monkeypatch.chdir(scratch.root)
+    with pytest.raises(
+        SystemExit,
+        match=rf"{re.escape(rt.POINTER_PATH)} at {commit[:12]} is not a JSON object",
+    ) as raised:
+        rt.main(["seal-release", "--all", "--ref", "main"])
+    assert isinstance(raised.value.__cause__, rt.ReleaseTagError)
+    assert github.calls == []
 
 
 def test_a_pointer_without_a_tag_and_sha256_is_refused(scratch):
@@ -638,6 +683,22 @@ def test_an_earlier_release_with_new_bytes_is_reported_not_moved(
     assert github.writes == [] and github.tags[T1] == old_board
 
 
+def test_landed_repair_names_the_selected_ref(scratch, github):
+    older = scratch.release(T1, SHAS["a"])
+    start = scratch.other()
+    git(scratch.root, "checkout", "-q", "-b", "release-preview")
+    scratch.release(T1, SHAS["b"])
+    github.tags[T1] = older
+    github.release(T1, SHAS["b"])
+
+    (plan,) = rt.plan_landed(start, ref="release-preview", root=str(scratch.root))
+    assert plan.reason is not None
+    assert plan.reason.startswith(
+        "release-preview named this tag before sealing began, and "
+        "release-preview now names other bytes under it;"
+    )
+
+
 def test_an_earlier_name_reused_with_new_bytes_is_reported_not_moved(
     scratch, github, monkeypatch
 ):
@@ -744,9 +805,7 @@ def test_a_shallow_clone_is_refused(scratch, tmp_path):
     scratch.release(T2, SHAS["b"])
     shallow = tmp_path / "shallow"
     url = f"file://{scratch.root}"
-    subprocess.run(
-        ["git", "clone", "-q", "--depth", "1", url, str(shallow)], check=True
-    )
+    git(tmp_path, "clone", "-q", "--depth", "1", url, str(shallow))
     with pytest.raises(rt.ReleaseTagError, match="shallow"):
         rt.pointer_history("HEAD", root=str(shallow))
 
@@ -1253,35 +1312,26 @@ def test_landed_deduplicates_and_ignores_other_tags_bytes(scratch, github):
 
 def test_landed_reuses_the_start_ancestry(scratch, github, monkeypatch):
     root = git(scratch.root, "rev-parse", "HEAD")
-    scratch.release(T1, SHAS["a"])
+    first = scratch.release(T1, SHAS["a"])
     start = scratch.release(T2, SHAS["b"])
     scratch.release(T1, SHAS["a"])
     scratch.release(T2, SHAS["b"])
-    github.tags = {T1: root, T2: root}
+    github.tags = {T1: root, T2: first}
     github.release(T1, SHAS["a"])
     github.release(T2, SHAS["b"])
+    ancestry = set(git(scratch.root, "rev-list", start).split())
     original = rt._git
-    calls = []
+    walks = []
 
     def spy(root, *args):
-        calls.append(args)
-        return original(root, *args)
+        result = original(root, *args)
+        if args[0] == "rev-list":
+            walks.append(set(result.split()))
+        return result
 
     monkeypatch.setattr(rt, "_git", spy)
     assert rt.plan_landed(start, **where(scratch)) == []
-    ordering_flags = {
-        "--topo-order",
-        "--date-order",
-        "--author-date-order",
-        "--reverse",
-    }
-    start_walks = [
-        args
-        for command, *args in calls
-        if command == "rev-list"
-        and [arg for arg in args if arg not in ordering_flags] == [start]
-    ]
-    assert len(start_walks) == 1
+    assert walks.count(ancestry) == 1
 
 
 def test_landed_manual_only_plan_has_null_commit_and_digest_fields(scratch, github):
@@ -1306,13 +1356,18 @@ def test_pointer_history_defaults_to_origin_main(scratch):
     assert [entry.tag for entry in rt.pointer_history(root=str(scratch.root))] == [T1]
 
 
-def test_gh_api_accepts_blank_success(monkeypatch):
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [(" \n", None), ('{"id": 7}', {"id": 7})],
+    ids=["blank", "json"],
+)
+def test_gh_api_decodes_success(monkeypatch, stdout, expected):
     monkeypatch.setattr(
         rt.subprocess,
         "run",
-        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, " \n"),
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, stdout),
     )
-    assert rt._gh_api("repos/example/project") is None
+    assert rt._gh_api("repos/example/project") == expected
 
 
 def test_plan_without_a_release_preserves_the_tag_target():
@@ -1365,19 +1420,23 @@ def test_landed_plan_prints_manual_repair_instructions(
     older = scratch.release(T1, SHAS["a"])
     start = scratch.other()
     scratch.release(T1, SHAS["b"])
-    github.tags[T1] = older
+    board = scratch.release(T2, SHAS["c"])
+    github.tags = {T1: older, T2: start}
     github.release(T1, SHAS["b"])
+    github.release(T2, SHAS["c"])
+    repair, _ = rt.plan_landed(start, **where(scratch))
+    reason = repair.reason
+    assert reason and "seal-release --tag" in reason
+
     monkeypatch.chdir(scratch.root)
     argv = ["seal-release", "--landed-after", start, "--ref", "main"]
     if output == "json":
         argv.append("--json")
-    with pytest.raises(SystemExit, match=f"cannot seal {T1}:"):
+    with pytest.raises(SystemExit) as raised:
         rt.main(argv)
+    assert str(raised.value) == f"cannot seal {T1}: {reason}"
+    assert github.writes == []
     out = capsys.readouterr().out
-    reason = (
-        "main named this tag before sealing began, and main now names other bytes "
-        "under it; check the release and seal it by hand with seal-release --tag"
-    )
     if output == "json":
         assert json.loads(out) == [
             {
@@ -1387,13 +1446,22 @@ def test_landed_plan_prints_manual_repair_instructions(
                 "sha256": None,
                 "reason": reason,
                 "action": "leave",
-            }
+            },
+            {
+                "tag": T2,
+                "current": start,
+                "board": board,
+                "sha256": SHAS["c"],
+                "reason": None,
+                "action": "move",
+            },
         ]
     else:
-        line, summary = out.splitlines()
+        line, move, summary = out.splitlines()
         assert line.split()[:6] == [T1, "leave", "tag", "-", "board", "-"]
         assert line.endswith(f"  ({reason})")
-        assert summary == "Would move 0 tags"
+        assert move.split()[:6] == [T2, "move", "tag", start[:12], "board", board[:12]]
+        assert summary == "Would move 1 tag"
 
 
 @pytest.mark.parametrize(
@@ -1417,18 +1485,20 @@ def test_module_requires_a_subcommand():
 def test_module_entrypoint_dispatches(monkeypatch, capsys):
     import runpy
 
-    monkeypatch.setattr(sys, "argv", ["release_tags.py", "seal-release", "--help"])
+    monkeypatch.setattr(
+        sys, "argv", ["release_tags.py", "seal-release", "--ref", "main", "--tag"]
+    )
     with pytest.raises(SystemExit) as raised:
         runpy.run_path(rt.__file__, run_name="__main__")
-    assert raised.value.code == 0
-    out = capsys.readouterr().out
-    assert "seal-release" in out
-    assert "--landed-after" in out
+    assert raised.value.code == 2
+    assert "argument --tag: expected one argument" in capsys.readouterr().err
 
 
 def test_git_and_gh_errors_include_stdout_fallback(monkeypatch):
     def failed(args, **kwargs):
         assert kwargs.get("check") is True
+        assert kwargs.get("capture_output") is True
+        assert kwargs.get("text") is True
         raise subprocess.CalledProcessError(
             1, args, stderr=" \n", output="detail from stdout\n"
         )
