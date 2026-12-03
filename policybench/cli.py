@@ -1858,6 +1858,7 @@ def main():
             export_dashboard_data,
         )
         from policybench.full_run_export import (
+            PREDICTION_KEY_DTYPES,
             ReferenceProvenanceError,
             reference_policyengine_bundles,
             resolve_reference_digest,
@@ -1869,7 +1870,7 @@ def main():
             split_reference,
         )
 
-        gt = pd.read_csv(args.ground_truth)
+        gt = pd.read_csv(args.ground_truth, dtype=PREDICTION_KEY_DTYPES)
         reference_variables = gt["variable"].drop_duplicates().tolist()
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
@@ -1882,7 +1883,7 @@ def main():
                 f"reference exclusions: {len(excluded_reference)} outputs removed "
                 "from scoring (reference_exclusions.json)"
             )
-        no_tools = pd.read_csv(args.predictions)
+        no_tools = pd.read_csv(args.predictions, dtype=PREDICTION_KEY_DTYPES)
         validate_unique_prediction_rows(no_tools)
         repeated_predictions = None
         if args.runs_dir:
@@ -1895,7 +1896,7 @@ def main():
         scenarios = None
         policyengine_bundles = None
         if scenario_manifest_path.exists():
-            scenarios = pd.read_csv(scenario_manifest_path)
+            scenarios = pd.read_csv(scenario_manifest_path, dtype=PREDICTION_KEY_DTYPES)
             country = (
                 str(scenarios["country"].dropna().iloc[0]).lower()
                 if "country" in scenarios.columns

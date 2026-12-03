@@ -4,6 +4,8 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from types import ModuleType
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
@@ -148,7 +150,11 @@ def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
 
 
 def test_analyze_rejects_duplicate_prediction_rows(tmp_path, monkeypatch):
-    monkeypatch.setitem(sys.modules, "policybench.eval_no_tools", None)
+    repeat_module = ModuleType("policybench.eval_no_tools")
+    repeat_module.load_repeated_predictions = Mock()
+    monkeypatch.setitem(sys.modules, repeat_module.__name__, repeat_module)
+    scorer = Mock(side_effect=AssertionError("Scoring ran before duplicate validation"))
+    monkeypatch.setattr("policybench.analysis.analyze_no_tools", scorer)
     _write_inputs(tmp_path)
     predictions_path = tmp_path / "predictions.csv"
     predictions = pd.read_csv(predictions_path)
@@ -161,13 +167,40 @@ def test_analyze_rejects_duplicate_prediction_rows(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Duplicate prediction rows"):
         main()
 
+    scorer.assert_not_called()
     assert not (tmp_path / "analysis").exists()
     assert not dashboard.exists()
 
 
-@pytest.mark.parametrize("duplicate", [False, True])
+def test_analyze_keeps_distinct_textual_scenario_ids(tmp_path, monkeypatch):
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    reference_rows = [("001", "snap", 100.0), ("1", "snap", 200.0)]
+    _write_reference(tmp_path, reference_rows)
+    (tmp_path / "reference_exclusions.json").unlink()
+    pd.DataFrame(
+        [("a", *row) for row in reference_rows],
+        columns=["model", "scenario_id", "variable", "prediction"],
+    ).to_csv(tmp_path / "predictions.csv", index=False)
+    (tmp_path / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        "001,us,CA,1,0,10000\n"
+        "1,us,CA,1,0,10000\n"
+    )
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+
+    main()
+
+    payload = json.loads(dashboard.read_text(encoding="utf-8"))["countries"]["us"]
+    for scenario_id, variable, value in reference_rows:
+        row = payload["scenarioPredictions"][scenario_id][variable]["a"]
+        assert row["groundTruth"] == row["prediction"] == value
+
+
+@pytest.mark.parametrize(
+    "second_run_id", [None, "1", "2"], ids=["same-file", "same-run", "distinct-runs"]
+)
 def test_analyze_validates_prediction_keys_per_repeat_run(
-    tmp_path, monkeypatch, duplicate
+    tmp_path, monkeypatch, second_run_id
 ):
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     monkeypatch.delenv("LITELLM_DEV_ENV_HOT_RELOAD", raising=False)
@@ -192,11 +225,18 @@ def test_analyze_validates_prediction_keys_per_repeat_run(
     (tmp_path / "predictions.csv").write_text(predictions)
     runs_dir = tmp_path / "runs"
     runs_dir.mkdir()
-    (runs_dir / "first.csv").write_text(predictions + (hit if duplicate else ""))
+    first_run = predictions + (hit if second_run_id is None else "")
+    (runs_dir / "1.csv").write_text(first_run)
+    if second_run_id is not None:
+        (runs_dir / "second.csv").write_text(
+            "run_id,model,scenario_id,variable,prediction\n"
+            f"{second_run_id},a,scenario_001,snap,100\n"
+            f"{second_run_id},a,scenario_002,snap,100\n"
+        )
     dashboard = _set_analyze_args(tmp_path, monkeypatch, "--runs-dir", str(runs_dir))
     output_dir = tmp_path / "analysis"
 
-    if duplicate:
+    if second_run_id in (None, "1"):
         with pytest.raises(
             ValueError,
             match="Duplicate prediction rows for run_id, model, scenario_id, variable",
@@ -206,19 +246,22 @@ def test_analyze_validates_prediction_keys_per_repeat_run(
         assert not dashboard.exists()
         return
 
-    (runs_dir / "second.csv").write_text(predictions)
     main()
 
     stability = pd.read_csv(output_dir / "run_stability_by_model.csv").iloc[0]
     assert stability["run_count"] == 2
-    assert stability["within10pct_run_mean"] == pytest.approx(0.5)
+    assert stability["within10pct_run_mean"] == pytest.approx(0.75)
     payload = json.loads(dashboard.read_text(encoding="utf-8"))["countries"]["us"]
-    assert payload["modelStats"][0]["within10pctRunMean"] == pytest.approx(50.0)
+    assert payload["modelStats"][0]["runCount"] == 2
+    assert payload["modelStats"][0]["within10pctRunMean"] == pytest.approx(75.0)
 
 
 def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
     tmp_path, monkeypatch
 ):
+    # An inherited empty override also triggers the dashboard guard.
+    monkeypatch.setenv(REASONING_EFFORT_OVERRIDE_ENV, "")
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV)
     reference_rows = [
         ("scenario_001", "ssi", 0.0),
         ("scenario_002", "child1_head_start_eligible", 1.0),
