@@ -3295,15 +3295,18 @@ def transcript_problems(
 def judge_isolation_problems(
     case: Path, meta: dict, prompt: bytes, verdict: object
 ) -> list[str]:
-    """Every verdict judged for this release uses the hardened token runner."""
+    """Every verdict judged for this release uses the hardened isolated runner."""
     problems = []
     if "judge_isolation" not in meta:
         problems.append("the verdict is not isolated (sidecar lacks judge_isolation)")
     auth = meta.get("judge_auth")
-    if not isinstance(auth, dict) or auth.get("method") != "oauth_token":
+    if not isinstance(auth, dict) or auth.get("method") not in (
+        "oauth_token",
+        "api_key",
+    ):
         problems.append(
-            "the sidecar does not record a token login (judge_auth "
-            f"method oauth_token): {auth!r}"
+            "the sidecar does not record an isolated token or first-party API key "
+            f"login (judge_auth method oauth_token/api_key): {auth!r}"
         )
     problems += transcript_problems(
         case / "claude.transcript.jsonl", meta.get("judge_effort"), prompt, verdict
@@ -3446,6 +3449,9 @@ PROVENANCE_GROUPS = {
     ),
     "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge": (
         "isolated: setup-token 2"
+    ),
+    "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03": (
+        "isolated: first-party api_key"
     ),
     "claude:max@axiom.org (subfleet lane claude-18)": (
         "isolated: subfleet lane claude-18"

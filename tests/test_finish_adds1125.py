@@ -2201,3 +2201,33 @@ def test_adjudicate_stops_on_a_verdict_judged_after_the_written_day(
     with pytest.raises(SystemExit, match="precedes the day of a verdict"):
         driver.adjudicate(SimpleNamespace(stage_dir=stage))
     assert path.read_bytes() == before
+
+
+def test_judge_isolation_accepts_first_party_api_key_and_rejects_unlisted_methods(
+    tmp_path,
+):
+    """d3512 opt-in first-party api_key verdicts pass judge_isolation_problems
+    and PROVENANCE_GROUPS while claude.ai and api_key_helper stay refused."""
+    declared = "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03"
+    assert driver.PROVENANCE_GROUPS[declared] == "isolated: first-party api_key"
+
+    case = _audit(tmp_path, [NEW])
+    verdict = _verdict([NEW])
+    write_verdict(
+        case,
+        verdict,
+        judge_auth={"method": "api_key", "account": None, "org": None},
+        judge_account_declared=declared,
+    )
+    meta = json.loads((case / "verdict.meta.json").read_text())
+    prompt = (case / "prompt.md").read_bytes()
+
+    assert driver.judge_isolation_problems(case, meta, prompt, verdict) == []
+
+    for bad_method in ("claude.ai", "api_key_helper", None):
+        bad_meta = {
+            **meta,
+            "judge_auth": {"method": bad_method, "account": None, "org": None},
+        }
+        problems = driver.judge_isolation_problems(case, bad_meta, prompt, verdict)
+        assert any("oauth_token/api_key" in p for p in problems), (bad_method, problems)
