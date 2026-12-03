@@ -21,53 +21,38 @@ and store) and replace only the wire: ``httpx.Client.send`` answers from this
 file. The tests of the wrapper alone use a synthetic request function. A
 socket connection made during any test fails it.
 
-Importing LiteLLM is outside those fixtures: it attempts to fetch its model
-cost map unless ``LITELLM_LOCAL_MODEL_COST_MAP=True``. When this module is the
-first to import LiteLLM (the file run by itself), it sets that for the import.
+Importing LiteLLM is outside those fixtures. The suite's conftest forces
+LiteLLM to use its bundled model cost map before test collection.
 """
 
 from __future__ import annotations
 
 import copy
 import hashlib
+import importlib
 import itertools
 import json
 import os
+import runpy
 import socket
-import sys
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
+from pathlib import Path
 
-if "litellm" not in sys.modules:
-    # Only for this import; later modules see the environment as it was. With
-    # hot reload set, LiteLLM lets a .env file override the first line.
-    _SAVED = {
-        name: os.environ.get(name)
-        for name in ("LITELLM_LOCAL_MODEL_COST_MAP", "LITELLM_DEV_ENV_HOT_RELOAD")
-    }
-    os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
-    os.environ.pop("LITELLM_DEV_ENV_HOT_RELOAD", None)
-    try:
-        import litellm
-    finally:
-        for _name, _value in _SAVED.items():
-            if _value is None:
-                os.environ.pop(_name, None)
-            else:
-                os.environ[_name] = _value
+import httpx
+import litellm
+import pytest
+from dotenv import load_dotenv
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
 
-import httpx  # noqa: E402
-import litellm  # noqa: E402
-import pytest  # noqa: E402
-from hypothesis import HealthCheck, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
-
-import policybench.eval_no_tools as eval_no_tools  # noqa: E402
-from policybench.cache import enable_cache  # noqa: E402
-from policybench.completion_budget import (  # noqa: E402
+import policybench.eval_no_tools as eval_no_tools
+from policybench.cache import enable_cache
+from policybench.completion_budget import (
     completion_budget_from_kwargs,
     next_completion_budget,
 )
-from policybench.eval_no_tools import (  # noqa: E402
+from policybench.eval_no_tools import (
     ANSWER_FUNCTION_NAME,
     REASONING_EFFORT_OVERRIDE_ENV,
     _answer_contract_for_model,
@@ -80,8 +65,8 @@ from policybench.eval_no_tools import (  # noqa: E402
     _run_request_with_wall_timeout,
     _uses_responses_api,
 )
-from policybench.model_cards import MODEL_CARDS  # noqa: E402
-from policybench.scenarios import Person, Scenario  # noqa: E402
+from policybench.model_cards import MODEL_CARDS
+from policybench.scenarios import Person, Scenario
 
 SCENARIO = Scenario(
     id="mini",
@@ -129,9 +114,11 @@ ROUTING_VARIABLES = (
     "XAI_API_BASE",
 )
 CALLBACK_LISTS = (
+    "callbacks",
     "input_callback",
     "success_callback",
     "failure_callback",
+    "_async_input_callback",
     "_async_success_callback",
     "_async_failure_callback",
 )
@@ -378,6 +365,56 @@ def offline(monkeypatch):
         monkeypatch.setattr(litellm, name, [])
     monkeypatch.setattr(litellm.utils, "callback_list", [])
     monkeypatch.setattr(litellm, "cache", None)
+
+
+@pytest.mark.parametrize(
+    ("hot_reload", "expected"), [("True", "from-dotenv"), ("False", "from-process")]
+)
+def test_collection_keeps_model_cost_map_local(monkeypatch, hot_reload, expected):
+    map_flag = "LITELLM_LOCAL_MODEL_COST_MAP"
+    reload_flag = "LITELLM_DEV_ENV_HOT_RELOAD"
+    other_flag = "POLICYBENCH_TEST_DOTENV_PRECEDENCE"
+    monkeypatch.setenv(map_flag, "False")
+    monkeypatch.setenv(reload_flag, hot_reload)
+    monkeypatch.setenv(other_flag, "from-process")
+    monkeypatch.delenv("PYTHON_DOTENV_DISABLED", raising=False)
+    real_import_module = importlib.import_module
+    imported = []
+
+    def import_module(name, package=None):
+        if name != "litellm":
+            return real_import_module(name, package)
+        assert os.environ[map_flag] == "True"
+        assert os.environ.get(reload_flag) == hot_reload
+        load_dotenv(
+            stream=StringIO(f"{map_flag}=False\n{other_flag}=from-dotenv\n"),
+            override=os.getenv(reload_flag) == "True",
+        )
+        assert (os.environ[map_flag], os.environ[other_flag]) == ("True", expected)
+        imported.append(name)
+        return litellm
+
+    monkeypatch.setattr(importlib, "import_module", import_module)
+    runpy.run_path(str(Path(__file__).with_name("conftest.py")))
+    assert os.environ[map_flag] == "True"
+    assert imported == ["litellm"]
+
+
+class TestOfflineCallbacks:
+    @pytest.fixture(scope="class", params=("callbacks", "_async_input_callback"))
+    def callback_name(self, request):
+        name = request.param
+        sentinel = object()
+        callbacks = [sentinel]
+        # Class scope seeds the list before offline and checks it after teardown.
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(litellm, name, callbacks)
+            yield name
+            assert getattr(litellm, name) is callbacks
+            assert callbacks == [sentinel]
+
+    def test_offline_isolates_callbacks(self, callback_name):
+        assert getattr(litellm, callback_name) == []
 
 
 def _digest(text: str) -> str:
