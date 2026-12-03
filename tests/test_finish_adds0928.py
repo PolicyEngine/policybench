@@ -6,6 +6,7 @@ import copy
 import csv
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -581,10 +582,27 @@ def test_strict_export_recombines_to_freeze_bytes_and_binds_evidence(
 
 
 @pytest.fixture
-def freeze_preflight(workspace, monkeypatch):
+def freeze_preflight(workspace, request):
+    patch = pytest.MonkeyPatch()
+    request.addfinalizer(patch.undo)
+    patch.setattr(sys, "path", sys.path.copy())
+    future = getattr(pd.options, "future", None)
+    if hasattr(future, "infer_string"):
+        patch.setattr(future, "infer_string", future.infer_string)
+
+    threads = os.environ.get("OPENBLAS_NUM_THREADS")
+
+    def restore_openblas_threads():
+        if threads is None:
+            os.environ.pop("OPENBLAS_NUM_THREADS", None)
+        else:
+            os.environ["OPENBLAS_NUM_THREADS"] = threads
+
+    request.addfinalizer(restore_openblas_threads)
+
     import freeze_adds0928 as release
 
-    monkeypatch.setattr(release, "ROOT", workspace)
+    patch.setattr(release, "ROOT", workspace)
     stage = workspace / "results/local/stage"
     stage.mkdir(parents=True)
     payload = stage / "data-board45.json"
@@ -606,6 +624,39 @@ def freeze_preflight(workspace, monkeypatch):
     pointer.parent.mkdir(parents=True)
     pointer.write_text("The live pointer must stay unchanged.\n")
     return release, stage, payload, receipt
+
+
+@pytest.mark.parametrize("threads", [None, "", "4"])
+def test_freeze_preflight_restores_process_state(monkeypatch, request, threads):
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", threads or "")
+    if threads is None:
+        monkeypatch.delenv("OPENBLAS_NUM_THREADS")
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    path = sys.path
+    expected_path = path.copy()
+    future = getattr(pd.options, "future", None)
+    has_infer_string = hasattr(future, "infer_string")
+    if has_infer_string:
+        monkeypatch.setattr(future, "infer_string", True)
+
+    # Force a fresh import while letting monkeypatch restore the module cache.
+    monkeypatch.setitem(sys.modules, "freeze_adds0928", None)
+    del sys.modules["freeze_adds0928"]
+
+    def assert_restored():
+        assert os.environ.get("OPENBLAS_NUM_THREADS") == threads
+        assert sys.path is path
+        assert sys.path == expected_path
+        if has_infer_string:
+            assert future.infer_string is True
+
+    # Register the assertion first so it runs after freeze_preflight's cleanup.
+    request.addfinalizer(assert_restored)
+    release, stage, _, _ = request.getfixturevalue("freeze_preflight")
+    with pytest.raises(SystemExit, match="Strict export receipt does not match"):
+        release.main(
+            ["--stage-dir", str(stage), "--tag", "dashboard-data-20260930", "--dry-run"]
+        )
 
 
 def test_freeze_rejects_pretty_json_before_any_workspace_mutation(freeze_preflight):

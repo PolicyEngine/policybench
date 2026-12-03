@@ -3,6 +3,7 @@
 import hashlib
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -53,6 +54,34 @@ def test_invalid_payload_aborts_before_upload(tmp_path):
     with patch("policybench.publish_dashboard.subprocess.run") as run:
         with pytest.raises(DashboardValidationError):
             publish_dashboard(bad, "tag", pointer_output=None)
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "asset_name",
+    [
+        "",
+        ".",
+        "..",
+        "../data.json",
+        "nested/data.json",
+        r"nested\data.json",
+        "C:data.json",
+        "\0",
+        pytest.param(None, id="absolute-source-path"),
+    ],
+)
+def test_upload_rejects_invalid_asset_names(payload_file, asset_name):
+    if asset_name is None:
+        asset_name = str(payload_file)
+    with patch(
+        "policybench.publish_dashboard.subprocess.run",
+        side_effect=AssertionError("unexpected gh call"),
+    ) as run:
+        with pytest.raises(PublishError, match="Asset name must be a single filename"):
+            publish_dashboard(
+                payload_file, "tag", asset_name=asset_name, pointer_output=None
+            )
     run.assert_not_called()
 
 
@@ -176,7 +205,10 @@ def test_upload_creates_release_when_absent(payload_file, tmp_path):
     assert pointer["sha256"]
 
 
-def test_upload_uses_validated_bytes_when_source_is_replaced(payload_file):
+def test_upload_uses_validated_bytes_when_source_is_replaced(
+    payload_file, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     raw = payload_file.read_bytes()
     replacement = payload_file.with_name("replacement.json")
     replacement.write_bytes(b"{}")
@@ -186,7 +218,9 @@ def test_upload_uses_validated_bytes_when_source_is_replaced(payload_file):
         if args[:3] == ["gh", "release", "view"]:
             replacement.replace(payload_file)
         elif args[:3] == ["gh", "release", "upload"]:
-            uploaded.append(Path(args[4]).read_bytes())
+            staged = Path(args[4])
+            assert staged.is_relative_to(tmp_path)
+            uploaded.append(staged.read_bytes())
         return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
     with patch("policybench.publish_dashboard.subprocess.run", side_effect=fake_run):
