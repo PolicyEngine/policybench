@@ -1857,7 +1857,6 @@ def main():
             export_analysis,
             export_dashboard_data,
         )
-        from policybench.eval_no_tools import load_repeated_predictions
         from policybench.full_run_export import (
             ReferenceProvenanceError,
             reference_policyengine_bundles,
@@ -1887,7 +1886,10 @@ def main():
         validate_unique_prediction_rows(no_tools)
         repeated_predictions = None
         if args.runs_dir:
+            from policybench.eval_no_tools import load_repeated_predictions
+
             repeated_predictions = load_repeated_predictions(args.runs_dir)
+            validate_unique_prediction_rows(repeated_predictions, per_run=True)
 
         scenario_manifest_path = Path(args.scenario_manifest)
         scenarios = None

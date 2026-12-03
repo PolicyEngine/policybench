@@ -2,11 +2,13 @@
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
 from policybench.cli import main
 from policybench.prompts import make_no_tools_batch_prompt
 from policybench.scenarios import Person, Scenario, scenario_manifest
@@ -91,7 +93,7 @@ def _write_inputs(root: Path) -> None:
     ).to_csv(root / "scenarios.csv", index=False)
 
 
-def _set_analyze_args(root: Path, monkeypatch) -> Path:
+def _set_analyze_args(root: Path, monkeypatch, *extra_args: str) -> Path:
     dashboard = root / "data.json"
     monkeypatch.setattr(
         "sys.argv",
@@ -108,6 +110,7 @@ def _set_analyze_args(root: Path, monkeypatch) -> Path:
             str(root / "analysis"),
             "--app-data-output",
             str(dashboard),
+            *extra_args,
         ],
     )
     return dashboard
@@ -145,6 +148,7 @@ def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
 
 
 def test_analyze_rejects_duplicate_prediction_rows(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "policybench.eval_no_tools", None)
     _write_inputs(tmp_path)
     predictions_path = tmp_path / "predictions.csv"
     predictions = pd.read_csv(predictions_path)
@@ -159,6 +163,57 @@ def test_analyze_rejects_duplicate_prediction_rows(tmp_path, monkeypatch):
 
     assert not (tmp_path / "analysis").exists()
     assert not dashboard.exists()
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_analyze_validates_prediction_keys_per_repeat_run(
+    tmp_path, monkeypatch, duplicate
+):
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    monkeypatch.delenv("LITELLM_DEV_ENV_HOT_RELOAD", raising=False)
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _write_reference(
+        tmp_path,
+        [
+            ("scenario_001", "ssi", 0.0),
+            ("scenario_001", "snap", 100.0),
+            ("scenario_002", "snap", 100.0),
+        ],
+    )
+    (tmp_path / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        "scenario_001,us,CA,1,0,10000\n"
+        "scenario_002,us,CA,1,0,10000\n"
+    )
+    hit = "a,scenario_001,snap,100\n"
+    predictions = (
+        "model,scenario_id,variable,prediction\n" + hit + "a,scenario_002,snap,0\n"
+    )
+    (tmp_path / "predictions.csv").write_text(predictions)
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    (runs_dir / "first.csv").write_text(predictions + (hit if duplicate else ""))
+    dashboard = _set_analyze_args(tmp_path, monkeypatch, "--runs-dir", str(runs_dir))
+    output_dir = tmp_path / "analysis"
+
+    if duplicate:
+        with pytest.raises(
+            ValueError,
+            match="Duplicate prediction rows for run_id, model, scenario_id, variable",
+        ):
+            main()
+        assert not output_dir.exists()
+        assert not dashboard.exists()
+        return
+
+    (runs_dir / "second.csv").write_text(predictions)
+    main()
+
+    stability = pd.read_csv(output_dir / "run_stability_by_model.csv").iloc[0]
+    assert stability["run_count"] == 2
+    assert stability["within10pct_run_mean"] == pytest.approx(0.5)
+    payload = json.loads(dashboard.read_text(encoding="utf-8"))["countries"]["us"]
+    assert payload["modelStats"][0]["within10pctRunMean"] == pytest.approx(50.0)
 
 
 def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(

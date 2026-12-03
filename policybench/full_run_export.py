@@ -37,6 +37,9 @@ class ReferenceProvenanceError(ValueError):
     """Reference-output provenance is unavailable for a dashboard export."""
 
 
+PREDICTION_KEY_DTYPES = dict.fromkeys(("model", "scenario_id", "variable"), "string")
+
+
 _REQUIRED_REFERENCE_BUNDLE_FIELDS = (
     "model_package",
     "model_version",
@@ -64,10 +67,14 @@ def _filter_to_canonical_outputs(
     )
 
 
-def validate_unique_prediction_rows(predictions: pd.DataFrame) -> None:
-    prediction_key = ["model", "scenario_id", "variable"]
+def validate_unique_prediction_rows(
+    predictions: pd.DataFrame, *, per_run: bool = False
+) -> None:
+    prediction_key = list(PREDICTION_KEY_DTYPES)
+    if per_run:
+        prediction_key.insert(0, "run_id")
     if predictions.duplicated(prediction_key).any():
-        raise ValueError("Duplicate prediction rows for model, scenario_id, variable")
+        raise ValueError(f"Duplicate prediction rows for {', '.join(prediction_key)}")
 
 
 def load_predictions(country_dir: Path) -> pd.DataFrame:
@@ -78,16 +85,23 @@ def load_predictions(country_dir: Path) -> pd.DataFrame:
     compressed_predictions_path = country_dir / "predictions.csv.gz"
     if files:
         predictions = pd.concat(
-            (pd.read_csv(path, low_memory=False) for path in files),
+            (
+                pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
+                for path in files
+            ),
             ignore_index=True,
         )
         validate_unique_prediction_rows(predictions)
         predictions.to_csv(predictions_path, index=False)
         return predictions
     if predictions_path.exists():
-        return pd.read_csv(predictions_path, low_memory=False)
+        return pd.read_csv(
+            predictions_path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
+        )
     if compressed_predictions_path.exists():
-        return pd.read_csv(compressed_predictions_path, low_memory=False)
+        return pd.read_csv(
+            compressed_predictions_path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
+        )
     raise FileNotFoundError(
         f"Expected at least one CSV in {by_model_dir}, {predictions_path}, "
         f"or {compressed_predictions_path}."
@@ -113,7 +127,10 @@ def load_annotations(country_dir: Path) -> pd.DataFrame:
     if not files:
         return pd.DataFrame(columns=annotation_columns)
 
-    annotations = pd.concat((pd.read_csv(path) for path in files), ignore_index=True)
+    annotations = pd.concat(
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        ignore_index=True,
+    )
     required = set(annotation_columns)
     missing = required - set(annotations.columns)
     if missing:
@@ -164,7 +181,7 @@ def load_case_annotations(country_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=case_annotation_columns)
 
     case_annotations = pd.concat(
-        (pd.read_csv(path) for path in files),
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
         ignore_index=True,
     )
     required = set(case_annotation_columns)
@@ -212,7 +229,10 @@ def load_case_reference_explanations(country_dir: Path) -> pd.DataFrame:
     if not files:
         return pd.DataFrame(columns=columns)
 
-    raw = pd.concat([pd.read_csv(path) for path in files], ignore_index=True)
+    raw = pd.concat(
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        ignore_index=True,
+    )
     if "explanation" not in raw.columns:
         return pd.DataFrame(columns=columns)
     explanations = raw[["scenario_id", "variable", "explanation"]].rename(
@@ -440,8 +460,8 @@ def export_country(
     if not scenarios_path.exists():
         raise FileNotFoundError(f"Missing {scenarios_path}.")
 
-    ground_truth = pd.read_csv(ground_truth_path)
-    scenarios = pd.read_csv(scenarios_path)
+    ground_truth = pd.read_csv(ground_truth_path, dtype=PREDICTION_KEY_DTYPES)
+    scenarios = pd.read_csv(scenarios_path, dtype=PREDICTION_KEY_DTYPES)
     country = (
         str(scenarios["country"].dropna().iloc[0]).lower()
         if "country" in scenarios.columns and not scenarios["country"].dropna().empty
