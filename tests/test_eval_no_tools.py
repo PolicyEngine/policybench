@@ -34,6 +34,7 @@ from policybench.eval_no_tools import (
     _required_explanation_chunk_size,
     _responses_request_kwargs,
     _run_request_with_wall_timeout,
+    _scenario_hash,
     _thinking_configuration,
     _write_resume_metadata,
     extract_explanations,
@@ -4263,6 +4264,124 @@ def test_run_single_no_tools_falls_back_to_litellm_cost_map(
         cache_read_input_tokens=0,
         cache_creation_input_tokens=0,
     )
+
+
+@patch("policybench.eval_no_tools.run_single_no_tools")
+def test_run_no_tools_eval_skips_households_without_applicable_outputs(
+    mock_run_single_no_tools,
+    mini_scenario,
+    rich_scenario,
+    capsys,
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "policybench.eval_no_tools.resolve_policyengine_bundles",
+        lambda countries, env=None: {},
+    )
+    variable = "child1_head_start_eligible"
+    mock_run_single_no_tools.return_value = {
+        "predictions": {variable: 0.0},
+        "raw_response": None,
+    }
+
+    output_path = tmp_path / "predictions.csv"
+    scenarios = [mini_scenario, rich_scenario]
+    eval_options = {
+        "models": {"gemini-3.1-pro-preview": "gemini/gemini-3.1-pro-preview"},
+        "programs": ["person_head_start_eligible"],
+        "output_path": str(output_path),
+    }
+    df = run_no_tools_eval(scenarios, **eval_options)
+
+    mock_run_single_no_tools.assert_called_once()
+    assert mock_run_single_no_tools.call_args.args[:2] == (rich_scenario, [variable])
+    assert df["scenario_id"].tolist() == [rich_scenario.id]
+    assert df["variable"].tolist() == [variable]
+    metadata = json.loads((tmp_path / "predictions.csv.meta.json").read_text())
+    assert metadata["policyengine_bundles"] == {}
+    assert capsys.readouterr().out.rstrip().endswith("Progress: 1/1 (100%)")
+
+    # Simulate stale checkpoint rows for a skipped household and an unrelated model.
+    for stale_rows in (
+        df.assign(scenario_id=mini_scenario.id),
+        df.assign(model="stale-model"),
+    ):
+        stale_rows.to_csv(output_path, mode="a", header=False, index=False)
+
+    mock_run_single_no_tools.reset_mock()
+    run_no_tools_eval(scenarios, **eval_options)
+
+    mock_run_single_no_tools.assert_not_called()
+    assert capsys.readouterr().out.rstrip().endswith("Progress: 1/1 (100%)")
+
+
+@pytest.mark.parametrize("with_family", [True, False])
+@patch("policybench.eval_no_tools.run_single_no_tools")
+def test_run_no_tools_eval_records_first_applicable_request_budget(
+    mock_run_single_no_tools,
+    mini_scenario,
+    family_scenario,
+    tmp_path,
+    monkeypatch,
+    with_family,
+):
+    monkeypatch.setattr(
+        "policybench.eval_no_tools.resolve_policyengine_bundles",
+        lambda countries, env=None: {},
+    )
+    monkeypatch.delenv("POLICYBENCH_TOOL_CHOICE", raising=False)
+    monkeypatch.delenv("POLICYBENCH_CONTRACT_OVERRIDE", raising=False)
+
+    def respond(_scenario, variables, _model_id, **_kwargs):
+        return {"predictions": dict.fromkeys(variables, 0.0), "raw_response": None}
+
+    mock_run_single_no_tools.side_effect = respond
+    model_id = "gpt-5.4-nano"
+    scenarios = [mini_scenario, family_scenario] if with_family else [mini_scenario]
+    eval_options = {
+        "models": {model_id: model_id},
+        "programs": ["person_head_start_eligible", "person_early_head_start_eligible"],
+        "output_path": str(tmp_path / "predictions.csv"),
+        "include_explanations": False,
+    }
+    df = run_no_tools_eval(scenarios, **eval_options)
+
+    metadata_path = tmp_path / "predictions.csv.meta.json"
+    metadata = json.loads(metadata_path.read_text())
+    assert metadata["scenario_count"] == len(scenarios)
+    assert metadata["scenario_hash"] == _scenario_hash(scenarios)
+    treatment = metadata["treatment"][model_id]
+    budget_field = "initial_completion_budget_tokens"
+    if not with_family:
+        mock_run_single_no_tools.assert_not_called()
+        assert df.empty
+        assert treatment[budget_field] is None
+        return
+
+    mock_run_single_no_tools.assert_called_once()
+    assert len(df) == 4
+    _, request = _responses_request_kwargs(
+        *mock_run_single_no_tools.call_args.args, include_explanations=False
+    )
+    assert treatment[budget_field] == request["max_output_tokens"] == 288
+
+    treatment[budget_field] = 256
+    metadata_path.write_text(json.dumps(metadata))
+    mock_run_single_no_tools.reset_mock()
+    with monkeypatch.context() as changed:
+        changed.setattr(
+            "policybench.eval_no_tools.MAX_REPAIR_ROUNDS",
+            treatment["max_repair_rounds"] + 1,
+        )
+        with pytest.raises(ValueError, match="treatment"):
+            run_no_tools_eval(scenarios, **eval_options)
+
+    resumed = run_no_tools_eval(scenarios, **eval_options)
+    mock_run_single_no_tools.assert_not_called()
+    assert resumed["variable"].tolist() == df["variable"].tolist()
+    resumed_metadata = json.loads(metadata_path.read_text())
+    assert resumed_metadata["treatment"][model_id][budget_field] == 288
 
 
 @patch("policybench.eval_no_tools.run_single_no_tools")
