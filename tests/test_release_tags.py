@@ -27,14 +27,23 @@ T1, T2, T3 = (
 )
 GIT = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
 GIT += ["-c", "user.name=t", "-c", "user.email=t@t"]
+SCRATCH_GIT_CONFIG = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def scratch_git_env() -> dict[str, str]:
     env = {
         key: value for key, value in os.environ.items() if not key.startswith("GIT_")
     }
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    env.update(SCRATCH_GIT_CONFIG)
     return env
+
+
+def isolate_scratch_git(monkeypatch):
+    for key in tuple(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    for key, value in SCRATCH_GIT_CONFIG.items():
+        monkeypatch.setenv(key, value)
 
 
 def git(root: Path, *args: str) -> str:
@@ -140,7 +149,8 @@ class Scratch:
 
 
 @pytest.fixture
-def scratch(tmp_path):
+def scratch(tmp_path, monkeypatch):
+    isolate_scratch_git(monkeypatch)
     return Scratch(tmp_path / "repo")
 
 
@@ -195,6 +205,23 @@ def test_scratch_git_ignores_caller_routing_and_config(tmp_path, monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", run)
     git(tmp_path, "add", "-A")
+
+
+def test_scratch_history_ignores_caller_git_env(tmp_path, monkeypatch, request):
+    trace = tmp_path / "git-trace"
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing.git"))
+    monkeypatch.setenv("GIT_TRACE", str(trace))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "global-config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "0")
+    scratch = request.getfixturevalue("scratch")
+    board = scratch.release(T1, SHAS["a"])
+
+    assert rt.pointer_history("main", root=str(scratch.root)) == [
+        PointerCommit(board, T1, SHAS["a"])
+    ]
+    assert not trace.exists()
+    assert os.environ["GIT_CONFIG_GLOBAL"] == os.devnull
+    assert os.environ["GIT_CONFIG_NOSYSTEM"] == "1"
 
 
 # --- the board commit --------------------------------------------------------
@@ -261,18 +288,29 @@ def test_an_unreadable_pointer_is_refused(scratch):
 
 
 @pytest.mark.parametrize("contents", ["null", "[]", '"pointer"'])
-def test_the_cli_refuses_a_non_object_pointer(scratch, github, monkeypatch, contents):
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["seal-release", "--all", "--ref", "main"],
+        ["release-commit", T1, "--ref", "main", "--sha256", SHAS["a"]],
+    ],
+)
+def test_the_cli_refuses_a_non_object_pointer(
+    scratch, github, monkeypatch, contents, argv
+):
+    from policybench import cli
+
     pointer = scratch.root / rt.POINTER_PATH
     pointer.parent.mkdir(parents=True)
     pointer.write_text(contents)
     commit = scratch.commit("write a non-object pointer")
     monkeypatch.chdir(scratch.root)
-    with pytest.raises(
-        SystemExit,
-        match=rf"{re.escape(rt.POINTER_PATH)} at {commit[:12]} is not a JSON object",
-    ) as raised:
-        rt.main(["seal-release", "--all", "--ref", "main"])
-    assert isinstance(raised.value.__cause__, rt.ReleaseTagError)
+    monkeypatch.setattr(sys, "argv", ["policybench", *argv])
+    message = rf"{re.escape(rt.POINTER_PATH)} at {commit[:12]} is not a JSON object"
+    for main in (rt.main, cli.main):
+        with pytest.raises(SystemExit, match=message) as raised:
+            main()
+        assert isinstance(raised.value.__cause__, rt.ReleaseTagError)
     assert github.calls == []
 
 
@@ -319,7 +357,8 @@ def test_the_fast_history_is_every_first_parent_pointer_change(steps, root_relea
     commits whose pointer bytes differ from their first parent's, root commit,
     merges, rollbacks, reformats and re-additions included, and so finds the
     same board for every (tag, sha256) as reading every commit."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
+        isolate_scratch_git(patch)
         repo = Scratch(Path(tmp) / "repo", root_release=root_release)
         for step in steps:
             repo.apply(step)
@@ -539,6 +578,26 @@ def test_sealing_one_tag_refuses_a_release_it_cannot_verify(
     with pytest.raises(SystemExit, match=message):
         rt.main(["seal-release", "--tag", T2, "--ref", "main", "--apply"])
     assert github.writes == []
+
+
+def test_missing_board_names_the_selected_ref(scratch, github):
+    start = git(scratch.root, "rev-parse", "HEAD")
+    main_board = scratch.release(T1, SHAS["a"])
+    git(scratch.root, "checkout", "-q", "-b", "release-preview", start)
+    scratch.release(T1, SHAS["b"])
+    github.tags[T1] = main_board
+    github.release(T1, SHAS["a"])
+
+    root = str(scratch.root)
+    assert rt.plan_one(T1, ref="main", root=root).board == main_board
+    preview = {"ref": "release-preview", "root": root}
+    plan = rt.plan_one(T1, **preview)
+    assert (plan.action, plan.board) == ("leave", None)
+    assert plan.reason == (
+        "no commit on release-preview names this tag with the release's asset"
+    )
+    assert rt.plan_all(**preview) == [plan]
+    assert rt.plan_landed(start, **preview) == [plan]
 
 
 def test_an_annotated_tag_is_refused(github, monkeypatch):
@@ -889,17 +948,25 @@ def test_latest_is_refused_when_the_release_does_not_hold_the_pointers_bytes(
     assert github.latest == []
 
 
-def test_sealing_starts_after_the_last_board_cut_before_the_workflow():
+def test_sealing_starts_after_the_last_board_cut_before_the_workflow(monkeypatch):
     """The workflow never moves the tags of the releases in the runbook
     table: each of their board commits is this commit or an ancestor of it."""
-    git(ROOT, "merge-base", "--is-ancestor", rt.SEALING_STARTS_AFTER, "HEAD")
-    history = rt.pointer_history(rt.SEALING_STARTS_AFTER, root=str(ROOT))
+    run = subprocess.run
+
+    def run_with_checkout_config(*args, **kwargs):
+        assert kwargs.get("env") is None
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run_with_checkout_config)
+    root = str(ROOT)
+    rt._git(root, "merge-base", "--is-ancestor", rt.SEALING_STARTS_AFTER, "HEAD")
+    history = rt.pointer_history(rt.SEALING_STARTS_AFTER, root=root)
     live = [e for e in history if e.tag == "dashboard-data-20261027"]
     assert [e.commit for e in live][0] == rt.SEALING_STARTS_AFTER
     rows = RUNBOOK_ROW.findall((ROOT / "docs/runbook.md").read_text(encoding="utf-8"))
     for _, commit, _ in rows:
-        full = git(ROOT, "rev-parse", commit)
-        git(ROOT, "merge-base", "--is-ancestor", full, rt.SEALING_STARTS_AFTER)
+        full = rt._git(root, "rev-parse", commit).strip()
+        rt._git(root, "merge-base", "--is-ancestor", full, rt.SEALING_STARTS_AFTER)
 
 
 def test_plan_all_covers_every_release_tag_and_apply_moves_only_the_moves(
