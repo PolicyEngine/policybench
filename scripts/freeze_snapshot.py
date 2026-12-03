@@ -67,6 +67,7 @@ from policybench.analysis import (
     score_single_prediction,
 )
 from policybench.full_run_export import reference_policyengine_bundles
+from policybench.publish_dashboard import load_dashboard_json
 from policybench.reference_exclusions import (
     ENGINE_DEFECT,
     exclusion_basis,
@@ -1016,8 +1017,8 @@ def regenerate_analysis(dest_dir: Path) -> None:
     impact.to_csv(dest_dir / "impact_summary_by_model.csv", index=False)
 
 
-def freeze_run() -> dict[str, str]:
-    """Freeze the compact run artifacts and return their file->sha256 map."""
+def validate_run_inputs() -> tuple[dict, bytes]:
+    """Validate the pinned dashboard and reference inputs before any write."""
     published_bytes = PUBLISHED_DASHBOARD_SOURCE.read_bytes()
     if len(published_bytes) != PUBLISHED_DASHBOARD_ARTIFACT["bytes"]:
         raise SystemExit(
@@ -1057,19 +1058,30 @@ def freeze_run() -> dict[str, str]:
         manifest_reference_sha256=reference_digest,
     )
 
-    if RUN_DEST.exists():
-        shutil.rmtree(RUN_DEST)
-    RUN_DEST.mkdir(parents=True, exist_ok=True)
-
     # Extract the country payload with the same default JSON serialization the
     # dashboard exporter and snapshot recombination test use.
-    dashboard = json.loads(published_bytes)
+    dashboard = load_dashboard_json(published_bytes)
     country_payload = dashboard["countries"]["us"]
     recombined = json.dumps({"countries": {"us": country_payload}}).encode("utf-8")
     if recombined != published_bytes:
         raise SystemExit(
             "Extracted country payload does not recombine to the published artifact."
         )
+    return country_payload, reference_metadata_bytes
+
+
+def freeze_run(
+    validated: tuple[dict, bytes] | None = None,
+) -> dict[str, str]:
+    """Freeze the compact run artifacts and return their file->sha256 map."""
+    if validated is None:
+        country_payload, reference_metadata_bytes = validate_run_inputs()
+    else:
+        country_payload, reference_metadata_bytes = validated
+
+    if RUN_DEST.exists():
+        shutil.rmtree(RUN_DEST)
+    RUN_DEST.mkdir(parents=True, exist_ok=True)
     write_run_payload(RUN_DEST, json.dumps(country_payload))
 
     # predictions.csv -> deterministic gzip.
@@ -1458,9 +1470,6 @@ def remove_stale_artifacts() -> None:
         "uk_scenarios.csv",
         "uk_reference_outputs.csv",
         "uk_impact_summary_by_model.csv",
-        "us_scenarios.csv",
-        "us_reference_outputs.csv",
-        "us_impact_summary_by_model.csv",
     ):
         (SNAPSHOT_DIR / stale).unlink(missing_ok=True)
 
@@ -2062,8 +2071,9 @@ def main() -> None:
         SOURCE_US / "predictions.csv", MODEL_RESPONSE_START, MODEL_RESPONSE_DATE
     )
 
+    validated_run = validate_run_inputs()
     remove_stale_artifacts()
-    run_files = freeze_run()
+    run_files = freeze_run(validated_run)
     committed = freeze_committed_artifacts()
     annotation_files = freeze_annotations()
 

@@ -202,12 +202,15 @@ def freeze_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(freezer, "MODEL_RESPONSE_DATE", None)
     ran = []
     for step in (
+        "validate_run_inputs",
         "remove_stale_artifacts",
         "freeze_run",
         "freeze_committed_artifacts",
         "freeze_annotations",
     ):
-        monkeypatch.setattr(freezer, step, lambda step=step: ran.append(step))
+        monkeypatch.setattr(
+            freezer, step, lambda *args, step=step, **kwargs: ran.append(step)
+        )
 
     def build_manifest(run_files, committed, annotation_files, response_window):
         raise RuntimeError(f"manifest window: {response_window}")
@@ -222,6 +225,7 @@ def test_the_freeze_dates_the_manifest_from_the_predictions(freeze_inputs):
     ):
         freezer.main()
     assert freeze_inputs == [
+        "validate_run_inputs",
         "remove_stale_artifacts",
         "freeze_run",
         "freeze_committed_artifacts",

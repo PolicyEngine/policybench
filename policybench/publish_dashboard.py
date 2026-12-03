@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 import subprocess
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from policybench.dashboard_schema import assert_valid_dashboard_payload
 
@@ -99,6 +98,13 @@ def publish_dashboard(
     dry_run: bool = False,
 ) -> dict:
     """Validate, upload, and write the artifact pointer. Returns the pointer."""
+    if (
+        asset_name in {"", ".", ".."}
+        or "\0" in asset_name
+        or PureWindowsPath(asset_name).name != asset_name
+    ):
+        raise PublishError("Asset name must be a single filename")
+
     source_path = Path(source)
     if not source_path.exists():
         raise PublishError(f"Missing dashboard payload: {source_path}")
@@ -143,7 +149,7 @@ def publish_dashboard(
         # canonical asset name.
         with tempfile.TemporaryDirectory() as staging:
             staged = Path(staging) / asset_name
-            shutil.copyfile(source_path, staged)
+            staged.write_bytes(raw)
             _run_gh(
                 [
                     "release",
