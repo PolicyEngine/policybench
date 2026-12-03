@@ -83,7 +83,10 @@ def test_the_release_names_its_tag_base_and_five_models():
     assert [
         (item["scenario_id"], item["variable"], item["adjudicated_on"])
         for item in spec()["triage_adjudications"]
-    ] == [("scenario_028", "state_refundable_credits", "2026-12-03")]
+    ] == [
+        ("scenario_028", "state_refundable_credits", "2026-12-03"),
+        ("scenario_122", "state_income_tax_before_refundable_credits", "2026-12-03"),
+    ]
     # The tag is defined once in code: the freeze and the dating step read it.
     day = driver.RELEASE_TAG.removeprefix("dashboard-data-")
     for name in ("freeze_adds1125.py", "date_adds1125_judge_verdicts.py"):
