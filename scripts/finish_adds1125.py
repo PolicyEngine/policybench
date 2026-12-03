@@ -3785,9 +3785,19 @@ UPGRADE_STABLE_STATS = (
 )
 
 # scenarioPredictions cell fields that a moved scored reference (where no model
-# crosses the exact-match boundary) may change.
+# crosses the exact-match boundary) may change; prediction, scored, parsed,
+# exact, and explanation remain locked byte-for-byte.
 UPGRADE_VALUE_CELL_FIELDS = frozenset(
-    {"reference", "error", "absError", "pctError", "score"}
+    {
+        "groundTruth",
+        "error",
+        "score",
+        "boundedScore",
+        "thresholdScore",
+        "within1pct",
+        "within5pct",
+        "within10pct",
+    }
 )
 
 
