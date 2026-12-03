@@ -4270,6 +4270,8 @@ def test_run_no_tools_eval_skips_households_without_applicable_outputs(
     mock_run_single_no_tools,
     mini_scenario,
     rich_scenario,
+    capsys,
+    tmp_path,
 ):
     variable = "child1_head_start_eligible"
     mock_run_single_no_tools.return_value = {
@@ -4277,15 +4279,33 @@ def test_run_no_tools_eval_skips_households_without_applicable_outputs(
         "raw_response": None,
     }
 
-    df = run_no_tools_eval(
-        [mini_scenario, rich_scenario],
-        models={"gemini-3.1-pro-preview": "gemini/gemini-3.1-pro-preview"},
-        programs=["person_head_start_eligible"],
-    )
+    output_path = tmp_path / "predictions.csv"
+    scenarios = [mini_scenario, rich_scenario]
+    eval_options = {
+        "models": {"gemini-3.1-pro-preview": "gemini/gemini-3.1-pro-preview"},
+        "programs": ["person_head_start_eligible"],
+        "output_path": str(output_path),
+    }
+    df = run_no_tools_eval(scenarios, **eval_options)
 
     mock_run_single_no_tools.assert_called_once()
+    assert mock_run_single_no_tools.call_args.args[:2] == (rich_scenario, [variable])
     assert df["scenario_id"].tolist() == [rich_scenario.id]
     assert df["variable"].tolist() == [variable]
+    assert capsys.readouterr().out.rstrip().endswith("Progress: 1/1 (100%)")
+
+    # Simulate stale checkpoint rows for a skipped household and an unrelated model.
+    for stale_rows in (
+        df.assign(scenario_id=mini_scenario.id),
+        df.assign(model="stale-model"),
+    ):
+        stale_rows.to_csv(output_path, mode="a", header=False, index=False)
+
+    mock_run_single_no_tools.reset_mock()
+    run_no_tools_eval(scenarios, **eval_options)
+
+    mock_run_single_no_tools.assert_not_called()
+    assert capsys.readouterr().out.rstrip().endswith("Progress: 1/1 (100%)")
 
 
 @patch("policybench.eval_no_tools.run_single_no_tools")

@@ -3930,17 +3930,23 @@ def run_no_tools_eval(
         programs,
         include_explanations=include_explanations,
     )
-    total = len(models) * len(scenarios)
-    done = len(completed)
+    applicable_scenarios = []
+    for scenario in scenarios:
+        scenario_programs = expand_programs_for_scenario(programs, scenario)
+        if scenario_programs:
+            applicable_scenarios.append((scenario, scenario_programs))
+    applicable_scenario_ids = {scenario.id for scenario, _ in applicable_scenarios}
+    total = len(models) * len(applicable_scenario_ids)
+    done = sum(
+        model_name in models and scenario_id in applicable_scenario_ids
+        for model_name, scenario_id in completed
+    )
 
     for model_name, model_id in models.items():
         model_fatal = False
-        for scenario in scenarios:
+        for scenario, scenario_programs in applicable_scenarios:
             key = (model_name, scenario.id)
             if key in completed:
-                continue
-            scenario_programs = expand_programs_for_scenario(programs, scenario)
-            if not scenario_programs:
                 continue
             try:
                 result = run_single_no_tools(
@@ -4143,7 +4149,7 @@ def run_no_tools_eval(
 
             completed.add(key)
             done += 1
-            if done % CHECKPOINT_EVERY_ROWS == 0:
+            if done < total and done % CHECKPOINT_EVERY_ROWS == 0:
                 print(f"  Progress: {done}/{total} ({done * 100 // total}%)")
                 if output_path:
                     _save_checkpoint(output_path, all_rows, resume_metadata)
@@ -4153,6 +4159,8 @@ def run_no_tools_eval(
     df = pd.DataFrame(all_rows)
     if output_path:
         _save_checkpoint(output_path, all_rows, resume_metadata)
+    if total and done == total:
+        print(f"  Progress: {done}/{total} (100%)")
     return df
 
 
