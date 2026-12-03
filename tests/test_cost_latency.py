@@ -369,6 +369,8 @@ def frozen():
             "prompt_tokens",
             "completion_tokens",
             "total_tokens",
+            "cached_prompt_tokens",
+            "cache_write_prompt_tokens",
         ],
         low_memory=False,
     )

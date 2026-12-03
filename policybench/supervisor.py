@@ -581,44 +581,88 @@ class Supervisor:
         override = _price_override_for(self.model, self.litellm_id)
         for index in range(len(self.scenario_ids)):
             path = self.scenario_csv(index)
-            ledger_total = None
+            ledger_total = 0.0
+            ledger_recorded = False
+            ledger_estimated = False
             for record in read_spend_ledger(f"{path}{SPEND_LEDGER_SUFFIX}"):
                 try:
                     cost = float(record.get("total_cost_usd"))
                 except (TypeError, ValueError, OverflowError):
                     cost = math.nan
-                if not math.isfinite(cost):
-                    if record.get("cache_hit"):
-                        cost = 0.0
-                    elif override is not None:
-                        cost = override_cost_for_usage(
-                            (record,), *override, per_request=True
-                        )
-                    else:
-                        continue
-                if cost is not None:
-                    ledger_total = (ledger_total or 0.0) + cost
-            if ledger_total is not None:
-                # The matching CSV can aggregate these same calls.
+                if math.isfinite(cost):
+                    ledger_recorded = True
+                    ledger_total += cost
+                elif record.get("cache_hit"):
+                    ledger_recorded = True
+                elif override is not None:
+                    estimate = override_cost_for_usage(
+                        (record,), *override, per_request=True
+                    )
+                    if estimate is not None:
+                        ledger_estimated = True
+                        ledger_total += estimate
+            if ledger_recorded:
+                # Authoritative recorded charges or replay evidence supersede
+                # the matching CSV, which can retain original replay charges.
                 total += ledger_total
                 continue
 
             try:
                 frame = pd.read_csv(path)
             except Exception:
+                if ledger_estimated:
+                    total += ledger_total
                 continue
-            col = frame.get("total_cost_usd")
-            if col is not None:
-                total += float(col.fillna(0).sum())
-                frame = frame[col.isna()]
-            if override is None or not {"live_calls", "cache_hit_calls"} <= set(frame):
-                continue
-            live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
-            cache_hit_calls = pd.to_numeric(frame["cache_hit_calls"], errors="coerce")
-            live_only = frame[live_calls.gt(0) & cache_hit_calls.eq(0)]
-            estimate = override_cost_for_usage(live_only.to_dict("records"), *override)
-            if estimate is not None:
-                total += estimate
+            if {"live_calls", "cache_hit_calls"} <= set(frame):
+                live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
+                cache_hit_calls = pd.to_numeric(
+                    frame["cache_hit_calls"], errors="coerce"
+                )
+                billable = frame[~(live_calls.eq(0) & cache_hit_calls.gt(0))]
+            else:
+                billable = frame
+            col = billable.get("total_cost_usd")
+            recorded = (
+                pd.to_numeric(col, errors="coerce")
+                if col is not None
+                else pd.Series(dtype=float, index=billable.index)
+            )
+            is_recorded = recorded.notna() & recorded.map(
+                lambda value: math.isfinite(float(value))
+            )
+            if is_recorded.any():
+                # A recorded live CSV charge takes precedence over an unpriced
+                # ledger estimate for the same scenario.
+                total += float(recorded[is_recorded].sum())
+                unpriced = billable[~is_recorded]
+                if override is not None and {"live_calls", "cache_hit_calls"} <= set(
+                    unpriced
+                ):
+                    live_calls = pd.to_numeric(unpriced["live_calls"], errors="coerce")
+                    cache_hit_calls = pd.to_numeric(
+                        unpriced["cache_hit_calls"], errors="coerce"
+                    )
+                    live_only = unpriced[live_calls.gt(0) & cache_hit_calls.eq(0)]
+                    estimate = override_cost_for_usage(
+                        live_only.to_dict("records"), *override
+                    )
+                    if estimate is not None:
+                        total += estimate
+            elif ledger_estimated:
+                total += ledger_total
+            elif override is not None and {"live_calls", "cache_hit_calls"} <= set(
+                billable
+            ):
+                live_calls = pd.to_numeric(billable["live_calls"], errors="coerce")
+                cache_hit_calls = pd.to_numeric(
+                    billable["cache_hit_calls"], errors="coerce"
+                )
+                live_only = billable[live_calls.gt(0) & cache_hit_calls.eq(0)]
+                estimate = override_cost_for_usage(
+                    live_only.to_dict("records"), *override
+                )
+                if estimate is not None:
+                    total += estimate
 
         return total
 

@@ -895,8 +895,12 @@ def test_budget_governor_prices_unrecorded_cost_with_override(
     path, _ = write_current_worker_output(supervisor, 0)
     frame = pd.read_csv(path)
     frame["total_cost_usd"] = None
-    frame["prompt_tokens"] = 100_000 / len(frame)
-    frame["completion_tokens"] = 20_000 / len(frame)
+    if source == "csv":
+        frame["prompt_tokens"] = 100_000 / len(frame)
+        frame["completion_tokens"] = 20_000 / len(frame)
+    else:
+        frame["prompt_tokens"] = None
+        frame["completion_tokens"] = None
     frame["live_calls"] = 1
     frame["cache_hit_calls"] = 0
     if source == "ledger":
@@ -1194,6 +1198,84 @@ def test_spend_override_requires_live_only_csv_provenance(
     ).to_csv(path, index=False)
 
     assert supervisor._spent() == 0.0
+
+
+@pytest.mark.parametrize("recorded_cost", [0.0, 0.7])
+def test_recorded_csv_cost_wins_over_unpriced_ledger_estimate(
+    manifest, tmp_path, monkeypatch, recorded_cost
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.60, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": recorded_cost,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+                "live_calls": 1,
+                "cache_hit_calls": 0,
+            }
+        ]
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:unpriced",
+                "cache_hit": False,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+            }
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(recorded_cost)
+    if recorded_cost >= 0.60 * BUDGET_STOP_FRACTION:
+        supervisor.state.spent_usd = supervisor._spent()
+        assert not supervisor.budget_allows_dispatch()
+
+
+def test_recorded_replay_only_csv_cost_does_not_consume_budget(
+    manifest, tmp_path, monkeypatch
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": 0.15,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 0,
+                "live_calls": 0,
+                "cache_hit_calls": 1,
+            }
+        ]
+    ).to_csv(path, index=False)
+    assert supervisor._spent() == 0.0
+
+    pd.DataFrame(
+        [
+            {
+                "total_cost_usd": 0.15,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 0,
+                "live_calls": 0,
+                "cache_hit_calls": 1,
+            },
+            {
+                "total_cost_usd": 0.25,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 10_000,
+                "live_calls": 1,
+                "cache_hit_calls": 0,
+            },
+        ]
+    ).to_csv(path, index=False)
+    assert supervisor._spent() == pytest.approx(0.25)
 
 
 def test_spend_prefers_scenario_ledger_over_matching_csv(
