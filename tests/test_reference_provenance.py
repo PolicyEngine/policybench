@@ -112,6 +112,7 @@ def test_strict_legacy_reference_requires_matching_manifest_pin(reference_pair):
 
 
 def test_freeze_run_rejects_nonstandard_dashboard_json(reference_pair, monkeypatch):
+    from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
     from policybench.publish_dashboard import PublishError
     from scripts import freeze_snapshot
 
@@ -119,12 +120,29 @@ def test_freeze_run_rejects_nonstandard_dashboard_json(reference_pair, monkeypat
     dashboard = reference.parent / "dashboard.json"
     raw = b'{"countries": {"us": {"programStats": [{"mae": NaN}]}}}'
     dashboard.write_bytes(raw)
-    run = reference.parent / "run"
-    run.mkdir()
+    snapshot = reference.parent / "snapshot"
+    run = snapshot / "runs" / freeze_snapshot.RUN_LABEL
+    run.mkdir(parents=True)
+    older_runs = (run.parent / "previous-us", run.parent / "previous-uk")
+    for older_run in older_runs:
+        older_run.mkdir()
+    committed = (
+        snapshot / "us_scenarios.csv",
+        snapshot / "us_reference_outputs.csv",
+        snapshot / "us_impact_summary_by_model.csv",
+    )
+    for path in committed:
+        path.write_bytes(b"previous snapshot CSV")
     previous = run / "data.json.gz"
     previous.write_bytes(b"previous snapshot payload")
 
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(freeze_snapshot, "SNAPSHOT_DIR", snapshot)
+    monkeypatch.setattr(freeze_snapshot, "SOURCE_RUN", reference.parent)
     monkeypatch.setattr(freeze_snapshot, "SOURCE_US", reference.parent)
+    monkeypatch.setattr(
+        freeze_snapshot, "model_response_window", lambda *_: "2026-06-12 to 2026-06-13"
+    )
     monkeypatch.setattr(freeze_snapshot, "REFERENCE_META_SOURCE", sidecar)
     monkeypatch.setattr(
         freeze_snapshot,
@@ -147,8 +165,11 @@ def test_freeze_run_rejects_nonstandard_dashboard_json(reference_pair, monkeypat
 
     monkeypatch.setattr(freeze_snapshot, "write_run_payload", unexpected_write)
     with pytest.raises(PublishError, match="Nonstandard JSON constant.*NaN"):
-        freeze_snapshot.freeze_run()
+        freeze_snapshot.main()
     assert previous.read_bytes() == b"previous snapshot payload"
+    for path in committed:
+        assert path.read_bytes() == b"previous snapshot CSV"
+    assert all(older_run.is_dir() for older_run in older_runs)
 
 
 def test_freeze_analysis_reads_only_staged_run_paths(tmp_path, monkeypatch):

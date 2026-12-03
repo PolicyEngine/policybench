@@ -690,8 +690,8 @@ def test_the_freeze_and_the_board_exports_refuse_while_the_variable_is_set(
     touched: list[str] = []
     for step in (
         "model_response_window",
-        "remove_stale_artifacts",
         "freeze_run",
+        "remove_stale_artifacts",
         "freeze_committed_artifacts",
         "freeze_annotations",
         "build_manifest",

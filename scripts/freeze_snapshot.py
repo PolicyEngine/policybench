@@ -2063,8 +2063,8 @@ def main() -> None:
         SOURCE_US / "predictions.csv", MODEL_RESPONSE_START, MODEL_RESPONSE_DATE
     )
 
-    remove_stale_artifacts()
     run_files = freeze_run()
+    remove_stale_artifacts()
     committed = freeze_committed_artifacts()
     annotation_files = freeze_annotations()
 

@@ -202,8 +202,8 @@ def freeze_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(freezer, "MODEL_RESPONSE_DATE", None)
     ran = []
     for step in (
-        "remove_stale_artifacts",
         "freeze_run",
+        "remove_stale_artifacts",
         "freeze_committed_artifacts",
         "freeze_annotations",
     ):
@@ -222,8 +222,8 @@ def test_the_freeze_dates_the_manifest_from_the_predictions(freeze_inputs):
     ):
         freezer.main()
     assert freeze_inputs == [
-        "remove_stale_artifacts",
         "freeze_run",
+        "remove_stale_artifacts",
         "freeze_committed_artifacts",
         "freeze_annotations",
     ]
