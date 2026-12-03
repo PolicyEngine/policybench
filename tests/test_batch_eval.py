@@ -1325,17 +1325,17 @@ def test_completed_batch_keeps_repairs_when_rerun_with_lower_cap(
 
 
 @pytest.mark.parametrize(
-    ("change", "reason", "allow_remove"),
+    ("change", "reason"),
     [
-        ("programs", "programs", False),
-        ("scenarios", "scenario_hash", False),
-        ("provenance", "missing batch provenance", True),
-        ("csv", "CSV sha256", True),
-        ("mirror", "missing or damaged spend mirror", False),
+        ("programs", "programs"),
+        ("scenarios", "scenario_hash"),
+        ("provenance", "missing batch provenance"),
+        ("csv", "CSV sha256"),
+        ("mirror", "missing or damaged spend mirror"),
     ],
 )
 def test_batch_cli_refuses_unverified_output(
-    tmp_path, scenario, monkeypatch, change, reason, allow_remove
+    tmp_path, scenario, monkeypatch, change, reason
 ):
     from policybench.cli import main
 
@@ -1383,7 +1383,7 @@ def test_batch_cli_refuses_unverified_output(
         main()
 
     assert "Use a new --output-dir" in str(exc.value)
-    assert ("remove the CSV to resume polling" in str(exc.value)) is allow_remove
+    assert "remove the CSV" not in str(exc.value)
     assert adapter.status_calls == status_calls
     assert output.read_bytes() == candidate
 
@@ -1510,9 +1510,13 @@ def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
     )
     output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
     output.unlink()
+    # Remove identity and round state so only the surviving .batch.json marker
+    # can raise on changed inputs.
+    (tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.identity.json").unlink()
+    (tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.round0.json").unlink()
     scenario.adults[0].employment_income += 2_000.0
     status_calls = adapter.status_calls
-    with pytest.raises(ValueError, match="scenario_hash"):
+    with pytest.raises(ValueError, match="batch provenance differs for scenario_hash"):
         _run_batch_script(
             tmp_path,
             scenario,
@@ -1524,11 +1528,13 @@ def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
     assert adapter.status_calls == status_calls
 
 
-def test_publication_interruption_before_csv_rename_resumes_cleanly(
-    tmp_path, scenario, monkeypatch
+@pytest.mark.parametrize("keep_staged_csv", [True, False])
+def test_publication_interruption_before_csv_rename_keeps_repairs_at_lower_cap(
+    tmp_path, scenario, monkeypatch, keep_staged_csv
 ):
-    programs = ["eitc"]
-    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 1)
     adapter = ScriptedAdapter(script)
     output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
     real_replace = batch_eval.os.replace
@@ -1550,9 +1556,16 @@ def test_publication_interruption_before_csv_rename_resumes_cleanly(
         )
     assert output.with_suffix(".batch.json").exists()
     assert spend_ledger_path(output).exists()
+    assert batch_eval._staged_csv_path(output).exists()
     assert not output.exists()
 
+    if not keep_staged_csv:
+        batch_eval._staged_csv_path(output).unlink()
+
+    status_calls_before = adapter.status_calls
+    submissions_before = len(adapter.submissions)
     monkeypatch.setattr(batch_eval.os, "replace", real_replace)
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
     _, cells, _ = _run_batch_script(
         tmp_path,
         scenario,
@@ -1562,8 +1575,111 @@ def test_publication_interruption_before_csv_rename_resumes_cleanly(
         adapter=adapter,
     )
     assert output.exists()
-    assert len(adapter.submissions) == 1
-    assert cells == {"eitc": (5.0, "A. value = 5")}
+    assert not batch_eval._staged_csv_path(output).exists()
+    assert len(adapter.submissions) == submissions_before
+    if keep_staged_csv:
+        assert adapter.status_calls == status_calls_before
+    assert cells == {"eitc": (5.0, "A. value = 5"), "snap": (None, None)}
+
+
+def test_legacy_run_without_identity_refuses_without_advising_csv_removal(
+    tmp_path, scenario
+):
+    programs = ["eitc"]
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    _, _, adapter = _run_batch_script(
+        tmp_path, scenario, programs, script, model_id=WHOLE_SCENARIO_MODEL
+    )
+    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    output.with_suffix(".batch.json").unlink()
+    (tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.identity.json").unlink()
+    round0 = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.round0.json"
+    legacy_state = json.loads(round0.read_text(encoding="utf-8"))
+    legacy_state.pop("provenance", None)
+    round0.write_text(json.dumps(legacy_state, indent=2), encoding="utf-8")
+
+    status_calls = adapter.status_calls
+    with pytest.raises(ValueError, match="missing batch provenance") as exc:
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+    assert "remove the CSV" not in str(exc.value)
+    assert adapter.status_calls == status_calls
+
+    # Even if a caller manually removed the CSV, legacy round state without
+    # evaluation identity refuses before polling.
+    output.unlink()
+    with pytest.raises(ValueError, match="missing evaluation identity"):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+    assert adapter.status_calls == status_calls
+
+
+def test_identity_persisted_after_request_build_and_before_submit(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc"]
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    identity_file = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.identity.json"
+
+    class RejectingBuildAdapter(ScriptedAdapter):
+        def build_request_body(self, scenario, unit, model_id):
+            raise ValueError("rejected transport setting")
+
+    with pytest.raises(ValueError, match="rejected transport setting"):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=RejectingBuildAdapter(script),
+        )
+    assert not identity_file.exists()
+
+    seen_before_submit = []
+
+    class IdentityCheckingAdapter(ScriptedAdapter):
+        def submit(self, requests, model_id):
+            seen_before_submit.append(identity_file.exists())
+            return super().submit(requests, model_id)
+
+    _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=IdentityCheckingAdapter(script),
+    )
+    assert seen_before_submit == [True]
+
+    # Corrupt identity file refuses before polling if CSV is absent.
+    (tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv").unlink()
+    (tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.batch.json").unlink()
+    identity_file.write_text("{not-json", encoding="utf-8")
+    fresh = ScriptedAdapter(script)
+    with pytest.raises(ValueError, match="unreadable evaluation identity"):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=fresh,
+        )
+    assert fresh.status_calls == 0
 
 
 def test_run_batch_eval_holds_model_lock_during_rounds_and_publication(

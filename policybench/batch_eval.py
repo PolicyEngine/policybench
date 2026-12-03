@@ -1056,38 +1056,48 @@ def _identity_path(run_dir: Path, model_name: str) -> Path:
     return run_dir / BATCH_STATE_DIRNAME / f"{model_name}.identity.json"
 
 
-def _check_or_persist_identity(
-    run_dir: Path, model_name: str, provenance: dict
-) -> None:
-    """Validate persisted identity before polling, or save it before submit."""
-    path = _identity_path(run_dir, model_name)
-    if path.exists():
-        try:
-            stored = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise ValueError(
-                f"Cannot resume batch: unreadable evaluation identity {path}. "
-                "Use a new --output-dir."
-            ) from exc
-        if not isinstance(stored, dict):
-            raise ValueError(
-                f"Cannot resume batch: invalid evaluation identity {path}. "
-                "Use a new --output-dir."
-            )
-        changed = [key for key, value in provenance.items() if stored.get(key) != value]
-        if changed:
-            raise ValueError(
-                "Cannot resume batch: evaluation identity differs for "
-                f"{', '.join(changed)}. Use a new --output-dir."
-            )
-        return
-    if BatchRunState.load(run_dir, model_name, 0) is not None:
-        # Defer to round-0 state validation so legacy/unit-test round files
-        # report their own model_id/provider/provenance mismatch directly.
-        return
+def _staged_csv_path(output: Path) -> Path:
+    """Return the hidden recovery path for a staged CSV beside ``output``."""
+    return output.parent / f".{output.name}.staged"
+
+
+def _write_json_atomic(path: Path, payload: dict) -> None:
     with _staged_batch_file(path) as staged:
-        staged.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+        staged.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         os.replace(staged, path)
+
+
+def _validate_identity_if_present(
+    run_dir: Path, model_name: str, provenance: dict
+) -> bool:
+    """Validate persisted evaluation identity when present. Return True if found."""
+    path = _identity_path(run_dir, model_name)
+    if not path.exists():
+        return False
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(
+            f"Cannot resume batch: unreadable evaluation identity {path}. "
+            "Use a new --output-dir."
+        ) from exc
+    if not isinstance(stored, dict):
+        raise ValueError(
+            f"Cannot resume batch: invalid evaluation identity {path}. "
+            "Use a new --output-dir."
+        )
+    changed = [key for key, value in provenance.items() if stored.get(key) != value]
+    if changed:
+        raise ValueError(
+            "Cannot resume batch: evaluation identity differs for "
+            f"{', '.join(changed)}. Use a new --output-dir."
+        )
+    return True
+
+
+def _persist_identity(run_dir: Path, model_name: str, provenance: dict) -> None:
+    """Persist evaluation identity atomically before the first batch submission."""
+    _write_json_atomic(_identity_path(run_dir, model_name), provenance)
 
 
 def _restore_spend_mirror(
@@ -1098,6 +1108,13 @@ def _restore_spend_mirror(
     """Restore a missing or damaged spend mirror from the verified batch ledger."""
     if spend_ledger_path is None or not spend_ledger_path.is_file():
         return False
+    if _file_sha256(spend_ledger_path) == expected_sha256:
+        with _staged_batch_file(mirror_path) as staged:
+            staged.write_bytes(spend_ledger_path.read_bytes())
+            if _file_sha256(staged) != expected_sha256:
+                return False
+            os.replace(staged, mirror_path)
+        return True
     records = read_spend_ledger(spend_ledger_path)
     with _staged_batch_file(mirror_path) as staged:
         replace_spend_ledger(staged, records)
@@ -1107,85 +1124,17 @@ def _restore_spend_mirror(
     return True
 
 
-def _read_completed_batch(
+def _verify_or_restore_spend_mirror(
     output: Path,
-    provenance: dict,
+    stored: dict,
     log,
+    refuse,
     *,
     spend_ledger_path: Path | None = None,
-) -> pd.DataFrame | None:
-    """Check and read a completed publication while holding its model lock."""
-    provenance_path = output.with_suffix(".batch.json")
-
-    def refuse(reason: str, *, allow_remove_csv: bool) -> ValueError:
-        guidance = (
-            "Use a new --output-dir, or remove the CSV to resume polling "
-            "an interrupted run with the original inputs."
-            if allow_remove_csv
-            else "Use a new --output-dir to keep this CSV intact."
-        )
-        return ValueError(f"Cannot reuse batch CSV {output}: {reason}. {guidance}")
-
-    if not output.exists():
-        # A surviving marker (after CSV removal or a stop right before CSV
-        # rename) must still match the current evaluation identity.
-        if provenance_path.exists():
-            try:
-                stored = json.loads(provenance_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                raise refuse(
-                    "unreadable batch provenance", allow_remove_csv=False
-                ) from exc
-            if not isinstance(stored, dict):
-                raise refuse("invalid batch provenance", allow_remove_csv=False)
-            changed = [
-                key for key, value in provenance.items() if stored.get(key) != value
-            ]
-            if changed:
-                raise refuse(
-                    f"batch provenance differs for {', '.join(changed)}",
-                    allow_remove_csv=False,
-                )
-        return None
-
-    try:
-        stored = json.loads(provenance_path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise refuse("missing batch provenance", allow_remove_csv=True) from exc
-    except (OSError, ValueError) as exc:
-        raise refuse("unreadable batch provenance", allow_remove_csv=True) from exc
-    if not isinstance(stored, dict):
-        raise refuse("invalid batch provenance", allow_remove_csv=True)
-    changed = [key for key, value in provenance.items() if stored.get(key) != value]
-    if changed:
-        raise refuse(
-            f"batch provenance differs for {', '.join(changed)}",
-            allow_remove_csv=False,
-        )
-
-    try:
-        with output.open("rb") as csv:
-            digest = hashlib.file_digest(csv, "sha256").hexdigest()
-            if stored.get("csv_sha256") != digest:
-                raise refuse(
-                    "CSV sha256 differs from batch provenance", allow_remove_csv=True
-                )
-            csv.seek(0)
-            try:
-                frame = pd.read_csv(csv)
-            except pd.errors.EmptyDataError:
-                frame = pd.DataFrame()
-    except (OSError, UnicodeError, pd.errors.ParserError) as exc:
-        raise refuse("unreadable CSV", allow_remove_csv=True) from exc
-    if stored.get("row_count") != len(frame):
-        raise refuse("row count differs from batch provenance", allow_remove_csv=True)
-
+) -> None:
     expected_mirror_sha = stored.get("spend_mirror_sha256")
     if not isinstance(expected_mirror_sha, str) or not expected_mirror_sha:
-        raise refuse(
-            "missing spend mirror checksum in batch provenance",
-            allow_remove_csv=False,
-        )
+        raise refuse("missing spend mirror checksum in batch provenance")
     mirror_path = ledger_path_for(output)
     mirror_valid = (
         mirror_path.is_file() and _file_sha256(mirror_path) == expected_mirror_sha
@@ -1203,7 +1152,134 @@ def _read_completed_batch(
                 "from verified batch ledger"
             )
         else:
-            raise refuse("missing or damaged spend mirror", allow_remove_csv=False)
+            raise refuse("missing or damaged spend mirror")
+
+
+def _read_csv_with_digest(path: Path) -> tuple[str, pd.DataFrame]:
+    with path.open("rb") as csv:
+        digest = hashlib.file_digest(csv, "sha256").hexdigest()
+        csv.seek(0)
+        try:
+            frame = pd.read_csv(csv)
+        except pd.errors.EmptyDataError:
+            frame = pd.DataFrame()
+    return digest, frame
+
+
+def _read_completed_batch(
+    output: Path,
+    provenance: dict,
+    log,
+    *,
+    spend_ledger_path: Path | None = None,
+) -> pd.DataFrame | None:
+    """Check and read a completed publication while holding its model lock."""
+    provenance_path = output.with_suffix(".batch.json")
+
+    def refuse(reason: str) -> ValueError:
+        return ValueError(
+            f"Cannot reuse batch CSV {output}: {reason}. "
+            "Use a new --output-dir to keep this CSV intact."
+        )
+
+    if not output.exists():
+        # A surviving marker (after CSV removal or a stop right before CSV
+        # rename) must still match the current evaluation identity, and can
+        # recover a checksum-matched staged CSV without re-polling.
+        if provenance_path.exists():
+            try:
+                stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise refuse("unreadable batch provenance") from exc
+            if not isinstance(stored, dict):
+                raise refuse("invalid batch provenance")
+            changed = [
+                key for key, value in provenance.items() if stored.get(key) != value
+            ]
+            if changed:
+                raise refuse(f"batch provenance differs for {', '.join(changed)}")
+            staged_csv = _staged_csv_path(output)
+            if staged_csv.is_file():
+                try:
+                    staged_digest, staged_frame = _read_csv_with_digest(staged_csv)
+                except (OSError, UnicodeError, pd.errors.ParserError):
+                    staged_digest, staged_frame = None, None
+                if (
+                    staged_digest is not None
+                    and staged_digest == stored.get("csv_sha256")
+                    and len(staged_frame) == stored.get("row_count")
+                ):
+                    _verify_or_restore_spend_mirror(
+                        output,
+                        stored,
+                        log,
+                        refuse,
+                        spend_ledger_path=spend_ledger_path,
+                    )
+                    os.replace(staged_csv, output)
+                    missing = (
+                        staged_frame["prediction"].isna().sum()
+                        if not staged_frame.empty
+                        else 0
+                    )
+                    log(
+                        f"[{output.stem}] recovered staged CSV {output} "
+                        f"({len(staged_frame):,} rows, {missing:,} missing predictions)"
+                    )
+                    return staged_frame
+        return None
+
+    try:
+        stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise refuse("missing batch provenance") from exc
+    except (OSError, ValueError) as exc:
+        raise refuse("unreadable batch provenance") from exc
+    if not isinstance(stored, dict):
+        raise refuse("invalid batch provenance")
+    changed = [key for key, value in provenance.items() if stored.get(key) != value]
+    if changed:
+        raise refuse(f"batch provenance differs for {', '.join(changed)}")
+
+    try:
+        digest, frame = _read_csv_with_digest(output)
+    except (OSError, UnicodeError, pd.errors.ParserError) as exc:
+        raise refuse("unreadable CSV") from exc
+
+    pending = stored.get("pending_reparse")
+    matched_primary = stored.get("csv_sha256") == digest and stored.get(
+        "row_count"
+    ) == len(frame)
+    matched_pending = (
+        isinstance(pending, dict)
+        and pending.get("csv_sha256") == digest
+        and pending.get("row_count") == len(frame)
+    )
+    if not matched_primary and not matched_pending:
+        if stored.get("csv_sha256") != digest:
+            raise refuse("CSV sha256 differs from batch provenance")
+        raise refuse("row count differs from batch provenance")
+
+    _verify_or_restore_spend_mirror(
+        output,
+        stored,
+        log,
+        refuse,
+        spend_ledger_path=spend_ledger_path,
+    )
+
+    if matched_pending:
+        finalized = {
+            key: value for key, value in stored.items() if key != "pending_reparse"
+        }
+        finalized["csv_sha256"] = digest
+        finalized["row_count"] = len(frame)
+        _write_json_atomic(provenance_path, finalized)
+    elif "pending_reparse" in stored:
+        cleaned = {
+            key: value for key, value in stored.items() if key != "pending_reparse"
+        }
+        _write_json_atomic(provenance_path, cleaned)
 
     missing = frame["prediction"].isna().sum() if not frame.empty else 0
     log(
@@ -1234,31 +1310,39 @@ def _publish_batch_output(
         output.parent.mkdir(parents=True, exist_ok=True)
         provenance_path = output.with_suffix(".batch.json")
         mirror_path = ledger_path_for(output)
-        with (
-            _staged_batch_file(output) as staged_output,
-            _staged_batch_file(provenance_path) as staged_provenance,
-        ):
-            frame.to_csv(staged_output, index=False)
-            csv_digest = _file_sha256(staged_output)
+        staged_csv = _staged_csv_path(output)
+        marker_installed = False
+        try:
+            with _staged_batch_file(output) as temp_csv:
+                frame.to_csv(temp_csv, index=False)
+                csv_digest = _file_sha256(temp_csv)
+                os.replace(temp_csv, staged_csv)
             replace_spend_ledger(mirror_path, ledger)
             mirror_digest = _file_sha256(mirror_path)
-            staged_provenance.write_text(
-                json.dumps(
-                    {
-                        **provenance,
-                        "row_count": len(frame),
-                        "csv_sha256": csv_digest,
-                        "spend_mirror_sha256": mirror_digest,
-                    },
-                    indent=2,
+            with _staged_batch_file(provenance_path) as staged_provenance:
+                staged_provenance.write_text(
+                    json.dumps(
+                        {
+                            **provenance,
+                            "row_count": len(frame),
+                            "csv_sha256": csv_digest,
+                            "spend_mirror_sha256": mirror_digest,
+                        },
+                        indent=2,
+                    )
+                    + "\n",
+                    encoding="utf-8",
                 )
-                + "\n",
-                encoding="utf-8",
-            )
-            # Install mirror and marker before renaming the CSV last so a stop
-            # never strands a complete CSV without provenance.
-            os.replace(staged_provenance, provenance_path)
-            os.replace(staged_output, output)
+                # Install mirror and marker before renaming the CSV last so a
+                # stop never strands a complete CSV without provenance and can
+                # still recover staged_csv without losing repairs.
+                os.replace(staged_provenance, provenance_path)
+                marker_installed = True
+            os.replace(staged_csv, output)
+        except Exception:
+            if not marker_installed:
+                staged_csv.unlink(missing_ok=True)
+            raise
 
     log(f"[{output.stem}] wrote {output} ({len(frame):,} rows)")
     return frame
@@ -1310,7 +1394,9 @@ def run_batch_eval(
         if completed is not None:
             return completed
 
-        _check_or_persist_identity(run_dir, model_name, provenance)
+        identity_persisted = _validate_identity_if_present(
+            run_dir, model_name, provenance
+        )
 
         return _run_batch_rounds_locked(
             scenarios=scenarios,
@@ -1322,6 +1408,7 @@ def run_batch_eval(
             spend_ledger_path=spend_ledger_path,
             units=units,
             provenance=provenance,
+            identity_persisted=identity_persisted,
             adapter=adapter,
             poll_seconds=poll_seconds,
             max_wait_seconds=max_wait_seconds,
@@ -1342,6 +1429,7 @@ def _run_batch_rounds_locked(
     spend_ledger_path: Path,
     units: list[BatchUnit],
     provenance: dict,
+    identity_persisted: bool,
     adapter,
     poll_seconds: int,
     max_wait_seconds: int,
@@ -1354,11 +1442,12 @@ def _run_batch_rounds_locked(
     attempts_by_key: dict[tuple[str, str], list[dict]] = {}
     repair_disagreements: list[dict] = []
 
-    for round_index in range(1 + MAX_REPAIR_ROUNDS):
-        if not units:
-            break
+    round_index = 0
+    while units:
         state = BatchRunState.load(run_dir, model_name, round_index)
         if state is None:
+            if round_index > MAX_REPAIR_ROUNDS:
+                break
             repair = round_index > 0
             for unit in units:
                 unit.repair = repair
@@ -1371,6 +1460,9 @@ def _run_batch_rounds_locked(
                 )
                 for unit in units
             ]
+            if not identity_persisted:
+                _persist_identity(run_dir, model_name, provenance)
+                identity_persisted = True
             log(
                 f"[{model_name}] round {round_index}: submitting "
                 f"{len(requests)} requests via {adapter.provider} batch"
@@ -1544,11 +1636,16 @@ def _run_batch_rounds_locked(
             )
 
         units = _repair_targets(scenario_by_id, programs, model_id, rows_by_key)
-        if units and round_index < MAX_REPAIR_ROUNDS:
+        next_round = round_index + 1
+        if units and (
+            next_round <= MAX_REPAIR_ROUNDS
+            or BatchRunState.load(run_dir, model_name, next_round) is not None
+        ):
             log(
                 f"[{model_name}] round {round_index}: {len(units)} units "
                 "violate the answer contract; scheduling repair round"
             )
+        round_index = next_round
 
     frame = pd.DataFrame(list(rows_by_key.values()))
     ledger = read_spend_ledger(spend_ledger_path)

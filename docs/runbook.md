@@ -304,12 +304,19 @@ uv run policybench eval-no-tools-batch \
 Batch ids and evaluation identity persist under `$RUN_DIR/us/batches/`. A rerun
 validates that identity before polling and resumes until the spend mirror,
 completion record (`by_model/<model>.batch.json`), and model CSV are published
-in that order. A completed model is skipped when its batch provenance (including
+in that order. If a run stops after installing the mirror and marker but before
+renaming the CSV, the next matching rerun recovers the checksum-matched staged
+CSV or replays all saved rounds without losing paid repairs even at a lower
+repair cap. A completed model is skipped when its batch provenance (including
 effective request settings) and CSV checksum match; a missing or damaged spend
 mirror is restored from the verified batch ledger while keeping the CSV intact.
-The command refuses mismatched inputs or unverified output and keeps existing
-CSVs untouched. To redo an evaluation or run different inputs, use a new
-`--output-dir`.
+In-place `reparse_prediction_file()` updates `.batch.json` through a two-phase
+transition under the batch lock while preserving existing valid predictions. The
+command refuses mismatched inputs, legacy CSVs or legacy round state without
+recorded evaluation identity, and unverified output while keeping existing CSVs
+untouched. To redo an evaluation or run different inputs, use a new
+`--output-dir` (replaying historical rounds without recorded provenance requires
+verified migration).
 
 Contract violations are re-requested in bounded repair rounds as follow-up
 batches. Two reporting differences, both deliberate: latency columns are left
