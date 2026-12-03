@@ -4398,6 +4398,8 @@ def run_repeated_no_tools_eval(
 
 def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
     """Load per-run prediction CSVs from a directory into one DataFrame."""
+    from policybench.full_run_export import PREDICTION_KEY_DTYPES
+
     runs_path = Path(runs_dir)
     files = sorted(runs_path.glob("*.csv"))
     if not files:
@@ -4405,10 +4407,9 @@ def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
 
     frames = []
     for path in files:
-        frame = pd.read_csv(path)
+        frame = pd.read_csv(path, dtype={**PREDICTION_KEY_DTYPES, "run_id": "string"})
         if "run_id" not in frame.columns:
-            frame = frame.copy()
-            frame["run_id"] = path.stem
+            frame["run_id"] = pd.Series(path.stem, index=frame.index, dtype="string")
         frames.append(frame)
 
     return pd.concat(frames, ignore_index=True)

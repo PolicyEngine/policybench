@@ -493,8 +493,12 @@ def load_combined_predictions(country_dir: Path):
     """Read only the bound CSV; reject shadows introduced during audit reads."""
     import pandas as pd
 
+    from policybench.full_run_export import PREDICTION_KEY_DTYPES
+
     require_combined_predictions(country_dir.parent)
-    predictions = pd.read_csv(country_dir / "predictions.csv", low_memory=False)
+    predictions = pd.read_csv(
+        country_dir / "predictions.csv", dtype=PREDICTION_KEY_DTYPES, low_memory=False
+    )
     require_combined_predictions(country_dir.parent)
     return predictions
 
