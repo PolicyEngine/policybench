@@ -189,14 +189,16 @@ def split_reference(
 
 
 def read_reference_csv(
-    reference_path: Path,
+    reference_path: str | Path,
     exclusions: list[dict] | None = None,
     *,
     dtype: dict | None = None,
 ) -> pd.DataFrame:
     """Read a reference CSV while guarding exclusion keys against CSV coercion."""
     if exclusions is None:
-        exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+        exclusions = load_reference_exclusions(
+            exclusions_path_for(Path(reference_path))
+        )
     reference = pd.read_csv(reference_path, dtype=dtype)
     if exclusions and not reference.empty:
         # Guard the raw CSV spelling of each exclusion key even when inferred

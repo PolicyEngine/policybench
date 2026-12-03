@@ -1877,7 +1877,7 @@ def main():
             exclusions_path_for(Path(args.ground_truth))
         )
         gt = read_reference_csv(
-            Path(args.ground_truth),
+            args.ground_truth,
             reference_exclusions,
             dtype=PREDICTION_KEY_DTYPES,
         )

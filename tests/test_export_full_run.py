@@ -762,21 +762,20 @@ def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
 
     monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
     _, country_dir, reference = _legacy_reference_run(tmp_path)
-    reference.write_text("scenario_id,variable,value\n042,ssi,0\n43,snap,500\n")
+    reference.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
     (country_dir / "scenarios.csv").write_text(
         "scenario_id,country,state,num_adults,num_children,total_income\n"
-        "042,us,CA,1,0,0\n43,us,CA,1,0,10000\n"
+        "NA,us,CA,1,0,0\n43,us,CA,1,0,10000\n"
     )
     (country_dir / "predictions.csv").write_text(
-        "model,scenario_id,variable,prediction\n"
-        "model-a,042,ssi,0\nmodel-a,43,snap,500\n"
+        "model,scenario_id,variable,prediction\nmodel-a,NA,ssi,0\nmodel-a,43,snap,500\n"
     )
     (country_dir / FILENAME).write_text(
         json.dumps(
             {
                 "exclusions": [
                     {
-                        "scenario_id": "42",
+                        "scenario_id": "<NA>",
                         "variable": "ssi",
                         "reason_code": UNLISTED_INPUT,
                         "unlisted_input": "disability",
@@ -794,7 +793,7 @@ def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
     )
     pin = hashlib.sha256(reference.read_bytes()).hexdigest()
 
-    with pytest.raises(ReferenceExclusionError, match="not a reference"):
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
         export_country(country_dir, reference_digest=pin)
 
 

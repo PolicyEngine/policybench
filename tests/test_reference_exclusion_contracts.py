@@ -130,13 +130,18 @@ def test_annotation_and_freeze_readers_reject_coerced_csv_id(tmp_path, monkeypat
     country_dir = tmp_path / "us"
     country_dir.mkdir()
     reference_path = country_dir / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
+    (country_dir / FILENAME).write_text(
+        json.dumps({"exclusions": [_entry(scenario_id="<NA>")]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        annotation_validation.scored_reference(country_dir)
+
     reference_path.write_text("scenario_id,variable,value\n042,ssi,0\n43,snap,500\n")
     (country_dir / FILENAME).write_text(
         json.dumps({"exclusions": [_entry(scenario_id="42")]})
     )
-
-    with pytest.raises(ReferenceExclusionError, match="not a reference"):
-        annotation_validation.scored_reference(country_dir)
 
     with pytest.raises(ReferenceExclusionError, match="was parsed as"):
         read_reference_csv(reference_path)
