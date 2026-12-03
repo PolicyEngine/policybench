@@ -27,7 +27,16 @@ T1, T2, T3 = (
 )
 GIT = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
 GIT += ["-c", "user.name=t", "-c", "user.email=t@t"]
-SCRATCH_GIT_CONFIG = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+SCRATCH_GIT_CONFIG = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_ATTR_NOSYSTEM": "1",
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "core.excludesFile",
+    "GIT_CONFIG_VALUE_0": os.devnull,
+    "GIT_CONFIG_KEY_1": "core.attributesFile",
+    "GIT_CONFIG_VALUE_1": os.devnull,
+}
 
 
 def scratch_git_env() -> dict[str, str]:
@@ -201,6 +210,7 @@ def test_scratch_git_ignores_caller_routing_and_config(tmp_path, monkeypatch):
         assert set(routing).isdisjoint(env)
         assert env["GIT_CONFIG_GLOBAL"] == os.devnull
         assert env["GIT_CONFIG_NOSYSTEM"] == "1"
+        assert env["GIT_ATTR_NOSYSTEM"] == "1"
         return subprocess.CompletedProcess(args, 0, stdout="")
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -208,6 +218,12 @@ def test_scratch_git_ignores_caller_routing_and_config(tmp_path, monkeypatch):
 
 
 def test_scratch_history_ignores_caller_git_env(tmp_path, monkeypatch, request):
+    xdg = tmp_path / "xdg"
+    git_config = xdg / "git"
+    git_config.mkdir(parents=True)
+    (git_config / "ignore").write_text("*.json\n")
+    (git_config / "attributes").write_text("*.json text eol=lf\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
     trace = tmp_path / "git-trace"
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing.git"))
     monkeypatch.setenv("GIT_TRACE", str(trace))
@@ -215,13 +231,16 @@ def test_scratch_history_ignores_caller_git_env(tmp_path, monkeypatch, request):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "0")
     scratch = request.getfixturevalue("scratch")
     board = scratch.release(T1, SHAS["a"])
+    crlf = scratch.crlf()
 
     assert rt.pointer_history("main", root=str(scratch.root)) == [
-        PointerCommit(board, T1, SHAS["a"])
+        PointerCommit(board, T1, SHAS["a"]),
+        PointerCommit(crlf, T1, SHAS["a"]),
     ]
     assert not trace.exists()
     assert os.environ["GIT_CONFIG_GLOBAL"] == os.devnull
     assert os.environ["GIT_CONFIG_NOSYSTEM"] == "1"
+    assert os.environ["GIT_ATTR_NOSYSTEM"] == "1"
 
 
 # --- the board commit --------------------------------------------------------
@@ -287,26 +306,46 @@ def test_an_unreadable_pointer_is_refused(scratch):
         rt.pointer_history("main", root=str(scratch.root))
 
 
-@pytest.mark.parametrize("contents", ["null", "[]", '"pointer"'])
+@pytest.mark.parametrize(
+    ("contents", "error"),
+    [
+        ("null", "is not a JSON object"),
+        ("[]", "is not a JSON object"),
+        ('"pointer"', "is not a JSON object"),
+        pytest.param(
+            "1" * 5_000, "could not be decoded as JSON", id="oversized-integer"
+        ),
+        pytest.param(
+            "[" * 1_000_000 + "]" * 1_000_000,
+            "could not be decoded as JSON",
+            id="deeply-nested-array",
+        ),
+    ],
+)
 @pytest.mark.parametrize(
     "argv",
     [
         ["seal-release", "--all", "--ref", "main"],
+        ["seal-release", "--live", "--ref", "main"],
         ["release-commit", T1, "--ref", "main", "--sha256", SHAS["a"]],
     ],
 )
-def test_the_cli_refuses_a_non_object_pointer(
-    scratch, github, monkeypatch, contents, argv
+def test_the_cli_refuses_a_malformed_pointer(
+    scratch, github, monkeypatch, request, contents, error, argv
 ):
     from policybench import cli
+
+    previous_limit = sys.get_int_max_str_digits()
+    request.addfinalizer(lambda: sys.set_int_max_str_digits(previous_limit))
+    sys.set_int_max_str_digits(sys.int_info.default_max_str_digits)
 
     pointer = scratch.root / rt.POINTER_PATH
     pointer.parent.mkdir(parents=True)
     pointer.write_text(contents)
-    commit = scratch.commit("write a non-object pointer")
+    commit = scratch.commit("write a malformed pointer")
     monkeypatch.chdir(scratch.root)
     monkeypatch.setattr(sys, "argv", ["policybench", *argv])
-    message = rf"{re.escape(rt.POINTER_PATH)} at {commit[:12]} is not a JSON object"
+    message = rf"{re.escape(rt.POINTER_PATH)} at {commit[:12]} {error}"
     for main in (rt.main, cli.main):
         with pytest.raises(SystemExit, match=message) as raised:
             main()
@@ -598,6 +637,12 @@ def test_missing_board_names_the_selected_ref(scratch, github):
     )
     assert rt.plan_all(**preview) == [plan]
     assert rt.plan_landed(start, **preview) == [plan]
+    direct_plan = rt.plan_tag(
+        T1, main_board, Release(1, SHAS["a"]), rt.pointer_history(**preview)
+    )
+    assert direct_plan.reason == (
+        "no commit in the supplied history names this tag with the release's asset"
+    )
 
 
 def test_an_annotated_tag_is_refused(github, monkeypatch):
@@ -683,8 +728,9 @@ def test_an_earlier_name_recreated_with_its_old_bytes_is_reported_not_moved(
     (plan,) = rt.plan_landed(start, **where(scratch))
     assert (plan.tag, plan.action) == (T1, "leave")
     assert plan.reason == (
-        "main named this tag before sealing began, and its tag now names a commit "
-        "after that; check the release and seal it by hand with seal-release --tag"
+        "a commit on main at or before the cutoff named this tag, and its tag now "
+        "names a commit outside the cutoff's history; check the release and seal it "
+        "by hand with seal-release --tag"
     )
     monkeypatch.chdir(scratch.root)
     argv = ["seal-release", "--landed-after", start, "--ref", "main", "--apply"]
@@ -711,8 +757,8 @@ def test_an_earlier_release_whose_tag_is_gone_is_reported(scratch, github):
         (T1, "leave", None),
     ]
     assert plans[1].reason == (
-        "main named this tag before sealing began, and its tag no longer exists; "
-        "push it back at the commit it named"
+        "a commit on main at or before the cutoff named this tag, and its tag no "
+        "longer exists; push it back at the commit it named"
     )
     github.tags[T1] = root  # pushed back at the pre-sealing commit it named
     assert [p.tag for p in rt.plan_landed(start, **where(scratch))] == [T2]
@@ -732,8 +778,9 @@ def test_an_earlier_release_with_new_bytes_is_reported_not_moved(
     (plan,) = rt.plan_landed(start, **where(scratch))
     assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
     assert plan.reason == (
-        "main named this tag before sealing began, and main now names other bytes "
-        "under it; check the release and seal it by hand with seal-release --tag"
+        "a commit on main at or before the cutoff named this tag, and a commit on "
+        "main after the cutoff named other bytes under it; check the release and "
+        "seal it by hand with seal-release --tag"
     )
     monkeypatch.chdir(scratch.root)
     argv = ["seal-release", "--landed-after", start, "--ref", "main", "--apply"]
@@ -743,18 +790,19 @@ def test_an_earlier_release_with_new_bytes_is_reported_not_moved(
 
 
 def test_landed_repair_names_the_selected_ref(scratch, github):
-    older = scratch.release(T1, SHAS["a"])
-    start = scratch.other()
+    start = scratch.release(T1, SHAS["a"])
     git(scratch.root, "checkout", "-q", "-b", "release-preview")
     scratch.release(T1, SHAS["b"])
-    github.tags[T1] = older
+    scratch.release(T1, SHAS["a"])
+    github.tags[T1] = start
     github.release(T1, SHAS["b"])
 
     (plan,) = rt.plan_landed(start, ref="release-preview", root=str(scratch.root))
-    assert plan.reason is not None
-    assert plan.reason.startswith(
-        "release-preview named this tag before sealing began, and "
-        "release-preview now names other bytes under it;"
+    assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
+    assert plan.reason == (
+        "a commit on release-preview at or before the cutoff named this tag, and "
+        "a commit on release-preview after the cutoff named other bytes under it; "
+        "check the release and seal it by hand with seal-release --tag"
     )
 
 
@@ -773,8 +821,9 @@ def test_an_earlier_name_reused_with_new_bytes_is_reported_not_moved(
     (plan,) = rt.plan_landed(start, **where(scratch))
     assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
     assert plan.reason == (
-        "main named this tag before sealing began, and main now names other bytes "
-        "under it; check the release and seal it by hand with seal-release --tag"
+        "a commit on main at or before the cutoff named this tag, and a commit on "
+        "main after the cutoff named other bytes under it; check the release and "
+        "seal it by hand with seal-release --tag"
     )
     monkeypatch.chdir(scratch.root)
     rt.main(["seal-release", "--tag", T1, "--ref", "main", "--apply"])
@@ -796,9 +845,10 @@ def test_an_earlier_release_with_new_bytes_and_no_tag_asks_for_the_tag_first(
     (plan,) = rt.plan_landed(start, **where(scratch))
     assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
     assert plan.reason == (
-        "main named this tag before sealing began, and main now names other bytes "
-        "under it and its tag no longer exists; push it back at the commit it "
-        "named, then check the release and seal it by hand with seal-release --tag"
+        "a commit on main at or before the cutoff named this tag, and a commit on "
+        "main after the cutoff named other bytes under it and its tag no longer "
+        "exists; push it back at the commit it named, then check the release and "
+        "seal it by hand with seal-release --tag"
     )
     github.tags[T1] = old_board
     monkeypatch.chdir(scratch.root)
@@ -948,13 +998,26 @@ def test_latest_is_refused_when_the_release_does_not_hold_the_pointers_bytes(
     assert github.latest == []
 
 
-def test_sealing_starts_after_the_last_board_cut_before_the_workflow(monkeypatch):
+def test_sealing_starts_after_the_last_board_cut_before_the_workflow(
+    monkeypatch, tmp_path
+):
     """The workflow never moves the tags of the releases in the runbook
     table: each of their board commits is this commit or an ancestor of it."""
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing.git"))
+    monkeypatch.setenv("GIT_TRACE2_EVENT", "1")
+    for key in tuple(os.environ):
+        if key.startswith("GIT_") and not (
+            key == "GIT_CONFIG" or key.startswith("GIT_CONFIG_")
+        ):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_NO_LAZY_FETCH", "1")
+
     run = subprocess.run
 
     def run_with_checkout_config(*args, **kwargs):
         assert kwargs.get("env") is None
+        assert "GIT_DIR" not in os.environ and "GIT_TRACE2_EVENT" not in os.environ
+        assert os.environ["GIT_NO_LAZY_FETCH"] == "1"
         return run(*args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run_with_checkout_config)
