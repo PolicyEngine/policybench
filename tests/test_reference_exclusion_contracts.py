@@ -35,8 +35,13 @@ def test_exclusion_nonnumeric_string(tmp_path):
 
 @pytest.mark.parametrize(
     ("frozen_value", "alternative_value"),
-    [(0, 1e-6), (1e-6, 0)],
-    ids=["alternative-higher", "alternative-lower"],
+    [(0, 1e-6), (1e-6, 0), (1e-6, 2e-6), (2e-6, 1e-6)],
+    ids=[
+        "alternative-higher",
+        "alternative-lower",
+        "nonzero-alternative-higher",
+        "nonzero-alternative-lower",
+    ],
 )
 def test_exclusion_readings_at_micro_threshold(
     tmp_path, frozen_value, alternative_value
@@ -69,6 +74,12 @@ def test_exclusion_keys_normalize_scenario_id():
     assert excluded["scenario_id"].tolist() == ["42"]
 
 
+def test_exclusion_keys_normalize_reference_scenario_id():
+    reference = _reference().assign(scenario_id=[42, 42, 43])
+    _, excluded = split_reference(reference, [_entry(scenario_id="42")])
+    assert excluded["scenario_id"].tolist() == [42]
+
+
 def test_exclusion_lookup_preserves_key_order_and_entry():
     record = _entry(scenario_id=42)
     assert exclusion_lookup([record]) == {("42", "ssi"): record}
@@ -90,9 +101,12 @@ def test_exclusion_reference_tolerance_boundary(at_tolerance, outside_tolerance)
 
 def test_no_exclusions_returns_empty_slice():
     reference = _reference().rename_axis("source")
+    original = reference.copy()
+    expected_scored = original.reset_index(drop=True)
+    expected_excluded = original.iloc[:0]
     scored, excluded = split_reference(reference, [])
-    pd.testing.assert_frame_equal(scored, reference.reset_index(drop=True))
-    pd.testing.assert_frame_equal(excluded, reference.iloc[:0])
+    pd.testing.assert_frame_equal(scored, expected_scored)
+    pd.testing.assert_frame_equal(excluded, expected_excluded)
 
 
 def test_split_refuses_a_mismatched_frozen_value():
@@ -102,8 +116,9 @@ def test_split_refuses_a_mismatched_frozen_value():
 
 def test_split_preserves_scored_columns_and_reindexes():
     reference = _reference()
+    expected = reference.copy().iloc[1:].reset_index(drop=True)
     scored, _ = split_reference(reference, [_entry()])
-    pd.testing.assert_frame_equal(scored, reference.iloc[1:].reset_index(drop=True))
+    pd.testing.assert_frame_equal(scored, expected)
 
 
 @pytest.mark.parametrize(

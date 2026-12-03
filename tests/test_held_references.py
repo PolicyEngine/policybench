@@ -1496,13 +1496,20 @@ def test_disk_loader_validates_document(tmp_path):
         load_held_references(path)
 
 
-def test_predictions_must_be_a_mapping():
+@pytest.mark.parametrize(
+    "predictions",
+    [[[model, 50.0] for model in MEMBERS], [50.0]],
+    ids=["pairs", "values"],
+)
+def test_predictions_must_be_a_mapping(predictions):
     flag = _flag()
-    cluster = flag["clusters"][0]
-    cluster["predictions"] = [[model, 50.0] for model in cluster["models"]]
+    flag["clusters"][0]["predictions"] = predictions
     kept, report = apply_held_references([flag], [_record()], PROMPTS)
     assert kept == [flag]
-    assert report["not_applied"][0]["reason"] == "unexplained_consensus"
+    (stale,) = report["not_applied"]
+    assert stale["reason"] == "unexplained_consensus"
+    (unexplained,) = stale["unexplained_clusters"]
+    assert unexplained["predictions"] == {}
 
 
 def test_integer_member_predictions_receive_the_correct_explanation():

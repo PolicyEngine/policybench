@@ -145,7 +145,9 @@ def verify_exclusions_against_reference(
     """Every excluded output must exist and carry the recorded frozen value."""
     if not exclusions:
         return
-    indexed = reference.set_index(["scenario_id", "variable"])["value"]
+    indexed = reference.set_index(
+        [reference["scenario_id"].map(str), reference["variable"].map(str)]
+    )["value"]
     for entry in exclusions:
         key = (str(entry["scenario_id"]), str(entry["variable"]))
         if key not in indexed.index:
