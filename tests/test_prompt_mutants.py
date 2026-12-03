@@ -86,7 +86,7 @@ def test_input_fact(field, value, country, line):
 @pytest.mark.parametrize(
     ("country", "person", "lines"),
     [
-        pytest.param("us", Person("spouse", 40, 0), ["Spouse:"], id="P14"),
+        pytest.param("us", Person("adult2", 40, 0), ["Spouse:"], id="P14"),
         pytest.param("us", Person("dependent2", 10, 0), ["Dependent 2:"], id="P15"),
         pytest.param(
             "uk", Person("qyp1", 17, 0), ["Qualifying young person 1:"], id="P16"

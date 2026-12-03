@@ -36,15 +36,19 @@ test("only program notes with bullets render as disclosures", () => {
   ]);
   expect(html.match(/<details/g)?.length).toBe(1);
   expect(html.match(/<summary/g)?.length).toBe(1);
-  expect(html).toContain(getVariableExplainer("us", "snap")!.summary);
-  expect(html).toContain(
-    getVariableExplainer("us", "free_school_meals_eligible")!.summary,
-  );
   const detailsStart = html.indexOf("<details");
   const detailsEnd = html.indexOf("</details>");
   const disclosure = html.slice(detailsStart, detailsEnd);
   expect(disclosure).toContain("<li");
-  expect(disclosure).not.toContain(getVariableExplainer("us", "snap")!.summary);
+  for (const variable of [
+    "snap",
+    "free_school_meals_eligible",
+    "state_refundable_credits",
+  ]) {
+    const summary = getVariableExplainer("us", variable)!.summary;
+    expect(html).toContain(summary);
+    expect(disclosure).not.toContain(summary);
+  }
 });
 
 test("program notes carry no miss-pattern labels or fallback copy", () => {
@@ -58,6 +62,11 @@ test("program notes carry no miss-pattern labels or fallback copy", () => {
     }),
   );
   expect(html).toContain("Program notes");
+  const notes = html.slice(html.indexOf("Program notes"));
+  expect(notes).toContain(
+    "It subtracts nonrefundable credits actually used, such as CDCC and the nonrefundable part of CTC when applicable.",
+  );
+  expect(notes).not.toContain("TANF");
   expect(html).not.toContain("Common misses");
   expect(html).not.toContain("recurring miss patterns");
   expect(html).not.toContain("What the error reads show");
