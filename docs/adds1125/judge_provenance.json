@@ -1,0 +1,2445 @@
+{
+ "counts": {
+  "isolated: first-party api_key": 4,
+  "isolated: setup-token 2": 170
+ },
+ "note": "Provenance of the 174 new judge verdicts in the stage that adds Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon, GPT-6.2 Astra and GPT-6.2 Sol: the cases it re-opened, each because one of those models joined it. Each entry gives its verdict's and prompt's sha256 and the fields its sidecar (verdict.meta.json) records. Judge model reported: claude-opus-5-5 (174). Effort recorded: xhigh (174). Judge template: v2 (174). Isolation: isolated (174). An isolated entry's sidecar records the isolation scripts/run_audit_claude.sh ran its judge under (judge_isolation) and a token or first-party API key login (judge_auth method oauth_token or api_key), and its transcript passes the runner's checks. Counts are by the group of the account each sidecar declares.",
+ "verdicts": [
+  {
+   "case_id": "us__scenario_000__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:41:56.617504+00:00",
+   "prompt_sha256": "85bb777b92424b7c59cb11e90a518e20ade8decc0e9cd1a612a31f08f9dca758",
+   "verdict_sha256": "c75256d27f87d06953d975827b315af7d9430db78b8e6b1529c8c17c30e6cd12"
+  },
+  {
+   "case_id": "us__scenario_003__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:43:55.455690+00:00",
+   "prompt_sha256": "8cbe2644aaae3c5a553630445463a12abc601b56118813548f7d97b85c754669",
+   "verdict_sha256": "ec4555e74a6bd81adb42f71d0839208c9dabbe4e1d1968dac6ddadd7830b0ee0"
+  },
+  {
+   "case_id": "us__scenario_005__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:48:20.641027+00:00",
+   "prompt_sha256": "0fee275eb635883ca8009960a01aadde3bc0bc132956d5b3941a2a20c9737744",
+   "verdict_sha256": "3fd1456572beab0e901d6d385199b5e261e96143a37c89e92e1b0fd9c41efb37"
+  },
+  {
+   "case_id": "us__scenario_005__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:50:01.257763+00:00",
+   "prompt_sha256": "9621a78875fb1634242b068b32ac2383222bd01b4529dccfd95170209ebc9734",
+   "verdict_sha256": "deb5985cf5bdd150fe06d8085a32e11d6d2c58e2ae8811f5a2b8c41459d3e73d"
+  },
+  {
+   "case_id": "us__scenario_005__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:54:11.173346+00:00",
+   "prompt_sha256": "096fead4ead02cdb8d3c94c338892a706180b7cefda75a0d9e99a704e414fbbf",
+   "verdict_sha256": "de828d1e10d422889f464aa9b9bc638e3b8c02bbce47e633333483998a64302c"
+  },
+  {
+   "case_id": "us__scenario_007__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:54:50.482621+00:00",
+   "prompt_sha256": "75bd345921c0af56e70751f07fb3cb7b08a4569690bf9eb1f24ff6d072a517dc",
+   "verdict_sha256": "899ac28174ee4b00bfb95c6c46ebdff525b7b2e0576318be5e8fd5c7f8604852"
+  },
+  {
+   "case_id": "us__scenario_007__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:56:45.520427+00:00",
+   "prompt_sha256": "5e50b5bbf25654106541339e5ce72102ea16b935d920e1d174bcde6e34ad5a05",
+   "verdict_sha256": "75721cfebb9cb6466c017795b3915a5a77a3f81dfa923b88e5a5c5a8eab894ef"
+  },
+  {
+   "case_id": "us__scenario_008__child5_head_start_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:57:08.320270+00:00",
+   "prompt_sha256": "19e4fe72b6743ebe2ef536d5c1ed7614b0b37d9fc2345a592dfa308f5e53ba6b",
+   "verdict_sha256": "be02b5b85846d2287d2fff32b59024daee5be0ab400dd85438f4975293b59f40"
+  },
+  {
+   "case_id": "us__scenario_008__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T12:58:29.452438+00:00",
+   "prompt_sha256": "40a13f66f218dcce5501d7109804fc1669c7449398094dcebb5f114b3beb904d",
+   "verdict_sha256": "02b2000623b2d57661a54c5059c68f0006971c81ba2b243fae2d295d40483d69"
+  },
+  {
+   "case_id": "us__scenario_008__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:00:02.596554+00:00",
+   "prompt_sha256": "a8d7406a62e286d8456ed33011091d7221beaa09b117c58b857987a7828f4b32",
+   "verdict_sha256": "de5744a6c71c6d254d186f02b8753f60d85682052519f43151ebd67e90c9a532"
+  },
+  {
+   "case_id": "us__scenario_008__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:02:03.799882+00:00",
+   "prompt_sha256": "e7526b017fb34132a78c74cacc577b73803611a390d32c66202dd08c4a7cff1d",
+   "verdict_sha256": "56c2d7896876cbf54a3f289d138d0b1e7e4a6ef835645eb3a673032373c591a1"
+  },
+  {
+   "case_id": "us__scenario_012__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:03:10.362844+00:00",
+   "prompt_sha256": "c94832dc563597533672ee815580f4ec80d1fed0dc25624f3dacd1a13bfe177a",
+   "verdict_sha256": "a36184e30c15266ec7c9e9f295d6262a5f4192000b129db29c359c3946c9b353"
+  },
+  {
+   "case_id": "us__scenario_012__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:04:40.640734+00:00",
+   "prompt_sha256": "fde1fc6647af64e81579983c89dd02a3779f89a1c2fb3803c735723756fda39b",
+   "verdict_sha256": "834fe82091dfad724c1ffc961b02c7d250194b8bc39742a867710b9ef67ff77a"
+  },
+  {
+   "case_id": "us__scenario_013__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:06:07.770329+00:00",
+   "prompt_sha256": "033fb5e38653d2fcb73f4ef4bd0391ccd8a190531490d3db4b3828c7107ed7a0",
+   "verdict_sha256": "ff35eb64a65321299ef985c5cc74b70f3b856a942966c331d78810b0778aaf85"
+  },
+  {
+   "case_id": "us__scenario_014__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:07:18.493457+00:00",
+   "prompt_sha256": "e8292384c5481ee9b461e7237c634c9d2e5177d03ca09d3c7f58c3081251b6f1",
+   "verdict_sha256": "8aea36fdc78d16d6e0ef5e7ebd20870f73ec0313e022a5c1c11ea77ad8b1b59b"
+  },
+  {
+   "case_id": "us__scenario_014__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:08:05.793662+00:00",
+   "prompt_sha256": "83b38baf2e75c250f51bd6e3aaec0c6a1b18b0e545cf18bbd5a847e4009c35f3",
+   "verdict_sha256": "2c14ddde973413102788f1c335186d57e003de9bebdaea66797b67d1b198a6b2"
+  },
+  {
+   "case_id": "us__scenario_014__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:09:42.289225+00:00",
+   "prompt_sha256": "0b2ea2c947f8f1e8b048c2d763b1d50571aa4d28bde1ec60f19b6c1d475dd89c",
+   "verdict_sha256": "a5638262247ef87c6a07bd0a24d92d937cf31dc71e8fa0ff612b645603660a4c"
+  },
+  {
+   "case_id": "us__scenario_015__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:11:00.398166+00:00",
+   "prompt_sha256": "888e1a6cedc973b4987911dd74a9080926753b0d454b23180bdd54ecfae95a90",
+   "verdict_sha256": "faf41baaf97fff864c7e4caacf202b1dbd3b6c72779e45db33a36c397220bc12"
+  },
+  {
+   "case_id": "us__scenario_015__local_income_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:12:16.769780+00:00",
+   "prompt_sha256": "ee0022873abbd5464873dff6c1b59c65693c6e8c2fd95fe1e28a3653209e0aaa",
+   "verdict_sha256": "4000bc1fa4777d3b12605add3bd9be7725f98ad225031c1a91cd7082c4466906"
+  },
+  {
+   "case_id": "us__scenario_018__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:14:40.161569+00:00",
+   "prompt_sha256": "c560f4e478c66f561dadfcdbe19537aa18da29a907c25b6fb44595d3cb12b8e8",
+   "verdict_sha256": "5e950690f4323a1e20a10916f2b04aada55ad2d3227c00a07a5f3f7a476ef35c"
+  },
+  {
+   "case_id": "us__scenario_018__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:15:01.261048+00:00",
+   "prompt_sha256": "d95f829ef410d58273f5b8463c0261c85737a83131ab006b723f1274bb9ff493",
+   "verdict_sha256": "fec64963260e708447e45fc0408659576d30845952c3bd8135300588dd314bb8"
+  },
+  {
+   "case_id": "us__scenario_018__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:16:02.011523+00:00",
+   "prompt_sha256": "95611979a2cb5fa50c61dfe02ba1d5aad7f87e522e8a679d9d5ff3958a10b6cf",
+   "verdict_sha256": "e204d4048d6bcfd0723631a88e2469d66f38423c46b599ee84d341f2bb7375cd"
+  },
+  {
+   "case_id": "us__scenario_020__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:18:07.388507+00:00",
+   "prompt_sha256": "808fa35a82d8e81d44eeb507261596116e7688c839283e7f338b3217a9acf1b8",
+   "verdict_sha256": "057bc94b660f10d40dd7f8725d3a67b6b01760558de56013e3fcdeafe409a725"
+  },
+  {
+   "case_id": "us__scenario_022__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:20:24.591070+00:00",
+   "prompt_sha256": "72e58be075b85a82f803653c111f1352d707343386f8ce3f8d9103e1bce8938e",
+   "verdict_sha256": "881d3949bcba0a295e2bde747d5247ea91d4adfaedc88b0653352f0259938e99"
+  },
+  {
+   "case_id": "us__scenario_022__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:21:18.339879+00:00",
+   "prompt_sha256": "d95093a172be474982af94359f2e47d1f6df74596d37289ab496f0f94339411d",
+   "verdict_sha256": "e7f1e979289e7c1989802c0728c19b1911a806384c3470580bf3fe94bf1c3d4b"
+  },
+  {
+   "case_id": "us__scenario_022__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:24:11.117256+00:00",
+   "prompt_sha256": "16aae4b063276722a5c8457c1699aef2d12a27be70db2043a5534bb41b0fc81f",
+   "verdict_sha256": "89e8080f730fe992379bc31889e2dabfbeea79319d0f458afa9ef77f6e948ed4"
+  },
+  {
+   "case_id": "us__scenario_023__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:25:36.539469+00:00",
+   "prompt_sha256": "821df861a3043f9b088dae6f3104c680fb42be976943b72b0046f8d58315f2ba",
+   "verdict_sha256": "4135a31d3a48c4bc72f0d82e9e7f62e9f45643c4d38fdb0f9891fdfcca88e255"
+  },
+  {
+   "case_id": "us__scenario_023__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:26:41.299531+00:00",
+   "prompt_sha256": "1520a3c1c34fda6191367ab67e0597be5560de0429be92f40bc82929767d0c57",
+   "verdict_sha256": "9dfd29bc9b94dfa0f9bd92382991e28f3442a960a7377a7544847c5888697667"
+  },
+  {
+   "case_id": "us__scenario_023__free_school_meals_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:27:00.270377+00:00",
+   "prompt_sha256": "8786e97f0991819670adaa183a3279b17cb6b93949db78c419f948b4e737862e",
+   "verdict_sha256": "4dde09a39286921cf824e9d95a16d65a082b584f570c58e1f0d39b58c623e693"
+  },
+  {
+   "case_id": "us__scenario_023__head_chip_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:27:12.632566+00:00",
+   "prompt_sha256": "edcd242c28d3115438287c2bdab209684ff56a528da131d88fee8cc1c285b715",
+   "verdict_sha256": "d9cc3e604773cceb69d66f4459213aead705f0145bd410489d041db4443436b4"
+  },
+  {
+   "case_id": "us__scenario_023__head_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:27:52.269725+00:00",
+   "prompt_sha256": "e2ead6e34cc49f610b06a5488ff7909711367f9b4295f4ee3c1dbad598053c6c",
+   "verdict_sha256": "66b4d9ca8d1debf240b392f100413054875f006b7b7e802a2ccd4d625debcfe6"
+  },
+  {
+   "case_id": "us__scenario_023__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:28:06.238903+00:00",
+   "prompt_sha256": "e9cc5259b0806678283cf9523f6ca55285891504316115afbd1be4369f6d2164",
+   "verdict_sha256": "065cc9a10040f11b5397f9cc1f4000e82074963a6bbbe5d87821391f1125c49d"
+  },
+  {
+   "case_id": "us__scenario_023__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:29:12.167132+00:00",
+   "prompt_sha256": "60538cea64d210ced51d3a19ee340ff63ccb987e0b2894fbe3bbada90c018989",
+   "verdict_sha256": "75f78de8e0ee7c9f90e302e400d485afbd6b12973861e4f2ecb44354e6a354fb"
+  },
+  {
+   "case_id": "us__scenario_023__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:31:01.328815+00:00",
+   "prompt_sha256": "1e0c7fda5d31131af00ac67f1fded9bb5d79f9c5194ebeac49d4d2f1b45f0968",
+   "verdict_sha256": "39af4029766948d37094229ccf588c898b547c6c6d553e4884dffae2c74a5645"
+  },
+  {
+   "case_id": "us__scenario_023__ssi",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:32:06.686367+00:00",
+   "prompt_sha256": "18b5275b44108943b69da62981dd8fc4a9e39edbbd933f87239fe1f5859b0b6d",
+   "verdict_sha256": "66fb2d3c8e8c5b24513e774f7564244a140988d2a898da04a10dd49805ca7309"
+  },
+  {
+   "case_id": "us__scenario_023__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:34:02.897146+00:00",
+   "prompt_sha256": "c83fe3a8a4c093dbdf95ea8272d73a1dba48a348155d1599abbffccf9a6f19ed",
+   "verdict_sha256": "30ef88004e0553dbe540fa1f10d5d15b43c0573ec8149dd51803ecac1814b7d2"
+  },
+  {
+   "case_id": "us__scenario_023__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:35:35.834340+00:00",
+   "prompt_sha256": "9b7f73df4d3221bbabbd4060e76be4633e2a96eddc8630098958c26005faa94c",
+   "verdict_sha256": "427ec59f3b54cdb43720ee2206f59a316f4ad86f683f73205040332418413506"
+  },
+  {
+   "case_id": "us__scenario_025__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:37:14.724233+00:00",
+   "prompt_sha256": "c1894dcdfb403556ef2e9c5bf7b884e09d6b5d36d244820dfc238645fbafc005",
+   "verdict_sha256": "fd7325cb1a22bbd418205c8993c9a0398d0a879cfffeeab1d318136761588c67"
+  },
+  {
+   "case_id": "us__scenario_026__child1_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:38:41.831555+00:00",
+   "prompt_sha256": "72e335641aa158b2f35146effaad272f3079aee96e79b2540aaf3c0f308424e8",
+   "verdict_sha256": "499239a25af021c2e1bdbc95cbac2c9e85e7f7b495c6c4b00ed3b2ba1de4743c"
+  },
+  {
+   "case_id": "us__scenario_026__child2_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:40:12.910189+00:00",
+   "prompt_sha256": "8c5925424091496ffd2226c13b0cda01aa122f0ec3fccbc305902ac8e8a54d89",
+   "verdict_sha256": "0185008647340ef27282a0cab4f7d8a79f164b067dbf8175cedcb710158e29ac"
+  },
+  {
+   "case_id": "us__scenario_026__child3_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:41:45.529023+00:00",
+   "prompt_sha256": "250752d1bbcbfd85cd3d0b71de2a48778fe9da0d8aadc9dcaf748937af375cb7",
+   "verdict_sha256": "24ac6aacbf7ed7d01fb84541a09df229ec0b81ecefbabcdad2cf2e5e2875cb70"
+  },
+  {
+   "case_id": "us__scenario_026__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:44:00.243499+00:00",
+   "prompt_sha256": "42bc1110e3586d2327900a10da4be27656614fe9889e67151a1ea0701d1603fc",
+   "verdict_sha256": "00e1867e890b707bd00c79d8ee49d521f3b3778da2f92b622255e32fbb451902"
+  },
+  {
+   "case_id": "us__scenario_028__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:45:29.847669+00:00",
+   "prompt_sha256": "bf09e636d6ff90b53d1c05ace58b4643ec92e76a0e9fffb8caeff68d5b8e1c14",
+   "verdict_sha256": "9119e6a49a2f033a93761ce917ebc2662df343d4d04b2b3817a17f246d4665bb"
+  },
+  {
+   "case_id": "us__scenario_028__free_school_meals_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:46:46.448394+00:00",
+   "prompt_sha256": "3f73fc3ebc50751d39a0d7990012e3aa3565e78100d25ac38a129332c210651e",
+   "verdict_sha256": "0837067264c3b0978e331ccf158e994a6a5467a583bcb9724a0e8f20246260a5"
+  },
+  {
+   "case_id": "us__scenario_028__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:47:32.570236+00:00",
+   "prompt_sha256": "1e5ba5da8b9a5b4692593326ef7f866787adb4886b7074908234caabd7ff7e45",
+   "verdict_sha256": "14ab359d04c440377a6456b70b47276a9775b51b4d3fdec3bce0dd8438eadb13"
+  },
+  {
+   "case_id": "us__scenario_028__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:48:38.580638+00:00",
+   "prompt_sha256": "4d81562dede024f0f8c53f7714f8f55557e437054f41dad5ee7ce8693f2118d1",
+   "verdict_sha256": "9b075ddc8317b8b10cfcdc46d130e9cded4879113c6c253e407689711a60935f"
+  },
+  {
+   "case_id": "us__scenario_029__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:49:35.645757+00:00",
+   "prompt_sha256": "07ef3220f42136f6b3199ee8c07022457abb08894b97ba5b42b9b1fa43c1ab6a",
+   "verdict_sha256": "57093fcd84f2ffeb7366a800a07c965f867fe13a2c6f3857877bc085c33ca5a3"
+  },
+  {
+   "case_id": "us__scenario_030__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:51:23.183332+00:00",
+   "prompt_sha256": "69c3a4a0ce4293aa65893011e851ca030d23b79fc938d7d14d50066e3a5b7377",
+   "verdict_sha256": "409824fe6cfe140e91559ee662e2734622d955fee6da27b1ed7c0318838e894b"
+  },
+  {
+   "case_id": "us__scenario_031__head_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:52:48.102095+00:00",
+   "prompt_sha256": "7d0ec55a713cf80f33d7ade7f1dcbafc59c75de821abc0169ea00c6e390367fc",
+   "verdict_sha256": "92c10564c7d51d07a81eb7d1c1a55333c720b34224b2864235cd65b33b7c14b7"
+  },
+  {
+   "case_id": "us__scenario_032__free_school_meals_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:53:24.067456+00:00",
+   "prompt_sha256": "86c8c7798319436dc6e18341d6813cd6c1c4ba3b42233844fcef47a8fda4e5ed",
+   "verdict_sha256": "0fe00bbcccebcca47a2782ad80422eb903f588d04cf68a40d938bbaa03c7af66"
+  },
+  {
+   "case_id": "us__scenario_032__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:54:29.149850+00:00",
+   "prompt_sha256": "53e20ae4a5c1d8dcc3aca24fd73fb555e8a5f93e0b376262248ac25a44307e2a",
+   "verdict_sha256": "ef50c98a7cb63774e1178cd7356e298960d318d428ed3847475f47bf0fc0fe68"
+  },
+  {
+   "case_id": "us__scenario_032__reduced_price_school_meals_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:55:05.512075+00:00",
+   "prompt_sha256": "257b0e09edab90c7706162d30305b9b7244f836d7f318025369a0c6099c5c4ff",
+   "verdict_sha256": "a0970f39caddafecee859502e5ea94e0afe841e67c7bf01f5201b7bb960e8499"
+  },
+  {
+   "case_id": "us__scenario_032__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:56:48.985311+00:00",
+   "prompt_sha256": "d77286bfe643b36800a49ccc242e318b85adb6e1524fe51888c64e782095af1f",
+   "verdict_sha256": "7bb9550af19ebfa8e7122cec77126aa03c55c8fed7e3b3c7d8550ec1f6757c59"
+  },
+  {
+   "case_id": "us__scenario_033__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T13:58:11.481983+00:00",
+   "prompt_sha256": "45c82cb202f6736ebfbb5ee19610ce84ef135ab0b56ad689229e64461d08c113",
+   "verdict_sha256": "33e6361c4911d89085a01628216688dc664322429287cc2682096a99e70d3c0e"
+  },
+  {
+   "case_id": "us__scenario_037__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:00:16.107267+00:00",
+   "prompt_sha256": "3b8815b6a2b060e6b6040ca0eee73012fd33e4195a277730879806411a7c06f8",
+   "verdict_sha256": "791fed479bfee9a9ea6513fdc22224106f6aa1ea73f027152b872f59583027bb"
+  },
+  {
+   "case_id": "us__scenario_037__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:00:52.739319+00:00",
+   "prompt_sha256": "b472736a7c1e36d5ec5f783a163a3d7bd48abfc66b5342f6f8204c62b3854668",
+   "verdict_sha256": "bdfa85738ade7894fcb340892a7f63367d7f2d044d2d6b12ef87cc7de53d9d32"
+  },
+  {
+   "case_id": "us__scenario_037__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:02:48.752673+00:00",
+   "prompt_sha256": "89ee8f6754ec9952b770481e2e0380c96839b3f79370892e010a6fda2b05a385",
+   "verdict_sha256": "0aabdaed3b64de1b3f5f19d29d79d0545fd20ee54907c2ecfc034ff5bb6440ba"
+  },
+  {
+   "case_id": "us__scenario_038__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:04:18.825774+00:00",
+   "prompt_sha256": "6a848e2d9b16bc10cd5bc7807e8cbc2b8f220376709c8cbc3423b46349e6bab1",
+   "verdict_sha256": "faacf419047e9914ff5d9bb352403e7af12a887b2d2d827092b58dcf7b21c037"
+  },
+  {
+   "case_id": "us__scenario_038__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:05:41.899409+00:00",
+   "prompt_sha256": "2d94179373fa36c401c624479319f27173b0822ab659b0d207328b74f86a8f2d",
+   "verdict_sha256": "d5e0579d4847891e07dc394f0b3ffa62c8f765d8b35eff3771aca6a7cb42cdf6"
+  },
+  {
+   "case_id": "us__scenario_038__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:06:35.376139+00:00",
+   "prompt_sha256": "313b77ca0c14c23f4d5bfa01bccd02fa1d9f77f4727131e731cc870e6c99d9fd",
+   "verdict_sha256": "e2504abcdfa1f6ae9c144dc8601a01f57987002c0062500b84eb02d0943a3021"
+  },
+  {
+   "case_id": "us__scenario_039__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:08:17.147753+00:00",
+   "prompt_sha256": "0e7320fa8a2605a6331f1b35457db2e13418c4415ce6b344bb64c58989475ba2",
+   "verdict_sha256": "1eb0c8305a716f18c35a87be33a21c0d4bc6412419665d6a331bacdc7000eda3"
+  },
+  {
+   "case_id": "us__scenario_039__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:08:51.873002+00:00",
+   "prompt_sha256": "f7e8ce753586ae3c2cafed8a3925e6b0b86b5e65aedb37a824ce3c7355a4ef9d",
+   "verdict_sha256": "4dc73b2aec922a37a214f277357ff9ff15cd511e97ea96583381091018283ccd"
+  },
+  {
+   "case_id": "us__scenario_042__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:11:07.223617+00:00",
+   "prompt_sha256": "942882b54ffca66dab85b114b44e18c14b6024c7d9baa2a2b1d8b172fc942f8a",
+   "verdict_sha256": "2d8d7631e56fbcae2239d214eb2e11c5edd3298a12112167e30ffa681ab3bb14"
+  },
+  {
+   "case_id": "us__scenario_042__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:12:06.586951+00:00",
+   "prompt_sha256": "c479daf813995a03bc0dc1c57cad1f3da270337544d8640b1b9bcb71ffeedaa8",
+   "verdict_sha256": "c2827f319d19ac9c590f21bfd3066ab07946968d6815a9c8702cb15e5c4a6a65"
+  },
+  {
+   "case_id": "us__scenario_043__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:13:05.209142+00:00",
+   "prompt_sha256": "bdce0009c5e48e811f6bc63fd9a3e9da86e9d005c89dfc1abbaab657bf15762c",
+   "verdict_sha256": "a3e597be0e32bc2e075d6e382ba1be287676c82c2d4afd54ec1a4444ace61f5b"
+  },
+  {
+   "case_id": "us__scenario_045__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:14:20.203119+00:00",
+   "prompt_sha256": "e364039006cd799d8d7e7707ef9a876d2b44241ff721cd492dbe44c4021be6a5",
+   "verdict_sha256": "f9a1aad8a86c15b3f228e7d525d259e2d063acd71abdb3c459fc57d975fcb2c7"
+  },
+  {
+   "case_id": "us__scenario_045__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:15:35.467924+00:00",
+   "prompt_sha256": "b88c9316098e1c16e7b89d1481ba47da5571b4d28ae09e70ae0ae3566e40ba9a",
+   "verdict_sha256": "5cd4b840a9b6a3205c3de1dc500e3c3fdb551b1386f64dfc440d37834708a04c"
+  },
+  {
+   "case_id": "us__scenario_046__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:17:55.168275+00:00",
+   "prompt_sha256": "520d1cf10b954569d0e24afcea366e1a413702a5b45f39d509d3364580bd246c",
+   "verdict_sha256": "38a19729c2fdf91f25b1625526106888bfae37244cd11a732370a638c662dca8"
+  },
+  {
+   "case_id": "us__scenario_051__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:19:23.878400+00:00",
+   "prompt_sha256": "326d41479ea935e79333cf86432d8f732f771c516f513bcfe220762b7831f034",
+   "verdict_sha256": "95660ab4bae6e56697243fa8370d631608b106f8be147011d0a205385792779b"
+  },
+  {
+   "case_id": "us__scenario_051__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:20:37.765673+00:00",
+   "prompt_sha256": "535ba5c2e036bd46b19f7b9cc80ecfe32b046069336bc1b1065268c27401a7a1",
+   "verdict_sha256": "4dc550f005d70331b6a14b9a7275d77d2d9ae73ee24e8074a3f12515391fb123"
+  },
+  {
+   "case_id": "us__scenario_052__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:25:08.693663+00:00",
+   "prompt_sha256": "5139021a2876cb07c7ad53f801841b98f7dfb8d35cc6aabd2b6902a65cdb67ee",
+   "verdict_sha256": "c04d6172d463efcbc36fc9418c7d4b4f9c257eafff430bca5860dbe2d466bfd8"
+  },
+  {
+   "case_id": "us__scenario_053__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:26:34.492057+00:00",
+   "prompt_sha256": "a8e544bfcb5afab2426d762d4af91e1ba44729b22dab7976086d3cd22401dc3e",
+   "verdict_sha256": "68dd0585f7a476ec85b44d0e4ec89efb59c1815507ba1679120815bf4a2998af"
+  },
+  {
+   "case_id": "us__scenario_053__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:28:05.317182+00:00",
+   "prompt_sha256": "8239d5f3967e0fbff453307375c1c2af8a1c59aff3c4397ac1bfbb3ed8086758",
+   "verdict_sha256": "c8138b249ca34451a9f80455a27fbcde0706165e613d39fc0bca11b53270e520"
+  },
+  {
+   "case_id": "us__scenario_054__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:29:27.747475+00:00",
+   "prompt_sha256": "017ca0fd49773259cd2dc3dc918750fc559407dcde8ac72980f3af7f9cbd54c9",
+   "verdict_sha256": "513a2defe6dfd638c9df4a4e87888aa3008bc9e4dcb8726273ddf5494056c83a"
+  },
+  {
+   "case_id": "us__scenario_056__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:33:06.805408+00:00",
+   "prompt_sha256": "18848f7984d425472785a669efb1574f9247f1d92d4c855eaf2e9e16f1903f12",
+   "verdict_sha256": "4f71308bc8e587fba67f9d48b2d0666b7ee98ada4f9ec769313ebb447f273c64"
+  },
+  {
+   "case_id": "us__scenario_056__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:35:41.788275+00:00",
+   "prompt_sha256": "55cb3285fcd0bd44fb4cc9ccf30ba569c46c923bf2a0567a86c1f0aa9cca2e82",
+   "verdict_sha256": "3c1b11dd2c693cb3c0e6caff538338d334a2b19cbc15b9edc36c5b9aabdbe72e"
+  },
+  {
+   "case_id": "us__scenario_057__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:40:06.898224+00:00",
+   "prompt_sha256": "1bbc8a0d019f96176da4d8cf4b1b89b306efd6f0eece9e5157a834ee120546fc",
+   "verdict_sha256": "e37a0112670db57b1a9f64546e22bd0ab5efc5787b5d7305a4a0bf917b47e6ea"
+  },
+  {
+   "case_id": "us__scenario_057__ssi",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:42:55.575461+00:00",
+   "prompt_sha256": "bb7b7f71bb57e221b56a62ae24af74991f94168794f18d490a2329851ce72375",
+   "verdict_sha256": "70a0d252473029a134ec4dbb0048ecbdb922a92560300b42070cf6aaac0cdb87"
+  },
+  {
+   "case_id": "us__scenario_057__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:43:59.159557+00:00",
+   "prompt_sha256": "eb7bf89df9e999a53d2267e61516ba99c6c9f3bda69cb5160ecd8bd4000787dc",
+   "verdict_sha256": "fcec62f856320203c117ae2e807b537bffdb6d8beb931ab3675abb7427530bc3"
+  },
+  {
+   "case_id": "us__scenario_062__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:45:12.929745+00:00",
+   "prompt_sha256": "4c430b20a7480e5a2296fa1d0caba3f4848c5ec9755db0fde38584fd98965582",
+   "verdict_sha256": "6feeb94c37956576de39f7dc9c36a453612857247ea70675bc59e884b6b624d9"
+  },
+  {
+   "case_id": "us__scenario_064__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:47:26.990839+00:00",
+   "prompt_sha256": "660223412baf7f4a14c304d1ae62fe8fe3cb50fdeb96e99ed02399218133d2e4",
+   "verdict_sha256": "b31f59a716a2cec598760d0d79063092f4c637224914ab0e57c95ca5c4397821"
+  },
+  {
+   "case_id": "us__scenario_064__ssi",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:48:38.582669+00:00",
+   "prompt_sha256": "a16e0b3d53cdf13f758b0389b35eb7b7860b709f547e56e1b51ab2ee65098f90",
+   "verdict_sha256": "022ad5de9870740ff19e8a7bbf09a4d3612b9ec3d043fd69d0459600d90133ac"
+  },
+  {
+   "case_id": "us__scenario_064__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:52:17.353563+00:00",
+   "prompt_sha256": "0d127897d4e288d325ee73a52ff3b28f9c65ccdb3c8173bc9d104473a5fe1910",
+   "verdict_sha256": "45e5cdc3ef6f6e6b2fc8198f9308d1bf6247fbb5a48326b003798dcddeae85b8"
+  },
+  {
+   "case_id": "us__scenario_066__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:53:08.158490+00:00",
+   "prompt_sha256": "999be5ccb8e2fce7e0014c11516adc365daefe0169efc70f555750ac51f040bc",
+   "verdict_sha256": "0bf8e0804747287b779743b48fd28f41abc2ed8afa02fd8650067ae288d3ff24"
+  },
+  {
+   "case_id": "us__scenario_067__dependent1_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:53:33.356492+00:00",
+   "prompt_sha256": "2b39a1782443f17a9c31f327bdead5d630757b08f14134a85459b8bb143cba38",
+   "verdict_sha256": "dc77912f8c569b2049861d3459c60d3afc92182d6245a2557a6682647c91e041"
+  },
+  {
+   "case_id": "us__scenario_067__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:55:22.780890+00:00",
+   "prompt_sha256": "a0b3d31c36f9f25b0bee19cc535a89e6e5d7b79069787189391ecd13e4d852a8",
+   "verdict_sha256": "256c2a24cbff54f91f44d6d0576a94b04798456d4488853e7a3e38f2ed69cf1c"
+  },
+  {
+   "case_id": "us__scenario_067__local_income_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:56:44.446660+00:00",
+   "prompt_sha256": "87195ef3a8ab1b054592289b86dd8bd8d1bbfe0e7fc7e9331924b2e67ac4215b",
+   "verdict_sha256": "f3e1c27d753d4c6678fc9dd440e818723bb5c982cc48d6b419afadf33bfc0460"
+  },
+  {
+   "case_id": "us__scenario_067__ssi",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T14:58:43.965118+00:00",
+   "prompt_sha256": "9823f41a4a2c217b7a1016666c712ce85e12bb0586b203fc9b225817a8800acc",
+   "verdict_sha256": "c986612d58a274a19bdece07f1b127ed13c7ccdae605284cd87ec2d297e62ce6"
+  },
+  {
+   "case_id": "us__scenario_067__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:00:00.760545+00:00",
+   "prompt_sha256": "c73cc4aa2f682090c928d64f759ed807197cf43bf2efdff8538d78ca4ec7609f",
+   "verdict_sha256": "8e6407401123dc3b761a28002e524d3f7f0f4a4d4ea2cbe46d0318c02f989bd7"
+  },
+  {
+   "case_id": "us__scenario_068__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:01:13.137710+00:00",
+   "prompt_sha256": "c67103474bf99ac0c93fbe626683e8f3d385c57612c0adcde7615096b574c976",
+   "verdict_sha256": "196b07dff8c09b5ad1cc7b96b4fa295bef64d14a8f33a6d82e2a58b4154f9096"
+  },
+  {
+   "case_id": "us__scenario_068__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:01:52.438904+00:00",
+   "prompt_sha256": "0601664c19d8962d6fdeaa364a7f83d1d07a66439e7888683abfe355e0fc85f8",
+   "verdict_sha256": "d478867f44457bd1f4053584580ac779f87268a744269e6bd82e28f546bd7718"
+  },
+  {
+   "case_id": "us__scenario_068__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:03:05.186168+00:00",
+   "prompt_sha256": "86a183b873a07c007c21a1ce7a1f3d057ed3a1f469bf3fb4c296c4ea81770359",
+   "verdict_sha256": "1e9100c831832b4502217370e9f9ae53c02e67b61e5724af948348a550883c7b"
+  },
+  {
+   "case_id": "us__scenario_073__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:03:44.211218+00:00",
+   "prompt_sha256": "d6da87d3c875341af55cd7c7ec1d370f46fe26add21b6488b0358712eecda59c",
+   "verdict_sha256": "edc04dba3c242eac88d04e9153d80ed9987de8c853cf2ceebc20f8f0ca3e0d6f"
+  },
+  {
+   "case_id": "us__scenario_073__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:05:07.739382+00:00",
+   "prompt_sha256": "d36b7e6816fdcda3259073cc0d9c09961380096a568a4e202dc352d28217c0e9",
+   "verdict_sha256": "c85364652e200d20032df24ac9390c35e263edb1214dfc03e8425e0c502e306f"
+  },
+  {
+   "case_id": "us__scenario_074__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:05:56.836433+00:00",
+   "prompt_sha256": "a0fc57e66f7b5c3b1b9ff31594b7dac705fc3065a2b415772e586301d7306b2c",
+   "verdict_sha256": "9e40371dfc6bd1a98384d88359271dc827a68e87441f21947c6278d5b2dab76f"
+  },
+  {
+   "case_id": "us__scenario_075__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:06:27.090656+00:00",
+   "prompt_sha256": "63aed75ffa133a2e207f3bdac16e2975d2a9126a8a0ff5dbf04a5004f8036cf3",
+   "verdict_sha256": "0fc0842c1af4bdb77d6a8b9a747d3c4010a1b4e45704bdd65fc5f65e1c62bc3b"
+  },
+  {
+   "case_id": "us__scenario_076__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:08:19.303701+00:00",
+   "prompt_sha256": "0156d0b5147e7048617b3cc5a64d285cd45ebc643dc2402018c4c508344b8513",
+   "verdict_sha256": "4a5c658ab1df97db30f2a6f17b8c4555b25cc3a247a74b92d1025976cebcf822"
+  },
+  {
+   "case_id": "us__scenario_076__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:10:07.499056+00:00",
+   "prompt_sha256": "d6ed33ddb1d4b643929b465f40f67b91b096fd12a2f13258bca83ebcff66bbf4",
+   "verdict_sha256": "47cd544d46c4230fccf311ae5953fe75d15cbc003a6404b2ddac5e6133b35240"
+  },
+  {
+   "case_id": "us__scenario_077__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:11:23.897485+00:00",
+   "prompt_sha256": "c991f19a2850001f15429878c26ef5b0360e2e456622ba24cf6de7d3461d3059",
+   "verdict_sha256": "901fb7e9c8a0a2183277598b1a6084a0ae2d9cbfbdaf893d75b1800e7ca8b499"
+  },
+  {
+   "case_id": "us__scenario_078__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:13:25.567289+00:00",
+   "prompt_sha256": "34b35d08d905109e5fe6dcadd6247a94f13e1158f1a686d6bb8924a32a57d477",
+   "verdict_sha256": "b339a504f669aa01827747c5bc0d8e74cc7025e295daedcb9aec539c932cabbb"
+  },
+  {
+   "case_id": "us__scenario_078__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:14:49.538581+00:00",
+   "prompt_sha256": "c12b728f829a5b0427e89880b97929cf3d950c5967c2c73b43621e4d769e6cb3",
+   "verdict_sha256": "19e9024f44dbbc1bc6846089b23dd3cbd9ab539a35d6927a904f70e109e3c7a5"
+  },
+  {
+   "case_id": "us__scenario_079__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:15:33.614154+00:00",
+   "prompt_sha256": "54207ece4907d7cb2910e469dc0fded2d0b9e9404e80054539572cf35eb08103",
+   "verdict_sha256": "14220ee1b2a52bd9fba93ab1e78e543e3b562bee5440cfe9792a34fa287b081f"
+  },
+  {
+   "case_id": "us__scenario_079__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:17:04.726587+00:00",
+   "prompt_sha256": "6da08b7e551f5b4b03797f524f8b0bddde2841ad94438e78328b97944138bb6d",
+   "verdict_sha256": "309a1f89aa6490c35243b790219b4599a40631b88feb680e56d721c8af521569"
+  },
+  {
+   "case_id": "us__scenario_080__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:18:27.337183+00:00",
+   "prompt_sha256": "3c3c25602245d18d40b2872ae02f1301c27c47d8b7da6096a7454481a74fa4f9",
+   "verdict_sha256": "778171f9f5843c787465d2fda4d454ad6f409ad6822a529b547235a53b20f593"
+  },
+  {
+   "case_id": "us__scenario_081__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:20:25.334220+00:00",
+   "prompt_sha256": "474f86931d1d278b1cb6b5bc70a349fe54774b36cf10612697c656b5ed334d49",
+   "verdict_sha256": "0a6fd6727d143f9495c91a6005640e976d527f1e143e77fe91d726a5091f865f"
+  },
+  {
+   "case_id": "us__scenario_081__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:23:02.744525+00:00",
+   "prompt_sha256": "79b97ab11a10d07acc22cd861b0c1196d422ca8daa5727ee8f62b4ea6ddd8f07",
+   "verdict_sha256": "4fb879cca3419978855337d464e9f56cee47df1366d48ad1191002559f407ce5"
+  },
+  {
+   "case_id": "us__scenario_081__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:25:16.611333+00:00",
+   "prompt_sha256": "80d3fcd80dd0091f6da583443b5abd0d241e5f0e058e61f0a6c71f1cc2a745d5",
+   "verdict_sha256": "e5ee2aeefc3b53a206dd90aa2b50b94f1eccab6450d48c79c4ac9688f17599b7"
+  },
+  {
+   "case_id": "us__scenario_082__child1_chip_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:25:39.564318+00:00",
+   "prompt_sha256": "432d620a7a5f4981a5f4bcbe9f1f6f0600a6687895d8ae1d840aca64a447d23e",
+   "verdict_sha256": "d2e83bad2aa2b1a737f8fb146840e17600d689698f950abdbce3da25add5b8ba"
+  },
+  {
+   "case_id": "us__scenario_082__child1_early_head_start_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:26:02.876869+00:00",
+   "prompt_sha256": "37a4d0005865e09e67de8f3e59317b7e3bcfa7922f1bf2c9bd76d6dfbddeb062",
+   "verdict_sha256": "9c055df85ec6a3100fb61b5d44ebd029c509acc1c6720c90ea6b44311abde590"
+  },
+  {
+   "case_id": "us__scenario_082__child1_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:26:28.014787+00:00",
+   "prompt_sha256": "a82de54692181664c0be944fd907e59495a5fff75d2dae929d97c751cbad37ab",
+   "verdict_sha256": "86759f07a42593eaedbd65302e4e52a48c6f9fc104aadb300977677a57c3f3a9"
+  },
+  {
+   "case_id": "us__scenario_082__child1_wic_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:26:43.613067+00:00",
+   "prompt_sha256": "6d1a7a34b4c804b1983657d46cd62197f188095360b0da3dc223aa040c72a06f",
+   "verdict_sha256": "ba0c1fc43572de2291521e7533d97e4ad41edc4459ddacc02128b996cbd9bb61"
+  },
+  {
+   "case_id": "us__scenario_082__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:28:52.772810+00:00",
+   "prompt_sha256": "ea3bb5628c8c7da0fe92255afba9b1893bbb483a64b2774ba868612daaa1a334",
+   "verdict_sha256": "077cabcb195e2cf00f8bc0aa7a5ec9b50a20a1fe314c1ce29835a2ef854d0c01"
+  },
+  {
+   "case_id": "us__scenario_082__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:29:24.480664+00:00",
+   "prompt_sha256": "e47c9d5f93a6d1b18fffd7cff06d4af2ed84efd7e93ee22c0afcd48442ae4c6b",
+   "verdict_sha256": "cbe05886afa4b83b229d3840aa50dd24b8d52a4e30c91b0b97754fb87b80afb0"
+  },
+  {
+   "case_id": "us__scenario_082__local_income_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:29:39.537043+00:00",
+   "prompt_sha256": "5f2709c6619f3548fd7b889cfa45f766f2dc084628f2b1e9c66ede49189f9e40",
+   "verdict_sha256": "6b4734331955109a12cc872c3bdbe9800c8d793c23896cd76004dc5628cf4cad"
+  },
+  {
+   "case_id": "us__scenario_082__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:32:44.630085+00:00",
+   "prompt_sha256": "f98a4a2eedc2aadf5c662b622b2706a98f0eed7d677fb811b3442258e2d4c9e6",
+   "verdict_sha256": "a2a3a62aa6cbe5912318ba5efa2ce83e1ecc1d04d1483480616c052988aaa8cf"
+  },
+  {
+   "case_id": "us__scenario_082__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:36:33.158951+00:00",
+   "prompt_sha256": "78ac661b67d5eb772276f32699d6e1e27f668f2247148e6aad8295c9c51153ca",
+   "verdict_sha256": "c210ea2b105387e685ad877bdcd5ef619c63a0ed1318f235354b676dcfef8f01"
+  },
+  {
+   "case_id": "us__scenario_082__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:38:02.393023+00:00",
+   "prompt_sha256": "ad8b4c08f7c02ff4a1b18d2f36d948d7f09c431a94f918923c9e65bdf805d735",
+   "verdict_sha256": "605701af4a68f8b6727b3b540ed2298c34aee9b83a42c2f317da3fa255937112"
+  },
+  {
+   "case_id": "us__scenario_084__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:39:07.176413+00:00",
+   "prompt_sha256": "ee108c8a1ad5ccabf172ba4f897b4bfeeda27bd84dc2d35f157a1c2cd92bb758",
+   "verdict_sha256": "9cc89bd8dbadcb470c0b4afeb01cd5f9f838bb49182f90ba6406fdb142708460"
+  },
+  {
+   "case_id": "us__scenario_085__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:40:26.448303+00:00",
+   "prompt_sha256": "03b5154cd1dfae9349b10411ce3b44e5a26fbd8559f3fd57877a15412ba253ee",
+   "verdict_sha256": "67ef802197d2c4ca9d4363daaf4f1cead5dc3720144d7d955f3def0fed3d6a5b"
+  },
+  {
+   "case_id": "us__scenario_086__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:43:44.833886+00:00",
+   "prompt_sha256": "f9621cf16dbb55e01652c08fc09bbff631f0c860b617ba93f687c3113835f708",
+   "verdict_sha256": "41740c9c73a050a20282dd5b19e7d09990195fb30fe87469bfb88595fbc5b51d"
+  },
+  {
+   "case_id": "us__scenario_086__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:46:43.953159+00:00",
+   "prompt_sha256": "11f25f7762b213cdc0cc5145923a31f068bfb09bfb1b0024741f9b8bc73dab2b",
+   "verdict_sha256": "a7f56d53b3f8e4446fd7d638f369acccbc336e31ef6c3b12b1b38fab4ea9ed3f"
+  },
+  {
+   "case_id": "us__scenario_089__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:48:57.848145+00:00",
+   "prompt_sha256": "b41c440451c2949b5367e742b1ec6f825c821f1860e8e5429fced2e603c1db5e",
+   "verdict_sha256": "a7dbdaaf3827e1a5c6b9f02dd744dc7e5cfe4076b84f907187e10f0ca6704588"
+  },
+  {
+   "case_id": "us__scenario_089__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:49:46.663916+00:00",
+   "prompt_sha256": "c701505472761593cba2a6f8c7a7c8d583d5734b38062929b468993c9af42959",
+   "verdict_sha256": "6f336c2390e14847a86b3436c511e11d09be7fa7140d578ebcb01dadfee45474"
+  },
+  {
+   "case_id": "us__scenario_089__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:51:23.061783+00:00",
+   "prompt_sha256": "956cfa1c13f9e4384e55abf8c8ca6ae4a61720abde675d56e24482a4f6c2ff01",
+   "verdict_sha256": "a770765ddab658ff11ab237290fba6eb18392bd42334d445f4b09c85cedcfb07"
+  },
+  {
+   "case_id": "us__scenario_091__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:53:57.764015+00:00",
+   "prompt_sha256": "229755f1934fb6df7b051c2725005140a48862242570c25731ccd0df4d97db1c",
+   "verdict_sha256": "17ff1102879ea15aa01fc8bc7a7383ada0fc99ee67977d38446ad8553f64bac3"
+  },
+  {
+   "case_id": "us__scenario_091__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:55:46.919801+00:00",
+   "prompt_sha256": "0cfc15cd9f6bbf5bdf35f1ad6982ecb6e231193737fb57a5eeeadb0f4770e6cf",
+   "verdict_sha256": "ebd9d92f028e22ee04f0d709e995db829c1140fd9aad77cf3ddaeb193c0b8ec8"
+  },
+  {
+   "case_id": "us__scenario_093__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T15:57:45.360424+00:00",
+   "prompt_sha256": "2429d27ad828241a41a34303dca61cceeca9b88b30422f1c8ced2fea129bd365",
+   "verdict_sha256": "6382d2443a3fd73267fb319c317bd6d21649928ecd1e8459ba896cf0e2e7590b"
+  },
+  {
+   "case_id": "us__scenario_093__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:01:43.834037+00:00",
+   "prompt_sha256": "2ae31136ce8187772f5344d3572ef2814c868c65cb6720efd527dfd48d38f364",
+   "verdict_sha256": "a477dba3df3bcd6d2b48ba872caa3418f0cc12d6fa6c30641a2d83400519dc89"
+  },
+  {
+   "case_id": "us__scenario_095__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:02:39.677488+00:00",
+   "prompt_sha256": "2bd6f26f4982faaebd73aae07f47814f14810282de9283d7347d01823e86cb28",
+   "verdict_sha256": "b1176dfd9e00b3dd63050139d3e1c77edb800c54e2264b26addd00a75c90a44f"
+  },
+  {
+   "case_id": "us__scenario_099__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:05:36.585236+00:00",
+   "prompt_sha256": "7030231e8516af0918cedcba6350dbea19e007385df415745c40730345d9ae60",
+   "verdict_sha256": "90f592ba1e22bbfea3a6c22b7c27be4b05c9c0423f4fffcc16aa465207b6cc97"
+  },
+  {
+   "case_id": "us__scenario_099__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:06:44.681184+00:00",
+   "prompt_sha256": "246f00fd884301602adde3a63ad93a530cc8e5a9e14f74b914ff1be20164fb72",
+   "verdict_sha256": "560e740d08f9f37f6bb602f2411894b2615f993f24e8c0122efdd62e270968fc"
+  },
+  {
+   "case_id": "us__scenario_099__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:10:36.358967+00:00",
+   "prompt_sha256": "fc2121d99b8d6a29db7d337d0566006934ec115dac6552940230d6e0965ed9c9",
+   "verdict_sha256": "21b5bc15e25f85c62e62798d8b5ab89afff2813d8f9140dc052b27318630a2f3"
+  },
+  {
+   "case_id": "us__scenario_100__child2_head_start_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:10:52.812198+00:00",
+   "prompt_sha256": "0c1a1c9f1c3e10385e43d522062e9463236c209e27b39faca15ce08d42a2bd15",
+   "verdict_sha256": "2a9a7fbe19e586734b9cdacef2ea209d273842d83d715d2ac6fed29f328c7876"
+  },
+  {
+   "case_id": "us__scenario_100__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:12:01.416607+00:00",
+   "prompt_sha256": "c78aef3e550f7c9fa2eca8253f7a7671f2a35fb8c31cd743f2149402aa8a13e8",
+   "verdict_sha256": "60ece0b3bacabac3b9d3ae9cf89a90db402b409408ae467a1c94f9494e33fef6"
+  },
+  {
+   "case_id": "us__scenario_100__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:14:54.931861+00:00",
+   "prompt_sha256": "285c248ab3cc98a7e9b4dba89ebfd390fdaa4a995e47082307ca6e9a9abef011",
+   "verdict_sha256": "d742f6463d71248138b2e2fa616fc2509d09d0d037c043a7d499d1da826c32c8"
+  },
+  {
+   "case_id": "us__scenario_100__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:16:20.352441+00:00",
+   "prompt_sha256": "4e4f9c52d80475825723b8bb84a7d5e783f03be26655c70801f6ff775fbef10e",
+   "verdict_sha256": "74c8b728df66a1c5b1b7380e651aa6185f5d0b192c183b9a904d550cd0722c64"
+  },
+  {
+   "case_id": "us__scenario_100__tanf",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:17:49.236830+00:00",
+   "prompt_sha256": "1c6136780e3a60b1d9826b1a81498f72d3dbdfda7001ab9bce3fba042eff13b1",
+   "verdict_sha256": "f5c31b3c132846f1b7e18636618eb1f93620e6ecfe6575df1c3d384aecffe169"
+  },
+  {
+   "case_id": "us__scenario_101__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:19:19.430969+00:00",
+   "prompt_sha256": "1dd2e3211b6861fe6669c454eb22bccb6a4081e4e148ed2358cc39de16a95d01",
+   "verdict_sha256": "b3f8a147d45daed9103ec3a40bf8ecabbdcbfdc83ba5687b003b1a4ea76563ce"
+  },
+  {
+   "case_id": "us__scenario_108__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:21:37.457755+00:00",
+   "prompt_sha256": "462f145642a650c83e254be6dc1a73a89cb7372de7dcc5e8f256889bdd48446e",
+   "verdict_sha256": "2a0c89528c1b4b7659556ebb101082ba9f7d35dfea73d4c5d3f79a03c8740a17"
+  },
+  {
+   "case_id": "us__scenario_109__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:23:11.189644+00:00",
+   "prompt_sha256": "ba985035f5c3157b54f27570fd18d36fe9e23008a4c65a46a0657fe6d6ae6053",
+   "verdict_sha256": "ecf9d3c630fafcd623292f796c174690879e1a40c722d936f3b1574df58134c7"
+  },
+  {
+   "case_id": "us__scenario_110__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:25:38.761079+00:00",
+   "prompt_sha256": "1ad477df195bf2a504e3d7df6bb4ac7046fa8c779458142881a23683ea064f18",
+   "verdict_sha256": "91343e8138d000240000cced664b94fd4a785ad89dddceec1741a1d42ce76059"
+  },
+  {
+   "case_id": "us__scenario_110__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:26:21.419731+00:00",
+   "prompt_sha256": "fc1ad34e5c6a83fbaca3ae078bd8b003c1318418cf905d7c23076fc2a4df8ef5",
+   "verdict_sha256": "e25a16050d7b771baeda00b27fc497438c306a66c2a595d9f400ee41304ff73f"
+  },
+  {
+   "case_id": "us__scenario_110__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:28:06.223152+00:00",
+   "prompt_sha256": "4df4428d8da65c89cb12f7219305b2f3424125b655190dbbd711a48327bd0617",
+   "verdict_sha256": "87d2618c84b92d1c17db3aa337a9c0b2f63b149627060a91ae5c81b8ba080858"
+  },
+  {
+   "case_id": "us__scenario_112__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:30:34.115088+00:00",
+   "prompt_sha256": "e7b4aebe36b3040ddd40109d193d3c412b140f28b207df4c05980ef8d580f6e2",
+   "verdict_sha256": "1030b20d0c929ec8b058b2a5c44f4d2c6b7aee5f913842adab0d280d86bbe9c3"
+  },
+  {
+   "case_id": "us__scenario_114__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:32:23.607828+00:00",
+   "prompt_sha256": "c2078426800d09a0dc08de558d75074931c8957b73aeaf3e40aa78b844e03840",
+   "verdict_sha256": "bc441cb3bb41dd09f104b882414617947b07968abd0fc1c22a0a7e31bdbd891d"
+  },
+  {
+   "case_id": "us__scenario_114__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:35:14.531152+00:00",
+   "prompt_sha256": "f7fcb7584e692661be3ba8a89b5721867ffa6008ecc488c05a1f623aac94ea02",
+   "verdict_sha256": "b85c88f0dfce106c2f93c0f743b0e578dcd20fcb97cc0d64b0dfe0f280bc492f"
+  },
+  {
+   "case_id": "us__scenario_115__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:36:26.866817+00:00",
+   "prompt_sha256": "afed7f22d1eaef07cfc4b044de0a5b1206339e079c30f6a3e1f1f3fd1047263b",
+   "verdict_sha256": "eaad1d6030fd87539516e9d1ec479bb78d8023be06c4ccba187bcc1b9be841de"
+  },
+  {
+   "case_id": "us__scenario_117__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:40:20.891734+00:00",
+   "prompt_sha256": "ee648769e4e80f18b682c011c6c7c3c7eba11cef5d5e47295fdeb516feab52c3",
+   "verdict_sha256": "e2fd44d9e4255e557263d56b17b85e6899293c0e366d0917f1a1aea581579422"
+  },
+  {
+   "case_id": "us__scenario_117__free_school_meals_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:41:29.881493+00:00",
+   "prompt_sha256": "2c0cec8a4bfa111f6f08ab29a390a4581364fe7da71af89764bf9a67e5303f15",
+   "verdict_sha256": "668d19e4b17b0f2d26f15d74ce1d8a51a1dfb0d9abb0d7ff8b7f063fde06a160"
+  },
+  {
+   "case_id": "us__scenario_117__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:45:00.962713+00:00",
+   "prompt_sha256": "c5b15b43f96c35145b94d5538eec9a81c3991bc281554c6c4831e4f7d19a8aeb",
+   "verdict_sha256": "a6e4523b558a49bdfd3d6bb80be8e6706e62824be87161b2fab9cb5d30c35049"
+  },
+  {
+   "case_id": "us__scenario_118__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:47:13.547135+00:00",
+   "prompt_sha256": "ad11f4c42ccae080c3e5e8d0d12a99fb025e23b671a86cfbdaf69b951b8d3813",
+   "verdict_sha256": "57c540c118794af294b01d62c03b6b8a711d8ac9c96550b73dd1213fb56a142b"
+  },
+  {
+   "case_id": "us__scenario_118__ssi",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:48:13.169975+00:00",
+   "prompt_sha256": "62144558e3f438b5507c9398b7003b882488130490215d4cfcac4dd0fff7b20d",
+   "verdict_sha256": "6d489d5dc64a5ab3052f789092b15abe2b24ce3b8be529944bdcdd019f4e673b"
+  },
+  {
+   "case_id": "us__scenario_118__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:50:51.056353+00:00",
+   "prompt_sha256": "f82b467bccf493bb38fd3febeb58eb7973e2f0b08be37fb21cfb09774cba5ade",
+   "verdict_sha256": "2130f38bdf55a6fca94eb3338c7e86da8c5fc214b524ad2b2b0350808bbf5d09"
+  },
+  {
+   "case_id": "us__scenario_119__child1_chip_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:51:38.401270+00:00",
+   "prompt_sha256": "bab501cfe22e430bbd13c41328fef908678237c1a7521feee5afebfd2c73f49e",
+   "verdict_sha256": "501dee7a4733faf0c3a73c94f193bb8ab76f8beeb69409906d1b7871eca1ad7e"
+  },
+  {
+   "case_id": "us__scenario_119__child1_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:51:56.468864+00:00",
+   "prompt_sha256": "9cacd0b01651bdc49519de732d588738f9dd554d39236ffa9748c3bb4c3b7c72",
+   "verdict_sha256": "479749ad2c31b45aebeff525ab19f54a70804da23b3843d88bb426dd397143da"
+  },
+  {
+   "case_id": "us__scenario_119__child2_chip_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:53:02.790811+00:00",
+   "prompt_sha256": "3089deca8f7378c849a16e3af5221980997c0da53c9a274fd49d14116b33c831",
+   "verdict_sha256": "6e79208eaf5245138d75868202af58fd6b08833e68f804336f9c8f046b0b68f4"
+  },
+  {
+   "case_id": "us__scenario_119__child2_medicaid_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:53:16.950902+00:00",
+   "prompt_sha256": "0e17bd8191edf7199a55740cafaf62191195b4d46fef35a1e37cb2782f1cf368",
+   "verdict_sha256": "cc8d98359e0747ea2b3b93f392d978b5585bc4c3db375c7fef3c847336284dcc"
+  },
+  {
+   "case_id": "us__scenario_119__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:54:23.850139+00:00",
+   "prompt_sha256": "2c171dd0d9bbe29b543c4f01dae97565a0e609e73b7a343daa254a50178c13ca",
+   "verdict_sha256": "ecdf871addd4e40510b6efbd9cd82a27946fd469459afc0ea9f1269c9c9d307c"
+  },
+  {
+   "case_id": "us__scenario_119__federal_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:56:38.305271+00:00",
+   "prompt_sha256": "b0fed2b1738f687072fd3a0321d060d22272c06257f320959d8784bb3b043c74",
+   "verdict_sha256": "42ffb9e25e7a72653957e903d09dc24660b41896fb7492fed3323ad3f09763e6"
+  },
+  {
+   "case_id": "us__scenario_119__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:57:06.158344+00:00",
+   "prompt_sha256": "3d7f81dc7e249f8024ed102905a83c77b372f5a665f5b08427436fb4f3314426",
+   "verdict_sha256": "cb21104ea421e2e12efd84939b4c5e9d2bf39054d09eb2bbd62c0a30051aa3cd"
+  },
+  {
+   "case_id": "us__scenario_119__reduced_price_school_meals_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:57:28.984641+00:00",
+   "prompt_sha256": "c58c59189c220ec6628ba606b8673f856455eccbc795b6252e9d47dfc0e4f987",
+   "verdict_sha256": "c52dabffea02e0a5dba1e68a0136b7fec21740a248f1fc5ab666a4f901089ce5"
+  },
+  {
+   "case_id": "us__scenario_119__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T16:59:03.205043+00:00",
+   "prompt_sha256": "3c2f06ac610aa7d2276b17ed3a07e4deb3eddfe5d69a443041c4ea218f176511",
+   "verdict_sha256": "c7e365cd3f05567c88ecafc91c1a2c2e1f34347c882cc2ac94a46822e11d4a6c"
+  },
+  {
+   "case_id": "us__scenario_119__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:00:08.360200+00:00",
+   "prompt_sha256": "d6625f680609c0fd4302d09a697545be1c6570ab9d6908c60bb022af6b437381",
+   "verdict_sha256": "b71efe9959c1262f9eeaab8dd8cf0d76c352a4370573d3e2e38d3410db887ccb"
+  },
+  {
+   "case_id": "us__scenario_120__federal_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:04:14.649612+00:00",
+   "prompt_sha256": "3c5e6b5db0541b55990a6d67630ebe37f39f3e507c76df7b1e6c8b3f0c333f42",
+   "verdict_sha256": "1efef6dc5cac38eaabde6ef702e1833b57c57b7002081063a29199c94d3782f6"
+  },
+  {
+   "case_id": "us__scenario_120__payroll_tax",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:05:19.128769+00:00",
+   "prompt_sha256": "d21a077192013bf8117d79288d817319b69ef6ff2924db240c2701bc80b384fc",
+   "verdict_sha256": "fc17765494bde7d1138bc121c62f96e1c4654f49f35c273fae47c1eb0aadd76e"
+  },
+  {
+   "case_id": "us__scenario_120__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:07:11.146407+00:00",
+   "prompt_sha256": "c196ecb332c5fe78cf28d14323323c8d73e4e290ee476a09d7ea93154d23c8ac",
+   "verdict_sha256": "82a57ede75f61de33305080edac6b24d2e09458ca1e5634f535d8f2748f4d0f7"
+  },
+  {
+   "case_id": "us__scenario_121__head_medicare_eligible",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:07:44.585953+00:00",
+   "prompt_sha256": "f432e463d2c2c888c8b66f6c8fb3e660fc20a9a74f94b0451bbebf9c399d30ce",
+   "verdict_sha256": "bd820a5af77938f665b5be62784094457cb2d9cd0a6f93307e7d9a5673c1821b"
+  },
+  {
+   "case_id": "us__scenario_121__snap",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:09:07.144929+00:00",
+   "prompt_sha256": "0812d5c09bf21b082122e0a2ae36a8ad3eeb2a90b8631047c51de756a1ed5041",
+   "verdict_sha256": "a3b6cdff9f850bec38e6f21db68b43b0ec4709b75a471be59d9dbd9e0861d0c4"
+  },
+  {
+   "case_id": "us__scenario_122__state_income_tax_before_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:11:53.839736+00:00",
+   "prompt_sha256": "d0ce68ce5aca2f821f328bec3af0dd253395842bab392fc45293478e4494978c",
+   "verdict_sha256": "101c9030378cdfb4a35899e06965170fc40af089da3b6ce52d51317ebb076b40"
+  },
+  {
+   "case_id": "us__scenario_122__state_refundable_credits",
+   "group": "isolated: setup-token 2",
+   "isolated": true,
+   "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-01T17:13:29.268317+00:00",
+   "prompt_sha256": "d9fd1a8d68cd5fafb0c87e3f83f694f1e9223f0c42762e33cfd408842236fb0e",
+   "verdict_sha256": "5fe0ef42ce96aeb61cbcb845d8a17f2c0df5ac8929d30ea03401590ef98233f6"
+  },
+  {
+   "case_id": "us__scenario_123__federal_income_tax_before_refundable_credits",
+   "group": "isolated: first-party api_key",
+   "isolated": true,
+   "judge_account_declared": "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-03T21:18:27.009924+00:00",
+   "prompt_sha256": "9af283cab3503ff98fd5e311f1d5030ca7f38a3f04e0fadd8a97ee3e23867ca9",
+   "verdict_sha256": "d64d7394282bcdb6935c6e3d4bbe52f052702c609e3b933769e3927bf4b707af"
+  },
+  {
+   "case_id": "us__scenario_123__free_school_meals_eligible",
+   "group": "isolated: first-party api_key",
+   "isolated": true,
+   "judge_account_declared": "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-03T21:19:32.551292+00:00",
+   "prompt_sha256": "09cf7789dbb75f8983c584b92d2d36791e65d488c9493a6e844c3c95a2dd09df",
+   "verdict_sha256": "e03d1f5c0c1bff9c738e6f02248d071f72a3a00e3a6d9258e231cf701b31a7d2"
+  },
+  {
+   "case_id": "us__scenario_123__payroll_tax",
+   "group": "isolated: first-party api_key",
+   "isolated": true,
+   "judge_account_declared": "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-03T21:20:27.011745+00:00",
+   "prompt_sha256": "1f951548940199badf70269dc3ff3999d401f619e6451c7f879aa8e9c69504f3",
+   "verdict_sha256": "d14893dc8ac06742d197d0fd4f5e3669623d4cf957ac50180af3c9bebfd94a8f"
+  },
+  {
+   "case_id": "us__scenario_123__state_income_tax_before_refundable_credits",
+   "group": "isolated: first-party api_key",
+   "isolated": true,
+   "judge_account_declared": "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03",
+   "judge_effort": "xhigh",
+   "judge_model_reported": [
+    "claude-opus-5-5"
+   ],
+   "judge_template_version": 2,
+   "judged_at_utc": "2026-12-03T21:21:46.769059+00:00",
+   "prompt_sha256": "75c33e409048454696b7314463b7ced31dea0b00a2e0f4c91cff32bf68dda8a7",
+   "verdict_sha256": "fb4352c8acedc3f37beeefa383fcfe20265db73850428d78b95609ba49268824"
+  }
+ ]
+}

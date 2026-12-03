@@ -3520,10 +3520,10 @@ def provenance_note(entries: list[dict]) -> str:
             lambda value: "isolated" if value is True else "not isolated",
         )
         + ". An isolated entry's sidecar records the isolation "
-        f"{JUDGE_RUNNER} ran its judge under (judge_isolation) and a token "
-        "login (judge_auth method oauth_token), and its transcript passes the "
-        "runner's checks. Counts are by the group of the account each sidecar "
-        "declares."
+        f"{JUDGE_RUNNER} ran its judge under (judge_isolation) and a token or "
+        "first-party API key login (judge_auth method oauth_token or api_key), "
+        "and its transcript passes the runner's checks. Counts are by the "
+        "group of the account each sidecar declares."
     )
 
 
