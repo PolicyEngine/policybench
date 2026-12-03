@@ -259,16 +259,71 @@ def reparse_predictions_frame(
 def reparse_prediction_file(path: str | Path) -> int:
     """Reparse a prediction CSV in place. Return number of changed rows."""
     path = Path(path)
-    original = pd.read_csv(path)
-    reparsed = reparse_predictions_frame(original)
-    changed = (
-        original[["prediction", "explanation", "error"]]
-        .fillna("<NA>")
-        .ne(reparsed[["prediction", "explanation", "error"]].fillna("<NA>"))
-        .any(axis=1)
+    provenance_path = path.with_suffix(".batch.json")
+    if not provenance_path.exists():
+        original = pd.read_csv(path)
+        reparsed = reparse_predictions_frame(original)
+        changed = (
+            original[["prediction", "explanation", "error"]]
+            .fillna("<NA>")
+            .ne(reparsed[["prediction", "explanation", "error"]].fillna("<NA>"))
+            .any(axis=1)
+        )
+        reparsed.to_csv(path, index=False)
+        return int(changed.sum())
+
+    import os
+
+    from policybench.batch_eval import (
+        _batch_output_lock,
+        _file_sha256,
+        _staged_batch_file,
     )
-    reparsed.to_csv(path, index=False)
-    return int(changed.sum())
+
+    with _batch_output_lock(path):
+        try:
+            stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                f"Cannot reparse {path}: unreadable batch provenance {provenance_path}"
+            ) from exc
+        if not isinstance(stored, dict):
+            raise ValueError(
+                f"Cannot reparse {path}: invalid batch provenance {provenance_path}"
+            )
+        if _file_sha256(path) != stored.get("csv_sha256"):
+            raise ValueError(
+                f"Cannot reparse {path}: CSV sha256 differs from batch provenance"
+            )
+        original = pd.read_csv(path)
+        if len(original) != stored.get("row_count"):
+            raise ValueError(
+                f"Cannot reparse {path}: row count differs from batch provenance"
+            )
+        reparsed = reparse_predictions_frame(original)
+        changed = (
+            original[["prediction", "explanation", "error"]]
+            .fillna("<NA>")
+            .ne(reparsed[["prediction", "explanation", "error"]].fillna("<NA>"))
+            .any(axis=1)
+        )
+        with (
+            _staged_batch_file(path) as staged_csv,
+            _staged_batch_file(provenance_path) as staged_provenance,
+        ):
+            reparsed.to_csv(staged_csv, index=False)
+            new_sha = _file_sha256(staged_csv)
+            updated = {
+                **stored,
+                "row_count": len(reparsed),
+                "csv_sha256": new_sha,
+            }
+            staged_provenance.write_text(
+                json.dumps(updated, indent=2) + "\n", encoding="utf-8"
+            )
+            os.replace(staged_provenance, provenance_path)
+            os.replace(staged_csv, path)
+        return int(changed.sum())
 
 
 def reparse_country_run(country_dir: str | Path) -> dict[str, int]:

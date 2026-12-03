@@ -195,3 +195,54 @@ def test_reparse_predictions_frame_keeps_existing_values_when_raw_is_unparsed() 
     assert reparsed["prediction"].iloc[0] == 123.0
     assert reparsed["explanation"].iloc[0] == "Already parsed. value = 123"
     assert pd.isna(reparsed["error"].iloc[0])
+
+
+def test_reparse_updates_batch_provenance_so_rerun_reuses_csv(tmp_path) -> None:
+    from policybench.batch_eval import run_batch_eval
+    from policybench.reparse_predictions import reparse_prediction_file
+    from policybench.scenarios import Person, Scenario
+    from tests.test_batch_eval import MISSING, WHOLE_SCENARIO_MODEL, ScriptedAdapter
+
+    scenario = Scenario(
+        id="scenario_000",
+        state="CA",
+        filing_status="single",
+        adults=[Person(name="adult1", age=30, employment_income=20_000.0)],
+        children=[],
+    )
+    script = [
+        {"eitc": {"value": 5.0, "explanation": "A. value = 5"}},
+        MISSING,
+        MISSING,
+    ]
+    adapter = ScriptedAdapter(script)
+    run_kwargs = dict(
+        scenarios=[scenario],
+        programs=["eitc", "snap"],
+        model_name=WHOLE_SCENARIO_MODEL,
+        model_id=WHOLE_SCENARIO_MODEL,
+        run_dir=tmp_path,
+        adapter=adapter,
+        poll_seconds=0,
+        sleep=lambda _s: None,
+        log=lambda *_a, **_k: None,
+    )
+    run_batch_eval(**run_kwargs)
+    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    before_bytes = output.read_bytes()
+
+    changed = reparse_prediction_file(output)
+    assert changed == 1
+    assert output.read_bytes() != before_bytes
+
+    status_calls = adapter.status_calls
+    reused = run_batch_eval(**run_kwargs)
+    assert adapter.status_calls == status_calls
+    assert reused["error"].notna().any()
+
+    # Refuses to certify an already-tampered batch CSV.
+    output.write_bytes(output.read_bytes() + b"\n")
+    import pytest
+
+    with pytest.raises(ValueError, match="CSV sha256 differs"):
+        reparse_prediction_file(output)

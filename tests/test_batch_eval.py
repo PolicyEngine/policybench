@@ -1,10 +1,10 @@
 """Batch-mode eval: request parity, result normalization, repair, resume."""
 
-import fcntl
 import hashlib
 import itertools
 import json
 import random
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -641,6 +641,9 @@ def test_run_batch_eval_resumes_existing_round_without_resubmitting(tmp_path, sc
             }
             for unit in units
         },
+        provenance=batch_eval._batch_provenance(
+            [scenario], programs, "claude-sonnet-5", "fake", units
+        ),
     )
     state.save(tmp_path)
 
@@ -1322,17 +1325,17 @@ def test_completed_batch_keeps_repairs_when_rerun_with_lower_cap(
 
 
 @pytest.mark.parametrize(
-    ("change", "reason"),
+    ("change", "reason", "allow_remove"),
     [
-        ("programs", "programs"),
-        ("scenarios", "scenario_hash"),
-        ("provenance", "missing batch provenance"),
-        ("csv", "CSV sha256"),
-        ("mirror", "missing spend mirror"),
+        ("programs", "programs", False),
+        ("scenarios", "scenario_hash", False),
+        ("provenance", "missing batch provenance", True),
+        ("csv", "CSV sha256", True),
+        ("mirror", "missing or damaged spend mirror", False),
     ],
 )
 def test_batch_cli_refuses_unverified_output(
-    tmp_path, scenario, monkeypatch, change, reason
+    tmp_path, scenario, monkeypatch, change, reason, allow_remove
 ):
     from policybench.cli import main
 
@@ -1352,6 +1355,7 @@ def test_batch_cli_refuses_unverified_output(
         output.write_bytes(output.read_bytes() + b"\n")
     elif change == "mirror":
         spend_ledger_path(output).unlink()
+        (tmp_path / "batches" / f"{CHUNKED_MODEL}.spend.jsonl").unlink()
 
     candidate = output.read_bytes()
     status_calls = adapter.status_calls
@@ -1379,12 +1383,13 @@ def test_batch_cli_refuses_unverified_output(
         main()
 
     assert "Use a new --output-dir" in str(exc.value)
-    assert "remove the CSV to resume polling" in str(exc.value)
+    assert ("remove the CSV to resume polling" in str(exc.value)) is allow_remove
     assert adapter.status_calls == status_calls
     assert output.read_bytes() == candidate
 
 
 def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
+    fcntl = pytest.importorskip("fcntl")
     output = tmp_path / "by_model" / "model.csv"
     mirror = spend_ledger_path(output)
     provenance_path = output.with_suffix(".batch.json")
@@ -1393,6 +1398,7 @@ def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
         "provider": "fake",
         "programs": ["eitc"],
         "scenario_hash": "scenario-hash",
+        "request_settings": {"chunk_size": None},
     }
     winner = pd.DataFrame({"prediction": [5.0]})
     loser = pd.DataFrame({"prediction": [1.0]})
@@ -1402,7 +1408,9 @@ def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
     replace_mirror = batch_eval.replace_spend_ledger
 
     def assert_model_locked():
-        with output.with_name(".model.lock").open("rb") as lock:
+        lock_file = batch_eval.batch_lock_path(output)
+        assert lock_file.parent == tmp_path / "batches"
+        with lock_file.open("rb") as lock:
             with pytest.raises(BlockingIOError):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
@@ -1424,7 +1432,7 @@ def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
     monkeypatch.setattr(batch_eval, "replace_spend_ledger", record_mirror)
     monkeypatch.setattr(batch_eval.os, "replace", record_replace)
     batch_eval._publish_batch_output(output, winner, ledger, provenance, print)
-    assert replaced == [mirror, output, provenance_path]
+    assert replaced == [mirror, provenance_path, output]
     published = output.read_bytes()
     mirrored = mirror.read_bytes()
     marker = provenance_path.read_bytes()
@@ -1432,6 +1440,7 @@ def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
         **provenance,
         "row_count": len(winner),
         "csv_sha256": hashlib.sha256(published).hexdigest(),
+        "spend_mirror_sha256": hashlib.sha256(mirrored).hexdigest(),
     }
 
     # The losing writer already computed its frame and stale ledger snapshot.
@@ -1440,10 +1449,224 @@ def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
     )
 
     pd.testing.assert_frame_equal(result, winner)
-    assert replaced == [mirror, output, provenance_path]
+    assert replaced == [mirror, provenance_path, output]
     assert output.read_bytes() == published
     assert mirror.read_bytes() == mirrored
     assert provenance_path.read_bytes() == marker
+
+
+def test_interrupted_batch_rejects_changed_inputs_before_polling(tmp_path, scenario):
+    programs = ["eitc"]
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+
+    class InterruptingAdapter(ScriptedAdapter):
+        def status(self, batch_id):
+            self.status_calls += 1
+            raise RuntimeError("simulated interruption before collection")
+
+    first = InterruptingAdapter(script)
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        run_batch_eval(
+            scenarios=[scenario],
+            programs=programs,
+            model_name=WHOLE_SCENARIO_MODEL,
+            model_id=WHOLE_SCENARIO_MODEL,
+            run_dir=tmp_path,
+            adapter=first,
+            poll_seconds=0,
+            sleep=lambda _s: None,
+            log=lambda *_a, **_k: None,
+        )
+    # Lock lives under batches/, never creating by_model/ before publication.
+    assert not (tmp_path / "by_model").exists()
+    assert (tmp_path / "batches" / f".{WHOLE_SCENARIO_MODEL}.lock").exists()
+
+    # Change household income under the same scenario ID: resume must refuse
+    # before polling the previously submitted batch.
+    scenario.adults[0].employment_income += 5_000.0
+    second = ScriptedAdapter(script)
+    with pytest.raises(ValueError, match="scenario_hash"):
+        run_batch_eval(
+            scenarios=[scenario],
+            programs=programs,
+            model_name=WHOLE_SCENARIO_MODEL,
+            model_id=WHOLE_SCENARIO_MODEL,
+            run_dir=tmp_path,
+            adapter=second,
+            poll_seconds=0,
+            sleep=lambda _s: None,
+            log=lambda *_a, **_k: None,
+        )
+    assert second.status_calls == 0
+
+
+def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
+    tmp_path, scenario
+):
+    programs = ["eitc"]
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    _, _, adapter = _run_batch_script(
+        tmp_path, scenario, programs, script, model_id=WHOLE_SCENARIO_MODEL
+    )
+    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    output.unlink()
+    scenario.adults[0].employment_income += 2_000.0
+    status_calls = adapter.status_calls
+    with pytest.raises(ValueError, match="scenario_hash"):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+    assert adapter.status_calls == status_calls
+
+
+def test_publication_interruption_before_csv_rename_resumes_cleanly(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc"]
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter = ScriptedAdapter(script)
+    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    real_replace = batch_eval.os.replace
+
+    def fail_on_csv_rename(src, dst):
+        if Path(dst) == output:
+            raise OSError("simulated crash after mirror and marker install")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(batch_eval.os, "replace", fail_on_csv_rename)
+    with pytest.raises(OSError, match="simulated crash"):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+    assert output.with_suffix(".batch.json").exists()
+    assert spend_ledger_path(output).exists()
+    assert not output.exists()
+
+    monkeypatch.setattr(batch_eval.os, "replace", real_replace)
+    _, cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+    )
+    assert output.exists()
+    assert len(adapter.submissions) == 1
+    assert cells == {"eitc": (5.0, "A. value = 5")}
+
+
+def test_run_batch_eval_holds_model_lock_during_rounds_and_publication(
+    tmp_path, scenario
+):
+    fcntl = pytest.importorskip("fcntl")
+    lock_file = tmp_path / "batches" / f".{WHOLE_SCENARIO_MODEL}.lock"
+    probed = []
+
+    def assert_locked(phase: str):
+        with lock_file.open("rb") as lock:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        probed.append(phase)
+
+    class LockProbingAdapter(ScriptedAdapter):
+        def submit(self, requests, model_id):
+            assert_locked("submit")
+            return super().submit(requests, model_id)
+
+        def status(self, batch_id):
+            assert_locked("status")
+            return super().status(batch_id)
+
+        def results(self, batch_id):
+            assert_locked("results")
+            return super().results(batch_id)
+
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    _run_batch_script(
+        tmp_path,
+        scenario,
+        ["eitc"],
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=LockProbingAdapter(script),
+    )
+    assert probed == ["submit", "status", "results"]
+
+
+@pytest.mark.parametrize("damage", ["missing", "truncated"])
+def test_completed_batch_restores_spend_mirror_keeping_repairs(
+    tmp_path, scenario, monkeypatch, damage
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 1)
+    _, cells, adapter = _run_batch_script(
+        tmp_path, scenario, programs, script, model_id=WHOLE_SCENARIO_MODEL
+    )
+    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    mirror = spend_ledger_path(output)
+    published_csv = output.read_bytes()
+    published_mirror = mirror.read_bytes()
+    if damage == "missing":
+        mirror.unlink()
+    else:
+        mirror.write_bytes(published_mirror[: len(published_mirror) // 2])
+
+    status_calls = adapter.status_calls
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    _, rerun_cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+    )
+    assert rerun_cells == cells
+    assert output.read_bytes() == published_csv
+    assert mirror.read_bytes() == published_mirror
+    assert adapter.status_calls == status_calls
+
+
+def test_completed_batch_refuses_changed_chunk_override(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [
+        {
+            "eitc": {"value": 5.0, "explanation": "A. value = 5"},
+            "snap": {"value": 10.0, "explanation": "B. value = 10"},
+        }
+    ]
+    monkeypatch.setenv("POLICYBENCH_CHUNK_OVERRIDE", "none")
+    _, _, adapter = _run_batch_script(
+        tmp_path, scenario, programs, script, model_id=CHUNKED_MODEL
+    )
+    monkeypatch.delenv("POLICYBENCH_CHUNK_OVERRIDE")
+    status_calls = adapter.status_calls
+    with pytest.raises(ValueError, match="request_settings") as exc:
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=CHUNKED_MODEL,
+            adapter=adapter,
+        )
+    assert "Use a new --output-dir" in str(exc.value)
+    assert "remove the CSV" not in str(exc.value)
+    assert adapter.status_calls == status_calls
 
 
 def test_repeated_result_entries_are_merged_once(tmp_path, scenario, repair_rounds):
