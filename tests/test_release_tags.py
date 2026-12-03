@@ -343,6 +343,14 @@ def test_the_cli_refuses_a_malformed_pointer(
     pointer.parent.mkdir(parents=True)
     pointer.write_text(contents)
     commit = scratch.commit("write a malformed pointer")
+    if "--live" in argv:
+        monkeypatch.setattr(
+            rt,
+            "pointer_history",
+            lambda *args, **kwargs: pytest.fail(
+                "seal-release --live reached pointer_history"
+            ),
+        )
     monkeypatch.chdir(scratch.root)
     monkeypatch.setattr(sys, "argv", ["policybench", *argv])
     message = rf"{re.escape(rt.POINTER_PATH)} at {commit[:12]} {error}"
@@ -1011,13 +1019,17 @@ def test_sealing_starts_after_the_last_board_cut_before_the_workflow(
         ):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_NO_LAZY_FETCH", "1")
+    for trace_key in ("GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"):
+        monkeypatch.setenv(trace_key, "0")
 
     run = subprocess.run
 
     def run_with_checkout_config(*args, **kwargs):
         assert kwargs.get("env") is None
-        assert "GIT_DIR" not in os.environ and "GIT_TRACE2_EVENT" not in os.environ
+        assert "GIT_DIR" not in os.environ
         assert os.environ["GIT_NO_LAZY_FETCH"] == "1"
+        for trace_key in ("GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"):
+            assert os.environ[trace_key] == "0"
         return run(*args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run_with_checkout_config)
