@@ -98,6 +98,26 @@ def test_price_override_fills_missing_cost():
     assert out["grok-build-0.1"]["costUsd"] == pytest.approx(5.0)
 
 
+def test_price_override_uses_cache_read_and_write_rates():
+    preds = pd.DataFrame(
+        [
+            {
+                **_row("m", "s1", np.nan, 5.0, prompt=1_000_000, completion=2_000_000),
+                "cached_prompt_tokens": 200_000,
+                "cache_write_prompt_tokens": 300_000,
+            }
+        ]
+    )
+    overrides = {
+        "m": {"input": 2.0, "output": 4.0, "cache_read": 0.1, "cache_write": 2.5}
+    }
+
+    out = model_cost_latency(preds, overrides)
+
+    # 500k uncached, 200k cache reads, 300k cache writes, and 2M output.
+    assert out["m"]["costUsd"] == pytest.approx(9.77)
+
+
 def test_missing_cost_without_override_is_omitted_not_zero():
     preds = pd.DataFrame([_row("a", "s1", np.nan, 5.0)])
     out = model_cost_latency(preds)

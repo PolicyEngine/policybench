@@ -321,6 +321,36 @@ def test_resume_rejects_changed_model_id(manifest, tmp_path, monkeypatch):
         resumed.run(poll_seconds=0.01)
 
 
+@pytest.mark.parametrize("mismatch", ["fingerprint", "sidecar"])
+def test_refused_openrouter_resume_never_requests_credits(
+    manifest, tmp_path, monkeypatch, mismatch
+):
+    requests = []
+
+    def intercept(request, **_kwargs):
+        requests.append(request.full_url)
+        raise AssertionError("refused resume queried OpenRouter credits")
+
+    monkeypatch.setattr("urllib.request.urlopen", intercept)
+    monkeypatch.setitem(MODELS, "test-model", "openrouter/example/model")
+    initial = make_supervisor(manifest, tmp_path, env={"OPENROUTER_API_KEY": ""})
+    if mismatch == "fingerprint":
+        initial.treatment_fingerprint["fingerprint_version"] = -1
+        error = "fingerprint_version"
+    else:
+        write_current_worker_output(initial, 0, write_metadata=False)
+        error = "missing required"
+    initial.write_heartbeat()
+
+    resumed = make_supervisor(
+        manifest, tmp_path, max_rounds=0, env={"OPENROUTER_API_KEY": "test-key"}
+    )
+    with pytest.raises(ValueError, match=error):
+        resumed.run()
+
+    assert requests == []
+
+
 def test_resume_rejects_changed_manifest(manifest, tmp_path, monkeypatch):
     initial = make_supervisor(manifest, tmp_path)
     initial.write_heartbeat()
@@ -851,6 +881,49 @@ def test_budget_governor_stops_dispatching(manifest, tmp_path, monkeypatch):
     assert state.spent_usd >= 0.3 * BUDGET_STOP_FRACTION
 
 
+@pytest.mark.parametrize("source", ["csv", "ledger"])
+def test_budget_governor_prices_unrecorded_cost_with_override(
+    manifest, tmp_path, monkeypatch, source
+):
+    supervisor = Supervisor(
+        model="gemini-3.6-flash",
+        manifest=manifest,
+        run_dir=tmp_path / "run",
+        budget_usd=0.30,
+        max_workers=1,
+    )
+    path, _ = write_current_worker_output(supervisor, 0)
+    frame = pd.read_csv(path)
+    frame["total_cost_usd"] = None
+    if source == "ledger":
+        upsert_spend_ledger(
+            spend_ledger_path(path),
+            [
+                {
+                    "call_key": "sync:initial",
+                    "prompt_tokens": 100_000,
+                    "completion_tokens": 20_000,
+                }
+            ],
+        )
+    else:
+        frame["prompt_tokens"] = 100_000 / len(frame)
+        frame["completion_tokens"] = 20_000 / len(frame)
+    frame.to_csv(path, index=False)
+    supervisor.write_heartbeat()
+    monkeypatch.setattr(
+        supervisor,
+        "_spawn",
+        lambda _index: pytest.fail("dispatched despite the exhausted budget"),
+    )
+
+    state = supervisor.run(poll_seconds=0)
+
+    assert state.spent_usd == pytest.approx(0.30)
+    assert state.stopped_reason and state.stopped_reason.startswith("budget")
+    assert state.projected_total_usd() == pytest.approx(0.30 * N_SCENARIOS)
+
+
 def test_projection_warning_from_card_estimate(manifest, tmp_path, monkeypatch):
     supervisor = make_supervisor(manifest, tmp_path, budget_usd=100.0)
     monkeypatch.setattr(
@@ -993,7 +1066,8 @@ def test_default_worker_cap(manifest, tmp_path):
 def test_spend_prefers_credits_delta_over_disk(manifest, tmp_path, monkeypatch):
     usage = {"value": 100.0}
     monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: usage["value"])
-    supervisor = make_supervisor(manifest, tmp_path)
+    supervisor = make_supervisor(manifest, tmp_path, max_rounds=0)
+    supervisor.run(poll_seconds=0)
     assert supervisor._credits_baseline == 100.0
     # Replayed scenarios put stale cost on disk; the meter must ignore it.
     stub = tmp_path / "run" / "scenarios"
@@ -1002,6 +1076,7 @@ def test_spend_prefers_credits_delta_over_disk(manifest, tmp_path, monkeypatch):
         {"scenario_id": ["scenario_000"], "prediction": [1.0], "total_cost_usd": [9.9]}
     ).to_csv(stub / "scenario_000.csv", index=False)
     usage["value"] = 100.5
+    supervisor._credits_checked_at = float("-inf")
     assert supervisor._spent() == pytest.approx(0.5)
 
 
@@ -1032,6 +1107,22 @@ def test_spend_falls_back_to_disk_without_credits(manifest, tmp_path, monkeypatc
         {"scenario_id": ["scenario_000"], "prediction": [1.0], "total_cost_usd": [0.7]}
     ).to_csv(stub / "scenario_000.csv", index=False)
     assert supervisor._spent() == pytest.approx(0.7)
+
+
+@pytest.mark.parametrize("recorded_cost", [0.0, 0.7])
+def test_spend_override_preserves_recorded_model_cost(
+    manifest, tmp_path, monkeypatch, recorded_cost
+):
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame({"total_cost_usd": [recorded_cost]}).to_csv(path, index=False)
+    pd.DataFrame({"prompt_tokens": [100_000], "completion_tokens": [20_000]}).to_csv(
+        supervisor.scenario_csv(1), index=False
+    )
+
+    assert supervisor._spent() == pytest.approx(recorded_cost)
 
 
 def test_spend_prefers_scenario_ledger_over_matching_csv(
@@ -1153,8 +1244,10 @@ def test_non_openrouter_model_ignores_openrouter_account_meter(
         model="gpt-5.6-sol",
         manifest=manifest,
         run_dir=tmp_path / "run",
+        max_rounds=0,
         env={"OPENROUTER_API_KEY": "present-but-unrelated"},
     )
+    supervisor.run(poll_seconds=0)
 
     assert supervisor._credits_baseline is None
     assert called is False

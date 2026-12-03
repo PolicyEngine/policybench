@@ -56,7 +56,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.config import MODELS, get_programs
+from policybench.config import MODELS, get_programs, override_cost_for_usage
 from policybench.model_cards import (
     PROMPT_CONTRACT_VERSION,
     answer_contract_for,
@@ -185,10 +185,7 @@ class Supervisor:
         )
         self._recent: list[ScenarioResult] = []
         self.projection_warning: str | None = None
-        self._credits_baseline = self._credits_usage()
-        self._credits_checked_at = float("-inf")
-        self._credits_spent = 0.0
-        self._credits_spent_offset = 0.0
+        self._credits_baseline: float | None = None
         # Bundles read back from this run's provenance file; set together with
         # self.env[POLICYENGINE_PROVENANCE_ENV] by _write_policyengine_provenance.
         self._policyengine_bundles: dict | None = None
@@ -574,11 +571,16 @@ class Supervisor:
         return self._spent_from_disk()
 
     def _spent_from_disk(self) -> float:
+        from policybench.eval_no_tools import _price_override_for
+
         total = 0.0
         scen_dir = self.run_dir / SCENARIO_DIR
         if not scen_dir.exists():
             return 0.0
 
+        override = _price_override_for(self.model, self.litellm_id)
+        has_recorded_cost = False
+        estimates: dict[Path, float] = {}
         ledger_backed_csvs: set[Path] = set()
         expected_csvs = [
             self.scenario_csv(index) for index in range(len(self.scenario_ids))
@@ -605,6 +607,15 @@ class Supervisor:
             if has_ledger_cost:
                 ledger_backed_csvs.add(csv_path)
                 total += ledger_total
+                has_recorded_cost = True
+            elif override is not None and not has_recorded_cost:
+                estimate = override_cost_for_usage(
+                    (record for record in records if not record.get("cache_hit")),
+                    *override,
+                    per_request=True,
+                )
+                if estimate is not None:
+                    estimates[csv_path] = estimate
 
         for path in expected_csvs:
             if path in ledger_backed_csvs:
@@ -616,7 +627,18 @@ class Supervisor:
             col = frame.get("total_cost_usd")
             if col is not None:
                 total += float(col.fillna(0).sum())
-        return total
+                has_recorded_cost = has_recorded_cost or col.notna().any()
+            if override is not None and not has_recorded_cost and path not in estimates:
+                if "live_calls" in frame:
+                    frame = frame[frame["live_calls"].ne(0)]
+                estimate = override_cost_for_usage(frame.to_dict("records"), *override)
+                if estimate is not None:
+                    estimates[path] = estimate
+
+        # Match the export fallback: a model's recorded costs take precedence.
+        if has_recorded_cost:
+            return total
+        return sum(estimates.values(), 0.0)
 
     def budget_allows_dispatch(self) -> bool:
         if self.budget_usd is None:
@@ -838,10 +860,6 @@ class Supervisor:
     def run(self, poll_seconds: float = 2.0) -> RunState:
         existing_state = self._validate_resume()
         self._write_policyengine_provenance()
-        if self._credits_baseline is not None and existing_state is not None:
-            prior_spend = existing_state.get("spent_usd")
-            if isinstance(prior_spend, (int, float)) and prior_spend > 0:
-                self._credits_spent_offset = float(prior_spend)
         existing_started_at = (
             existing_state.get("started_at") if existing_state is not None else None
         )
@@ -855,6 +873,14 @@ class Supervisor:
             for index, scenario_id in enumerate(self.scenario_ids)
             if self._scenario_complete(index)
         ]
+        self._credits_baseline = self._credits_usage()
+        self._credits_checked_at = float("-inf")
+        self._credits_spent = 0.0
+        self._credits_spent_offset = 0.0
+        if self._credits_baseline is not None and existing_state is not None:
+            prior_spend = existing_state.get("spent_usd")
+            if isinstance(prior_spend, (int, float)) and prior_spend > 0:
+                self._credits_spent_offset = float(prior_spend)
         self.state.spent_usd = self._spent()
         self.write_heartbeat()
         queue: list[int] = []

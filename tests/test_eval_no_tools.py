@@ -2650,6 +2650,29 @@ def test_gpt_56_responses_usage_reconstructs_cache_and_long_context_cost(
     assert usage["cost_is_estimated"] is False
 
 
+@pytest.mark.parametrize("reported_cost", [None, 0.01])
+def test_zero_completion_tokens_still_reconstructs_input_cost(reported_cost):
+    from policybench.eval_no_tools import _extract_usage_metadata
+
+    response = SimpleNamespace(
+        usage=SimpleNamespace(
+            prompt_tokens=100, completion_tokens=0, total_tokens=100, cost=reported_cost
+        )
+    )
+    usage = _extract_usage_metadata(
+        response, "deepseek/deepseek-v4-pro", [{"role": "user", "content": "x"}], ""
+    )
+
+    assert usage["provider_reported_cost_usd"] == reported_cost
+    assert usage["completion_tokens"] == 0
+    if reported_cost is None:
+        assert usage["reconstructed_cost_usd"] == pytest.approx(0.0000435)
+        assert usage["total_cost_usd"] == pytest.approx(0.0000435)
+    else:
+        assert usage["reconstructed_cost_usd"] is None
+        assert usage["total_cost_usd"] == reported_cost
+
+
 def test_combined_cost_is_estimated_when_any_call_uses_map():
     assert (
         _combined_cost_is_estimated(

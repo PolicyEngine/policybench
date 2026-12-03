@@ -11,6 +11,7 @@ from policybench.config import (
     BINARY_PROGRAMS,
     PRICE_OVERRIDES_PER_1M,
     SEED,
+    override_cost_for_usage,
 )
 from policybench.dashboard_schema import dump_dashboard_payload
 from policybench.population_weights import (
@@ -1484,12 +1485,18 @@ def model_cost_latency(
         )
     overrides = price_overrides or {}
     token_columns = ["prompt_tokens", "completion_tokens"]
-    priceable = pd.DataFrame(columns=token_columns)
-    if set(token_columns) <= set(predictions.columns):
+    priceable = None
+    if overrides and set(token_columns) <= set(predictions.columns):
+        usage_columns = [
+            "model",
+            *token_columns,
+            "cached_prompt_tokens",
+            "cache_write_prompt_tokens",
+        ]
         priceable = (
-            predictions.dropna(subset=token_columns)
-            .groupby("model")[token_columns]
-            .sum()
+            predictions.reindex(columns=usage_columns)
+            .dropna(subset=token_columns)
+            .groupby("model")
         )
     out: dict[str, dict[str, float]] = {}
     for _, row in usage.iterrows():
@@ -1498,14 +1505,11 @@ def model_cost_latency(
         if (
             (cost is None or pd.isna(cost))
             and model in overrides
-            and row["model"] in priceable.index
+            and priceable is not None
+            and row["model"] in priceable.groups
         ):
-            price = overrides[model]
-            prompt, completion = priceable.loc[row["model"], token_columns]
-            cost = (
-                float(prompt) * price["input"] / 1e6
-                + float(completion) * price["output"] / 1e6
-            )
+            rows = priceable.get_group(row["model"]).to_dict("records")
+            cost = override_cost_for_usage(rows, model, overrides[model])
         entry: dict[str, float] = {}
         if cost is not None and not pd.isna(cost):
             entry["costUsd"] = _clean_json_number(float(cost))

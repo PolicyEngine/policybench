@@ -1044,10 +1044,8 @@ def test_sync_and_batch_paths_record_the_same_counts(case):
     sync = _usage(_transformed(body))
     (batch,) = BATCHES.results(body)
 
-    # The sync path records a zero prompt or completion count as empty
-    # (``0 or None`` in _extract_usage_metadata, as before this change).
     assert sync["prompt_tokens"] == (batch.prompt_tokens or None)
-    assert sync["completion_tokens"] == (batch.completion_tokens or None)
+    assert sync["completion_tokens"] == batch.completion_tokens
     assert sync["cached_prompt_tokens"] == batch.cached_prompt_tokens
     assert sync["cache_write_prompt_tokens"] == batch.cache_write_prompt_tokens
     if thinking != ABSENT and thinking is not None:
