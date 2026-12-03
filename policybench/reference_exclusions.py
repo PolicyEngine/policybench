@@ -152,7 +152,10 @@ def verify_exclusions_against_reference(
         key = (str(entry["scenario_id"]), str(entry["variable"]))
         if key not in indexed.index:
             raise ReferenceExclusionError(f"excluded output {key} is not a reference")
-        actual, frozen = float(indexed[key]), float(entry["frozen_value"])
+        matches = indexed.loc[[key]]
+        if len(matches) != 1:
+            raise ReferenceExclusionError(f"excluded output {key} is ambiguous")
+        actual, frozen = float(matches.iloc[0]), float(entry["frozen_value"])
         if not math.isfinite(actual) or not math.isfinite(frozen):
             raise ReferenceExclusionError(
                 f"excluded output {key}: non-finite reference"
@@ -185,9 +188,35 @@ def split_reference(
     )
 
 
-def scored_reference_for(reference_path: Path) -> tuple[pd.DataFrame, list[dict]]:
-    """Read a reference CSV and drop its excluded outputs."""
+def split_reference_csv(
+    reference_path: Path,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
+    """Split a reference CSV using its adjacent exclusion record."""
     reference = pd.read_csv(reference_path)
     exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
-    scored, _ = split_reference(reference, exclusions)
+    if exclusions and not reference.empty:
+        # Keep the inferred dtypes for joins and guard the spelling of each key.
+        columns = ["scenario_id", "variable"]
+        raw_keys = pd.read_csv(
+            reference_path, usecols=columns, dtype=str, keep_default_na=False
+        )
+        keys = exclusion_keys(exclusions)
+        for raw_key, parsed in zip(
+            raw_keys[columns].itertuples(index=False, name=None),
+            reference[columns].itertuples(index=False, name=None),
+            strict=True,
+        ):
+            parsed_key = tuple(map(str, parsed))
+            if raw_key != parsed_key and (raw_key in keys or parsed_key in keys):
+                raise ReferenceExclusionError(
+                    f"ambiguous exclusion key: CSV key {raw_key} "
+                    f"was parsed as {parsed_key}"
+                )
+    scored, excluded = split_reference(reference, exclusions)
+    return scored, excluded, exclusions
+
+
+def scored_reference_for(reference_path: Path) -> tuple[pd.DataFrame, list[dict]]:
+    """Read a reference CSV and drop its excluded outputs."""
+    scored, _, exclusions = split_reference_csv(reference_path)
     return scored, exclusions

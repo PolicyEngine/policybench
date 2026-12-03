@@ -1863,19 +1863,13 @@ def main():
             reference_policyengine_bundles,
             resolve_reference_digest,
         )
-        from policybench.reference_exclusions import (
-            exclusions_path_for,
-            load_reference_exclusions,
-            split_reference,
-        )
+        from policybench.reference_exclusions import split_reference_csv
 
-        gt = pd.read_csv(args.ground_truth)
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
-        reference_exclusions = load_reference_exclusions(
-            exclusions_path_for(Path(args.ground_truth))
+        gt, excluded_reference, reference_exclusions = split_reference_csv(
+            Path(args.ground_truth)
         )
-        gt, excluded_reference = split_reference(gt, reference_exclusions)
         if not excluded_reference.empty:
             print(
                 f"reference exclusions: {len(excluded_reference)} outputs removed "

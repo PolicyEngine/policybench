@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from policybench.cli import main
+from policybench.reference_exclusions import ReferenceExclusionError
 
 BUNDLE = {
     "model_package": "policyengine-us",
@@ -130,3 +132,26 @@ def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
         for models in variables.values()
     )
     assert row_count == 6
+
+
+def test_analyze_rejects_exclusion_for_a_coerced_csv_id(tmp_path, monkeypatch):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\n042,ssi,0\n43,snap,500\n")
+    (tmp_path / "reference_exclusions.json").write_text(
+        json.dumps({"exclusions": [{**EXCLUSION, "scenario_id": "42"}]})
+    )
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "policybench",
+            "analyze",
+            "-g",
+            str(reference_path),
+            "-p",
+            str(tmp_path / "predictions.csv"),
+        ],
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        main()

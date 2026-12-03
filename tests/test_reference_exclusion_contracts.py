@@ -10,6 +10,7 @@ from policybench.reference_exclusions import (
     ReferenceExclusionError,
     exclusion_lookup,
     load_reference_exclusions,
+    scored_reference_for,
     split_reference,
     verify_exclusions_against_reference,
 )
@@ -77,7 +78,49 @@ def test_exclusion_keys_normalize_scenario_id():
 def test_exclusion_keys_normalize_reference_scenario_id():
     reference = _reference().assign(scenario_id=[42, 42, 43])
     _, excluded = split_reference(reference, [_entry(scenario_id="42")])
-    assert excluded["scenario_id"].tolist() == [42]
+    assert list(zip(excluded["scenario_id"], excluded["variable"])) == [(42, "ssi")]
+
+
+@pytest.mark.parametrize("csv_id", ["042", "42"])
+def test_scored_reference_checks_csv_key_spelling(tmp_path, csv_id):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text(
+        f"scenario_id,variable,value\n{csv_id},ssi,0\n43,snap,500\n"
+    )
+    (tmp_path / FILENAME).write_text(
+        json.dumps({"exclusions": [_entry(scenario_id="42")]})
+    )
+
+    if csv_id == "042":
+        with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+            scored_reference_for(reference_path)
+        return
+
+    scored, _ = scored_reference_for(reference_path)
+    expected = pd.read_csv(reference_path).iloc[1:].reset_index(drop=True)
+    pd.testing.assert_frame_equal(scored, expected)
+
+
+@pytest.fixture
+def reference_with_colliding_keys():
+    return _reference().assign(
+        scenario_id=pd.Series([42, "42", "43"], dtype=object),
+        variable=["ssi", "ssi", "snap"],
+        value=[0.0, 0.0, 500.0],
+    )
+
+
+def test_split_excludes_unique_key_among_colliding_keys(reference_with_colliding_keys):
+    reference = reference_with_colliding_keys
+    entry = _entry(scenario_id="43", variable="snap", frozen_value=500.0)
+    scored, excluded = split_reference(reference, [entry])
+    pd.testing.assert_frame_equal(scored, reference.iloc[:2])
+    pd.testing.assert_frame_equal(excluded, reference.iloc[2:].reset_index(drop=True))
+
+
+def test_split_rejects_requested_colliding_key(reference_with_colliding_keys):
+    with pytest.raises(ReferenceExclusionError, match="ambiguous"):
+        split_reference(reference_with_colliding_keys, [_entry(scenario_id="42")])
 
 
 def test_exclusion_lookup_preserves_key_order_and_entry():
@@ -100,11 +143,12 @@ def test_exclusion_reference_tolerance_boundary(at_tolerance, outside_tolerance)
 
 
 def test_no_exclusions_returns_empty_slice():
-    reference = _reference().rename_axis("source")
+    reference = _reference().set_axis(pd.Index([10, 20, 30], name="source"))
     original = reference.copy()
     expected_scored = original.reset_index(drop=True)
     expected_excluded = original.iloc[:0]
     scored, excluded = split_reference(reference, [])
+    pd.testing.assert_frame_equal(reference, original, check_exact=True)
     pd.testing.assert_frame_equal(scored, expected_scored)
     pd.testing.assert_frame_equal(excluded, expected_excluded)
 
@@ -115,9 +159,11 @@ def test_split_refuses_a_mismatched_frozen_value():
 
 
 def test_split_preserves_scored_columns_and_reindexes():
-    reference = _reference()
-    expected = reference.copy().iloc[1:].reset_index(drop=True)
+    reference = _reference().set_axis(pd.Index([10, 20, 30], name="source"))
+    original = reference.copy()
+    expected = original.iloc[1:].reset_index(drop=True)
     scored, _ = split_reference(reference, [_entry()])
+    pd.testing.assert_frame_equal(reference, original, check_exact=True)
     pd.testing.assert_frame_equal(scored, expected)
 
 

@@ -1504,8 +1504,10 @@ def test_disk_loader_validates_document(tmp_path):
 def test_predictions_must_be_a_mapping(predictions):
     flag = _flag()
     flag["clusters"][0]["predictions"] = predictions
+    original = copy.deepcopy(flag)
     kept, report = apply_held_references([flag], [_record()], PROMPTS)
-    assert kept == [flag]
+    assert flag == original
+    assert kept == [original]
     (stale,) = report["not_applied"]
     assert stale["reason"] == "unexplained_consensus"
     (unexplained,) = stale["unexplained_clusters"]
