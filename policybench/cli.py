@@ -1867,16 +1867,21 @@ def main():
         from policybench.reference_exclusions import (
             exclusions_path_for,
             load_reference_exclusions,
+            read_reference_csv,
             split_reference,
         )
 
-        gt = pd.read_csv(args.ground_truth, dtype=PREDICTION_KEY_DTYPES)
-        reference_variables = gt["variable"].drop_duplicates().tolist()
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
         reference_exclusions = load_reference_exclusions(
             exclusions_path_for(Path(args.ground_truth))
         )
+        gt = read_reference_csv(
+            Path(args.ground_truth),
+            reference_exclusions,
+            dtype=PREDICTION_KEY_DTYPES,
+        )
+        reference_variables = gt["variable"].drop_duplicates().tolist()
         gt, excluded_reference = split_reference(gt, reference_exclusions)
         if not excluded_reference.empty:
             print(

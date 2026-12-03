@@ -28,6 +28,7 @@ from policybench.dashboard_schema import (
 from policybench.reference_exclusions import (
     exclusions_path_for,
     load_reference_exclusions,
+    read_reference_csv,
     split_reference,
 )
 from policybench.spec import DEFAULT_PROGRAM_SET, get_output_ids, output_group_id
@@ -460,7 +461,10 @@ def export_country(
     if not scenarios_path.exists():
         raise FileNotFoundError(f"Missing {scenarios_path}.")
 
-    ground_truth = pd.read_csv(ground_truth_path, dtype=PREDICTION_KEY_DTYPES)
+    exclusions = load_reference_exclusions(exclusions_path_for(ground_truth_path))
+    ground_truth = read_reference_csv(
+        ground_truth_path, exclusions, dtype=PREDICTION_KEY_DTYPES
+    )
     scenarios = pd.read_csv(scenarios_path, dtype=PREDICTION_KEY_DTYPES)
     country = (
         str(scenarios["country"].dropna().iloc[0]).lower()
@@ -489,7 +493,6 @@ def export_country(
 
     # Outputs whose reference depends on an input the data never carried are
     # scored for no model; they stay in the payload marked scored=false.
-    exclusions = load_reference_exclusions(exclusions_path_for(ground_truth_path))
     ground_truth, excluded_reference = split_reference(ground_truth, exclusions)
     analysis = analyze_no_tools(ground_truth, predictions, scenarios=scenarios)
     export_analysis(analysis, country_dir / "analysis")

@@ -13,6 +13,7 @@ import pytest
 from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
 from policybench.cli import main
 from policybench.prompts import make_no_tools_batch_prompt
+from policybench.reference_exclusions import ReferenceExclusionError
 from policybench.scenarios import Person, Scenario, scenario_manifest
 
 BUNDLE = {
@@ -298,3 +299,25 @@ def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
             )
             for contract in ("tool", "json")
         }
+
+
+def test_analyze_rejects_exclusion_for_padded_csv_id(tmp_path, monkeypatch):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\n042,ssi,0\n43,snap,500\n")
+    (tmp_path / "reference_exclusions.json").write_text(
+        json.dumps({"exclusions": [{**EXCLUSION, "scenario_id": "42"}]})
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "policybench",
+            "analyze",
+            "-g",
+            str(reference_path),
+            "-p",
+            str(tmp_path / "predictions.csv"),
+        ],
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="not a reference"):
+        main()

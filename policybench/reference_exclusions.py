@@ -188,14 +188,19 @@ def split_reference(
     )
 
 
-def split_reference_csv(
+def read_reference_csv(
     reference_path: Path,
-) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
-    """Split a reference CSV using its adjacent exclusion record."""
-    reference = pd.read_csv(reference_path)
-    exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+    exclusions: list[dict] | None = None,
+    *,
+    dtype: dict | None = None,
+) -> pd.DataFrame:
+    """Read a reference CSV while guarding exclusion keys against CSV coercion."""
+    if exclusions is None:
+        exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+    reference = pd.read_csv(reference_path, dtype=dtype)
     if exclusions and not reference.empty:
-        # Keep the inferred dtypes for joins and guard the spelling of each key.
+        # Guard the raw CSV spelling of each exclusion key even when inferred
+        # dtypes are preserved for downstream joins.
         columns = ["scenario_id", "variable"]
         raw_keys = pd.read_csv(
             reference_path, usecols=columns, dtype=str, keep_default_na=False
@@ -212,6 +217,17 @@ def split_reference_csv(
                     f"ambiguous exclusion key: CSV key {raw_key} "
                     f"was parsed as {parsed_key}"
                 )
+    return reference
+
+
+def split_reference_csv(
+    reference_path: Path,
+    *,
+    dtype: dict | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
+    """Split a reference CSV using its adjacent exclusion record."""
+    exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+    reference = read_reference_csv(reference_path, exclusions, dtype=dtype)
     scored, excluded = split_reference(reference, exclusions)
     return scored, excluded, exclusions
 
