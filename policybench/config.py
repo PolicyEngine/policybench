@@ -1,5 +1,8 @@
 """Configuration constants for PolicyBench."""
 
+import math
+from collections.abc import Iterable
+
 from policybench.spec import (
     DEFAULT_PROGRAM_SET,
     available_spec_ids,
@@ -38,7 +41,7 @@ GPT_56_MODELS = {
 # cache writes at 1.25x, doubled input and 1.5x output above 272k tokens).
 # GPT-6.1 Sol (2026-09-29) and GPT-6.1 Terra (announced and available
 # 2026-10-26) share it too, with cache reads at a twentieth of input; their
-# overrides' cache_read rates carry that (eval_no_tools._gpt_responses_cache_rates).
+# overrides' cache_read rates carry that (gpt_responses_cache_rates).
 # GPT-6.2 Astra and GPT-6.2 Sol (both released 2026-11-17) share it as well,
 # with cache reads at a twentieth of input. OpenAI's API changelog and its
 # latest-model guide say tool calling on these two models requires the
@@ -448,6 +451,107 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     "minimax-m3": {"input": 0.3, "output": 1.2},
     "qwen-3.7-max": {"input": 1.25, "output": 3.75},
 }
+
+
+def gpt_responses_cache_rates(prices: dict[str, float]) -> tuple[float, float]:
+    """Per-token cache read and write rates of a Responses-API GPT model.
+
+    The default is the GPT-5.6 line's structure: cache reads at a tenth of
+    input and cache writes at 1.25x. GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Astra
+    and GPT-6.2 Sol list cache reads at a twentieth (their
+    ``PRICE_OVERRIDES_PER_1M`` entries), so an override's own ``cache_read``
+    or ``cache_write`` rate replaces the default. The caller doubles both
+    above 272k prompt tokens, as it does input.
+    """
+    read = prices.get("cache_read", prices["input"] * 0.1) / 1_000_000
+    write = prices.get("cache_write", prices["input"] * 1.25) / 1_000_000
+    return read, write
+
+
+def bounded_cache_tokens(
+    prompt_tokens: float, cached: float, cache_write: float
+) -> tuple[float, float]:
+    cached = max(0, min(cached, prompt_tokens))
+    return cached, max(0, min(cache_write, prompt_tokens - cached))
+
+
+def override_token_cost(
+    model: str,
+    rates: dict[str, float],
+    prompt_tokens: float,
+    completion_tokens: float,
+    cached: float,
+    cache_write: float,
+    *,
+    per_request: bool = True,
+) -> float:
+    """Price usage with cache counts bounded by the inclusive prompt count."""
+    input_rate = rates["input"] / 1_000_000
+    output_rate = rates["output"] / 1_000_000
+    if model in GPT_RESPONSES_MODELS:
+        cache_read_rate, cache_write_rate = gpt_responses_cache_rates(rates)
+        if per_request and prompt_tokens > 272_000:
+            input_rate *= 2
+            cache_read_rate *= 2
+            cache_write_rate *= 2
+            output_rate *= 1.5
+    elif "cache_read" in rates or "cache_write" in rates:
+        cache_read_rate = rates.get("cache_read", rates["input"]) / 1_000_000
+        cache_write_rate = rates.get("cache_write", rates["input"]) / 1_000_000
+    else:
+        return float(prompt_tokens * input_rate + completion_tokens * output_rate)
+
+    uncached = prompt_tokens - cached - cache_write
+    return float(
+        uncached * input_rate
+        + cached * cache_read_rate
+        + cache_write * cache_write_rate
+        + completion_tokens * output_rate
+    )
+
+
+def _recorded_token_count(value) -> float | None:
+    try:
+        count = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return count if math.isfinite(count) and count >= 0 else None
+
+
+def override_cost_for_usage(
+    rows: Iterable[dict],
+    model: str,
+    rates: dict[str, float],
+    *,
+    per_request: bool = False,
+) -> float | None:
+    """Price rows that recorded both counts, keeping fractional row shares.
+
+    Only physical request records can establish the long-context tier.
+    """
+    total = None
+    for row in rows:
+        prompt = _recorded_token_count(row.get("prompt_tokens"))
+        completion = _recorded_token_count(row.get("completion_tokens"))
+        if prompt is None or completion is None:
+            continue
+        cached, cache_write = bounded_cache_tokens(
+            prompt,
+            _recorded_token_count(row.get("cached_prompt_tokens")) or 0,
+            _recorded_token_count(row.get("cache_write_prompt_tokens")) or 0,
+        )
+        cost = override_token_cost(
+            model,
+            rates,
+            prompt,
+            completion,
+            cached,
+            cache_write,
+            per_request=per_request,
+        )
+        total = (total or 0.0) + cost
+    return total
+
 
 # Current output set. The benchmark contains signed household net-income
 # components plus coverage booleans with explicit impact weights.

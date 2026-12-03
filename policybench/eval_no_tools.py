@@ -31,7 +31,10 @@ from policybench.config import (
     MODELS,
     PRICE_OVERRIDES_PER_1M,
     PROGRAMS,
+    bounded_cache_tokens,
+    override_token_cost,
 )
+from policybench.config import gpt_responses_cache_rates as _gpt_responses_cache_rates
 from policybench.model_cards import (
     PROMPT_CONTRACT_VERSION,
     answer_contract_for,
@@ -144,21 +147,6 @@ for _display_id in _LOCAL_CLAUDE_MODELS:
             }
         }
     )
-
-
-def _gpt_responses_cache_rates(prices: dict[str, float]) -> tuple[float, float]:
-    """Per-token cache read and write rates of a Responses-API GPT model.
-
-    The default is the GPT-5.6 line's structure: cache reads at a tenth of
-    input and cache writes at 1.25x. GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Astra
-    and GPT-6.2 Sol list cache reads at a twentieth (their
-    ``PRICE_OVERRIDES_PER_1M`` entries), so an override's own ``cache_read``
-    or ``cache_write`` rate replaces the default. The caller doubles both
-    above 272k prompt tokens, as it does input.
-    """
-    read = prices.get("cache_read", prices["input"] * 0.1) / 1_000_000
-    write = prices.get("cache_write", prices["input"] * 1.25) / 1_000_000
-    return read, write
 
 
 # Each Responses-API GPT id's maximum input tokens. OpenAI's model page for
@@ -560,46 +548,22 @@ def _reconstruct_token_cost(
     """
     if prompt_tokens is None or completion_tokens is None:
         return ReconstructedCost(None, None)
-    cached = max(0, min(int(cached_prompt_tokens or 0), int(prompt_tokens)))
-    cache_write = max(
-        0,
-        min(int(cache_write_prompt_tokens or 0), int(prompt_tokens) - cached),
+    cached, cache_write = bounded_cache_tokens(
+        int(prompt_tokens),
+        int(cached_prompt_tokens or 0),
+        int(cache_write_prompt_tokens or 0),
     )
 
     resolved_override = _price_override_for(model_name, model_id)
     if resolved_override is not None:
-        override_name, rates = resolved_override
-        input_rate = rates["input"] / 1_000_000
-        output_rate = rates["output"] / 1_000_000
-        if override_name in GPT_RESPONSES_MODELS:
-            cache_read_rate, cache_write_rate = _gpt_responses_cache_rates(rates)
-            if prompt_tokens > 272_000:
-                input_rate *= 2
-                cache_read_rate *= 2
-                cache_write_rate *= 2
-                output_rate *= 1.5
-            uncached = int(prompt_tokens) - cached - cache_write
-            cost = (
-                uncached * input_rate
-                + cached * cache_read_rate
-                + cache_write * cache_write_rate
-                + int(completion_tokens) * output_rate
-            )
-        elif "cache_read" in rates or "cache_write" in rates:
-            uncached = int(prompt_tokens) - cached - cache_write
-            cache_read_rate = rates.get("cache_read", rates["input"]) / 1_000_000
-            cache_write_rate = rates.get("cache_write", rates["input"]) / 1_000_000
-            cost = (
-                uncached * input_rate
-                + cached * cache_read_rate
-                + cache_write * cache_write_rate
-                + int(completion_tokens) * output_rate
-            )
-        else:
-            cost = (
-                int(prompt_tokens) * input_rate + int(completion_tokens) * output_rate
-            )
-        return ReconstructedCost(float(cost), False)
+        cost = override_token_cost(
+            *resolved_override,
+            int(prompt_tokens),
+            int(completion_tokens),
+            cached,
+            cache_write,
+        )
+        return ReconstructedCost(cost, False)
 
     try:
         input_cost, output_cost = litellm.cost_per_token(
@@ -843,20 +807,15 @@ def _extract_usage_metadata(
     prompt_tokens = _get_usage_value(usage, "prompt_tokens") or _get_usage_value(
         usage, "input_tokens"
     )
-    completion_tokens = _get_usage_value(
-        usage, "completion_tokens"
-    ) or _get_usage_value(usage, "output_tokens")
+    completion_tokens = _get_usage_value(usage, "completion_tokens")
+    if completion_tokens is None:
+        completion_tokens = _get_usage_value(usage, "output_tokens")
     # Anthropic's own count, when the response carried one, replaces litellm's
     # count of the returned thinking text (see ANTHROPIC_THINKING_TOKENS_FIELD).
-    # The bound is the completion count the usage itself reports:
-    # ``completion_tokens`` above stays empty for a response that reports 0.
     anthropic_thinking_tokens = _recorded_anthropic_thinking_tokens(usage)
     if anthropic_thinking_tokens is not None:
-        reported_completion_tokens = _get_usage_value(usage, "completion_tokens")
-        if reported_completion_tokens is None:
-            reported_completion_tokens = _get_usage_value(usage, "output_tokens")
         reasoning_tokens = _bounded_thinking_tokens(
-            anthropic_thinking_tokens, reported_completion_tokens
+            anthropic_thinking_tokens, completion_tokens
         )
     cached_prompt_tokens = _get_usage_value(prompt_tokens_details, "cached_tokens")
     cache_write_prompt_tokens = _get_usage_value(

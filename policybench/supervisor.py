@@ -56,7 +56,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.config import MODELS, get_programs
+from policybench.config import MODELS, get_programs, override_cost_for_usage
 from policybench.model_cards import (
     PROMPT_CONTRACT_VERSION,
     answer_contract_for,
@@ -185,10 +185,7 @@ class Supervisor:
         )
         self._recent: list[ScenarioResult] = []
         self.projection_warning: str | None = None
-        self._credits_baseline = self._credits_usage()
-        self._credits_checked_at = float("-inf")
-        self._credits_spent = 0.0
-        self._credits_spent_offset = 0.0
+        self._credits_baseline: float | None = None
         # Bundles read back from this run's provenance file; set together with
         # self.env[POLICYENGINE_PROVENANCE_ENV] by _write_policyengine_provenance.
         self._policyengine_bundles: dict | None = None
@@ -573,49 +570,179 @@ class Supervisor:
             return self._credits_spent_offset + self._credits_spent
         return self._spent_from_disk()
 
+    @staticmethod
+    def _finite_float(value) -> float | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return parsed if math.isfinite(parsed) else None
+
+    @classmethod
+    def _ledger_record_disjoint_from_csv_row(cls, record: dict, row: dict) -> bool:
+        """Return True when provenance proves the ledger call is disjoint from row."""
+        rec_start = cls._finite_float(record.get("request_started_at"))
+        rec_end = cls._finite_float(record.get("request_completed_at"))
+        row_start = cls._finite_float(row.get("request_started_at"))
+        row_end = cls._finite_float(row.get("request_completed_at"))
+        if rec_end is not None and row_start is not None and rec_end < row_start:
+            return True
+        if rec_start is not None and row_end is not None and rec_start > row_end:
+            return True
+
+        rec_vars = record.get("variables")
+        row_var = row.get("variable")
+        if (
+            isinstance(rec_vars, (list, tuple))
+            and rec_vars
+            and isinstance(row_var, str)
+            and row_var
+            and row_var not in rec_vars
+        ):
+            return True
+
+        live_calls = cls._finite_float(row.get("live_calls"))
+        cache_hits = cls._finite_float(row.get("cache_hit_calls"))
+        rec_resp = record.get("provider_response_id")
+        row_resp = row.get("provider_response_id")
+        if (
+            live_calls == 1.0
+            and cache_hits == 0.0
+            and isinstance(rec_resp, str)
+            and rec_resp
+            and isinstance(row_resp, str)
+            and row_resp
+            and rec_resp != row_resp
+        ):
+            return True
+        return False
+
     def _spent_from_disk(self) -> float:
+        from policybench.eval_no_tools import _price_override_for
+
         total = 0.0
         scen_dir = self.run_dir / SCENARIO_DIR
         if not scen_dir.exists():
             return 0.0
 
-        ledger_backed_csvs: set[Path] = set()
-        expected_csvs = [
-            self.scenario_csv(index) for index in range(len(self.scenario_ids))
-        ]
-        for csv_path in expected_csvs:
-            path = Path(f"{csv_path}{SPEND_LEDGER_SUFFIX}")
-            records = read_spend_ledger(path)
-            if not records:
-                continue
-            ledger_total = 0.0
-            has_ledger_cost = False
-            for record in records:
-                cost = record.get("total_cost_usd")
-                if cost is None:
-                    continue
-                try:
-                    parsed_cost = float(cost)
-                except (TypeError, ValueError):
-                    continue
-                if not math.isfinite(parsed_cost):
-                    continue
-                ledger_total += parsed_cost
-                has_ledger_cost = True
-            if has_ledger_cost:
-                ledger_backed_csvs.add(csv_path)
-                total += ledger_total
+        override = _price_override_for(self.model, self.litellm_id)
+        for index in range(len(self.scenario_ids)):
+            path = self.scenario_csv(index)
+            recorded_live: list[tuple[dict, float]] = []
+            recorded_replays: list[tuple[dict, float]] = []
+            unpriced_live: list[tuple[dict, float | None]] = []
+            for record in read_spend_ledger(f"{path}{SPEND_LEDGER_SUFFIX}"):
+                cost = self._finite_float(record.get("total_cost_usd"))
+                if record.get("cache_hit"):
+                    recorded_replays.append((record, cost if cost is not None else 0.0))
+                elif cost is not None:
+                    recorded_live.append((record, cost))
+                else:
+                    estimate = (
+                        override_cost_for_usage((record,), *override, per_request=True)
+                        if override is not None
+                        else None
+                    )
+                    unpriced_live.append((record, estimate))
 
-        for path in expected_csvs:
-            if path in ledger_backed_csvs:
+            recorded_ledger_total = sum(c for _, c in recorded_live) + sum(
+                c for _, c in recorded_replays
+            )
+            has_estimated_ledger = any(est is not None for _, est in unpriced_live)
+
+            if not unpriced_live and (recorded_live or recorded_replays):
+                # Complete authoritative ledger (recorded live calls and/or
+                # replays) supersedes the matching CSV.
+                total += recorded_ledger_total
                 continue
+
+            has_ledger_evidence = bool(
+                recorded_live or recorded_replays or has_estimated_ledger
+            )
             try:
                 frame = pd.read_csv(path)
             except Exception:
+                total += recorded_ledger_total + sum(
+                    est for _, est in unpriced_live if est is not None
+                )
                 continue
+
+            has_provenance = {"live_calls", "cache_hit_calls"} <= set(frame)
+            if has_provenance:
+                live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
+                cache_hit_calls = pd.to_numeric(
+                    frame["cache_hit_calls"], errors="coerce"
+                )
+                is_replay_only = live_calls.eq(0) & cache_hit_calls.gt(0)
+                is_live_only = live_calls.gt(0) & cache_hit_calls.eq(0)
+            else:
+                is_replay_only = pd.Series(False, index=frame.index)
+                is_live_only = pd.Series(False, index=frame.index)
+
             col = frame.get("total_cost_usd")
-            if col is not None:
-                total += float(col.fillna(0).sum())
+            recorded = (
+                pd.to_numeric(col, errors="coerce")
+                if col is not None
+                else pd.Series(dtype=float, index=frame.index)
+            )
+            is_recorded = recorded.notna() & recorded.map(
+                lambda value: math.isfinite(float(value))
+            )
+
+            if not has_ledger_evidence:
+                # No usable ledger evidence: fall back to non-replay-only
+                # recorded CSV charges plus override estimates on unpriced
+                # live-only CSV rows.
+                billable_recorded = is_recorded & ~is_replay_only
+                if billable_recorded.any():
+                    total += float(recorded[billable_recorded].sum())
+                if override is not None and has_provenance:
+                    unpriced_live_rows = frame[~is_recorded & is_live_only]
+                    if not unpriced_live_rows.empty:
+                        estimate = override_cost_for_usage(
+                            unpriced_live_rows.to_dict("records"), *override
+                        )
+                        if estimate is not None:
+                            total += estimate
+                continue
+
+            # Ledger has unpriced live calls alongside replays, recorded calls,
+            # or override estimates. Only a recorded live-only CSV row that is
+            # provably disjoint from every recorded live ledger call may
+            # displace covered unpriced ledger estimates; disjoint ledger
+            # attempts keep their estimates.
+            live_only_recorded_rows: list[tuple[dict, float]] = []
+            if has_provenance:
+                candidates = frame[is_recorded & is_live_only]
+                for row_idx, row_dict in zip(
+                    candidates.index, candidates.to_dict("records")
+                ):
+                    if all(
+                        self._ledger_record_disjoint_from_csv_row(rec, row_dict)
+                        for rec, _ in recorded_live
+                    ):
+                        live_only_recorded_rows.append(
+                            (row_dict, float(recorded.loc[row_idx]))
+                        )
+
+            if not live_only_recorded_rows:
+                total += recorded_ledger_total + sum(
+                    est for _, est in unpriced_live if est is not None
+                )
+                continue
+
+            total += recorded_ledger_total + sum(
+                row_cost for _, row_cost in live_only_recorded_rows
+            )
+            for rec, est in unpriced_live:
+                if est is not None and all(
+                    self._ledger_record_disjoint_from_csv_row(rec, row_dict)
+                    for row_dict, _ in live_only_recorded_rows
+                ):
+                    total += est
+
         return total
 
     def budget_allows_dispatch(self) -> bool:
@@ -838,10 +965,6 @@ class Supervisor:
     def run(self, poll_seconds: float = 2.0) -> RunState:
         existing_state = self._validate_resume()
         self._write_policyengine_provenance()
-        if self._credits_baseline is not None and existing_state is not None:
-            prior_spend = existing_state.get("spent_usd")
-            if isinstance(prior_spend, (int, float)) and prior_spend > 0:
-                self._credits_spent_offset = float(prior_spend)
         existing_started_at = (
             existing_state.get("started_at") if existing_state is not None else None
         )
@@ -855,6 +978,14 @@ class Supervisor:
             for index, scenario_id in enumerate(self.scenario_ids)
             if self._scenario_complete(index)
         ]
+        self._credits_baseline = self._credits_usage()
+        self._credits_checked_at = float("-inf")
+        self._credits_spent = 0.0
+        self._credits_spent_offset = 0.0
+        if self._credits_baseline is not None and existing_state is not None:
+            prior_spend = existing_state.get("spent_usd")
+            if isinstance(prior_spend, (int, float)) and prior_spend > 0:
+                self._credits_spent_offset = float(prior_spend)
         self.state.spent_usd = self._spent()
         self.write_heartbeat()
         queue: list[int] = []

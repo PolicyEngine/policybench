@@ -9,8 +9,11 @@ import pandas as pd
 
 from policybench.config import (
     BINARY_PROGRAMS,
+    GPT_RESPONSES_MODELS,
     PRICE_OVERRIDES_PER_1M,
     SEED,
+    gpt_responses_cache_rates,
+    override_token_cost,
 )
 from policybench.dashboard_schema import dump_dashboard_payload
 from policybench.population_weights import (
@@ -1484,11 +1487,30 @@ def model_cost_latency(
         )
     overrides = price_overrides or {}
     token_columns = ["prompt_tokens", "completion_tokens"]
-    priceable = pd.DataFrame(columns=token_columns)
-    if set(token_columns) <= set(predictions.columns):
+    cache_columns = ["cached_prompt_tokens", "cache_write_prompt_tokens"]
+    cost_columns = [*token_columns, *cache_columns]
+    priceable = pd.DataFrame(columns=cost_columns)
+    if overrides and set(token_columns) <= set(predictions.columns):
+        rows = predictions.reindex(columns=["model", *cost_columns]).dropna(
+            subset=token_columns
+        )
+        cache = (
+            rows[cache_columns]
+            .apply(pd.to_numeric, errors="coerce")
+            .replace([np.inf, -np.inf], 0)
+            .fillna(0)
+        )
+        # Cap reads first, then writes against the rest of each row's prompt.
+        prompt = rows["prompt_tokens"]
+        cached = np.minimum(cache["cached_prompt_tokens"], prompt).clip(lower=0)
+        cache_write = np.minimum(
+            cache["cache_write_prompt_tokens"], prompt - cached
+        ).clip(lower=0)
         priceable = (
-            predictions.dropna(subset=token_columns)
-            .groupby("model")[token_columns]
+            rows.assign(
+                cached_prompt_tokens=cached, cache_write_prompt_tokens=cache_write
+            )
+            .groupby("model")[cost_columns]
             .sum()
         )
     out: dict[str, dict[str, float]] = {}
@@ -1501,11 +1523,31 @@ def model_cost_latency(
             and row["model"] in priceable.index
         ):
             price = overrides[model]
-            prompt, completion = priceable.loc[row["model"], token_columns]
-            cost = (
-                float(prompt) * price["input"] / 1e6
-                + float(completion) * price["output"] / 1e6
-            )
+            prompt, completion, cached, cache_write = priceable.loc[row["model"]]
+            input_rate = price["input"] / 1e6
+            if model in GPT_RESPONSES_MODELS:
+                read_rate, write_rate = gpt_responses_cache_rates(price)
+            else:
+                read_rate = price.get("cache_read", price["input"]) / 1e6
+                write_rate = price.get("cache_write", price["input"]) / 1e6
+            if (cached > 0 and read_rate != input_rate) or (
+                cache_write > 0 and write_rate != input_rate
+            ):
+                cost = override_token_cost(
+                    model,
+                    price,
+                    prompt,
+                    completion,
+                    cached,
+                    cache_write,
+                    per_request=False,
+                )
+            else:
+                # Keep the published fallback's floating-point operation order.
+                cost = (
+                    float(prompt) * price["input"] / 1e6
+                    + float(completion) * price["output"] / 1e6
+                )
         entry: dict[str, float] = {}
         if cost is not None and not pd.isna(cost):
             entry["costUsd"] = _clean_json_number(float(cost))
