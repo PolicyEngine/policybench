@@ -111,6 +111,46 @@ def test_strict_legacy_reference_requires_matching_manifest_pin(reference_pair):
     )
 
 
+def test_freeze_run_rejects_nonstandard_dashboard_json(reference_pair, monkeypatch):
+    from policybench.publish_dashboard import PublishError
+    from scripts import freeze_snapshot
+
+    reference, sidecar, metadata = reference_pair
+    dashboard = reference.parent / "dashboard.json"
+    raw = b'{"countries": {"us": {"programStats": [{"mae": NaN}]}}}'
+    dashboard.write_bytes(raw)
+    run = reference.parent / "run"
+    run.mkdir()
+    previous = run / "data.json.gz"
+    previous.write_bytes(b"previous snapshot payload")
+
+    monkeypatch.setattr(freeze_snapshot, "SOURCE_US", reference.parent)
+    monkeypatch.setattr(freeze_snapshot, "REFERENCE_META_SOURCE", sidecar)
+    monkeypatch.setattr(
+        freeze_snapshot,
+        "REFERENCE_PINS",
+        {
+            reference.name: metadata["reference_csv_sha256"],
+            sidecar.name: hashlib.sha256(sidecar.read_bytes()).hexdigest(),
+        },
+    )
+    monkeypatch.setattr(freeze_snapshot, "RUN_DEST", run)
+    monkeypatch.setattr(freeze_snapshot, "PUBLISHED_DASHBOARD_SOURCE", dashboard)
+    monkeypatch.setattr(
+        freeze_snapshot,
+        "PUBLISHED_DASHBOARD_ARTIFACT",
+        {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
+    )
+
+    def unexpected_write(*_):
+        pytest.fail("Dashboard with NaN reached the snapshot write")
+
+    monkeypatch.setattr(freeze_snapshot, "write_run_payload", unexpected_write)
+    with pytest.raises(PublishError, match="Nonstandard JSON constant.*NaN"):
+        freeze_snapshot.freeze_run()
+    assert previous.read_bytes() == b"previous snapshot payload"
+
+
 def test_freeze_analysis_reads_only_staged_run_paths(tmp_path, monkeypatch):
     from scripts import freeze_snapshot
 

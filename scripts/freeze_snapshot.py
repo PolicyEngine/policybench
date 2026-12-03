@@ -67,6 +67,7 @@ from policybench.analysis import (
     score_single_prediction,
 )
 from policybench.full_run_export import reference_policyengine_bundles
+from policybench.publish_dashboard import load_dashboard_json
 from policybench.reference_exclusions import (
     ENGINE_DEFECT,
     exclusion_basis,
@@ -1057,19 +1058,19 @@ def freeze_run() -> dict[str, str]:
         manifest_reference_sha256=reference_digest,
     )
 
-    if RUN_DEST.exists():
-        shutil.rmtree(RUN_DEST)
-    RUN_DEST.mkdir(parents=True, exist_ok=True)
-
     # Extract the country payload with the same default JSON serialization the
     # dashboard exporter and snapshot recombination test use.
-    dashboard = json.loads(published_bytes)
+    dashboard = load_dashboard_json(published_bytes)
     country_payload = dashboard["countries"]["us"]
     recombined = json.dumps({"countries": {"us": country_payload}}).encode("utf-8")
     if recombined != published_bytes:
         raise SystemExit(
             "Extracted country payload does not recombine to the published artifact."
         )
+
+    if RUN_DEST.exists():
+        shutil.rmtree(RUN_DEST)
+    RUN_DEST.mkdir(parents=True, exist_ok=True)
     write_run_payload(RUN_DEST, json.dumps(country_payload))
 
     # predictions.csv -> deterministic gzip.

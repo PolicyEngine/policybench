@@ -1,7 +1,9 @@
 """Tests for publishing the dashboard payload as a release asset."""
 
+import hashlib
 import json
 import subprocess
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -172,6 +174,27 @@ def test_upload_creates_release_when_absent(payload_file, tmp_path):
     assert upload_call[4].endswith("dashboard-data.json")
     assert "--clobber" in upload_call
     assert pointer["sha256"]
+
+
+def test_upload_uses_validated_bytes_when_source_is_replaced(payload_file):
+    raw = payload_file.read_bytes()
+    replacement = payload_file.with_name("replacement.json")
+    replacement.write_bytes(b"{}")
+    uploaded = []
+
+    def fake_run(args, **kwargs):
+        if args[:3] == ["gh", "release", "view"]:
+            replacement.replace(payload_file)
+        elif args[:3] == ["gh", "release", "upload"]:
+            uploaded.append(Path(args[4]).read_bytes())
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    with patch("policybench.publish_dashboard.subprocess.run", side_effect=fake_run):
+        pointer = publish_dashboard(payload_file, "tag", pointer_output=None)
+
+    assert uploaded == [raw]
+    assert pointer["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert pointer["bytes"] == len(raw)
 
 
 def test_gh_failure_surfaces(payload_file):

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -143,7 +142,7 @@ def publish_dashboard(
         # canonical asset name.
         with tempfile.TemporaryDirectory() as staging:
             staged = Path(staging) / asset_name
-            shutil.copyfile(source_path, staged)
+            staged.write_bytes(raw)
             _run_gh(
                 [
                     "release",

@@ -627,6 +627,21 @@ def test_freeze_rejects_pretty_json_before_any_workspace_mutation(freeze_preflig
     } == before
 
 
+def test_freeze_rejects_nonstandard_dashboard_json(freeze_preflight):
+    from policybench.publish_dashboard import PublishError
+    from tests.test_dashboard_schema import make_bench
+
+    release, stage, payload, receipt = freeze_preflight
+    bench = make_bench()
+    bench["programStats"][0]["mae"] = float("nan")
+    payload.write_text(json.dumps({"countries": {"us": bench}}), encoding="utf-8")
+    receipt["payload_sha256"] = hashlib.sha256(payload.read_bytes()).hexdigest()
+    (stage / "release-ready.json").write_text(json.dumps(receipt))
+
+    with pytest.raises(PublishError, match="Nonstandard JSON constant.*NaN"):
+        release.main(["--stage-dir", str(stage), "--dry-run"])
+
+
 @pytest.mark.parametrize("defect", ["changed", "outside_stage", "missing_hashes"])
 def test_freeze_refuses_changed_or_unbound_evidence(freeze_preflight, defect):
     release, stage, _, receipt = freeze_preflight
