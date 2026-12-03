@@ -63,6 +63,7 @@ def validate_treatment(freezer, state: dict, state_path: Path, scenarios: Path) 
         answer_contract_for,
         completion_budget_ceiling_for,
         explanation_chunk_size_for,
+        openrouter_routing_for,
     )
     from policybench.scenarios import load_scenarios_from_manifest
     from policybench.spec import expand_programs_for_scenario
@@ -90,6 +91,11 @@ def validate_treatment(freezer, state: dict, state_path: Path, scenarios: Path) 
         "request_timeout_seconds": _request_timeout_seconds(provider_id, env={}),
         "max_repair_rounds": _max_repair_rounds(env={}),
     }
+    # As in the supervisor's fingerprint: only a routed card's treatment names
+    # its OpenRouter routing, which the check compares on its own.
+    routing = openrouter_routing_for(provider_id)
+    if routing is not None:
+        expected["openrouter_provider"] = routing
     freezer._validate_treatment_fingerprint(
         state["treatment_fingerprint"], expected, model=model, run_state_path=state_path
     )

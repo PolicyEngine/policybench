@@ -658,6 +658,15 @@ def _validate_treatment_fingerprint(
         if key in comparable_fields
         if actual[key] != expected_value
     }
+    # OpenRouter routing is in a fingerprint (supervisor._treatment_fingerprint)
+    # and in the expected treatment only when the card sets it, so the
+    # shared-field comparison above would pass a routed run against an unrouted
+    # registry entry, or the reverse. Compare it explicitly, as
+    # supervisor._validate_resume does: present on one side only disagrees.
+    stored_routing = fingerprint.get("openrouter_provider")
+    expected_routing = expected.get("openrouter_provider")
+    if stored_routing != expected_routing:
+        disagreements["openrouter_provider"] = (stored_routing, expected_routing)
     if disagreements:
         raise SystemExit(
             f"Run-state treatment disagrees with registry for {model}: {disagreements}"
@@ -1176,6 +1185,7 @@ def freeze_serving_configuration(destination: Path) -> None:
         card_for,
         completion_budget_ceiling_for,
         explanation_chunk_size_for,
+        openrouter_routing_for,
     )
     from policybench.scenarios import load_scenarios_from_manifest
     from policybench.spec import expand_programs_for_scenario
@@ -1299,6 +1309,11 @@ def freeze_serving_configuration(destination: Path) -> None:
                             "request_timeout_seconds": request_timeout_seconds,
                             "max_repair_rounds": _max_repair_rounds(env={}),
                         }
+                        # As in the supervisor's fingerprint: only a routed
+                        # card's treatment names its OpenRouter routing.
+                        routing = openrouter_routing_for(provider_id)
+                        if routing is not None:
+                            expected["openrouter_provider"] = routing
                         fingerprint_version, legacy_tool_choice = (
                             _validate_treatment_fingerprint(
                                 fingerprint,
