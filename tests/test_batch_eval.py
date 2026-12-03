@@ -1,5 +1,7 @@
 """Batch-mode eval: request parity, result normalization, repair, resume."""
 
+import fcntl
+import hashlib
 import itertools
 import json
 import random
@@ -10,6 +12,7 @@ import litellm
 import pandas as pd
 import pytest
 
+from policybench import batch_eval
 from policybench.batch_eval import (
     AnthropicBatchAdapter,
     BatchRunState,
@@ -664,7 +667,9 @@ def test_run_batch_eval_resumes_existing_round_without_resubmitting(tmp_path, sc
 
     # Simulate a stop before the final CSV was published. Re-polling the
     # collected batch must not charge the same physical calls twice.
-    (tmp_path / "by_model" / "claude-sonnet-5.csv").unlink()
+    output = tmp_path / "by_model" / "claude-sonnet-5.csv"
+    output.unlink()
+    output.with_suffix(".batch.json").unlink()
     second_adapter = ResumeAdapter(prior_requests)
     run_batch_eval(
         scenarios=[scenario],
@@ -1316,6 +1321,131 @@ def test_completed_batch_keeps_repairs_when_rerun_with_lower_cap(
     assert adapter.status_calls == status_calls
 
 
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("programs", "programs"),
+        ("scenarios", "scenario_hash"),
+        ("provenance", "missing batch provenance"),
+        ("csv", "CSV sha256"),
+        ("mirror", "missing spend mirror"),
+    ],
+)
+def test_batch_cli_refuses_unverified_output(
+    tmp_path, scenario, monkeypatch, change, reason
+):
+    from policybench.cli import main
+
+    programs = ["eitc"]
+    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    _, _, adapter = _run_batch_script(
+        tmp_path, scenario, programs, script, model_id=CHUNKED_MODEL
+    )
+    output = tmp_path / "by_model" / f"{CHUNKED_MODEL}.csv"
+    if change == "programs":
+        programs = ["snap"]
+    elif change == "scenarios":
+        scenario.adults[0].employment_income += 1_000.0
+    elif change == "provenance":
+        output.with_suffix(".batch.json").unlink(missing_ok=True)
+    elif change == "csv":
+        output.write_bytes(output.read_bytes() + b"\n")
+    elif change == "mirror":
+        spend_ledger_path(output).unlink()
+
+    candidate = output.read_bytes()
+    status_calls = adapter.status_calls
+    monkeypatch.setattr("policybench.cli.get_programs", lambda *_: programs)
+    monkeypatch.setattr(
+        "policybench.scenarios.load_scenarios_from_manifest", lambda _path: [scenario]
+    )
+    monkeypatch.setattr(batch_eval, "adapter_for_model", lambda _model_id: adapter)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "policybench",
+            "eval-no-tools-batch",
+            "--model",
+            CHUNKED_MODEL,
+            "--scenario-manifest",
+            str(tmp_path / "scenarios.csv"),
+            "--output-dir",
+            str(tmp_path),
+            "--country",
+            "us",
+        ],
+    )
+    with pytest.raises(SystemExit, match=reason) as exc:
+        main()
+
+    assert "Use a new --output-dir" in str(exc.value)
+    assert "remove the CSV to resume polling" in str(exc.value)
+    assert adapter.status_calls == status_calls
+    assert output.read_bytes() == candidate
+
+
+def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
+    output = tmp_path / "by_model" / "model.csv"
+    mirror = spend_ledger_path(output)
+    provenance_path = output.with_suffix(".batch.json")
+    provenance = {
+        "model_id": "model-id",
+        "provider": "fake",
+        "programs": ["eitc"],
+        "scenario_hash": "scenario-hash",
+    }
+    winner = pd.DataFrame({"prediction": [5.0]})
+    loser = pd.DataFrame({"prediction": [1.0]})
+    ledger = [{"call_key": "initial"}, {"call_key": "repair"}]
+    replaced = []
+    replace = batch_eval.os.replace
+    replace_mirror = batch_eval.replace_spend_ledger
+
+    def assert_model_locked():
+        with output.with_name(".model.lock").open("rb") as lock:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def record_mirror(path, records):
+        assert_model_locked()
+        assert not output.exists()
+        assert not provenance_path.exists()
+        replaced.append(path)
+        return replace_mirror(path, records)
+
+    def record_replace(source, destination):
+        if destination in (output, provenance_path):
+            assert_model_locked()
+            assert source.parent == output.parent
+            assert not destination.exists()
+            replaced.append(destination)
+        return replace(source, destination)
+
+    monkeypatch.setattr(batch_eval, "replace_spend_ledger", record_mirror)
+    monkeypatch.setattr(batch_eval.os, "replace", record_replace)
+    batch_eval._publish_batch_output(output, winner, ledger, provenance, print)
+    assert replaced == [mirror, output, provenance_path]
+    published = output.read_bytes()
+    mirrored = mirror.read_bytes()
+    marker = provenance_path.read_bytes()
+    assert json.loads(marker) == {
+        **provenance,
+        "row_count": len(winner),
+        "csv_sha256": hashlib.sha256(published).hexdigest(),
+    }
+
+    # The losing writer already computed its frame and stale ledger snapshot.
+    result = batch_eval._publish_batch_output(
+        output, loser, ledger[:1], provenance, print
+    )
+
+    pd.testing.assert_frame_equal(result, winner)
+    assert replaced == [mirror, output, provenance_path]
+    assert output.read_bytes() == published
+    assert mirror.read_bytes() == mirrored
+    assert provenance_path.read_bytes() == marker
+
+
 def test_repeated_result_entries_are_merged_once(tmp_path, scenario, repair_rounds):
     """A provider repeating a request's entry (even as an error) neither
     doubles its usage nor pins the repeat's error on the completed cell."""
@@ -1433,8 +1563,8 @@ def test_batch_repair_matches_first_value_oracle(
 ):
     """Property check over random scripts with failures and missing results
     anywhere, whole-scenario and chunked: final cells and each round's repair
-    targets match the first-value-wins oracle, and a finished batch returns
-    its persisted output on rerun."""
+    targets match the first-value-wins oracle. A completed rerun returns its
+    persisted output, and replaying saved rounds reconstructs the full frame."""
     assert _required_explanation_chunk_size(model_id, True) == (
         None if model_id == WHOLE_SCENARIO_MODEL else 1
     )
@@ -1451,7 +1581,7 @@ def test_batch_repair_matches_first_value_oracle(
         ]
         run_dir = tmp_path / f"case{case}"
         adapter = ScriptedAdapter(script)
-        frame = run_batch_eval(
+        run_kwargs = dict(
             scenarios=[scenario, second_scenario],
             programs=programs,
             model_name=model_id,
@@ -1462,6 +1592,7 @@ def test_batch_repair_matches_first_value_oracle(
             sleep=lambda _s: None,
             log=lambda *_a, **_k: None,
         )
+        frame = run_batch_eval(**run_kwargs)
         expected_cells, expected_rounds = _reference_cells(
             variables, script, repair_rounds
         )
@@ -1489,16 +1620,15 @@ def test_batch_repair_matches_first_value_oracle(
         output = run_dir / "by_model" / f"{model_id}.csv"
         published = pd.read_csv(output)
         submissions = len(adapter.submissions)
-        rerun = run_batch_eval(
-            scenarios=[scenario, second_scenario],
-            programs=programs,
-            model_name=model_id,
-            model_id=model_id,
-            run_dir=run_dir,
-            adapter=adapter,
-            poll_seconds=0,
-            sleep=lambda _s: None,
-            log=lambda *_a, **_k: None,
-        )
+        status_calls = adapter.status_calls
+        rerun = run_batch_eval(**run_kwargs)
         assert len(adapter.submissions) == submissions
+        assert adapter.status_calls == status_calls
         pd.testing.assert_frame_equal(rerun, published)
+
+        output.unlink()
+        output.with_suffix(".batch.json").unlink()
+        replayed = run_batch_eval(**run_kwargs)
+        assert len(adapter.submissions) == submissions
+        assert adapter.status_calls == status_calls + submissions
+        pd.testing.assert_frame_equal(replayed, frame)

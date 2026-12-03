@@ -47,10 +47,13 @@ xAI and DeepSeek have no batch APIs; use the sync chunked runner for them.
 
 from __future__ import annotations
 
+import fcntl
+import hashlib
 import json
 import os
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -71,6 +74,7 @@ from policybench.eval_no_tools import (
     _reconstruct_token_cost,
     _required_explanation_chunk_size,
     _responses_request_kwargs,
+    _scenario_hash,
     _serialize_response_payload,
     _uses_responses_api,
     extract_explanations,
@@ -923,6 +927,108 @@ def _apply_spend_ledger_costs(frame: pd.DataFrame, records: list[dict]) -> None:
         )
 
 
+@contextmanager
+def _batch_output_lock(output: Path) -> Iterator[None]:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.with_name(f".{output.stem}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+@contextmanager
+def _staged_batch_file(path: Path) -> Iterator[Path]:
+    with tempfile.NamedTemporaryFile(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
+    ) as temporary:
+        staged = Path(temporary.name)
+    try:
+        yield staged
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def _read_completed_batch(output: Path, provenance: dict, log) -> pd.DataFrame | None:
+    """Check and read a completed publication while holding its model lock."""
+    if not output.exists():
+        return None
+
+    def refuse(reason: str) -> ValueError:
+        return ValueError(
+            f"Cannot reuse batch CSV {output}: {reason}. "
+            "Use a new --output-dir, or remove the CSV to resume polling "
+            "an interrupted run with the original inputs."
+        )
+
+    provenance_path = output.with_suffix(".batch.json")
+    try:
+        stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise refuse("missing batch provenance") from exc
+    except (OSError, ValueError) as exc:
+        raise refuse("unreadable batch provenance") from exc
+    if not isinstance(stored, dict):
+        raise refuse("invalid batch provenance")
+    changed = [key for key, value in provenance.items() if stored.get(key) != value]
+    if changed:
+        raise refuse(f"batch provenance differs for {', '.join(changed)}")
+    if not ledger_path_for(output).is_file():
+        raise refuse("missing spend mirror")
+
+    try:
+        with output.open("rb") as csv:
+            digest = hashlib.file_digest(csv, "sha256").hexdigest()
+            if stored.get("csv_sha256") != digest:
+                raise refuse("CSV sha256 differs from batch provenance")
+            csv.seek(0)
+            try:
+                frame = pd.read_csv(csv)
+            except pd.errors.EmptyDataError:
+                frame = pd.DataFrame()
+    except (OSError, UnicodeError, pd.errors.ParserError) as exc:
+        raise refuse("unreadable CSV") from exc
+    if stored.get("row_count") != len(frame):
+        raise refuse("row count differs from batch provenance")
+    missing = frame["prediction"].isna().sum() if not frame.empty else 0
+    log(
+        f"[{output.stem}] already complete: {len(frame):,} rows, "
+        f"{missing:,} missing predictions. Use a new --output-dir to redo."
+    )
+    return frame
+
+
+def _publish_batch_output(
+    output: Path, frame: pd.DataFrame, ledger: list[dict], provenance: dict, log
+) -> pd.DataFrame:
+    with _batch_output_lock(output):
+        completed = _read_completed_batch(output, provenance, log)
+        if completed is not None:
+            return completed
+
+        provenance_path = output.with_suffix(".batch.json")
+        # Recovery may have removed only the CSV. Retire its old marker
+        # before publishing anything at that path.
+        provenance_path.unlink(missing_ok=True)
+        with _staged_batch_file(output) as staged_output:
+            frame.to_csv(staged_output, index=False)
+            with staged_output.open("rb") as csv:
+                digest = hashlib.file_digest(csv, "sha256").hexdigest()
+            replace_spend_ledger(ledger_path_for(output), ledger)
+            os.replace(staged_output, output)
+        with _staged_batch_file(provenance_path) as staged_provenance:
+            staged_provenance.write_text(
+                json.dumps(
+                    {**provenance, "row_count": len(frame), "csv_sha256": digest},
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            os.replace(staged_provenance, provenance_path)
+
+    log(f"[{output.stem}] wrote {output} ({len(frame):,} rows)")
+    return frame
+
+
 def run_batch_eval(
     *,
     scenarios: list[Scenario],
@@ -940,7 +1046,7 @@ def run_batch_eval(
     """Submit, poll, collect, and repair one model's run via its batch API.
 
     Writes ``<run_dir>/by_model/<model>.csv`` in the sync schema and returns
-    the frame. If that CSV already exists, return the persisted output.
+    the frame. An existing CSV is reused only after checking its provenance.
     Rounds beyond the first re-request only units whose response violated
     the answer contract, mirroring the sync repair loop, and merge cell
     by cell as it does (see ``merge_attempt_rows``).
@@ -957,23 +1063,16 @@ def run_batch_eval(
 
     output = run_dir / "by_model" / f"{model_name}.csv"
 
-    def read_completed_output() -> pd.DataFrame:
-        state = BatchRunState.load(run_dir, model_name, 0)
-        if state is not None:
-            state.validate_resume(model_id, adapter.provider)
-        try:
-            frame = pd.read_csv(output)
-        except pd.errors.EmptyDataError:
-            frame = pd.DataFrame()
-        missing = frame["prediction"].isna().sum() if not frame.empty else 0
-        log(
-            f"[{model_name}] already complete: {len(frame):,} rows, "
-            f"{missing:,} missing predictions. Use a new --output-dir to redo."
-        )
-        return frame
-
-    if output.exists():
-        return read_completed_output()
+    provenance = {
+        "model_id": model_id,
+        "provider": adapter.provider,
+        "programs": list(programs),
+        "scenario_hash": _scenario_hash(scenarios),
+    }
+    with _batch_output_lock(output):
+        completed = _read_completed_batch(output, provenance, log)
+        if completed is not None:
+            return completed
 
     scenario_by_id = {scenario.id: scenario for scenario in scenarios}
     rows_by_key: dict[tuple[str, str], dict] = {}
@@ -1180,19 +1279,7 @@ def run_batch_eval(
     frame = pd.DataFrame(list(rows_by_key.values()))
     ledger = read_spend_ledger(spend_ledger_path)
     _apply_spend_ledger_costs(frame, ledger)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as staging_dir:
-        staged_output = Path(staging_dir) / output.name
-        frame.to_csv(staged_output, index=False)
-        replace_spend_ledger(ledger_path_for(output), ledger)
-        # The final CSV marks completion. Publish it atomically only if the
-        # destination is still absent.
-        try:
-            os.link(staged_output, output)
-        except FileExistsError:
-            return read_completed_output()
-    log(f"[{model_name}] wrote {output} ({len(frame):,} rows)")
-    return frame
+    return _publish_batch_output(output, frame, ledger, provenance, log)
 
 
 def _repair_targets(

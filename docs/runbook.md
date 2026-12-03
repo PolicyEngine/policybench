@@ -301,13 +301,17 @@ uv run policybench eval-no-tools-batch \
   --poll-seconds 30
 ```
 
-Batch ids persist under `$RUN_DIR/us/batches/`; rerunning the command
-resumes polling instead of resubmitting. Contract violations are re-requested
-in bounded repair rounds as follow-up batches. Two reporting differences,
-both deliberate: latency columns are left empty (batch round-trips include
-provider queue time, which is not model latency), and cost columns are
-reconstructed at standard synchronous rates so the leaderboard basis stays
-comparable while actual spend is roughly half.
+Batch ids persist under `$RUN_DIR/us/batches/`. A rerun resumes polling until
+the model CSV is published. A completed model is skipped when its batch
+provenance matches the current evaluation, the CSV checksum matches, and the
+spend mirror is present. The command refuses existing output that fails these
+checks. To redo the evaluation, use a new `--output-dir`.
+
+Contract violations are re-requested in bounded repair rounds as follow-up
+batches. Two reporting differences, both deliberate: latency columns are left
+empty (batch round-trips include provider queue time, which is not model
+latency), and cost columns are reconstructed at standard synchronous rates so
+the leaderboard basis stays comparable while actual spend is roughly half.
 The per-model `batches/<model>.spend.jsonl` ledger retains every initial and
 repair result and de-duplicates a resumed batch by its provider batch id and
 custom id. Completed runs mirror it next to the per-model CSV so the combined
