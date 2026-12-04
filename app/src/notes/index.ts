@@ -1,3 +1,4 @@
+import fiveModelsJoinTheBoard from "./2026-12-04-five-models-join-the-board.json";
 import claudeFable52JoinsTheBoard from "./2026-11-13-claude-fable-5-2-joins-the-board.json";
 import gpt61TerraJoinsTheBoard from "./2026-10-31-gpt-6-1-terra-joins-the-board.json";
 import givenAPolicyEngineToolThreeModelsScoreAbove99 from "./2026-10-20-given-a-policyengine-tool-three-models-score-above-99.json";
@@ -36,6 +37,7 @@ export type PolicyBenchNote = {
 };
 
 export const notes = [
+  fiveModelsJoinTheBoard,
   claudeFable52JoinsTheBoard,
   gpt61TerraJoinsTheBoard,
   givenAPolicyEngineToolThreeModelsScoreAbove99,

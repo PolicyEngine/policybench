@@ -190,6 +190,10 @@ SUPERSEDED_RELEASES = {
     # 31 note's facts are still recomputed, from the snapshot its commit holds
     # (RELEASE_20261027_COMMIT).
     "dashboard-data-20261027": "2026-10-27",
+    # Superseded by dashboard-data-20261203, which adds Gemini 4 Carbon,
+    # Gemini 4 Hydrogen, Gemini 4 Neon, GPT-6.2 Sol and GPT-6.2 Astra and
+    # moves the US references to policyengine-us 2.165.7.
+    "dashboard-data-20261111": "2026-11-11",
 }
 # The frozen release's board snapshot is its manifest's snapshot date.
 CURRENT_RELEASE_SNAPSHOT = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())[
@@ -218,6 +222,8 @@ RELEASE_20261027 = "dashboard-data-20261027"
 # The squash merge of #247, which froze release dashboard-data-20261027 (#209
 # later re-rendered the paper on it; no answer, reference or exclusion moved).
 RELEASE_20261027_COMMIT = "875fe1f6f59f4d584b500ca193b60838d3bdf14c"
+# The squash merge of #260, which froze release dashboard-data-20261111.
+RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
 RELEASE_COMMITS = {
     "dashboard-data-20260929": RELEASE_20260929_COMMIT,
     "dashboard-data-20260930": RELEASE_20260930_COMMIT,
@@ -226,6 +232,7 @@ RELEASE_COMMITS = {
     RELEASE_20261013: RELEASE_20261013_COMMIT,
     RELEASE_20261014: RELEASE_20261014_COMMIT,
     RELEASE_20261027: RELEASE_20261027_COMMIT,
+    "dashboard-data-20261111": RELEASE_20261111_COMMIT,
 }
 
 
