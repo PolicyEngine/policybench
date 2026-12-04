@@ -221,8 +221,7 @@ def test_the_build_pins_are_the_builds_own_files():
     build_exclusions = driver.release_exclusion_record()
     assert len(build_exclusions["exclusions"]) == 50
     assert (
-        build_exclusions["exclusions"]
-        == driver.base_exclusion_record()["exclusions"]
+        build_exclusions["exclusions"] == driver.base_exclusion_record()["exclusions"]
     )
 
 
@@ -256,7 +255,13 @@ def _pin(name, value):
 
 def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
     """Populate a complete newer-engine publication check record and its bound
-    output CSV under ``root``."""
+    output CSV matching the pinned build under ``root``."""
+    from policybench.reference_exclusions import (
+        exclusion_keys,
+        load_reference_exclusions,
+        read_reference_csv,
+    )
+
     ver = engine.replace(".", "_")
     rel = (
         "reference_audit/2026-12-03-engine-upgrade/verification/"
@@ -264,7 +269,21 @@ def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
     )
     out = root / rel
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("scenario_id,variable,same,scored\n")
+    build_dir = root / driver.REFERENCE_BUILD_DIR
+    exclusions = load_reference_exclusions(build_dir)
+    excl_keys = exclusion_keys(exclusions)
+    ref = read_reference_csv(build_dir / CSV_NAME, exclusions)
+    release_ver = driver.RELEASE_ENGINE.removeprefix(driver.ENGINE_PREFIX)
+    rows = [
+        "scenario_id,state,variable,reference_engine,engine,reference_value,value,delta,same,scored"
+    ]
+    for row in ref.itertuples(index=False):
+        scored = (str(row.scenario_id), str(row.variable)) not in excl_keys
+        rows.append(
+            f"{row.scenario_id},XX,{row.variable},{release_ver},{engine},"
+            f"{row.value},{row.value},0.0,True,{scored}"
+        )
+    out.write_text("\n".join(rows) + "\n")
     out_sha = driver.digest(out)
 
     def edit(record):
@@ -298,7 +317,15 @@ def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
         (lambda r: r.update(engine="2.165.7", scored_differ=["moved"]), False),
         (lambda r: r.update(engine="2.165.7", scored_differ=None), False),
         # Unsupported newer-engine record without full sweep/output proof is refused.
-        (lambda r: (r.clear(), r.update(engine="9.0.0", scored_differ=[])), False),
+        (
+            lambda r: (
+                r.update(engine="9.0.0", scored_differ=[]),
+                r.pop("check_sweep", None),
+                r.pop("output", None),
+                r.pop("output_sha256", None),
+            ),
+            False,
+        ),
         (lambda r: r.update(engine="9.0.0", scored_differ=[["scenario_122"]]), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=None), False),
         (lambda r: (r.update(engine="9.0.0"), r.pop("scored_differ", None)), False),
@@ -315,8 +342,6 @@ def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
 def test_the_publication_record_must_name_the_build_and_a_safe_engine(
     engine_root, edit, accepted
 ):
-    if accepted is False and callable(edit):
-        pass
     _edit_record(engine_root, edit)
     if accepted:
         driver.verify_publication_record(engine_root)
@@ -327,17 +352,39 @@ def test_the_publication_record_must_name_the_build_and_a_safe_engine(
 
 def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_root):
     """A newer-engine check passes only with scored_same == 1934, a bound
-    comparison output file on disk, and a verified non-editable check_sweep."""
+    comparison output file on disk matching every pinned scored reference on
+    the checked engine, and a verified non-editable check_sweep."""
     _edit_record(engine_root, _valid_newer_engine(engine_root, "9.0.0"))
     driver.verify_publication_record(engine_root)
 
-    # Dropping any required piece of sweep evidence stops verification.
+    # Dropping or tampering any required sweep or CSV proof stops verification.
+    csv_rel = (
+        "reference_audit/2026-12-03-engine-upgrade/verification/"
+        "publication_check_9_0_0.csv"
+    )
+    csv_path = engine_root / csv_rel
+
+    def _rewrite_csv(transform):
+        def tamper(record):
+            csv_path.write_text(transform(csv_path.read_text()))
+            record["output_sha256"] = driver.digest(csv_path)
+
+        return tamper
+
     for tamper in (
         lambda r: r.update(scored_same=driver.BASE_SCORED - 1),
         lambda r: r.update(output_sha256="0" * 64),
+        lambda r: csv_path.unlink(),
         lambda r: r.pop("check_sweep"),
+        lambda r: r["check_sweep"].update(builder_sha256="0" * 64),
         lambda r: r["check_sweep"]["engine_install"].update(editable=True),
         lambda r: r["check_sweep"]["engine_install"].update(version="8.9.9"),
+        # Header-only CSV (even with matching sha256) must be refused.
+        _rewrite_csv(lambda text: text.splitlines()[0] + "\n"),
+        # CSV claiming a different engine must be refused.
+        _rewrite_csv(lambda text: text.replace(",9.0.0,", ",8.9.9,")),
+        # CSV disagreeing with a pinned scored reference must be refused.
+        _rewrite_csv(lambda text: text.replace(",0.0,True,True", ",1.0,False,True", 1)),
     ):
         _edit_record(engine_root, _valid_newer_engine(engine_root, "9.0.0"))
         _edit_record(engine_root, tamper)
@@ -520,6 +567,128 @@ def test_every_later_step_rechecks_the_publication_record(tmp_path, monkeypatch)
     (tmp_path / "audit" / "cases" / first_case / "prompt.md").write_text("stale\n")
     with pytest.raises(SystemExit, match="missing or off its bound"):
         driver.stage_upgrade(tmp_path)
+
+
+def test_install_references_archives_stale_verdicts_and_resumes(tmp_path, monkeypatch):
+    """install_references archives stale upgraded-case verdicts to
+    rejected-verdicts/ BEFORE prepare_audit runs, leaves valid upgraded
+    verdicts intact on retry, and main(--step install-references) allows
+    resuming after a partial reference replacement."""
+    import policybench.audit as audit_mod
+
+    stage = tmp_path / "stage"
+    bundle = stage / "publish" / driver.RUN_NAME
+    (stage / "scoring").mkdir(parents=True)
+    (bundle / "us").mkdir(parents=True)
+    (bundle / "annotations").mkdir(parents=True)
+    audit_dir = stage / "audit"
+
+    grounding = tmp_path / "grounding.csv"
+    grounding.write_text("scenario_id,variable,grounding\n")
+
+    upgraded = sorted(driver.UPGRADED_CASES)
+    rebuilt_text = {c: f"upgraded prompt bytes for {c}\n" for c in upgraded}
+    rebuilt_sha = {
+        c: hashlib.sha256(txt.encode("utf-8")).hexdigest()
+        for c, txt in rebuilt_text.items()
+    }
+
+    # Case 0 has a stale pre-upgrade verdict; Case 1 already has a valid
+    # upgraded verdict matching rebuilt_sha[upgraded[1]].
+    for idx, cid in enumerate(upgraded):
+        cdir = audit_dir / "cases" / cid
+        cdir.mkdir(parents=True)
+        if idx == 0:
+            (cdir / "prompt.md").write_text("old 2.60.0 prompt\n")
+            driver.write_json(cdir / "verdict.json", {"old": True})
+            driver.write_json(
+                cdir / "verdict.meta.json",
+                {"prompt_sha256": hashlib.sha256(b"old 2.60.0 prompt\n").hexdigest()},
+            )
+        else:
+            (cdir / "prompt.md").write_text(rebuilt_text[cid])
+            driver.write_json(cdir / "verdict.json", {"upgraded": True})
+            driver.write_json(
+                cdir / "verdict.meta.json",
+                {"prompt_sha256": rebuilt_sha[cid]},
+            )
+
+    # Seed stage.json with an already-replaced reference_outputs.csv on disk
+    # (simulating crash mid-install before stage.json replacement).
+    ref_rel = f"publish/{driver.RUN_NAME}/us/{CSV_NAME}"
+    (stage / ref_rel).write_bytes(
+        (REPO / driver.REFERENCE_BUILD_DIR / CSV_NAME).read_bytes()
+    )
+    receipt = {
+        "partial": False,
+        "early": False,
+        "seed": {},
+        "files": {ref_rel: driver.BASE_REFERENCE_SHA256[CSV_NAME]},
+    }
+    driver.write_json(stage / "stage.json", receipt)
+
+    real_digest = driver.digest
+    monkeypatch.setattr(
+        driver,
+        "digest",
+        lambda p: driver.GROUNDING_SHA256 if p == grounding else real_digest(p),
+    )
+    monkeypatch.setattr(driver, "validate_stage_path", lambda *a: None)
+    monkeypatch.setattr(driver, "verify_seed", lambda seed: None)
+    monkeypatch.setattr(driver, "verify_prepared_inputs", lambda s: None)
+    monkeypatch.setattr(driver, "verify_base_engine", lambda: None)
+    monkeypatch.setattr(driver, "verify_publication_record", lambda: None)
+    monkeypatch.setattr(driver, "grounding_lookup", lambda p: {})
+    monkeypatch.setattr(
+        driver,
+        "check_prompt_changes",
+        lambda a, s: {"kept": [], "changed": [], "added": [], "removed": []},
+    )
+    monkeypatch.setattr(driver, "validate_verdicts", lambda *a, **k: [])
+
+    monkeypatch.setattr(
+        audit_mod,
+        "build_audit_cases",
+        lambda *a, **k: [SimpleNamespace(case_id=c) for c in upgraded],
+    )
+    monkeypatch.setattr(
+        audit_mod,
+        "render_case_prompt",
+        lambda case_obj, **k: rebuilt_text[case_obj.case_id],
+    )
+
+    def fake_prepare_audit(country_dir, adir, **kw):
+        # Verify stale verdict was ALREADY archived before prepare_audit ran.
+        assert not (adir / "cases" / upgraded[0] / "verdict.json").exists()
+        assert (adir / "cases" / upgraded[1] / "verdict.json").exists()
+        for c in upgraded:
+            (adir / "cases" / c / "prompt.md").write_text(rebuilt_text[c])
+        return []
+
+    monkeypatch.setattr(audit_mod, "prepare_audit", fake_prepare_audit)
+
+    # Resuming through main() succeeds even though CSV_NAME already holds its
+    # upgraded hash while stage.json still recorded its base hash.
+    driver.main(
+        [
+            "--step",
+            "install-references",
+            "--stage-dir",
+            str(stage),
+            "--grounding",
+            str(grounding),
+        ]
+    )
+
+    # Stale verdict was archived in <stage>/rejected-verdicts/, NOT dropped.
+    archived = list((stage / "rejected-verdicts" / upgraded[0]).iterdir())
+    assert archived and (archived[0] / "verdict.json").is_file()
+    # Already-upgraded verdict stayed untouched.
+    assert json.loads(
+        (audit_dir / "cases" / upgraded[1] / "verdict.json").read_text()
+    ) == {"upgraded": True}
+    updated = json.loads((stage / "stage.json").read_text())
+    assert updated["references_installed"]["upgraded_prompt_sha256"] == rebuilt_sha
 
 
 @pytest.mark.parametrize(

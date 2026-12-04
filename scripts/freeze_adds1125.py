@@ -884,9 +884,7 @@ def verify_references(
         )
 
 
-def verify_explanations(
-    staged_annotations: Path, *, stage: Path | None = None
-) -> None:
+def verify_explanations(staged_annotations: Path, *, stage: Path | None = None) -> None:
     """Explanations match the pinned 2026-12-03 engine upgrade's bytes."""
     staged = staged_annotations / EXPLANATIONS
     if not staged.is_file() or digest(staged) != driver.UPGRADED_EXPLANATIONS_SHA256:

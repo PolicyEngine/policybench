@@ -182,7 +182,7 @@ describe("notes", () => {
       "PolicyBench moved US scored references from policyengine-us 2.60.0 to 2.165.7",
     );
     expect(markup).toContain(
-      "Sixteen excluded outputs differ from their decided values by more than $1 on 2.165.7, including two that moved by more than $1 from 2.60.0; PolicyBench rechecked all 16 and kept all 50 exclusions.",
+      "Sixteen excluded outputs differ from the values they held at exclusion by more than $1 on 2.165.7, including two that moved by more than $1 from 2.60.0; PolicyBench rechecked all 16 and kept all 50 exclusions.",
     );
     expect(markup).toContain(
       "PolicyBench checked PyPI on 2026-12-04: policyengine-us 2.165.8, the newest release at that check, gives the same value as 2.165.7 for all 1,984 outputs.",

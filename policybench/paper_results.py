@@ -2331,6 +2331,20 @@ class PaperResults:
         )
 
     @property
+    def engine_upgrade_publication_sentence(self) -> str:
+        """The timing and publication-check scope sentences joined into one
+        non-empty inline string (Quarto renders an empty inline expression as
+        literal template source)."""
+        return " ".join(
+            part
+            for part in (
+                self.engine_upgrade_timing_sentence,
+                self.engine_upgrade_check_scope_sentence,
+            )
+            if part
+        )
+
+    @property
     def engine_upgrade_restored_fixes(self) -> list[tuple[str, int, list[str]]]:
         """The defects the last upgrade fixes behind its fixed outputs (those
         that return to scoring and any still scored alike): each one's name,
@@ -3288,6 +3302,17 @@ class PaperResults:
                 or hashlib.sha256(gen_path.read_bytes()).hexdigest() != gen_sha
             ):
                 continue
+            conv_rel = doc.get("conventions")
+            conv_sha = doc.get("conventions_sha256")
+            if conv_rel is not None or conv_sha is not None:
+                if not (isinstance(conv_rel, str) and isinstance(conv_sha, str)):
+                    continue
+                conv_path = ROOT / conv_rel
+                if (
+                    not conv_path.is_file()
+                    or hashlib.sha256(conv_path.read_bytes()).hexdigest() != conv_sha
+                ):
+                    continue
             for item in doc.get("items", []):
                 if item.get("defect_present") is False:
                     found[_key(item)] = item

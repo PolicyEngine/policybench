@@ -737,7 +737,9 @@ def frozen(tmp_path, monkeypatch):
     manifest["audit_annotation_artifacts"]["files"][freeze.EXPLANATIONS] = (
         driver.UPGRADED_EXPLANATIONS_SHA256
     )
-    manifest["reference_output_refresh"].update(freeze.upgraded_reference_refresh(stage))
+    manifest["reference_output_refresh"].update(
+        freeze.upgraded_reference_refresh(stage)
+    )
     freeze.write_json(snapshot / "manifest.json", manifest)
     monkeypatch.setattr(freeze, "serving_problems", lambda *args: [])
     return SimpleNamespace(

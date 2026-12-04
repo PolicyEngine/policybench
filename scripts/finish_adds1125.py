@@ -24,6 +24,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -1132,10 +1133,14 @@ def resolve_base(args):
     # Their full original CSV remains hash-pinned and untouched in the snapshot.
     usecols = (lambda column: column != "raw_response") if args.partial else None
     base = pd.read_csv(args.base_predictions, low_memory=True, usecols=usecols)
-    reference = pd.read_csv(
-        SNAPSHOT / "reference_outputs.csv",
-        dtype={"scenario_id": str, "variable": str},
+    from policybench.reference_exclusions import (
+        load_reference_exclusions,
+        read_reference_csv,
+        split_reference,
     )
+
+    exclusions = load_reference_exclusions(SNAPSHOT)
+    reference = read_reference_csv(SNAPSHOT / "reference_outputs.csv", exclusions)
     require(
         len(reference) == BASE_OUTPUTS and reference.scenario_id.nunique() == 100,
         "unexpected reference universe",
@@ -1146,12 +1151,6 @@ def resolve_base(args):
     )
     for model, frame in base.groupby("model"):
         validate_keys(frame, reference, model)
-    from policybench.reference_exclusions import (
-        load_reference_exclusions,
-        split_reference,
-    )
-
-    exclusions = load_reference_exclusions(SNAPSHOT)
     require(
         len(exclusions) == BASE_EXCLUSIONS, f"expected {BASE_EXCLUSIONS} exclusions"
     )
@@ -3945,9 +3944,7 @@ def export_on_base_references(bundle: Path, live: dict) -> dict:
         (copy_root / "annotations" / REFERENCE_EXPLANATIONS.name).write_bytes(
             base_commit_blob(REFERENCE_EXPLANATIONS)
         )
-        return export_payload(
-            copy_root, live, require_failure_annotations=False
-        )
+        return export_payload(copy_root, live, require_failure_annotations=False)
 
 
 def incumbent_drift(stats: list[dict], previous: dict[str, dict]) -> list[str]:
@@ -4366,6 +4363,76 @@ def verify_base_engine(root: Path | None = None) -> None:
     verify_engine_pins(RELEASE_ENGINE, root=root)
 
 
+def _verify_newer_engine_comparison_csv(
+    csv_path: Path, build_dir: Path, expected_engine: str
+) -> bool:
+    """Validate that a newer-engine publication comparison CSV covers every
+    scored output of the pinned build with identical values on ``expected_engine``."""
+    import pandas as pd
+
+    from policybench.reference_exclusions import (
+        load_reference_exclusions,
+        read_reference_csv,
+        split_reference,
+    )
+
+    required_cols = {
+        "scenario_id",
+        "variable",
+        "reference_engine",
+        "engine",
+        "reference_value",
+        "value",
+        "delta",
+        "same",
+        "scored",
+    }
+    try:
+        exclusions = load_reference_exclusions(build_dir)
+        pinned_ref = read_reference_csv(build_dir / "reference_outputs.csv", exclusions)
+        scored_ref, _ = split_reference(pinned_ref, exclusions)
+        pinned_map = {
+            (str(r.scenario_id), str(r.variable)): float(r.value)
+            for r in scored_ref.itertuples()
+        }
+        frame = pd.read_csv(csv_path, dtype=str, keep_default_na=False)
+    except Exception:
+        return False
+    if not required_cols.issubset(frame.columns) or frame.empty:
+        return False
+    if frame.duplicated(subset=["scenario_id", "variable"]).any():
+        return False
+    release_ver = RELEASE_ENGINE.removeprefix(ENGINE_PREFIX)
+    if set(frame["reference_engine"]) != {release_ver}:
+        return False
+    if set(frame["engine"]) != {expected_engine}:
+        return False
+    scored_rows = frame[frame["scored"] == "True"]
+    if len(scored_rows) != len(pinned_map) or len(pinned_map) != BASE_SCORED:
+        return False
+    seen: set[tuple[str, str]] = set()
+    for row in scored_rows.itertuples(index=False):
+        key = (row.scenario_id, row.variable)
+        if key not in pinned_map or key in seen or row.same != "True":
+            return False
+        seen.add(key)
+        try:
+            ref_val = float(row.reference_value)
+            new_val = float(row.value)
+            delta = float(row.delta)
+        except (TypeError, ValueError):
+            return False
+        if not (
+            math.isfinite(ref_val)
+            and math.isfinite(new_val)
+            and delta == 0.0
+            and math.isclose(ref_val, pinned_map[key], rel_tol=0.0, abs_tol=1e-9)
+            and math.isclose(new_val, ref_val, rel_tol=0.0, abs_tol=1e-9)
+        ):
+            return False
+    return seen == set(pinned_map)
+
+
 def verify_publication_record(
     root: Path | None = None, *, checked_on_or_after: str | None = None
 ) -> dict:
@@ -4423,6 +4490,9 @@ def verify_publication_record(
         and install.get("fresh_bytecode_cache") is True
         and isinstance(install.get("files_verified"), int)
         and install["files_verified"] > 0
+        and _verify_newer_engine_comparison_csv(
+            root / output_rel, build, str(record.get("engine"))
+        )
     )
     require(
         (same_engine_ok or newer_engine_ok)
@@ -4543,7 +4613,11 @@ def install_references(args) -> None:
 
     import pandas as pd
 
-    from policybench.audit import prepare_audit
+    from policybench.audit import (
+        build_audit_cases,
+        prepare_audit,
+        render_case_prompt,
+    )
 
     if hasattr(pd.options, "future") and hasattr(pd.options.future, "infer_string"):
         pd.options.future.infer_string = False
@@ -4605,24 +4679,31 @@ def install_references(args) -> None:
     exp_key = f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}"
     receipt["files"][exp_key] = UPGRADED_EXPLANATIONS_SHA256
 
-    # Re-render prompts on policyengine-us 2.165.7 first, then quarantine any
-    # existing verdict on an upgraded case whose bound prompt hash differs from
-    # the rebuilt prompt (so a retry never quarantines valid upgraded verdicts).
+    # Compute each upgraded case's rebuilt prompt hash in memory BEFORE
+    # prepare_audit runs so stale verdicts are archived into rejected-verdicts/
+    # via set_aside rather than deleted by prepare_audit._drop_verdict, while
+    # already-upgraded verdicts whose prompt_sha256 matches stay untouched.
     lookup = grounding_lookup(args.grounding)
-    prepare_audit(
-        bundle / "us",
-        audit,
-        grounding_lookup=lookup,
-        template_version=JUDGE_TEMPLATE_VERSION,
-        prediction_reader=load_combined_predictions,
-    )
+    rebuilt_cases = {
+        case_obj.case_id: case_obj
+        for case_obj in build_audit_cases(
+            bundle / "us",
+            grounding_lookup=lookup,
+            prediction_reader=load_combined_predictions,
+        )
+    }
     upgraded_prompts: dict[str, str] = {}
     for case in sorted(UPGRADED_CASES):
-        case_dir = audit / "cases" / case
-        prompt_path = case_dir / "prompt.md"
-        require(prompt_path.is_file(), f"upgraded case {case} lacks rebuilt prompt.md")
-        prompt_sha = digest(prompt_path)
+        require(
+            case in rebuilt_cases,
+            f"upgraded case {case} missing from rebuilt audit cases",
+        )
+        prompt_bytes = render_case_prompt(
+            rebuilt_cases[case], template_version=JUDGE_TEMPLATE_VERSION
+        ).encode("utf-8")
+        prompt_sha = hashlib.sha256(prompt_bytes).hexdigest()
         upgraded_prompts[case] = prompt_sha
+        case_dir = audit / "cases" / case
         verdict_path = case_dir / "verdict.json"
         if verdict_path.is_file():
             meta_path = case_dir / "verdict.meta.json"
@@ -4639,6 +4720,20 @@ def install_references(args) -> None:
                     f"install-references: its prompt re-rendered on {RELEASE_ENGINE}, "
                     "whose reference value and explanation moved",
                 )
+
+    prepare_audit(
+        bundle / "us",
+        audit,
+        grounding_lookup=lookup,
+        template_version=JUDGE_TEMPLATE_VERSION,
+        prediction_reader=load_combined_predictions,
+    )
+    for case, expected_sha in upgraded_prompts.items():
+        prompt_path = audit / "cases" / case / "prompt.md"
+        require(
+            prompt_path.is_file() and digest(prompt_path) == expected_sha,
+            f"upgraded case {case} prompt.md disagrees with its rebuilt hash",
+        )
 
     seeded = {case: item["prompt_sha256"] for case, item in seed.items()}
     changes = check_prompt_changes(audit, seeded)
@@ -4896,9 +4991,21 @@ def main(argv=None) -> None:
         require_release_stage(receipt)
         if args.step == "export":
             require_combined_predictions(bundle, require_file=False)
+        upgrade_targets = {
+            **{
+                f"publish/{RUN_NAME}/us/{name}": RELEASE_REFERENCE_SHA256[name]
+                for name in UPGRADED_REFERENCE_FILES
+            },
+            f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}": (
+                UPGRADED_EXPLANATIONS_SHA256
+            ),
+        }
         for name, expected in receipt["files"].items():
+            allowed = {expected}
+            if args.step == "install-references" and name in upgrade_targets:
+                allowed.add(upgrade_targets[name])
             require(
-                digest(stage / name) == expected,
+                digest(stage / name) in allowed,
                 f"staged input changed: {name}; prepare a new stage",
             )
         # Review r1, M7: stage.json names every input prepare staged, and the

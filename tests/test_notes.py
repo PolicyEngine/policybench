@@ -7236,9 +7236,7 @@ def test_release_20261111_note_claims() -> None:
         RELEASE_20261111_COMMIT,
         ADJUDICATIONS_PATH.with_name("us_case_notes.csv").relative_to(ROOT),
     ).decode("utf-8")
-    flags = {
-        row["reference_suspect"] for row in csv.DictReader(io.StringIO(notes_csv))
-    }
+    flags = {row["reference_suspect"] for row in csv.DictReader(io.StringIO(notes_csv))}
     assert flags == {"False"}
     spec = _load_json(FABLE52_DOCS / "spec.json")
     flagged = _fable52_flagged()
@@ -7698,6 +7696,7 @@ def test_release_20261203_note() -> None:
     assert facts["sol62Rank"] == ranks["gpt-6.2-sol"] == 3
     assert facts["astra62Exact"] == one(by_model["gpt-6.2-astra"]["exact"])
     assert facts["astra62Rank"] == ranks["gpt-6.2-astra"] == 4
+    assert facts["opusRank"] == ranks["claude-opus-5.5"] == 5
     assert facts["terraExact"] == one(by_model["gpt-6.1-terra"]["exact"])
     assert facts["terraRank"] == ranks["gpt-6.1-terra"]
     assert facts["sol61Exact"] == one(by_model["gpt-6.1-sol"]["exact"])
@@ -7740,9 +7739,7 @@ def test_release_20261203_note() -> None:
     assert incumbent_order == then_order
     for model, old_exact in then_exact.items():
         assert by_model[model]["exact"] == pytest.approx(old_exact, abs=1e-12), model
-    moves = [
-        ranks[model] - (index + 1) for index, model in enumerate(then_order)
-    ]
+    moves = [ranks[model] - (index + 1) for index, model in enumerate(then_order)]
     assert sum(delta > 0 for delta in moves) == facts["incumbentsMovedDown"] == 52
     assert max(moves) == facts["maxPlacesDown"] == 5
 
@@ -7775,9 +7772,12 @@ def test_release_20261203_note() -> None:
             if model == "gemini-4-carbon" and sid in {"scenario_003", "scenario_089"}:
                 if (sid, var) not in excluded:
                     fast_scored += 1
-                    if row_hit_scores(var, float(row["prediction"]), refs[(sid, var)])[
-                        "exact"
-                    ] == 1.0:
+                    if (
+                        row_hit_scores(var, float(row["prediction"]), refs[(sid, var)])[
+                            "exact"
+                        ]
+                        == 1.0
+                    ):
                         fast_right += 1
             if model == "gemini-4-carbon" and sid == "scenario_099":
                 s099_reasoning += float(row["reasoning_tokens"] or 0.0)

@@ -444,8 +444,7 @@ def test_joint_credit_accuracy_prose_tracks_changed_table_exceptions():
     assert (
         "except Claude Fable 5.2, Gemini 4 Neon, GPT-6.2 Astra, GPT-6.1 Sol, "
         "Claude Opus 5.5, Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, "
-        "GPT-6 Astra, Muse Wonder, and GPT-6 Sol."
-        in results.joint_credit_accuracy_note
+        "GPT-6 Astra, Muse Wonder, and GPT-6 Sol." in results.joint_credit_accuracy_note
     )
     assert "Claude Fable 5.1" not in results.joint_credit_accuracy_note
 
@@ -2397,7 +2396,7 @@ def test_the_upgrade_timing_sentence_states_the_timing_record(tmp_path, monkeypa
     with pytest.raises(ValueError, match="times policyengine-us 0.0.1"):
         _with_timing(tmp_path, monkeypatch, other).engine_upgrade_timing_sentence
     assert (
-        "`{python} r.engine_upgrade_timing_sentence`"
+        "`{python} r.engine_upgrade_publication_sentence`"
         in (ROOT / "paper/index.qmd").read_text()
     )
 
@@ -2480,16 +2479,23 @@ def test_the_check_scope_sentence_explains_a_differing_scored_count(
         == ""
     )
     assert (
-        "`{python} r.engine_upgrade_timing_sentence` "
-        "`{python} r.engine_upgrade_check_scope_sentence`"
+        "`{python} r.engine_upgrade_publication_sentence`"
         in (ROOT / "paper/index.qmd").read_text()
+    )
+    assert one.engine_upgrade_publication_sentence == (
+        f"{one.engine_upgrade_timing_sentence} "
+        f"{one.engine_upgrade_check_scope_sentence}"
+    )
+    assert equal.engine_upgrade_publication_sentence == (
+        equal.engine_upgrade_timing_sentence
     )
 
 
 def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
     """The frozen record: the 2026-12-03 publication check scores the same
     1,934 outputs this snapshot scores (all 50 exclusions are already in the
-    2.165.7 reference build), so the scope sentence is empty."""
+    2.165.7 reference build), so the scope sentence is empty and the combined
+    publication sentence equals the timing sentence."""
     check = r.engine_upgrade_timing["publication_check"]
     built = {
         (e["scenario_id"], e["variable"])
@@ -2503,6 +2509,27 @@ def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
     assert since == []
     assert check["scored_outputs"] == r.scored_outputs_per_model == 1934
     assert r.engine_upgrade_check_scope_sentence == ""
+    assert r.engine_upgrade_publication_sentence == r.engine_upgrade_timing_sentence
+    assert r.engine_upgrade_publication_sentence != ""
+
+
+def test_rendered_paper_has_no_raw_python_and_dates_october_23_upgrade():
+    """The rendered paper HTML contains no unrendered `{python}` template
+    expressions and dates the October 23 and December 3 upgrades accurately."""
+    html = (ROOT / "app/public/paper/web/index.html").read_text(encoding="utf-8")
+    assert "{python}" not in html
+    assert (
+        "On 2026-10-23 PolicyBench moved the references once more, "
+        "from policyengine-us 2.41.0 to 2.60.0" in html
+    )
+    assert (
+        "On 2026-12-03 PolicyBench moved the references from "
+        "policyengine-us 2.60.0 to 2.165.7" in html
+    )
+    assert (
+        "policyengine-us 2.165.8, the newest release when PolicyBench checked "
+        "PyPI on 2026-12-04 at 02:51 UTC" in html
+    )
 
 
 def test_fixed_but_kept_engine_defect_records_are_counted_apart():
@@ -2517,7 +2544,6 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     records = {(e["scenario_id"], e["variable"]): e for e in r.reference_exclusions}
     # The audit's fix-module evidence: corrected values on an engine that still
     # has the defect (where later engine changes moved the output).
-    evidence: dict = {}
     import hashlib
 
     from policybench.paper_results import OCTOBER_UPGRADE_AUDITS, exclusion_basis
@@ -2704,6 +2730,10 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
         gen_dst = fake_root / gen_rel
         gen_dst.parent.mkdir(parents=True, exist_ok=True)
         gen_dst.write_bytes((ROOT / gen_rel).read_bytes())
+        conv_rel = base_ev["conventions"]
+        conv_dst = fake_root / conv_rel
+        conv_dst.parent.mkdir(parents=True, exist_ok=True)
+        conv_dst.write_bytes((ROOT / conv_rel).read_bytes())
         doc = json.loads(json.dumps(base_ev))
         edit(doc)
         (fake_root / ev_rel).write_text(json.dumps(doc))
@@ -2716,6 +2746,7 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
     assert key not in _run_with(lambda d: d["items"][0].update(engine_value=40000.0))
     assert key not in _run_with(lambda d: d["items"][0].update(root_cause="r99_fake"))
     assert key not in _run_with(lambda d: d.update(generator_sha256="0" * 64))
+    assert key not in _run_with(lambda d: d.update(conventions_sha256="0" * 64))
     assert key not in _run_with(lambda d: d.update(engine="policyengine-us 2.60.0"))
 
 

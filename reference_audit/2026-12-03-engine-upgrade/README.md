@@ -40,9 +40,14 @@ match rates do not change for any model.
 - `scripts/narratives_upgrade.py` (sha256 `49df32c9…`): reference narrative rewriter
   (produces `us_case_reference_explanations.csv` sha256 `d7e4b259…` on release
   `20261111`'s explanations).
+- `scripts/check_defect_still_fixed.py` and `evidence/pe2.165.7_defect_check.json`:
+  reproducible check on `policyengine-us 2.165.7` confirming `r02_ira_219g` stays fixed
+  on excluded `scenario_120` while `farm_rent_income` in NIIT moved its total by `-$92.97`.
 - `hand_corrected_narratives.json` (sha256 `ce7b7ff2…`) and `.md`: reference narratives
   for the 2 changed outputs.
 - `reference-build/`: `computed.csv`, `reference_outputs.csv` (`a958373c…`),
   `reference_outputs.csv.meta.json` (`3ca5ddf0…`), `reference_exclusions.json`
   (`160be080…`), and `reference_traces.json`.
-- `verification/sweep_timing.json`: sweep timing and wheel-integrity record.
+- `verification/sweep_timing.json` and `verification/publication_check_2_165_8.csv`
+  (sha256 `2295e8a2…`): sweep timing, wheel-integrity record, and post-freeze `2.165.8`
+  check confirming all 1,984 outputs (`1,934` scored) are bit-identical (`max_abs_delta = 0.0`).

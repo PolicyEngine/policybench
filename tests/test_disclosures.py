@@ -709,7 +709,7 @@ def test_paper_takes_its_engine_times_from_the_timing_record():
     references have left."""
     source = PAPER.read_text()
     assert re.search(r"\d\d:\d\d UTC", source) is None
-    assert "r.engine_upgrade_timing_sentence" in source
+    assert "r.engine_upgrade_publication_sentence" in source
     for stale in (
         "r.reference_engine_uploaded_utc",
         "r.publication_check_pypi_read_utc",
@@ -966,7 +966,9 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     assert (
         f"The {len(exclusions)} excluded outputs keep the values they were decided "
         f"on ({groups}), and PolicyBench re-reviewed the {recheck} of them that "
-        f"move on {engine}; all {recheck} stay excluded."
+        f"differ from their decided values by more than $1 on {engine} "
+        "(including two that moved by more than $1 from 2.60.0); "
+        f"all {recheck} stay excluded."
     ) in card
     # The 2026-09-29 move: the timing record's upload time of its engine. That
     # day's later PyPI check stays in its audit record, which must still name

@@ -75,7 +75,8 @@ when PolicyBench began sweeping the references on 2026-12-03 (uploaded
 under the same conventions and adapter. The 50
 excluded outputs keep the values they were decided on (29 computed with
 policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench
-re-reviewed the 16 of them that move on 2.165.7; all 16 stay excluded. The
+re-reviewed the 16 of them that differ from their decided values by more than $1 on
+2.165.7 (including two that moved by more than $1 from 2.60.0); all 16 stay excluded. The
 manifest also records policyengine.py 6.1.2 for provenance. Its certified US
 bundle carries policyengine-us 2.2.1, and policyengine.py does not load beside
 2.165.7.
