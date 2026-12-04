@@ -7,7 +7,7 @@ tool contract, with no reasoning-control parameters
 for any provider. Ten models answer in one- or three-output subsets per
 request. Rows whose model card or its family default selects JSON answer as a
 JSON object. For most of them the card records that the provider rejects a
-forced tool call; the cards of DeepSeek V4 Pro and GLM-5.2 select JSON without
+forced tool call; the cards of DeepSeek V4 Pro, Gemini 4 Carbon and GLM-5.2 select JSON without
 recording a rejection, and the older Gemini rows answer as JSON by the Gemini
 family default. The per-model treatment is the manuscript's
 serving-configuration table. Claude Fable 5.1, a JSON-transport row, and

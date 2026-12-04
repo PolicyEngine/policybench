@@ -94,6 +94,7 @@ OCTOBER_UPGRADE_AUDITS = (
     "reference_audit/2026-10-09-engine-upgrade",
     "reference_audit/2026-10-12-engine-upgrade",
     "reference_audit/2026-10-22-engine-upgrade",
+    "reference_audit/2026-12-03-engine-upgrade",
 )
 OCTOBER_UPGRADE_AUDIT = OCTOBER_UPGRADE_AUDITS[-1]
 OCTOBER_SWEEP_TIMING = (
@@ -160,6 +161,17 @@ CHANGE_CAUSE_LABELS = {
         "California's modified categorical eligibility for CalFresh, which has "
         "no net income test even for a household with an elderly or disabled "
         "member"
+    ),
+    # The 2026-12-03 audit's two scored changes (policyengine-us 2.60.0 -> 2.165.7).
+    "ar_charitable_deduction_before_floor_11286": (
+        "Arkansas's charitable deduction under Ark. Code 26-51-419(a)(1), "
+        "which adopts IRC section 170 as of January 1, 2019 without the "
+        "federal 0.5 percent floor"
+    ),
+    "mn_charitable_floor_10872": (
+        "Minnesota's 1 percent charitable contribution floor under Minn. Stat. "
+        "290.0122 subd. 4(a) (Laws 2026, ch. 128, art. 1, sec. 4, signed May "
+        "27, 2026)"
     ),
 }
 UPSTREAM_PR = re.compile(r"policyengine-us#(\d+)")
@@ -710,6 +722,11 @@ MODEL_DISPLAY_NAMES = {
     "muse-wonder": "Muse Wonder",
     "muse-spark-1.3": "Muse Spark 1.3",
     "gemini-4-argon": "Gemini 4 Argon",
+    "gemini-4-carbon": "Gemini 4 Carbon",
+    "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+    "gemini-4-neon": "Gemini 4 Neon",
+    "gpt-6.2-astra": "GPT-6.2 Astra",
+    "gpt-6.2-sol": "GPT-6.2 Sol",
     "grok-build-0.1": "Grok Build 0.1",
     "claude-opus-4.8": "Claude Opus 4.8",
     "claude-opus-4.7": "Claude Opus 4.7",
@@ -3183,12 +3200,19 @@ class PaperResults:
 
     @cached_property
     def upgrade_fix_evidence(self) -> dict[tuple[str, str], list[float]]:
-        """Per output, the corrected values the October audits' committed
+        """Per output, the corrected values the upgrade audits' committed
         fix-module evidence gives (each audit's evidence/ folder,
-        OCTOBER_UPGRADE_AUDITS): each on an engine that still has the defect,
-        kept only where the modules moved the output beyond the exact-match
-        tolerance there."""
+        OCTOBER_UPGRADE_AUDITS): ``regeneration_evidence`` computed on an
+        engine that still has the defect (kept only where the modules moved the
+        output beyond the exact-match tolerance there), or
+        ``defect_still_fixed_evidence`` computed on the last upgrade's engine
+        verifying a previously fixed defect remains absent when an unrelated
+        component moved the total."""
         found: dict[tuple[str, str], list[float]] = {}
+        last = self.last_engine_upgrade
+        last_engine = (
+            f"policyengine-us {last.engine_version}" if last is not None else None
+        )
         paths = [
             path
             for audit in OCTOBER_UPGRADE_AUDITS
@@ -3196,13 +3220,23 @@ class PaperResults:
         ]
         for path in paths:
             doc = json.loads(path.read_text())
-            if doc.get("kind") != "regeneration_evidence":
-                continue
-            for item in doc["items"]:
-                if moves_beyond_tolerance(
-                    item["variable"], item["engine_value"], item["corrected_value"]
-                ):
-                    found.setdefault(_key(item), []).append(item["corrected_value"])
+            kind = doc.get("kind")
+            if kind == "regeneration_evidence":
+                for item in doc["items"]:
+                    if moves_beyond_tolerance(
+                        item["variable"], item["engine_value"], item["corrected_value"]
+                    ):
+                        found.setdefault(_key(item), []).append(item["corrected_value"])
+            elif (
+                kind == "defect_still_fixed_evidence"
+                and last_engine is not None
+                and doc.get("engine") == last_engine
+            ):
+                for item in doc["items"]:
+                    if item.get("defect_present") is False:
+                        found.setdefault(_key(item), []).append(
+                            float(item["engine_value"])
+                        )
         return found
 
     @property

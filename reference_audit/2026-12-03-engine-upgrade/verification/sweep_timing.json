@@ -2,7 +2,7 @@
   "note": "When PolicyBench began sweeping the references for the 2026-12-03 move, which policyengine-us release was the newest then and at publication, and the publication check. Times are UTC. The PyPI upload times were read from the PyPI JSON API; the install and first-output times are filesystem birth times (st_birthtime) of the engine's dist-info directory and of the first file the sweep wrote.",
   "pypi": {
     "source": "https://pypi.org/pypi/policyengine-us/json",
-    "read_at_utc": "2026-12-03T22:15:52Z",
+    "read_at_utc": "2026-12-03T22:41:06Z",
     "newest_at_read": "2.165.7",
     "wheel_uploaded_at_utc": {
       "2.165.7": "2026-12-03T21:57:08.293639Z"
