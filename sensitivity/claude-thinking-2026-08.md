@@ -67,7 +67,7 @@ runs also use the canonical whole-scenario request
 (`POLICYBENCH_CHUNK_OVERRIDE=none`); their deltas therefore combine two
 shape changes, while Claude Opus 5's isolates thinking alone.
 
-All ranks are on the 52-model board (2026-11-11). Scores are on the
+All ranks are on the 57-model board (2026-12-03). Scores are on the
 1,934 outputs the board scores; the 50 outputs `reference_exclusions.json`
 lists (engine defects, references that depend on an input the prompt never
 states, and references that rest on an amount a state published after the
@@ -76,9 +76,9 @@ all 1,984 outputs the thinking runs scored 87.1, 86.2 and 80.2.
 
 | | board exact | thinking exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Fable 5 | 83.3 (#26) | **91.4** | +8.1 | **#9** | $0.541 → $0.323 | 54 | 1,984/1,984 |
-| Claude Opus 5 | 83.6 (#25) | **90.0** | +6.4 | #13 | $0.067 → $0.152 | 51 | 1,984/1,984 |
-| Claude Sonnet 5 | 72.4 (#50) | **84.5** | +12.2 | #25 | $0.172 → $0.086 | 64 | 1,928/1,984 |
+| Claude Fable 5 | 83.3 (#31) | **91.4** | +8.1 | **#14** | $0.541 → $0.323 | 54 | 1,984/1,984 |
+| Claude Opus 5 | 83.6 (#30) | **90.0** | +6.4 | #18 | $0.067 → $0.152 | 51 | 1,984/1,984 |
+| Claude Sonnet 5 | 72.4 (#55) | **84.5** | +12.2 | #30 | $0.172 → $0.086 | 64 | 1,928/1,984 |
 
 In this table and the tables below, deltas are differences of the
 unrounded scores, so a delta can differ by 0.1 from the difference of the
@@ -163,11 +163,11 @@ parameter), so the board row reasons at the API default.
 The sensitivity run for this model isolates request shape under thinking: the answer tool declared with `tool_choice:
 "auto"` (`POLICYBENCH_CONTRACT_OVERRIDE=tool` together with
 `POLICYBENCH_TOOL_CHOICE=auto`), against the JSON board row. Both rows
-reason. The ranks are on the 52-model board (2026-11-11).
+reason. The ranks are on the 57-model board (2026-12-03).
 
 | | board exact | auto exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Fable 5.1 | 90.8 (#9) | **91.7** | +0.8 | #7 | $0.257 → $0.348 | 49 → 53 | 1,984/1,984 |
+| Claude Fable 5.1 | 90.8 (#14) | **91.7** | +0.8 | #12 | $0.257 → $0.348 | 49 → 53 | 1,984/1,984 |
 
 The two rows sit 0.8 points apart, and no program moves more than 3.2
 points between them (table below). Read against Claude Fable 5, the
@@ -220,11 +220,11 @@ thinking block: the row answers without extended thinking, as Claude Opus
 5's does (its model card's notes). Its sensitivity run is the August
 condition: the answer tool declared with `tool_choice: "auto"`, over the
 whole scenario, as the board row also requests it. The ranks are on the
-52-model board (2026-11-11).
+57-model board (2026-12-03).
 
 | | board exact | auto exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Haiku 5.5 | 79.2 (#42) | **88.8** | +9.6 | #13 | $0.0013 → $0.0027 | 5.1 → 17.4 | 1,984/1,984 |
+| Claude Haiku 5.5 | 79.2 (#47) | **88.8** | +9.6 | #18 | $0.0013 → $0.0027 | 5.1 → 17.4 | 1,984/1,984 |
 
 The model called the answer tool on every one of its 1,984 answers under
 `auto`. Its median household used 3,743 completion tokens against the board

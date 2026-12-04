@@ -14,12 +14,16 @@ which can be checked here only for consistency. The plan file
 a record whose figures are the summary's.
 """
 
+import atexit
 import functools
 import gzip
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +49,12 @@ DOC = ROOT / "sensitivity" / "claude-effort-2026-11.md"
 PLAN_DOC = ROOT / "sensitivity" / "claude-effort-2026-11-plan.md"
 MANIFEST = ROOT / "paper" / "snapshot" / "20260501" / "us_scenarios.csv"
 SNAPSHOT_DIR = ROOT / "paper" / "snapshot" / "20260501"
-RUN_DIR = SNAPSHOT_DIR / "runs" / "us_full_run_20260612_policyengine_4_16_1_populace"
+RUN_REL = (
+    "paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace"
+)
+# The squash merge of #260, which froze release dashboard-data-20261111 (the
+# release this November 2026 matched-effort study scored against).
+RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
 SCORE_COLUMNS = ["model", "scenario_id", "variable", "prediction"]
 STEMS = {
     "claude-opus-5.5-effort-high": "sensitivity-claude-opus-5-5-effort-high",
@@ -72,19 +81,47 @@ DISPLAY = {
 
 
 @functools.cache
+def _run_dir() -> Path:
+    """Release dashboard-data-20261111's run directory from git history."""
+    files = (
+        "reference_outputs.csv",
+        "reference_exclusions.json",
+        "scenarios.csv",
+        "predictions.csv.gz",
+        "data.json.gz",
+    )
+    tmp = Path(tempfile.mkdtemp(prefix="policybench-effort-20261111-"))
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    for name in files:
+        shown = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(ROOT),
+                "show",
+                f"{RELEASE_20261111_COMMIT}:{RUN_REL}/{name}",
+            ],
+            capture_output=True,
+        )
+        assert shown.returncode == 0, shown.stderr.decode()
+        (tmp / name).write_bytes(shown.stdout)
+    return tmp
+
+
+@functools.cache
 def _payload() -> dict:
-    return read_run_payload(RUN_DIR)
+    return read_run_payload(_run_dir())
 
 
 @functools.cache
 def _reference() -> pd.DataFrame:
-    reference, _ = scored_reference_for(RUN_DIR / "reference_outputs.csv")
+    reference, _ = scored_reference_for(_run_dir() / "reference_outputs.csv")
     return reference
 
 
 @functools.cache
 def _scenarios() -> pd.DataFrame:
-    return pd.read_csv(RUN_DIR / "scenarios.csv")
+    return pd.read_csv(_run_dir() / "scenarios.csv")
 
 
 def _weights_by_group() -> dict[str, float]:
@@ -106,7 +143,7 @@ def _board() -> pd.DataFrame:
     """The two board rows' predictions, from the frozen snapshot."""
     frames = []
     with pd.read_csv(
-        RUN_DIR / "predictions.csv.gz", chunksize=20_000, low_memory=False
+        _run_dir() / "predictions.csv.gz", chunksize=20_000, low_memory=False
     ) as reader:
         for chunk in reader:
             frames.append(chunk[chunk["model"].isin(BOARD_MODELS)])

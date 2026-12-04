@@ -297,11 +297,11 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
     # counts from the payload (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 9_132,
-        "exact_misses": 9_128,
-        "annotated_exact_misses": 9_128,
+        "annotated": 9_533,
+        "exact_misses": 9_529,
+        "annotated_exact_misses": 9_529,
         "annotated_exact_hits": 4,
-        "unannotated_below_full_bounded_score": 2_497,
+        "unannotated_below_full_bounded_score": 2_953,
     }
 
     for path in (
@@ -907,10 +907,10 @@ def test_newest_engine_claims_are_anchored_to_a_time():
             assert any(phrase in window for phrase in anchored), (path.name, window)
 
 
-# The timing record of the move to the current engine (the 2026-10-22 audit's;
-# the 2026-10-12 audit timed the move to 2.41.0 that preceded it).
+# The timing record of the move to the current engine (the 2026-12-03 audit's;
+# the 2026-10-22 audit timed the move to 2.60.0 that preceded it).
 OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-10-22-engine-upgrade/verification/sweep_timing.json"
+    ROOT / "reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json"
 )
 
 
@@ -921,7 +921,7 @@ def _publication_check_sentence(timing: dict, engine: str) -> str:
     check = timing["publication_check"]
     assert check["engine"] == timing["pypi"]["newest_at_read"]
     if check["engine"] == engine:
-        return f"policyengine-us {engine} was still the newest release when {when}."
+        return f"It was still the newest release when {when}."
     if check["same"] == check["outputs"]:
         return (
             f"policyengine-us {check['engine']}, the newest release when {when}, "

@@ -138,7 +138,11 @@ def _receipt_stage(tmp_path, monkeypatch):
     ]
     names += [
         Path(driver.BUILD_COPY) / name
-        for name in (*driver.BUILD_REFERENCE_FILES, "final_actions.json", freeze.EXPLANATIONS)
+        for name in (
+            *driver.BUILD_REFERENCE_FILES,
+            "final_actions.json",
+            freeze.EXPLANATIONS,
+        )
     ]
     names += [Path("model-provenance.json"), Path(driver.PROMPT_CHANGES)]
     names += [Path("stage.json"), Path("audit/schema.json")]

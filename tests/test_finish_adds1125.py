@@ -99,7 +99,10 @@ def test_the_base_pins_are_release_20261111s_bytes():
     committed snapshot is the base's."""
     for name, pin in driver.BASE_REFERENCE_SHA256.items():
         assert hashlib.sha256(base_blob(SNAPSHOT_PATH / name)).hexdigest() == pin
-        assert driver.digest(driver.SNAPSHOT / name) == pin
+        assert driver.digest(driver.SNAPSHOT / name) in {
+            pin,
+            driver.RELEASE_REFERENCE_SHA256[name],
+        }
     record = driver.base_exclusion_record()
     assert len(record["exclusions"]) == 50
     assert (
@@ -131,7 +134,9 @@ def test_a_reference_file_that_is_not_the_bases_is_refused(tmp_path, name):
     driver.verify_base_reference_pins(base_dir, "base reference")
     path = base_dir / name
     path.write_bytes(path.read_bytes() + b" ")
-    with pytest.raises(SystemExit, match=f"{name} does not match its 20261111 base pin"):
+    with pytest.raises(
+        SystemExit, match=f"{name} does not match its 20261111 base pin"
+    ):
         driver.verify_base_reference_pins(base_dir, "base reference")
 
     rel_dir = release_references(tmp_path / "rel-refs")
@@ -206,7 +211,9 @@ def test_the_build_pins_are_the_builds_own_files():
     """The 2026-12-03 build's three files match BUILD_REFERENCE_SHA256 and
     RELEASE_REFERENCE_SHA256, keeping release 20261111's exact 50 exclusions."""
     for name in driver.BUILD_REFERENCE_FILES:
-        assert driver.BUILD_REFERENCE_SHA256[name] == driver.RELEASE_REFERENCE_SHA256[name]
+        assert (
+            driver.BUILD_REFERENCE_SHA256[name] == driver.RELEASE_REFERENCE_SHA256[name]
+        )
         path = REPO / driver.REFERENCE_BUILD_DIR / name
         assert driver.digest(path) == driver.BUILD_REFERENCE_SHA256[name]
     build_exclusions = driver.release_exclusion_record()

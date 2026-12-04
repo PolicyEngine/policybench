@@ -772,8 +772,12 @@ def load_combined_predictions(country_dir: Path):
     """Read only the bound CSV; reject shadows introduced during audit reads."""
     import pandas as pd
 
+    from policybench.full_run_export import PREDICTION_KEY_DTYPES
+
     require_combined_predictions(country_dir.parent)
-    predictions = pd.read_csv(country_dir / "predictions.csv", low_memory=False)
+    predictions = pd.read_csv(
+        country_dir / "predictions.csv", dtype=PREDICTION_KEY_DTYPES, low_memory=False
+    )
     require_combined_predictions(country_dir.parent)
     return predictions
 
@@ -3846,7 +3850,15 @@ def base_restoration_problems(
                     isinstance(got_us, dict)
                     and isinstance(want_us, dict)
                     and got_us.get("model_version") == expected_version
-                    and text({**got, "us": {**got_us, "model_version": want_us.get("model_version")}})
+                    and text(
+                        {
+                            **got,
+                            "us": {
+                                **got_us,
+                                "model_version": want_us.get("model_version"),
+                            },
+                        }
+                    )
                     == text(want)
                 ):
                     continue
@@ -4222,7 +4234,11 @@ def export(args, bundle, live) -> dict:
         pinned += [p for p in (args.stage_dir / "inputs").rglob("*") if p.is_file()]
         pinned += [
             args.stage_dir / "reference-build" / name
-            for name in (*BUILD_REFERENCE_FILES, "final_actions.json", REFERENCE_EXPLANATIONS.name)
+            for name in (
+                *BUILD_REFERENCE_FILES,
+                "final_actions.json",
+                REFERENCE_EXPLANATIONS.name,
+            )
             if (args.stage_dir / "reference-build" / name).is_file()
         ]
         # The cases the new models re-opened, the listed wording amendments and the
@@ -4337,9 +4353,10 @@ def verify_base_engine(root: Path | None = None) -> None:
         f"the committed upgrade's last revision is not on {RELEASE_ENGINE}",
     )
     rechecked = revisions[-1].get("excluded_outputs_rechecked")
+    rechecked_n = len(rechecked) if isinstance(rechecked, list) else rechecked
     require(
         isinstance(rechecked, list) and len(rechecked) == EXCLUSIONS_RECHECKED,
-        f"the committed upgrade rechecked {len(rechecked) if isinstance(rechecked, list) else rechecked!r} "
+        f"the committed upgrade rechecked {rechecked_n!r} "
         f"exclusions, expected {EXCLUSIONS_RECHECKED}",
     )
     verify_engine_pins(RELEASE_ENGINE, root=root)
@@ -4561,9 +4578,8 @@ def install_references(args) -> None:
         receipt["files"][f"publish/{RUN_NAME}/us/{name}"] = RELEASE_REFERENCE_SHA256[
             name
         ]
-    receipt["files"][f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}"] = (
-        UPGRADED_EXPLANATIONS_SHA256
-    )
+    exp_key = f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}"
+    receipt["files"][exp_key] = UPGRADED_EXPLANATIONS_SHA256
     receipt["references_installed"] = expected_upgrade_record()
     pending_receipt = receipt_path.with_name("stage.json.installing")
     try:

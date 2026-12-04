@@ -1527,7 +1527,8 @@ def verify_committed_references(snapshot: Path) -> None:
     csv_pin = driver.RELEASE_REFERENCE_SHA256[driver.CSV_NAME]
     if not path.is_file() or digest(path) != csv_pin:
         raise SystemExit(
-            f"Frozen us_reference_outputs.csv does not match {driver.RELEASE_ENGINE}'s pin"
+            "Frozen us_reference_outputs.csv does not match "
+            f"{driver.RELEASE_ENGINE}'s pin"
         )
 
 

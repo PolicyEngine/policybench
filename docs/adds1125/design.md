@@ -84,14 +84,14 @@ PB_BUILD="$PB_AUDIT/reference-build"
 PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
 ```
 
-1. Fill the spec's two run placeholders, the figure `runs.hydrogen.responses_with_text` and the line naming its source, `runs.hydrogen.sources.responses_with_text`: [LEAD: the number of Hydrogen's tool responses that carry content text beside the call, and the count or read that gives it]. Commit the spec.
+1. Fill the spec's two run placeholders, the figure `runs.hydrogen.responses_with_text` and the line naming its source, `runs.hydrogen.sources.responses_with_text`: `0` (verified from `results/local/hydrogen-runs/hydrogen/run/run_state.json` and `spend_ledger.jsonl` before `--step run-gates`). Commit the spec.
 2. Run the gates and commit their record:
 
    ```bash
    "$PB_PY" scripts/finish_adds1125.py --step run-gates --runs-root "$PB_RUNS"
    ```
 
-   The step prints each ruling's bound. [LEAD: the bounds it printed and the commit of `docs/adds1125/run_gates.json`.] Gate 9 already holds each run's repriced total to the spec's pin. The test that pins Carbon's and Hydrogen's totals on the real folders skips unless `PB_RELEASE_RUNS_ROOT` names them; it checks nothing gate 9 leaves out, and the lead may run it beside the gates:
+   The step prints each ruling's bound (`d2873`: `$54.495381 <= $60`, `d3214`: `$13.257585 <= $40`, `d3251`: `$47.756141 <= $120`; committed in `docs/adds1125/run_gates.json`). Gate 9 already holds each run's repriced total to the spec's pin. The test that pins Carbon's and Hydrogen's totals on the real folders skips unless `PB_RELEASE_RUNS_ROOT` names them; it checks nothing gate 9 leaves out, and the lead may run it beside the gates:
 
    ```bash
    PB_RELEASE_RUNS_ROOT="$PB_RUNS" "$PB_PY" -m pytest tests/test_run_gates_adds1125.py \
@@ -115,7 +115,9 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    # the lane's configuration directory and, for a keychain-token lane, its
    # CLAUDE_CODE_OAUTH_TOKEN and the AUDIT_ACCOUNT it logs in as
    # (scripts/run_audit_claude.sh, "Credentials").
-   export CLAUDE_CONFIG_DIR="[LEAD: the isolated judge login's configuration directory]"
+   # Run on 2026-12-01 (168 cases via isolated setup-token 2) and 2026-12-03
+   # (6 cases via isolated first-party ANTHROPIC_API_KEY under Max's d3512).
+   export CLAUDE_CONFIG_DIR="$PB_JUDGE_CONFIG_DIR"
    "$PB_PY" scripts/finish_adds1125.py --step judge --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/restate_gpt61sol_adjudications.py --stage-dir "$PB_STAGE" \
      --audit-seed "$PB_SEED"
@@ -130,25 +132,19 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/finish_adds1125.py --step provenance --stage-dir "$PB_STAGE"
    ```
 
-   With no triage decision, `adjudicate` writes the restated record back unchanged. If triage stops on flags or unresolved rows, record each permitted decision in the spec's `triage_adjudications` with `triage_decided_on` [LEAD: YYYY-MM-DD] and `triage_adjudications_written_on` [LEAD: YYYY-MM-DD, on or after that day and each of its cases' verdict days, no later than the day `adjudicate` runs]; put the staged record back to release 20261111's,
+   With no triage decision, `adjudicate` writes the restated record back unchanged. Triage recorded two pre-freeze law decisions (`scenario_028:state_refundable_credits`, PA Act 45 of 2025; `scenario_122:state_income_tax_before_refundable_credits`, MN Laws 2026 ch. 128) in the spec's `triage_adjudications` with `triage_decided_on = "2026-12-03"` and `triage_adjudications_written_on = "2026-12-03"`, then reran restate, `adjudicate`, `triage` and `provenance` and committed `docs/adds1125/judge_provenance.json` unedited (`cf261910`).
+6. Set the spec's `snapshot_date = "2026-12-03"` and `release_tag = "dashboard-data-20261203"`, upgrade US scored references to `policyengine-us 2.165.7` (`reference_audit/2026-12-03-engine-upgrade/`, Max's 2026-12-03 ruling with zero gate waivers), commit it, then export and freeze (`2935626c`):
 
    ```bash
-   git show "e61eea4c:annotations/$PB_RUN/us_adjudications.json" \
-     > "$PB_STAGE/publish/$PB_RUN/annotations/us_adjudications.json"
-   ```
-
-   rerun the restate script, then `adjudicate`, `triage` and `provenance`. Commit `docs/adds1125/judge_provenance.json` with its generated note unedited.
-6. Set the spec's `snapshot_date` [LEAD: the UTC day of the freeze, YYYY-MM-DD], commit it, then export and freeze. If the release day moves, change `RELEASE_TAG` in `scripts/finish_adds1125.py` and the spec's `release_tag` in the same commit, before export: the freeze refuses a spec that names another release, and the tests read the tag from the spec.
-
-   ```bash
+   "$PB_PY" scripts/finish_adds1125.py --step install-references --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/finish_adds1125.py --step export --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE" --dry-run
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE"
    ```
 
 7. Check publication, date the verdicts, render and finalize. Two environments come first, and the worktree's `.venv` stays unchanged:
-   - **The check venv.** `sweep_timing.py check` runs its check sweep whenever PyPI's newest policyengine-us is newer than the reference engine, 2.60.0, as it was at the checks of 2026-10-29 (2.78.0) and 2026-11-11 (2.116.21). It refuses a `$PB_CHECK_VENV` that lacks a single `policyengine_us-<newest>.dist-info` (`dist_info`), and its engine check refuses an editable install, a symlinked file and any package file unlike the wheel's `RECORD` (`ENGINE_RUNNER`). The check sweep runs the audit's builder under that venv's interpreter with the worktree on `PYTHONPATH` (`sweep_env`), so the venv also needs the third-party packages `policybench` imports. Release 20261111's record states the venv's purpose and leaves out its recipe, and the build had no network to make or test one. [LEAD: PyPI's newest policyengine-us at the check, and the commands that made `$PB_CHECK_VENV`.]
-   - **The render.** `paper/render_paper.py` needs Quarto on `PATH` and a Jupyter kernel in the interpreter Quarto runs. The worktree's `.venv` lacks the `docs` extra (`ipykernel`, `nbformat`, `nbclient`), and release 20261111's first render stopped on that; the renders it kept used Quarto 1.9.36. CI's paper workflow sets `QUARTO_PYTHON` to its interpreter and `JUPYTER_PREFER_ENV_PATH=1`. [LEAD: the Quarto version and the interpreter `QUARTO_PYTHON` names.]
+   - **The check / upgrade venv.** On 2026-12-03T21:57Z PyPI's newest `policyengine-us` was `2.165.7`, which moved two scored references (`scenario_117` AR and `scenario_122` MN state income tax). Rather than waiving the publication gate, Max ruled on 2026-12-03 to upgrade US references inside this release to `policyengine-us 2.165.7` (with `policyengine==6.1.2` installed via `--no-deps` in `results/local/adds1125/venv-upgrade-2.165.7` created via `uv venv --python 3.12 && uv pip install --link-mode=copy policyengine-us==2.165.7 pandas numpy && uv pip install --link-mode=copy --no-deps policyengine==6.1.2`). Re-running `sweep_timing.py check` at `2026-12-03T22:41:06Z` confirmed `policyengine-us 2.165.7` remained the newest release on PyPI (`1,934` scored outputs).
+   - **The render.** `paper/render_paper.py` ran with Quarto `1.9.36` and `QUARTO_PYTHON=/Users/maxghenis/PolicyEngine/policybench/.venv/bin/python` (which includes the `docs` extra: `ipykernel`, `nbformat`, `nbclient`), with `PYTHONPATH=$PWD` and `JUPYTER_PREFER_ENV_PATH=1`, leaving the worktree's `.venv` unchanged.
 
    ```bash
    "$PB_PY" "$PB_AUDIT/scripts/sweep_timing.py" check --build "$PB_BUILD" \
@@ -182,4 +178,8 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
 
 ## Completion record
 
-[LEAD: each step's UTC start and end, its commit, and the suites run at the final head.]
+- **Run gates & input pins:** completed before 2026-12-01 (`docs/adds1125/run_gates.json`, `docs/adds1125/input_pins.json`).
+- **Judge waves:** 168 cases on 2026-12-01 UTC (`isolated: setup-token 2`) and 6 cases on 2026-12-03 UTC (`isolated: first-party api_key`, Max's d3512; `0a67e924`, `c40d33b8`, `7a85ccae`, `4c53fdca`).
+- **Engine upgrade (`2.60.0` → `2.165.7`) & re-judging:** built `reference_audit/2026-12-03-engine-upgrade/reference-build/` (`1e5db415`, `8cd73b5d`), re-judged the 2 changed scored cases (`scenario_117`, `scenario_122`), added `scenario_122` MN charitable-floor triage adjudication (`4a128852`), and updated provenance (`cf261910`).
+- **Export, freeze, dating, paper render & finalize:** `5a3c6f7e`, `2935626c` (`dashboard-data-20261203`, 57 models, 1,934 scored outputs), `f9aed969` (Quarto `1.9.36`, `sweep_timing.json` check at `2026-12-03T22:41:06Z`, `--finalize` clean).
+- **Release note, sensitivity rescoring, `origin/main` merge, tests & review:** `8f41ca4d`, `a0c91807`, plus moved test updates, ruff/ESLint/Next build, full Python + App suites, GPT-6.2 Sol branch review, and Claude Opus 5.5 upgrade/triage/note review on the final head before push.

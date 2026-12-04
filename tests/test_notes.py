@@ -7618,6 +7618,211 @@ def test_release_20261111_note_claims() -> None:
                 assert (ROOT / href.removeprefix(prefix)).exists(), href
 
 
+ADDS1125_NOTE = "2026-12-04-five-models-join-the-board"
+RELEASE_20261203 = "dashboard-data-20261203"
+ADDS1125_NEW_MODELS = (
+    "gemini-4-hydrogen",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+)
+
+
+def test_release_20261203_note() -> None:
+    """The 2026-12-04 five-models release note's export, upgrade, blank-output,
+    fast-household, incumbent-move, judge-provenance and link claims follow
+    from the frozen dashboard-data-20261203 snapshot and release 20261111."""
+    from policybench.analysis import row_hit_scores
+    from policybench.paper_results import PaperResults
+
+    note = _note(ADDS1125_NOTE)
+    facts = note["facts"]
+    if not _recompute_against_frozen_snapshot(note):
+        return
+
+    assert note["release"] == RELEASE_20261203
+    assert note["boardSnapshot"] == facts["snapshotDate"] <= note["date"]
+    assert note["slug"].startswith(note["date"])
+    assert facts["engineVersion"] in note["title"]
+    assert f"#{facts['hydrogenRank']}" in note["title"]
+
+    r = PaperResults()
+    board = r.model_stats
+    by_model = {row["model"]: row for row in board}
+    ranks = {row["model"]: index + 1 for index, row in enumerate(board)}
+    by_score = sorted(board, key=lambda row: (-row["score"], row["model"]))
+    bounded_ranks = {row["model"]: index + 1 for index, row in enumerate(by_score)}
+
+    def one(v: float) -> float:
+        return _display_one_decimal(v)
+
+    def cost(model: str) -> str:
+        return f"{by_model[model]['costUsd']:.2f}"
+
+    assert facts["nModels"] == len(board) == 57
+    assert facts["hydrogenExact"] == one(by_model["gemini-4-hydrogen"]["exact"])
+    assert facts["hydrogenRank"] == ranks["gemini-4-hydrogen"] == 1
+    assert facts["solExact"] == one(by_model["gpt-6-sol"]["exact"])
+    assert facts["solRank"] == ranks["gpt-6-sol"] == 2
+    assert facts["sol62Exact"] == one(by_model["gpt-6.2-sol"]["exact"])
+    assert facts["sol62Rank"] == ranks["gpt-6.2-sol"] == 3
+    assert facts["astra62Exact"] == one(by_model["gpt-6.2-astra"]["exact"])
+    assert facts["astra62Rank"] == ranks["gpt-6.2-astra"] == 4
+    assert facts["terraExact"] == one(by_model["gpt-6.1-terra"]["exact"])
+    assert facts["terraRank"] == ranks["gpt-6.1-terra"]
+    assert facts["sol61Exact"] == one(by_model["gpt-6.1-sol"]["exact"])
+    assert facts["sol61Rank"] == ranks["gpt-6.1-sol"]
+    assert facts["neonExact"] == one(by_model["gemini-4-neon"]["exact"])
+    assert facts["neonRank"] == ranks["gemini-4-neon"]
+    assert facts["neonBoundedRank"] == bounded_ranks["gemini-4-neon"]
+    assert facts["carbonExact"] == one(by_model["gemini-4-carbon"]["exact"])
+    assert facts["carbonRank"] == ranks["gemini-4-carbon"]
+    assert facts["argonExact"] == one(by_model["gemini-4-argon"]["exact"])
+    assert facts["argonRank"] == ranks["gemini-4-argon"]
+
+    for key, model in (
+        ("carbonCost", "gemini-4-carbon"),
+        ("hydrogenCost", "gemini-4-hydrogen"),
+        ("neonCost", "gemini-4-neon"),
+        ("argonCost", "gemini-4-argon"),
+        ("sol62Cost", "gpt-6.2-sol"),
+        ("astra62Cost", "gpt-6.2-astra"),
+        ("sol61Cost", "gpt-6.1-sol"),
+        ("terraCost", "gpt-6.1-terra"),
+    ):
+        assert facts[key] == cost(model), (key, model)
+
+    # Compare against superseded release dashboard-data-20261111.
+    then_payload = _payload_at(_release_root("dashboard-data-20261111"))
+    then_rows = [
+        row for row in then_payload["modelStats"] if row["condition"] == "no_tools"
+    ]
+    then_order = [
+        row["model"]
+        for row in sorted(
+            then_rows, key=lambda x: (-x["exact"], -x["score"], x["model"])
+        )
+    ]
+    then_exact = {row["model"]: row["exact"] for row in then_rows}
+    incumbent_order = [
+        row["model"] for row in board if row["model"] not in ADDS1125_NEW_MODELS
+    ]
+    assert incumbent_order == then_order
+    for model, old_exact in then_exact.items():
+        assert by_model[model]["exact"] == pytest.approx(old_exact, abs=1e-12), model
+    moves = [
+        ranks[model] - (index + 1) for index, model in enumerate(then_order)
+    ]
+    assert sum(delta > 0 for delta in moves) == facts["incumbentsMovedDown"] == 52
+    assert max(moves) == facts["maxPlacesDown"] == 5
+
+    # Blank / ceiling-exhausted outputs and Carbon fast-household + scenario_099 checks.
+    excluded = {
+        (e["scenario_id"], e["variable"])
+        for e in _load_json(EXCLUSIONS_PATH)["exclusions"]
+    }
+    refs = {}
+    with REFERENCES_PATH.open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            refs[(row["scenario_id"], row["variable"])] = float(row["value"])
+    exhausted_all: Counter[str] = Counter()
+    exhausted_scored: Counter[str] = Counter()
+    exhausted_hh: dict[str, set[str]] = {m: set() for m in ADDS1125_NEW_MODELS}
+    fast_scored = fast_right = 0
+    s099_reasoning = 0.0
+    with gzip.open(PREDICTIONS_PATH, "rt", encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            model = row["model"]
+            sid, var = row["scenario_id"], row["variable"]
+            if model in ADDS1125_NEW_MODELS:
+                fs = row.get("failure_source") or ""
+                if fs:
+                    assert fs == "budget_exhausted_at_ceiling", (model, fs)
+                    exhausted_all[model] += 1
+                    exhausted_hh[model].add(sid)
+                    if (sid, var) not in excluded:
+                        exhausted_scored[model] += 1
+            if model == "gemini-4-carbon" and sid in {"scenario_003", "scenario_089"}:
+                if (sid, var) not in excluded:
+                    fast_scored += 1
+                    if row_hit_scores(var, float(row["prediction"]), refs[(sid, var)])[
+                        "exact"
+                    ] == 1.0:
+                        fast_right += 1
+            if model == "gemini-4-carbon" and sid == "scenario_099":
+                s099_reasoning += float(row["reasoning_tokens"] or 0.0)
+    assert exhausted_all["gemini-4-carbon"] == facts["carbonBlank"] == 32
+    assert len(exhausted_hh["gemini-4-carbon"]) == facts["carbonBlankHouseholds"] == 2
+    assert exhausted_scored["gemini-4-carbon"] == facts["carbonExhaustedScored"] == 32
+    assert exhausted_all["gemini-4-neon"] == facts["neonBlank"] == 66
+    assert len(exhausted_hh["gemini-4-neon"]) == facts["neonBlankHouseholds"] == 3
+    assert exhausted_scored["gemini-4-neon"] == facts["neonExhaustedScored"] == 63
+    for clean_model in ("gemini-4-hydrogen", "gpt-6.2-sol", "gpt-6.2-astra"):
+        assert exhausted_all[clean_model] == 0
+    assert (fast_scored, fast_right) == (
+        facts["carbonFastScored"],
+        facts["carbonFastRight"],
+    )
+    assert round(s099_reasoning) == 16_381
+
+    # Engine upgrade 2.60.0 -> 2.165.7 and sweep timing.
+    meta = _load_json(REFERENCE_META_PATH)
+    last_rev = meta["revisions"][-1]
+    assert last_rev["kind"] == "engine_upgrade"
+    assert last_rev["engine_version"] == f"policyengine-us {facts['engineVersion']}"
+    assert facts["previousEngine"] == r.previous_policyengine_us_version
+    assert facts["changedScored"] == len(last_rev["changed"]) == 2
+    assert (
+        facts["excludedRechecked"] == len(last_rev["excluded_outputs_rechecked"]) == 16
+    )
+    assert facts["excluded"] == len(excluded) == 50
+    scored_outputs = int(r.scored_outputs_per_model_fmt.replace(",", ""))
+    total_outputs = int(r.total_outputs_per_model_fmt.replace(",", ""))
+    assert facts["scoredOutputs"] == scored_outputs == 1934
+    assert facts["totalOutputs"] == total_outputs == 1984
+    by_chg = {(c["scenario_id"], c["variable"]): c for c in last_rev["changed"]}
+    ar = by_chg[("scenario_117", "state_income_tax_before_refundable_credits")]
+    mn = by_chg[("scenario_122", "state_income_tax_before_refundable_credits")]
+    assert facts["arPrev"] == f"{ar['previous']:,.2f}"
+    assert facts["arNew"] == f"{ar['regenerated']:,.2f}"
+    assert facts["mnPrev"] == f"{mn['previous']:,.2f}"
+    assert facts["mnNew"] == f"{mn['regenerated']:,.2f}"
+    timing_path = (
+        ROOT
+        / "reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json"
+    )
+    timing = _load_json(timing_path)
+    assert timing["reference_sweep"]["first_output_at_utc"][:10] == facts["upgradedOn"]
+    assert timing["pypi"]["read_at_utc"][:10] == facts["checkedOn"]
+    assert timing["pypi"]["newest_at_read"] == facts["engineVersion"]
+
+    # Judge provenance and triage wave.
+    prov = _load_json(ROOT / "docs/adds1125/judge_provenance.json")
+    verdicts = prov["verdicts"]
+    assert len(verdicts) == facts["rejudged"] == 174
+    days = sorted({v["judged_at_utc"][:10] for v in verdicts})
+    assert " and ".join(days) == facts["judgedOn"]
+    assert {v["judge_template_version"] for v in verdicts} == {
+        facts["judgeTemplateVersion"]
+    }
+    assert prov["counts"]["isolated: setup-token 2"] == facts["oauthJudgeCases"]
+    assert prov["counts"]["isolated: first-party api_key"] == facts["apiJudgeCases"]
+    adjs = _load_json(ADJUDICATIONS_PATH)["adjudications"]
+    wave_1203 = [a for a in adjs if a["adjudicated_on"] == "2026-12-03"]
+    assert len(wave_1203) == facts["triageOutputs"] == 2
+
+    # Links resolve to committed paths.
+    for entry in note["data"]:
+        href = entry["href"]
+        for prefix in (
+            "https://github.com/PolicyEngine/policybench/blob/main/",
+            "https://github.com/PolicyEngine/policybench/tree/main/",
+        ):
+            if href.startswith(prefix):
+                assert (ROOT / href.removeprefix(prefix)).exists(), href
+
+
 SCORE_DEFINITION = (
     "PolicyBench counts a dollar amount as right when it falls within $1 of "
     "the reference PolicyEngine computes, and an eligibility answer as right "

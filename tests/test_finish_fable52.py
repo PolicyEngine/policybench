@@ -14,6 +14,7 @@ provider or network service.
 from __future__ import annotations
 
 import ast
+import atexit
 import copy
 import datetime as dt
 import functools
@@ -24,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -128,6 +130,76 @@ def release_text() -> str:
     return driver.exclusions_text(release_record())
 
 
+# The squash merge of #260, which froze release dashboard-data-20261111. Later
+# releases move pyproject.toml, uv.lock and the committed references on, so
+# this superseded release's tests read those files at this commit.
+RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
+
+
+@functools.cache
+def released_blob(path: Path) -> bytes:
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(REPO),
+            "show",
+            f"{RELEASE_20261111_COMMIT}:{path.as_posix()}",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return result.stdout
+
+
+@functools.cache
+def released_checkout() -> Path:
+    """Release 20261111's committed engine pins, references and pointer."""
+    root = Path(tempfile.mkdtemp(prefix="policybench-fable52-20261111-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    timing_path = REPO / driver.REFERENCE_AUDIT / "verification/sweep_timing.json"
+    record = json.loads(timing_path.read_text())["publication_check"]
+    built = [name for name in record["build_sha256"] if name != "builder"]
+    files = [
+        Path("pyproject.toml"),
+        Path("uv.lock"),
+        Path("app/src/data.artifact.json"),
+        *(SNAPSHOT_PATH / name for name in driver.REFERENCE_FILES),
+        driver.REFERENCE_AUDIT / "verification/sweep_timing.json",
+        driver.REFERENCE_AUDIT / "scripts/build_references_upgrade.py",
+        *(driver.REFERENCE_BUILD_DIR / name for name in built),
+    ]
+    for rel in files:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(released_blob(rel))
+    return root
+
+
+@pytest.fixture(scope="module", autouse=True)
+def release_20261111_files():
+    """Keep this superseded release's base-engine and snapshot reads pointed at
+    release 20261111's committed files."""
+    checkout = released_checkout()
+    orig_verify = driver.verify_base_engine
+    mp = pytest.MonkeyPatch()
+
+    def verify_at_checkout(root=None):
+        with pytest.MonkeyPatch.context() as inner:
+            inner.setattr(driver, "ROOT", checkout)
+            inner.setattr(driver, "SNAPSHOT", checkout / SNAPSHOT_PATH)
+            return orig_verify(checkout if root is None else root)
+
+    mp.setattr(
+        driver,
+        "live_pointer",
+        lambda: json.loads((checkout / "app/src/data.artifact.json").read_text()),
+    )
+    mp.setattr(driver, "verify_base_engine", verify_at_checkout)
+    yield checkout
+    mp.undo()
+
+
 @pytest.fixture(autouse=True)
 def cached_base_blobs(monkeypatch):
     """Every base read names one immutable commit: reuse its git bytes."""
@@ -217,11 +289,12 @@ def test_the_reference_pins_are_release_20261027s_committed_bytes(tmp_path):
 
 
 def test_the_checkout_holds_the_base_references_or_the_frozen_release_record():
+    snapshot = released_checkout() / SNAPSHOT_PATH
     for name, pin in driver.BASE_REFERENCE_SHA256.items():
         allowed = {pin}
         if name == EXCLUSIONS_NAME:
             allowed.add(RELEASE_EXCLUSIONS_SHA256)
-        assert sha(driver.SNAPSHOT / name) in allowed, name
+        assert sha(snapshot / name) in allowed, name
 
 
 @pytest.mark.parametrize("name", driver.REFERENCE_FILES)
@@ -302,7 +375,14 @@ def engine_root(tmp_path):
     ):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPO / relative, target)
+        if relative in (
+            Path("pyproject.toml"),
+            Path("uv.lock"),
+            SNAPSHOT_PATH / META_NAME,
+        ):
+            target.write_bytes(released_blob(relative))
+        else:
+            shutil.copyfile(REPO / relative, target)
     return root
 
 
@@ -1764,7 +1844,7 @@ OTHER = ("scenario_000", "snap")
 @functools.cache
 def board_references() -> pd.DataFrame:
     # The committed references, which every gate holds to the base's pin.
-    reference = pd.read_csv(driver.SNAPSHOT / CSV_NAME)
+    reference = pd.read_csv(released_checkout() / SNAPSHOT_PATH / CSV_NAME)
     return reference[reference.scenario_id.isin(HOUSEHOLDS)].reset_index(drop=True)
 
 
