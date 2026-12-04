@@ -4364,14 +4364,20 @@ def verify_base_engine(root: Path | None = None) -> None:
 
 
 def _atomic_write_bytes(path: Path, blob: bytes) -> None:
-    """Write ``blob`` to ``path`` via a sibling temp file and os.replace so an
-    interrupted write never leaves a partial file on disk."""
-    pending = path.with_name(f"{path.name}.installing")
+    """Write ``blob`` to ``path`` via a unique sibling temp file and os.replace
+    so overlapping or interrupted writes never truncate or leave a partial file."""
+    import tempfile
+
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".installing"
+    )
+    tmp_path = Path(tmp_name)
     try:
-        pending.write_bytes(blob)
-        os.replace(pending, path)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(blob)
+        os.replace(tmp_path, path)
     finally:
-        pending.unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
 
 
 def _upgrade_target_hashes() -> dict[str, str]:
@@ -4441,17 +4447,21 @@ def _verify_newer_engine_comparison_csv(
     csv_path: Path,
     build_dir: Path,
     expected_engine: str,
-    expected_total_same: int | None = None,
+    expected_total_same: int,
 ) -> bool:
     """Validate that a newer-engine publication comparison CSV covers all 1,984
-    outputs of the pinned build and matches every one of the 1,934 scored
-    references with zero difference on ``expected_engine``."""
+    outputs of the pinned build, keeps exact arithmetic consistency between
+    ``value``, ``reference_value``, ``delta``, and ``same`` on every row, and
+    matches every one of the 1,934 scored references exactly on
+    ``expected_engine``."""
+    import csv
+
     import pandas as pd
 
     from policybench.reference_exclusions import (
+        exclusion_keys,
         load_reference_exclusions,
         read_reference_csv,
-        split_reference,
     )
 
     required_cols = {
@@ -4467,15 +4477,17 @@ def _verify_newer_engine_comparison_csv(
     }
     try:
         exclusions = load_reference_exclusions(build_dir)
-        pinned_ref = read_reference_csv(build_dir / "reference_outputs.csv", exclusions)
-        scored_ref, _ = split_reference(pinned_ref, exclusions)
-        pinned_map = {
-            (str(r.scenario_id), str(r.variable)): float(r.value)
-            for r in scored_ref.itertuples()
-        }
-        all_keys = {
-            (str(r.scenario_id), str(r.variable)) for r in pinned_ref.itertuples()
-        }
+        # Validate CSV exclusion-key spelling via the shared #310 guard.
+        read_reference_csv(build_dir / "reference_outputs.csv", exclusions)
+        excl_keys = exclusion_keys(exclusions)
+        with (build_dir / "reference_outputs.csv").open(
+            encoding="utf-8", newline=""
+        ) as src:
+            all_ref_map = {
+                (r["scenario_id"], r["variable"]): float(r["value"])
+                for r in csv.DictReader(src)
+            }
+        pinned_map = {k: v for k, v in all_ref_map.items() if k not in excl_keys}
         frame = pd.read_csv(csv_path, dtype=str, keep_default_na=False)
     except Exception:
         return False
@@ -4493,7 +4505,7 @@ def _verify_newer_engine_comparison_csv(
     same_count = 0
     for row in frame.itertuples(index=False):
         key = (row.scenario_id, row.variable)
-        if key not in all_keys or key in seen_all:
+        if key not in all_ref_map or key in seen_all:
             return False
         seen_all.add(key)
         if row.same not in {"True", "False"} or row.scored not in {"True", "False"}:
@@ -4508,28 +4520,27 @@ def _verify_newer_engine_comparison_csv(
             math.isfinite(ref_val) and math.isfinite(new_val) and math.isfinite(delta)
         ):
             return False
+        if delta != new_val - ref_val:
+            return False
+        if (row.same == "True") != (abs(delta) <= 1e-9):
+            return False
         if row.same == "True":
             same_count += 1
         if row.scored == "True":
             if key not in pinned_map or row.same != "True":
                 return False
             seen_scored.add(key)
-            if not (
-                new_val == ref_val
-                and delta == 0.0
-                and math.isclose(ref_val, pinned_map[key], rel_tol=1e-12, abs_tol=1e-12)
-            ):
+            if not (ref_val == pinned_map[key] and new_val == ref_val and delta == 0.0):
                 return False
         else:
             if key in pinned_map:
                 return False
-            if row.same == "True" and not (new_val == ref_val and delta == 0.0):
-                return False
-    if seen_all != all_keys or seen_scored != set(pinned_map):
-        return False
-    if expected_total_same is not None and same_count != expected_total_same:
-        return False
-    return len(seen_scored) == BASE_SCORED
+    return (
+        seen_all == set(all_ref_map)
+        and seen_scored == set(pinned_map)
+        and len(seen_scored) == BASE_SCORED
+        and same_count == expected_total_same
+    )
 
 
 def verify_publication_record(
@@ -4576,6 +4587,9 @@ def verify_publication_record(
         and record.get("scored_differ") == []
         and record.get("scored_outputs") == BASE_SCORED
         and record.get("scored_same") == BASE_SCORED
+        and type(record.get("outputs")) is int
+        and record["outputs"] == BASE_OUTPUTS
+        and type(record.get("same")) is int
         and isinstance(output_rel, str)
         and isinstance(output_sha, str)
         and (root / output_rel).is_file()
@@ -4587,13 +4601,13 @@ def verify_publication_record(
         and install.get("editable") is False
         and install.get("imported_from_package") is True
         and install.get("fresh_bytecode_cache") is True
-        and isinstance(install.get("files_verified"), int)
+        and type(install.get("files_verified")) is int
         and install["files_verified"] > 0
         and _verify_newer_engine_comparison_csv(
             root / output_rel,
             build,
             str(record.get("engine")),
-            record.get("same") if isinstance(record.get("same"), int) else None,
+            record["same"],
         )
     )
     require(

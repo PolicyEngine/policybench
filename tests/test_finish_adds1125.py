@@ -256,10 +256,11 @@ def _pin(name, value):
 def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
     """Populate a complete newer-engine publication check record and its bound
     output CSV matching the pinned build under ``root``."""
+    import csv
+
     from policybench.reference_exclusions import (
         exclusion_keys,
         load_reference_exclusions,
-        read_reference_csv,
     )
 
     ver = engine.replace(".", "_")
@@ -272,23 +273,26 @@ def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
     build_dir = root / driver.REFERENCE_BUILD_DIR
     exclusions = load_reference_exclusions(build_dir)
     excl_keys = exclusion_keys(exclusions)
-    ref = read_reference_csv(build_dir / CSV_NAME, exclusions)
     release_ver = driver.RELEASE_ENGINE.removeprefix(driver.ENGINE_PREFIX)
     rows = [
         "scenario_id,state,variable,reference_engine,engine,reference_value,value,delta,same,scored"
     ]
-    for row in ref.itertuples(index=False):
-        scored = (str(row.scenario_id), str(row.variable)) not in excl_keys
-        rows.append(
-            f"{row.scenario_id},XX,{row.variable},{release_ver},{engine},"
-            f"{row.value},{row.value},0.0,True,{scored}"
-        )
+    with (build_dir / CSV_NAME).open(encoding="utf-8", newline="") as src:
+        for row in csv.DictReader(src):
+            scored = (row["scenario_id"], row["variable"]) not in excl_keys
+            val = repr(float(row["value"]))
+            rows.append(
+                f"{row['scenario_id']},XX,{row['variable']},{release_ver},{engine},"
+                f"{val},{val},0.0,True,{scored}"
+            )
     out.write_text("\n".join(rows) + "\n")
     out_sha = driver.digest(out)
 
     def edit(record):
         record.update(
             engine=engine,
+            outputs=driver.BASE_OUTPUTS,
+            same=driver.BASE_OUTPUTS,
             scored_outputs=driver.BASE_SCORED,
             scored_same=driver.BASE_SCORED,
             scored_differ=[],
@@ -374,6 +378,8 @@ def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_
     for tamper in (
         lambda r: r.update(scored_same=driver.BASE_SCORED - 1),
         lambda r: r.update(same=driver.BASE_OUTPUTS - 1),
+        lambda r: r.pop("same"),
+        lambda r: r.update(same=str(driver.BASE_OUTPUTS)),
         lambda r: r.update(output_sha256="0" * 64),
         lambda r: csv_path.unlink(),
         lambda r: r.pop("check_sweep"),
@@ -386,6 +392,16 @@ def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_
         _rewrite_csv(lambda text: text.replace(",9.0.0,", ",8.9.9,")),
         # CSV with same=False / nonzero delta on a scored output must be refused.
         _rewrite_csv(lambda text: text.replace(",0.0,True,True", ",1.0,False,True", 1)),
+        # Unchanged excluded row marked same=False with adjusted total must be refused.
+        lambda r: (
+            csv_path.write_text(
+                csv_path.read_text().replace(",0.0,True,False", ",0.0,False,False", 1)
+            ),
+            r.update(
+                same=driver.BASE_OUTPUTS - 1,
+                output_sha256=driver.digest(csv_path),
+            ),
+        ),
         # Nonzero value difference (1e-10 vs 0.0) even with declared delta=0.0
         # and same=True must be refused.
         _rewrite_csv(
@@ -395,17 +411,20 @@ def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_
                 1,
             )
         ),
-        # Tampering reference_value away from the pinned build (even when value
-        # equals reference_value and delta=0.0) must be refused.
+        # Coordinated tiny shift to BOTH reference_value and value away from
+        # the pinned build (even with delta=0.0, same=True) must be refused.
         _rewrite_csv(
             lambda text: text.replace(
                 ",9.0.0,0.0,0.0,0.0,True,True",
-                ",9.0.0,1.0,1.0,0.0,True,True",
+                ",9.0.0,1e-13,1e-13,0.0,True,True",
                 1,
             )
         ),
     ):
         _edit_record(engine_root, _valid_newer_engine(engine_root, "9.0.0"))
+        # Verify the reset fixture passes BEFORE applying each tamper so no
+        # prior mutation masks a failure.
+        driver.verify_publication_record(engine_root)
         _edit_record(engine_root, tamper)
         with pytest.raises(SystemExit, match="publication record disagrees"):
             driver.verify_publication_record(engine_root)

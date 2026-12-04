@@ -2513,36 +2513,47 @@ def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
     assert r.engine_upgrade_publication_sentence != ""
 
 
+_EXPECTED_RENDERED_UPGRADE_STRINGS = (
+    "On 2026-10-23 PolicyBench moved the references once more, "
+    "from policyengine-us 2.41.0 to 2.60.0",
+    "On 2026-12-03 PolicyBench moved the references from "
+    "policyengine-us 2.60.0 to 2.165.7",
+    "policyengine-us 2.165.8, the newest release when PolicyBench checked "
+    "PyPI on 2026-12-04 at 02:51 UTC",
+)
+
+
 def test_rendered_paper_has_no_raw_python_and_dates_october_23_upgrade():
-    """The rendered paper HTML and PDF contain no unrendered `{python}`
-    template expressions and date the October 23 and December 3 upgrades
-    accurately."""
+    """The rendered paper HTML contains no unrendered `{python}` template
+    expressions and dates the October 23 and December 3 upgrades accurately."""
+    html = (ROOT / "app/public/paper/web/index.html").read_text(encoding="utf-8")
+    assert "{python}" not in html
+    for needle in _EXPECTED_RENDERED_UPGRADE_STRINGS:
+        assert needle in html
+
+
+def test_rendered_paper_pdf_has_no_raw_python_and_dates_october_23_upgrade():
+    """The rendered paper PDF contains no unrendered `{python}` template
+    expressions and dates the October 23 and December 3 upgrades accurately
+    (explicitly skipped if neither pdftotext nor pypdf is installed)."""
     import shutil
     import subprocess
 
-    expected = (
-        "On 2026-10-23 PolicyBench moved the references once more, "
-        "from policyengine-us 2.41.0 to 2.60.0",
-        "On 2026-12-03 PolicyBench moved the references from "
-        "policyengine-us 2.60.0 to 2.165.7",
-        "policyengine-us 2.165.8, the newest release when PolicyBench checked "
-        "PyPI on 2026-12-04 at 02:51 UTC",
-    )
-    html = (ROOT / "app/public/paper/web/index.html").read_text(encoding="utf-8")
-    assert "{python}" not in html
-    for needle in expected:
-        assert needle in html
-
+    pdf_path = ROOT / "app/public/paper/policybench.pdf"
     pdftotext = shutil.which("pdftotext")
     if pdftotext is not None:
         pdf_raw = subprocess.check_output(
-            [pdftotext, str(ROOT / "app/public/paper/policybench.pdf"), "-"],
+            [pdftotext, str(pdf_path), "-"],
             text=True,
         )
-        pdf_text = " ".join(pdf_raw.split())
-        assert "{python}" not in pdf_text
-        for needle in expected:
-            assert needle in pdf_text
+    else:
+        pypdf = pytest.importorskip("pypdf")
+        reader = pypdf.PdfReader(pdf_path)
+        pdf_raw = "\n".join(page.extract_text() or "" for page in reader.pages)
+    pdf_text = " ".join(pdf_raw.split())
+    assert "{python}" not in pdf_text
+    for needle in _EXPECTED_RENDERED_UPGRADE_STRINGS:
+        assert needle in pdf_text
 
 
 def test_fixed_but_kept_engine_defect_records_are_counted_apart():
