@@ -2518,13 +2518,17 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     # The audit's fix-module evidence: corrected values on an engine that still
     # has the defect (where later engine changes moved the output).
     evidence: dict = {}
-    from policybench.paper_results import OCTOBER_UPGRADE_AUDITS
+    import hashlib
+
+    from policybench.paper_results import OCTOBER_UPGRADE_AUDITS, exclusion_basis
 
     paths = [
         path
         for audit in OCTOBER_UPGRADE_AUDITS
         for path in sorted((ROOT / audit / "evidence").glob("*.json"))
     ]
+    evidence: dict = {}
+    still_fixed: dict = {}
     for path in paths:
         doc = json.loads(path.read_text())
         if doc.get("kind") == "regeneration_evidence":
@@ -2538,26 +2542,42 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
             doc.get("kind") == "defect_still_fixed_evidence"
             and doc.get("engine") == f"policyengine-us {last.engine_version}"
         ):
+            gen_path = ROOT / doc["generator"]
+            assert gen_path.is_file()
+            assert (
+                hashlib.sha256(gen_path.read_bytes()).hexdigest()
+                == doc["generator_sha256"]
+            )
             for row in doc["items"]:
                 if row.get("defect_present") is False:
                     key = (row["scenario_id"], row["variable"])
-                    evidence.setdefault(key, []).append(row["engine_value"])
-    expected, further = set(), set()
+                    still_fixed[key] = row
+    expected_exact, expected_moved, further = set(), set(), set()
     for item in last.rechecked:
         key = (item["scenario_id"], item["variable"])
         record = records[key]
         if record["reason_code"] != "reference_engine_defect":
             continue
+        recheck_val = float(item[field])
         targets = [float(record["alternative_value"]), *evidence.get(key, [])]
-        if any(
-            not moves_beyond_tolerance(key[1], target, float(item[field]))
+        matched_exact = any(
+            not moves_beyond_tolerance(key[1], target, recheck_val)
             for target in targets
-        ):
+        )
+        matched_moved = False
+        if not matched_exact and key in still_fixed:
+            ev = still_fixed[key]
+            assert ev["root_cause"] in exclusion_basis(record).split("+")
+            assert not moves_beyond_tolerance(
+                key[1], float(ev["engine_value"]), recheck_val
+            )
+            matched_moved = True
+        if matched_exact or matched_moved:
             # Each landed record stays excluded for one stated reason: the
             # unstated input its note names (or a recheck finding the output
             # indeterminate on the stated facts), or a further engine defect.
             if "(unlisted input)" in record["note"] or INDETERMINATE in item["reason"]:
-                expected.add(key)
+                (expected_exact if matched_exact else expected_moved).add(key)
                 assert (
                     "second reason" in item["reason"]
                     or "unlisted-input reason" in item["reason"]
@@ -2565,6 +2585,9 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
             else:
                 further.add(key)
                 assert "rests on a further engine defect" in item["reason"], key
+    expected = expected_exact | expected_moved
+    assert r.engine_defect_fixed_kept_exact_keys == expected_exact
+    assert r.engine_defect_fixed_kept_moved_keys == expected_moved
     assert r.engine_defect_fixed_kept_keys == expected
     assert r.engine_defect_further_defect_keys == further
     assert expected, "the release keeps scenario_081's Massachusetts output"
@@ -2595,11 +2618,22 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     from policybench.paper_results import count_word
 
     kept = r.engine_defect_fixed_kept_count
-    if kept > 1 and kept == r.engine_defect_exclusion_count:
-        # Every engine-defect record is fixed but kept: "all five", not a subset.
-        assert f"computes all {count_word(kept)} at" in sentence
-    elif kept > 1:
-        assert f"computes {count_word(kept)} of them at" in sentence
+    exact_n = len(expected_exact)
+    moved_n = len(expected_moved)
+    if moved_n == 0:
+        if kept > 1 and kept == r.engine_defect_exclusion_count:
+            assert f"computes all {count_word(kept)} at" in sentence
+        elif kept > 1:
+            assert f"computes {count_word(kept)} of them at" in sentence
+    else:
+        assert (
+            f"computes {count_word(exact_n)} of them at their corrected values"
+            in sentence
+        )
+        assert (
+            "keeps the recorded defect fixed on one more whose total moved" in sentence
+        )
+        assert f"computes all {count_word(kept)} at" not in sentence
     paper = (ROOT / "paper/index.qmd").read_text()
     # Both sentences render inside engine_defect_class_sentence, which is never
     # empty, so an empty one never shows as code (final review finding 4).
@@ -2640,6 +2674,49 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
             r.abstract_exclusion_sentence
         )
     assert "They stay excluded until references built on a fixed engine" not in paper
+
+
+def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator(
+    tmp_path, monkeypatch
+):
+    """defect_still_fixed_evidence classifies scenario_120 as fixed-but-moved
+    only when defect_present is False, engine_value matches the recheck's
+    2.165.7 value, root_cause matches the exclusion's basis, and generator_sha256
+    matches the committed generator script."""
+    import policybench.paper_results as pr_mod
+    from policybench.paper_results import PaperResults
+
+    key = ("scenario_120", "federal_income_tax_before_refundable_credits")
+    audit = "reference_audit/2026-12-03-engine-upgrade"
+    ev_rel = f"{audit}/evidence/pe2.165.7_defect_check.json"
+    gen_rel = f"{audit}/scripts/check_defect_still_fixed.py"
+    base_ev = json.loads((ROOT / ev_rel).read_text())
+
+    def _run_with(edit):
+        fake_root = tmp_path / f"case_{abs(hash(str(edit)))}"
+        for rel in pr_mod.OCTOBER_UPGRADE_AUDITS:
+            ev_dir = ROOT / rel / "evidence"
+            if ev_dir.is_dir():
+                dst = fake_root / rel / "evidence"
+                dst.mkdir(parents=True, exist_ok=True)
+                for p in ev_dir.glob("*.json"):
+                    (dst / p.name).write_bytes(p.read_bytes())
+        gen_dst = fake_root / gen_rel
+        gen_dst.parent.mkdir(parents=True, exist_ok=True)
+        gen_dst.write_bytes((ROOT / gen_rel).read_bytes())
+        doc = json.loads(json.dumps(base_ev))
+        edit(doc)
+        (fake_root / ev_rel).write_text(json.dumps(doc))
+        monkeypatch.setattr(pr_mod, "ROOT", fake_root)
+        res = PaperResults(snapshot_dir=ROOT / "paper/snapshot/20260501")
+        return res.engine_defect_fixed_kept_moved_keys
+
+    assert key in _run_with(lambda d: None)
+    assert key not in _run_with(lambda d: d["items"][0].update(defect_present=True))
+    assert key not in _run_with(lambda d: d["items"][0].update(engine_value=40000.0))
+    assert key not in _run_with(lambda d: d["items"][0].update(root_cause="r99_fake"))
+    assert key not in _run_with(lambda d: d.update(generator_sha256="0" * 64))
+    assert key not in _run_with(lambda d: d.update(engine="policyengine-us 2.60.0"))
 
 
 _LABELLED_CAUSES = sorted(

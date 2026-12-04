@@ -165,7 +165,7 @@ describe("notes", () => {
       "PolicyBench added five models to its 2026-12-03 snapshot, bringing the board to 57 models: Google&#x27;s Gemini 4 Hydrogen, Gemini 4 Neon and Gemini 4 Carbon, and OpenAI&#x27;s GPT-6.2 Sol and GPT-6.2 Astra.",
     );
     expect(markup).toContain(
-      "Gemini 4 Hydrogen gets 95.3% of answers right and takes #1 of 57, ahead of GPT-6 Sol (95.2%, #2).",
+      "Gemini 4 Hydrogen gets 95.3% of answers right and takes #1 of 57, leading GPT-6 Sol (95.2%, #2) by 0.19 percentage points from a single run on the 100 households.",
     );
     expect(markup).toContain(
       "GPT-6.2 Sol gets 94.5% (#3) and GPT-6.2 Astra 94.1% (#4), against 93.1% (#6) for GPT-6.1 Terra and 90.2% (#16) for GPT-6.1 Sol.",
@@ -175,22 +175,25 @@ describe("notes", () => {
     );
     expect(markup).toContain("Gemini 4 Neon ranks #20.");
     expect(markup).toContain(
-      "Gemini 4 Neon&#x27;s misses include 63 outputs it left blank after it used up the largest output budget PolicyBench gives it, and Gemini 4 Carbon&#x27;s include 32.",
+      "Gemini 4 Neon&#x27;s misses include 63 outputs it left blank after exhausting its output ceiling, and Gemini 4 Carbon&#x27;s include 32.",
     );
     expect(markup).toContain(closing);
     expect(markup).toContain(
-      "moves the US references from policyengine-us 2.60.0 to 2.165.7",
+      "PolicyBench moved US scored references from policyengine-us 2.60.0 to 2.165.7",
     );
     expect(markup).toContain(
-      "changes two scored references by more than $1, and PolicyBench rechecked 16 excluded outputs whose values moved and kept all 50 exclusions.",
+      "Sixteen excluded outputs differ from their decided values by more than $1 on 2.165.7, including two that moved by more than $1 from 2.60.0; PolicyBench rechecked all 16 and kept all 50 exclusions.",
+    );
+    expect(markup).toContain(
+      "PolicyBench checked PyPI on 2026-12-04: policyengine-us 2.165.8, the newest release at that check, gives the same value as 2.165.7 for all 1,984 outputs.",
     );
     expect(markup).toContain(
       "On 2026-12-01 and 2026-12-03, Claude Opus 5.5 judged 174 audit cases",
     );
     expect(markup).toContain(
-      "All nine flagged references already had decisions, which PolicyBench keeps: it excludes seven of those outputs and affirmed two of those references in earlier releases.",
+      "PolicyBench kept prior decisions on all nine references the judge flagged as suspect (seven excluded outputs and two affirmed references).",
     );
-    expect(markup).toContain("168 judge cases");
+    expect(markup).toContain("168 on 2026-12-01 and six on 2026-12-03");
     expect(markup).toContain("six Claude Opus 5.5 judge cases");
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });

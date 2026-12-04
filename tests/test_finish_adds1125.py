@@ -187,11 +187,13 @@ def engine_root(tmp_path):
     root = tmp_path / "root"
     record = json.loads((REPO / TIMING).read_text())["publication_check"]
     built = [name for name in record["build_sha256"] if name != "builder"]
+    extra = [Path(record["output"])] if isinstance(record.get("output"), str) else []
     for relative in (
         Path("pyproject.toml"),
         Path("uv.lock"),
         BUILDER,
         TIMING,
+        *extra,
         *(driver.REFERENCE_BUILD_DIR / name for name in built),
     ):
         target = root / relative
@@ -252,6 +254,42 @@ def _pin(name, value):
     return lambda record: record["build_sha256"].__setitem__(name, value)
 
 
+def _valid_newer_engine(root: Path, engine: str = "9.0.0"):
+    """Populate a complete newer-engine publication check record and its bound
+    output CSV under ``root``."""
+    ver = engine.replace(".", "_")
+    rel = (
+        "reference_audit/2026-12-03-engine-upgrade/verification/"
+        f"publication_check_{ver}.csv"
+    )
+    out = root / rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("scenario_id,variable,same,scored\n")
+    out_sha = driver.digest(out)
+
+    def edit(record):
+        record.update(
+            engine=engine,
+            scored_outputs=driver.BASE_SCORED,
+            scored_same=driver.BASE_SCORED,
+            scored_differ=[],
+            output=rel,
+            output_sha256=out_sha,
+            check_sweep={
+                "builder_sha256": driver.REFERENCE_BUILDER_SHA256,
+                "engine_install": {
+                    "version": engine,
+                    "files_verified": 100,
+                    "editable": False,
+                    "imported_from_package": True,
+                    "fresh_bytecode_cache": True,
+                },
+            },
+        )
+
+    return edit
+
+
 @pytest.mark.parametrize(
     "edit, accepted",
     [
@@ -259,7 +297,8 @@ def _pin(name, value):
         (lambda r: r.update(engine="2.165.7", scored_differ=[]), True),
         (lambda r: r.update(engine="2.165.7", scored_differ=["moved"]), False),
         (lambda r: r.update(engine="2.165.7", scored_differ=None), False),
-        (lambda r: r.update(engine="9.0.0", scored_differ=[]), True),
+        # Unsupported newer-engine record without full sweep/output proof is refused.
+        (lambda r: (r.clear(), r.update(engine="9.0.0", scored_differ=[])), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=[["scenario_122"]]), False),
         (lambda r: r.update(engine="9.0.0", scored_differ=None), False),
         (lambda r: (r.update(engine="9.0.0"), r.pop("scored_differ", None)), False),
@@ -276,10 +315,32 @@ def _pin(name, value):
 def test_the_publication_record_must_name_the_build_and_a_safe_engine(
     engine_root, edit, accepted
 ):
+    if accepted is False and callable(edit):
+        pass
     _edit_record(engine_root, edit)
     if accepted:
         driver.verify_publication_record(engine_root)
     else:
+        with pytest.raises(SystemExit):
+            driver.verify_publication_record(engine_root)
+
+
+def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_root):
+    """A newer-engine check passes only with scored_same == 1934, a bound
+    comparison output file on disk, and a verified non-editable check_sweep."""
+    _edit_record(engine_root, _valid_newer_engine(engine_root, "9.0.0"))
+    driver.verify_publication_record(engine_root)
+
+    # Dropping any required piece of sweep evidence stops verification.
+    for tamper in (
+        lambda r: r.update(scored_same=driver.BASE_SCORED - 1),
+        lambda r: r.update(output_sha256="0" * 64),
+        lambda r: r.pop("check_sweep"),
+        lambda r: r["check_sweep"]["engine_install"].update(editable=True),
+        lambda r: r["check_sweep"]["engine_install"].update(version="8.9.9"),
+    ):
+        _edit_record(engine_root, _valid_newer_engine(engine_root, "9.0.0"))
+        _edit_record(engine_root, tamper)
         with pytest.raises(SystemExit, match="publication record disagrees"):
             driver.verify_publication_record(engine_root)
 
@@ -309,8 +370,11 @@ def base_timing_root(engine_root):
     read on 2026-12-03T12:00:00Z, newest 2.165.7."""
     _edit_timing(
         engine_root,
-        lambda t: t["pypi"].update(
-            read_at_utc="2026-12-03T12:00:00Z", newest_at_read="2.165.7"
+        lambda t: (
+            t["pypi"].update(
+                read_at_utc="2026-12-03T12:00:00Z", newest_at_read="2.165.7"
+            ),
+            t["publication_check"].update(engine="2.165.7", scored_differ=[]),
         ),
     )
     return engine_root
@@ -372,7 +436,7 @@ def test_at_finalize_a_record_on_the_bases_engine_must_move_no_scored_output(
 
     def edit_newer(timing):
         record = timing["publication_check"]
-        record["engine"] = "2.166.0"
+        _valid_newer_engine(base_timing_root, "2.166.0")(record)
         if scored_differ == "absent":
             record.pop("scored_differ", None)
         else:
@@ -434,9 +498,28 @@ def test_every_later_step_rechecks_the_publication_record(tmp_path, monkeypatch)
     )
     explanations = driver.build_upgraded_explanations(tmp_path)
     shutil.copyfile(explanations, copy_dir / driver.REFERENCE_EXPLANATIONS.name)
+
+    # Without bound upgraded prompt hashes, stage_upgrade refuses.
     driver.write_json(tmp_path / "stage.json", {"references_installed": expected})
-    assert driver.stage_upgrade(tmp_path) == expected
+    with pytest.raises(SystemExit, match="does not bind the rebuilt upgraded"):
+        driver.stage_upgrade(tmp_path)
+
+    bound_prompts = {}
+    for case in sorted(driver.UPGRADED_CASES):
+        prompt = tmp_path / "audit" / "cases" / case / "prompt.md"
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text(f"upgraded prompt for {case}\n")
+        bound_prompts[case] = driver.digest(prompt)
+    installed = {**expected, "upgraded_prompt_sha256": bound_prompts}
+    driver.write_json(tmp_path / "stage.json", {"references_installed": installed})
+    assert driver.stage_upgrade(tmp_path) == installed
     assert calls == ["engine", "record"]
+
+    # Mutating a rebuilt upgraded prompt after install stops stage_upgrade.
+    first_case = sorted(driver.UPGRADED_CASES)[0]
+    (tmp_path / "audit" / "cases" / first_case / "prompt.md").write_text("stale\n")
+    with pytest.raises(SystemExit, match="missing or off its bound"):
+        driver.stage_upgrade(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -1053,7 +1136,7 @@ def _reached(*args, **kwargs):
 
 def _prepare_stubs(monkeypatch, calls):
     for name in ("validate_stage_path", "verify_base_engine"):
-        monkeypatch.setattr(driver, name, lambda *a, n=name: calls.append(n))
+        monkeypatch.setattr(driver, name, lambda *a, n=name, **kw: calls.append(n))
     monkeypatch.setattr(
         driver, "verify_publication_record", lambda *a: calls.append("record")
     )
@@ -1135,7 +1218,7 @@ def _export_stubs(monkeypatch, calls):
         "verify_new_model_inputs",
         "verify_no_cache_replays",
     ):
-        monkeypatch.setattr(driver, name, lambda *a, n=name: calls.append(n))
+        monkeypatch.setattr(driver, name, lambda *a, n=name, **kw: calls.append(n))
     monkeypatch.setattr(driver, "rejudged_cases", lambda stage: frozenset())
     monkeypatch.setattr(driver, "verify_judge_provenance", _reached)
 

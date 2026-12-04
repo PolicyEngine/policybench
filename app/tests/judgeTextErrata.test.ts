@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -90,6 +91,93 @@ function namedModels(where: string): string[] {
   return ids;
 }
 
+/** RFC 4180 rows (quoted fields may hold commas, quotes and newlines). */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') {
+        quoted = false;
+      } else {
+        field += c;
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ",") {
+      row.push(field);
+      field = "";
+    } else if (c === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else if (c !== "\r") {
+      field += c;
+    }
+  }
+  if (field || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// Release dashboard-data-20261111 (PR #260, e61eea4c) produced the errata page.
+// Loading its frozen annotation CSVs from git preserves exhaustive checks of all
+// 481 row spans, 22 case-note spans, and 2 reference hypotheses after later
+// releases re-judge subsets of those cells.
+const RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c";
+const REPO_ROOT = new URL("../..", import.meta.url);
+
+function gitShow20261111(relPath: string): string {
+  return execFileSync("git", ["show", `${RELEASE_20261111_COMMIT}:${relPath}`], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function loadRelease20261111Texts() {
+  const annDir =
+    "annotations/us_full_run_20260612_policyengine_4_16_1_populace";
+  const rowAnnotations = new Map<string, Map<string, string>>();
+  const [rHeader, ...rRows] = parseCsv(
+    gitShow20261111(`${annDir}/us_audit_row_annotations.csv`),
+  );
+  const rAt = (name: string) => rHeader.indexOf(name);
+  for (const r of rRows) {
+    if (r.length < rHeader.length) continue;
+    const key = `${r[rAt("scenario_id")]}|${r[rAt("variable")]}`;
+    let byModel = rowAnnotations.get(key);
+    if (!byModel) {
+      byModel = new Map();
+      rowAnnotations.set(key, byModel);
+    }
+    byModel.set(r[rAt("model")], r[rAt("annotation")]);
+  }
+
+  const caseNotes = new Map<string, string>();
+  const hypotheses = new Map<string, string>();
+  const [cHeader, ...cRows] = parseCsv(
+    gitShow20261111(`${annDir}/us_case_notes.csv`),
+  );
+  const cAt = (name: string) => cHeader.indexOf(name);
+  for (const r of cRows) {
+    if (r.length < cHeader.length) continue;
+    const key = `${r[cAt("scenario_id")]}|${r[cAt("variable")]}`;
+    caseNotes.set(key, r[cAt("case_annotation")]);
+    hypotheses.set(key, r[cAt("reference_bug_hypothesis")]);
+  }
+  return { rowAnnotations, caseNotes, hypotheses };
+}
+
 // The text sidecar prepare-data writes for the live board: the case notes
 // and row sentences the scenario explorer shows.
 const explanations = JSON.parse(
@@ -173,6 +261,57 @@ describe("judge-text errata data", () => {
         expect(entry.text).toContain(`"${span}"`);
       }
     }
+  });
+
+  test("every quoted span occurs verbatim in release dashboard-data-20261111's frozen texts (481 + 22 + 2)", () => {
+    const { rowAnnotations, caseNotes, hypotheses } =
+      loadRelease20261111Texts();
+    let checks = 0;
+    for (const entry of entries) {
+      const key = `${entry.scenarioId}|${entry.variable}`;
+      const rows = rowAnnotations.get(key);
+      for (const model of entry.models) {
+        expect(rows?.get(model) ?? "").toContain(rowSpan(entry, model));
+        checks++;
+      }
+      if (entry.caseNote) {
+        expect(caseNotes.get(key) ?? "").toContain(entry.span);
+        checks++;
+      }
+      if (entry.referenceHypothesis) {
+        expect(hypotheses.get(key) ?? "").toContain(entry.span);
+        checks++;
+      }
+    }
+    expect(checks).toBe(481 + 22 + 2);
+  });
+
+  test("the row lookup finds all 481 named rows against release dashboard-data-20261111's frozen texts", () => {
+    const { rowAnnotations } = loadRelease20261111Texts();
+    const expected = new Set<string>();
+    for (const entry of entries) {
+      for (const model of entry.models) {
+        expected.add(`${entry.cell}|${model}|${entries.indexOf(entry)}`);
+      }
+    }
+    const found = new Set<string>();
+    for (const cell of new Set(entries.map((entry) => entry.cell))) {
+      const sample = entries.find((entry) => entry.cell === cell)!;
+      const cellEntries = judgeTextErrataForCell(
+        sample.scenarioId,
+        sample.variable,
+        "1.1",
+        "1.1",
+      );
+      const rows = rowAnnotations.get(`${sample.scenarioId}|${sample.variable}`);
+      for (const [model, text] of rows ?? []) {
+        for (const entry of rowErrata(cellEntries, model, text)) {
+          found.add(`${cell}|${model}|${entries.indexOf(entry)}`);
+        }
+      }
+    }
+    expect(found.size).toBe(481);
+    expect([...found].sort()).toEqual([...expected].sort());
   });
 
   test("every quoted span on carried cells occurs verbatim in the live board text", () => {

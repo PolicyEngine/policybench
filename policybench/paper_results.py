@@ -3151,20 +3151,28 @@ class PaperResults:
 
     @cached_property
     def engine_defect_landed_keys(self) -> dict[str, frozenset[tuple[str, str]]]:
-        """Engine-defect records still excluded although the last upgrade's
-        engine computes the record's corrected value (within the exact-match
-        tolerance) or, where later engine changes moved the output, the
-        corrected value the audit's committed fix-module evidence gives on an
-        engine that still has the defect (upgrade_fix_evidence), so the
-        recorded defect is fixed there, split by why the
-        upgrade's recheck keeps each excluded: ``unlisted_input``, for the
-        second reason the record's note names (an input the prompt does not
-        state) or a recheck that finds the output indeterminate on the stated
-        facts (INDETERMINATE); ``further_defect``, because the recheck found
-        the reference rests on a further engine defect the new engine does not
-        fix (its reason says so). A landed record that is neither is refused."""
+        """Engine-defect records still excluded although the recorded defect
+        is fixed on the last upgrade's engine, split by how and why each stays
+        excluded:
+
+        - ``unlisted_input``: the engine computes the record's corrected value
+          (within the exact-match tolerance) or a prior audit's fix-module
+          corrected value (``upgrade_fix_evidence``), and the record stays
+          excluded for an unlisted input or indeterminate stated facts.
+        - ``unlisted_input_moved``: the total moved under another unlisted-input
+          rule, and ``defect_still_fixed_evidence`` on the last upgrade's engine
+          verifies ``defect_present is False`` on the record's root cause with
+          an ``engine_value`` matching the recheck's value on that engine.
+        - ``further_defect``: the engine computes the corrected value, and the
+          recheck found the reference rests on a further engine defect not fixed
+          there.
+        """
         last = self.last_engine_upgrade
-        kinds: dict[str, set] = {"unlisted_input": set(), "further_defect": set()}
+        kinds: dict[str, set] = {
+            "unlisted_input": set(),
+            "unlisted_input_moved": set(),
+            "further_defect": set(),
+        }
         if last is None:
             return {k: frozenset(v) for k, v in kinds.items()}
         records = {
@@ -3173,23 +3181,43 @@ class PaperResults:
             if entry["reason_code"] == ENGINE_DEFECT
         }
         field = "value_on_" + last.engine_version.replace(".", "_")
+        still_fixed = self.defect_still_fixed_evidence
         for item in last.rechecked:
             key = _key(item)
             if key not in records or field not in item:
                 continue
             record = records[key]
+            recheck_val = float(item[field])
             targets = [float(record["alternative_value"])]
             targets += self.upgrade_fix_evidence.get(key, [])
-            if all(
-                moves_beyond_tolerance(item["variable"], target, float(item[field]))
+            matched_corrected = any(
+                not moves_beyond_tolerance(item["variable"], target, recheck_val)
                 for target in targets
-            ):
+            )
+            matched_still_fixed = False
+            if not matched_corrected and key in still_fixed:
+                ev = still_fixed[key]
+                ev_cause = ev.get("root_cause")
+                causes = set(exclusion_basis(record).split("+"))
+                if (
+                    ev.get("defect_present") is False
+                    and isinstance(ev_cause, str)
+                    and ev_cause in causes
+                    and not moves_beyond_tolerance(
+                        item["variable"], float(ev["engine_value"]), recheck_val
+                    )
+                ):
+                    matched_still_fixed = True
+            if not (matched_corrected or matched_still_fixed):
                 continue
             if "(unlisted input)" in record.get("note", "") or (
                 INDETERMINATE in item["reason"]
             ):
-                kinds["unlisted_input"].add(key)
-            elif FURTHER_DEFECT in item["reason"]:
+                bucket = (
+                    "unlisted_input" if matched_corrected else "unlisted_input_moved"
+                )
+                kinds[bucket].add(key)
+            elif FURTHER_DEFECT in item["reason"] and matched_corrected:
                 kinds["further_defect"].add(key)
             else:
                 raise ValueError(
@@ -3203,16 +3231,9 @@ class PaperResults:
         """Per output, the corrected values the upgrade audits' committed
         fix-module evidence gives (each audit's evidence/ folder,
         OCTOBER_UPGRADE_AUDITS): ``regeneration_evidence`` computed on an
-        engine that still has the defect (kept only where the modules moved the
-        output beyond the exact-match tolerance there), or
-        ``defect_still_fixed_evidence`` computed on the last upgrade's engine
-        verifying a previously fixed defect remains absent when an unrelated
-        component moved the total."""
+        engine that still has the defect, kept only where the modules moved the
+        output beyond the exact-match tolerance there."""
         found: dict[tuple[str, str], list[float]] = {}
-        last = self.last_engine_upgrade
-        last_engine = (
-            f"policyengine-us {last.engine_version}" if last is not None else None
-        )
         paths = [
             path
             for audit in OCTOBER_UPGRADE_AUDITS
@@ -3220,30 +3241,78 @@ class PaperResults:
         ]
         for path in paths:
             doc = json.loads(path.read_text())
-            kind = doc.get("kind")
-            if kind == "regeneration_evidence":
-                for item in doc["items"]:
-                    if moves_beyond_tolerance(
-                        item["variable"], item["engine_value"], item["corrected_value"]
-                    ):
-                        found.setdefault(_key(item), []).append(item["corrected_value"])
-            elif (
-                kind == "defect_still_fixed_evidence"
-                and last_engine is not None
-                and doc.get("engine") == last_engine
-            ):
-                for item in doc["items"]:
-                    if item.get("defect_present") is False:
-                        found.setdefault(_key(item), []).append(
-                            float(item["engine_value"])
-                        )
+            if doc.get("kind") != "regeneration_evidence":
+                continue
+            for item in doc["items"]:
+                if moves_beyond_tolerance(
+                    item["variable"], item["engine_value"], item["corrected_value"]
+                ):
+                    found.setdefault(_key(item), []).append(item["corrected_value"])
         return found
+
+    @cached_property
+    def defect_still_fixed_evidence(self) -> dict[tuple[str, str], dict]:
+        """Per output, committed ``defect_still_fixed_evidence`` generated on
+        the last upgrade's engine verifying a previously fixed defect remains
+        absent when another unlisted-input rule moved the total.
+
+        Requires a committed generator script whose sha256 matches
+        ``generator_sha256`` and ``defect_present is False``.
+        """
+        import hashlib
+
+        found: dict[tuple[str, str], dict] = {}
+        last = self.last_engine_upgrade
+        if last is None:
+            return found
+        last_engine = f"policyengine-us {last.engine_version}"
+        paths = [
+            path
+            for audit in OCTOBER_UPGRADE_AUDITS
+            for path in sorted((ROOT / audit / "evidence").glob("*.json"))
+        ]
+        for path in paths:
+            doc = json.loads(path.read_text())
+            if (
+                doc.get("kind") != "defect_still_fixed_evidence"
+                or doc.get("engine") != last_engine
+            ):
+                continue
+            gen_rel = doc.get("generator")
+            gen_sha = doc.get("generator_sha256")
+            if not (isinstance(gen_rel, str) and isinstance(gen_sha, str)):
+                continue
+            gen_path = ROOT / gen_rel
+            if (
+                not gen_path.is_file()
+                or hashlib.sha256(gen_path.read_bytes()).hexdigest() != gen_sha
+            ):
+                continue
+            for item in doc.get("items", []):
+                if item.get("defect_present") is False:
+                    found[_key(item)] = item
+        return found
+
+    @property
+    def engine_defect_fixed_kept_exact_keys(self) -> frozenset[tuple[str, str]]:
+        """Engine-defect records computed at their corrected values on the last
+        upgrade's engine that stay excluded for an unlisted input."""
+        return self.engine_defect_landed_keys["unlisted_input"]
+
+    @property
+    def engine_defect_fixed_kept_moved_keys(self) -> frozenset[tuple[str, str]]:
+        """Engine-defect records whose recorded defect remains fixed on the
+        last upgrade's engine while another unlisted-input rule moved the total."""
+        return self.engine_defect_landed_keys["unlisted_input_moved"]
 
     @property
     def engine_defect_fixed_kept_keys(self) -> frozenset[tuple[str, str]]:
         """Engine-defect records whose defect the last upgrade's engine fixes
         and which stay excluded for an input the prompt does not state."""
-        return self.engine_defect_landed_keys["unlisted_input"]
+        return (
+            self.engine_defect_fixed_kept_exact_keys
+            | self.engine_defect_fixed_kept_moved_keys
+        )
 
     @property
     def engine_defect_further_defect_keys(self) -> frozenset[tuple[str, str]]:
@@ -3266,20 +3335,45 @@ class PaperResults:
         count = self.engine_defect_fixed_kept_count
         if count == 0:
             return ""
-        if count == 1:
-            return (
-                f"policyengine-us {self.policyengine_us_version} computes one of "
-                "them at its corrected value; it stays excluded because it also "
-                "moves under an input the prompt does not state."
+        exact = len(self.engine_defect_fixed_kept_exact_keys)
+        moved = len(self.engine_defect_fixed_kept_moved_keys)
+        if moved == 0:
+            if count == 1:
+                return (
+                    f"policyengine-us {self.policyengine_us_version} computes one of "
+                    "them at its corrected value; it stays excluded because it also "
+                    "moves under an input the prompt does not state."
+                )
+            amount = (
+                f"all {count_word(count)}"
+                if count == self.engine_defect_exclusion_count
+                else f"{count_word(count)} of them"
             )
-        amount = (
+            return (
+                f"policyengine-us {self.policyengine_us_version} computes {amount} at "
+                "their corrected values; they stay excluded because each also moves "
+                "under an input the prompt does not state."
+            )
+        exact_phrase = (
+            "one of them at its corrected value"
+            if exact == 1
+            else f"{count_word(exact)} of them at their corrected values"
+        )
+        moved_phrase = (
+            "keeps the recorded defect fixed on one more whose total moved under "
+            "another unlisted-input rule"
+            if moved == 1
+            else f"keeps the recorded defects fixed on {count_word(moved)} more "
+            "whose totals moved under other unlisted-input rules"
+        )
+        all_phrase = (
             f"all {count_word(count)}"
             if count == self.engine_defect_exclusion_count
-            else f"{count_word(count)} of them"
+            else f"those {count_word(count)}"
         )
         return (
-            f"policyengine-us {self.policyengine_us_version} computes {amount} at "
-            "their corrected values; they stay excluded because each also moves "
+            f"policyengine-us {self.policyengine_us_version} computes {exact_phrase} "
+            f"and {moved_phrase}; {all_phrase} stay excluded because each also moves "
             "under an input the prompt does not state."
         )
 

@@ -168,12 +168,12 @@
   "rendered_paper_artifacts": {
     "pdf": {
       "path": "app/public/paper/policybench.pdf",
-      "sha256": "bea14b494c8b9c81f130ec4fc615a0b941f19d8ff5b8fd69f9543052afe301bd"
+      "sha256": "0322549a230f24c8e24e2570f903fd9a1fad3ec542c7e34ebabbe56801c6148b"
     },
     "web": {
       "files": {
         "figures/positive_zero_scatter.png": "11611b837ff5d94d1bf540a77f9971a84b5e3bdc67f437ba6d80788687770ece",
-        "index.html": "bc8d0a8f0cb3f64bde978e88553c82c447fb8e7b11807baac9ea4afea5f81fc4",
+        "index.html": "9616c6fe2ee6157cdbaba6a2ecff39a6561951281c21930f75dd3320b3f8123a",
         "pe-tokens.css": "8f24d8da26f583c8ffddffcdcd172b6d52cbecfec20eda55bd39d7aa829f41d8",
         "policybench-theme.css": "0e12c5fd615558259e5bce0167a38424e54f9ceb280666c4afd660d759cd1cb9",
         "site_libs/clipboard/clipboard.min.js": "e17a1d816e13c0826e0ed7febfabc3277f45571234bde0bf9120829a7169edc9",

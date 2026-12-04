@@ -70,8 +70,9 @@ be described as faithful reasoning traces.
 PolicyBench computes each scored US reference by running
 `policyengine_us.Simulation` from policyengine-us 2.165.7, the newest release
 when PolicyBench began sweeping the references on 2026-12-03 (uploaded
-21:57 UTC). It was still the newest release when PolicyBench checked PyPI on
-2026-12-03 at 22:41 UTC. The 50
+21:57 UTC). policyengine-us 2.165.8, the newest release when PolicyBench checked PyPI on
+2026-12-04 at 02:51 UTC, gives the same value as 2.165.7 for all 1,984 outputs
+under the same conventions and adapter. The 50
 excluded outputs keep the values they were decided on (29 computed with
 policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench
 re-reviewed the 16 of them that move on 2.165.7; all 16 stay excluded. The
@@ -202,7 +203,8 @@ from $7,984.53 to $7,936.45. Minnesota's Laws 2026, ch. 128, art. 1, sec. 4
 (signed May 27, 2026) sets a 1% charitable contribution floor in Minn. Stat.
 290.0122 subd. 4(a) (#10872), raising one Minnesota household's state income
 tax before refundable credits from $1,025.54 to $1,034.99. PolicyBench
-re-reviewed the 16 excluded outputs whose values move on 2.165.7; all stay
+re-reviewed the 16 excluded outputs whose 2.165.7 values differ from their decided
+values by more than $1 (two of which moved by more than $1 from 2.60.0); all stay
 excluded. `reference_audit/2026-12-03-engine-upgrade/` holds the builder, its
 evidence and the reviewed actions.
 
@@ -256,8 +258,9 @@ manifest). The September 22 audit recomputed every reference on
 policyengine-us 1.755.4 under each defect's sandbox fix and excluded every
 output a defect not fixed upstream moved by more than a dollar. Of those
 records, 5 remain as engine-defect exclusions. policyengine-us 2.165.7 computes
-all five at their corrected values; they stay excluded because each also moves
-under an input the prompt does not state. An output such a defect moves that was
+four of them at their corrected values and keeps the recorded defect fixed on
+one more whose total moved under another unlisted-input rule; all five stay
+excluded because each also moves under an input the prompt does not state. An output such a defect moves that was
 already excluded for an unstated input keeps that record. On each later
 engine these outputs keep the value they were decided on: the engine gives the
 same value, or it moved and a re-review found the exclusion still holds.

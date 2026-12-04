@@ -1132,7 +1132,10 @@ def resolve_base(args):
     # Their full original CSV remains hash-pinned and untouched in the snapshot.
     usecols = (lambda column: column != "raw_response") if args.partial else None
     base = pd.read_csv(args.base_predictions, low_memory=True, usecols=usecols)
-    reference = pd.read_csv(SNAPSHOT / "reference_outputs.csv")
+    reference = pd.read_csv(
+        SNAPSHOT / "reference_outputs.csv",
+        dtype={"scenario_id": str, "variable": str},
+    )
     require(
         len(reference) == BASE_OUTPUTS and reference.scenario_id.nunique() == 100,
         "unexpected reference universe",
@@ -4166,12 +4169,13 @@ def export(args, bundle, live) -> dict:
     require_combined_predictions(bundle)
     if not args.early:
         verify_verdict_inventory(args.stage_dir / "audit")
-    if not args.partial:
+    rehearsal = args.early or args.partial
+    if not rehearsal:
         stage_upgrade(args.stage_dir)
         verify_snapshot_reference_pins(SNAPSHOT)
         verify_reference_pins(bundle / "us", "staged reference")
     # Review r1, M7: export binds these bytes into release-ready.json.
-    verify_staged_explanations(bundle)
+    verify_staged_explanations(bundle, upgraded=not rehearsal)
     if not args.early:
         verify_parse_failure_flags(args.stage_dir)
         verify_new_model_inputs(args.stage_dir)
@@ -4397,8 +4401,28 @@ def verify_publication_record(
     same_engine_ok = checked == RELEASE_ENGINE and (
         "scored_differ" not in record or record.get("scored_differ") == []
     )
+    output_rel = record.get("output")
+    output_sha = record.get("output_sha256")
+    sweep = record.get("check_sweep")
+    install = sweep.get("engine_install") if isinstance(sweep, dict) else None
     newer_engine_ok = (
-        engine_older(RELEASE_ENGINE, checked) and record.get("scored_differ") == []
+        engine_older(RELEASE_ENGINE, checked)
+        and record.get("scored_differ") == []
+        and record.get("scored_outputs") == BASE_SCORED
+        and record.get("scored_same") == BASE_SCORED
+        and isinstance(output_rel, str)
+        and isinstance(output_sha, str)
+        and (root / output_rel).is_file()
+        and digest(root / output_rel) == output_sha
+        and isinstance(sweep, dict)
+        and sweep.get("builder_sha256") == REFERENCE_BUILDER_SHA256
+        and isinstance(install, dict)
+        and install.get("version") == str(record.get("engine"))
+        and install.get("editable") is False
+        and install.get("imported_from_package") is True
+        and install.get("fresh_bytecode_cache") is True
+        and isinstance(install.get("files_verified"), int)
+        and install["files_verified"] > 0
     )
     require(
         (same_engine_ok or newer_engine_ok)
@@ -4580,23 +4604,10 @@ def install_references(args) -> None:
         ]
     exp_key = f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}"
     receipt["files"][exp_key] = UPGRADED_EXPLANATIONS_SHA256
-    receipt["references_installed"] = expected_upgrade_record()
-    pending_receipt = receipt_path.with_name("stage.json.installing")
-    try:
-        write_json(pending_receipt, receipt)
-        os.replace(pending_receipt, receipt_path)
-    finally:
-        pending_receipt.unlink(missing_ok=True)
 
-    # Preserve existing verdicts on upgraded cases in rejected-verdicts/ before
-    # prepare_audit re-renders their prompts on policyengine-us 2.165.7.
-    for case in sorted(UPGRADED_CASES):
-        set_aside(
-            audit,
-            case,
-            f"install-references: its prompt re-renders on {RELEASE_ENGINE}, "
-            "whose reference value and explanation moved",
-        )
+    # Re-render prompts on policyengine-us 2.165.7 first, then quarantine any
+    # existing verdict on an upgraded case whose bound prompt hash differs from
+    # the rebuilt prompt (so a retry never quarantines valid upgraded verdicts).
     lookup = grounding_lookup(args.grounding)
     prepare_audit(
         bundle / "us",
@@ -4605,6 +4616,30 @@ def install_references(args) -> None:
         template_version=JUDGE_TEMPLATE_VERSION,
         prediction_reader=load_combined_predictions,
     )
+    upgraded_prompts: dict[str, str] = {}
+    for case in sorted(UPGRADED_CASES):
+        case_dir = audit / "cases" / case
+        prompt_path = case_dir / "prompt.md"
+        require(prompt_path.is_file(), f"upgraded case {case} lacks rebuilt prompt.md")
+        prompt_sha = digest(prompt_path)
+        upgraded_prompts[case] = prompt_sha
+        verdict_path = case_dir / "verdict.json"
+        if verdict_path.is_file():
+            meta_path = case_dir / "verdict.meta.json"
+            meta_sha = None
+            if meta_path.is_file():
+                try:
+                    meta_sha = json.loads(meta_path.read_text()).get("prompt_sha256")
+                except (OSError, ValueError):
+                    meta_sha = None
+            if meta_sha != prompt_sha:
+                set_aside(
+                    audit,
+                    case,
+                    f"install-references: its prompt re-rendered on {RELEASE_ENGINE}, "
+                    "whose reference value and explanation moved",
+                )
+
     seeded = {case: item["prompt_sha256"] for case, item in seed.items()}
     changes = check_prompt_changes(audit, seeded)
     write_json(
@@ -4613,6 +4648,21 @@ def install_references(args) -> None:
     )
     pending = validate_verdicts(audit, remove_invalid=True, seed=seed)
     write_json(stage / "pending.json", pending)
+
+    # Record references_installed only after prompts are rebuilt and stale
+    # verdicts quarantined, binding the rebuilt upgraded prompt hashes.
+    upgrade_record = {
+        **expected_upgrade_record(),
+        "upgraded_prompt_sha256": upgraded_prompts,
+    }
+    receipt["references_installed"] = upgrade_record
+    pending_receipt = receipt_path.with_name("stage.json.installing")
+    try:
+        write_json(pending_receipt, receipt)
+        os.replace(pending_receipt, receipt_path)
+    finally:
+        pending_receipt.unlink(missing_ok=True)
+
     print(
         f"Installed {RELEASE_ENGINE} into {stage}: {len(changes['kept'])} kept, "
         f"{len(changes['changed'])} changed, {len(changes['added'])} new; "
@@ -4624,18 +4674,39 @@ def stage_upgrade(stage: Path) -> dict:
     """Require the pinned 2026-12-03 engine upgrade to be installed in ``stage``.
 
     Verifies stage.json's references_installed record, every retained copy
-    under stage/reference-build/, the committed engine pins (verify_base_engine)
-    and the 2026-12-03 audit's publication record (verify_publication_record).
+    under stage/reference-build/, every upgraded case's rebuilt prompt hash,
+    the committed engine pins (verify_base_engine) and the 2026-12-03 audit's
+    publication record (verify_publication_record).
     """
     path = stage / "stage.json"
     require(path.is_file(), "stage lacks stage.json; run --step prepare")
     receipt = json.loads(path.read_text())
     expected = expected_upgrade_record()
+    installed = receipt.get("references_installed")
     require(
-        receipt.get("references_installed") == expected,
+        isinstance(installed, dict)
+        and {k: v for k, v in installed.items() if k != "upgraded_prompt_sha256"}
+        == expected,
         f"the stage does not record the pinned {RELEASE_ENGINE} reference "
         "build; run --step install-references",
     )
+    bound_prompts = installed.get("upgraded_prompt_sha256")
+    require(
+        isinstance(bound_prompts, dict)
+        and sorted(bound_prompts) == sorted(UPGRADED_CASES),
+        "stage.json's references_installed does not bind the rebuilt upgraded "
+        "case prompts; run --step install-references",
+    )
+    audit = stage / "audit"
+    for case, expected_prompt_sha in bound_prompts.items():
+        prompt_path = audit / "cases" / case / "prompt.md"
+        require(
+            isinstance(expected_prompt_sha, str)
+            and prompt_path.is_file()
+            and digest(prompt_path) == expected_prompt_sha,
+            f"upgraded case {case}'s prompt.md is missing or off its bound "
+            "hash; run --step install-references",
+        )
     copy_dir = stage / BUILD_COPY
     for name, pin in expected["sha256"].items():
         copied = copy_dir / name
@@ -4646,7 +4717,7 @@ def stage_upgrade(stage: Path) -> dict:
         )
     verify_base_engine()
     verify_publication_record()
-    return receipt["references_installed"]
+    return installed
 
 
 def parse_args(argv=None):

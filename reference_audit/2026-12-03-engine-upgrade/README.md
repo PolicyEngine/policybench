@@ -43,6 +43,6 @@ match rates do not change for any model.
 - `hand_corrected_narratives.json` (sha256 `ce7b7ff2…`) and `.md`: reference narratives
   for the 2 changed outputs.
 - `reference-build/`: `computed.csv`, `reference_outputs.csv` (`a958373c…`),
-  `reference_outputs.csv.meta.json` (`a6c434a8…`), `reference_exclusions.json`
+  `reference_outputs.csv.meta.json` (`3ca5ddf0…`), `reference_exclusions.json`
   (`160be080…`), and `reference_traces.json`.
 - `verification/sweep_timing.json`: sweep timing and wheel-integrity record.

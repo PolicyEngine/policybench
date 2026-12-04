@@ -1130,7 +1130,8 @@ def test_card_counts_follow_the_frozen_records():
     assert prs and all(f"#{pr}" in current for pr in prs), prs
     assert (
         f"re-reviewed the {r.engine_upgrade_rechecked_count} excluded outputs "
-        f"whose values move on {r.policyengine_us_version}; all stay excluded."
+        f"whose {r.policyengine_us_version} values differ from their decided "
+        "values by more than $1"
     ) in current
     # The exclusion breakdown.
     assert (

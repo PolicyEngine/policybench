@@ -1,14 +1,15 @@
 # Board additions release: driver design
 
-The release driver is `scripts/finish_adds1125.py`; `scripts/freeze_adds1125.py` freezes its bound stage, and `scripts/date_adds1125_judge_verdicts.py` dates the verdicts the frozen record names. The release adds five supervised runs to release `dashboard-data-20261111` (PR #260, squash `e61eea4c`): Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, GPT-6.2 Astra and Gemini 4 Neon. Max ruled d3310 on 2026-11-25: "i want to publish new models as theyre ready rather than waitint to bundle". The five runs had finished, so one release carries all five. It installs no reference build and rules no exclusion. The board has 57 models, 1,984 requested outputs, 50 exclusions and 1,934 scored outputs per model. This document describes the release machinery. The lead writes every statement about the resulting scores, judgments and checks.
+The release driver is `scripts/finish_adds1125.py`; `scripts/freeze_adds1125.py` freezes its bound stage, and `scripts/date_adds1125_judge_verdicts.py` dates the verdicts the frozen record names. The release adds five supervised runs to release `dashboard-data-20261111` (PR #260, squash `e61eea4c`): Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, GPT-6.2 Astra and Gemini 4 Neon. Max ruled d3310 on 2026-11-25: "i want to publish new models as theyre ready rather than waitint to bundle". The five runs had finished, so one release carries all five. On 2026-12-03, Max chose to upgrade US scored references inside this release from `policyengine-us 2.60.0` to `policyengine-us 2.165.7` (`reference_audit/2026-12-03-engine-upgrade/`, with zero gate waivers) while ruling no new exclusion. The board has 57 models, 1,984 requested outputs, 50 exclusions and 1,934 scored outputs per model. This document describes the release machinery and records the completion state.
 
 ## Inputs and pins
 
 | Input | Pin |
 |---|---|
 | Base release | `dashboard-data-20261111`; payload sha256 `b171cf6c7f62283c3dd499e78d4e54be7834ecbf1ed6f2c1061cf664e86c2b1d` (141,238,562 bytes); `BASE_COMMIT` `e61eea4ca98eee51473e86990f5788410d3e028c` |
-| References | release 20261111's five files (`BASE_REFERENCE_SHA256`): the policyengine-us 2.60.0 build release 20261027 installed, and the 50-record exclusion record `7b965a30…` |
-| Publication record | `reference_audit/2026-10-22-engine-upgrade/verification/sweep_timing.json` names the 2026-10-22 build's own files: its CSV and metadata, which are release 20261111's, and its 49-record exclusion record `91408c0f…`, which release 20261111's record extends with d2180's. `BUILD_REFERENCE_SHA256` pins those three; `verify_publication_record` holds the record to them |
+| Base references | release 20261111's five files (`BASE_REFERENCE_SHA256`): the policyengine-us 2.60.0 build release 20261027 installed, and the 50-record exclusion record `7b965a30…` |
+| Upgraded references | `reference_audit/2026-12-03-engine-upgrade/reference-build/` (`BUILD_REFERENCE_SHA256` / `RELEASE_REFERENCE_SHA256`): `policyengine-us 2.165.7` (`reference_outputs.csv` `a958373c…`, `reference_outputs.csv.meta.json` `3ca5ddf0…`, and the 50-record exclusion record `160be080…`, retaining all 50 exclusions of release 20261111 unchanged in membership and decided values) |
+| Publication record | `reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json` pins the 2026-12-03 build's three files (`BUILD_REFERENCE_SHA256`), the committed builder (`3568e061…`), and the publication check on PyPI's newest release (`policyengine-us 2.165.8`, `2026-12-04T02:51Z`, `publication_check_2_165_8.csv`, 0 of 1,984 outputs moved); `verify_publication_record` enforces full sweep and disk comparison evidence |
 | Seed | the 681 judged cases of release 20261111's audit, `~/reviews/policybench-fable-5-2/worktree-results/stage/audit`; `docs/adds1125/seed_digest.csv` sha256 `7321366d…` |
 | Grounding | `PB/results/local/unified_audit/grounding.csv`, sha256 `b1e4a9bc…` |
 | Runs | `docs/adds1125/spec.json` `runs.<slug>.run`, under `--runs-root PB/results/local` |
@@ -79,9 +80,9 @@ PB_RUNS=~/PolicyEngine/policybench/results/local
 PB_SEED=~/reviews/policybench-fable-5-2/worktree-results/stage/audit
 PB_GROUNDING=~/PolicyEngine/policybench/results/local/unified_audit/grounding.csv
 PB_STAGE="$PWD/results/local/adds1125/stage"
-PB_AUDIT="$PWD/reference_audit/2026-10-22-engine-upgrade"
+PB_AUDIT="$PWD/reference_audit/2026-12-03-engine-upgrade"
 PB_BUILD="$PB_AUDIT/reference-build"
-PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
+PB_CHECK_VENV="$PWD/results/local/adds1125/venv-check-2.165.8"
 ```
 
 1. Fill the spec's two run placeholders, the figure `runs.hydrogen.responses_with_text` and the line naming its source, `runs.hydrogen.sources.responses_with_text`: `0` (verified from `results/local/hydrogen-runs/hydrogen/run/run_state.json` and `spend_ledger.jsonl` before `--step run-gates`). Commit the spec.
@@ -103,7 +104,7 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/finish_adds1125.py --step pin-inputs --runs-root "$PB_RUNS"
    ```
 
-4. Prepare and judge:
+4. Prepare, install the `2.165.7` reference upgrade, and judge:
 
    ```bash
    # Optional: check the seed and grounding against their pins; writes nothing.
@@ -111,12 +112,17 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
      --audit-seed "$PB_SEED" --grounding "$PB_GROUNDING"
    "$PB_PY" scripts/finish_adds1125.py --step prepare --runs-root "$PB_RUNS" \
      --stage-dir "$PB_STAGE" --audit-seed "$PB_SEED" --grounding "$PB_GROUNDING"
+   "$PB_PY" scripts/finish_adds1125.py --step install-references \
+     --stage-dir "$PB_STAGE" --grounding "$PB_GROUNDING"
    # The lead supplies the authorized isolated judge login to these commands:
    # the lane's configuration directory and, for a keychain-token lane, its
    # CLAUDE_CODE_OAUTH_TOKEN and the AUDIT_ACCOUNT it logs in as
    # (scripts/run_audit_claude.sh, "Credentials").
-   # Run on 2026-12-01 (168 cases via isolated setup-token 2) and 2026-12-03
-   # (6 cases via isolated first-party ANTHROPIC_API_KEY under Max's d3512).
+   # In the live execution, the first 168 cases ran on 2026-12-01 (isolated
+   # setup-token 2) before Max's 2026-12-03 upgrade ruling; install-references
+   # then rebuilt the 2 changed prompts (scenario_117, scenario_122) and the
+   # final 6 cases (the 4 remaining plus those 2) ran on 2026-12-03 via
+   # isolated first-party ANTHROPIC_API_KEY under Max's d3512.
    export CLAUDE_CONFIG_DIR="$PB_JUDGE_CONFIG_DIR"
    "$PB_PY" scripts/finish_adds1125.py --step judge --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/restate_gpt61sol_adjudications.py --stage-dir "$PB_STAGE" \
@@ -132,30 +138,29 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
    "$PB_PY" scripts/finish_adds1125.py --step provenance --stage-dir "$PB_STAGE"
    ```
 
-   With no triage decision, `adjudicate` writes the restated record back unchanged. Triage recorded two pre-freeze law decisions (`scenario_028:state_refundable_credits`, PA Act 45 of 2025; `scenario_122:state_income_tax_before_refundable_credits`, MN Laws 2026 ch. 128) in the spec's `triage_adjudications` with `triage_decided_on = "2026-12-03"` and `triage_adjudications_written_on = "2026-12-03"`, then reran restate, `adjudicate`, `triage` and `provenance` and committed `docs/adds1125/judge_provenance.json` unedited (`cf261910`).
-6. Set the spec's `snapshot_date = "2026-12-03"` and `release_tag = "dashboard-data-20261203"`, upgrade US scored references to `policyengine-us 2.165.7` (`reference_audit/2026-12-03-engine-upgrade/`, Max's 2026-12-03 ruling with zero gate waivers), commit it, then export and freeze (`2935626c`):
+   With no triage decision, `adjudicate` writes the restated record back unchanged. Triage recorded two pre-freeze law decisions (`scenario_028:state_refundable_credits`, PA Act 45 of 2025, `4c53fdca`; `scenario_122:state_income_tax_before_refundable_credits`, MN Laws 2026 ch. 128, `4a128852`) in the spec's `triage_adjudications` with `triage_decided_on = "2026-12-03"` and `triage_adjudications_written_on = "2026-12-03"`, then reran restate, `adjudicate`, `triage` and `provenance` and committed `docs/adds1125/judge_provenance.json` unedited (`cf261910`).
+6. Set the spec's `snapshot_date = "2026-12-03"` and `release_tag = "dashboard-data-20261203"`, commit the `policyengine-us 2.165.7` reference build (`reference_audit/2026-12-03-engine-upgrade/`, Max's 2026-12-03 ruling with zero gate waivers), then export and freeze (`2935626c`):
 
    ```bash
-   "$PB_PY" scripts/finish_adds1125.py --step install-references --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/finish_adds1125.py --step export --stage-dir "$PB_STAGE"
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE" --dry-run
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE"
    ```
 
 7. Check publication, date the verdicts, render and finalize. Two environments come first, and the worktree's `.venv` stays unchanged:
-   - **The check / upgrade venv.** On 2026-12-03T21:57Z PyPI's newest `policyengine-us` was `2.165.7`, which moved two scored references (`scenario_117` AR and `scenario_122` MN state income tax). Rather than waiving the publication gate, Max ruled on 2026-12-03 to upgrade US references inside this release to `policyengine-us 2.165.7` (with `policyengine==6.1.2` installed via `--no-deps` in `results/local/adds1125/venv-upgrade-2.165.7` created via `uv venv --python 3.12 && uv pip install --link-mode=copy policyengine-us==2.165.7 pandas numpy && uv pip install --link-mode=copy --no-deps policyengine==6.1.2`). Re-running `sweep_timing.py check` at `2026-12-03T22:41:06Z` confirmed `policyengine-us 2.165.7` remained the newest release on PyPI (`1,934` scored outputs).
+   - **The check / upgrade venv.** On 2026-12-03T21:57Z PyPI's newest `policyengine-us` was `2.165.7`, which moved two scored references (`scenario_117` AR and `scenario_122` MN state income tax). Rather than waiving the publication gate, Max ruled on 2026-12-03 to upgrade US references inside this release to `policyengine-us 2.165.7` (with `policyengine==6.1.2` installed via `--no-deps` in `results/local/adds1125/venv-upgrade-2.165.7` created via `uv venv --python 3.12 && uv pip install --link-mode=copy policyengine-us==2.165.7 pandas numpy && uv pip install --link-mode=copy --no-deps policyengine==6.1.2`). When `policyengine-us 2.165.8` landed on PyPI at `2026-12-04T02:15:18Z`, running `sweep_timing.py check` against a fresh `2.165.8` venv at `2026-12-04T02:51Z` verified all `1,984` outputs (`1,934` scored) are bit-identical (`max_abs_delta = 0.0`, `publication_check_2_165_8.csv`).
    - **The render.** `paper/render_paper.py` ran with Quarto `1.9.36` and `QUARTO_PYTHON=/Users/maxghenis/PolicyEngine/policybench/.venv/bin/python` (which includes the `docs` extra: `ipykernel`, `nbformat`, `nbclient`), with `PYTHONPATH=$PWD` and `JUPYTER_PREFER_ENV_PATH=1`, leaving the worktree's `.venv` unchanged.
 
    ```bash
    "$PB_PY" "$PB_AUDIT/scripts/sweep_timing.py" check --build "$PB_BUILD" \
-     --snapshot "$PB_BUILD" --check-venv "$PB_CHECK_VENV"
+     --snapshot "paper/snapshot/20260501/runs/$PB_RUN" --check-venv "$PB_CHECK_VENV"
    "$PB_PY" scripts/date_adds1125_judge_verdicts.py --stage-dir "$PB_STAGE"
    "$PB_PY" paper/render_paper.py
    "$PB_PY" scripts/freeze_snapshot.py --rendered-only
    "$PB_PY" scripts/freeze_adds1125.py --stage-dir "$PB_STAGE" --finalize
    ```
 
-   The publication check reads PyPI, so only the lead runs it. It requires the build's three reference files to equal the `--snapshot` copies byte for byte; the build's exclusion record holds 49 records and the run directory's 50 (d2180's among them), so it takes the committed build itself, as release 20261111's lead passed it, and counts d2180's output as scored. `--finalize` requires the check's record to name PyPI's newest engine at its read, a read on or after `snapshot_date`, and no scored output moved (`verify_publication_record`, which holds the record to the build's own files, `BUILD_REFERENCE_SHA256`). It also requires `snapshot_date` to be the day the frozen manifest states, and the stage's `predictions.csv.gz` and the frozen one to be the asset the freeze recorded.
+   The publication check reads PyPI, so only the lead runs it. It requires the `2026-12-03` build's three reference files (including its 50-record exclusion record, `1,934` scored outputs) to equal the committed snapshot copies byte for byte. `--finalize` requires the check's record to name PyPI's newest engine at its read, a read on or after `snapshot_date`, no scored output moved, and when the checked engine is newer than `2.165.7`, full sweep evidence (`scored_same == 1934`, a bound comparison CSV on disk matching `output_sha256`, and a verified non-editable `check_sweep` matching the committed builder). It also requires `snapshot_date` to be the day the frozen manifest states, and the stage's `predictions.csv.gz` and the frozen one to be the asset the freeze recorded.
 
 ## By hand
 
@@ -179,7 +184,10 @@ PB_CHECK_VENV="$PWD/results/local/adds1125/publication-check-venv"
 ## Completion record
 
 - **Run gates & input pins:** completed before 2026-12-01 (`docs/adds1125/run_gates.json`, `docs/adds1125/input_pins.json`).
-- **Judge waves:** 168 cases on 2026-12-01 UTC (`isolated: setup-token 2`) and 6 cases on 2026-12-03 UTC (`isolated: first-party api_key`, Max's d3512; `0a67e924`, `c40d33b8`, `7a85ccae`, `4c53fdca`).
-- **Engine upgrade (`2.60.0` → `2.165.7`) & re-judging:** built `reference_audit/2026-12-03-engine-upgrade/reference-build/` (`1e5db415`, `8cd73b5d`), re-judged the 2 changed scored cases (`scenario_117`, `scenario_122`), added `scenario_122` MN charitable-floor triage adjudication (`4a128852`), and updated provenance (`cf261910`).
-- **Export, freeze, dating, paper render & finalize:** `5a3c6f7e`, `2935626c` (`dashboard-data-20261203`, 57 models, 1,934 scored outputs), `f9aed969` (Quarto `1.9.36`, `sweep_timing.json` check at `2026-12-03T22:41:06Z`, `--finalize` clean).
-- **Release note, sensitivity rescoring, `origin/main` merge, tests & review:** `8f41ca4d`, `a0c91807`, plus moved test updates, ruff/ESLint/Next build, full Python + App suites, GPT-6.2 Sol branch review, and Claude Opus 5.5 upgrade/triage/note review on the final head before push.
+- **Judge waves & developer adjudications:** 168 cases on 2026-12-01 UTC (`isolated: setup-token 2`) and 6 cases on 2026-12-03 UTC (`isolated: first-party api_key`, Max's d3512; `0a67e924`, `c40d33b8`, `7a85ccae`); added `scenario_028` PA Act 45 of 2025 adjudication (`4c53fdca`).
+- **Engine upgrade (`2.60.0` → `2.165.7`) & re-judging:** built `reference_audit/2026-12-03-engine-upgrade/reference-build/` (`1e5db415`, `8cd73b5d`), re-judged the 2 changed scored cases (`scenario_117`, `scenario_122`), added `scenario_122` MN Laws 2026 ch. 128 adjudication (`4a128852`), and updated provenance (`cf261910`).
+- **Export, freeze, dating, paper render & finalize:** `5a3c6f7e`, `2935626c` (`dashboard-data-20261203`, 57 models, 1,934 scored outputs), `f9aed969` (Quarto `1.9.36`), `8f41ca4d` (release note), `a0c91807` (`origin/main` merge at `df273521`), `851118a0` (sensitivity rescoring, moved test pins, full pytest `10,730 passed, 78 skipped, 0 failed`, app tests `230 pass, 0 fail`).
+- **Pre-publication reviews (round 1 at `851118a0`) and fixes:**
+  - **Claude Opus 5.5** (`641d30ba-0ca3-470a-ae5d-7c2ed6301208`, **AGREE WITH CHANGES**): flagged P0 (`policyengine-us 2.165.8` landed on PyPI at `2026-12-04T02:15:18Z`), P1s on `scenario_120`'s paper wording + evidence generator, 16-vs-2 excluded rechecks phrasing, balanced operator/reviewer disclosure, `design.md` stale text, and note voice/README hash/docstring P2s.
+  - **GPT-6.2 Sol** (`20261203-211736-pb-adds1125-r1`, **AGREE WITH CHANGES**): flagged P1s on `install-references` ordering & prompt-hash binding, `verify_publication_record` strict sweep proof for newer engines, `design.md` runbook, and restoring full historical recompute in `test_notes.py` and `judgeTextErrata.test.ts` against `e61eea4c`, plus P2s on `#310` dtype parity, `prepare --early`, and public copy wording.
+  - **Resolved:** ran `sweep_timing.py check` against `policyengine-us 2.165.8` at `2026-12-04T02:51Z` (all 1,984 outputs bit-identical, `publication_check_2_165_8.csv`), committed `check_defect_still_fixed.py` + split `paper_results.py` into exact-corrected vs fixed-but-moved (`scenario_120`), hardened `finish_adds1125.py` (`install_references`, `stage_upgrade`, `verify_publication_record`, `#310` dtype, `--early` guard), restored full `e61eea4c` tests in `test_notes.py` and `judgeTextErrata.test.ts`, fixed `README.md`, `design.md`, `benchmark_card.md`, `judgeTextErrata.ts`, and the release note, re-rendered paper HTML+PDF, finalized, and ran follow-up verification & re-review before push.

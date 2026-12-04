@@ -65,7 +65,9 @@ export const JUDGE_TEXT_ERRATA = errataJson as unknown as JudgeTextErrataFile;
 
 /**
  * The errata for one output on the board being shown. They were checked
- * against the live release's texts, so an archived board gets none.
+ * against the texts of `file.release` (dashboard-data-20261111) and attach
+ * at render time only where the shown text still contains the quoted span,
+ * so an archived board gets none.
  */
 export function judgeTextErrataForCell(
   scenarioId: string,

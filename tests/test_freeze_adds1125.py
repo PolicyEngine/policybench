@@ -1356,14 +1356,16 @@ def test_verify_frozen_refuses_the_base_conventions_on_a_triage_release(
 
 def publication_root(root: Path) -> Path:
     """A synthetic checkout root holding the 2026-12-03 publication record
-    (checking policyengine-us 2.165.7 on 2026-12-03), its builder and the
-    committed reference-build/."""
+    (checking policyengine-us 2.165.8 on 2026-12-04), its builder, its bound
+    comparison output, and the committed reference-build/."""
     timing = driver.REFERENCE_AUDIT / "verification/sweep_timing.json"
     record = json.loads((REPO / timing).read_text())["publication_check"]
     built = [name for name in record["build_sha256"] if name != "builder"]
+    extra = [Path(record["output"])] if isinstance(record.get("output"), str) else []
     for relative in (
         timing,
         driver.REFERENCE_AUDIT / "scripts/build_references_upgrade.py",
+        *extra,
         *(driver.REFERENCE_BUILD_DIR / name for name in built),
     ):
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -1374,15 +1376,15 @@ def publication_root(root: Path) -> Path:
 @pytest.mark.parametrize(
     "day, message",
     [
-        ("2026-12-04", "does not check the newest"),
-        ("2026-12-03", "Rendered paper differs"),
+        ("2026-12-05", "does not check the newest"),
+        ("2026-12-04", "Rendered paper differs"),
     ],
 )
 def test_finalize_runs_the_real_publication_gate_on_the_bases_record(
     finalizing, monkeypatch, tmp_path, day, message
 ):
-    """The 2026-12-03 publication record read PyPI on 2026-12-03, so finalize
-    stops on it for a later snapshot day and passes it for 2026-12-03."""
+    """The 2026-12-03 publication record read PyPI on 2026-12-04, so finalize
+    stops on it for a later snapshot day and passes it for 2026-12-04."""
     root = publication_root(tmp_path / "publication")
     monkeypatch.setattr(
         driver,
