@@ -2514,22 +2514,35 @@ def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
 
 
 def test_rendered_paper_has_no_raw_python_and_dates_october_23_upgrade():
-    """The rendered paper HTML contains no unrendered `{python}` template
-    expressions and dates the October 23 and December 3 upgrades accurately."""
+    """The rendered paper HTML and PDF contain no unrendered `{python}`
+    template expressions and date the October 23 and December 3 upgrades
+    accurately."""
+    import shutil
+    import subprocess
+
+    expected = (
+        "On 2026-10-23 PolicyBench moved the references once more, "
+        "from policyengine-us 2.41.0 to 2.60.0",
+        "On 2026-12-03 PolicyBench moved the references from "
+        "policyengine-us 2.60.0 to 2.165.7",
+        "policyengine-us 2.165.8, the newest release when PolicyBench checked "
+        "PyPI on 2026-12-04 at 02:51 UTC",
+    )
     html = (ROOT / "app/public/paper/web/index.html").read_text(encoding="utf-8")
     assert "{python}" not in html
-    assert (
-        "On 2026-10-23 PolicyBench moved the references once more, "
-        "from policyengine-us 2.41.0 to 2.60.0" in html
-    )
-    assert (
-        "On 2026-12-03 PolicyBench moved the references from "
-        "policyengine-us 2.60.0 to 2.165.7" in html
-    )
-    assert (
-        "policyengine-us 2.165.8, the newest release when PolicyBench checked "
-        "PyPI on 2026-12-04 at 02:51 UTC" in html
-    )
+    for needle in expected:
+        assert needle in html
+
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext is not None:
+        pdf_raw = subprocess.check_output(
+            [pdftotext, str(ROOT / "app/public/paper/policybench.pdf"), "-"],
+            text=True,
+        )
+        pdf_text = " ".join(pdf_raw.split())
+        assert "{python}" not in pdf_text
+        for needle in expected:
+            assert needle in pdf_text
 
 
 def test_fixed_but_kept_engine_defect_records_are_counted_apart():
@@ -2747,6 +2760,9 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
     assert key not in _run_with(lambda d: d["items"][0].update(root_cause="r99_fake"))
     assert key not in _run_with(lambda d: d.update(generator_sha256="0" * 64))
     assert key not in _run_with(lambda d: d.update(conventions_sha256="0" * 64))
+    assert key not in _run_with(
+        lambda d: (d.pop("conventions", None), d.pop("conventions_sha256", None))
+    )
     assert key not in _run_with(lambda d: d.update(engine="policyengine-us 2.60.0"))
 
 

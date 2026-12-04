@@ -2333,8 +2333,8 @@ class PaperResults:
     @property
     def engine_upgrade_publication_sentence(self) -> str:
         """The timing and publication-check scope sentences joined into one
-        non-empty inline string (Quarto renders an empty inline expression as
-        literal template source)."""
+        inline string, non-empty whenever a timing record exists (Quarto
+        renders an empty inline expression as literal template source)."""
         return " ".join(
             part
             for part in (
@@ -3304,15 +3304,14 @@ class PaperResults:
                 continue
             conv_rel = doc.get("conventions")
             conv_sha = doc.get("conventions_sha256")
-            if conv_rel is not None or conv_sha is not None:
-                if not (isinstance(conv_rel, str) and isinstance(conv_sha, str)):
-                    continue
-                conv_path = ROOT / conv_rel
-                if (
-                    not conv_path.is_file()
-                    or hashlib.sha256(conv_path.read_bytes()).hexdigest() != conv_sha
-                ):
-                    continue
+            if not (isinstance(conv_rel, str) and isinstance(conv_sha, str)):
+                continue
+            conv_path = ROOT / conv_rel
+            if (
+                not conv_path.is_file()
+                or hashlib.sha256(conv_path.read_bytes()).hexdigest() != conv_sha
+            ):
+                continue
             for item in doc.get("items", []):
                 if item.get("defect_present") is False:
                     found[_key(item)] = item

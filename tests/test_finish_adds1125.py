@@ -373,6 +373,7 @@ def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_
 
     for tamper in (
         lambda r: r.update(scored_same=driver.BASE_SCORED - 1),
+        lambda r: r.update(same=driver.BASE_OUTPUTS - 1),
         lambda r: r.update(output_sha256="0" * 64),
         lambda r: csv_path.unlink(),
         lambda r: r.pop("check_sweep"),
@@ -383,8 +384,26 @@ def test_newer_engine_publication_record_requires_bound_sweep_and_output(engine_
         _rewrite_csv(lambda text: text.splitlines()[0] + "\n"),
         # CSV claiming a different engine must be refused.
         _rewrite_csv(lambda text: text.replace(",9.0.0,", ",8.9.9,")),
-        # CSV disagreeing with a pinned scored reference must be refused.
+        # CSV with same=False / nonzero delta on a scored output must be refused.
         _rewrite_csv(lambda text: text.replace(",0.0,True,True", ",1.0,False,True", 1)),
+        # Nonzero value difference (1e-10 vs 0.0) even with declared delta=0.0
+        # and same=True must be refused.
+        _rewrite_csv(
+            lambda text: text.replace(
+                ",9.0.0,0.0,0.0,0.0,True,True",
+                ",9.0.0,0.0,1e-10,0.0,True,True",
+                1,
+            )
+        ),
+        # Tampering reference_value away from the pinned build (even when value
+        # equals reference_value and delta=0.0) must be refused.
+        _rewrite_csv(
+            lambda text: text.replace(
+                ",9.0.0,0.0,0.0,0.0,True,True",
+                ",9.0.0,1.0,1.0,0.0,True,True",
+                1,
+            )
+        ),
     ):
         _edit_record(engine_root, _valid_newer_engine(engine_root, "9.0.0"))
         _edit_record(engine_root, tamper)
@@ -613,17 +632,47 @@ def test_install_references_archives_stale_verdicts_and_resumes(tmp_path, monkey
                 {"prompt_sha256": rebuilt_sha[cid]},
             )
 
-    # Seed stage.json with an already-replaced reference_outputs.csv on disk
-    # (simulating crash mid-install before stage.json replacement).
-    ref_rel = f"publish/{driver.RUN_NAME}/us/{CSV_NAME}"
-    (stage / ref_rel).write_bytes(
-        (REPO / driver.REFERENCE_BUILD_DIR / CSV_NAME).read_bytes()
-    )
+    # Build a complete prepared stage so the REAL _verify_install_inputs check
+    # runs (no mock), with reference_outputs.csv ALREADY replaced on disk by its
+    # 2.165.7 bytes while stage.json still records its 2.60.0 hash (simulating
+    # crash mid-install before stage.json replacement).
+    files: dict[str, str] = {}
+    us_rel = f"publish/{driver.RUN_NAME}/us"
+    for name in driver.REFERENCE_FILES:
+        rel = f"{us_rel}/{name}"
+        if name == CSV_NAME:
+            (stage / rel).write_bytes(
+                (REPO / driver.REFERENCE_BUILD_DIR / CSV_NAME).read_bytes()
+            )
+            files[rel] = driver.BASE_REFERENCE_SHA256[CSV_NAME]
+        else:
+            (stage / rel).write_text(f"staged {name}\n")
+            files[rel] = driver.digest(stage / rel)
+    pred_rel = f"{us_rel}/predictions.csv"
+    (stage / pred_rel).write_text("model,scenario_id,variable,prediction\n")
+    files[pred_rel] = driver.digest(stage / pred_rel)
+
+    provenance: dict[str, dict] = {}
+    for slug, model in driver.MODELS.items():
+        idir = stage / "inputs" / slug
+        idir.mkdir(parents=True)
+        (idir / "predictions.csv").write_text(f"model\n{model}\n")
+        fp = {"version": 3, "model": model}
+        driver.write_json(idir / "run_state.json", {"treatment_fingerprint": fp})
+        for name in driver.PINNED_INPUTS:
+            rel = f"inputs/{slug}/{name}"
+            files[rel] = driver.digest(stage / rel)
+        provenance[model] = {
+            "predictions_sha256": driver.digest(idir / "predictions.csv"),
+            "treatment_fingerprint": fp,
+        }
+    driver.write_json(stage / "model-provenance.json", provenance)
+
     receipt = {
         "partial": False,
         "early": False,
         "seed": {},
-        "files": {ref_rel: driver.BASE_REFERENCE_SHA256[CSV_NAME]},
+        "files": files,
     }
     driver.write_json(stage / "stage.json", receipt)
 
@@ -635,7 +684,6 @@ def test_install_references_archives_stale_verdicts_and_resumes(tmp_path, monkey
     )
     monkeypatch.setattr(driver, "validate_stage_path", lambda *a: None)
     monkeypatch.setattr(driver, "verify_seed", lambda seed: None)
-    monkeypatch.setattr(driver, "verify_prepared_inputs", lambda s: None)
     monkeypatch.setattr(driver, "verify_base_engine", lambda: None)
     monkeypatch.setattr(driver, "verify_publication_record", lambda: None)
     monkeypatch.setattr(driver, "grounding_lookup", lambda p: {})
@@ -667,8 +715,9 @@ def test_install_references_archives_stale_verdicts_and_resumes(tmp_path, monkey
 
     monkeypatch.setattr(audit_mod, "prepare_audit", fake_prepare_audit)
 
-    # Resuming through main() succeeds even though CSV_NAME already holds its
-    # upgraded hash while stage.json still recorded its base hash.
+    # Resuming through main() runs the REAL _verify_install_inputs and succeeds
+    # even though CSV_NAME already holds its upgraded hash while stage.json
+    # still recorded its base hash.
     driver.main(
         [
             "--step",
@@ -689,6 +738,20 @@ def test_install_references_archives_stale_verdicts_and_resumes(tmp_path, monkey
     ) == {"upgraded": True}
     updated = json.loads((stage / "stage.json").read_text())
     assert updated["references_installed"]["upgraded_prompt_sha256"] == rebuilt_sha
+
+    # Tampering a non-upgrade staged input still blocks install-references.
+    (stage / pred_rel).write_text("tampered\n")
+    with pytest.raises(SystemExit, match="staged input changed since prepare"):
+        driver.main(
+            [
+                "--step",
+                "install-references",
+                "--stage-dir",
+                str(stage),
+                "--grounding",
+                str(grounding),
+            ]
+        )
 
 
 @pytest.mark.parametrize(

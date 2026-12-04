@@ -4363,11 +4363,89 @@ def verify_base_engine(root: Path | None = None) -> None:
     verify_engine_pins(RELEASE_ENGINE, root=root)
 
 
+def _atomic_write_bytes(path: Path, blob: bytes) -> None:
+    """Write ``blob`` to ``path`` via a sibling temp file and os.replace so an
+    interrupted write never leaves a partial file on disk."""
+    pending = path.with_name(f"{path.name}.installing")
+    try:
+        pending.write_bytes(blob)
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _upgrade_target_hashes() -> dict[str, str]:
+    """Staged files that install-references atomically replaces with 2.165.7 pins."""
+    return {
+        **{
+            f"publish/{RUN_NAME}/us/{name}": RELEASE_REFERENCE_SHA256[name]
+            for name in UPGRADED_REFERENCE_FILES
+        },
+        f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}": (
+            UPGRADED_EXPLANATIONS_SHA256
+        ),
+    }
+
+
+def _verify_install_inputs(stage: Path) -> None:
+    """Verify prepared stage inputs before or while resuming install-references.
+
+    Holds every non-upgraded input and model-provenance.json strictly to its
+    prepare-time hash, while allowing files that install-references atomically
+    replaces to hold either their recorded receipt hash or their target 2.165.7
+    pin so an interrupted install can resume cleanly.
+    """
+    receipt = json.loads((stage / "stage.json").read_text())
+    files = receipt.get("files") if isinstance(receipt, dict) else None
+    require(isinstance(files, dict), "stage.json records no prepared files")
+    us = Path("publish") / RUN_NAME / "us"
+    expected = {str(us / name) for name in (*REFERENCE_FILES, "predictions.csv")}
+    expected |= {
+        str(Path("inputs") / slug / name) for slug in MODELS for name in PINNED_INPUTS
+    }
+    require(
+        expected <= set(files),
+        f"stage.json does not record {sorted(expected - set(files))}",
+    )
+    upgrade_targets = _upgrade_target_hashes()
+    for name, pin in files.items():
+        path = (stage / name).resolve()
+        allowed = {pin}
+        if name in upgrade_targets:
+            allowed.add(upgrade_targets[name])
+        require(
+            path.is_relative_to(stage.resolve())
+            and path.is_file()
+            and digest(path) in allowed,
+            f"staged input changed since prepare: {name}",
+        )
+    provenance = json.loads((stage / "model-provenance.json").read_text())
+    require(
+        isinstance(provenance, dict) and set(provenance) == set(MODELS.values()),
+        f"model-provenance.json does not describe exactly {sorted(MODELS.values())}",
+    )
+    for slug, model in MODELS.items():
+        inputs = stage / "inputs" / slug
+        state = json.loads((inputs / "run_state.json").read_text())
+        entry = provenance[model]
+        fingerprint = state.get("treatment_fingerprint")
+        require(
+            isinstance(entry, dict)
+            and entry.get("predictions_sha256") == digest(inputs / "predictions.csv")
+            and entry.get("treatment_fingerprint") == fingerprint,
+            f"model-provenance.json disagrees with staged inputs/{slug}",
+        )
+
+
 def _verify_newer_engine_comparison_csv(
-    csv_path: Path, build_dir: Path, expected_engine: str
+    csv_path: Path,
+    build_dir: Path,
+    expected_engine: str,
+    expected_total_same: int | None = None,
 ) -> bool:
-    """Validate that a newer-engine publication comparison CSV covers every
-    scored output of the pinned build with identical values on ``expected_engine``."""
+    """Validate that a newer-engine publication comparison CSV covers all 1,984
+    outputs of the pinned build and matches every one of the 1,934 scored
+    references with zero difference on ``expected_engine``."""
     import pandas as pd
 
     from policybench.reference_exclusions import (
@@ -4395,10 +4473,13 @@ def _verify_newer_engine_comparison_csv(
             (str(r.scenario_id), str(r.variable)): float(r.value)
             for r in scored_ref.itertuples()
         }
+        all_keys = {
+            (str(r.scenario_id), str(r.variable)) for r in pinned_ref.itertuples()
+        }
         frame = pd.read_csv(csv_path, dtype=str, keep_default_na=False)
     except Exception:
         return False
-    if not required_cols.issubset(frame.columns) or frame.empty:
+    if not required_cols.issubset(frame.columns) or len(frame) != BASE_OUTPUTS:
         return False
     if frame.duplicated(subset=["scenario_id", "variable"]).any():
         return False
@@ -4407,15 +4488,16 @@ def _verify_newer_engine_comparison_csv(
         return False
     if set(frame["engine"]) != {expected_engine}:
         return False
-    scored_rows = frame[frame["scored"] == "True"]
-    if len(scored_rows) != len(pinned_map) or len(pinned_map) != BASE_SCORED:
-        return False
-    seen: set[tuple[str, str]] = set()
-    for row in scored_rows.itertuples(index=False):
+    seen_all: set[tuple[str, str]] = set()
+    seen_scored: set[tuple[str, str]] = set()
+    same_count = 0
+    for row in frame.itertuples(index=False):
         key = (row.scenario_id, row.variable)
-        if key not in pinned_map or key in seen or row.same != "True":
+        if key not in all_keys or key in seen_all:
             return False
-        seen.add(key)
+        seen_all.add(key)
+        if row.same not in {"True", "False"} or row.scored not in {"True", "False"}:
+            return False
         try:
             ref_val = float(row.reference_value)
             new_val = float(row.value)
@@ -4423,14 +4505,31 @@ def _verify_newer_engine_comparison_csv(
         except (TypeError, ValueError):
             return False
         if not (
-            math.isfinite(ref_val)
-            and math.isfinite(new_val)
-            and delta == 0.0
-            and math.isclose(ref_val, pinned_map[key], rel_tol=0.0, abs_tol=1e-9)
-            and math.isclose(new_val, ref_val, rel_tol=0.0, abs_tol=1e-9)
+            math.isfinite(ref_val) and math.isfinite(new_val) and math.isfinite(delta)
         ):
             return False
-    return seen == set(pinned_map)
+        if row.same == "True":
+            same_count += 1
+        if row.scored == "True":
+            if key not in pinned_map or row.same != "True":
+                return False
+            seen_scored.add(key)
+            if not (
+                new_val == ref_val
+                and delta == 0.0
+                and math.isclose(ref_val, pinned_map[key], rel_tol=1e-12, abs_tol=1e-12)
+            ):
+                return False
+        else:
+            if key in pinned_map:
+                return False
+            if row.same == "True" and not (new_val == ref_val and delta == 0.0):
+                return False
+    if seen_all != all_keys or seen_scored != set(pinned_map):
+        return False
+    if expected_total_same is not None and same_count != expected_total_same:
+        return False
+    return len(seen_scored) == BASE_SCORED
 
 
 def verify_publication_record(
@@ -4491,7 +4590,10 @@ def verify_publication_record(
         and isinstance(install.get("files_verified"), int)
         and install["files_verified"] > 0
         and _verify_newer_engine_comparison_csv(
-            root / output_rel, build, str(record.get("engine"))
+            root / output_rel,
+            build,
+            str(record.get("engine")),
+            record.get("same") if isinstance(record.get("same"), int) else None,
         )
     )
     require(
@@ -4635,7 +4737,7 @@ def install_references(args) -> None:
     require("seed" in receipt, "stage.json does not bind the audit seed")
     seed = receipt["seed"]
     verify_seed(seed)
-    verify_prepared_inputs(stage)
+    _verify_install_inputs(stage)
     verify_base_engine()
     verify_publication_record()
 
@@ -4663,13 +4765,14 @@ def install_references(args) -> None:
     copy_dir = stage / BUILD_COPY
     copy_dir.mkdir(exist_ok=True)
     for name, blob in sources.items():
-        (copy_dir / name).write_bytes(blob)
+        _atomic_write_bytes(copy_dir / name, blob)
     for target in (stage / "scoring", bundle / "us"):
         for name in UPGRADED_REFERENCE_FILES:
-            (target / name).write_bytes(sources[name])
+            _atomic_write_bytes(target / name, sources[name])
     (bundle / "annotations").mkdir(exist_ok=True)
-    (bundle / "annotations" / REFERENCE_EXPLANATIONS.name).write_bytes(
-        explanations_bytes
+    _atomic_write_bytes(
+        bundle / "annotations" / REFERENCE_EXPLANATIONS.name,
+        explanations_bytes,
     )
 
     for name in UPGRADED_REFERENCE_FILES:
@@ -4991,26 +5094,17 @@ def main(argv=None) -> None:
         require_release_stage(receipt)
         if args.step == "export":
             require_combined_predictions(bundle, require_file=False)
-        upgrade_targets = {
-            **{
-                f"publish/{RUN_NAME}/us/{name}": RELEASE_REFERENCE_SHA256[name]
-                for name in UPGRADED_REFERENCE_FILES
-            },
-            f"publish/{RUN_NAME}/annotations/{REFERENCE_EXPLANATIONS.name}": (
-                UPGRADED_EXPLANATIONS_SHA256
-            ),
-        }
-        for name, expected in receipt["files"].items():
-            allowed = {expected}
-            if args.step == "install-references" and name in upgrade_targets:
-                allowed.add(upgrade_targets[name])
-            require(
-                digest(stage / name) in allowed,
-                f"staged input changed: {name}; prepare a new stage",
-            )
-        # Review r1, M7: stage.json names every input prepare staged, and the
-        # prepare-time hashes in it and in model-provenance.json hold.
-        verify_prepared_inputs(stage)
+        if args.step == "install-references":
+            _verify_install_inputs(stage)
+        else:
+            for name, expected in receipt["files"].items():
+                require(
+                    digest(stage / name) == expected,
+                    f"staged input changed: {name}; prepare a new stage",
+                )
+            # Review r1, M7: stage.json names every input prepare staged, and the
+            # prepare-time hashes in it and in model-provenance.json hold.
+            verify_prepared_inputs(stage)
         if args.step != "export":
             (stage / "release-ready.json").unlink(missing_ok=True)
         # A stage that records finish_fable52's exclusion install came from
