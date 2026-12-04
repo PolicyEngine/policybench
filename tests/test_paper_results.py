@@ -40,10 +40,10 @@ from tests.second_engine_upgrade import (
 )
 
 
-def test_frozen_roster_has_52_display_names_and_release_dates():
+def test_frozen_roster_has_57_display_names_and_release_dates():
     roster = {row["model"] for row in r.model_stats}
 
-    assert len(roster) == 52
+    assert len(roster) == 57
     assert set(MODEL_DISPLAY_NAMES) == roster
     assert roster <= set(MODEL_RELEASE_DATES)
     assert MODEL_DISPLAY_NAMES["claude-fable-5.1"] == "Claude Fable 5.1"
@@ -62,6 +62,11 @@ def test_frozen_roster_has_52_display_names_and_release_dates():
     assert MODEL_RELEASE_DATES["gpt-6.1-terra"] == "2026-10-26"
     assert MODEL_DISPLAY_NAMES["claude-fable-5.2"] == "Claude Fable 5.2"
     assert MODEL_RELEASE_DATES["claude-fable-5.2"] == "2026-11-09"
+    assert MODEL_DISPLAY_NAMES["gemini-4-carbon"] == "Gemini 4 Carbon"
+    assert MODEL_DISPLAY_NAMES["gemini-4-hydrogen"] == "Gemini 4 Hydrogen"
+    assert MODEL_DISPLAY_NAMES["gemini-4-neon"] == "Gemini 4 Neon"
+    assert MODEL_DISPLAY_NAMES["gpt-6.2-sol"] == "GPT-6.2 Sol"
+    assert MODEL_DISPLAY_NAMES["gpt-6.2-astra"] == "GPT-6.2 Astra"
     assert MODEL_DISPLAY_NAMES["claude-sonnet-5.5"] == "Claude Sonnet 5.5"
     assert MODEL_RELEASE_DATES["claude-sonnet-5.5"] == "2026-09-28"
     assert MODEL_DISPLAY_NAMES["grok-4.7"] == "Grok 4.7"
@@ -194,9 +199,9 @@ def test_parse_contract_failure_counts_come_from_frozen_dashboard():
     )
     assert r.parse_contract_failure_count == 668
     assert r.parse_contract_failure_count_fmt == "668"
-    # 668 of the 52-model board's 100,568 scored answers (52 x 1,934).
-    assert r.n_canonical_rows == 100_568
-    assert r.parse_contract_failure_pct_fmt == "0.7"
+    # 668 of the 57-model board's 110,238 scored answers (57 x 1,934).
+    assert r.n_canonical_rows == 110_238
+    assert r.parse_contract_failure_pct_fmt == "0.6"
 
 
 def test_audit_universe_counts_come_from_frozen_rows_and_annotations():
@@ -218,17 +223,17 @@ def test_audit_universe_counts_come_from_frozen_rows_and_annotations():
     # bounded score below full, and its exclusion of scenario_122's state
     # refundable credits (decision d2180) takes out that output's 9 annotated
     # misses: 9,132, 9,128 and 2,497.
-    assert r.audit_annotated_row_count == 9_132
-    assert r.audit_annotated_row_count_fmt == "9,132"
+    assert r.audit_annotated_row_count == 9_533
+    assert r.audit_annotated_row_count_fmt == "9,533"
     assert r.audit_selection_rule == ("rows whose legacy threshold score is below 1")
-    assert r.exact_match_miss_count == 9_128
-    assert r.exact_match_miss_count_fmt == "9,128"
-    assert r.annotated_exact_miss_count == 9_128
-    assert r.annotated_exact_miss_count_fmt == "9,128"
+    assert r.exact_match_miss_count == 9_529
+    assert r.exact_match_miss_count_fmt == "9,529"
+    assert r.annotated_exact_miss_count == 9_529
+    assert r.annotated_exact_miss_count_fmt == "9,529"
     assert r.annotated_exact_hit_count == 4
     assert r.annotated_exact_hit_count_fmt == "4"
-    assert r.unannotated_below_full_bounded_score_count == 2_497
-    assert r.unannotated_below_full_bounded_score_count_fmt == "2,497"
+    assert r.unannotated_below_full_bounded_score_count == 2_953
+    assert r.unannotated_below_full_bounded_score_count_fmt == "2,953"
 
 
 def test_contract_violations_are_counted_both_ways():
@@ -251,11 +256,14 @@ def test_raw_response_preservation_is_stated_with_its_exceptions():
     assert dict(r.blank_raw_response_counts) == {
         "claude-fable-5": 1984,
         "glm-5.3": 78,
+        "gemini-4-neon": 66,
         "kimi-k3": 64,
+        "gemini-4-carbon": 32,
     }
     assert r.blank_raw_response_note == (
         "no raw payload is retained for Claude Fable 5 (1,984 rows), "
-        "GLM-5.3 (78 rows), and Kimi K3 (64 rows)"
+        "GLM-5.3 (78 rows), Gemini 4 Neon (66 rows), Kimi K3 (64 rows), "
+        "and Gemini 4 Carbon (32 rows)"
     )
 
 
@@ -339,16 +347,16 @@ def test_serving_evidence_caption_comes_from_frozen_configuration():
     # Muse Spark 1.3's, GPT-6.1 Terra's and Claude Fable 5.2's supervised runs
     # fingerprint all four fields, and their reasoning setup and timeouts.
     assert r.serving_evidence_pinned_counts == {
-        "answer contract": 23,
-        "request shape": 23,
-        "tool choice": 22,
-        "completion ceiling": 23,
+        "answer contract": 28,
+        "request shape": 28,
+        "tool choice": 27,
+        "completion ceiling": 28,
     }
-    assert summary == {"registry": 29, "run_state": 23}
+    assert summary == {"registry": 29, "run_state": 28}
     assert r.serving_evidence_caption == (
         "Supervised-run fingerprints pin answer contract, request shape, "
-        "and completion ceiling for 23 rows; tool choice for 22 rows; reasoning "
-        "setup and timeouts for 13 rows. Reasoning setup and timeouts for the "
+        "and completion ceiling for 28 rows; tool choice for 27 rows; reasoning "
+        "setup and timeouts for 18 rows. Reasoning setup and timeouts for the "
         "other ten fingerprinted rows, and all fields for the other "
         f"{summary['registry']} rows, are the harness registry as frozen in the "
         "snapshot's serving-configuration file."
@@ -360,11 +368,11 @@ def test_serving_evidence_counts_exclude_legacy_or_unrecorded_fields():
     results.serving_config = deepcopy(r.serving_config)
     fable_evidence = results.serving_config["models"]["claude-fable-5.1"]["evidence"]
 
-    assert results.serving_evidence_pinned_counts["tool choice"] == 22
+    assert results.serving_evidence_pinned_counts["tool choice"] == 27
     del fable_evidence["legacy_tool_choice_label"]
-    assert results.serving_evidence_pinned_counts["tool choice"] == 23
+    assert results.serving_evidence_pinned_counts["tool choice"] == 28
     del fable_evidence["treatment_fingerprint"]["answer_contract"]
-    assert results.serving_evidence_pinned_counts["answer contract"] == 22
+    assert results.serving_evidence_pinned_counts["answer contract"] == 27
 
 
 def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
@@ -386,9 +394,14 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
     assert table.loc["Claude Fable 5.2"].tolist() == [100.0, 93.9, 93.9]
     assert r.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
+        "Gemini 4 Neon",
+        "GPT-6.2 Astra",
         "GPT-6.1 Sol",
         "Claude Fable 5.1",
         "Claude Opus 5.5",
+        "Gemini 4 Carbon",
+        "Gemini 4 Hydrogen",
+        "GPT-6.2 Sol",
         "GPT-6 Astra",
         "Muse Wonder",
         "GPT-6 Sol",
@@ -396,8 +409,9 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
     assert r.joint_credit_accuracy_note == (
         "The joint hit rate can be no higher than either marginal and is "
         "strictly lower than both for every model except Claude Fable 5.2, "
-        "GPT-6.1 Sol, Claude Fable 5.1, Claude Opus 5.5, GPT-6 Astra, Muse "
-        "Wonder, and GPT-6 Sol."
+        "Gemini 4 Neon, GPT-6.2 Astra, GPT-6.1 Sol, Claude Fable 5.1, "
+        "Claude Opus 5.5, Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, "
+        "GPT-6 Astra, Muse Wonder, and GPT-6 Sol."
     )
     other_models = table.drop(index=r.joint_credit_accuracy_exceptions)
     assert (other_models["Joint within 10%"] < other_models["Federal within 10%"]).all()
@@ -416,15 +430,21 @@ def test_joint_credit_accuracy_prose_tracks_changed_table_exceptions():
 
     assert results.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
+        "Gemini 4 Neon",
+        "GPT-6.2 Astra",
         "GPT-6.1 Sol",
         "Claude Opus 5.5",
+        "Gemini 4 Carbon",
+        "Gemini 4 Hydrogen",
+        "GPT-6.2 Sol",
         "GPT-6 Astra",
         "Muse Wonder",
         "GPT-6 Sol",
     ]
     assert (
-        "except Claude Fable 5.2, GPT-6.1 Sol, Claude Opus 5.5, GPT-6 Astra, "
-        "Muse Wonder, and GPT-6 Sol." in results.joint_credit_accuracy_note
+        "except Claude Fable 5.2, Gemini 4 Neon, GPT-6.2 Astra, GPT-6.1 Sol, "
+        "Claude Opus 5.5, Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, "
+        "GPT-6 Astra, Muse Wonder, and GPT-6 Sol." in results.joint_credit_accuracy_note
     )
     assert "Claude Fable 5.1" not in results.joint_credit_accuracy_note
 
@@ -460,20 +480,22 @@ def test_judge_provenance_is_frozen_in_the_manifest():
     # Fable 5.2 re-opened (none new; one of them Opus 5's, one GPT-5.6 Sol's;
     # 91, 327 and 263 in release 20261111, of 681). A re-judged case with an
     # adjudication keeps the replaced verdict under judge_previous.
-    assert prov["by_judge"]["claude-opus-5"]["cases"] == 91
+    assert prov["by_judge"]["claude-opus-5"]["cases"] == 83
     assert prov["by_judge"]["claude-opus-5"]["judged_on_utc"] == ["2026-09-05"]
-    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 327
+    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 340
     assert "2026-09-30" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-09" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-13" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-14" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-27" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-11-11" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 263
+    assert "2026-12-01" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
+    assert "2026-12-03" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
+    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 258
     assert r.audit_case_count_fmt == "681"
-    assert r.audit_opus_judged_case_count_fmt == "91"
-    assert r.audit_opus55_judged_case_count_fmt == "327"
-    assert r.audit_sol_judged_case_count_fmt == "263"
+    assert r.audit_opus_judged_case_count_fmt == "83"
+    assert r.audit_opus55_judged_case_count_fmt == "340"
+    assert r.audit_sol_judged_case_count_fmt == "258"
 
 
 def test_joint_credit_table_orders_ties_deterministically():
@@ -484,7 +506,7 @@ def test_joint_credit_table_orders_ties_deterministically():
     # gpt-6-luna before muse-wonder, and gpt-5.6-sol before gpt-6-sol before
     # grok-4.7.
     tied = table[table["Joint within 10%"] == 91.8]["Model"].tolist()
-    assert tied == ["Claude Fable 5.1", "Claude Opus 5.5"]
+    assert tied == ["Claude Fable 5.1", "Claude Opus 5.5", "Gemini 4 Carbon"]
     tied = table[table["Joint within 10%"] == 87.8]["Model"].tolist()
     assert tied == ["GPT-6 Luna", "Muse Wonder"]
     tied = table[table["Joint within 10%"] == 86.7]["Model"].tolist()
@@ -512,7 +534,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     assert r.engine_defect_exclusion_count == 5
     assert r.engine_defect_root_cause_count == 3
     assert r.snap_engine_defect_exclusion_count == 1
-    assert r.engine_defect_unflagged_count == 2
+    assert r.engine_defect_unflagged_count == 1
     # The September 22 regenerations, made on policyengine-us 1.755.4; the
     # engine upgrade's own changes are counted separately below.
     assert r.regenerated_reference_count == 26
@@ -566,7 +588,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     # 1.3's 37 rows on the same 49 outputs (1,915), then by GPT-6.1 Terra's 34
     # (1,949), then by Claude Fable 5.2's 31 and the 9 annotated rows on the
     # output decision d2180 excludes.
-    assert r.excluded_output_annotation_row_count == 1989
+    assert r.excluded_output_annotation_row_count == 2170
     # Release 20260930's 820 plus the review's 325 relabeled llm_error rows
     # (135 SALT, 45 Part B, 145 payroll); its eight parse failures stay.
     # 1,145 in release 20261006; 1,481 in release 20261013. Release 20261014
@@ -575,12 +597,12 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     # Release 20261111 adds Claude Fable 5.2's 27 and relabels the 8 llm_error
     # rows on the output decision d2180 excludes; Kimi K2.6's parse failure
     # there stays, the 39th excluded-output row without a descriptive class.
-    assert r.prompt_ambiguity_row_count == 1602
+    assert r.prompt_ambiguity_row_count == 1748
     assert (
-        r.excluded_output_annotation_row_count - r.excluded_descriptive_row_count == 39
+        r.excluded_output_annotation_row_count - r.excluded_descriptive_row_count == 42
     )
     # No scored row carries a descriptive class; every excluded-output row
-    # carries its exclusion's class unless it never parsed.
+    # carries its exclusion's class unless it never parsed or hit ceiling.
     scored_sources = {
         row["failure_source"] for row in r._audit_rows if not r._is_excluded(row)
     }
@@ -595,6 +617,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
             "reference_engine_defect",
             "reference_later_law",
             "parse_contract_failure",
+            "budget_exhausted_at_ceiling",
         }
     for stats in r.model_stats:
         assert stats["n"] == 1934
@@ -1727,7 +1750,12 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
     changes scored references."""
     from policybench.paper_results import CHANGE_CAUSE_LABELS, ROOT_CAUSE_LABELS
 
-    views = (r.upgrade_view("2.38.6"), r.upgrade_view(RESTORING_MOVE), r)
+    views = (
+        r.upgrade_view("2.38.6"),
+        r.upgrade_view(RESTORING_MOVE),
+        r.upgrade_view("2.60.0"),
+        r,
+    )
     for view in views:
         last = view.last_engine_upgrade
         fixes = view.engine_upgrade_restored_fixes
@@ -1777,13 +1805,14 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
         ):
             assert getattr(view, accessor) in view.engine_upgrade_change_details
     # Each kind is exercised: the views between them restore, change and add.
-    assert [view.engine_upgrade_new_exclusion_count for view in views] == [2, 0, 0]
-    assert [view.engine_upgrade_restored_count for view in views] == [18, 9, 0]
-    assert [view.engine_upgrade_scored_change_count for view in views] == [1, 0, 4]
-    assert [view.engine_upgrade_restored_ruled_count for view in views] == [4, 0, 0]
+    assert [view.engine_upgrade_new_exclusion_count for view in views] == [2, 0, 0, 0]
+    assert [view.engine_upgrade_restored_count for view in views] == [18, 9, 0, 0]
+    assert [view.engine_upgrade_scored_change_count for view in views] == [1, 0, 4, 2]
+    assert [view.engine_upgrade_restored_ruled_count for view in views] == [4, 0, 0, 0]
     assert views[0].engine_upgrade_restored_sentence.startswith("The fixed outputs ")
     assert views[1].engine_upgrade_restored_sentence.startswith("The restored ")
     assert views[2].engine_upgrade_restored_sentence == ""
+    assert views[3].engine_upgrade_restored_sentence == ""
     paper = (ROOT / "paper/index.qmd").read_text()
     assert "`{python} r12.engine_upgrade_restored_sentence`" in paper
     # The change sentences render inside one non-empty accessor, so an empty
@@ -2367,7 +2396,7 @@ def test_the_upgrade_timing_sentence_states_the_timing_record(tmp_path, monkeypa
     with pytest.raises(ValueError, match="times policyengine-us 0.0.1"):
         _with_timing(tmp_path, monkeypatch, other).engine_upgrade_timing_sentence
     assert (
-        "`{python} r.engine_upgrade_timing_sentence`"
+        "`{python} r.engine_upgrade_publication_sentence`"
         in (ROOT / "paper/index.qmd").read_text()
     )
 
@@ -2450,19 +2479,23 @@ def test_the_check_scope_sentence_explains_a_differing_scored_count(
         == ""
     )
     assert (
-        "`{python} r.engine_upgrade_timing_sentence` "
-        "`{python} r.engine_upgrade_check_scope_sentence`"
+        "`{python} r.engine_upgrade_publication_sentence`"
         in (ROOT / "paper/index.qmd").read_text()
+    )
+    assert one.engine_upgrade_publication_sentence == (
+        f"{one.engine_upgrade_timing_sentence} "
+        f"{one.engine_upgrade_check_scope_sentence}"
+    )
+    assert equal.engine_upgrade_publication_sentence == (
+        equal.engine_upgrade_timing_sentence
     )
 
 
 def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
-    """The frozen record: the 2026-11-11 publication check scores the outputs
-    the 2.60.0 reference build scores, and the build's exclusion record
-    predates the 2026-11-01 ruling, so the check counts scenario_122's
-    Minnesota state_refundable_credits, which this snapshot excludes, as
-    scored. The sentence the paper prints after the timing sentence says so,
-    and the benchmark card and the rendered paper carry it."""
+    """The frozen record: the 2026-12-03 publication check scores the same
+    1,934 outputs this snapshot scores (all 50 exclusions are already in the
+    2.165.7 reference build), so the scope sentence is empty and the combined
+    publication sentence equals the timing sentence."""
     check = r.engine_upgrade_timing["publication_check"]
     built = {
         (e["scenario_id"], e["variable"])
@@ -2473,17 +2506,54 @@ def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
         for e in r.reference_exclusions
         if (e["scenario_id"], e["variable"]) not in built
     ]
-    assert since == [("scenario_122", "state_refundable_credits", "2026-11-01")]
-    assert check["scored_outputs"] == r.scored_outputs_per_model + 1 == 1935
-    sentence = (
-        "The check counts as scored the 1,935 outputs the 2.60.0 reference build "
-        "scores: the 1,934 this snapshot scores and the output excluded on "
-        "2026-11-01."
-    )
-    assert r.engine_upgrade_check_scope_sentence == sentence
-    for path in ("docs/benchmark_card.md", "app/public/paper/web/index.html"):
-        text = re.sub(r"\s+", " ", (ROOT / path).read_text())
-        assert text.count(sentence) == 1, path
+    assert since == []
+    assert check["scored_outputs"] == r.scored_outputs_per_model == 1934
+    assert r.engine_upgrade_check_scope_sentence == ""
+    assert r.engine_upgrade_publication_sentence == r.engine_upgrade_timing_sentence
+    assert r.engine_upgrade_publication_sentence != ""
+
+
+_EXPECTED_RENDERED_UPGRADE_STRINGS = (
+    "On 2026-10-23 PolicyBench moved the references once more, "
+    "from policyengine-us 2.41.0 to 2.60.0",
+    "On 2026-12-03 PolicyBench moved the references from "
+    "policyengine-us 2.60.0 to 2.165.7",
+    "policyengine-us 2.165.8, the newest release when PolicyBench checked "
+    "PyPI on 2026-12-04 at 02:51 UTC",
+)
+
+
+def test_rendered_paper_has_no_raw_python_and_dates_october_23_upgrade():
+    """The rendered paper HTML contains no unrendered `{python}` template
+    expressions and dates the October 23 and December 3 upgrades accurately."""
+    html = (ROOT / "app/public/paper/web/index.html").read_text(encoding="utf-8")
+    assert "{python}" not in html
+    for needle in _EXPECTED_RENDERED_UPGRADE_STRINGS:
+        assert needle in html
+
+
+def test_rendered_paper_pdf_has_no_raw_python_and_dates_october_23_upgrade():
+    """The rendered paper PDF contains no unrendered `{python}` template
+    expressions and dates the October 23 and December 3 upgrades accurately
+    (explicitly skipped if neither pdftotext nor pypdf is installed)."""
+    import shutil
+    import subprocess
+
+    pdf_path = ROOT / "app/public/paper/policybench.pdf"
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext is not None:
+        pdf_raw = subprocess.check_output(
+            [pdftotext, str(pdf_path), "-"],
+            text=True,
+        )
+    else:
+        pypdf = pytest.importorskip("pypdf")
+        reader = pypdf.PdfReader(pdf_path)
+        pdf_raw = "\n".join(page.extract_text() or "" for page in reader.pages)
+    pdf_text = " ".join(pdf_raw.split())
+    assert "{python}" not in pdf_text
+    for needle in _EXPECTED_RENDERED_UPGRADE_STRINGS:
+        assert needle in pdf_text
 
 
 def test_fixed_but_kept_engine_defect_records_are_counted_apart():
@@ -2498,44 +2568,76 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     records = {(e["scenario_id"], e["variable"]): e for e in r.reference_exclusions}
     # The audit's fix-module evidence: corrected values on an engine that still
     # has the defect (where later engine changes moved the output).
-    evidence: dict = {}
-    from policybench.paper_results import OCTOBER_UPGRADE_AUDITS
+    import hashlib
+
+    from policybench.paper_results import OCTOBER_UPGRADE_AUDITS, exclusion_basis
 
     paths = [
         path
         for audit in OCTOBER_UPGRADE_AUDITS
         for path in sorted((ROOT / audit / "evidence").glob("*.json"))
     ]
+    evidence: dict = {}
+    still_fixed: dict = {}
     for path in paths:
         doc = json.loads(path.read_text())
-        if doc.get("kind") != "regeneration_evidence":
-            continue  # the request that produced it, say
-        for row in doc["items"]:
-            if moves_beyond_tolerance(
-                row["variable"], row["engine_value"], row["corrected_value"]
-            ):
-                key = (row["scenario_id"], row["variable"])
-                evidence.setdefault(key, []).append(row["corrected_value"])
-    expected, further = set(), set()
+        if doc.get("kind") == "regeneration_evidence":
+            for row in doc["items"]:
+                if moves_beyond_tolerance(
+                    row["variable"], row["engine_value"], row["corrected_value"]
+                ):
+                    key = (row["scenario_id"], row["variable"])
+                    evidence.setdefault(key, []).append(row["corrected_value"])
+        elif (
+            doc.get("kind") == "defect_still_fixed_evidence"
+            and doc.get("engine") == f"policyengine-us {last.engine_version}"
+        ):
+            gen_path = ROOT / doc["generator"]
+            assert gen_path.is_file()
+            assert (
+                hashlib.sha256(gen_path.read_bytes()).hexdigest()
+                == doc["generator_sha256"]
+            )
+            for row in doc["items"]:
+                if row.get("defect_present") is False:
+                    key = (row["scenario_id"], row["variable"])
+                    still_fixed[key] = row
+    expected_exact, expected_moved, further = set(), set(), set()
     for item in last.rechecked:
         key = (item["scenario_id"], item["variable"])
         record = records[key]
         if record["reason_code"] != "reference_engine_defect":
             continue
+        recheck_val = float(item[field])
         targets = [float(record["alternative_value"]), *evidence.get(key, [])]
-        if any(
-            not moves_beyond_tolerance(key[1], target, float(item[field]))
+        matched_exact = any(
+            not moves_beyond_tolerance(key[1], target, recheck_val)
             for target in targets
-        ):
+        )
+        matched_moved = False
+        if not matched_exact and key in still_fixed:
+            ev = still_fixed[key]
+            assert ev["root_cause"] in exclusion_basis(record).split("+")
+            assert not moves_beyond_tolerance(
+                key[1], float(ev["engine_value"]), recheck_val
+            )
+            matched_moved = True
+        if matched_exact or matched_moved:
             # Each landed record stays excluded for one stated reason: the
             # unstated input its note names (or a recheck finding the output
             # indeterminate on the stated facts), or a further engine defect.
             if "(unlisted input)" in record["note"] or INDETERMINATE in item["reason"]:
-                expected.add(key)
-                assert "second reason" in item["reason"], key
+                (expected_exact if matched_exact else expected_moved).add(key)
+                assert (
+                    "second reason" in item["reason"]
+                    or "unlisted-input reason" in item["reason"]
+                ), key
             else:
                 further.add(key)
                 assert "rests on a further engine defect" in item["reason"], key
+    expected = expected_exact | expected_moved
+    assert r.engine_defect_fixed_kept_exact_keys == expected_exact
+    assert r.engine_defect_fixed_kept_moved_keys == expected_moved
     assert r.engine_defect_fixed_kept_keys == expected
     assert r.engine_defect_further_defect_keys == further
     assert expected, "the release keeps scenario_081's Massachusetts output"
@@ -2566,11 +2668,22 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     from policybench.paper_results import count_word
 
     kept = r.engine_defect_fixed_kept_count
-    if kept > 1 and kept == r.engine_defect_exclusion_count:
-        # Every engine-defect record is fixed but kept: "all five", not a subset.
-        assert f"computes all {count_word(kept)} at" in sentence
-    elif kept > 1:
-        assert f"computes {count_word(kept)} of them at" in sentence
+    exact_n = len(expected_exact)
+    moved_n = len(expected_moved)
+    if moved_n == 0:
+        if kept > 1 and kept == r.engine_defect_exclusion_count:
+            assert f"computes all {count_word(kept)} at" in sentence
+        elif kept > 1:
+            assert f"computes {count_word(kept)} of them at" in sentence
+    else:
+        assert (
+            f"computes {count_word(exact_n)} of them at their corrected values"
+            in sentence
+        )
+        assert (
+            "keeps the recorded defect fixed on one more whose total moved" in sentence
+        )
+        assert f"computes all {count_word(kept)} at" not in sentence
     paper = (ROOT / "paper/index.qmd").read_text()
     # Both sentences render inside engine_defect_class_sentence, which is never
     # empty, so an empty one never shows as code (final review finding 4).
@@ -2611,6 +2724,57 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
             r.abstract_exclusion_sentence
         )
     assert "They stay excluded until references built on a fixed engine" not in paper
+
+
+def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator(
+    tmp_path, monkeypatch
+):
+    """defect_still_fixed_evidence classifies scenario_120 as fixed-but-moved
+    only when defect_present is False, engine_value matches the recheck's
+    2.165.7 value, root_cause matches the exclusion's basis, and generator_sha256
+    matches the committed generator script."""
+    import policybench.paper_results as pr_mod
+    from policybench.paper_results import PaperResults
+
+    key = ("scenario_120", "federal_income_tax_before_refundable_credits")
+    audit = "reference_audit/2026-12-03-engine-upgrade"
+    ev_rel = f"{audit}/evidence/pe2.165.7_defect_check.json"
+    gen_rel = f"{audit}/scripts/check_defect_still_fixed.py"
+    base_ev = json.loads((ROOT / ev_rel).read_text())
+
+    def _run_with(edit):
+        fake_root = tmp_path / f"case_{abs(hash(str(edit)))}"
+        for rel in pr_mod.OCTOBER_UPGRADE_AUDITS:
+            ev_dir = ROOT / rel / "evidence"
+            if ev_dir.is_dir():
+                dst = fake_root / rel / "evidence"
+                dst.mkdir(parents=True, exist_ok=True)
+                for p in ev_dir.glob("*.json"):
+                    (dst / p.name).write_bytes(p.read_bytes())
+        gen_dst = fake_root / gen_rel
+        gen_dst.parent.mkdir(parents=True, exist_ok=True)
+        gen_dst.write_bytes((ROOT / gen_rel).read_bytes())
+        conv_rel = base_ev["conventions"]
+        conv_dst = fake_root / conv_rel
+        conv_dst.parent.mkdir(parents=True, exist_ok=True)
+        conv_dst.write_bytes((ROOT / conv_rel).read_bytes())
+        doc = json.loads(json.dumps(base_ev))
+        edit(doc)
+        (fake_root / ev_rel).write_text(json.dumps(doc))
+        monkeypatch.setattr(pr_mod, "ROOT", fake_root)
+        res = PaperResults(snapshot_dir=ROOT / "paper/snapshot/20260501")
+        return res.engine_defect_fixed_kept_moved_keys
+
+    assert key in _run_with(lambda d: None)
+    assert key not in _run_with(lambda d: d["items"][0].update(defect_present=True))
+    assert key not in _run_with(lambda d: d["items"][0].update(engine_value=40000.0))
+    assert key not in _run_with(lambda d: d["items"][0].update(root_cause="r99_fake"))
+    assert key not in _run_with(lambda d: d.update(generator_sha256="0" * 64))
+    assert key not in _run_with(lambda d: d.update(conventions_sha256="0" * 64))
+    assert key not in _run_with(
+        lambda d: (d.pop("conventions", None), d.pop("conventions_sha256", None))
+    )
+    assert key not in _run_with(lambda d: d.update(engine="policyengine-us 2.60.0"))
 
 
 _LABELLED_CAUSES = sorted(

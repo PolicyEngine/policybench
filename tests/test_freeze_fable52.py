@@ -1741,6 +1741,23 @@ def _h_patch(mp, workspace: Path, board) -> None:
 
     mp.setattr(driver, "base_commit_blob", blob)
     _h_point_freeze_at(workspace, mp)
+    orig_verify_base_engine = driver.verify_base_engine
+
+    def _verify_base_engine_in_workspace(root=None):
+        with pytest.MonkeyPatch.context() as inner:
+            inner.setattr(driver, "ROOT", workspace)
+            inner.setattr(driver, "SNAPSHOT", workspace / FROZEN)
+            return orig_verify_base_engine(workspace if root is None else root)
+
+    base_record = driver.base_exclusion_record()
+    mp.setattr(driver, "base_exclusion_record", lambda: copy.deepcopy(base_record))
+    mp.setattr(driver, "SNAPSHOT", workspace / FROZEN)
+    mp.setattr(driver, "verify_base_engine", _verify_base_engine_in_workspace)
+    mp.setattr(
+        driver,
+        "live_pointer",
+        lambda: json.loads((workspace / release.POINTER).read_text()),
+    )
     mp.setattr(driver, "SPEC_PATH", workspace / SPEC_PATH)
     mp.setattr(driver, "JUDGE_PROVENANCE", workspace / driver.JUDGE_PROVENANCE_PATH)
     mp.setattr(driver, "INPUT_PINS", workspace / driver.INPUT_PINS_PATH)
@@ -1793,6 +1810,7 @@ def _h_patch(mp, workspace: Path, board) -> None:
 
 
 def engine_pins(workspace: Path, version: str = driver.BASE_ENGINE) -> None:
+    version = version.removeprefix("policyengine-us ")
     (workspace / "pyproject.toml").write_text(
         f'[project]\ndependencies = ["policyengine-us=={version}"]\n'
     )

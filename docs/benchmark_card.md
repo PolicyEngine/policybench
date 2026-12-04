@@ -53,7 +53,7 @@ selects the tool transport, or the same fields returned as a JSON object where
 it selects JSON. For most JSON rows the card records that the provider rejects
 a forced tool call: Claude Fable 5.1, Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5,
 DeepSeek V4.1 Flash (whose card says the same of the V4 rows), Kimi K2.6, Kimi
-K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of DeepSeek V4 Pro and GLM-5.2
+K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of DeepSeek V4 Pro, Gemini 4 Carbon and GLM-5.2
 select JSON without recording a rejection, and the older Gemini rows answer as
 JSON by the Gemini family default. The per-model transport is in the
 snapshot's `model_serving_config.json`.
@@ -68,21 +68,18 @@ be described as faithful reasoning traces.
 ## Reference outputs
 
 PolicyBench computes each scored US reference by running
-`policyengine_us.Simulation` from policyengine-us 2.60.0, the newest release
-when PolicyBench began sweeping the references on 2026-10-23 (uploaded
-2026-10-22 at 22:47 UTC). policyengine-us 2.116.21, the newest release when
-PolicyBench checked PyPI on 2026-11-11 at 17:29 UTC, gives the same value as
-2.60.0 for all 1,935 scored outputs under the same conventions and adapter; it
-moves three excluded outputs: two federal income tax outputs, by $92.97 and
-$10.98, and an SSI output by less than a cent. The check counts as scored the
-1,935 outputs the 2.60.0 reference build scores: the 1,934 this snapshot
-scores and the output excluded on 2026-11-01. The 50
+`policyengine_us.Simulation` from policyengine-us 2.165.7, the newest release
+when PolicyBench began sweeping the references on 2026-12-03 (uploaded
+21:57 UTC). policyengine-us 2.165.8, the newest release when PolicyBench checked PyPI on
+2026-12-04 at 02:51 UTC, gives the same value as 2.165.7 for all 1,984 outputs
+under the same conventions and adapter. The 50
 excluded outputs keep the values they were decided on (29 computed with
 policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench
-re-reviewed the 16 of them that move on 2.60.0; all 16 stay excluded. The
+re-reviewed the 16 of them that differ from their decided values by more than $1 on
+2.165.7 (including two that moved by more than $1 from 2.60.0); all 16 stay excluded. The
 manifest also records policyengine.py 6.1.2 for provenance. Its certified US
 bundle carries policyengine-us 2.2.1, and policyengine.py does not load beside
-2.60.0.
+2.165.7.
 
 Federal income tax references apply the section 1 rate schedule to taxable
 income, to the cent, at every income, and not the IRS Tax Table, which the Form
@@ -195,19 +192,36 @@ values move on 2.60.0; all stay excluded.
 `reference_audit/2026-10-22-engine-upgrade/` holds the builder, its evidence
 and the reviewed actions.
 
+On 2026-12-03 PolicyBench moved the references a fifth time, from 2.60.0 to
+2.165.7, the newest release when it began sweeping the references, and
+recomputed every output under the same conventions and adapter. The move
+returns no excluded output to scoring and removes none from scoring. It
+changes two scored references, each for law in force before the freeze.
+Arkansas's charitable deduction under Ark. Code 26-51-419(a)(1) adopts IRC
+section 170 as of January 1, 2019 without the federal 0.5% floor (#11286),
+lowering one Arkansas household's state income tax before refundable credits
+from $7,984.53 to $7,936.45. Minnesota's Laws 2026, ch. 128, art. 1, sec. 4
+(signed May 27, 2026) sets a 1% charitable contribution floor in Minn. Stat.
+290.0122 subd. 4(a) (#10872), raising one Minnesota household's state income
+tax before refundable credits from $1,025.54 to $1,034.99. PolicyBench
+re-reviewed the 16 excluded outputs whose 2.165.7 values differ from their decided
+values by more than $1 (two of which moved by more than $1 from 2.60.0); all stay
+excluded. `reference_audit/2026-12-03-engine-upgrade/` holds the builder, its
+evidence and the reviewed actions.
+
 ## Audit scope
 
-The frozen US annotations cover 9,132 scored rows selected because their
-legacy threshold score is below 1 (1,989 further annotated rows sit on the 50
+The frozen US annotations cover 9,533 scored rows selected because their
+legacy threshold score is below 1 (2,170 further annotated rows sit on the 50
 excluded outputs, as description outside the audit). This audit universe contains
-9,128 of the snapshot's 9,128 exact-match misses and four exact hits. Another
-2,497 scored rows have a bounded score below 100 but fall outside the
+9,529 of the snapshot's 9,529 exact-match misses and four exact hits. Another
+2,953 scored rows have a bounded score below 100 but fall outside the
 legacy-threshold selection and have no audit annotation. Three judge models
 produced the verdicts, all of them board rows: GPT-5.6 Sol through the Codex
-CLI for 263 cases, Claude Opus 5 through the Claude Code CLI for the 91 cases
+CLI for 258 cases, Claude Opus 5 through the Claude Code CLI for the 83 cases
 the September 5 additions joined that no later judge re-judged, and Claude Opus
-5.5 for 327 cases: those the September 22, September 29, September 30, October 9,
-October 13, October 14, October 27 and November 11 additions joined or a reference revision changed, and five whose
+5.5 for 340 cases: those the September 22, September 29, September 30, October 9,
+October 13, October 14, October 27, November 11 and December 3 additions joined or a reference revision changed, and five whose
 earlier verdicts an audit of the judges' transcripts could not show came from a
 judge that saw only its prompt
 (docs/judge_isolation_2026-09-30/REPORT.md); the
@@ -217,8 +231,8 @@ reference-suspect flag, is resolved by a recorded developer adjudication
 (annotations/.../us_adjudications.json), which keeps the judge's
 verdict (the case's current verdict.json; a flag an earlier judge run raised is
 kept and says so) beside the decision and the reasoning. This snapshot carries
-67: one for each excluded output, one for each flagged reference the
-adjudication affirmed or replaced with a regenerated reference, and five for
+69: one for each excluded output, one for each flagged reference the
+adjudication affirmed or replaced with a regenerated reference, and seven for
 cases whose misses the judge attributed to the reference applying later law;
 the adjudication records them as model errors because that law predates the
 freeze.
@@ -244,9 +258,10 @@ Fifty outputs in 38 households are excluded from scoring for every model
 manifest). The September 22 audit recomputed every reference on
 policyengine-us 1.755.4 under each defect's sandbox fix and excluded every
 output a defect not fixed upstream moved by more than a dollar. Of those
-records, 5 remain as engine-defect exclusions. policyengine-us 2.60.0 computes
-all five at their corrected values; they stay excluded because each also moves
-under an input the prompt does not state. An output such a defect moves that was
+records, 5 remain as engine-defect exclusions. policyengine-us 2.165.7 computes
+four of them at their corrected values and keeps the recorded defect fixed on
+one more whose total moved under another unlisted-input rule; all five stay
+excluded because each also moves under an input the prompt does not state. An output such a defect moves that was
 already excluded for an unstated input keeps that record. On each later
 engine these outputs keep the value they were decided on: the engine gives the
 same value, or it moved and a re-review found the exclusion still holds.
@@ -434,7 +449,7 @@ Discipline for private files:
 - Run evaluations on the private split by passing the private manifest
   explicitly (`--scenario-manifest .../scenarios-private.csv`); the eval and
   analyze commands need no other changes.
-- Activation is a snapshot decision: the current 2026-11-11 snapshot scores
+- Activation is a snapshot decision: the current 2026-12-03 snapshot scores
   100 public households whose scenario manifest was generated on 2026-06-12
   from a 125-household request split with seed 1042. It does not report
   protected scores. The first snapshot that reports protected scores should

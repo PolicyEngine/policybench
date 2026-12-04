@@ -28,6 +28,7 @@ import {
 import { modelPageHref } from "../lib/boardScope";
 import { mergeScenarioExplanations } from "../lib/explanations";
 import {
+  JUDGE_TEXT_ERRATA,
   JUDGE_TEXT_ERRATA_URL,
   auditJudgeNames,
   isJudgeWrittenNote,
@@ -1264,7 +1265,7 @@ export function DetailContent({
                   >
                     errata
                   </a>{" "}
-                  list the statements this release&rsquo;s check found wrong.
+                  list the statements release {JUDGE_TEXT_ERRATA.release}&rsquo;s check found wrong.
                 </p>
               ) : null}
             </>

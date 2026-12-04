@@ -770,7 +770,7 @@ def test_every_release_freezer_runs_the_treatment_check_before_it_writes():
         for path in (ROOT / "scripts").glob("freeze_*.py")
         if path.name != "freeze_snapshot.py"
     )
-    assert len(freezers) == 7
+    assert len(freezers) == 8
     for path in freezers:
         tree = ast.parse(path.read_text())
         (main,) = [

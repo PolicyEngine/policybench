@@ -22,6 +22,8 @@ export const MODEL_ORDER = [
   "grok-4.7",
   "ox-alpha",
   "grok-build-0.1",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
   "gpt-6-astra",
   "gpt-6-sol",
   "gpt-6.1-sol",
@@ -33,6 +35,9 @@ export const MODEL_ORDER = [
   "gpt-5.5",
   "gpt-5.4-mini",
   "gpt-5.4-nano",
+  "gemini-4-neon",
+  "gemini-4-hydrogen",
+  "gemini-4-carbon",
   "gemini-4-argon",
   "gemini-3.1-pro-preview",
   "gemini-3.6-flash",
@@ -78,6 +83,8 @@ export const MODEL_LABELS: Record<string, string> = {
   "grok-4.7": "Grok 4.7",
   "ox-alpha": "GLM-5.3-Flash (preview)",
   "grok-build-0.1": "Grok Build 0.1",
+  "gpt-6.2-astra": "GPT-6.2 Astra",
+  "gpt-6.2-sol": "GPT-6.2 Sol",
   "gpt-6-astra": "GPT-6 Astra",
   "gpt-6-sol": "GPT-6 Sol",
   "gpt-6.1-sol": "GPT-6.1 Sol",
@@ -113,6 +120,9 @@ export const MODEL_LABELS: Record<string, string> = {
   "muse-wonder": "Muse Wonder",
   "muse-spark-1.3": "Muse Spark 1.3",
   "gemini-4-argon": "Gemini 4 Argon",
+  "gemini-4-carbon": "Gemini 4 Carbon",
+  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+  "gemini-4-neon": "Gemini 4 Neon",
 };
 
 export type ProviderKey =

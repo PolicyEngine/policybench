@@ -1541,7 +1541,15 @@ def test_the_frozen_us_run_records_the_columns_only_for_terra_and_fable_52():
         FROZEN_US_PREDICTIONS,
         usecols=["model", "scenario_id", "variable", *PROVENANCE],
     )
-    recorded = ("gpt-6.1-terra", "claude-fable-5.2")
+    recorded = (
+        "gpt-6.1-terra",
+        "claude-fable-5.2",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+    )
     recording = frame["model"].isin(recorded)
     assert frame.loc[~recording, list(PROVENANCE)].isna().all().all()
     assert frame.loc[recording, list(PROVENANCE)].notna().all().all()

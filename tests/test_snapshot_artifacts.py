@@ -296,7 +296,7 @@ def test_snapshot_source_run_payloads_match_scope():
         ]
         assert len(country_models) == expected_models
         top_model = max(country_models, key=lambda row: row["within1pct"])
-        assert top_model["model"] == "gpt-6-sol"
+        assert top_model["model"] == "gemini-4-hydrogen"
 
 
 def test_snapshot_serving_configuration_matches_frozen_roster():
@@ -675,16 +675,20 @@ def test_snapshot_deviation_audit_annotations_are_complete_and_final():
     # annotated, 11,457 below full bounded score, llm_error 8,381.
     expected_audit_counts = {
         "us": {
-            "annotated": 9_132,
-            "exact_misses": 9_128,
-            "annotated_exact_misses": 9_128,
+            "annotated": 9_533,
+            "exact_misses": 9_529,
+            "annotated_exact_misses": 9_529,
             "annotated_exact_hits": 4,
-            "below_full_bounded_score": 11_629,
-            "unannotated_below_full_bounded_score": 2_497,
+            "below_full_bounded_score": 12_486,
+            "unannotated_below_full_bounded_score": 2_953,
         }
     }
     expected_sources = {
-        "us": {"llm_error": 8_464, "parse_contract_failure": 668},
+        "us": {
+            "llm_error": 8_770,
+            "parse_contract_failure": 668,
+            "budget_exhausted_at_ceiling": 95,
+        },
     }
 
     manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())
@@ -792,6 +796,7 @@ def test_snapshot_audit_annotations_have_no_orphan_rows():
             "reference_engine_defect",
             "reference_later_law",
             "parse_contract_failure",
+            "budget_exhausted_at_ceiling",
         }
         scored_annotations = annotations.merge(
             excluded, on=["scenario_id", "variable"], how="left", indicator=True

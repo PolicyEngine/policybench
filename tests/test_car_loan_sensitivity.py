@@ -1,7 +1,11 @@
 """The car-loan interest audit's committed tables follow from the frozen snapshot
 (reference_audit/2026-11-11-car-loan-interest)."""
 
+import atexit
 import json
+import shutil
+import subprocess
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -23,27 +27,57 @@ from policybench.reference_exclusions import (
 from policybench.snapshot_payload import read_run_payload
 
 ROOT = Path(__file__).resolve().parents[1]
-RUN = (
-    ROOT
-    / "paper/snapshot/20260501/runs"
-    / "us_full_run_20260612_policyengine_4_16_1_populace"
+RUN_REL = (
+    "paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace"
 )
+# The squash merge of #260, which froze release dashboard-data-20261111 (the
+# 52-model board on policyengine-us 2.60.0 that this audit scored).
+RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
 AUDIT = ROOT / "reference_audit/2026-11-11-car-loan-interest/verification"
 KEY = ["scenario_id", "variable"]
 
 
 @lru_cache(maxsize=1)
+def _run_dir() -> Path:
+    """Release dashboard-data-20261111's run directory from git history."""
+    files = (
+        "reference_outputs.csv",
+        "reference_exclusions.json",
+        "scenarios.csv",
+        "predictions.csv.gz",
+        "data.json.gz",
+    )
+    tmp = Path(tempfile.mkdtemp(prefix="policybench-car-loan-20261111-"))
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    for name in files:
+        shown = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(ROOT),
+                "show",
+                f"{RELEASE_20261111_COMMIT}:{RUN_REL}/{name}",
+            ],
+            capture_output=True,
+        )
+        assert shown.returncode == 0, shown.stderr.decode()
+        (tmp / name).write_bytes(shown.stdout)
+    return tmp
+
+
+@lru_cache(maxsize=1)
 def _snapshot():
-    """The frozen references, split as the export splits them, and the
-    frozen predictions, filtered to the canonical outputs."""
-    reference_path = RUN / "reference_outputs.csv"
-    scenarios = pd.read_csv(RUN / "scenarios.csv")
+    """The release 20261111 references, split as the export splits them, and
+    its predictions, filtered to the canonical outputs."""
+    run = _run_dir()
+    reference_path = run / "reference_outputs.csv"
+    scenarios = pd.read_csv(run / "scenarios.csv")
     country = str(scenarios["country"].dropna().iloc[0]).lower()
     exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
     reference = _filter_to_canonical_outputs(pd.read_csv(reference_path), country, None)
     predictions = _filter_to_canonical_outputs(
         pd.read_csv(
-            RUN / "predictions.csv.gz",
+            run / "predictions.csv.gz",
             usecols=["model", "scenario_id", "variable", "prediction"],
             low_memory=False,
         ),
@@ -88,7 +122,7 @@ def test_scoreboard_a_is_the_frozen_board():
     frozen = pd.Series(
         {
             row["model"]: row["exact"]
-            for row in read_run_payload(RUN)["modelStats"]
+            for row in read_run_payload(_run_dir())["modelStats"]
             if row["condition"] == "no_tools"
         }
     )
@@ -111,7 +145,7 @@ def test_moved_cells_are_the_engine_runs_moves_on_the_frozen_references():
         zip(moves["scenario_id"], moves["variable"])
     )
     joined = moved.merge(moves, on=KEY).merge(
-        pd.read_csv(RUN / "reference_outputs.csv"), on=KEY
+        pd.read_csv(_run_dir() / "reference_outputs.csv"), on=KEY
     )
     assert len(joined) == len(moved)
     assert (joined["engine_baseline"] == joined["base"]).all()
