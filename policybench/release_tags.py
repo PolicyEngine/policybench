@@ -7,9 +7,9 @@ Vercel download the asset the PR's pointer names. GitHub therefore creates the
 tag before the release PR's merge commit exists, on main as it stood then,
 which holds the previous release's board.
 
-A release's board commit is the first commit on main's first-parent line whose
-pointer names the release's tag and the sha256 of the asset the release holds
-now. For a release PR that is its squash commit. Sealing moves the tag to that
+A release's board commit is the first commit on the selected ref's first-parent
+line whose pointer names the release's tag and the sha256 of its current asset.
+For a release PR that is its squash commit. Sealing moves the tag to that
 commit. The Seal release workflow seals every release that has landed since
 sealing began and marks the release main serves Latest; ``policybench
 seal-release`` plans and makes the same moves by hand.
@@ -110,6 +110,12 @@ def _pointer_at(root: str, commit: str, path: str) -> dict | None:
         raise ReleaseTagError(
             f"{path} at {commit[:12]} is not valid JSON: {exc}"
         ) from exc
+    except (ValueError, RecursionError) as exc:
+        raise ReleaseTagError(
+            f"{path} at {commit[:12]} could not be decoded as JSON: {exc}"
+        ) from exc
+    if not isinstance(pointer, dict):
+        raise ReleaseTagError(f"{path} at {commit[:12]} is not a JSON object")
     if not isinstance(pointer.get("tag"), str) or not isinstance(
         pointer.get("sha256"), str
     ):
@@ -264,6 +270,8 @@ def plan_tag(
     current: str | None,
     release: Release | None,
     history: list[PointerCommit],
+    *,
+    ref: str | None = None,
 ) -> TagPlan:
     """Where ``tag`` should point, given its release and the pointer history."""
     if release is None:
@@ -279,7 +287,8 @@ def plan_tag(
     board = board_commit(history, tag, release.sha256)
     reason = None
     if board is None:
-        reason = "no commit on main names this tag with the release's asset"
+        source = f"on {ref}" if ref is not None else "in the supplied history"
+        reason = f"no commit {source} names this tag with the release's asset"
     elif current is None:
         reason = "the tag does not exist"
     return TagPlan(tag, current, board, release.sha256, reason)
@@ -290,7 +299,7 @@ def plan_one(
 ) -> TagPlan:
     history = pointer_history(ref, root=root)
     return plan_tag(
-        tag, remote_tag_commit(repo, tag), fetch_release(repo, tag), history
+        tag, remote_tag_commit(repo, tag), fetch_release(repo, tag), history, ref=ref
     )
 
 
@@ -301,7 +310,7 @@ def plan_all(
     history = pointer_history(ref, root=root)
     tags = remote_release_tags(repo)
     return [
-        plan_tag(tag, tags[tag], fetch_release(repo, tag), history)
+        plan_tag(tag, tags[tag], fetch_release(repo, tag), history, ref=ref)
         for tag in sorted(tags)
     ]
 
@@ -318,14 +327,15 @@ def plan_landed(
     ``after`` must be on ``ref``'s first-parent line. A tag counts when a
     first-parent commit after ``after`` names it. A tag that ``after``'s own
     history names belongs to an earlier release, and its tag is re-pointed by
-    hand. When main points back at such a release with the bytes it named by
-    ``after``, and the tag still names a commit in ``after``'s history, it is
-    passed over. Otherwise someone reused the release's name, replaced its asset
-    or deleted its tag. Unless the tag already names the board for the
-    release's current bytes, the plan then has no board, and its reason says
-    what clears it: push a deleted tag back, and seal the tag by hand when main
-    names other bytes under it or the tag names a commit after ``after``. The
-    caller reports the tag instead of moving it. Any other plan with no board
+    hand. It is passed over when commits after ``after`` only name it with bytes
+    already named at or before ``after`` and the tag still names a commit in
+    ``after``'s history. Otherwise someone reused the release's name, replaced
+    its asset or deleted its tag. Unless the tag already names the board for
+    the release's current bytes, the plan then has no board, and its reason
+    says what clears it: push a deleted tag back, and seal the tag by hand when
+    a later commit names other bytes under it or the tag names a commit outside
+    ``after``'s history.
+    The caller reports the tag instead of moving it. Any other plan with no board
     also stays in, for the caller to report.
     """
     history = pointer_history(ref, root=root)
@@ -345,7 +355,7 @@ def plan_landed(
     plans = []
     for tag in dict.fromkeys(e.tag for e in history if e.commit in landed):
         current = remote_tag_commit(repo, tag)
-        plan = plan_tag(tag, current, fetch_release(repo, tag), history)
+        plan = plan_tag(tag, current, fetch_release(repo, tag), history, ref=ref)
         if tag not in earlier_tags:
             plans.append(plan)
             continue
@@ -353,7 +363,7 @@ def plan_landed(
             continue
         fix = "check the release and seal it by hand with seal-release --tag"
         if any(pair[0] == tag and pair not in earlier_pairs for pair in named):
-            why = "main now names other bytes under it"
+            why = f"a commit on {ref} after the cutoff named other bytes under it"
             if not current:
                 why += " and its tag no longer exists"
                 fix = "push it back at the commit it named, then " + fix
@@ -363,7 +373,7 @@ def plan_landed(
             if current in reachable_from_start:
                 continue
             if current:
-                why = "its tag now names a commit after that"
+                why = "its tag now names a commit outside the cutoff's history"
             else:
                 why = "its tag no longer exists"
                 fix = "push it back at the commit it named"
@@ -373,7 +383,8 @@ def plan_landed(
                 None,
                 None,
                 None,
-                f"main named this tag before sealing began, and {why}; {fix}",
+                f"a commit on {ref} at or before the cutoff named this tag, "
+                f"and {why}; {fix}",
             )
         )
     return plans
@@ -517,7 +528,10 @@ def run_release_commit(args: argparse.Namespace) -> None:
                 f"{args.tag}: GitHub has no release asset sha256; pass --sha256"
             )
         sha256 = release.sha256
-    commit = board_commit(pointer_history(args.ref), args.tag, sha256)
+    try:
+        commit = board_commit(pointer_history(args.ref), args.tag, sha256)
+    except ReleaseTagError as exc:
+        raise SystemExit(str(exc)) from exc
     if commit is None:
         raise SystemExit(
             f"{args.tag}: no commit on {args.ref} names it with sha256 {sha256[:12]}"

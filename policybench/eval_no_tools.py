@@ -3603,6 +3603,14 @@ def _build_resume_metadata(
     they are resolved for this process.
     """
     countries = _scenario_countries(scenarios)
+    first_scenario_variables = next(
+        (
+            variables
+            for scenario in scenarios
+            if (variables := expand_programs_for_scenario(programs, scenario))
+        ),
+        None,
+    )
     return {
         "metadata_version": RESUME_METADATA_VERSION,
         "task": task,
@@ -3615,11 +3623,7 @@ def _build_resume_metadata(
         "treatment": _treatment_metadata(
             models,
             include_explanations,
-            first_scenario_variables=(
-                expand_programs_for_scenario(programs, scenarios[0])
-                if scenarios
-                else None
-            ),
+            first_scenario_variables=first_scenario_variables,
             single_output=task == "eval_no_tools_single_output",
             env=env,
         ),
@@ -3743,7 +3747,9 @@ def _write_resume_metadata(output_path: str | None, metadata: dict) -> None:
     )
 
 
-def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
+def _validate_resume_metadata(
+    output_path: str | None, expected: dict, scenarios: list[Scenario]
+) -> None:
     if not output_path:
         return
 
@@ -3782,6 +3788,21 @@ def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
     ):
         if existing.get(key) != expected.get(key):
             mismatches.append(key)
+
+    if (
+        mismatches == ["treatment"]
+        and scenarios
+        and not expand_programs_for_scenario(expected["programs"], scenarios[0])
+    ):
+        # Legacy sidecars budgeted for the first household's empty output list.
+        legacy_treatment = _treatment_metadata(
+            expected["models"],
+            expected["include_explanations"],
+            first_scenario_variables=[],
+            single_output=expected["task"] == "eval_no_tools_single_output",
+        )
+        if existing["treatment"] == legacy_treatment:
+            return
 
     if mismatches:
         mismatch_list = ", ".join(mismatches)
@@ -3922,7 +3943,7 @@ def run_no_tools_eval(
         run_id=run_id,
         include_explanations=include_explanations,
     )
-    _validate_resume_metadata(output_path, resume_metadata)
+    _validate_resume_metadata(output_path, resume_metadata, scenarios)
     _write_resume_metadata(output_path, resume_metadata)
     all_rows, completed = _load_existing_rows(
         output_path,
@@ -3930,16 +3951,24 @@ def run_no_tools_eval(
         programs,
         include_explanations=include_explanations,
     )
-    total = len(models) * len(scenarios)
-    done = len(completed)
+    applicable_scenarios = []
+    for scenario in scenarios:
+        scenario_programs = expand_programs_for_scenario(programs, scenario)
+        if scenario_programs:
+            applicable_scenarios.append((scenario, scenario_programs))
+    applicable_scenario_ids = {scenario.id for scenario, _ in applicable_scenarios}
+    total = len(models) * len(applicable_scenario_ids)
+    done = sum(
+        model_name in models and scenario_id in applicable_scenario_ids
+        for model_name, scenario_id in completed
+    )
 
     for model_name, model_id in models.items():
         model_fatal = False
-        for scenario in scenarios:
+        for scenario, scenario_programs in applicable_scenarios:
             key = (model_name, scenario.id)
             if key in completed:
                 continue
-            scenario_programs = expand_programs_for_scenario(programs, scenario)
             try:
                 result = run_single_no_tools(
                     scenario,
@@ -4141,7 +4170,7 @@ def run_no_tools_eval(
 
             completed.add(key)
             done += 1
-            if done % CHECKPOINT_EVERY_ROWS == 0:
+            if done < total and done % CHECKPOINT_EVERY_ROWS == 0:
                 print(f"  Progress: {done}/{total} ({done * 100 // total}%)")
                 if output_path:
                     _save_checkpoint(output_path, all_rows, resume_metadata)
@@ -4151,6 +4180,8 @@ def run_no_tools_eval(
     df = pd.DataFrame(all_rows)
     if output_path:
         _save_checkpoint(output_path, all_rows, resume_metadata)
+    if total and done == total:
+        print(f"  Progress: {done}/{total} (100%)")
     return df
 
 
@@ -4179,7 +4210,7 @@ def run_no_tools_single_output_eval(
         run_id=run_id,
         include_explanations=include_explanations,
     )
-    _validate_resume_metadata(output_path, resume_metadata)
+    _validate_resume_metadata(output_path, resume_metadata, scenarios)
     _write_resume_metadata(output_path, resume_metadata)
     all_rows, completed = _load_existing_single_output_rows(
         output_path,
@@ -4398,6 +4429,8 @@ def run_repeated_no_tools_eval(
 
 def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
     """Load per-run prediction CSVs from a directory into one DataFrame."""
+    from policybench.full_run_export import PREDICTION_KEY_DTYPES
+
     runs_path = Path(runs_dir)
     files = sorted(runs_path.glob("*.csv"))
     if not files:
@@ -4405,10 +4438,9 @@ def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
 
     frames = []
     for path in files:
-        frame = pd.read_csv(path)
+        frame = pd.read_csv(path, dtype={**PREDICTION_KEY_DTYPES, "run_id": "string"})
         if "run_id" not in frame.columns:
-            frame = frame.copy()
-            frame["run_id"] = path.stem
+            frame["run_id"] = pd.Series(path.stem, index=frame.index, dtype="string")
         frames.append(frame)
 
     return pd.concat(frames, ignore_index=True)

@@ -1,0 +1,13 @@
+{
+  "countries": {
+    "us": {
+      "country": "us",
+      "scenarios": {},
+      "modelStats": [{ "model": "model-a", "exact": 1e400, "score": 98 }],
+      "programStats": [],
+      "heatmap": [],
+      "scenarioPredictions": {},
+      "failureModes": { "programs": [], "households": [] }
+    }
+  }
+}

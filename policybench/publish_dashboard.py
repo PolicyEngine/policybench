@@ -28,6 +28,27 @@ class PublishError(RuntimeError):
     pass
 
 
+def _reject_json_constant(token: str) -> None:
+    raise PublishError(f"Nonstandard JSON constant in dashboard payload: {token}")
+
+
+def load_dashboard_json(raw: bytes | str):
+    """Parse a dashboard payload, refusing NaN and Infinity constants.
+
+    ``validate-dashboard`` and ``publish-dashboard`` both parse with this, so the
+    pre-publish check accepts exactly the payloads the publisher accepts. Bytes
+    are decoded as strict UTF-8 first: ``json.loads`` on bytes would also accept
+    UTF-16, UTF-32, a UTF-8 byte-order mark and encoded surrogates, and the
+    publisher uploads the original bytes for UTF-8 readers.
+    """
+    if isinstance(raw, bytes):
+        try:
+            raw = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise PublishError(f"Dashboard payload is not UTF-8: {exc}") from exc
+    return json.loads(raw, parse_constant=_reject_json_constant)
+
+
 def _run_gh(args: list[str]) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -83,7 +104,7 @@ def publish_dashboard(
         raise PublishError(f"Missing dashboard payload: {source_path}")
 
     raw = source_path.read_bytes()
-    payload = json.loads(raw)
+    payload = load_dashboard_json(raw)
     assert_valid_dashboard_payload(
         payload, source=str(source_path), require_failure_annotations=True
     )

@@ -1035,14 +1035,16 @@ class ToolPool:
 def load_board(snapshot: Path = SNAPSHOT):
     from policybench.reference_exclusions import (
         load_reference_exclusions,
+        read_reference_csv,
         split_reference,
     )
     from policybench.scenarios import scenario_from_dict
     from policybench.spec import expand_programs_for_scenario
 
     meta = json.loads((snapshot / "reference_outputs.csv.meta.json").read_text())
-    reference = pd.read_csv(snapshot / "reference_outputs.csv")
-    scored, excluded = split_reference(reference, load_reference_exclusions(snapshot))
+    exclusions = load_reference_exclusions(snapshot)
+    reference = read_reference_csv(snapshot / "reference_outputs.csv", exclusions)
+    scored, excluded = split_reference(reference, exclusions)
     scenarios_frame = pd.read_csv(snapshot / "scenarios.csv")
     scenarios = {}
     variables = {}

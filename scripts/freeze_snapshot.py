@@ -72,6 +72,7 @@ from policybench.reference_exclusions import (
     exclusion_basis,
     exclusion_keys,
     load_reference_exclusions,
+    read_reference_csv,
     scored_reference_for,
     verify_exclusions_against_reference,
 )
@@ -351,7 +352,7 @@ def reference_exclusions_block() -> dict:
             f"excluded outputs: only in exclusions {sorted(excluded - adjudicated)}, "
             f"only in adjudications {sorted(adjudicated - excluded)}"
         )
-    reference = pd.read_csv(RUN_DEST / "reference_outputs.csv")
+    reference = read_reference_csv(RUN_DEST / "reference_outputs.csv", exclusions)
     verify_exclusions_against_reference(reference, exclusions)
     by_input: dict[str, int] = {}
     by_root_cause: dict[str, int] = {}

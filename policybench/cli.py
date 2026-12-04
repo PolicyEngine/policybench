@@ -1857,40 +1857,51 @@ def main():
             export_analysis,
             export_dashboard_data,
         )
-        from policybench.eval_no_tools import load_repeated_predictions
         from policybench.full_run_export import (
+            PREDICTION_KEY_DTYPES,
             ReferenceProvenanceError,
             reference_policyengine_bundles,
             resolve_reference_digest,
+            validate_unique_prediction_rows,
         )
         from policybench.reference_exclusions import (
             exclusions_path_for,
             load_reference_exclusions,
+            read_reference_csv,
             split_reference,
         )
 
-        gt = pd.read_csv(args.ground_truth)
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
         reference_exclusions = load_reference_exclusions(
             exclusions_path_for(Path(args.ground_truth))
         )
+        gt = read_reference_csv(
+            args.ground_truth,
+            reference_exclusions,
+            dtype=PREDICTION_KEY_DTYPES,
+        )
+        reference_variables = gt["variable"].drop_duplicates().tolist()
         gt, excluded_reference = split_reference(gt, reference_exclusions)
         if not excluded_reference.empty:
             print(
                 f"reference exclusions: {len(excluded_reference)} outputs removed "
                 "from scoring (reference_exclusions.json)"
             )
-        no_tools = pd.read_csv(args.predictions)
+        no_tools = pd.read_csv(args.predictions, dtype=PREDICTION_KEY_DTYPES)
+        validate_unique_prediction_rows(no_tools)
         repeated_predictions = None
         if args.runs_dir:
+            from policybench.eval_no_tools import load_repeated_predictions
+
             repeated_predictions = load_repeated_predictions(args.runs_dir)
+            validate_unique_prediction_rows(repeated_predictions, per_run=True)
 
         scenario_manifest_path = Path(args.scenario_manifest)
         scenarios = None
         policyengine_bundles = None
         if scenario_manifest_path.exists():
-            scenarios = pd.read_csv(scenario_manifest_path)
+            scenarios = pd.read_csv(scenario_manifest_path, dtype=PREDICTION_KEY_DTYPES)
             country = (
                 str(scenarios["country"].dropna().iloc[0]).lower()
                 if "country" in scenarios.columns
@@ -1934,7 +1945,7 @@ def main():
                 )
             scenario_prompts = build_scenario_prompt_map(
                 scenarios,
-                gt["variable"].drop_duplicates().tolist(),
+                reference_variables,
             )
             dashboard_path = export_dashboard_data(
                 gt,
@@ -1986,13 +1997,15 @@ def main():
         import json as json_module
 
         from policybench.dashboard_schema import validate_dashboard_payload
+        from policybench.publish_dashboard import PublishError, load_dashboard_json
 
         payload_path = Path(args.path)
         if not payload_path.exists():
             raise SystemExit(f"Missing dashboard payload: {payload_path}")
         try:
-            payload = json_module.loads(payload_path.read_text(encoding="utf-8"))
-        except json_module.JSONDecodeError as exc:
+            # The publisher's own parser, so NaN and Infinity fail here too.
+            payload = load_dashboard_json(payload_path.read_bytes())
+        except (json_module.JSONDecodeError, PublishError) as exc:
             raise SystemExit(f"{payload_path} is not valid JSON: {exc}") from exc
         # The CLI check is the pre-publish gate, so it matches
         # publish-dashboard strictness: wrong answers need judge annotations.

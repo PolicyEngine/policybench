@@ -40,6 +40,7 @@ reference leave the score along with rows that did not.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -109,6 +110,8 @@ def load_reference_exclusions(path: Path) -> list[dict]:
             raise ReferenceExclusionError(
                 f"{path}: non-numeric values: {entry}"
             ) from exc
+        if not math.isfinite(frozen) or not math.isfinite(alternative):
+            raise ReferenceExclusionError(f"{path}: non-finite values: {entry}")
         if abs(frozen - alternative) <= 1e-6:
             raise ReferenceExclusionError(
                 f"{path}: {entry['scenario_id']}/{entry['variable']} has the same "
@@ -142,14 +145,24 @@ def verify_exclusions_against_reference(
     """Every excluded output must exist and carry the recorded frozen value."""
     if not exclusions:
         return
-    indexed = reference.set_index(["scenario_id", "variable"])["value"]
+    indexed = reference.set_index(
+        [reference["scenario_id"].map(str), reference["variable"].map(str)]
+    )["value"]
     for entry in exclusions:
         key = (str(entry["scenario_id"]), str(entry["variable"]))
         if key not in indexed.index:
             raise ReferenceExclusionError(f"excluded output {key} is not a reference")
-        if abs(float(indexed[key]) - float(entry["frozen_value"])) > 1e-3:
+        matches = indexed.loc[[key]]
+        if len(matches) != 1:
+            raise ReferenceExclusionError(f"excluded output {key} is ambiguous")
+        actual, frozen = float(matches.iloc[0]), float(entry["frozen_value"])
+        if not math.isfinite(actual) or not math.isfinite(frozen):
             raise ReferenceExclusionError(
-                f"excluded output {key}: reference {float(indexed[key])} does not "
+                f"excluded output {key}: non-finite reference"
+            )
+        if abs(actual - frozen) > 1e-3:
+            raise ReferenceExclusionError(
+                f"excluded output {key}: reference {actual} does not "
                 f"match the recorded frozen_value {entry['frozen_value']}"
             )
 
@@ -175,9 +188,53 @@ def split_reference(
     )
 
 
+def read_reference_csv(
+    reference_path: str | Path,
+    exclusions: list[dict] | None = None,
+    *,
+    dtype: dict | None = None,
+) -> pd.DataFrame:
+    """Read a reference CSV while guarding exclusion keys against CSV coercion."""
+    if exclusions is None:
+        exclusions = load_reference_exclusions(
+            exclusions_path_for(Path(reference_path))
+        )
+    reference = pd.read_csv(reference_path, dtype=dtype)
+    if exclusions and not reference.empty:
+        # Guard the raw CSV spelling of each exclusion key even when inferred
+        # dtypes are preserved for downstream joins.
+        columns = ["scenario_id", "variable"]
+        raw_keys = pd.read_csv(
+            reference_path, usecols=columns, dtype=str, keep_default_na=False
+        )
+        keys = exclusion_keys(exclusions)
+        for raw_key, parsed in zip(
+            raw_keys[columns].itertuples(index=False, name=None),
+            reference[columns].itertuples(index=False, name=None),
+            strict=True,
+        ):
+            parsed_key = tuple(map(str, parsed))
+            if raw_key != parsed_key and (raw_key in keys or parsed_key in keys):
+                raise ReferenceExclusionError(
+                    f"ambiguous exclusion key: CSV key {raw_key} "
+                    f"was parsed as {parsed_key}"
+                )
+    return reference
+
+
+def split_reference_csv(
+    reference_path: Path,
+    *,
+    dtype: dict | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
+    """Split a reference CSV using its adjacent exclusion record."""
+    exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+    reference = read_reference_csv(reference_path, exclusions, dtype=dtype)
+    scored, excluded = split_reference(reference, exclusions)
+    return scored, excluded, exclusions
+
+
 def scored_reference_for(reference_path: Path) -> tuple[pd.DataFrame, list[dict]]:
     """Read a reference CSV and drop its excluded outputs."""
-    reference = pd.read_csv(reference_path)
-    exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
-    scored, _ = split_reference(reference, exclusions)
+    scored, _, exclusions = split_reference_csv(reference_path)
     return scored, exclusions
