@@ -49,8 +49,11 @@ from policybench.model_cards import (
     MODEL_CARDS,
     PROMPT_CONTRACT_VERSION,
     ModelCard,
+    card_for,
     openrouter_routing_for,
+    provisional_card,
     refuse_unrouted_variant,
+    resolve_openrouter_alias,
 )
 from policybench.scenarios import Person, Scenario, scenario_to_dict
 from policybench.supervisor import Supervisor
@@ -430,6 +433,7 @@ def test_routing_a_request_twice_changes_nothing(namespace, monkeypatch):
         request["cache"] = {"namespace": namespace}
 
     _apply_openrouter_routing(request, ROUTED)
+    assert request["extra_body"] == {"transforms": [], "provider": ROUTING}
     once = copy.deepcopy(request)
     _apply_openrouter_routing(request, ROUTED)
 
@@ -548,23 +552,143 @@ def test_other_ids_keep_their_routing_lookup(model_id, expected):
     assert openrouter_routing_for(model_id) == expected
 
 
-def test_a_variant_with_a_card_of_its_own_uses_that_card(monkeypatch):
+ERGO_DATED = "openrouter/amazon/ergo-1.0-20261201"
+ERGO_ROUTING = {
+    "only": ["amazon-bedrock/us"],
+    "allow_fallbacks": False,
+    "require_parameters": True,
+}
+
+
+@pytest.mark.parametrize(
+    "alias_id",
+    [
+        ERGO_DATED,
+        "openrouter/Amazon/Ergo-1.0-20261201",
+        "openrouter/Amazon/Ergo-1.0",
+    ],
+)
+def test_ergo_dated_alias_and_case_variants_resolve_to_us_pin(alias_id):
+    assert resolve_openrouter_alias(alias_id) == ERGO
+    assert card_for(alias_id) is MODEL_CARDS[ERGO]
+    refuse_unrouted_variant(alias_id)
+    assert openrouter_routing_for(alias_id) == ERGO_ROUTING
+    price = harness._price_override_for(alias_id, alias_id)
+    assert price is not None and price[0] == "ergo-1.0"
+    for request in _harness_requests(alias_id).values():
+        assert request["extra_body"]["provider"] == ERGO_ROUTING
+    for request in _probe_requests(alias_id).values():
+        assert request["extra_body"]["provider"] == ERGO_ROUTING
+    # Provisional card registration resolves the alias first and never installs
+    # an unrouted card for the dated slug.
+    provisional = onboard.provisional_probe_card(alias_id)
+    assert provisional.openrouter_provider == "amazon-bedrock/us"
+    with provisional_card(ModelCard(litellm_id=alias_id)) as active:
+        assert active is MODEL_CARDS[ERGO]
+        assert openrouter_routing_for(alias_id) == ERGO_ROUTING
+    assert alias_id not in MODEL_CARDS
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("base_id", [ERGO_DATED, "openrouter/Amazon/Ergo-1.0"])
+def test_dated_ergo_and_case_variants_with_suffix_fail_closed(base_id, variant):
+    model_id = f"{base_id}:{variant}"
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        refuse_unrouted_variant(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _apply_openrouter_routing({"model": model_id}, model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _harness_requests(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _probe_requests(model_id)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        onboard.provisional_probe_card(model_id)
+
+
+def test_ergo_variants_must_keep_the_same_us_pin(monkeypatch):
     variant = f"{ERGO}:nitro"
+    dated_variant = f"{ERGO_DATED}:nitro"
+
+    # An unrouted provisional card or a differently-pinned provisional card
+    # cannot be registered for a variant of a routed model.
+    for bad_card in (
+        ModelCard(litellm_id=variant),
+        ModelCard(litellm_id=dated_variant),
+        ModelCard(litellm_id=variant, openrouter_provider="example-host/us"),
+    ):
+        with pytest.raises(ValueError, match="openrouter_provider"):
+            with provisional_card(bad_card):
+                pass
+        assert bad_card.litellm_id not in MODEL_CARDS
+
+    # Even if an unrouted or differently-pinned card is placed directly in
+    # MODEL_CARDS for the variant or alias, routing guards still refuse it.
     monkeypatch.setitem(MODEL_CARDS, variant, ModelCard(litellm_id=variant))
-    refuse_unrouted_variant(variant)
-    assert openrouter_routing_for(variant) is None
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        refuse_unrouted_variant(variant)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(variant)
+
     monkeypatch.setitem(
         MODEL_CARDS,
         variant,
         ModelCard(litellm_id=variant, openrouter_provider="example-host/us"),
     )
-    assert openrouter_routing_for(variant)["only"] == ["example-host/us"]
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        refuse_unrouted_variant(variant)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(variant)
+
+    monkeypatch.setitem(MODEL_CARDS, ERGO_DATED, ModelCard(litellm_id=ERGO_DATED))
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        refuse_unrouted_variant(ERGO_DATED)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(ERGO_DATED)
+    monkeypatch.delitem(MODEL_CARDS, ERGO_DATED)
+
+    # A variant with the exact same US pin is accepted.
+    same_pin = ModelCard(litellm_id=variant, openrouter_provider="amazon-bedrock/us")
+    monkeypatch.setitem(MODEL_CARDS, variant, same_pin)
+    refuse_unrouted_variant(variant)
+    assert openrouter_routing_for(variant) == ERGO_ROUTING
+    refuse_unrouted_variant(dated_variant)
+    assert openrouter_routing_for(dated_variant) == ERGO_ROUTING
 
 
-@pytest.mark.parametrize("slug", ["", " example-host/us", "example-host/us ", 1])
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "",
+        " example-host/us",
+        "example-host/us ",
+        "amazon bedrock/us",
+        "amazon-bedrock/\tus",
+        "amazon-bedrock/us\n",
+        "amazon-bedrock//us",
+        "/",
+        "/us",
+        "amazon-bedrock/",
+        "amazon-bedrock/us/extra",
+        "Amazon-Bedrock/us",
+        "-amazon-bedrock/us",
+        "amazon-bedrock/us-",
+        1,
+    ],
+)
 def test_a_malformed_slug_fails_closed(slug):
     with pytest.raises(ValueError, match="openrouter_provider"):
         ModelCard(litellm_id=ROUTED, openrouter_provider=slug)
+
+
+@pytest.mark.parametrize(
+    "slug",
+    ["amazon-bedrock", "amazon-bedrock/us", "morph/fp4", "example-host/us-east-2"],
+)
+def test_valid_endpoint_slugs_are_accepted(slug):
+    card = ModelCard(litellm_id=ROUTED, openrouter_provider=slug)
+    assert card.openrouter_provider == slug
 
 
 def test_conflicting_provider_preferences_fail_closed(monkeypatch):
@@ -699,6 +823,7 @@ def test_ergos_cache_writes_and_reads_are_priced_at_amazons_us_rates(monkeypatch
     assert sent[0]["provider"] == openrouter_routing_for(ERGO)
     assert usage["prompt_tokens"] == 1_000_000
     assert usage["completion_tokens"] == 1_000_000
+    assert usage["reasoning_tokens"] == 600_000
     assert usage["cached_prompt_tokens"] == 500_000
     assert usage["cache_write_prompt_tokens"] == 250_000
     # 250,000 uncached at $1.10, 500,000 cache reads at $0.033, 250,000 cache

@@ -39,6 +39,7 @@ from policybench.model_cards import (
     completion_budget_ceiling_for,
     explanation_chunk_size_for,
     openrouter_routing_for,
+    resolve_openrouter_alias,
 )
 from policybench.policyengine_runtime import resolve_policyengine_bundles
 from policybench.prompts import (
@@ -529,12 +530,13 @@ def _price_override_for(
     model_name: str, model_id: str
 ) -> tuple[str, dict[str, float]] | None:
     """Resolve a canonical price by display name, provider id, or roster alias."""
-    for candidate in (model_name, model_id):
+    resolved_id = resolve_openrouter_alias(model_id)
+    for candidate in (model_name, model_id, resolved_id):
         override = PRICE_OVERRIDES_PER_1M.get(candidate)
         if override is not None:
             return candidate, override
     for display_name, configured_id in MODELS.items():
-        if configured_id == model_id:
+        if configured_id in (model_id, resolved_id):
             override = PRICE_OVERRIDES_PER_1M.get(display_name)
             if override is not None:
                 return display_name, override

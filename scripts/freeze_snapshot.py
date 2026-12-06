@@ -1271,10 +1271,23 @@ def freeze_serving_configuration(destination: Path) -> None:
             "shared_completion_budget_tokens",
             "tool_choice",
         }
+        routing = openrouter_routing_for(provider_id)
         run_state_relative = RUN_STATE_EVIDENCE.get(model)
-        if run_state_relative is not None:
+        if run_state_relative is None:
+            if routing is not None:
+                raise SystemExit(
+                    f"Missing run-state evidence mapping for routed model "
+                    f"{model} (expected openrouter_provider={routing!r})"
+                )
+        else:
             run_state_path = _MAIN_CLONE / run_state_relative
-            if run_state_path.is_file():
+            if not run_state_path.is_file():
+                if routing is not None:
+                    raise SystemExit(
+                        f"Missing run_state.json for routed model {model}: "
+                        f"{run_state_path}"
+                    )
+            else:
                 run_state = json.loads(run_state_path.read_text())
                 if run_state.get("model") != model:
                     raise SystemExit(
@@ -1282,11 +1295,27 @@ def freeze_serving_configuration(destination: Path) -> None:
                         f"{run_state.get('model')!r} in {run_state_path}"
                     )
                 fingerprint = run_state.get("treatment_fingerprint")
-                if fingerprint is not None:
+                if fingerprint is None:
+                    if routing is not None:
+                        raise SystemExit(
+                            f"Missing treatment fingerprint for routed model "
+                            f"{model} in {run_state_path}"
+                        )
+                else:
                     if not isinstance(fingerprint, dict):
                         raise SystemExit(
                             f"Invalid treatment fingerprint for {model} in "
                             f"{run_state_path}"
+                        )
+                    # Reject conflicting recorded OpenRouter routing before
+                    # considering any registry fallback (for example when
+                    # predictions.csv is absent beside run_state.json).
+                    stored_routing = fingerprint.get("openrouter_provider")
+                    if stored_routing != routing:
+                        raise SystemExit(
+                            f"Run-state treatment disagrees with registry for "
+                            f"{model}: {{'openrouter_provider': "
+                            f"({stored_routing!r}, {routing!r})}}"
                         )
                     prediction_evidence = _run_state_prediction_evidence(
                         run_state_path,
@@ -1312,7 +1341,6 @@ def freeze_serving_configuration(destination: Path) -> None:
                         }
                         # As in the supervisor's fingerprint: only a routed
                         # card's treatment names its OpenRouter routing.
-                        routing = openrouter_routing_for(provider_id)
                         if routing is not None:
                             expected["openrouter_provider"] = routing
                         fingerprint_version, legacy_tool_choice = (
@@ -1349,6 +1377,14 @@ def freeze_serving_configuration(destination: Path) -> None:
                             )
                         registry_derived -= pinned_serving_fields
                     else:
+                        if routing is not None:
+                            detail = prediction_evidence.get(
+                                "note", prediction_evidence
+                            )
+                            raise SystemExit(
+                                "Run-state prediction evidence failed for "
+                                f"routed model {model}: {detail}"
+                            )
                         evidence = prediction_evidence
 
         evidence_counts[evidence["kind"]] += 1

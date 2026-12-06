@@ -537,8 +537,13 @@ def _cache_hit(result: dict) -> bool:
 
 
 def _assert_replays(kind: str, model_id: str, wire: list, keys: CacheKeys) -> None:
+    expected_routing = openrouter_routing_for(model_id)
     first = REQUESTS[kind](model_id)
     assert len(wire) == 1
+    if expected_routing is not None:
+        assert wire[0]["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in wire[0]["body"]
     if _uses_responses_api(model_id):
         # LiteLLM would hand a Responses call it bridges through completion
         # the same pinned key as the inner call.
@@ -600,6 +605,11 @@ def test_a_call_leaves_the_callers_request_as_built(
     _run_request_with_wall_timeout(request_fn, request)
 
     assert len(wire) == 1
+    expected_routing = openrouter_routing_for(model_id)
+    if expected_routing is not None:
+        assert wire[0]["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in wire[0]["body"]
     assert request == as_built
 
 
@@ -652,6 +662,11 @@ def test_the_pin_never_reaches_the_provider(
 
     plain, pinned = wire
     assert pinned == plain
+    expected_routing = openrouter_routing_for(model_id)
+    if expected_routing is not None:
+        assert pinned["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in pinned["body"]
     assert wire.carries(request["model"].rsplit("/", 1)[-1])
     for pin in ("cache_key", key, key.rsplit(":", 1)[-1]):
         assert not wire.carries(pin)

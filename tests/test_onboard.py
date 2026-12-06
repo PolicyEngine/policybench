@@ -973,3 +973,129 @@ def test_derived_card_follows_the_provisional_probe_card(scenario):
     assert report.card.completion_token_cap == 49_152
     assert report.card.thinking_budget is True
     assert card_for(model_id) is None
+
+
+def test_dated_ergo_alias_probes_under_us_pin_and_refuses_nitro(scenario):
+    dated_id = "openrouter/amazon/ergo-1.0-20261201"
+    expected_routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    calls = []
+    with _provider(_answer_every_probe(calls)):
+        report = run_gauntlet(dated_id, scenario, FULL_VARS)
+
+    assert len(calls) == 2
+    assert all(call["extra_body"]["provider"] == expected_routing for call in calls)
+    assert report.probe_card is MODEL_CARDS["openrouter/amazon/ergo-1.0"]
+    assert report.probe_card_provisional is False
+    assert report.card.openrouter_provider == "amazon-bedrock/us"
+    assert dated_id not in MODEL_CARDS
+
+    with _provider(_answer_every_probe([])):
+        with pytest.raises(ValueError, match="openrouter_provider"):
+            run_gauntlet(f"{dated_id}:nitro", scenario, FULL_VARS)
+    assert f"{dated_id}:nitro" not in MODEL_CARDS
+
+
+@pytest.mark.parametrize(
+    "error_message",
+    [
+        'NotFoundError: OpenrouterException - {"error":{"message":'
+        '"No endpoints found that can handle the requested parameters","code":404}}',
+        "BadRequestError: OpenrouterException - No allowed providers are available "
+        "for the selected model.",
+    ],
+    ids=["404-require-parameters", "400-no-allowed-providers"],
+)
+def test_routing_or_parameter_refusal_aborts_without_contract_or_credits_misdiagnosis(
+    scenario, error_message
+):
+    calls = []
+
+    def respond(**kwargs):
+        calls.append(kwargs)
+        raise RuntimeError(error_message)
+
+    with patch("policybench.onboard.completion", side_effect=respond):
+        report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
+
+    assert len(calls) == 1
+    assert [probe.name for probe in report.probes] == ["tool-3var"]
+    assert report.card is None
+    assert report.unscorable_reason is None
+    assert report.aborted is not None
+    assert "routing or shared-parameter refusal" in report.aborted
+    assert "environment error" not in report.aborted
+    assert report.probes[0].environment_error is False
+    text = format_report(report)
+    assert "ABORTED" in text
+    assert "NOT SCORABLE" not in text
+    assert "credits, keys" not in text
+    assert "OpenRouter provider routing" in text
+
+
+def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(scenario):
+    expected_routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    calls = []
+
+    def respond(**kwargs):
+        calls.append(kwargs)
+        if "max_completion_tokens" in kwargs:
+            raise RuntimeError(
+                "BadRequestError: Unsupported parameter 'max_completion_tokens'; "
+                "use 'max_tokens'"
+            )
+        variables = _tool_variables(kwargs)
+        return fake_response(variables=variables)
+
+    with patch("policybench.onboard.completion", side_effect=respond):
+        report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
+
+    assert report.aborted is None
+    assert report.card is not None
+    assert report.card.answer_contract == "tool"
+    assert report.card.openrouter_provider == "amazon-bedrock/us"
+    assert "max_tokens" in report.card.notes
+    # Call 1 failed on max_completion_tokens; Call 2 retried tool-3var with
+    # max_tokens; Call 3 ran tool-full directly with max_tokens.
+    assert len(calls) == 3
+    assert calls[0]["max_completion_tokens"] == 16_384
+    assert "max_tokens" not in calls[0]
+    for retried in calls[1:]:
+        assert retried["max_tokens"] == 16_384
+        assert "max_completion_tokens" not in retried
+        assert retried["extra_body"]["provider"] == expected_routing
+
+
+def test_cap_field_retry_that_still_fails_aborts_with_provider_error(scenario):
+    calls = []
+
+    def respond(**kwargs):
+        calls.append(kwargs)
+        if "max_completion_tokens" in kwargs:
+            raise RuntimeError(
+                "NotFoundError: No endpoints found that can handle the requested "
+                "parameters: max_completion_tokens"
+            )
+        raise RuntimeError(
+            "NotFoundError: No endpoints found that can handle the requested parameters"
+        )
+
+    with patch("policybench.onboard.completion", side_effect=respond):
+        report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
+
+    assert len(calls) == 2
+    assert "max_completion_tokens" in calls[0]
+    assert calls[1]["max_tokens"] == 16_384
+    assert report.card is None
+    assert report.unscorable_reason is None
+    assert report.aborted is not None
+    assert "routing or shared-parameter refusal" in report.aborted
+    assert "NOT SCORABLE" not in format_report(report)
+    assert "credits, keys" not in format_report(report)

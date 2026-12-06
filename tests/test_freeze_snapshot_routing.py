@@ -286,3 +286,187 @@ def test_the_serving_freeze_refuses_a_routed_run_of_an_unrouted_card(
     fingerprint["openrouter_provider"] = ERGO_ROUTING
     with pytest.raises(SystemExit, match="openrouter_provider"):
         _freeze_serving(monkeypatch, tmp_path, UNROUTED, fingerprint)
+
+
+def _prediction_frame(model: str, prediction: float = 100.0) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "model": [model],
+            "scenario_id": [SCENARIO.id],
+            "variable": ["snap"],
+            "prediction": [prediction],
+            "explanation": ["ok"],
+            "raw_response": ["{}"],
+            "provider_resolved_model": [MODELS[model]],
+            "prompt_tokens": [100],
+            "completion_tokens": [50],
+            "error": [""],
+        }
+    )
+
+
+def _setup_real_serving_freeze(
+    monkeypatch,
+    tmp_path: Path,
+    model: str,
+    *,
+    run_state_payload: dict | None = None,
+    include_mapping: bool = True,
+    source_predictions: pd.DataFrame | None = None,
+) -> Path:
+    """Configure freeze_serving_configuration WITHOUT stubbing prediction evidence."""
+    run_dest = tmp_path / "frozen"
+    run_dest.mkdir()
+    _manifest(run_dest / "scenarios.csv")
+    _prediction_frame(model, prediction=100.0).to_csv(
+        run_dest / "predictions.csv.gz", index=False
+    )
+    relative = "results/local/routing/run/run_state.json"
+    state_path = tmp_path / "clone" / relative
+    if run_state_payload is not None:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps(run_state_payload))
+    if source_predictions is not None:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        source_predictions.to_csv(state_path.with_name("predictions.csv"), index=False)
+
+    monkeypatch.setattr(freezer, "RUN_DEST", run_dest)
+    monkeypatch.setattr(freezer, "_MAIN_CLONE", tmp_path / "clone")
+    monkeypatch.setattr(
+        freezer, "RUN_STATE_EVIDENCE", {model: relative} if include_mapping else {}
+    )
+    monkeypatch.setattr(
+        freezer,
+        "read_run_payload",
+        lambda _run: {"modelStats": [{"model": model, "condition": "no_tools"}]},
+    )
+    monkeypatch.setattr(freezer, "_serving_registry_commit", lambda _payload: "testsha")
+    return tmp_path / "model_serving_config.json"
+
+
+def test_real_serving_freeze_accepts_routed_model_with_matching_predictions(
+    tmp_path, monkeypatch
+):
+    fingerprint = _supervised_fingerprint(ERGO, tmp_path)
+    destination = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path,
+        ERGO,
+        run_state_payload={"model": ERGO, "treatment_fingerprint": fingerprint},
+        source_predictions=_prediction_frame(ERGO, prediction=100.0),
+    )
+    freezer.freeze_serving_configuration(destination)
+    payload = json.loads(destination.read_text())
+    assert payload["models"][ERGO]["evidence"]["kind"] == "run_state"
+    assert (
+        payload["models"][ERGO]["evidence"]["treatment_fingerprint"][
+            "openrouter_provider"
+        ]
+        == ERGO_ROUTING
+    )
+
+
+def test_real_serving_freeze_refuses_routed_model_missing_predictions_csv(
+    tmp_path, monkeypatch
+):
+    fingerprint = _supervised_fingerprint(ERGO, tmp_path)
+    # Conflicting route with missing predictions.csv must fail on routing, not
+    # fall back to registry evidence.
+    conflicting = {**fingerprint, "openrouter_provider": OTHER_ROUTING}
+    destination = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path / "conflicting",
+        ERGO,
+        run_state_payload={"model": ERGO, "treatment_fingerprint": conflicting},
+        source_predictions=None,
+    )
+    with pytest.raises(SystemExit, match="openrouter_provider"):
+        freezer.freeze_serving_configuration(destination)
+    assert not destination.exists()
+
+    # Even with a matching fingerprint, missing predictions.csv must fail for a
+    # routed model rather than taking the registry fallback.
+    destination_missing = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path / "missing-preds",
+        ERGO,
+        run_state_payload={"model": ERGO, "treatment_fingerprint": fingerprint},
+        source_predictions=None,
+    )
+    with pytest.raises(SystemExit, match="prediction evidence failed"):
+        freezer.freeze_serving_configuration(destination_missing)
+    assert not destination_missing.exists()
+
+
+def test_real_serving_freeze_refuses_routed_model_mismatched_predictions(
+    tmp_path, monkeypatch
+):
+    fingerprint = _supervised_fingerprint(ERGO, tmp_path)
+    destination = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path,
+        ERGO,
+        run_state_payload={"model": ERGO, "treatment_fingerprint": fingerprint},
+        source_predictions=_prediction_frame(ERGO, prediction=999.0),
+    )
+    with pytest.raises(SystemExit, match="prediction evidence failed"):
+        freezer.freeze_serving_configuration(destination)
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    ("include_mapping", "run_state_payload", "pattern"),
+    [
+        (False, None, "Missing run-state evidence mapping"),
+        (True, None, "Missing run_state.json"),
+        (True, {"model": ERGO}, "Missing treatment fingerprint"),
+    ],
+    ids=["no-mapping", "no-file", "no-fingerprint"],
+)
+def test_real_serving_freeze_refuses_routed_model_without_run_state_gate(
+    tmp_path, monkeypatch, include_mapping, run_state_payload, pattern
+):
+    destination = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path,
+        ERGO,
+        include_mapping=include_mapping,
+        run_state_payload=run_state_payload,
+        source_predictions=None,
+    )
+    with pytest.raises(SystemExit, match=pattern):
+        freezer.freeze_serving_configuration(destination)
+    assert not destination.exists()
+
+
+def test_real_serving_freeze_refuses_conflicting_route_on_unrouted_card_before_fallback(
+    tmp_path, monkeypatch
+):
+    fingerprint = _supervised_fingerprint(UNROUTED, tmp_path)
+    fingerprint["openrouter_provider"] = ERGO_ROUTING
+    destination = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path,
+        UNROUTED,
+        run_state_payload={"model": UNROUTED, "treatment_fingerprint": fingerprint},
+        source_predictions=None,
+    )
+    with pytest.raises(SystemExit, match="openrouter_provider"):
+        freezer.freeze_serving_configuration(destination)
+    assert not destination.exists()
+
+
+def test_real_serving_freeze_keeps_registry_fallback_for_unrouted_card_without_route(
+    tmp_path, monkeypatch
+):
+    fingerprint = _supervised_fingerprint(UNROUTED, tmp_path)
+    destination = _setup_real_serving_freeze(
+        monkeypatch,
+        tmp_path,
+        UNROUTED,
+        run_state_payload={"model": UNROUTED, "treatment_fingerprint": fingerprint},
+        source_predictions=None,
+    )
+    freezer.freeze_serving_configuration(destination)
+    payload = json.loads(destination.read_text())
+    assert payload["models"][UNROUTED]["evidence"]["kind"] == "registry"

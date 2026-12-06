@@ -43,6 +43,7 @@ from policybench.completion_budget import completion_budget_from_kwargs
 from policybench.model_cards import (
     ModelCard,
     card_for,
+    openrouter_routing_for,
     provisional_card,
     refuse_unrouted_variant,
 )
@@ -76,6 +77,74 @@ ENVIRONMENT_ERROR_MARKERS = (
 )
 
 
+# Account/quota/auth markers take precedence over parameter keywords (for
+# example "This request requires more credits, or fewer max_tokens.").
+_ACCOUNT_ERROR_MARKERS = (
+    "more credits",
+    "insufficient credits",
+    "insufficient_quota",
+    "exceeded your current quota",
+    "402",
+    "authentication",
+    "invalid api key",
+    "api key not found",
+    "permissiondeniederror",
+    "permission denied",
+)
+
+# OpenRouter routing or shared-parameter refusals: under require_parameters=True
+# or allow_fallbacks=False, OpenRouter often returns HTTP 404 (NotFoundError) or
+# HTTP 400. These must abort with the provider's error rather than fall back to
+# JSON/NOT SCORABLE or be misdiagnosed as a credits-and-keys problem.
+ROUTING_REFUSAL_MARKERS = (
+    "no endpoints found that can handle the requested parameters",
+    "no endpoints found matching",
+    "no allowed providers",
+    "no providers available",
+    "provider routing",
+    "require_parameters",
+    "allow_fallbacks",
+)
+
+# Completion-cap fields shared by both answer contracts. A refusal naming one
+# of these (outside a credits/quota/auth or transient error) rejects the shared
+# request shape rather than the forced-tool or JSON contract.
+SHARED_CAP_FIELDS = (
+    "max_completion_tokens",
+    "max_output_tokens",
+)
+
+
+def _is_account_or_transient_error(error: str) -> bool:
+    lowered = error.lower()
+    return any(
+        marker in lowered for marker in _ACCOUNT_ERROR_MARKERS
+    ) or harness.is_retryable_provider_error_text(error)
+
+
+def _is_cap_field_refusal(error: str | None, *, sent_cap_field: str | None) -> bool:
+    """True when the provider explicitly rejected ``max_completion_tokens``."""
+    if not error or sent_cap_field != "max_completion_tokens":
+        return False
+    if _is_account_or_transient_error(error):
+        return False
+    return "max_completion_tokens" in error.lower()
+
+
+def _is_routing_or_parameter_refusal(
+    error: str | None, *, routed: bool = False
+) -> bool:
+    """True for explicit OpenRouter routing or shared-parameter refusals."""
+    if not error or _is_account_or_transient_error(error):
+        return False
+    lowered = error.lower()
+    if any(marker in lowered for marker in ROUTING_REFUSAL_MARKERS):
+        return True
+    if routed and "no endpoints found" in lowered:
+        return True
+    return any(field in lowered for field in SHARED_CAP_FIELDS)
+
+
 @dataclass
 class ProbeResult:
     name: str
@@ -94,6 +163,8 @@ class ProbeResult:
     @property
     def environment_error(self) -> bool:
         if not self.error:
+            return False
+        if _is_routing_or_parameter_refusal(self.error, routed=False):
             return False
         lowered = self.error.lower()
         return any(
@@ -162,7 +233,9 @@ def provisional_probe_card(model_id: str) -> ModelCard:
     )
 
 
-def _probe_request(scenario, variables, model_id, contract):
+def _probe_request(
+    scenario, variables, model_id, contract, *, cap_field: str | None = None
+):
     """Build a harness-parity request forcing the given contract."""
     prompt = harness.make_no_tools_batch_prompt(
         scenario,
@@ -204,6 +277,12 @@ def _probe_request(scenario, variables, model_id, contract):
         harness._apply_openrouter_routing(kwargs, model_id)
         return messages, kwargs, responses
 
+    if cap_field == "max_tokens" and "max_completion_tokens" in controls:
+        controls = {
+            **{k: v for k, v in controls.items() if k != "max_completion_tokens"},
+            "max_tokens": controls["max_completion_tokens"],
+        }
+
     kwargs = {
         "model": model_id,
         "messages": messages,
@@ -234,12 +313,24 @@ def _probe_request(scenario, variables, model_id, contract):
     return messages, kwargs, completion
 
 
-def _run_probe(name, scenario, variables, model_id, contract) -> ProbeResult:
+def _run_probe(
+    name,
+    scenario,
+    variables,
+    model_id,
+    contract,
+    *,
+    cap_field: str | None = None,
+) -> ProbeResult:
     started = time.time()
     budget = timeout = None
     try:
         messages, kwargs, request_fn = _probe_request(
-            scenario, variables, model_id, contract
+            scenario,
+            variables,
+            model_id,
+            contract,
+            cap_field=cap_field,
         )
         budget = completion_budget_from_kwargs(kwargs)
         timeout = kwargs["timeout"]
@@ -317,6 +408,17 @@ def run_gauntlet(model_id: str, scenario, full_variables: list[str]) -> Gauntlet
     return report
 
 
+def _probe_abort_reason(probe: ProbeResult, *, routed: bool) -> str | None:
+    if _is_routing_or_parameter_refusal(probe.error, routed=routed):
+        return (
+            "routing or shared-parameter refusal, not a contract failure: "
+            f"{probe.error}"
+        )
+    if probe.environment_error:
+        return f"environment error, not a serving fact: {probe.error}"
+    return None
+
+
 def _probe_and_derive(
     report: GauntletReport,
     scenario,
@@ -324,23 +426,54 @@ def _probe_and_derive(
     provisional: ModelCard,
 ) -> None:
     model_id = report.model_id
+    routed = openrouter_routing_for(model_id) is not None
     small_variables = full_variables[:3]
+    active_cap_field: str | None = None
 
-    tool_small = _run_probe("tool-3var", scenario, small_variables, model_id, "tool")
-    report.probes.append(tool_small)
-    if tool_small.environment_error:
-        report.aborted = f"environment error, not a serving fact: {tool_small.error}"
+    def run_checked(name: str, variables: list[str], contract: str) -> ProbeResult:
+        nonlocal active_cap_field
+        probe = _run_probe(
+            name,
+            scenario,
+            variables,
+            model_id,
+            contract,
+            cap_field=active_cap_field,
+        )
+        if (
+            not probe.ok
+            and routed
+            and active_cap_field is None
+            and probe.completion_budget is not None
+            and not harness._uses_responses_api(model_id)
+            and _is_cap_field_refusal(
+                probe.error, sent_cap_field="max_completion_tokens"
+            )
+        ):
+            # When OpenRouter rejects max_completion_tokens on a routed endpoint
+            # whose listing advertises max_tokens, retry once with max_tokens
+            # carrying the exact same budget and provider pin.
+            active_cap_field = "max_tokens"
+            probe = _run_probe(
+                name,
+                scenario,
+                variables,
+                model_id,
+                contract,
+                cap_field=active_cap_field,
+            )
+        report.probes.append(probe)
+        return probe
+
+    tool_small = run_checked("tool-3var", small_variables, "tool")
+    if abort := _probe_abort_reason(tool_small, routed=routed):
+        report.aborted = abort
         return
     contract = "tool" if tool_small.ok else "json"
     if not tool_small.ok:
-        json_small = _run_probe(
-            "json-3var", scenario, small_variables, model_id, "json"
-        )
-        report.probes.append(json_small)
-        if json_small.environment_error:
-            report.aborted = (
-                f"environment error, not a serving fact: {json_small.error}"
-            )
+        json_small = run_checked("json-3var", small_variables, "json")
+        if abort := _probe_abort_reason(json_small, routed=routed):
+            report.aborted = abort
             return
         if not json_small.ok:
             # Neither contract answers even a 3-variable request.
@@ -348,10 +481,9 @@ def _probe_and_derive(
             return
 
     full_vars = full_variables[:PROBE_FULL_VARIABLE_COUNT]
-    full = _run_probe(f"{contract}-full", scenario, full_vars, model_id, contract)
-    report.probes.append(full)
-    if full.environment_error:
-        report.aborted = f"environment error, not a serving fact: {full.error}"
+    full = run_checked(f"{contract}-full", full_vars, contract)
+    if abort := _probe_abort_reason(full, routed=routed):
+        report.aborted = abort
         return
     if not full.ok:
         # Scores are only comparable when every model answers the same
@@ -374,6 +506,14 @@ def _probe_and_derive(
     if expected is not None:
         expected = round(expected, 3)
 
+    notes = "Derived by `policybench onboard` — verify with a 2-scenario smoke."
+    if active_cap_field == "max_tokens":
+        notes = (
+            "Derived by `policybench onboard` (retried with max_tokens after "
+            "max_completion_tokens refusal; update harness completion-cap "
+            "field before running) — verify with a 2-scenario smoke."
+        )
+
     # ``replace`` keeps the provisional card's OpenRouter routing (the
     # model's own card's), so the suggested card, ``to_dict`` and
     # ``format_report`` all name the endpoint the probes ran on.
@@ -382,7 +522,7 @@ def _probe_and_derive(
         answer_contract=contract,
         request_timeout_seconds=timeout,
         expected_cost_per_scenario_usd=expected,
-        notes="Derived by `policybench onboard` — verify with a 2-scenario smoke.",
+        notes=notes,
     )
 
 
@@ -428,7 +568,15 @@ def format_report(report: GauntletReport) -> str:
     lines.append("")
     if report.aborted:
         lines.append(f"ABORTED — {report.aborted}")
-        lines.append("Fix the environment (credits, keys) and rerun; no card derived.")
+        if report.aborted.startswith("environment error"):
+            lines.append(
+                "Fix the environment (credits, keys) and rerun; no card derived."
+            )
+        else:
+            lines.append(
+                "Fix the request parameters or OpenRouter provider routing and "
+                "rerun; no card derived."
+            )
         return "\n".join(lines)
     if report.card is None:
         reason = report.unscorable_reason or "no probe produced a viable card"
