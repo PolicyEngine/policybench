@@ -312,9 +312,7 @@ UPGRADED_CASES = frozenset(
         "us__scenario_091__state_income_tax_before_refundable_credits",
     }
 )
-UPGRADE_EXACT_FLIP_MODELS = frozenset(
-    {"gemini-4-neon", "claude-opus-5", "grok-4.3"}
-)
+UPGRADE_EXACT_FLIP_MODELS = frozenset({"gemini-4-neon", "claude-opus-5", "grok-4.3"})
 UPGRADE_FLIP_CELLS = frozenset(
     {
         ("scenario_064", "state_income_tax_before_refundable_credits", "claude-opus-5"),
@@ -934,13 +932,18 @@ def verify_no_cache_replays(stage: Path) -> None:
         hits = pd.to_numeric(frame["cache_hit_calls"], errors="coerce")
         allowed_ids = {
             pin["provider_response_id"]
-            for pin in ((spec_runs.get(slug) or {}).get("smoke_cache_hits") or {}).values()
+            for pin in (
+                (spec_runs.get(slug) or {}).get("smoke_cache_hits") or {}
+            ).values()
         }
         replayed_rows = frame[hits != 0]
         if allowed_ids:
             unexpected = replayed_rows[
                 ~replayed_rows["provider_response_id"].isin(allowed_ids)
-                | (pd.to_numeric(replayed_rows["cache_hit_calls"], errors="coerce") != 1)
+                | (
+                    pd.to_numeric(replayed_rows["cache_hit_calls"], errors="coerce")
+                    != 1
+                )
             ]
             require(
                 len(unexpected) == 0
@@ -1253,7 +1256,8 @@ DATE_CONVENTIONS_BASE = (
 )
 DATE_CONVENTIONS_LAST_WAVE = " or 2026-12-03)"
 DATE_CONVENTIONS_ANCHOR = (
-    "resolving rows the judge gave a class outside the final set, and were written on 2026-12-03 UTC."
+    "resolving rows the judge gave a class outside the final set, "
+    "and were written on 2026-12-03 UTC."
 )
 
 

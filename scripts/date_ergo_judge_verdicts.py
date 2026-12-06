@@ -47,9 +47,7 @@ def release_day_label(tag: str) -> str:
 
 
 # Named for the release tag's day (dashboard-data-YYYYMMDD[a-z]).
-OUT = (
-    ROOT / f"docs/ergo/judge_verdicts_{release_day_label(driver.RELEASE_TAG)}.json"
-)
+OUT = ROOT / f"docs/ergo/judge_verdicts_{release_day_label(driver.RELEASE_TAG)}.json"
 EVIDENCE = ROOT / "reference_audit/2026-09-28/verification/judge_verdicts.json"
 # Release 20261111's waves: release 20261014's seven, each naming the commit
 # that published it, and its own two, which its evidence left unfilled

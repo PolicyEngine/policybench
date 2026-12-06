@@ -675,17 +675,17 @@ def test_snapshot_deviation_audit_annotations_are_complete_and_final():
     # annotated, 11,457 below full bounded score, llm_error 8,381.
     expected_audit_counts = {
         "us": {
-            "annotated": 9_533,
-            "exact_misses": 9_529,
-            "annotated_exact_misses": 9_529,
+            "annotated": 9_673,
+            "exact_misses": 9_669,
+            "annotated_exact_misses": 9_669,
             "annotated_exact_hits": 4,
-            "below_full_bounded_score": 12_486,
-            "unannotated_below_full_bounded_score": 2_953,
+            "below_full_bounded_score": 12_687,
+            "unannotated_below_full_bounded_score": 3_014,
         }
     }
     expected_sources = {
         "us": {
-            "llm_error": 8_770,
+            "llm_error": 8_910,
             "parse_contract_failure": 668,
             "budget_exhausted_at_ceiling": 95,
         },

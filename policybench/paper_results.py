@@ -3923,7 +3923,9 @@ MODEL_RELEASE_DATES: dict[str, str] = {
 # Qwen 3.7 Max and 3.8 Max
 # are API-only as of 2026-08-03 (3.8's weights are promised but unpublished);
 # Kimi K3's weights shipped on Hugging Face 2026-07-26/27 under a custom
-# license; Inkling's shipped day one (2026-07-15) under Apache 2.0.
+# license; Inkling's shipped day one (2026-07-15) under Apache 2.0; Amazon
+# Ergo 1.0's weights shipped day one (2026-12-01) on Hugging Face
+# (huggingface.co/Amazon-FMR/Ergo) under the Amazon Ergo Open-Weights License.
 OPEN_WEIGHT_MODELS: frozenset[str] = frozenset(
     {
         "deepseek-v4-pro",
@@ -3937,5 +3939,6 @@ OPEN_WEIGHT_MODELS: frozenset[str] = frozenset(
         "glm-5.3",
         "minimax-m3",
         "inkling",
+        "ergo-1.0",
     }
 )

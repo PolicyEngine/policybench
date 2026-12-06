@@ -238,7 +238,7 @@ describe("judge-text errata data", () => {
       `# Errata for the judge's texts in release ${JUDGE_TEXT_ERRATA.release}`,
     );
     expect(JUDGE_TEXT_ERRATA.release).toBe("dashboard-data-20261111");
-    expect(artifact.tag).toBe("dashboard-data-20261203");
+    expect(artifact.tag).toBe("dashboard-data-20261206");
     const registry = parseDataVersionRegistry(registryJson);
     const live = registry.versions.find((v) => v.id === registry.default);
     expect(live && isLivePointerRef(live.artifact)).toBe(true);
@@ -315,13 +315,18 @@ describe("judge-text errata data", () => {
   });
 
   test("every quoted span on carried cells occurs verbatim in the live board text", () => {
-    const prov = JSON.parse(
-      readFileSync(
-        new URL("../../docs/adds1125/judge_provenance.json", import.meta.url),
-        "utf8",
-      ),
-    ) as { verdicts: { case_id: string }[] };
-    const rejudged = new Set(prov.verdicts.map((v) => v.case_id));
+    const rejudged = new Set<string>();
+    for (const rel of [
+      "../../docs/adds1125/judge_provenance.json",
+      "../../docs/ergo/judge_provenance.json",
+    ]) {
+      const prov = JSON.parse(
+        readFileSync(new URL(rel, import.meta.url), "utf8"),
+      ) as { verdicts: { case_id: string }[] };
+      for (const v of prov.verdicts) {
+        rejudged.add(v.case_id);
+      }
+    }
     const carriedEntries = entries.filter((entry) => !rejudged.has(entry.cell));
     expect(carriedEntries.length).toBeGreaterThan(0);
 

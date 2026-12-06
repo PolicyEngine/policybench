@@ -106,6 +106,7 @@ duration. In GLM-5.3's scenario_007, for example, the ledger shows the replayed
 | Muse Spark 1.3 | 4 | 0 | its onboarding smoke | 40.6 | 41.1 |
 | Claude Haiku 5.5 | 2 | 0 | its onboarding smoke | 5.1 | 5.1 |
 | Claude Opus 5.5 | 2 | 0 | its onboarding smoke | 24.0 | 24.0 |
+| Ergo 1.0 | 2 | 0 | its onboarding smoke | 77.9 | 78.6 |
 | Muse Wonder | 2 | 0 | its onboarding smoke | 26.1 | 26.5 |
 | DeepSeek V4 Pro | 2 | 0 | requests about an hour before its run; no file survives | 169.9 | 172.4 |
 | GPT-5.6 Luna | 2 | 0 | requests 5 minutes before its run; no file survives | 14.4 | 14.5 |
@@ -115,7 +116,7 @@ duration. In GLM-5.3's scenario_007, for example, the ledger shows the replayed
 | GLM-5.3-Flash (preview) | 0 | 4 | earlier rounds of its supervised run | 241.7 | 241.7 |
 | Kimi K3 | 0 | 2 | earlier in its run | 1,023.3 | 1,023.3 |
 
-That is 328 full and 33 partial replays across 16 models. Two more households
+That is 330 full and 33 partial replays across 17 models. Two more households
 sum to under a second with no surviving evidence either way: Grok 4.3's
 scenario_000 (0.022 s) and Claude Haiku 4.5's scenario_009 (0.026 s). Both
 were already that way in the June 13-model board. Those runs predate per-call
@@ -167,7 +168,7 @@ publishes it.
   median of household sums with replays counted as calls. Every value
   reproduces from the frozen predictions except Fable 5's, which is carried
   from its original rows. For the four open-weight models it publishes 0.003 to
-  0.033 seconds, which is cache-lookup time and not latency. For the eleven
+  0.033 seconds, which is cache-lookup time and not latency. For the twelve
   other models with sub-second households it publishes medians lowered by up
   to 2.5 s (DeepSeek V4 Pro). Partial replays lower medians further, by an
   unknown amount.
@@ -192,9 +193,9 @@ publishes it.
   effect (PolicyBench's own price for the model where it sets one, otherwise
   litellm's price table, marked estimated); otherwise it is the provider's
   charge embedded in the response. Spend ledgers record each cache hit's spend
-  as $0 and that computed cost as `cached_response_cost_usd`, and on all ten
-  ledger-era full replays (Muse Spark 1.3, Muse Wonder, Claude Opus 5.5 and
-  Claude Haiku 5.5) the board household's cost equals it. That shows the row
+  as $0 and that computed cost as `cached_response_cost_usd`, and on all twelve
+  ledger-era full replays (Muse Spark 1.3, Muse Wonder, Claude Opus 5.5,
+  Claude Haiku 5.5 and Ergo 1.0) the board household's cost equals it. That shows the row
   carries the computed value, not that it matches what the original call was
   billed. For OpenRouter models priced by the provider's charge, the cached
   response carries the original charge: on 43 of MiniMax M3's full replays the

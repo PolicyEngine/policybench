@@ -45,5 +45,9 @@ and `grok-4.3` +0.06 pp on `scenario_064`).
 - `reference-build/`: `computed.csv`, `reference_outputs.csv` (`8da32dae…`),
   `reference_outputs.csv.meta.json` (`1f512a10…`), `reference_exclusions.json`
   (`f697f535…`), and `reference_traces.json`.
-- `verification/sweep_timing.json` and `verification/build_receipt.json`: sweep timing,
-  wheel-integrity record, and publication check.
+- `verification/sweep_timing.json`, `verification/build_receipt.json`, and
+  `verification/publication_check_2_174_0.csv`: sweep timing, wheel-integrity
+  record, and publication check confirming `policyengine-us 2.174.0` matches
+  `2.173.0` on all 1,984 outputs (`max_abs_delta = 0.0`).
+- `scripts/check_defect_still_fixed.py` and `evidence/pe2.173.0_defect_check.json`:
+  verifies `scenario_120` still has `r02_ira_219g` fixed on `2.173.0`.

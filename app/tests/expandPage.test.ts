@@ -89,8 +89,8 @@ test("expand page derives its exact-score headline from the live summary", async
 
 test("expand page derives Medicaid error frequencies from the bundled rows", async () => {
   const accuracy = medicaidEligibilityAccuracy(rawData as DashboardBundle);
-  expect(accuracy.median).toBeCloseTo(95.95375722543352);
-  expect(misclassificationFrequency(accuracy.median)).toBe("about 1 in 25 people");
+  expect(accuracy.median).toBeCloseTo(96.24277456647398);
+  expect(misclassificationFrequency(accuracy.median)).toBe("about 1 in 27 people");
   expect(misclassificationFrequency(accuracy.weakest)).toBe("about 1 in 4 people");
   const pageSource = await Bun.file(
     new URL("../src/app/expand/page.tsx", import.meta.url),

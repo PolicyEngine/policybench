@@ -813,9 +813,14 @@ def tool_argument_problems(call: dict, variables: list[str]) -> list[str]:
         schema = _build_answer_tool(sorted(keys), include_explanations=True)
     else:
         schema = _build_explanation_tool(sorted(keys))
+
     def _relax_additional(node):
         if isinstance(node, dict):
-            return {k: _relax_additional(v) for k, v in node.items() if k != "additionalProperties"}
+            return {
+                k: _relax_additional(v)
+                for k, v in node.items()
+                if k != "additionalProperties"
+            }
         if isinstance(node, list):
             return [_relax_additional(x) for x in node]
         return node
@@ -939,11 +944,12 @@ def gate_supervisor(
         problems.append(f"the log's model lines name {named}, not {run.model}")
     if any(start["model"] is None for start in starts) and len(named) not in (0, 1):
         problems.append(
-            f"the start line names no model, and the log has {len(named)} model "
-            "lines"
+            f"the start line names no model, and the log has {len(named)} model lines"
         )
     if (run.state or {}).get("model") != run.model:
-        problems.append(f"run_state names {(run.state or {}).get('model')!r}, not {run.model!r}")
+        problems.append(
+            f"run_state names {(run.state or {}).get('model')!r}, not {run.model!r}"
+        )
     if resumes:
         problems.append(f"{resumes} resume or continue lines")
     if stops:
@@ -992,9 +998,13 @@ def gate_spend(run: RunData, block: dict, harness: Harness, card: dict) -> list[
     if not all(is_number(cost) for cost in costs):
         return ["a ledger cost is not a number"]
     live_total = math.fsum(costs)
-    # OpenRouter /api/v1/credits can lag the final call by a few seconds at supervisor exit.
+    # OpenRouter /api/v1/credits can lag the final call briefly at exit.
     last_rec = max(
-        (r for r in records if not r.get("cache_hit") and r.get("request_completed_at")),
+        (
+            r
+            for r in records
+            if not r.get("cache_hit") and r.get("request_completed_at")
+        ),
         key=lambda r: float(r["request_completed_at"]),
         default=None,
     )
@@ -1002,7 +1012,8 @@ def gate_spend(run: RunData, block: dict, harness: Harness, card: dict) -> list[
     problems = []
     if round(live_total, 6) != round(block["ledger_live_usd"], 6):
         problems.append(
-            f"ledger live total {live_total:.6f} is not the spec's {block['ledger_live_usd']:.6f}"
+            f"ledger live total {live_total:.6f} is not the spec's "
+            f"{block['ledger_live_usd']:.6f}"
         )
     if (
         abs(spent - live_total) >= 0.005
@@ -1048,16 +1059,22 @@ def gate_ledger(run: RunData, block: dict, harness: Harness, card: dict) -> list
             if (
                 len(household.records) != 1
                 or household.records[0].get("cache_hit") is not True
-                or household.records[0].get("provider_response_id") != pin["provider_response_id"]
+                or household.records[0].get("provider_response_id")
+                != pin["provider_response_id"]
                 or abs(
                     float(household.records[0].get("cached_response_cost_usd") or 0.0)
                     - float(pin["cached_response_cost_usd"])
-                ) > REPRICE_TOLERANCE_USD
+                )
+                > REPRICE_TOLERANCE_USD
                 or float(household.records[0].get("total_cost_usd") or 0.0) != 0.0
             ):
-                problems.append(f"{where} smoke cache replay does not match pinned smoke call")
+                problems.append(
+                    f"{where} smoke cache replay does not match pinned smoke call"
+                )
             if replays != {1.0} or live != {0.0}:
-                problems.append(f"{where} smoke replay row counts {replays}/{live} unexpected")
+                problems.append(
+                    f"{where} smoke replay row counts {replays}/{live} unexpected"
+                )
             seen_smoke.add(where)
         else:
             if any(
@@ -1065,7 +1082,9 @@ def gate_ledger(run: RunData, block: dict, harness: Harness, card: dict) -> list
                 or r.get("cached_response_cost_usd") is not None
                 for r in household.records
             ):
-                problems.append(f"{where} has an unpinned ledger record of a cache replay")
+                problems.append(
+                    f"{where} has an unpinned ledger record of a cache replay"
+                )
             if replays - {0.0}:
                 problems.append(
                     f"{where}'s rows count cache replays {sorted(replays, key=str)}"
@@ -1076,7 +1095,10 @@ def gate_ledger(run: RunData, block: dict, harness: Harness, card: dict) -> list
                     f"ledger {answered} answered requests"
                 )
     if seen_smoke != set(allowed_smoke):
-        problems.append(f"smoke_cache_hits mismatch: seen={sorted(seen_smoke)} expected={sorted(allowed_smoke)}")
+        problems.append(
+            f"smoke_cache_hits mismatch: seen={sorted(seen_smoke)} "
+            f"expected={sorted(allowed_smoke)}"
+        )
     return problems
 
 
@@ -1086,7 +1108,11 @@ def gate_identity(run: RunData, block: dict, harness: Harness, card: dict) -> li
     model_id = MODELS[run.model]
     # finish_fable52.resolved_model_id: a first-party provider reports the
     # route's last segment.
-    resolved = model_id.removeprefix("openrouter/") if model_id.startswith("openrouter/") else model_id.split("/")[-1]
+    resolved = (
+        model_id.removeprefix("openrouter/")
+        if model_id.startswith("openrouter/")
+        else model_id.split("/")[-1]
+    )
     problems, unnamed = [], 0
     for record in all_records(run):
         where = f"{record.get('scenario_id')} {record.get('call_key')}"
@@ -1101,9 +1127,14 @@ def gate_identity(run: RunData, block: dict, harness: Harness, card: dict) -> li
             problems.append(f"{where} resolved to {named!r}, not {resolved!r}")
         if costed(record) and record.get("cost_is_estimated") is not False:
             problems.append(f"{where}'s cost is estimated")
-    fp_routing = ((run.state or {}).get("treatment_fingerprint") or {}).get("openrouter_provider")
+    fp_routing = ((run.state or {}).get("treatment_fingerprint") or {}).get(
+        "openrouter_provider"
+    )
     if fp_routing != block.get("openrouter_provider"):
-        problems.append(f"treatment_fingerprint openrouter_provider {fp_routing!r} != {block.get('openrouter_provider')!r}")
+        problems.append(
+            f"treatment_fingerprint openrouter_provider {fp_routing!r} != "
+            f"{block.get('openrouter_provider')!r}"
+        )
     if unnamed != block["provider_errors_without_model"]:
         problems.append(
             f"{unnamed} provider errors name no model, the spec says "
@@ -1125,7 +1156,9 @@ def household_raw(household: Household) -> tuple[str | None, list[str]]:
 
 def _call_has_extra_properties(call: dict, variables: list[str]) -> bool:
     import jsonschema
+
     from policybench.eval_no_tools import _build_answer_tool, _build_explanation_tool
+
     function = call.get("function") if isinstance(call, dict) else None
     name = function.get("name") if isinstance(function, dict) else None
     arguments = function.get("arguments") if isinstance(function, dict) else None
@@ -1496,7 +1529,10 @@ def gate_pricing(run: RunData, block: dict, harness: Harness, card: dict) -> lis
             if record.get("cache_hit") is True
             else record["total_cost_usd"]
         )
-        if recorded_cost is None or abs(cost - float(recorded_cost)) > REPRICE_TOLERANCE_USD:
+        if (
+            recorded_cost is None
+            or abs(cost - float(recorded_cost)) > REPRICE_TOLERANCE_USD
+        ):
             problems.append(
                 f"{where} reprices to {cost:.6f}, the ledger says {recorded_cost}"
             )

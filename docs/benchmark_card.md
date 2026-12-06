@@ -68,18 +68,18 @@ be described as faithful reasoning traces.
 ## Reference outputs
 
 PolicyBench computes each scored US reference by running
-`policyengine_us.Simulation` from policyengine-us 2.165.7, the newest release
-when PolicyBench began sweeping the references on 2026-12-03 (uploaded
-21:57 UTC). policyengine-us 2.165.8, the newest release when PolicyBench checked PyPI on
-2026-12-04 at 02:51 UTC, gives the same value as 2.165.7 for all 1,984 outputs
+`policyengine_us.Simulation` from policyengine-us 2.173.0, the newest release
+when PolicyBench began sweeping the references on 2026-12-06 (uploaded
+21:21 UTC). policyengine-us 2.174.0, the newest release when PolicyBench checked PyPI on
+2026-12-06 at 23:06 UTC, gives the same value as 2.173.0 for all 1,984 outputs
 under the same conventions and adapter. The 50
 excluded outputs keep the values they were decided on (29 computed with
 policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench
-re-reviewed the 16 of them that differ from their decided values by more than $1 on
-2.165.7 (including two that moved by more than $1 from 2.60.0); all 16 stay excluded. The
+re-reviewed the 18 of them that differ from their decided values by more than $1 on
+2.173.0 (including two that moved by more than $1 from 2.165.7); all 18 stay excluded. The
 manifest also records policyengine.py 6.1.2 for provenance. Its certified US
 bundle carries policyengine-us 2.2.1, and policyengine.py does not load beside
-2.165.7.
+2.173.0.
 
 Federal income tax references apply the section 1 rate schedule to taxable
 income, to the cent, at every income, and not the IRS Tax Table, which the Form
@@ -209,19 +209,33 @@ values by more than $1 (two of which moved by more than $1 from 2.60.0); all sta
 excluded. `reference_audit/2026-12-03-engine-upgrade/` holds the builder, its
 evidence and the reviewed actions.
 
+On 2026-12-06 PolicyBench moved the references a sixth time, from 2.165.7 to
+2.173.0, the newest release when it began sweeping the references, and
+recomputed every output under the same conventions and adapter. The move
+returns no excluded output to scoring and removes none from scoring. It
+changes two scored references, both under law in force before the freeze:
+Wisconsin's 100% medical care insurance subtraction under Wis. Stat.
+71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6; #11695), lowering two
+Wisconsin households' state income tax before refundable credits from
+$4,599.62 to $4,500.59 and from $878.52 to $789.81. PolicyBench re-reviewed
+the 18 excluded outputs whose 2.173.0 values differ from their decided values
+by more than $1 (two of which moved by more than $1 from 2.165.7); all stay
+excluded. `reference_audit/2026-12-06-engine-upgrade/` holds the builder, its
+evidence and the reviewed actions.
+
 ## Audit scope
 
-The frozen US annotations cover 9,533 scored rows selected because their
-legacy threshold score is below 1 (2,170 further annotated rows sit on the 50
+The frozen US annotations cover 9,673 scored rows selected because their
+legacy threshold score is below 1 (2,206 further annotated rows sit on the 50
 excluded outputs, as description outside the audit). This audit universe contains
-9,529 of the snapshot's 9,529 exact-match misses and four exact hits. Another
-2,953 scored rows have a bounded score below 100 but fall outside the
+9,669 of the snapshot's 9,669 exact-match misses and four exact hits. Another
+3,014 scored rows have a bounded score below 100 but fall outside the
 legacy-threshold selection and have no audit annotation. Three judge models
 produced the verdicts, all of them board rows: GPT-5.6 Sol through the Codex
-CLI for 258 cases, Claude Opus 5 through the Claude Code CLI for the 83 cases
+CLI for 253 cases, Claude Opus 5 through the Claude Code CLI for the 82 cases
 the September 5 additions joined that no later judge re-judged, and Claude Opus
-5.5 for 340 cases: those the September 22, September 29, September 30, October 9,
-October 13, October 14, October 27, November 11 and December 3 additions joined or a reference revision changed, and five whose
+5.5 for 347 cases: those the September 22, September 29, September 30, October 9,
+October 13, October 14, October 27, November 11, December 3 and December 6 additions joined or a reference revision changed, and five whose
 earlier verdicts an audit of the judges' transcripts could not show came from a
 judge that saw only its prompt
 (docs/judge_isolation_2026-09-30/REPORT.md); the
@@ -258,7 +272,7 @@ Fifty outputs in 38 households are excluded from scoring for every model
 manifest). The September 22 audit recomputed every reference on
 policyengine-us 1.755.4 under each defect's sandbox fix and excluded every
 output a defect not fixed upstream moved by more than a dollar. Of those
-records, 5 remain as engine-defect exclusions. policyengine-us 2.165.7 computes
+records, 5 remain as engine-defect exclusions. policyengine-us 2.173.0 computes
 four of them at their corrected values and keeps the recorded defect fixed on
 one more whose total moved under another unlisted-input rule; all five stay
 excluded because each also moves under an input the prompt does not state. An output such a defect moves that was
@@ -449,7 +463,7 @@ Discipline for private files:
 - Run evaluations on the private split by passing the private manifest
   explicitly (`--scenario-manifest .../scenarios-private.csv`); the eval and
   analyze commands need no other changes.
-- Activation is a snapshot decision: the current 2026-12-03 snapshot scores
+- Activation is a snapshot decision: the current 2026-12-06 snapshot scores
   100 public households whose scenario manifest was generated on 2026-06-12
   from a 125-household request split with seed 1042. It does not report
   protected scores. The first snapshot that reports protected scores should
@@ -509,10 +523,10 @@ across households. A household with no recorded time is left out of the
 median, so GPT-5.5, whose batch rows record none, has no latency.
 
 A cached response is answered in hundredths of a second, and its row records
-that lookup as the call's latency. In the frozen predictions, 330 households
+that lookup as the call's latency. In the frozen predictions, 332 households
 sum to under a second, all under 0.12 s; the fastest live household takes
 1.75 s. The audit (`docs/latency_replay_audit.md`, with every household in
-`docs/latency_replay_audit/households.csv`) traces 328 of them to an earlier
+`docs/latency_replay_audit/households.csv`) traces 330 of them to an earlier
 request on the same household. The other two (Grok 4.3's scenario_000 and
 Claude Haiku 4.5's scenario_009) come from runs that predate per-call
 timestamps and left no cache or ledger. Another 33 households replay their
@@ -524,8 +538,8 @@ call.
   passes' successes. Their published medians, 0.003 to 0.033 seconds, are
   cache lookups that measure no model latency, and the paper shows them as a dash.
 - Claude Sonnet 5 (9 households) replays its smoke and two restarted chunks.
-  Muse Spark 1.3 (4) and Muse Wonder, Claude Opus 5.5 and Claude Haiku 5.5
-  (2 each) replay their onboarding smokes. DeepSeek V4 Pro and GPT-5.6 Sol,
+  Muse Spark 1.3 (4) and Muse Wonder, Claude Opus 5.5, Claude Haiku 5.5 and
+  Ergo 1.0 (2 each) replay their onboarding smokes. DeepSeek V4 Pro and GPT-5.6 Sol,
   Luna and Terra (2 each) replay requests sent minutes to an hour before
   their runs. Replays can only lower a median. Dropping these households would
   raise no published median by more than 2.5 seconds (DeepSeek V4 Pro, 169.9

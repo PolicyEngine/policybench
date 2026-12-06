@@ -9,6 +9,7 @@ on a real run folder or computes a score.
 from __future__ import annotations
 
 import ast
+import atexit
 import copy
 import datetime as dt
 import functools
@@ -17,7 +18,9 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -41,6 +44,54 @@ FIVE = {
     "astra": "gpt-6.2-astra",
     "neon": "gemini-4-neon",
 }
+
+
+# The squash merge of #326, which froze release dashboard-data-20261203. Later
+# releases move pyproject.toml, uv.lock and the committed references on, so
+# this superseded release's tests read those files at this commit.
+RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
+
+
+@functools.cache
+def released_blob(path: Path) -> bytes:
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(REPO),
+            "show",
+            f"{RELEASE_20261203_COMMIT}:{path.as_posix()}",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return result.stdout
+
+
+@functools.cache
+def released_checkout() -> Path:
+    """Release 20261203's committed engine pins, references and pointer."""
+    root = Path(tempfile.mkdtemp(prefix="policybench-adds1125-20261203-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    timing_path = REPO / driver.REFERENCE_AUDIT / "verification/sweep_timing.json"
+    record = json.loads(timing_path.read_text())["publication_check"]
+    built = [name for name in record["build_sha256"] if name != "builder"]
+    extra = [Path(record["output"])] if isinstance(record.get("output"), str) else []
+    files = [
+        Path("pyproject.toml"),
+        Path("uv.lock"),
+        Path("app/src/data.artifact.json"),
+        *(SNAPSHOT_PATH / name for name in driver.REFERENCE_FILES),
+        driver.REFERENCE_AUDIT / "verification/sweep_timing.json",
+        driver.REFERENCE_AUDIT / "scripts/build_references_upgrade.py",
+        *extra,
+        *(driver.REFERENCE_BUILD_DIR / name for name in built),
+    ]
+    for rel in files:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(released_blob(rel))
+    return root
 
 
 def base_blob(path: Path) -> bytes:
@@ -95,11 +146,12 @@ def test_the_release_names_its_tag_base_and_five_models():
 
 def test_the_base_pins_are_release_20261111s_bytes():
     """Each reference file at the base commit has its pin; the exclusion
-    record holds 50 records and spells as exclusions_text spells it; the
-    committed snapshot is the base's."""
+    record holds 50 records and spells as exclusions_text spells it; release
+    20261203's committed snapshot holds the base's or this release's pins."""
+    snapshot = released_checkout() / SNAPSHOT_PATH
     for name, pin in driver.BASE_REFERENCE_SHA256.items():
         assert hashlib.sha256(base_blob(SNAPSHOT_PATH / name)).hexdigest() == pin
-        assert driver.digest(driver.SNAPSHOT / name) in {
+        assert driver.digest(snapshot / name) in {
             pin,
             driver.RELEASE_REFERENCE_SHA256[name],
         }
@@ -198,7 +250,10 @@ def engine_root(tmp_path):
     ):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPO / relative, target)
+        if relative in (Path("pyproject.toml"), Path("uv.lock")):
+            target.write_bytes(released_blob(relative))
+        else:
+            shutil.copyfile(REPO / relative, target)
     return root
 
 
@@ -233,9 +288,11 @@ def test_the_base_engine_and_publication_record_pass_on_the_committed_files(
     assert {
         name: record["build_sha256"][name] for name in driver.BUILD_REFERENCE_FILES
     } == driver.BUILD_REFERENCE_SHA256
-    # And on this checkout, as prepare and every later step read them.
-    driver.verify_base_engine()
-    driver.verify_publication_record()
+    # And on release 20261203's committed checkout, as prepare and every later
+    # step read them.
+    checkout = released_checkout()
+    driver.verify_base_engine(checkout)
+    driver.verify_publication_record(checkout)
 
 
 def test_a_committed_sidecar_off_the_base_stops_the_base_engine_gate(engine_root):

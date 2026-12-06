@@ -13,7 +13,7 @@
   },
   "evidence_summary": {
     "registry": 29,
-    "run_state": 28
+    "run_state": 29
   },
   "models": {
     "claude-fable-5": {
@@ -620,6 +620,71 @@
       "request_timeout_seconds": 300,
       "shared_completion_budget_tokens": 16384,
       "tool_choice": null
+    },
+    "ergo-1.0": {
+      "answer_contract": "tool",
+      "evidence": {
+        "compared_columns": [
+          "scenario_id",
+          "variable",
+          "prediction",
+          "explanation",
+          "raw_response",
+          "provider_resolved_model",
+          "prompt_tokens",
+          "completion_tokens",
+          "error"
+        ],
+        "fields": [
+          "answer_contract",
+          "chunk_size",
+          "completion_budget_ceiling",
+          "fingerprint_version",
+          "initial_completion_budget_tokens",
+          "max_repair_rounds",
+          "model_id",
+          "openrouter_provider",
+          "prompt_contract_version",
+          "request_timeout_seconds",
+          "thinking",
+          "tool_choice_mode"
+        ],
+        "frozen_rows_sha256": "aa460b9e894b5e1c14f6df17cffaa9f260b8a825aa2719ba096f61a27ab54fe0",
+        "kind": "run_state",
+        "rows_match": true,
+        "run": "ergo-runs/ergo",
+        "source_predictions_sha256": "644cdb5a72002952291b23fc032236c46a6b268deb9890530b52ac4d1f15ed68",
+        "source_rows_sha256": "aa460b9e894b5e1c14f6df17cffaa9f260b8a825aa2719ba096f61a27ab54fe0",
+        "treatment_fingerprint": {
+          "answer_contract": "tool",
+          "chunk_size": null,
+          "completion_budget_ceiling": 128000,
+          "fingerprint_version": 3,
+          "initial_completion_budget_tokens": 65536,
+          "max_repair_rounds": 2,
+          "model_id": "openrouter/amazon/ergo-1.0",
+          "openrouter_provider": {
+            "allow_fallbacks": false,
+            "only": [
+              "amazon-bedrock/us"
+            ],
+            "require_parameters": true
+          },
+          "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+          "request_timeout_seconds": 600,
+          "thinking": {
+            "mode": "provider_default"
+          },
+          "tool_choice_mode": "forced"
+        }
+      },
+      "provider_id": "openrouter/amazon/ergo-1.0",
+      "reasoning_setup": "provider default; 65,536-token shared budget",
+      "registry_derived": [],
+      "request_shape": "whole scenario",
+      "request_timeout_seconds": 600,
+      "shared_completion_budget_tokens": 65536,
+      "tool_choice": "forced"
     },
     "gemini-3-flash-preview": {
       "answer_contract": "json",
@@ -2155,7 +2220,7 @@
       "tool_choice": null
     }
   },
-  "registry_commit": "5a3c6f7ed00221dff1c0cf9174ca1f05dbfc1626",
+  "registry_commit": "a490b47922456574f42b3bf88b12279f5ba38b3f",
   "sources": [
     "policybench.config.MODELS",
     "policybench.model_cards",

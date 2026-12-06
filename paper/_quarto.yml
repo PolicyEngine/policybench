@@ -17,6 +17,7 @@ format:
       - \usepackage{tgpagella}
       - \usepackage[scaled=0.94]{helvet}
       - \usepackage[scaled=0.9]{inconsolata}
+      - \exhyphenpenalty=5000
 
 execute:
   echo: false

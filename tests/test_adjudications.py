@@ -87,6 +87,11 @@ RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
 (EVIDENCE_ADDS1125,) = sorted((ROOT / "docs/adds1125").glob("judge_verdicts_*.json"))
 ADDS1125_SPEC = ROOT / "docs/adds1125/spec.json"
 ADDS1125_TRIAGE_WAVE = "2026-12-03"
+# The squash merge of #326, which froze release dashboard-data-20261203 and
+# committed its 2026-12-03 wave. Release dashboard-data-20261206 (Amazon Ergo
+# 1.0 + policyengine-us 2.173.0) builds on it with no new triage decisions.
+RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
+(EVIDENCE_ERGO,) = sorted((ROOT / "docs/ergo").glob("judge_verdicts_*.json"))
 RULED_WAVE = "2026-11-01"
 RULED_CASE = "us__scenario_122__state_refundable_credits"
 # The Claude Fable 5.2 release's triage decisions, its 2026-11-11 wave
@@ -646,6 +651,7 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
     # either verdict flags it.
     restated = json.loads(EVIDENCE_FABLE52.read_text())["cases"]
     restated_adds1125 = json.loads(EVIDENCE_ADDS1125.read_text())["cases"]
+    restated_ergo = json.loads(EVIDENCE_ERGO.read_text())["cases"]
     ruled = _judge_evidence()["cases"][RULED_CASE]["current"]
     before = {_case(e): e for e in entries}
     triaged = {
@@ -679,6 +685,11 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
     for case in triaged_adds1125:
         prev_source[case] = restated_adds1125[case]["case_failure_source"]
         judged[prev_source[case]] += 1
+    for case, verdict in restated_ergo.items():
+        if case in prev_source:
+            judged[prev_source[case]] -= 1
+            prev_source[case] = verdict["case_failure_source"]
+            judged[prev_source[case]] += 1
     assert frozen_block["by_judge_verdict"] == {k: n for k, n in judged.items() if n}
     assert frozen_block["by_judge_verdict"] == dict(
         Counter(e["judge_failure_source"] for e in current)
@@ -693,6 +704,10 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
             or (
                 _case(e) in restated_adds1125
                 and restated_adds1125[_case(e)]["reference_suspect"]
+            )
+            or (
+                _case(e) in restated_ergo
+                and restated_ergo[_case(e)]["reference_suspect"]
             )
         )
     )
@@ -935,7 +950,9 @@ def test_judge_dates_follow_each_judge_release_and_each_other():
     # Terra re-opened give one more its first: the 2026-10-14 triage decision
     # on 064 Wisconsin income tax (58). Release 20261203's restatements give
     # release 20261111's four decisions their first judge_previous item (62).
-    assert rejudged == 62
+    # Release 20261206's restatements give release 20261203's two triage
+    # decisions their first judge_previous item (64).
+    assert rejudged == 64
 
 
 def _write_case(root: Path, case: str, verdict: dict, meta: dict) -> None:
@@ -1307,7 +1324,8 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     triage_wave = driver.decision_wave(_fable52_triage())
     triage_day = triage_wave.day if triage_wave else None
     fable_waves = [RULED_WAVE] + ([triage_day] if triage_day else [])
-    ours = [ADDS1125_TRIAGE_WAVE]
+    adds1125_waves = [ADDS1125_TRIAGE_WAVE]
+    ours: list[str] = []
     released, uncommitted = {}, []
     for wave, release in evidence["wave_releases"].items():
         if release["commit"] is None:
@@ -1325,10 +1343,11 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     waves = list(released)
     assert waves == sorted(waves)
     assert uncommitted == ours
-    assert waves[-2 - len(fable_waves) - len(ours) :] == [
+    assert waves[-2 - len(fable_waves) - len(adds1125_waves) - len(ours) :] == [
         UPGRADE_WAVE,
         TRIAGE_WAVE,
         *fable_waves,
+        *adds1125_waves,
         *ours,
     ]
     assert evidence["wave_releases"][TRIAGE_WAVE]["commit"] == RELEASE_20261014_COMMIT
@@ -1336,11 +1355,15 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
         assert evidence["wave_releases"][wave]["commit"] == RELEASE_20261111_COMMIT
         assert evidence["wave_releases"][wave]["release"] == driver.RELEASE_TAG
     assert (
+        evidence["wave_releases"][ADDS1125_TRIAGE_WAVE]["commit"]
+        == RELEASE_20261203_COMMIT
+    )
+    assert (
         evidence["wave_releases"][ADDS1125_TRIAGE_WAVE]["release"]
         == "dashboard-data-20261203"
     )
     committed = [wave for wave in waves if wave not in uncommitted]
-    assert len(committed) == 9
+    assert len(committed) == 10
     # The record's decisions come from exactly these waves.
     assert {e["adjudicated_on"] for e in record["adjudications"]} == set(waves)
     # The record's date conventions name the waves and state the same days.
