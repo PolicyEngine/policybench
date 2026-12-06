@@ -221,7 +221,7 @@ def _freeze_serving(monkeypatch, tmp_path: Path, model: str, fingerprint: dict):
     state records ``fingerprint``, through its treatment check, and return the
     expected treatment the check compared it with. A refusal propagates."""
     run_dest = tmp_path / "frozen"
-    run_dest.mkdir()
+    run_dest.mkdir(parents=True, exist_ok=True)
     _manifest(run_dest / "scenarios.csv")
     pd.DataFrame({"model": [model]}).to_csv(
         run_dest / "predictions.csv.gz", index=False
@@ -316,7 +316,7 @@ def _setup_real_serving_freeze(
 ) -> Path:
     """Configure freeze_serving_configuration WITHOUT stubbing prediction evidence."""
     run_dest = tmp_path / "frozen"
-    run_dest.mkdir()
+    run_dest.mkdir(parents=True, exist_ok=True)
     _manifest(run_dest / "scenarios.csv")
     _prediction_frame(model, prediction=100.0).to_csv(
         run_dest / "predictions.csv.gz", index=False
