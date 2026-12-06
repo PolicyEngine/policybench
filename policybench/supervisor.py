@@ -63,6 +63,7 @@ from policybench.model_cards import (
     card_for,
     completion_budget_ceiling_for,
     explanation_chunk_size_for,
+    openrouter_routing_for,
 )
 from policybench.policyengine_runtime import (
     POLICYENGINE_PROVENANCE_ENV,
@@ -404,7 +405,7 @@ class Supervisor:
             include_explanations=True,
             chunk_override=self.env.get("POLICYBENCH_CHUNK_OVERRIDE"),
         )
-        return {
+        fingerprint = {
             "fingerprint_version": TREATMENT_FINGERPRINT_VERSION,
             "model_id": self.litellm_id,
             "answer_contract": answer_contract,
@@ -434,6 +435,13 @@ class Supervisor:
             ),
             "max_repair_rounds": _max_repair_rounds(self.env),
         }
+        # OpenRouter routing (``openrouter_routing_for``) joins only a routed
+        # model's fingerprint: every other fingerprint, and so every run state
+        # written before routing existed, is unchanged.
+        routing = openrouter_routing_for(self.litellm_id)
+        if routing is not None:
+            fingerprint["openrouter_provider"] = routing
+        return fingerprint
 
     def _validate_resume(self) -> dict | None:
         state_path = self.run_dir / HEARTBEAT_FILENAME
@@ -509,6 +517,16 @@ class Supervisor:
             raise ValueError(
                 "Cannot resume: run state field 'treatment_fingerprint' is missing. "
                 "Use a fresh run directory."
+            )
+        # Routing is in a fingerprint only when it is set, so the field-by-field
+        # checks below would let a routed run resume with routing removed.
+        stored_routing = stored_fingerprint.get("openrouter_provider")
+        requested_routing = self.treatment_fingerprint.get("openrouter_provider")
+        if stored_routing != requested_routing:
+            raise ValueError(
+                "Cannot resume: treatment fingerprint field 'openrouter_provider' "
+                f"differs (stored={stored_routing!r}, "
+                f"requested={requested_routing!r}). Use a fresh run directory."
             )
         missing_fields = sorted(
             set(self.treatment_fingerprint) - set(stored_fingerprint)

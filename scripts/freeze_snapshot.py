@@ -659,6 +659,15 @@ def _validate_treatment_fingerprint(
         if key in comparable_fields
         if actual[key] != expected_value
     }
+    # OpenRouter routing is in a fingerprint (supervisor._treatment_fingerprint)
+    # and in the expected treatment only when the card sets it, so the
+    # shared-field comparison above would pass a routed run against an unrouted
+    # registry entry, or the reverse. Compare it explicitly, as
+    # supervisor._validate_resume does: present on one side only disagrees.
+    stored_routing = fingerprint.get("openrouter_provider")
+    expected_routing = expected.get("openrouter_provider")
+    if stored_routing != expected_routing:
+        disagreements["openrouter_provider"] = (stored_routing, expected_routing)
     if disagreements:
         raise SystemExit(
             f"Run-state treatment disagrees with registry for {model}: {disagreements}"
@@ -1177,6 +1186,7 @@ def freeze_serving_configuration(destination: Path) -> None:
         card_for,
         completion_budget_ceiling_for,
         explanation_chunk_size_for,
+        openrouter_routing_for,
     )
     from policybench.scenarios import load_scenarios_from_manifest
     from policybench.spec import expand_programs_for_scenario
@@ -1201,6 +1211,21 @@ def freeze_serving_configuration(destination: Path) -> None:
         RUN_DEST / "predictions.csv.gz",
         low_memory=False,
     )
+    if "model" not in frozen_predictions.columns:
+        raise SystemExit("Frozen predictions.csv.gz is missing the 'model' column.")
+    csv_models = {str(m) for m in frozen_predictions["model"].dropna().unique()}
+    routed_in_dashboard = {
+        m for m in frozen_models if openrouter_routing_for(MODELS[m]) is not None
+    }
+    routed_in_csv = {
+        m for m in csv_models if openrouter_routing_for(MODELS.get(m, m)) is not None
+    }
+    if routed_in_dashboard != routed_in_csv:
+        raise SystemExit(
+            "Routed models disagree between dashboard payload and frozen "
+            f"predictions.csv.gz (dashboard={sorted(routed_in_dashboard)}, "
+            f"csv={sorted(routed_in_csv)})"
+        )
 
     models = {}
     evidence_counts = {"run_state": 0, "registry": 0}
@@ -1261,10 +1286,23 @@ def freeze_serving_configuration(destination: Path) -> None:
             "shared_completion_budget_tokens",
             "tool_choice",
         }
+        routing = openrouter_routing_for(provider_id)
         run_state_relative = RUN_STATE_EVIDENCE.get(model)
-        if run_state_relative is not None:
+        if run_state_relative is None:
+            if routing is not None:
+                raise SystemExit(
+                    f"Missing run-state evidence mapping for routed model "
+                    f"{model} (expected openrouter_provider={routing!r})"
+                )
+        else:
             run_state_path = _MAIN_CLONE / run_state_relative
-            if run_state_path.is_file():
+            if not run_state_path.is_file():
+                if routing is not None:
+                    raise SystemExit(
+                        f"Missing run_state.json for routed model {model}: "
+                        f"{run_state_path}"
+                    )
+            else:
                 run_state = json.loads(run_state_path.read_text())
                 if run_state.get("model") != model:
                     raise SystemExit(
@@ -1272,11 +1310,27 @@ def freeze_serving_configuration(destination: Path) -> None:
                         f"{run_state.get('model')!r} in {run_state_path}"
                     )
                 fingerprint = run_state.get("treatment_fingerprint")
-                if fingerprint is not None:
+                if fingerprint is None:
+                    if routing is not None:
+                        raise SystemExit(
+                            f"Missing treatment fingerprint for routed model "
+                            f"{model} in {run_state_path}"
+                        )
+                else:
                     if not isinstance(fingerprint, dict):
                         raise SystemExit(
                             f"Invalid treatment fingerprint for {model} in "
                             f"{run_state_path}"
+                        )
+                    # Reject conflicting recorded OpenRouter routing before
+                    # considering any registry fallback (for example when
+                    # predictions.csv is absent beside run_state.json).
+                    stored_routing = fingerprint.get("openrouter_provider")
+                    if stored_routing != routing:
+                        raise SystemExit(
+                            f"Run-state treatment disagrees with registry for "
+                            f"{model}: {{'openrouter_provider': "
+                            f"({stored_routing!r}, {routing!r})}}"
                         )
                     prediction_evidence = _run_state_prediction_evidence(
                         run_state_path,
@@ -1300,6 +1354,10 @@ def freeze_serving_configuration(destination: Path) -> None:
                             "request_timeout_seconds": request_timeout_seconds,
                             "max_repair_rounds": _max_repair_rounds(env={}),
                         }
+                        # As in the supervisor's fingerprint: only a routed
+                        # card's treatment names its OpenRouter routing.
+                        if routing is not None:
+                            expected["openrouter_provider"] = routing
                         fingerprint_version, legacy_tool_choice = (
                             _validate_treatment_fingerprint(
                                 fingerprint,
@@ -1334,6 +1392,14 @@ def freeze_serving_configuration(destination: Path) -> None:
                             )
                         registry_derived -= pinned_serving_fields
                     else:
+                        if routing is not None:
+                            detail = prediction_evidence.get(
+                                "note", prediction_evidence
+                            )
+                            raise SystemExit(
+                                "Run-state prediction evidence failed for "
+                                f"routed model {model}: {detail}"
+                            )
                         evidence = prediction_evidence
 
         evidence_counts[evidence["kind"]] += 1

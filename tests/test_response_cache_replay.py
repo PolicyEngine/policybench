@@ -65,7 +65,10 @@ from policybench.eval_no_tools import (
     _run_request_with_wall_timeout,
     _uses_responses_api,
 )
-from policybench.model_cards import MODEL_CARDS
+from policybench.model_cards import (
+    MODEL_CARDS,
+    openrouter_routing_for,
+)
 from policybench.scenarios import Person, Scenario
 
 SCENARIO = Scenario(
@@ -134,23 +137,37 @@ LITELLM_ROUTING_GLOBALS = (
 )
 
 
+ROUTED_GROUP_SUFFIX = " / routed"
+
+
 def _group(model_id: str) -> str:
-    """The provider path and answer contract a model's requests take."""
+    """The provider path and answer contract a model's requests take.
+
+    A card that routes its model to one OpenRouter endpoint
+    (``openrouter_routing_for``) adds routing and a namespace of its own to
+    every request, so routed cards form groups of their own.
+    """
     if _uses_responses_api(model_id):
         provider = "openai responses"
     elif model_id.startswith("claude-"):
         provider = "anthropic"
     else:
         provider = model_id.split("/", 1)[0]
-    return f"{provider} / {_answer_contract_for_model(model_id, env={})}"
+    group = f"{provider} / {_answer_contract_for_model(model_id, env={})}"
+    if openrouter_routing_for(model_id) is not None:
+        group += ROUTED_GROUP_SUFFIX
+    return group
 
 
 BOARD_IDS = sorted(card.litellm_id for card in MODEL_CARDS.values())
 GROUPS: dict[str, list[str]] = {}
 for _model_id in BOARD_IDS:
     GROUPS.setdefault(_group(_model_id), []).append(_model_id)
-# One model per provider path and answer contract on the board. A card for a
-# new provider or contract joins both lists without an edit here.
+# One model per provider path and answer contract on the board, and one per
+# routed path. An unrouted group's representative is an unrouted card, so the
+# unrouted path keeps running every request kind once a routed card joins its
+# provider and contract, and the routed path runs every kind too. A card for a
+# new provider, contract or routing joins both lists without an edit here.
 REPRESENTATIVES = [ids[0] for _, ids in sorted(GROUPS.items())]
 GEMINI_TOOL_ID = GROUPS["gemini / tool"][0]
 
@@ -520,8 +537,13 @@ def _cache_hit(result: dict) -> bool:
 
 
 def _assert_replays(kind: str, model_id: str, wire: list, keys: CacheKeys) -> None:
+    expected_routing = openrouter_routing_for(model_id)
     first = REQUESTS[kind](model_id)
     assert len(wire) == 1
+    if expected_routing is not None:
+        assert wire[0]["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in wire[0]["body"]
     if _uses_responses_api(model_id):
         # LiteLLM would hand a Responses call it bridges through completion
         # the same pinned key as the inner call.
@@ -537,6 +559,29 @@ def _assert_replays(kind: str, model_id: str, wire: list, keys: CacheKeys) -> No
     assert second["raw_response"] == first["raw_response"]
     assert "stub_call" in first["raw_response"]
     assert keys.looked_up == keys.stored * 2
+
+
+def test_every_request_kind_runs_on_the_unrouted_and_the_routed_path():
+    """Each unrouted group holds only unrouted cards, so its representative
+    is one, and each routed card's provider path and contract also have an
+    unrouted representative: every request kind runs on both paths."""
+    for group, ids in GROUPS.items():
+        routed = {openrouter_routing_for(model_id) is not None for model_id in ids}
+        assert routed == {group.endswith(ROUTED_GROUP_SUFFIX)}, group
+    routed_representatives = [
+        model_id
+        for model_id in REPRESENTATIVES
+        if openrouter_routing_for(model_id) is not None
+    ]
+    assert "openrouter/amazon/ergo-1.0" in routed_representatives
+    unrouted_groups = {
+        _group(model_id)
+        for model_id in REPRESENTATIVES
+        if openrouter_routing_for(model_id) is None
+    }
+    for model_id in routed_representatives:
+        assert _group(model_id).removesuffix(ROUTED_GROUP_SUFFIX) in unrouted_groups
+    assert {model_id for model_id, _ in EVERY_REQUEST} == set(REPRESENTATIVES)
 
 
 @pytest.mark.parametrize("model_id", BOARD_IDS)
@@ -560,6 +605,11 @@ def test_a_call_leaves_the_callers_request_as_built(
     _run_request_with_wall_timeout(request_fn, request)
 
     assert len(wire) == 1
+    expected_routing = openrouter_routing_for(model_id)
+    if expected_routing is not None:
+        assert wire[0]["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in wire[0]["body"]
     assert request == as_built
 
 
@@ -574,6 +624,11 @@ def test_a_retry_of_the_same_request_replays(
     retried = _run_request_with_wall_timeout(request_fn, request)
 
     assert len(wire) == 1
+    expected_routing = openrouter_routing_for(model_id)
+    if expected_routing is not None:
+        assert wire[0]["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in wire[0]["body"]
     assert _response_cache_hit(retried)
 
 
@@ -593,6 +648,13 @@ def test_the_pinned_key_is_the_key_litellm_looks_up_by_itself(
     (plain_lookup,), (plain_stored,) = cache_keys.looked_up, cache_keys.stored
     response = _run_request_with_wall_timeout(request_fn, request)
 
+    assert wire
+    expected_routing = openrouter_routing_for(model_id)
+    for sent in wire:
+        if expected_routing is not None:
+            assert sent["body"].get("provider") == expected_routing
+        else:
+            assert "provider" not in sent["body"]
     assert cache_keys.looked_up == [plain_lookup, plain_lookup]
     assert _response_cache_hit(response) == (plain_stored == plain_lookup)
     assert set(cache_keys.stored) == {plain_stored, plain_lookup}
@@ -612,6 +674,11 @@ def test_the_pin_never_reaches_the_provider(
 
     plain, pinned = wire
     assert pinned == plain
+    expected_routing = openrouter_routing_for(model_id)
+    if expected_routing is not None:
+        assert pinned["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in pinned["body"]
     assert wire.carries(request["model"].rsplit("/", 1)[-1])
     for pin in ("cache_key", key, key.rsplit(":", 1)[-1]):
         assert not wire.carries(pin)

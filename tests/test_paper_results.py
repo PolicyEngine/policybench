@@ -107,6 +107,12 @@ def test_muse_wonder_release_date_is_recorded():
     assert MODEL_RELEASE_DATES["muse-wonder"] == "2026-10-12"
 
 
+def test_ergo_release_date_is_recorded():
+    """Amazon released Ergo-1.0 on 2026-12-01 (Amazon's launch post and the
+    Bedrock model card's launch date), on Bedrock from launch."""
+    assert MODEL_RELEASE_DATES["ergo-1.0"] == "2026-12-01"
+
+
 def test_gemini_4_argon_release_date_is_its_public_day():
     """Google announced Gemini 4 Argon on 2026-09-30 for Fairwind Program
     cyber partners only (TechCrunch, that day) and opened it to the public on

@@ -26,11 +26,47 @@ little scoring difference. The paper documents the asymmetry.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
 from policybench.completion_budget import MAX_ESCALATED_COMPLETION_TOKENS
+
+# OpenRouter provider/endpoint slug syntax: one lowercase ASCII slug
+# (e.g. "amazon-bedrock") or provider/variant-or-region (e.g.
+# "amazon-bedrock/us", "morph/fp4"). No whitespace, empty segments,
+# leading/trailing punctuation, or extra path segments.
+_OPENROUTER_PROVIDER_SLUG_RE = re.compile(
+    r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?:/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)?",
+    re.ASCII,
+)
+
+# Known OpenRouter model-id aliases mapped to the canonical PolicyBench card id.
+# Keys are lowercase OpenRouter ids without variant suffixes.
+OPENROUTER_MODEL_ALIASES: dict[str, str] = {
+    # OpenRouter's canonical dated slug for Amazon Ergo 1.0 (from
+    # openrouter.ai/api/v1/models and its endpoint listing, read 2026-12-02).
+    "openrouter/amazon/ergo-1.0-20261201": "openrouter/amazon/ergo-1.0",
+}
+
+
+def _validate_openrouter_provider(litellm_id: str, slug: object) -> None:
+    if not litellm_id.startswith("openrouter/"):
+        raise ValueError(
+            f"{litellm_id} sets openrouter_provider, but only an "
+            "openrouter/ id is served through OpenRouter"
+        )
+    if (
+        not isinstance(slug, str)
+        or _OPENROUTER_PROVIDER_SLUG_RE.fullmatch(slug) is None
+    ):
+        raise ValueError(
+            f"{litellm_id}'s openrouter_provider must be a valid OpenRouter "
+            "endpoint slug (provider or provider/variant, lowercase ASCII "
+            f"with no whitespace or empty segments), got {slug!r}"
+        )
+
 
 PROMPT_CONTRACT_VERSION = "2026-08-09-v2-scoring-contract"
 CLAUDE_EXPLANATION_CHUNK_SIZE = 1
@@ -72,10 +108,32 @@ class ModelCard:
     # escalation ceiling. This is distinct from ``completion_token_cap``,
     # which selects the model's starting budget rather than limiting retries.
     provider_max_completion_tokens: int | None = None
+    # OpenRouter provider routing: the slug of the one OpenRouter endpoint
+    # allowed to serve the model, as OpenRouter's endpoint listing tags it
+    # (provider, then variant or region). None sends no routing preference
+    # and leaves the choice of host to OpenRouter. Only an ``openrouter/`` id
+    # may set it; see ``openrouter_routing_for``.
+    openrouter_provider: str | None = None
+    # Completion-budget request field override when a chat endpoint advertises
+    # ``max_tokens`` instead of ``max_completion_tokens`` (e.g. under
+    # OpenRouter ``require_parameters``). None keeps the harness default.
+    completion_budget_field: str | None = None
     # Measured during onboarding; informs the run supervisor's projection
     # before live per-scenario costs exist.
     expected_cost_per_scenario_usd: float | None = None
     notes: str = ""
+
+    def __post_init__(self) -> None:
+        if self.completion_budget_field not in (None, "max_tokens"):
+            raise ValueError(
+                f"{self.litellm_id}'s completion_budget_field must be None or "
+                f"'max_tokens', got {self.completion_budget_field!r}"
+            )
+        # Fail closed: routing on another provider's id or a malformed endpoint
+        # slug would otherwise be recorded on the card or sent to OpenRouter.
+        if self.openrouter_provider is None:
+            return
+        _validate_openrouter_provider(self.litellm_id, self.openrouter_provider)
 
 
 MODEL_CARDS: dict[str, ModelCard] = {
@@ -1370,6 +1428,58 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "requests), as the smoke households of earlier rows do."
         ),
     ),
+    # Amazon Ergo 1.0. Written 2026-12-02, the day after Amazon released the
+    # model, from Amazon's own pages read that day. Not yet onboarded: no
+    # probe, smoke or board request has run under this card. Field by field:
+    # - openrouter_provider "amazon-bedrock/us": every request goes through
+    #   OpenRouter to that one endpoint, with fallbacks off (config.py MODELS
+    #   lists OpenRouter's three endpoints for the model). PolicyBench has no
+    #   Bedrock access of its own. The routing also turns require_parameters
+    #   on, so OpenRouter refuses a request that carries a parameter the
+    #   endpoint does not support instead of dropping it: chosen so the first
+    #   probe fails loudly if a parameter is unsupported.
+    # - thinking_budget True: Amazon says the model always reasons ("Amazon
+    #   Ergo-1.0 always reasons. A reasoning effort of `none` returns a 400
+    #   error."; docs.aws.amazon.com/bedrock/latest/userguide/
+    #   model-card-amazon-ergo-1-0-coding-tools.html, read 2026-12-02) and
+    #   that reasoning uses part of the output limit, which it says to keep at
+    #   8,192 tokens or more (docs.aws.amazon.com/bedrock/latest/userguide/
+    #   model-card-amazon-ergo-1-0.html, read 2026-12-02). The thinking class
+    #   starts at 16,384 tokens. The harness sends no reasoning parameter.
+    #   Amazon's Chat Completions sample lists effort levels low, medium,
+    #   high, xhigh and max. Neither Amazon's pages nor OpenRouter's model
+    #   listing says which effort OpenRouter forwards or Bedrock applies when
+    #   a request names none.
+    # - answer_contract None: the board's default, the forced answer tool.
+    #   Amazon's model card lists client-side tool use and structured outputs
+    #   among the supported features; the onboarding gauntlet decides.
+    # - request_timeout_seconds, completion_token_cap and
+    #   expected_cost_per_scenario_usd None: onboarding measures them. Until
+    #   then the thinking class's 300s timeout and 16,384-token starting
+    #   budget apply.
+    # - provider_max_completion_tokens None: Amazon lists a maximum output of
+    #   128K tokens (131,072), above the harness's 128,000-token escalation
+    #   ceiling.
+    "openrouter/amazon/ergo-1.0": ModelCard(
+        litellm_id="openrouter/amazon/ergo-1.0",
+        thinking_budget=True,
+        openrouter_provider="amazon-bedrock/us",
+        notes=(
+            "Written 2026-12-02 from Amazon's own pages, before onboarding; "
+            "Amazon released the model on 2026-12-01. Requests go through "
+            "OpenRouter to its amazon-bedrock/us endpoint only, with "
+            "fallbacks off and require_parameters on, so OpenRouter refuses "
+            "a request carrying a parameter the endpoint does not support "
+            "instead of dropping it; chosen so the first probe fails loudly "
+            "if a parameter is unsupported. They carry no reasoning parameter "
+            "and no temperature or other sampling setting. Amazon says the "
+            "model always reasons and that a reasoning effort of none is an "
+            "error on Bedrock; neither Amazon's pages nor OpenRouter's model "
+            "listing says which effort OpenRouter forwards or Bedrock applies "
+            "when a request names none. The answer contract, timeout, "
+            "starting budget and expected cost wait on onboarding."
+        ),
+    ),
     "openrouter/z-ai/glm-5.2": ModelCard(
         litellm_id="openrouter/z-ai/glm-5.2",
         answer_contract="json",
@@ -1405,8 +1515,149 @@ MODEL_CARDS: dict[str, ModelCard] = {
 }
 
 
+def _canonical_routed_base(base_lower: str) -> str | None:
+    """Return the canonical routed OpenRouter base card key for ``base_lower``.
+
+    Checks explicit aliases first, then routed base cards case-insensitively,
+    preferring the canonical lowercase key so a directly registered mixed-case
+    entry cannot shadow the canonical pin.
+    """
+    aliased = OPENROUTER_MODEL_ALIASES.get(base_lower)
+    if aliased is not None:
+        card = MODEL_CARDS.get(aliased)
+        if card is not None and card.openrouter_provider is not None:
+            return aliased
+    matches = [
+        key
+        for key, card in MODEL_CARDS.items()
+        if key.startswith("openrouter/")
+        and ":" not in key
+        and card.openrouter_provider is not None
+        and key.lower() == base_lower
+    ]
+    if not matches:
+        return None
+    for key in matches:
+        if key == base_lower:
+            return key
+    return matches[0]
+
+
+def resolve_openrouter_alias(model_id: str) -> str:
+    """Resolve known OpenRouter aliases and case-variants of routed
+    ``openrouter/`` base ids to their canonical card id, preserving any
+    ``:variant`` suffix. Unrouted ids without an explicit alias and
+    non-OpenRouter ids are returned unchanged.
+    """
+    if not model_id.lower().startswith("openrouter/"):
+        return model_id
+    base, sep, suffix = model_id.partition(":")
+    base_lower = base.lower()
+    canonical_base = OPENROUTER_MODEL_ALIASES.get(base_lower)
+    if canonical_base is None:
+        canonical_base = _canonical_routed_base(base_lower) or base
+    return f"{canonical_base}:{suffix}" if sep else canonical_base
+
+
+def _routed_base_card(model_id: str) -> tuple[str, ModelCard] | None:
+    """Return ``(canonical_base, card)`` when ``model_id``'s OpenRouter base
+    model has a card that pins ``openrouter_provider``."""
+    if not model_id.lower().startswith("openrouter/"):
+        return None
+    base_lower = model_id.split(":", 1)[0].lower()
+    canonical_base = _canonical_routed_base(base_lower)
+    if canonical_base is None:
+        return None
+    base_card = MODEL_CARDS.get(canonical_base)
+    if base_card is None or base_card.openrouter_provider is None:
+        return None
+    return canonical_base, base_card
+
+
 def card_for(model_id: str) -> ModelCard | None:
+    resolved = resolve_openrouter_alias(model_id)
+    card = MODEL_CARDS.get(resolved)
+    if card is not None:
+        return card
     return MODEL_CARDS.get(model_id)
+
+
+def refuse_unrouted_variant(model_id: str) -> None:
+    """Refuse an OpenRouter variant or alias id that would bypass its pin.
+
+    OpenRouter serves models under dated canonical slugs (such as
+    ``openrouter/amazon/ergo-1.0-20261201``) and variant suffixes after ``:``
+    (such as ``openrouter/amazon/ergo-1.0:nitro``). Known aliases resolve to
+    their canonical base first; when that base card pins ``openrouter_provider``,
+    every variant (and any direct card registered under the alias or variant)
+    must carry the exact same ``openrouter_provider``, or this raises ValueError
+    rather than let a request run unrouted or on another endpoint.
+    """
+    routed_base = _routed_base_card(model_id)
+    if routed_base is None:
+        return
+    canonical_base, base_card = routed_base
+    required_provider = base_card.openrouter_provider
+
+    # A card filed directly under the raw alias or variant key cannot weaken
+    # or change the canonical base card's pin.
+    direct_card = MODEL_CARDS.get(model_id)
+    if direct_card is not None and direct_card.openrouter_provider != required_provider:
+        raise ValueError(
+            f"{model_id}'s card sets openrouter_provider "
+            f"{direct_card.openrouter_provider!r}, but {canonical_base}'s card "
+            f"requires {required_provider!r}; variants and aliases of a routed "
+            "model must carry the same pin"
+        )
+
+    if ":" not in model_id:
+        return
+
+    card = card_for(model_id)
+    if card is None:
+        raise ValueError(
+            f"{model_id} has no card, but {canonical_base}'s card sets "
+            f"openrouter_provider {required_provider!r}, so the variant would "
+            "run with no routing; use the card's id or give the variant a card "
+            "with the same openrouter_provider"
+        )
+    if card.openrouter_provider != required_provider:
+        raise ValueError(
+            f"{model_id}'s card sets openrouter_provider "
+            f"{card.openrouter_provider!r}, but {canonical_base}'s card "
+            f"requires {required_provider!r}; variants of a routed model must "
+            "carry the same pin"
+        )
+
+
+def openrouter_routing_for(model_id: str) -> dict | None:
+    """Return the OpenRouter ``provider`` preferences a model's requests carry.
+
+    None when the model's card sets no ``openrouter_provider``: its requests
+    then carry no routing at all. Otherwise the requests name that one
+    endpoint in ``only``, OpenRouter's provider allowlist, and turn
+    ``allow_fallbacks`` off, so no other host may serve them. They also turn
+    ``require_parameters`` on, so OpenRouter refuses a request carrying a
+    parameter the endpoint does not support instead of sending it there and
+    dropping the parameter: the first probe of a routed model fails loudly if
+    a parameter is unsupported (OpenRouter's provider-selection guide,
+    openrouter.ai/docs/guides/routing/provider-selection).
+
+    Raises ValueError for routing on an id OpenRouter does not serve, for a
+    malformed endpoint slug, and for any variant or alias of a routed model
+    that lacks the base card's exact pin (``refuse_unrouted_variant``), so no
+    request goes out without the routing its card records.
+    """
+    refuse_unrouted_variant(model_id)
+    card = card_for(model_id)
+    if card is None or card.openrouter_provider is None:
+        return None
+    _validate_openrouter_provider(model_id, card.openrouter_provider)
+    return {
+        "only": [card.openrouter_provider],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
 
 
 @contextmanager
@@ -1414,16 +1665,40 @@ def provisional_card(card: ModelCard) -> Iterator[ModelCard]:
     """Serve ``card`` from ``card_for`` inside the block if its model has none.
 
     Yields the card in effect for ``card.litellm_id``: the model's own card
-    when it has one (``card`` is then unused), otherwise ``card``, which is
-    removed on exit, even when the block raises, so ``MODEL_CARDS`` is left
-    as it was. The onboarding gauntlet probes a new model this way under the
-    card it would derive. Not thread-safe: other threads calling
-    ``card_for`` for the same id see ``card`` while the block runs.
+    when it has one (resolved through known OpenRouter aliases first; ``card``
+    is then unused), otherwise ``card``, which is removed on exit, even when
+    the block raises, so ``MODEL_CARDS`` is left as it was. Refuses to install
+    a provisional card for any variant or alias of a routed OpenRouter model
+    unless it carries the same ``openrouter_provider`` pin. Not thread-safe:
+    other threads calling ``card_for`` for the same id see ``card`` while the
+    block runs.
     """
+    routed_base = _routed_base_card(card.litellm_id)
     existing = card_for(card.litellm_id)
     if existing is not None:
+        refuse_unrouted_variant(card.litellm_id)
+        if (
+            routed_base is not None
+            and card.openrouter_provider is not None
+            and card.openrouter_provider != routed_base[1].openrouter_provider
+        ):
+            raise ValueError(
+                f"{card.litellm_id}'s provisional card sets openrouter_provider "
+                f"{card.openrouter_provider!r}, conflicting with "
+                f"{routed_base[0]}'s pin {routed_base[1].openrouter_provider!r}"
+            )
         yield existing
         return
+    if (
+        routed_base is not None
+        and card.openrouter_provider != routed_base[1].openrouter_provider
+    ):
+        raise ValueError(
+            f"Cannot register provisional card for {card.litellm_id} with "
+            f"openrouter_provider={card.openrouter_provider!r}; "
+            f"{routed_base[0]}'s card requires "
+            f"{routed_base[1].openrouter_provider!r}"
+        )
     MODEL_CARDS[card.litellm_id] = card
     try:
         yield card

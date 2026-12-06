@@ -200,6 +200,7 @@ export const MODEL_RELEASE_DATES: Record<string, string> = {
   inkling: "2026-07-15",
   "muse-wonder": "2026-10-12",
   "muse-spark-1.3": "2026-09-02",
+  "ergo-1.0": "2026-12-01",
 };
 
 export const PROVIDER_LABELS: Record<ProviderKey, string> = {
