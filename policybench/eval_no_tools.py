@@ -531,12 +531,18 @@ def _price_override_for(
 ) -> tuple[str, dict[str, float]] | None:
     """Resolve a canonical price by display name, provider id, or roster alias."""
     resolved_id = resolve_openrouter_alias(model_id)
-    for candidate in (model_name, model_id, resolved_id):
+    candidates = [model_name, model_id, resolved_id]
+    # An admitted OpenRouter variant of a routed card (pinned to the same
+    # endpoint as its canonical base) bills at the same endpoint rates.
+    if resolved_id.startswith("openrouter/") and ":" in resolved_id:
+        if openrouter_routing_for(model_id) is not None:
+            candidates.append(resolved_id.split(":", 1)[0])
+    for candidate in candidates:
         override = PRICE_OVERRIDES_PER_1M.get(candidate)
         if override is not None:
             return candidate, override
     for display_name, configured_id in MODELS.items():
-        if configured_id in (model_id, resolved_id):
+        if configured_id in candidates:
             override = PRICE_OVERRIDES_PER_1M.get(display_name)
             if override is not None:
                 return display_name, override
@@ -1117,8 +1123,9 @@ def _uncapped_completion_controls(
             cap=cap,
         )
         # xAI rejects max_completion_tokens outright (litellm
-        # UnsupportedParamsError); it takes the same budget as max_tokens.
-        if model_id.startswith("xai/"):
+        # UnsupportedParamsError); cards may also select max_tokens when an
+        # endpoint listing advertises only max_tokens under require_parameters.
+        if model_id.startswith("xai/") or card.completion_budget_field == "max_tokens":
             return {"max_tokens": budget}
         return {"max_completion_tokens": budget}
     if model_id.startswith("gpt-5"):

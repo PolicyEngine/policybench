@@ -648,13 +648,48 @@ def test_ergo_variants_must_keep_the_same_us_pin(monkeypatch):
         openrouter_routing_for(ERGO_DATED)
     monkeypatch.delitem(MODEL_CARDS, ERGO_DATED)
 
-    # A variant with the exact same US pin is accepted.
+    # A variant with the exact same US pin is accepted and resolves to Ergo's
+    # US price override.
     same_pin = ModelCard(litellm_id=variant, openrouter_provider="amazon-bedrock/us")
     monkeypatch.setitem(MODEL_CARDS, variant, same_pin)
     refuse_unrouted_variant(variant)
     assert openrouter_routing_for(variant) == ERGO_ROUTING
     refuse_unrouted_variant(dated_variant)
     assert openrouter_routing_for(dated_variant) == ERGO_ROUTING
+    variant_price = harness._price_override_for(variant, variant)
+    assert variant_price is not None and variant_price[0] == "ergo-1.0"
+    dated_variant_price = harness._price_override_for(dated_variant, dated_variant)
+    assert dated_variant_price is not None and dated_variant_price[0] == "ergo-1.0"
+
+
+@pytest.mark.parametrize(
+    "bad_provider",
+    [None, "amazon-bedrock/global"],
+    ids=["unrouted", "wrong-pin"],
+)
+def test_mixed_case_registry_entry_cannot_shadow_ergo_us_pin(monkeypatch, bad_provider):
+    mixed = "openrouter/Amazon/Ergo-1.0"
+    monkeypatch.setitem(
+        MODEL_CARDS,
+        mixed,
+        ModelCard(litellm_id=mixed, openrouter_provider=bad_provider),
+    )
+    assert resolve_openrouter_alias(mixed) == ERGO
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        refuse_unrouted_variant(mixed)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        openrouter_routing_for(mixed)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _harness_requests(mixed)
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        _probe_requests(mixed)
+
+
+def test_case_normalization_does_not_alter_unrouted_openrouter_ids():
+    mixed_unrouted = "openrouter/Meta/Muse-Wonder"
+    assert resolve_openrouter_alias(mixed_unrouted) == mixed_unrouted
+    assert card_for(mixed_unrouted) is None
+    assert openrouter_routing_for(mixed_unrouted) is None
 
 
 @pytest.mark.parametrize(

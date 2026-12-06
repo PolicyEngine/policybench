@@ -624,6 +624,11 @@ def test_a_retry_of_the_same_request_replays(
     retried = _run_request_with_wall_timeout(request_fn, request)
 
     assert len(wire) == 1
+    expected_routing = openrouter_routing_for(model_id)
+    if expected_routing is not None:
+        assert wire[0]["body"].get("provider") == expected_routing
+    else:
+        assert "provider" not in wire[0]["body"]
     assert _response_cache_hit(retried)
 
 
@@ -643,6 +648,13 @@ def test_the_pinned_key_is_the_key_litellm_looks_up_by_itself(
     (plain_lookup,), (plain_stored,) = cache_keys.looked_up, cache_keys.stored
     response = _run_request_with_wall_timeout(request_fn, request)
 
+    assert wire
+    expected_routing = openrouter_routing_for(model_id)
+    for sent in wire:
+        if expected_routing is not None:
+            assert sent["body"].get("provider") == expected_routing
+        else:
+            assert "provider" not in sent["body"]
     assert cache_keys.looked_up == [plain_lookup, plain_lookup]
     assert _response_cache_hit(response) == (plain_stored == plain_lookup)
     assert set(cache_keys.stored) == {plain_stored, plain_lookup}

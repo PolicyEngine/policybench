@@ -114,12 +114,21 @@ class ModelCard:
     # and leaves the choice of host to OpenRouter. Only an ``openrouter/`` id
     # may set it; see ``openrouter_routing_for``.
     openrouter_provider: str | None = None
+    # Completion-budget request field override when a chat endpoint advertises
+    # ``max_tokens`` instead of ``max_completion_tokens`` (e.g. under
+    # OpenRouter ``require_parameters``). None keeps the harness default.
+    completion_budget_field: str | None = None
     # Measured during onboarding; informs the run supervisor's projection
     # before live per-scenario costs exist.
     expected_cost_per_scenario_usd: float | None = None
     notes: str = ""
 
     def __post_init__(self) -> None:
+        if self.completion_budget_field not in (None, "max_tokens"):
+            raise ValueError(
+                f"{self.litellm_id}'s completion_budget_field must be None or "
+                f"'max_tokens', got {self.completion_budget_field!r}"
+            )
         # Fail closed: routing on another provider's id or a malformed endpoint
         # slug would otherwise be recorded on the card or sent to OpenRouter.
         if self.openrouter_provider is None:
@@ -1506,10 +1515,39 @@ MODEL_CARDS: dict[str, ModelCard] = {
 }
 
 
+def _canonical_routed_base(base_lower: str) -> str | None:
+    """Return the canonical routed OpenRouter base card key for ``base_lower``.
+
+    Checks explicit aliases first, then routed base cards case-insensitively,
+    preferring the canonical lowercase key so a directly registered mixed-case
+    entry cannot shadow the canonical pin.
+    """
+    aliased = OPENROUTER_MODEL_ALIASES.get(base_lower)
+    if aliased is not None:
+        card = MODEL_CARDS.get(aliased)
+        if card is not None and card.openrouter_provider is not None:
+            return aliased
+    matches = [
+        key
+        for key, card in MODEL_CARDS.items()
+        if key.startswith("openrouter/")
+        and ":" not in key
+        and card.openrouter_provider is not None
+        and key.lower() == base_lower
+    ]
+    if not matches:
+        return None
+    for key in matches:
+        if key == base_lower:
+            return key
+    return matches[0]
+
+
 def resolve_openrouter_alias(model_id: str) -> str:
-    """Resolve known OpenRouter aliases (and case-variants of registered
-    ``openrouter/`` base ids) to their canonical card id, preserving any
-    ``:variant`` suffix. Non-OpenRouter ids are returned unchanged.
+    """Resolve known OpenRouter aliases and case-variants of routed
+    ``openrouter/`` base ids to their canonical card id, preserving any
+    ``:variant`` suffix. Unrouted ids without an explicit alias and
+    non-OpenRouter ids are returned unchanged.
     """
     if not model_id.lower().startswith("openrouter/"):
         return model_id
@@ -1517,15 +1555,7 @@ def resolve_openrouter_alias(model_id: str) -> str:
     base_lower = base.lower()
     canonical_base = OPENROUTER_MODEL_ALIASES.get(base_lower)
     if canonical_base is None:
-        if base in MODEL_CARDS:
-            canonical_base = base
-        else:
-            for key in MODEL_CARDS:
-                if key.startswith("openrouter/") and key.lower() == base_lower:
-                    canonical_base = key
-                    break
-            else:
-                canonical_base = base
+        canonical_base = _canonical_routed_base(base_lower) or base
     return f"{canonical_base}:{suffix}" if sep else canonical_base
 
 
@@ -1534,8 +1564,10 @@ def _routed_base_card(model_id: str) -> tuple[str, ModelCard] | None:
     model has a card that pins ``openrouter_provider``."""
     if not model_id.lower().startswith("openrouter/"):
         return None
-    canonical = resolve_openrouter_alias(model_id)
-    canonical_base = canonical.split(":", 1)[0]
+    base_lower = model_id.split(":", 1)[0].lower()
+    canonical_base = _canonical_routed_base(base_lower)
+    if canonical_base is None:
+        return None
     base_card = MODEL_CARDS.get(canonical_base)
     if base_card is None or base_card.openrouter_provider is None:
         return None

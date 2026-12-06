@@ -470,3 +470,72 @@ def test_real_serving_freeze_keeps_registry_fallback_for_unrouted_card_without_r
     freezer.freeze_serving_configuration(destination)
     payload = json.loads(destination.read_text())
     assert payload["models"][UNROUTED]["evidence"]["kind"] == "registry"
+
+
+def test_real_serving_freeze_refuses_unlisted_routed_rows_in_predictions_csv(
+    tmp_path, monkeypatch
+):
+    """If predictions.csv.gz contains Ergo rows while the dashboard payload
+    only lists unrouted models, the freezer must refuse rather than skip the
+    routing gate."""
+    run_dest = tmp_path / "frozen"
+    run_dest.mkdir(parents=True, exist_ok=True)
+    _manifest(run_dest / "scenarios.csv")
+    pd.concat(
+        [_prediction_frame(UNROUTED), _prediction_frame(ERGO)], ignore_index=True
+    ).to_csv(run_dest / "predictions.csv.gz", index=False)
+
+    monkeypatch.setattr(freezer, "RUN_DEST", run_dest)
+    monkeypatch.setattr(freezer, "_MAIN_CLONE", tmp_path / "clone")
+    monkeypatch.setattr(freezer, "RUN_STATE_EVIDENCE", {})
+    monkeypatch.setattr(
+        freezer,
+        "read_run_payload",
+        lambda _run: {"modelStats": [{"model": UNROUTED, "condition": "no_tools"}]},
+    )
+    monkeypatch.setattr(freezer, "_serving_registry_commit", lambda _payload: "testsha")
+    destination = tmp_path / "model_serving_config.json"
+    with pytest.raises(SystemExit, match="Routed models disagree"):
+        freezer.freeze_serving_configuration(destination)
+    assert not destination.exists()
+
+
+def test_real_serving_freeze_refuses_zero_row_routed_model_in_predictions_csv(
+    tmp_path, monkeypatch
+):
+    """If the dashboard payload lists Ergo while both frozen and source CSVs
+    have zero Ergo rows, empty selections must not hash-match and pass."""
+    fingerprint = _supervised_fingerprint(ERGO, tmp_path)
+    run_dest = tmp_path / "frozen"
+    run_dest.mkdir(parents=True, exist_ok=True)
+    _manifest(run_dest / "scenarios.csv")
+    # Zero Ergo rows in BOTH frozen predictions.csv.gz and source predictions.csv.
+    empty_for_ergo = _prediction_frame(UNROUTED)
+    empty_for_ergo.to_csv(run_dest / "predictions.csv.gz", index=False)
+
+    relative = "results/local/routing/run/run_state.json"
+    state_path = tmp_path / "clone" / relative
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(
+        json.dumps({"model": ERGO, "treatment_fingerprint": fingerprint})
+    )
+    empty_for_ergo.to_csv(state_path.with_name("predictions.csv"), index=False)
+
+    monkeypatch.setattr(freezer, "RUN_DEST", run_dest)
+    monkeypatch.setattr(freezer, "_MAIN_CLONE", tmp_path / "clone")
+    monkeypatch.setattr(freezer, "RUN_STATE_EVIDENCE", {ERGO: relative})
+    monkeypatch.setattr(
+        freezer,
+        "read_run_payload",
+        lambda _run: {
+            "modelStats": [
+                {"model": UNROUTED, "condition": "no_tools"},
+                {"model": ERGO, "condition": "no_tools"},
+            ]
+        },
+    )
+    monkeypatch.setattr(freezer, "_serving_registry_commit", lambda _payload: "testsha")
+    destination = tmp_path / "model_serving_config.json"
+    with pytest.raises(SystemExit, match="Routed models disagree"):
+        freezer.freeze_serving_configuration(destination)
+    assert not destination.exists()

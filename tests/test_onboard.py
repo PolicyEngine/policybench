@@ -993,9 +993,11 @@ def test_dated_ergo_alias_probes_under_us_pin_and_refuses_nitro(scenario):
     assert report.card.openrouter_provider == "amazon-bedrock/us"
     assert dated_id not in MODEL_CARDS
 
-    with _provider(_answer_every_probe([])):
+    refused_calls = []
+    with _provider(_answer_every_probe(refused_calls)):
         with pytest.raises(ValueError, match="openrouter_provider"):
             run_gauntlet(f"{dated_id}:nitro", scenario, FULL_VARS)
+    assert refused_calls == []
     assert f"{dated_id}:nitro" not in MODEL_CARDS
 
 
@@ -1006,12 +1008,21 @@ def test_dated_ergo_alias_probes_under_us_pin_and_refuses_nitro(scenario):
         '"No endpoints found that can handle the requested parameters","code":404}}',
         "BadRequestError: OpenrouterException - No allowed providers are available "
         "for the selected model.",
+        # Error marker past character 300 must still be classified accurately.
+        "BadRequestError: "
+        + ("x" * 310)
+        + " No endpoints found that can handle the requested parameters",
     ],
-    ids=["404-require-parameters", "400-no-allowed-providers"],
+    ids=["404-require-parameters", "400-no-allowed-providers", "marker-past-300-chars"],
 )
 def test_routing_or_parameter_refusal_aborts_without_contract_or_credits_misdiagnosis(
     scenario, error_message
 ):
+    expected_routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
     calls = []
 
     def respond(**kwargs):
@@ -1022,6 +1033,7 @@ def test_routing_or_parameter_refusal_aborts_without_contract_or_credits_misdiag
         report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
 
     assert len(calls) == 1
+    assert calls[0]["extra_body"]["provider"] == expected_routing
     assert [probe.name for probe in report.probes] == ["tool-3var"]
     assert report.card is None
     assert report.unscorable_reason is None
@@ -1061,19 +1073,49 @@ def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(sce
     assert report.card is not None
     assert report.card.answer_contract == "tool"
     assert report.card.openrouter_provider == "amazon-bedrock/us"
+    assert report.card.completion_budget_field == "max_tokens"
     assert "max_tokens" in report.card.notes
     # Call 1 failed on max_completion_tokens; Call 2 retried tool-3var with
     # max_tokens; Call 3 ran tool-full directly with max_tokens.
     assert len(calls) == 3
     assert calls[0]["max_completion_tokens"] == 16_384
     assert "max_tokens" not in calls[0]
+    assert calls[0]["extra_body"]["provider"] == expected_routing
     for retried in calls[1:]:
         assert retried["max_tokens"] == 16_384
         assert "max_completion_tokens" not in retried
         assert retried["extra_body"]["provider"] == expected_routing
+    # Installing the derived card makes the board harness replay the exact
+    # max_tokens request shape the probes validated.
+    with patch.dict(MODEL_CARDS, {"openrouter/amazon/ergo-1.0": report.card}):
+        _, board_kwargs = harness._chat_completion_request_kwargs(
+            scenario, FULL_VARS[:3], "openrouter/amazon/ergo-1.0"
+        )
+    assert board_kwargs["max_tokens"] == 16_384
+    assert "max_completion_tokens" not in board_kwargs
+    assert board_kwargs["extra_body"]["provider"] == expected_routing
+    # Report serialization round-trips the completion_budget_field.
+    suggested = _suggested_card(format_report(report))
+    assert suggested["completion_budget_field"] == "max_tokens"
+    assert ModelCard(**suggested) == report.card
 
 
-def test_cap_field_retry_that_still_fails_aborts_with_provider_error(scenario):
+@pytest.mark.parametrize(
+    "retry_error",
+    [
+        "NotFoundError: No endpoints found that can handle the requested parameters",
+        "BadRequestError: Unsupported parameter 'max_tokens'",
+    ],
+    ids=["404-no-endpoints", "400-unsupported-max-tokens"],
+)
+def test_cap_field_retry_that_still_fails_aborts_with_provider_error(
+    scenario, retry_error
+):
+    expected_routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
     calls = []
 
     def respond(**kwargs):
@@ -1083,14 +1125,13 @@ def test_cap_field_retry_that_still_fails_aborts_with_provider_error(scenario):
                 "NotFoundError: No endpoints found that can handle the requested "
                 "parameters: max_completion_tokens"
             )
-        raise RuntimeError(
-            "NotFoundError: No endpoints found that can handle the requested parameters"
-        )
+        raise RuntimeError(retry_error)
 
     with patch("policybench.onboard.completion", side_effect=respond):
         report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
 
     assert len(calls) == 2
+    assert all(call["extra_body"]["provider"] == expected_routing for call in calls)
     assert "max_completion_tokens" in calls[0]
     assert calls[1]["max_tokens"] == 16_384
     assert report.card is None
@@ -1099,3 +1140,67 @@ def test_cap_field_retry_that_still_fails_aborts_with_provider_error(scenario):
     assert "routing or shared-parameter refusal" in report.aborted
     assert "NOT SCORABLE" not in format_report(report)
     assert "credits, keys" not in format_report(report)
+
+
+def test_tool_refusal_listing_supported_cap_field_still_falls_back_to_json(scenario):
+    expected_routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    calls = []
+
+    def respond(messages, **kwargs):
+        calls.append(kwargs)
+        if kwargs.get("tools"):
+            raise RuntimeError(
+                "BadRequestError: Unsupported parameter 'tool_choice'; "
+                "supported parameters: max_completion_tokens, tools"
+            )
+        text = messages[0]["content"]
+        requested = [
+            v for v in (FULL_VARS + ["payroll_tax", "snap", "ssi"]) if v in text
+        ]
+        return fake_response(variables=requested, tool_call=False)
+
+    with patch("policybench.onboard.completion", side_effect=respond):
+        report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
+
+    assert report.aborted is None
+    assert report.card is not None
+    assert report.card.answer_contract == "json"
+    assert report.card.completion_budget_field is None
+    assert [probe.name for probe in report.probes] == [
+        "tool-3var",
+        "json-3var",
+        "json-full",
+    ]
+    assert all(call["extra_body"]["provider"] == expected_routing for call in calls)
+    assert all("max_completion_tokens" in call for call in calls)
+
+
+def test_unrouted_responses_incidental_cap_mention_does_not_abort(scenario):
+    """Incidental mentions of max_output_tokens on an unrouted model must keep
+    the pre-routing contract fallback rather than triggering routed-refusal
+    abort logic."""
+
+    def respond(**kwargs):
+        if kwargs.get("tools"):
+            raise RuntimeError(
+                "BadRequestError: tool_choice invalid alongside max_output_tokens"
+            )
+        requested = [variable for variable in FULL_VARS if variable in kwargs["input"]]
+        return fake_responses_json_response(requested)
+
+    with (
+        patch("policybench.onboard.responses", side_effect=respond),
+        patch(
+            "policybench.onboard.completion",
+            side_effect=AssertionError("GPT probes must not use Chat Completions"),
+        ),
+    ):
+        report = run_gauntlet("gpt-5.6-sol", scenario, FULL_VARS)
+
+    assert report.aborted is None
+    assert report.card is not None
+    assert report.card.answer_contract == "json"

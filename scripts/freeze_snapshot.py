@@ -1211,6 +1211,21 @@ def freeze_serving_configuration(destination: Path) -> None:
         RUN_DEST / "predictions.csv.gz",
         low_memory=False,
     )
+    if "model" not in frozen_predictions.columns:
+        raise SystemExit("Frozen predictions.csv.gz is missing the 'model' column.")
+    csv_models = {str(m) for m in frozen_predictions["model"].dropna().unique()}
+    routed_in_dashboard = {
+        m for m in frozen_models if openrouter_routing_for(MODELS[m]) is not None
+    }
+    routed_in_csv = {
+        m for m in csv_models if openrouter_routing_for(MODELS.get(m, m)) is not None
+    }
+    if routed_in_dashboard != routed_in_csv:
+        raise SystemExit(
+            "Routed models disagree between dashboard payload and frozen "
+            f"predictions.csv.gz (dashboard={sorted(routed_in_dashboard)}, "
+            f"csv={sorted(routed_in_csv)})"
+        )
 
     models = {}
     evidence_counts = {"run_state": 0, "registry": 0}
