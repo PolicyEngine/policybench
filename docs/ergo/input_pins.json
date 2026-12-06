@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "ergo": {
+      "run": "ergo-runs/ergo/run",
+      "sha256": {
+        "predictions.csv": "644cdb5a72002952291b23fc032236c46a6b268deb9890530b52ac4d1f15ed68",
+        "run_state.json": "a2d43a03bd2b0872ccd5f4e02ff9015dadc15c40a7b7522f39d04424fb60dd63"
+      }
+    }
+  },
+  "note": "The sha256 of each new model's supervised run files as the run finished, written by scripts/finish_ergo.py --step pin-inputs from the run directory. prepare copies them into the stage's inputs/<slug>/; export and the freeze refuse a staged copy that is not these bytes, and read this file as committed at HEAD."
+}
