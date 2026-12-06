@@ -1,0 +1,41 @@
+{
+  "note": "When PolicyBench began sweeping the references for the 2026-12-06 move, which policyengine-us release was the newest then and at publication, and the publication check. Times are UTC. The PyPI upload times were read from the PyPI JSON API; the install and first-output times are filesystem birth times (st_birthtime) of the engine's dist-info directory and of the first file the sweep wrote.",
+  "pypi": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-06T22:03:09Z",
+    "newest_at_read": "2.173.0",
+    "wheel_uploaded_at_utc": {
+      "2.173.0": "2026-12-06T21:21:06.133227Z"
+    },
+    "yanked_newer": {}
+  },
+  "reference_sweep": {
+    "engine": "2.173.0",
+    "engine_installed_at_utc": "2026-12-06T21:54:49Z",
+    "engine_installed_evidence": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/venv-upgrade-2.173.0/lib/python3.12/site-packages/policyengine_us-2.173.0.dist-info",
+    "engine_install": {
+      "version": "2.173.0",
+      "files_verified": 22874,
+      "editable": false,
+      "imported_from_package": true,
+      "fresh_bytecode_cache": true
+    },
+    "script": "reference_audit/2026-12-06-engine-upgrade/scripts/build_references_upgrade.py (first pass, empty actions)",
+    "first_output_at_utc": "2026-12-06T21:56:42Z",
+    "first_output": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/pe-check-2.173.0/out/computed.csv",
+    "first_output_sha256": "1bf2487cd54c67b06cc1f6d9b7d3b37e978009da37d7ab21490aaee5a77dceb4"
+  },
+  "publication_check": {
+    "engine": "2.173.0",
+    "result": "policyengine-us 2.173.0, the reference engine, was still the newest release when PolicyBench read PyPI",
+    "build": "reference_audit/2026-12-06-engine-upgrade/reference-build",
+    "build_sha256": {
+      "computed.csv": "e064561b520730b8584c4b8768a1cc6e90b7954d8c7030ed8dc2e4909737537a",
+      "reference_outputs.csv": "8da32dae825e9feca9e41ffd8f142532ffb817be7f6e2dcef798b9ea32fbdbc4",
+      "reference_outputs.csv.meta.json": "1f512a1055c0c3202d7d7b7959b604ca3556356816a955c2c7857923ec0937e9",
+      "reference_exclusions.json": "f697f535739c6287f0c376d6470495528acb18a7214921fd32767b021a418fda",
+      "builder": "95a163bf142b4e7970c17f04688fa3ff803934c1cbcc68f1fb7592f0ebc4bb8d"
+    },
+    "scored_outputs": 1934
+  }
+}

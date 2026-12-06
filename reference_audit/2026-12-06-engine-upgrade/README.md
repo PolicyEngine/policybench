@@ -1,0 +1,49 @@
+# Reference upgrade, December 6, 2026
+
+This directory records how PolicyBench's US references move from `policyengine-us 2.165.7`
+to `policyengine-us 2.173.0` for release `dashboard-data-20261206` (adding Amazon Ergo 1.0).
+`2.173.0` was the newest PyPI release when PolicyBench began sweeping the references
+(`verification/sweep_timing.json`): installed at 21:54:49 UTC on 2026-12-06, with the
+first sweep output written at 21:56:42 UTC (`22,874` wheel files verified).
+
+The base is release `dashboard-data-20261203` (PR #326, `b4984059`): the `2.165.7`
+references and the 50-record exclusion record.
+
+Of the 1,984 outputs:
+- 2 scored outputs change, and both are approved (table below).
+- 18 excluded outputs differ from the values they were decided on by more than $1.
+  Each was rechecked, and each stays excluded at its decided value. Two moved since
+  `2.165.7`: `scenario_093` Missouri state income tax (`-$47.00`, `policyengine-us#11734`)
+  and `scenario_108` Wisconsin state refundable credits (`+$171.12`, `policyengine-us#11695`).
+- No exclusion is regenerated, and nothing is newly excluded.
+
+The exclusion record keeps its 50 records, so every model stays scored on the same
+1,934 outputs; two of their references change.
+
+| Output | Fix | 2.165.7 | 2.173.0 | Law |
+|---|---|---|---|---|
+| `scenario_064` (WI) state income tax before refundable credits | #11695 | $4,599.62 | $4,500.59 | Wis. Stat. § 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6) allows filers to subtract 100% of after-tax medical care insurance premiums |
+| `scenario_091` (WI) state income tax before refundable credits | #11695 | $878.52 | $789.81 | Wis. Stat. § 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6) allows filers to subtract 100% of after-tax medical care insurance premiums |
+
+Both changes reflect long-standing Wisconsin law enacted before the 2026-07-03 reference
+freeze. Across all 58 models, rankings are unchanged; three incumbents' exact-match scores
+shift by ±0.06 pp (`gemini-4-neon` -0.06 pp on `scenario_091`, `claude-opus-5` -0.06 pp
+and `grok-4.3` +0.06 pp on `scenario_064`).
+
+## Files
+
+- `final_actions.json` (sha256 `ed8342ae…`): reviewed actions for the 2 approved moves
+  and 18 excluded rechecks.
+- `scripts/build_references_upgrade.py` (sha256 `95a163bf…`): builder against release
+  `20261203` (`b4984059`).
+- `scripts/sweep_timing.py`: PyPI sweep timing and publication check.
+- `scripts/narratives_upgrade.py` (sha256 `c4af6e07…`): reference narrative rewriter
+  (produces `us_case_reference_explanations.csv` sha256 `28abbabe…` on release
+  `20261203`'s explanations).
+- `hand_corrected_narratives.json` (sha256 `fdd7a20b…`) and `.md`: reference narratives
+  for the 2 changed outputs.
+- `reference-build/`: `computed.csv`, `reference_outputs.csv` (`8da32dae…`),
+  `reference_outputs.csv.meta.json` (`1f512a10…`), `reference_exclusions.json`
+  (`f697f535…`), and `reference_traces.json`.
+- `verification/sweep_timing.json` and `verification/build_receipt.json`: sweep timing,
+  wheel-integrity record, and publication check.

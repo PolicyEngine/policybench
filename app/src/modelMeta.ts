@@ -62,6 +62,7 @@ export const MODEL_ORDER = [
   "qwen-3.7-max",
   "muse-wonder",
   "muse-spark-1.3",
+  "ergo-1.0",
 ] as const;
 
 export const MODEL_LABELS: Record<string, string> = {
@@ -123,10 +124,12 @@ export const MODEL_LABELS: Record<string, string> = {
   "gemini-4-carbon": "Gemini 4 Carbon",
   "gemini-4-hydrogen": "Gemini 4 Hydrogen",
   "gemini-4-neon": "Gemini 4 Neon",
+  "ergo-1.0": "Ergo 1.0",
 };
 
 export type ProviderKey =
   | "alibaba"
+  | "amazon"
   | "anthropic"
   | "deepseek"
   | "google"
@@ -205,6 +208,7 @@ export const MODEL_RELEASE_DATES: Record<string, string> = {
 
 export const PROVIDER_LABELS: Record<ProviderKey, string> = {
   alibaba: "Alibaba",
+  amazon: "Amazon",
   anthropic: "Anthropic",
   deepseek: "DeepSeek",
   google: "Google",
@@ -230,6 +234,7 @@ export function getProviderForModel(model: string): ProviderKey | null {
   if (model.startsWith("minimax-")) return "minimax";
   if (model.startsWith("muse-")) return "meta";
   if (model.startsWith("qwen")) return "alibaba";
+  if (model.startsWith("ergo-")) return "amazon";
   if (model.startsWith("inkling")) return "thinkingmachines";
   return null;
 }
@@ -261,6 +266,7 @@ const FRONTIER_MODEL_GROUPS = [
   ["inkling"],
   ["qwen3.8-max", "qwen-3.7-max"],
   ["muse-wonder"],
+  ["ergo-1.0"],
 ] as const;
 
 export const FRONTIER_MODELS: readonly string[] = FRONTIER_MODEL_GROUPS.map(
