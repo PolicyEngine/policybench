@@ -1,24 +1,23 @@
-"""Record the verdicts the board additions' adjudications name.
+"""Record the verdicts the Amazon Ergo 1.0 release's adjudications name.
 
-Forked from scripts/date_fable52_judge_verdicts.py. The board additions
-restate the judge fields of every decision on a case one of the five new
-models re-opened. After the freeze commits the record, this step:
+Forked from scripts/date_adds1125_judge_verdicts.py. The release restates the
+judge fields of every decision on a case Amazon Ergo 1.0 or the policyengine-us
+2.173.0 reference upgrade re-opened. After the freeze commits the record, this
+step:
 
 - writes docs/ergo/judge_verdicts_<release day>.json: for each committed
   decision on a re-opened case, the verdict it names, read from the stage's
-  verdict.json and its sha256-bound verdict.meta.json, as release 20261111's
+  verdict.json and its sha256-bound verdict.meta.json, as release 20261203's
   dating step did;
-- fills release 20261111's two waves (2026-11-01 and 2026-11-11), which its
-  evidence left without a commit, with the commit, pull request and day that
-  published them (PR #260's squash merge, BASE_COMMIT), and gives each of
-  their decisions the verdict that commit's record published ('published'),
-  as the GPT-6.1 Terra release filled the 2026-10-14 wave
-  (date_terra_judge_verdicts.fill_release and updated_evidence);
+- fills release 20261203's wave (2026-12-03), which its evidence left without a
+  commit, with the commit, pull request and day that published it (PR #326's
+  squash merge, BASE_COMMIT), and gives each of its decisions the verdict that
+  commit's record published ('published');
 - adds this release's triage wave, if the spec lists triage decisions, with
   each decision's stage verdict.
 
 Usage:
-    python scripts/date_adds1125_judge_verdicts.py --stage-dir STAGE
+    python scripts/date_ergo_judge_verdicts.py --stage-dir STAGE
 """
 
 from __future__ import annotations
@@ -303,11 +302,11 @@ def restatements(stage: Path, record: dict) -> dict:
     driver.require(cases, "no committed decision is on a re-opened case")
     note = (
         f"The verdicts release {driver.RELEASE_TAG}'s adjudication entries "
-        "name on the cases this release's new models re-opened: for each committed "
+        "name on the cases this release re-opened: for each committed "
         "decision on such a case, the case's verdict in the exported stage, "
-        "read by scripts/date_adds1125_judge_verdicts.py from verdict.json and "
+        "read by scripts/date_ergo_judge_verdicts.py from verdict.json and "
         "its sha256-bound verdict.meta.json. The verdict each restatement "
-        "replaced is release 20261111's entry (git show "
+        "replaced is release 20261203's entry (git show "
         f"{driver.BASE_COMMIT[:12]}:annotations/{driver.RUN_NAME}/"
         f"{driver.ADJUDICATIONS})."
     )

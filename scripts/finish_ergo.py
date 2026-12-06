@@ -1,21 +1,18 @@
-"""Stage the board additions: Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol,
-GPT-6.2 Astra and Gemini 4 Neon, and upgrade US references to policyengine-us
-2.165.7.
+"""Stage the board addition of Amazon Ergo 1.0 and upgrade US references to
+policyengine-us 2.173.0.
 
-Forked from scripts/finish_fable52.py, so its release gates, seed binding,
+Forked from scripts/finish_adds1125.py, so its release gates, seed binding,
 judge identity and schema gates, provenance gates, export promotion and
-finalize bindings remain in force. Max ruled d3310 on 2026-11-25 to publish
-new models as they are ready; the five board runs had finished, so this
-release carries all five. After the publication check found two scored outputs
-moved between policyengine-us 2.60.0 and 2.165.5 (scenario_117 AR state income
-tax and scenario_122 MN state income tax), Max ruled on 2026-12-03 to upgrade
-US scored references inside this release to the newest policyengine-us
-(2.165.7, reference_audit/2026-12-03-engine-upgrade/) with zero exclusion
-changes (all 50 exclusions stay unchanged; 1,934 scored outputs). Each run
-must pass the eleven run-folder gates (scripts/run_gates_adds1125.py, --step
-run-gates) before prepare folds it. All release data stays in the scratch
-stage until the lead runs the freeze. See docs/ergo/design.md for the
-command sequence.
+finalize bindings remain in force. Max ruled d3730 on 2026-12-06 to run and
+publish Amazon Ergo 1.0 as its own board release (58 models), and ruled on
+2026-12-06 to upgrade US scored references inside this release from
+policyengine-us 2.165.7 to policyengine-us 2.173.0
+(reference_audit/2026-12-06-engine-upgrade/) with zero exclusion changes (all
+50 exclusions stay unchanged; 1,934 scored outputs; 2 scored Wisconsin outputs
+move via PolicyEngine/policyengine-us#11695). The run must pass the eleven
+run-folder gates (scripts/run_gates_ergo.py, --step run-gates) before prepare
+folds it. All release data stays in the scratch stage until the lead runs the
+freeze. See docs/ergo/design.md for the command sequence.
 """
 
 from __future__ import annotations
@@ -3551,6 +3548,15 @@ PROVENANCE_GROUPS = {
     "claude:max@farness.ai (subfleet lane claude-10)": (
         "isolated: subfleet lane claude-10"
     ),
+    "claude setup-token login (token sha256 84cc097cb914), subfleet lane claude-4": (
+        "isolated: subfleet lane claude-4"
+    ),
+    "claude setup-token login (token sha256 202951f3d7a0), subfleet lane claude-7": (
+        "isolated: subfleet lane claude-7"
+    ),
+    "claude setup-token login (token sha256 810bcb842d83), subfleet lane claude-9": (
+        "isolated: subfleet lane claude-9"
+    ),
 }
 
 
@@ -3587,9 +3593,10 @@ def provenance_note(entries: list[dict]) -> str:
     """
     return (
         f"Provenance of the {len(entries)} new judge verdicts in the stage "
-        "that adds Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 4 Neon, GPT-6.2 "
-        "Astra and GPT-6.2 Sol: the cases it re-opened, each because one of "
-        "those models joined it. Each entry gives its verdict's and prompt's "
+        "that adds Amazon Ergo 1.0 and upgrades US scored references to "
+        "policyengine-us 2.173.0: the cases it opened or re-opened because "
+        "Amazon Ergo 1.0 joined them or their reference moved. Each entry gives "
+        "its verdict's and prompt's "
         "sha256 and the fields its sidecar (verdict.meta.json) records. Judge "
         "model reported: "
         f"{_tally_phrase(entries, 'judge_model_reported', _reported_models)}. "
@@ -3664,7 +3671,7 @@ def write_judge_provenance(args) -> None:
         json.dumps(judge_provenance_record(cases, rejudged), sort_keys=True)
     )
     with tempfile.TemporaryDirectory(
-        prefix=".adds1125-judge-provenance-", dir=JUDGE_PROVENANCE.parent
+        prefix=".ergo-judge-provenance-", dir=JUDGE_PROVENANCE.parent
     ) as scratch:
         candidate = Path(scratch) / JUDGE_PROVENANCE.name
         candidate.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n")

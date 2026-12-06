@@ -1,19 +1,18 @@
-"""Build the board additions' release from a strictly gated stage.
+"""Build the Amazon Ergo 1.0 release from a strictly gated stage.
 
-Adapted from freeze_fable52.py and freeze_terra.py. It configures the existing
-freezer in process and never calls a release upload. Run only after
-finish_adds1125.py --step export has written release-ready.json. The optional
---dry-run validates inputs without changing repository files. Both rebuild the
-payload from the bound bundle, as export builds it, and refuse a staged payload
-that differs. After the publication check, render and re-pin, --finalize
-validates their outputs and atomically updates only the receipt.
+Adapted from freeze_adds1125.py. It configures the existing freezer in process
+and never calls a release upload. Run only after finish_ergo.py --step export
+has written release-ready.json. The optional --dry-run validates inputs without
+changing repository files. Both rebuild the payload from the bound bundle, as
+export builds it, and refuse a staged payload that differs. After the
+publication check, render and re-pin, --finalize validates their outputs and
+atomically updates only the receipt.
 
-The release adds Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, GPT-6.2
-Astra and Gemini 4 Neon to release 20261111 and upgrades US scored references
-from policyengine-us 2.60.0 to policyengine-us 2.165.7
-(reference_audit/2026-12-03-engine-upgrade/) with zero exclusion changes (all
-50 exclusion records stay release 20261111's, 1,934 scored outputs; scenarios
-and held references keep release 20261111's bytes). The engine pins, the
+The release adds Amazon Ergo 1.0 to release 20261203 and upgrades US scored
+references from policyengine-us 2.165.7 to policyengine-us 2.173.0
+(reference_audit/2026-12-06-engine-upgrade/) with zero exclusion changes (all
+50 exclusion records stay release 20261203's, 1,934 scored outputs; scenarios
+and held references keep release 20261203's bytes). The engine pins, the
 audit's publication record, the run gates' committed record and every staged
 audit artifact pass their gates before any destination changes. Adjudications
 may change through the spec's triage decisions and the bound verdicts of
@@ -822,7 +821,7 @@ def dating_preview(record_path: Path, rejudged: frozenset[str]) -> str:
     return (
         "Dating step: the record the freeze commits holds decisions on "
         f"{len(cases)} re-opened case{'' if len(cases) == 1 else 's'}, which "
-        f"date_adds1125_judge_verdicts.py restates: {', '.join(cases)}"
+        f"date_ergo_judge_verdicts.py restates: {', '.join(cases)}"
     )
 
 
