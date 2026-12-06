@@ -1078,11 +1078,11 @@ def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(sce
     # Call 1 failed on max_completion_tokens; Call 2 retried tool-3var with
     # max_tokens; Call 3 ran tool-full directly with max_tokens.
     assert len(calls) == 3
-    assert calls[0]["max_completion_tokens"] == 16_384
+    assert calls[0]["max_completion_tokens"] == 65_536
     assert "max_tokens" not in calls[0]
     assert calls[0]["extra_body"]["provider"] == expected_routing
     for retried in calls[1:]:
-        assert retried["max_tokens"] == 16_384
+        assert retried["max_tokens"] == 65_536
         assert "max_completion_tokens" not in retried
         assert retried["extra_body"]["provider"] == expected_routing
     # Installing the derived card makes the board harness replay the exact
@@ -1133,7 +1133,7 @@ def test_cap_field_retry_that_still_fails_aborts_with_provider_error(
     assert len(calls) == 2
     assert all(call["extra_body"]["provider"] == expected_routing for call in calls)
     assert "max_completion_tokens" in calls[0]
-    assert calls[1]["max_tokens"] == 16_384
+    assert calls[1]["max_tokens"] == 65_536
     assert report.card is None
     assert report.unscorable_reason is None
     assert report.aborted is not None

@@ -84,9 +84,7 @@ EXPECTED = {
     "gemini/gemini-4-carbon": ("json", None, 900, 16_384),
     "gemini/gemini-4-hydrogen": ("tool", None, 600, 16_384),
     "gemini/gemini-4-neon": ("tool", None, 600, 65_536),
-    # Written before onboarding: the board's default contract and the
-    # thinking class's timeout and starting budget.
-    "openrouter/amazon/ergo-1.0": ("tool", None, 300, 16_384),
+    "openrouter/amazon/ergo-1.0": ("tool", None, 600, 65_536),
 }
 
 

@@ -3979,13 +3979,13 @@ def test_gemini_4_neon_request_forces_the_answer_tool_and_sets_no_reasoning(
 def test_ergo_request_forces_the_answer_tool_routes_to_bedrock_us_and_sets_no_reasoning(
     mini_scenario,
 ):
-    """Amazon Ergo-1.0's card, written before the model's onboarding, takes
-    the board's forced answer tool and the thinking class's 300s timeout and
-    16,384-token starting budget. Amazon says the model always reasons and
-    that a reasoning effort of none is an error, so the request carries no
-    reasoning parameter, and no temperature or other sampling setting. Every
-    request goes to OpenRouter's amazon-bedrock/us endpoint alone, with
-    fallbacks off, and caches under a namespace that names that routing."""
+    """Amazon Ergo-1.0's onboarded card uses the forced answer tool with a
+    600s timeout and 65,536-token starting budget. Amazon says the model always
+    reasons and that a reasoning effort of none is an error, so the request
+    carries no reasoning parameter, and no temperature or other sampling
+    setting. Every request goes to OpenRouter's amazon-bedrock/us endpoint
+    alone, with fallbacks off, and caches under a namespace that names that
+    routing."""
     from policybench.eval_no_tools import (
         ANSWER_FUNCTION_NAME,
         _answer_contract_for_model,
@@ -4001,8 +4001,8 @@ def test_ergo_request_forces_the_answer_tool_routes_to_bedrock_us_and_sets_no_re
     }
     assert _answer_contract_for_model(model_id, env={}) == "tool"
     assert _thinking_configuration(model_id) == {"mode": "provider_default"}
-    assert _request_timeout_seconds(model_id) == 300
-    assert _initial_completion_budget_tokens(model_id, ["income_tax"]) == 16_384
+    assert _request_timeout_seconds(model_id) == 600
+    assert _initial_completion_budget_tokens(model_id, ["income_tax"]) == 65_536
 
     _, kwargs = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
     _, repair = _chat_completion_request_kwargs(
@@ -4021,8 +4021,8 @@ def test_ergo_request_forces_the_answer_tool_routes_to_bedrock_us_and_sets_no_re
         assert [tool["function"]["name"] for tool in request["tools"]] == [
             ANSWER_FUNCTION_NAME
         ]
-        assert request["max_completion_tokens"] == 16_384
-        assert request["timeout"] == 300
+        assert request["max_completion_tokens"] == 65_536
+        assert request["timeout"] == 600
         assert request["extra_body"] == {"provider": routing}
         assert request["cache"]["namespace"].endswith(
             ":openrouter/amazon/ergo-1.0:openrouter_provider="
