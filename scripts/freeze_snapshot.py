@@ -72,6 +72,7 @@ from policybench.reference_exclusions import (
     exclusion_basis,
     exclusion_keys,
     load_reference_exclusions,
+    read_reference_csv,
     scored_reference_for,
     verify_exclusions_against_reference,
 )
@@ -351,7 +352,7 @@ def reference_exclusions_block() -> dict:
             f"excluded outputs: only in exclusions {sorted(excluded - adjudicated)}, "
             f"only in adjudications {sorted(adjudicated - excluded)}"
         )
-    reference = pd.read_csv(RUN_DEST / "reference_outputs.csv")
+    reference = read_reference_csv(RUN_DEST / "reference_outputs.csv", exclusions)
     verify_exclusions_against_reference(reference, exclusions)
     by_input: dict[str, int] = {}
     by_root_cause: dict[str, int] = {}
@@ -1547,9 +1548,10 @@ UPGRADE_MODULE_PATHS = {
     ),
 }
 # Each later builder's note, oldest first: the 2026-10-10 upgrade's, the
-# 2026-10-12 one's, then the 2026-10-22 one's. Each builds households as the
-# 2026-09-29 upgrade did and pins the same inherited setup; a sidecar keeps
-# every upgrade's revision, so each note must still read as a later builder's.
+# 2026-10-12 one's, the 2026-10-22 one's, then the 2026-12-03 one's. Each
+# builds households as the 2026-09-29 upgrade did and pins the same inherited
+# setup; a sidecar keeps every upgrade's revision, so each note must still
+# read as a later builder's.
 UPGRADE_BUILDERS = tuple(
     f"reference_audit/{folder}/scripts/"
     "build_references_upgrade.py; households from "
@@ -1560,6 +1562,7 @@ UPGRADE_BUILDERS = tuple(
         "2026-10-09-engine-upgrade",
         "2026-10-12-engine-upgrade",
         "2026-10-22-engine-upgrade",
+        "2026-12-03-engine-upgrade",
     )
 )
 UPGRADE_BUILDER = UPGRADE_BUILDERS[-1]

@@ -30,6 +30,7 @@ from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+import finish_fable52  # noqa: E402
 import finish_terra as driver  # noqa: E402
 import release_20261006  # noqa: E402
 
@@ -453,6 +454,34 @@ def test_combined_audit_reader_never_discovers_alternatives_or_writes(
     (us / "predictions.csv").rename(us / "predictions.csv.gz")
     with pytest.raises(SystemExit, match="missing combined predictions.csv"):
         driver.load_combined_predictions(us)
+
+
+@pytest.mark.parametrize(
+    "prediction_reader",
+    [None, driver.load_combined_predictions, finish_fable52.load_combined_predictions],
+    ids=["default", "terra", "fable52"],
+)
+def test_audit_preserves_padded_scenario_ids(tmp_path, prediction_reader):
+    from policybench.audit import build_audit_cases
+    from policybench.prompts import make_no_tools_batch_prompt
+    from policybench.scenarios import Person, Scenario, scenario_manifest
+
+    country_dir = tmp_path / "us"
+    country_dir.mkdir()
+    (country_dir / "reference_outputs.csv").write_text(
+        "scenario_id,variable,value\n001,snap,300\n"
+    )
+    (country_dir / "predictions.csv").write_text(
+        "model,scenario_id,variable,prediction\nright,001,snap,300\nwrong,001,snap,0\n"
+    )
+    scenario = Scenario("001", "WI", "single", [Person("adult1", 35, 10_000)])
+    scenario_manifest([scenario]).to_csv(country_dir / "scenarios.csv", index=False)
+
+    (case,) = build_audit_cases(country_dir, prediction_reader=prediction_reader)
+
+    assert case.scenario_id == "001"
+    assert [(m.model, m.prediction) for m in case.wrong_models] == [("wrong", "$0.00")]
+    assert case.question == make_no_tools_batch_prompt(scenario, ["snap"])
 
 
 @pytest.fixture

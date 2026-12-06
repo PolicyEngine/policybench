@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -128,6 +129,55 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
+// Release dashboard-data-20261111 (PR #260, e61eea4c) produced the errata page.
+// Loading its frozen annotation CSVs from git preserves exhaustive checks of all
+// 481 row spans, 22 case-note spans, and 2 reference hypotheses after later
+// releases re-judge subsets of those cells.
+const RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c";
+const REPO_ROOT = new URL("../..", import.meta.url);
+
+function gitShow20261111(relPath: string): string {
+  return execFileSync("git", ["show", `${RELEASE_20261111_COMMIT}:${relPath}`], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function loadRelease20261111Texts() {
+  const annDir =
+    "annotations/us_full_run_20260612_policyengine_4_16_1_populace";
+  const rowAnnotations = new Map<string, Map<string, string>>();
+  const [rHeader, ...rRows] = parseCsv(
+    gitShow20261111(`${annDir}/us_audit_row_annotations.csv`),
+  );
+  const rAt = (name: string) => rHeader.indexOf(name);
+  for (const r of rRows) {
+    if (r.length < rHeader.length) continue;
+    const key = `${r[rAt("scenario_id")]}|${r[rAt("variable")]}`;
+    let byModel = rowAnnotations.get(key);
+    if (!byModel) {
+      byModel = new Map();
+      rowAnnotations.set(key, byModel);
+    }
+    byModel.set(r[rAt("model")], r[rAt("annotation")]);
+  }
+
+  const caseNotes = new Map<string, string>();
+  const hypotheses = new Map<string, string>();
+  const [cHeader, ...cRows] = parseCsv(
+    gitShow20261111(`${annDir}/us_case_notes.csv`),
+  );
+  const cAt = (name: string) => cHeader.indexOf(name);
+  for (const r of cRows) {
+    if (r.length < cHeader.length) continue;
+    const key = `${r[cAt("scenario_id")]}|${r[cAt("variable")]}`;
+    caseNotes.set(key, r[cAt("case_annotation")]);
+    hypotheses.set(key, r[cAt("reference_bug_hypothesis")]);
+  }
+  return { rowAnnotations, caseNotes, hypotheses };
+}
+
 // The text sidecar prepare-data writes for the live board: the case notes
 // and row sentences the scenario explorer shows.
 const explanations = JSON.parse(
@@ -183,11 +233,12 @@ describe("judge-text errata data", () => {
     });
   });
 
-  test("is for the release the live board shows", () => {
+  test("is for release dashboard-data-20261111, whose check produced the errata page", () => {
     expect(page.split("\n")[0]).toBe(
       `# Errata for the judge's texts in release ${JUDGE_TEXT_ERRATA.release}`,
     );
-    expect(artifact.tag).toBe(JUDGE_TEXT_ERRATA.release);
+    expect(JUDGE_TEXT_ERRATA.release).toBe("dashboard-data-20261111");
+    expect(artifact.tag).toBe("dashboard-data-20261203");
     const registry = parseDataVersionRegistry(registryJson);
     const live = registry.versions.find((v) => v.id === registry.default);
     expect(live && isLivePointerRef(live.artifact)).toBe(true);
@@ -212,28 +263,70 @@ describe("judge-text errata data", () => {
     }
   });
 
-  test("every quoted span occurs in the frozen text the app shows for its cell and place", () => {
-    const hypotheses = new Map<string, string>();
-    const [header, ...rows] = parseCsv(
-      readFileSync(
-        new URL(
-          "../../annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_case_notes.csv",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    );
-    const at = (name: string) => header.indexOf(name);
-    for (const row of rows) {
-      if (row.length < header.length) continue;
-      hypotheses.set(
-        `${row[at("scenario_id")]}|${row[at("variable")]}`,
-        row[at("reference_bug_hypothesis")],
-      );
-    }
-
+  test("every quoted span occurs verbatim in release dashboard-data-20261111's frozen texts (481 + 22 + 2)", () => {
+    const { rowAnnotations, caseNotes, hypotheses } =
+      loadRelease20261111Texts();
     let checks = 0;
     for (const entry of entries) {
+      const key = `${entry.scenarioId}|${entry.variable}`;
+      const rows = rowAnnotations.get(key);
+      for (const model of entry.models) {
+        expect(rows?.get(model) ?? "").toContain(rowSpan(entry, model));
+        checks++;
+      }
+      if (entry.caseNote) {
+        expect(caseNotes.get(key) ?? "").toContain(entry.span);
+        checks++;
+      }
+      if (entry.referenceHypothesis) {
+        expect(hypotheses.get(key) ?? "").toContain(entry.span);
+        checks++;
+      }
+    }
+    expect(checks).toBe(481 + 22 + 2);
+  });
+
+  test("the row lookup finds all 481 named rows against release dashboard-data-20261111's frozen texts", () => {
+    const { rowAnnotations } = loadRelease20261111Texts();
+    const expected = new Set<string>();
+    for (const entry of entries) {
+      for (const model of entry.models) {
+        expected.add(`${entry.cell}|${model}|${entries.indexOf(entry)}`);
+      }
+    }
+    const found = new Set<string>();
+    for (const cell of new Set(entries.map((entry) => entry.cell))) {
+      const sample = entries.find((entry) => entry.cell === cell)!;
+      const cellEntries = judgeTextErrataForCell(
+        sample.scenarioId,
+        sample.variable,
+        "1.1",
+        "1.1",
+      );
+      const rows = rowAnnotations.get(`${sample.scenarioId}|${sample.variable}`);
+      for (const [model, text] of rows ?? []) {
+        for (const entry of rowErrata(cellEntries, model, text)) {
+          found.add(`${cell}|${model}|${entries.indexOf(entry)}`);
+        }
+      }
+    }
+    expect(found.size).toBe(481);
+    expect([...found].sort()).toEqual([...expected].sort());
+  });
+
+  test("every quoted span on carried cells occurs verbatim in the live board text", () => {
+    const prov = JSON.parse(
+      readFileSync(
+        new URL("../../docs/adds1125/judge_provenance.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { verdicts: { case_id: string }[] };
+    const rejudged = new Set(prov.verdicts.map((v) => v.case_id));
+    const carriedEntries = entries.filter((entry) => !rejudged.has(entry.cell));
+    expect(carriedEntries.length).toBeGreaterThan(0);
+
+    let checks = 0;
+    for (const entry of carriedEntries) {
       const texts = cellTexts(entry);
       for (const model of entry.models) {
         expect(texts[model]?.annotation ?? "").toContain(rowSpan(entry, model));
@@ -249,22 +342,18 @@ describe("judge-text errata data", () => {
         expect([...notes][0]).toContain(entry.span);
         checks++;
       }
-      if (entry.referenceHypothesis) {
-        // The app does not show this field; the frozen case-note file holds it.
-        expect(
-          hypotheses.get(`${entry.scenarioId}|${entry.variable}`) ?? "",
-        ).toContain(entry.span);
-        checks++;
-      }
     }
-    expect(checks).toBe(481 + 22 + 2);
+    expect(checks).toBeGreaterThan(0);
   });
 
-  test("the row lookup finds exactly the rows each entry names, across every row of those cells", () => {
+  test("the row lookup finds exactly the named rows whose live text still contains the quoted span", () => {
     const expected = new Set<string>();
     for (const entry of entries) {
+      const texts = cellTexts(entry);
       for (const model of entry.models) {
-        expected.add(`${entry.cell}|${model}|${entries.indexOf(entry)}`);
+        if ((texts[model]?.annotation ?? "").includes(rowSpan(entry, model))) {
+          expected.add(`${entry.cell}|${model}|${entries.indexOf(entry)}`);
+        }
       }
     }
     const found = new Set<string>();
@@ -282,7 +371,7 @@ describe("judge-text errata data", () => {
         }
       }
     }
-    expect(found.size).toBe(481);
+    expect(found.size).toBeGreaterThan(0);
     expect([...found].sort()).toEqual([...expected].sort());
   });
 
@@ -356,12 +445,9 @@ describe("corrections beside the judge's texts", () => {
   const federal = "federal_income_tax_before_refundable_credits";
 
   test("a row erratum shows under that model's sentence, which stays as published", () => {
-    const entry = entryFor(
-      `us__scenario_000__${federal}`,
-      "row for Gemini 3.5 Flash",
-    );
-    const pred = row("scenario_000", federal, "gemini-3.5-flash");
-    const html = renderRow("scenario_000", federal, "gemini-3.5-flash");
+    const entry = entryFor("us__scenario_043__snap", "row for Claude Fable 5.2");
+    const pred = row("scenario_043", "snap", "claude-fable-5.2");
+    const html = renderRow("scenario_043", "snap", "claude-fable-5.2");
 
     expect(countCorrections(html)).toBe(1);
     expect(html).toContain("Correction from PolicyBench");
@@ -388,10 +474,15 @@ describe("corrections beside the judge's texts", () => {
       (e) => e.cell === cell && e.models.includes("claude-fable-5.2"),
     );
     expect(named.length).toBeGreaterThan(1);
+    const pred = {
+      ...row("scenario_032", "state_refundable_credits", "claude-fable-5.2"),
+      annotation: named.map((entry) => rowSpan(entry, "claude-fable-5.2")).join(" "),
+    };
     const html = renderRow(
       "scenario_032",
       "state_refundable_credits",
       "claude-fable-5.2",
+      { pred },
     );
     expect(countCorrections(html)).toBe(named.length);
     for (const entry of named) {
@@ -400,29 +491,25 @@ describe("corrections beside the judge's texts", () => {
   });
 
   test("a case-note erratum renders under the case note it corrects", () => {
-    const cell = "us__scenario_032__state_refundable_credits";
+    const cell = "us__scenario_043__snap";
     const cellEntries = judgeTextErrataForCell(
-      "scenario_032",
-      "state_refundable_credits",
+      "scenario_043",
+      "snap",
       "1.1",
       "1.1",
     );
-    const note = row(
-      "scenario_032",
-      "state_refundable_credits",
-      "claude-fable-5.2",
-    ).caseAnnotation;
+    const note = row("scenario_043", "snap", "claude-fable-5.2").caseAnnotation;
     const onNote = caseNoteErrata(cellEntries, note);
     expect(onNote).toEqual(
       entries.filter((e) => e.cell === cell && e.caseNote),
     );
-    expect(onNote).toHaveLength(2);
+    expect(onNote).toHaveLength(1);
     const html = flat(
       renderToStaticMarkup(
         createElement(JudgeTextCorrections, { errata: onNote }),
       ),
     );
-    expect(countCorrections(html)).toBe(2);
+    expect(countCorrections(html)).toBe(1);
     for (const entry of onNote) {
       expect(html).toContain(`On “${escapeHtml(entry.span)}”:`);
       expect(html).toContain(escapeHtml(entry.correction));
@@ -473,7 +560,7 @@ describe("corrections beside the judge's texts", () => {
 
   const judgeLine =
     "This note began as text that a judge model (GPT-5.6 Sol, Claude Opus 5 or Claude Opus 5.5) wrote after scoring; PolicyBench has since reworded some of these notes and has checked only some of them, and the ";
-  const errataClause = `<a href="${JUDGE_TEXT_ERRATA_URL}" class="underline underline-offset-2 hover:text-text">errata</a> list the statements this release’s check found wrong.`;
+  const errataClause = `<a href="${JUDGE_TEXT_ERRATA_URL}" class="underline underline-offset-2 hover:text-text">errata</a> list the statements release ${JUDGE_TEXT_ERRATA.release}’s check found wrong.`;
 
   test("a judge's note carries the line on who wrote it, who reworded it and what the errata cover", () => {
     const html = renderRow("scenario_000", federal, "claude-fable-5");

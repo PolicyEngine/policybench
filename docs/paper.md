@@ -52,7 +52,7 @@ The manifest at `paper/snapshot/20260501/manifest.json` lists:
   pinned release URL, byte count, and sha256 for each dashboard payload
 - `rendered_paper_artifacts`, with the rendered PDF and web bundle hashes
 - `reference_output_refresh`, with the policyengine-us version that computes
-  each scored reference (2.60.0 in this snapshot) and the policyengine.py
+  each scored reference (2.165.7 in this snapshot) and the policyengine.py
   version it records for provenance. Its dataset fields name the reference
   runtime's default dataset (build populace-us-2024-spm-20260915, from the
   policyengine.py 6.1.2 bundle), which reference computation does not read:
@@ -67,8 +67,8 @@ The manifest at `paper/snapshot/20260501/manifest.json` lists:
 - `population_weight_artifact`, with the committed scoring-weight path and
   sha256
 - `audit_annotation_artifacts`, with the row and case audit file hashes. The
-  frozen annotations cover 9,132 scored rows whose legacy threshold score is
-  below 1: 9,128 of 9,128 exact-match misses and 4 exact hits. Another 2,497
+  frozen annotations cover 9,533 scored rows whose legacy threshold score is
+  below 1: 9,529 of 9,529 exact-match misses and 4 exact hits. Another 2,953
   scored rows have bounded score below 100 but were outside that selection and
   are not annotated. A judge_provenance block tallies which judge model produced
   each case verdict.
@@ -76,7 +76,7 @@ The manifest at `paper/snapshot/20260501/manifest.json` lists:
   because their reference rests on a reference-engine defect the audits found,
   depends on an input the prompt never states, or rests on an amount published
   after the reference freeze (50 in this snapshot, five of them engine-defect
-  records whose defect policyengine-us 2.60.0 fixes but which also move under an
+  records whose defect policyengine-us 2.165.7 fixes but which also move under an
   input the prompt does not state; 1,934 of 1,984 outputs per model are scored),
   the file's hash, and the tallies by unlisted input and by engine-defect root
   cause.

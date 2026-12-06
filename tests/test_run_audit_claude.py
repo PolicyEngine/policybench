@@ -71,6 +71,7 @@ ALLOWED_ENV = {
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_CODE_SAFE_MODE",
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
 }
 FAKE_CLAUDE = """#!{python}
 import hashlib, json, os, sys
@@ -113,6 +114,7 @@ session = f"session-{{number}}"
     "effort": os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"),
     "safe_mode": os.environ.get("CLAUDE_CODE_SAFE_MODE"),
     "no_claude_mds": os.environ.get("CLAUDE_CODE_DISABLE_CLAUDE_MDS"),
+    "no_advisor_tool": os.environ.get("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
     "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
 }}))
 if fake["error"]:
@@ -340,6 +342,7 @@ def test_each_judge_runs_isolated_on_the_lanes_login(lane):
         assert _flag(argv, "--setting-sources") == "project,local"
         assert _flag(argv, "--effort") == "xhigh"
         assert call["safe_mode"] == "1" and call["no_claude_mds"] == "1"
+        assert call["no_advisor_tool"] == "1"
         # A fresh empty directory, outside the repository and the audit.
         cwd = Path(call["cwd"]).resolve()
         assert call["cwd_entries"] == []
@@ -863,6 +866,7 @@ def test_the_desktop_opt_in_runs_on_the_desktop_login_and_records_it(lane, confi
         assert _flag(argv, "--effort") == "xhigh" and call["effort"] == "xhigh"
         assert "--strict-mcp-config" in argv and "--disable-slash-commands" in argv
         assert call["safe_mode"] == "1" and call["no_claude_mds"] == "1"
+        assert call["no_advisor_tool"] == "1"
         assert call["cwd_entries"] == []
         assert Path(call["cwd"]).resolve().parent == scratch.resolve()
     for name in CASES:
@@ -1504,3 +1508,96 @@ def test_the_runner_and_the_driver_read_account_data_alike(
     work = Path(tempfile.mkdtemp(dir=tmp_path))
     should = where == "judges_words" or not _carries_account_data(blob)
     assert _judge_both(work, events, PROMPT.encode(), monkeypatch) == (should, should)
+
+
+API_KEY_OPT_IN = {
+    "JUDGE_ALLOW_API_KEY": "1",
+    "CLAUDE_CODE_OAUTH_TOKEN": None,
+    "ANTHROPIC_API_KEY": "test-first-party-api-key",
+    "AUDIT_ACCOUNT": (
+        "claude api_key login (first-party ANTHROPIC_API_KEY), Max 2026-12-03"
+    ),
+}
+API_KEY_AUTH = {
+    "loggedIn": True,
+    "authMethod": "api_key",
+    "apiProvider": "firstParty",
+    "apiKeySource": "ANTHROPIC_API_KEY",
+    "email": None,
+    "orgId": None,
+}
+
+
+def test_the_api_key_opt_in_runs_isolated_and_forwards_only_api_key(lane):
+    """JUDGE_ALLOW_API_KEY=1 forwards ANTHROPIC_API_KEY into the isolated empty
+    config dir while stripping CLAUDE_CODE_OAUTH_TOKEN and all other env vars."""
+    audit, _, scratch, run = lane
+    result, calls = run(API_KEY_OPT_IN, auth=API_KEY_AUTH)
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert len(calls) == 2
+    checks = [json.loads(p.read_text()) for p in sorted(run.calls.glob("auth-*.json"))]
+    for seen in [*calls, *checks]:
+        extra = {k for k in seen["env"] if not k.startswith("__CF")} - (
+            ALLOWED_ENV | {"ANTHROPIC_API_KEY"}
+        )
+        assert extra == set(), extra
+        assert "CLAUDE_CODE_OAUTH_TOKEN" not in seen["env"]
+        assert "ANTHROPIC_BASE_URL" not in seen["env"]
+    for call in calls:
+        assert "ANTHROPIC_API_KEY" in call["env"]
+        assert call["cwd_entries"] == []
+        assert Path(call["cwd"]).resolve().parent == scratch.resolve()
+    for name in CASES:
+        meta = json.loads((audit / "cases" / name / "verdict.meta.json").read_text())
+        assert meta["judge_account_declared"] == API_KEY_OPT_IN["AUDIT_ACCOUNT"]
+        assert meta["judge_auth"] == {"method": "api_key", "account": None, "org": None}
+        assert meta["judge_isolation"]["transcript_tool_calls"] == 0
+
+
+@pytest.mark.parametrize(
+    "env_changes, fake, message",
+    [
+        ({"JUDGE_ALLOW_API_KEY": "yes"}, {}, "must be 1 or unset"),
+        ({"JUDGE_ALLOW_API_KEY": "0"}, {}, "must be 1 or unset"),
+        (
+            {"JUDGE_ALLOW_DESKTOP_LOGIN": "1"},
+            {},
+            "cannot both be set",
+        ),
+        (
+            {"CLAUDE_CODE_OAUTH_TOKEN": "lane-token"},
+            {},
+            "takes no lane token",
+        ),
+        ({"ANTHROPIC_API_KEY": None}, {}, "requires ANTHROPIC_API_KEY"),
+        ({"AUDIT_ACCOUNT": None}, {}, "requires AUDIT_ACCOUNT"),
+        ({"CLAUDE_CONFIG_DIR": "DESKTOP"}, {}, "desktop login"),
+        ({}, {"auth": {**API_KEY_AUTH, "authMethod": "oauth_token"}}, "not api_key"),
+        (
+            {},
+            {"auth": {**API_KEY_AUTH, "apiKeySource": "apiKeyHelper"}},
+            "requires apiKeySource 'ANTHROPIC_API_KEY'",
+        ),
+        (
+            {},
+            {"auth": {**API_KEY_AUTH, "apiProvider": "bedrock"}},
+            "not a first-party",
+        ),
+    ],
+)
+def test_the_api_key_opt_in_refuses_bad_settings(lane, env_changes, fake, message):
+    """JUDGE_ALLOW_API_KEY=1 refuses invalid values, mixing with desktop or
+    oauth token, missing key/account, desktop config dir, or non-env api keys."""
+    audit, _, _, run = lane
+    home = audit.parent / "home"
+    resolved = {
+        k: (str(home / ".claude") if v == "DESKTOP" else v)
+        for k, v in env_changes.items()
+    }
+    result, calls = run(
+        {**API_KEY_OPT_IN, **resolved},
+        **{"auth": API_KEY_AUTH, **fake},
+    )
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert calls == []

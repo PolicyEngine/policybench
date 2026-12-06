@@ -23,7 +23,7 @@ const NUMBER_WORDS = [
 ];
 
 export const NOTES_INTRO =
-  "Dated records of board changes and findings. Each note names the data release its numbers come from, and a test in the repository checked every number against the frozen snapshot of that release.";
+  "Dated records of board changes and findings. Each note names its board release. Repository tests check many figures against frozen snapshots and other committed evidence.";
 
 export function formatNoteDate(date: string): string {
   return new Intl.DateTimeFormat("en-US", {

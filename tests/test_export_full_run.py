@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
 from policybench.case_annotations import wrong_prediction_rows
 from policybench.full_run_export import (
     ReferenceProvenanceError,
@@ -41,6 +42,23 @@ def test_load_predictions_prefers_by_model_outputs(tmp_path: Path) -> None:
     assert sorted(predictions["model"]) == ["model_a", "model_b"]
     written = pd.read_csv(country_dir / "predictions.csv")
     assert sorted(written["model"]) == ["model_a", "model_b"]
+
+
+def test_load_predictions_rejects_duplicate_keys_with_mixed_csv_inference(
+    tmp_path: Path,
+) -> None:
+    by_model = tmp_path / "by_model"
+    by_model.mkdir()
+    combined = tmp_path / "predictions.csv"
+    original = b"model,scenario_id,variable,prediction\nmodel-a,1,snap,100\n"
+    combined.write_bytes(original)
+    (by_model / "first.csv").write_bytes(original)
+    (by_model / "second.csv").write_bytes(original + b"model-a,s002,snap,0\n")
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        load_predictions(tmp_path)
+
+    assert combined.read_bytes() == original
 
 
 def test_load_predictions_falls_back_to_root_predictions(tmp_path: Path) -> None:
@@ -677,6 +695,106 @@ def test_export_rejects_duplicate_canonical_prediction_keys(tmp_path):
 
     with pytest.raises(ValueError, match="Duplicate prediction rows"):
         export_full_run(run_dir, reference_digest=pin, skip_app_data=True)
+
+
+def test_export_preserves_combined_predictions_when_by_model_rows_repeat(
+    tmp_path, monkeypatch
+):
+    import hashlib
+
+    from policybench.full_run_export import export_country
+
+    # Exercise isolation from an inherited empty override.
+    monkeypatch.setenv(REASONING_EFFORT_OVERRIDE_ENV, "")
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV)
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    reference.write_text("scenario_id,variable,value\ns001,snap,100\n")
+    combined = country_dir / "predictions.csv"
+    original = b"model,scenario_id,variable,prediction\nmodel-a,s001,snap,100\n"
+    combined.write_bytes(original)
+    by_model = country_dir / "by_model"
+    by_model.mkdir()
+    (by_model / "model-a.csv").write_bytes(original)
+    (by_model / "duplicate.csv").write_bytes(original)
+    pin = hashlib.sha256(reference.read_bytes()).hexdigest()
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        export_country(country_dir, reference_digest=pin)
+
+    assert combined.read_bytes() == original
+
+
+def test_export_country_joins_numeric_scenario_ids(tmp_path, monkeypatch):
+    import hashlib
+
+    from policybench.full_run_export import export_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    reference.write_text("scenario_id,variable,value\n1,snap,100\n")
+    (country_dir / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        "1,us,CA,1,0,10000\n"
+    )
+    shard = country_dir / "by_model" / "model-a.csv"
+    shard.parent.mkdir()
+    shard.write_text("model,scenario_id,variable,prediction\nmodel-a,1,snap,100\n")
+    pin = hashlib.sha256(reference.read_bytes()).hexdigest()
+
+    export_country(country_dir, reference_digest=pin)
+
+    assert (country_dir / "predictions.csv").read_bytes() == shard.read_bytes()
+    payload = json.loads((country_dir / "data.json").read_text())
+    assert payload["scenarios"]["1"]["totalIncome"] == 10000
+    row = payload["scenarioPredictions"]["1"]["snap"]["model-a"]
+    assert row["groundTruth"] == row["prediction"] == row["thresholdScore"] == 100
+
+
+def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
+    import hashlib
+
+    from policybench.full_run_export import export_country
+    from policybench.reference_exclusions import (
+        FILENAME,
+        UNLISTED_INPUT,
+        ReferenceExclusionError,
+    )
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    reference.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
+    (country_dir / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        "NA,us,CA,1,0,0\n43,us,CA,1,0,10000\n"
+    )
+    (country_dir / "predictions.csv").write_text(
+        "model,scenario_id,variable,prediction\nmodel-a,NA,ssi,0\nmodel-a,43,snap,500\n"
+    )
+    (country_dir / FILENAME).write_text(
+        json.dumps(
+            {
+                "exclusions": [
+                    {
+                        "scenario_id": "<NA>",
+                        "variable": "ssi",
+                        "reason_code": UNLISTED_INPUT,
+                        "unlisted_input": "disability",
+                        "alternative_reading": "test",
+                        "frozen_value": 0.0,
+                        "alternative_value": 1000.0,
+                        "evidence": "test",
+                        "engine_version": "test",
+                        "decided_on": "2026-10-01",
+                        "decided_by": "test",
+                    }
+                ]
+            }
+        )
+    )
+    pin = hashlib.sha256(reference.read_bytes()).hexdigest()
+
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        export_country(country_dir, reference_digest=pin)
 
 
 def test_export_full_run_cli_requires_a_digest_for_legacy_sidecars(

@@ -8,6 +8,7 @@ import {
   NotesPageContent,
   interpolateNoteText,
 } from "../src/components/NotesContent";
+import { MODEL_RELEASE_DATES } from "../src/modelMeta";
 import { notes } from "../src/notes";
 import artifact from "../src/data.artifact.json";
 import paperSnapshot from "../src/paperSnapshot.json";
@@ -110,41 +111,91 @@ describe("notes", () => {
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });
 
-  test("the newest note is the frozen release's, ahead of the October 31 one", () => {
+  test("the newest note is the frozen release's, ahead of the November 13 one", () => {
     // The live pointer names the frozen release (src/data.artifact.json).
-    expect(notes[0].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
+    expect(notes[0].slug).toBe("2026-12-04-five-models-join-the-board");
     expect(notes[0].release).toBe(artifact.tag);
     expect(notes[0].boardSnapshot).toBe(paperSnapshot.snapshotDate);
     expect(notes[0].slug.startsWith(notes[0].date)).toBe(true);
+    // The November 13 release note keeps release 20261111 and its board
+    // snapshot.
+    expect(notes[1].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
+    expect(notes[1].release).toBe("dashboard-data-20261111");
+    expect(notes[1].boardSnapshot).toBe("2026-11-11");
+    expect(notes[1].slug.startsWith(notes[1].date)).toBe(true);
     // The October 31 release note keeps release 20261027 and its board
     // snapshot.
-    expect(notes[1].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
-    expect(notes[1].release).toBe("dashboard-data-20261027");
-    expect(notes[1].boardSnapshot).toBe("2026-10-27");
-    expect(notes[1].slug.startsWith(notes[1].date)).toBe(true);
+    expect(notes[2].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
+    expect(notes[2].release).toBe("dashboard-data-20261027");
+    expect(notes[2].boardSnapshot).toBe("2026-10-27");
+    expect(notes[2].slug.startsWith(notes[2].date)).toBe(true);
     // The October 20 tool-pilot note, the October 19 America.gov note and the
     // October 14 release note keep release 20261014 and its board snapshot.
-    expect(notes[2].slug).toBe(
+    expect(notes[3].slug).toBe(
       "2026-10-20-given-a-policyengine-tool-three-models-score-above-99",
     );
-    expect(notes[3].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
-    expect(notes[4].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
-    for (const note of notes.slice(2, 5)) {
+    expect(notes[4].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
+    expect(notes[5].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
+    for (const note of notes.slice(3, 6)) {
       expect(note.release).toBe("dashboard-data-20261014");
       expect(note.boardSnapshot).toBe("2026-10-14");
       expect(note.slug.startsWith(note.date)).toBe(true);
     }
     // The October 13 and October 10 notes keep their own releases and board
     // snapshots.
-    expect(notes[5].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
-    expect(notes[5].release).toBe("dashboard-data-20261013");
-    expect(notes[5].boardSnapshot).toBe("2026-10-13");
-    expect(notes[6].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
-    expect(notes[6].release).toBe("dashboard-data-20261010");
-    expect(notes[6].boardSnapshot).toBe("2026-10-10");
-    expect(notes[7].slug).toBe(
+    expect(notes[6].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
+    expect(notes[6].release).toBe("dashboard-data-20261013");
+    expect(notes[6].boardSnapshot).toBe("2026-10-13");
+    expect(notes[7].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
+    expect(notes[7].release).toBe("dashboard-data-20261010");
+    expect(notes[7].boardSnapshot).toBe("2026-10-10");
+    expect(notes[8].slug).toBe(
       "2026-10-06-policybench-stops-scoring-eight-tax-outputs",
     );
+  });
+
+  test("the December 4 five-models note renders its figures", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-12-04-five-models-join-the-board",
+    )!;
+    const markup = renderToStaticMarkup(
+      createElement(NoteArticle, { note, titleLevel: "h1" }),
+    );
+    expect(markup).toContain(
+      "PolicyBench added five models to its 2026-12-03 snapshot, bringing the board to 57 models: Google&#x27;s Gemini 4 Hydrogen, Gemini 4 Neon and Gemini 4 Carbon, and OpenAI&#x27;s GPT-6.2 Sol and GPT-6.2 Astra.",
+    );
+    expect(markup).toContain(
+      "Gemini 4 Hydrogen gets 95.3% of answers right and takes #1 of 57, leading GPT-6 Sol (95.2%, #2) by 0.19 percentage points from a single run on the 100 households.",
+    );
+    expect(markup).toContain(
+      "GPT-6.2 Sol gets 94.5% (#3) and GPT-6.2 Astra 94.1% (#4), against 93.1% (#6) for GPT-6.1 Terra and 90.2% (#16) for GPT-6.1 Sol.",
+    );
+    expect(markup).toContain(
+      "Gemini 4 Neon gets 92.9% (#8) and Gemini 4 Carbon 92.1% (#9), against 88.6% (#19) for Gemini 4 Argon.",
+    );
+    expect(markup).toContain("Gemini 4 Neon ranks #20.");
+    expect(markup).toContain(
+      "Gemini 4 Neon&#x27;s misses include 63 outputs it left blank after exhausting its output ceiling, and Gemini 4 Carbon&#x27;s include 32.",
+    );
+    expect(markup).toContain(closing);
+    expect(markup).toContain(
+      "PolicyBench moved US scored references from policyengine-us 2.60.0 to 2.165.7",
+    );
+    expect(markup).toContain(
+      "Sixteen excluded outputs differ from the values they held at exclusion by more than $1 on 2.165.7, including two that moved by more than $1 from 2.60.0; PolicyBench rechecked all 16 and kept all 50 exclusions.",
+    );
+    expect(markup).toContain(
+      "PolicyBench checked PyPI on 2026-12-04: policyengine-us 2.165.8, the newest release at that check, gives the same value as 2.165.7 for all 1,984 outputs.",
+    );
+    expect(markup).toContain(
+      "On 2026-12-01 and 2026-12-03, Claude Opus 5.5 judged 174 audit cases",
+    );
+    expect(markup).toContain(
+      "PolicyBench kept prior decisions on all nine references the judge flagged as suspect (seven excluded outputs and two affirmed references).",
+    );
+    expect(markup).toContain("168 on 2026-12-01 and six on 2026-12-03");
+    expect(markup).toContain("six Claude Opus 5.5 judge cases");
+    expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });
 
   test("the Claude Fable 5.2 note renders its figures", () => {
@@ -400,7 +451,7 @@ describe("notes", () => {
       "not board rows, since the board scores models answering alone, and the result is circular",
     );
     expect(markup).toContain(
-      "1,065 of the 1,632 facts the prompts state, not counting ages and wages",
+      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name with underscores replaced by spaces, ignoring case.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/tool_pilot_20261015.csv"',
@@ -463,7 +514,7 @@ describe("notes", () => {
     );
     expect(markup).toContain("it replied to the prompt for a Virginia single parent of two.");
     expect(markup).toContain(
-      "The General Services Administration has run America.gov since September 29.",
+      "The General Services Administration runs America.gov.",
     );
     expect(markup).toContain(
       "Between October 14 and 18, PolicyBench sent each of its 100 households to America.gov in a new chat, with the board&#x27;s own prompt in the JSON answer format. It scored every reply as it scores the board.",
@@ -484,12 +535,27 @@ describe("notes", () => {
       "PolicyBench tested America.gov once and skipped the last retry it gives board models, in which it asks again, one at a time, for each answer still missing.",
     );
     expect(markup).toContain(
-      "If PolicyBench ran that retry, it would need at least 73 more chats, and America.gov could rise to 89.8% at most.",
+      "If PolicyBench ran that retry, it would need at least 73 more chats, and America.gov could rise to 89.9% at most.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/america_gov_20261019.csv"',
     );
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+  });
+
+  test("the Gemini 4 Argon note names the public API release date", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-10-14-gemini-4-argon-joins-the-board",
+    )!;
+    const releaseDate = new Date(MODEL_RELEASE_DATES["gemini-4-argon"]);
+    const dateLabel = releaseDate.toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    expect(note.paragraphs[1]).toContain(
+      `released it on the Gemini API on ${dateLabel}.`,
+    );
   });
 
   test("the Gemini 4 Argon note renders its figures", () => {

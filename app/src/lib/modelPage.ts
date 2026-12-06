@@ -100,8 +100,8 @@ export function programRows(bench: BenchData, model: string): ProgramRow[] {
 }
 
 /**
- * The model's worst misses on positive-dollar references, plus unparsed
- * responses. Binary eligibility flags are excluded — a flipped flag has no
+ * The model's worst misses, including unparsed answers, on positive reference
+ * amounts. Binary eligibility flags are excluded — a flipped flag has no
  * meaningful error magnitude to rank by.
  */
 export function hardestCases(

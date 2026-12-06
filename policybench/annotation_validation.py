@@ -14,6 +14,7 @@ from policybench.annotation_taxonomy import (
     validate_failure_subtype,
 )
 from policybench.full_run_export import (
+    PREDICTION_KEY_DTYPES,
     load_annotations,
     load_case_annotations,
     load_predictions,
@@ -22,6 +23,7 @@ from policybench.reference_exclusions import (
     exclusion_keys,
     exclusions_path_for,
     load_reference_exclusions,
+    read_reference_csv,
     split_reference,
 )
 
@@ -81,8 +83,10 @@ def scored_reference(country_dir: Path) -> tuple[pd.DataFrame, list[dict]]:
     reference_path = country_dir / "reference_outputs.csv"
     if not reference_path.exists():
         reference_path = country_dir / "ground_truth.csv"
-    reference = pd.read_csv(reference_path)
     exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
+    reference = read_reference_csv(
+        reference_path, exclusions, dtype=PREDICTION_KEY_DTYPES
+    )
     scored, _ = split_reference(reference, exclusions)
     return scored, exclusions
 
@@ -206,7 +210,10 @@ def _read_row_annotations(annotation_dir: Path, country: str) -> pd.DataFrame:
         raise FileNotFoundError(
             f"No row annotation files found for {country} in {annotation_dir}."
         )
-    annotations = pd.concat((pd.read_csv(path) for path in files), ignore_index=True)
+    annotations = pd.concat(
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        ignore_index=True,
+    )
     annotations["failure_source"] = annotations["failure_source"].map(
         validate_failure_source
     )
@@ -220,7 +227,7 @@ def _read_case_annotations(annotation_dir: Path, country: str) -> pd.DataFrame:
     path = annotation_dir / f"{country}_case_notes.csv"
     if not path.exists():
         raise FileNotFoundError(f"Missing {path}.")
-    return pd.read_csv(path)
+    return pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES)
 
 
 def _snapshot_country_dir(snapshot_dir: Path, country: str) -> Path:
@@ -242,7 +249,9 @@ def validate_snapshot_audit(
     country_dir = _snapshot_country_dir(snapshot_dir, country)
     reference, exclusions = scored_reference(country_dir)
     excluded_keys = exclusion_keys(exclusions)
-    predictions = pd.read_csv(country_dir / "predictions.csv.gz")
+    predictions = pd.read_csv(
+        country_dir / "predictions.csv.gz", dtype=PREDICTION_KEY_DTYPES
+    )
     wrong = wrong_prediction_rows_from_frames(reference, predictions)
     annotations = _read_row_annotations(annotations_dir, country)
     case_annotations = _read_case_annotations(annotations_dir, country)

@@ -61,10 +61,10 @@ describe("serving sensitivity", () => {
         wouldRank: rank,
       }),
     );
-    expect(rank).toBe(9);
-    expect(html).toContain("auto 91.4 · #9");
+    expect(rank).toBe(14);
+    expect(html).toContain("auto 91.4 · #14");
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
-    expect(html).toContain("would rank #9");
+    expect(html).toContain("would rank #14");
     expect(html).toContain("(+8.1 against its 83.3% on the unfiltered board)");
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");
     expect(html).toContain("issues/139");
@@ -86,8 +86,8 @@ describe("serving sensitivity", () => {
     // GPT-6 Astra's 91.728 and Claude Sonnet 5.5's 91.666, which rounds level
     // with it.
     expect(rank).toBe(fable51Summary.sensitivity.would_rank);
-    expect(rank).toBe(7);
-    expect(html).toContain("auto 91.7 · #7");
+    expect(rank).toBe(12);
+    expect(html).toContain("auto 91.7 · #12");
     expect(html).toContain("(+0.8 against its 90.8% on the unfiltered board)");
     expect(html).toContain("rejects forced tool calls");
     expect(html).toContain("compares transports");
@@ -107,8 +107,8 @@ describe("serving sensitivity", () => {
       }),
     );
     expect(rank).toBe(haiku55Summary.sensitivity.would_rank);
-    expect(rank).toBe(13);
-    expect(html).toContain("auto 88.8 · #13");
+    expect(rank).toBe(18);
+    expect(html).toContain("auto 88.8 · #18");
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
     expect(html).toContain("(+9.6 against its 79.2% on the unfiltered board)");
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");

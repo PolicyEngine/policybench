@@ -13,7 +13,7 @@
   },
   "evidence_summary": {
     "registry": 29,
-    "run_state": 23
+    "run_state": 28
   },
   "models": {
     "claude-fable-5": {
@@ -934,6 +934,177 @@
       "shared_completion_budget_tokens": 16384,
       "tool_choice": "forced"
     },
+    "gemini-4-carbon": {
+      "answer_contract": "json",
+      "evidence": {
+        "compared_columns": [
+          "scenario_id",
+          "variable",
+          "prediction",
+          "explanation",
+          "raw_response",
+          "provider_resolved_model",
+          "prompt_tokens",
+          "completion_tokens",
+          "error"
+        ],
+        "fields": [
+          "answer_contract",
+          "chunk_size",
+          "completion_budget_ceiling",
+          "fingerprint_version",
+          "initial_completion_budget_tokens",
+          "max_repair_rounds",
+          "model_id",
+          "prompt_contract_version",
+          "request_timeout_seconds",
+          "thinking",
+          "tool_choice_mode"
+        ],
+        "frozen_rows_sha256": "824ff7d23c288bac727e86cf51bce1513d739f2aea7084edf75b68ba46c9c4ff",
+        "kind": "run_state",
+        "rows_match": true,
+        "run": "carbon-runs/carbon",
+        "source_predictions_sha256": "3a822b713560c9ac04ace33b1a08b804973bed59d9e4053544a2b5f64f7aed54",
+        "source_rows_sha256": "824ff7d23c288bac727e86cf51bce1513d739f2aea7084edf75b68ba46c9c4ff",
+        "treatment_fingerprint": {
+          "answer_contract": "json",
+          "chunk_size": null,
+          "completion_budget_ceiling": 32768,
+          "fingerprint_version": 3,
+          "initial_completion_budget_tokens": 16384,
+          "max_repair_rounds": 2,
+          "model_id": "gemini/gemini-4-carbon",
+          "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+          "request_timeout_seconds": 900,
+          "thinking": {
+            "mode": "provider_default"
+          },
+          "tool_choice_mode": null
+        }
+      },
+      "provider_id": "gemini/gemini-4-carbon",
+      "reasoning_setup": "provider default; 16,384-token shared budget",
+      "registry_derived": [],
+      "request_shape": "whole scenario",
+      "request_timeout_seconds": 900,
+      "shared_completion_budget_tokens": 16384,
+      "tool_choice": null
+    },
+    "gemini-4-hydrogen": {
+      "answer_contract": "tool",
+      "evidence": {
+        "compared_columns": [
+          "scenario_id",
+          "variable",
+          "prediction",
+          "explanation",
+          "raw_response",
+          "provider_resolved_model",
+          "prompt_tokens",
+          "completion_tokens",
+          "error"
+        ],
+        "fields": [
+          "answer_contract",
+          "chunk_size",
+          "completion_budget_ceiling",
+          "fingerprint_version",
+          "initial_completion_budget_tokens",
+          "max_repair_rounds",
+          "model_id",
+          "prompt_contract_version",
+          "request_timeout_seconds",
+          "thinking",
+          "tool_choice_mode"
+        ],
+        "frozen_rows_sha256": "4bb7c30894dbd82a1db641a0f4504b07b3386374caa8aa17ae313202aca854d0",
+        "kind": "run_state",
+        "rows_match": true,
+        "run": "hydrogen-runs/hydrogen",
+        "source_predictions_sha256": "b1ac4db7afd227e5d1bd7f0e0d218ffca3c22aeed62cd326920f0e0f78582b08",
+        "source_rows_sha256": "4bb7c30894dbd82a1db641a0f4504b07b3386374caa8aa17ae313202aca854d0",
+        "treatment_fingerprint": {
+          "answer_contract": "tool",
+          "chunk_size": null,
+          "completion_budget_ceiling": 65536,
+          "fingerprint_version": 3,
+          "initial_completion_budget_tokens": 16384,
+          "max_repair_rounds": 2,
+          "model_id": "gemini/gemini-4-hydrogen",
+          "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+          "request_timeout_seconds": 600,
+          "thinking": {
+            "mode": "provider_default"
+          },
+          "tool_choice_mode": "forced"
+        }
+      },
+      "provider_id": "gemini/gemini-4-hydrogen",
+      "reasoning_setup": "provider default; 16,384-token shared budget",
+      "registry_derived": [],
+      "request_shape": "whole scenario",
+      "request_timeout_seconds": 600,
+      "shared_completion_budget_tokens": 16384,
+      "tool_choice": "forced"
+    },
+    "gemini-4-neon": {
+      "answer_contract": "tool",
+      "evidence": {
+        "compared_columns": [
+          "scenario_id",
+          "variable",
+          "prediction",
+          "explanation",
+          "raw_response",
+          "provider_resolved_model",
+          "prompt_tokens",
+          "completion_tokens",
+          "error"
+        ],
+        "fields": [
+          "answer_contract",
+          "chunk_size",
+          "completion_budget_ceiling",
+          "fingerprint_version",
+          "initial_completion_budget_tokens",
+          "max_repair_rounds",
+          "model_id",
+          "prompt_contract_version",
+          "request_timeout_seconds",
+          "thinking",
+          "tool_choice_mode"
+        ],
+        "frozen_rows_sha256": "0ab1c1b768bb4af78f426c0d7a86cafdf2f68837fb3d53720a37a4a0014002bb",
+        "kind": "run_state",
+        "rows_match": true,
+        "run": "neon-runs/neon",
+        "source_predictions_sha256": "ca49184c5daac94f1c7a58fba514a21a7572501ab81b403927d24c05933ff4c3",
+        "source_rows_sha256": "0ab1c1b768bb4af78f426c0d7a86cafdf2f68837fb3d53720a37a4a0014002bb",
+        "treatment_fingerprint": {
+          "answer_contract": "tool",
+          "chunk_size": null,
+          "completion_budget_ceiling": 65536,
+          "fingerprint_version": 3,
+          "initial_completion_budget_tokens": 65536,
+          "max_repair_rounds": 2,
+          "model_id": "gemini/gemini-4-neon",
+          "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+          "request_timeout_seconds": 600,
+          "thinking": {
+            "mode": "provider_default"
+          },
+          "tool_choice_mode": "forced"
+        }
+      },
+      "provider_id": "gemini/gemini-4-neon",
+      "reasoning_setup": "provider default; 65,536-token shared budget",
+      "registry_derived": [],
+      "request_shape": "whole scenario",
+      "request_timeout_seconds": 600,
+      "shared_completion_budget_tokens": 65536,
+      "tool_choice": "forced"
+    },
     "glm-5.2": {
       "answer_contract": "json",
       "evidence": {
@@ -1411,6 +1582,120 @@
       "shared_completion_budget_tokens": 16384,
       "tool_choice": "forced"
     },
+    "gpt-6.2-astra": {
+      "answer_contract": "tool",
+      "evidence": {
+        "compared_columns": [
+          "scenario_id",
+          "variable",
+          "prediction",
+          "explanation",
+          "raw_response",
+          "provider_resolved_model",
+          "prompt_tokens",
+          "completion_tokens",
+          "error"
+        ],
+        "fields": [
+          "answer_contract",
+          "chunk_size",
+          "completion_budget_ceiling",
+          "fingerprint_version",
+          "initial_completion_budget_tokens",
+          "max_repair_rounds",
+          "model_id",
+          "prompt_contract_version",
+          "request_timeout_seconds",
+          "thinking",
+          "tool_choice_mode"
+        ],
+        "frozen_rows_sha256": "ab9bc546c65e4b85f3e3c5e8652bff051eea990f78db290192aaba11220e6be6",
+        "kind": "run_state",
+        "rows_match": true,
+        "run": "gpt62-runs/astra",
+        "source_predictions_sha256": "117e102b8bc70b4f4ef3cdcd14238b92b721f340a4f3e2907e92fc1936ca1c3f",
+        "source_rows_sha256": "ab9bc546c65e4b85f3e3c5e8652bff051eea990f78db290192aaba11220e6be6",
+        "treatment_fingerprint": {
+          "answer_contract": "tool",
+          "chunk_size": null,
+          "completion_budget_ceiling": 128000,
+          "fingerprint_version": 3,
+          "initial_completion_budget_tokens": 16384,
+          "max_repair_rounds": 2,
+          "model_id": "gpt-6.2-astra",
+          "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+          "request_timeout_seconds": 300,
+          "thinking": {
+            "mode": "provider_default"
+          },
+          "tool_choice_mode": "forced"
+        }
+      },
+      "provider_id": "gpt-6.2-astra",
+      "reasoning_setup": "provider default; 16,384-token shared budget",
+      "registry_derived": [],
+      "request_shape": "whole scenario",
+      "request_timeout_seconds": 300,
+      "shared_completion_budget_tokens": 16384,
+      "tool_choice": "forced"
+    },
+    "gpt-6.2-sol": {
+      "answer_contract": "tool",
+      "evidence": {
+        "compared_columns": [
+          "scenario_id",
+          "variable",
+          "prediction",
+          "explanation",
+          "raw_response",
+          "provider_resolved_model",
+          "prompt_tokens",
+          "completion_tokens",
+          "error"
+        ],
+        "fields": [
+          "answer_contract",
+          "chunk_size",
+          "completion_budget_ceiling",
+          "fingerprint_version",
+          "initial_completion_budget_tokens",
+          "max_repair_rounds",
+          "model_id",
+          "prompt_contract_version",
+          "request_timeout_seconds",
+          "thinking",
+          "tool_choice_mode"
+        ],
+        "frozen_rows_sha256": "d82b2239dfd67dc13bb267b33642cae3d151f5538698afd20937430fc72eb227",
+        "kind": "run_state",
+        "rows_match": true,
+        "run": "gpt62-runs/sol",
+        "source_predictions_sha256": "cf8ea16b3bfef938ec831c7289398fbd1b1319db8f4962a3958c36c82e1c2963",
+        "source_rows_sha256": "d82b2239dfd67dc13bb267b33642cae3d151f5538698afd20937430fc72eb227",
+        "treatment_fingerprint": {
+          "answer_contract": "tool",
+          "chunk_size": null,
+          "completion_budget_ceiling": 128000,
+          "fingerprint_version": 3,
+          "initial_completion_budget_tokens": 16384,
+          "max_repair_rounds": 2,
+          "model_id": "gpt-6.2-sol",
+          "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+          "request_timeout_seconds": 300,
+          "thinking": {
+            "mode": "provider_default"
+          },
+          "tool_choice_mode": "forced"
+        }
+      },
+      "provider_id": "gpt-6.2-sol",
+      "reasoning_setup": "provider default; 16,384-token shared budget",
+      "registry_derived": [],
+      "request_shape": "whole scenario",
+      "request_timeout_seconds": 300,
+      "shared_completion_budget_tokens": 16384,
+      "tool_choice": "forced"
+    },
     "grok-4.3": {
       "answer_contract": "tool",
       "evidence": {
@@ -1870,7 +2155,7 @@
       "tool_choice": null
     }
   },
-  "registry_commit": "9d99c15d141878f566f6a2e18a9faf50769047d8",
+  "registry_commit": "5a3c6f7ed00221dff1c0cf9174ca1f05dbfc1626",
   "sources": [
     "policybench.config.MODELS",
     "policybench.model_cards",

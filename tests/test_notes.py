@@ -10,6 +10,7 @@ import re
 import sys
 from collections import Counter
 from datetime import date, datetime, timezone
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
@@ -190,6 +191,10 @@ SUPERSEDED_RELEASES = {
     # 31 note's facts are still recomputed, from the snapshot its commit holds
     # (RELEASE_20261027_COMMIT).
     "dashboard-data-20261027": "2026-10-27",
+    # Superseded by dashboard-data-20261203, which adds Gemini 4 Carbon,
+    # Gemini 4 Hydrogen, Gemini 4 Neon, GPT-6.2 Sol and GPT-6.2 Astra and
+    # moves the US references to policyengine-us 2.165.7.
+    "dashboard-data-20261111": "2026-11-11",
 }
 # The frozen release's board snapshot is its manifest's snapshot date.
 CURRENT_RELEASE_SNAPSHOT = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())[
@@ -218,6 +223,8 @@ RELEASE_20261027 = "dashboard-data-20261027"
 # The squash merge of #247, which froze release dashboard-data-20261027 (#209
 # later re-rendered the paper on it; no answer, reference or exclusion moved).
 RELEASE_20261027_COMMIT = "875fe1f6f59f4d584b500ca193b60838d3bdf14c"
+# The squash merge of #260, which froze release dashboard-data-20261111.
+RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
 RELEASE_COMMITS = {
     "dashboard-data-20260929": RELEASE_20260929_COMMIT,
     "dashboard-data-20260930": RELEASE_20260930_COMMIT,
@@ -226,6 +233,7 @@ RELEASE_COMMITS = {
     RELEASE_20261013: RELEASE_20261013_COMMIT,
     RELEASE_20261014: RELEASE_20261014_COMMIT,
     RELEASE_20261027: RELEASE_20261027_COMMIT,
+    "dashboard-data-20261111": RELEASE_20261111_COMMIT,
 }
 
 
@@ -5531,6 +5539,10 @@ def test_release_20261014_note_claims() -> None:
     # Gemini 4 Argon reached the public API the day before the release, and
     # is the best Gemini row; Gemini 3.8 Flash was the best before it.
     released = date.fromisoformat(MODEL_RELEASE_DATES[ARGON])
+    assert (
+        f"released it on the Gemini API on {released:%B} {released.day}."
+        in note["paragraphs"][1]
+    )
     assert (date.fromisoformat(note["date"]) - released).days == 1
     gemini = [m for m in names if m.startswith("gemini")]
     assert gemini[0] == ARGON and gemini[1] == "gemini-3.8-flash"
@@ -5653,7 +5665,50 @@ def test_america_gov_note_facts(monkeypatch) -> None:
     assert hashlib.sha256(AGOV_ROWS_PATH.read_bytes()).hexdigest() == meta["sha256"]
     rows = agov.load_rows()
     assert len(rows) == meta["rows"]
+    ref, _ = agov.references()
+    global_weights = payload["globalWeights"]["household"]
+    weights = agov.weights(ref, global_weights)
+    replies = agov.view(rows, payload, meta, retried=True)
+    missing = {key: value for key, value in ref.items() if replies.get(key) is None}
+    # The row-repair bound: every unanswered output answered right. Its exact
+    # score is the board's score, in rationals.
+    best = replies | missing
+    share = agov.rational_share(best, ref, agov.rational_weights(ref, global_weights))
+    assert float(100 * share) == pytest.approx(agov.weighted_exact(best, ref, weights))
+    # "At most": on or above the exact score, by less than a tenth of a point.
+    bound = Fraction(str(note["facts"]["rowRepairMaxRate"])) / 100
+    assert bound - Fraction(1, 1000) < share <= bound
     assert agov.facts(payload, rows, meta) == note["facts"]
+
+
+def test_america_gov_rate_bound_keeps_an_exact_tenth() -> None:
+    """The row-repair bound rounds up from the exact score, so a score exactly on
+    a tenth of a point keeps that tenth. One household with two outputs weighted
+    8.082 and 0.918, only the first right, scores 8.082 / 9 = 89.8% exactly; its
+    float score reads 89.80000000000001, which a float ceiling turns into 89.9."""
+    agov = _america_gov()
+    ref = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 600.0}
+    preds = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 0.0}
+    global_weights = {"snap": 8.082, "ssi": 0.918}
+    weights = agov.rational_weights(ref, global_weights)
+    assert agov.rational_share(preds, ref, weights) == Fraction(898, 1000)
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 89.8
+    # A second household, all right, counts equally: (0.898 + 1) / 2 = 94.9%.
+    ref[("scenario_001", "snap")] = 300.0
+    preds[("scenario_001", "snap")] = 300.0
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 94.9
+
+
+def test_america_gov_rate_bound_rounds_up_above_a_tenth() -> None:
+    """A score just above a tenth of a point takes the next tenth: weights 8.0821
+    and 0.9179 give 8.0821 / 9 = 89.80111...%, so the bound reads 89.9."""
+    agov = _america_gov()
+    ref = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 600.0}
+    preds = {("scenario_000", "snap"): 1200.0, ("scenario_000", "ssi"): 0.0}
+    global_weights = {"snap": 8.0821, "ssi": 0.9179}
+    weights = agov.rational_weights(ref, global_weights)
+    assert agov.rational_share(preds, ref, weights) == Fraction(80821, 90000)
+    assert agov.rate_upper_bound(preds, ref, global_weights) == 89.9
 
 
 def test_america_gov_split_units_partition_the_prompt() -> None:
@@ -5888,7 +5943,8 @@ def _tool_pilot():
 def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
-    remaining misses, costs, and the prompt labels that are engine variable names."""
+    remaining misses, costs, and the prompt labels that match the household
+    input's name with underscores replaced by spaces, ignoring case."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
     assert note["release"] == RELEASE_20261014
@@ -5901,6 +5957,22 @@ def test_tool_pilot_note_facts(monkeypatch) -> None:
         with path.open(encoding="utf-8", newline="") as source:
             assert sum(1 for _ in csv.DictReader(source)) == recorded["rows"]
     assert tool.facts(payload) == note["facts"]
+    excluded_labels = {"state", "tax year", "age", "gross wages and salaries"}
+    prompt_labels = Counter()
+    for scenario in payload["scenarios"].values():
+        household = scenario["prompt"]["json"].split("Household:", 1)[1]
+        household = household.split(
+            "Provide the following policy quantities for this household:", 1
+        )[0]
+        prompt_labels.update(
+            line[2:].partition(":")[0]
+            for line in household.splitlines()
+            if line.startswith("- ")
+        )
+    stated_facts = sum(
+        count for label, count in prompt_labels.items() if label not in excluded_labels
+    )
+    assert stated_facts == note["facts"]["statedFacts"]
 
 
 def test_tool_pilot_note_predicates(monkeypatch) -> None:
@@ -6296,14 +6368,16 @@ FABLE52_PEERS = ("claude-fable-5.1", "claude-opus-5.5", "claude-sonnet-5.5")
 
 @cache
 def _fable52_households():
-    """Claude Fable 5.2's usage by household in the frozen predictions: live
-    calls, and the completion tokens, reasoning tokens and seconds of those
-    calls together (each row carries its share of the household's), and the
-    span from the first request's start to the last one's end."""
+    """Claude Fable 5.2's usage by household in release 20261111's frozen
+    predictions: live calls, and the completion tokens, reasoning tokens and
+    seconds of those calls together (each row carries its share of the
+    household's), and the span from the first request's start to the last
+    one's end."""
     import pandas as pd
 
+    root = _release_root(RELEASE_20261111)
     predictions = pd.read_csv(
-        PREDICTIONS_PATH,
+        _in(root, PREDICTIONS_PATH),
         usecols=[
             "model",
             "scenario_id",
@@ -6332,16 +6406,28 @@ def _fable52_rejudged() -> set[str]:
     return {verdict["case_id"] for verdict in provenance["verdicts"]}
 
 
+def _git_show_at(commit: str, rel_path: Path) -> bytes:
+    import subprocess
+
+    shown = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{commit}:{rel_path.as_posix()}"],
+        capture_output=True,
+    )
+    assert shown.returncode == 0, shown.stderr.decode()
+    return shown.stdout
+
+
 def _fable52_flagged() -> list[dict]:
-    """The committed decisions on re-judged cases whose current verdict flags
-    the reference as suspect: the entry records the flag and names no earlier
-    judge run as its source (the record's date conventions). No committed case
-    note keeps a flag without a decision (checked in the claims test), so
-    these are every flag the re-judge raised."""
+    """The committed decisions on re-judged cases whose verdict in release
+    20261111 flags the reference as suspect: the entry records the flag and
+    names no earlier judge run as its source (the record's date conventions)."""
     rejudged = _fable52_rejudged()
+    adjudications = json.loads(
+        _git_show_at(RELEASE_20261111_COMMIT, ADJUDICATIONS_PATH.relative_to(ROOT))
+    )
     return [
         entry
-        for entry in _load_json(ADJUDICATIONS_PATH)["adjudications"]
+        for entry in adjudications["adjudications"]
         if "__".join((entry["country"], *_key_of(entry))) in rejudged
         and entry["judge_reference_suspect"]
         and not entry.get("judge_reference_suspect_source")
@@ -6489,17 +6575,18 @@ def _fable52_car_loan_matches() -> dict[str, dict[str, int]]:
 
 @cache
 def _fable52_shares_with_the_ruled_output_scored() -> dict[str, float]:
-    """Every model's share of answers right on this release's predictions with
-    d2180's output still scored: the release's references, its exclusion record
-    less the ruled record, and the app's scorer."""
+    """Every model's share of answers right on release 20261111's predictions
+    with d2180's output still scored: the release's references, its exclusion
+    record less the ruled record, and the app's scorer."""
     import pandas as pd
 
     from policybench.scorer_vectors import canonical_filtered_scores
     from policybench.spec import output_group_id
 
-    payload = _dashboard()
-    reference = pd.read_csv(REFERENCES_PATH)
-    unscored = _excluded_at(ROOT) - {FABLE52_RULED}
+    root = _release_root(RELEASE_20261111)
+    payload = _payload_at(root)
+    reference = pd.read_csv(_in(root, REFERENCES_PATH))
+    unscored = _excluded_at(root) - {FABLE52_RULED}
     keys = zip(reference["scenario_id"], reference["variable"], strict=True)
     scored = reference[[key not in unscored for key in keys]]
     predictions = pd.DataFrame(
@@ -6522,16 +6609,16 @@ def _fable52_shares_with_the_ruled_output_scored() -> dict[str, float]:
 
 
 def _release_20261111_facts() -> dict:
-    """The Claude Fable 5.2 release note's facts, recomputed from the frozen
-    release, release 20261027 at its commit, the publication check, the
-    release's spec, exclusion record and judge provenance, the adjudication
-    record and the model card."""
+    """The Claude Fable 5.2 release note's facts, recomputed from release
+    20261111 at its commit, release 20261027 at its commit, the publication
+    check, the release's spec, exclusion record and judge provenance, the
+    adjudication record and the model card."""
     import math
 
     from policybench.model_cards import card_for
-    from policybench.paper_results import PaperResults
 
-    r = PaperResults()
+    root = _release_root(RELEASE_20261111)
+    r = _results_at(RELEASE_20261111)
     board = r.model_stats
     by_model = {row["model"]: row for row in board}
     ranks = {row["model"]: index + 1 for index, row in enumerate(board)}
@@ -6542,11 +6629,13 @@ def _release_20261111_facts() -> dict:
     answers = [entry.get("prediction") for entry in cells.values()]
     (record,) = [
         entry
-        for entry in _load_json(EXCLUSIONS_PATH)["exclusions"]
+        for entry in _load_json(_in(root, EXCLUSIONS_PATH))["exclusions"]
         if _key_of(entry) == FABLE52_RULED
     ]
     assert record["alternative_value"] == round(record["alternative_value"])
-    serving = _load_json(SNAPSHOT_DIR / "model_serving_config.json")["models"]
+    serving = _load_json(_in(root, SNAPSHOT_DIR / "model_serving_config.json"))[
+        "models"
+    ]
     # The onboarding probe is not on the board; the model card records its
     # counts.
     probe = re.search(
@@ -6674,11 +6763,11 @@ def _release_20261111_facts() -> dict:
 
 
 def test_release_20261111_note() -> None:
-    """The Claude Fable 5.2 release note's facts are the frozen release's."""
+    """The Claude Fable 5.2 release note's facts are release 20261111's,
+    recomputed at its commit."""
     note = _note(FABLE52_NOTE)
     facts = note["facts"]
-    if not _recompute_against_frozen_snapshot(note):
-        return
+    assert _frozen_release() != RELEASE_20261111
     assert note["release"] == RELEASE_20261111
     # The public board gained Claude Fable 5.2 on publication, after the
     # snapshot's date.
@@ -6689,10 +6778,11 @@ def test_release_20261111_note() -> None:
 
 
 def test_release_20261111_note_claims() -> None:
-    """What the Claude Fable 5.2 release note's sentences claim holds on the
-    frozen release, release 20261027 at its commit, the exclusion record, the
-    release's spec and judge provenance, the adjudication record, the
-    publication check and the model cards."""
+    """What the Claude Fable 5.2 release note's sentences claim holds on release
+    20261111 at its commit, release 20261027 at its commit, the exclusion
+    record, the release's spec and judge provenance, the adjudication record,
+    the publication check and the model cards."""
+    import io
     import subprocess
 
     from policybench.annotation_taxonomy import FAILURE_SOURCE_VALUES
@@ -6701,15 +6791,14 @@ def test_release_20261111_note_claims() -> None:
     from policybench.paper_results import (
         MODEL_DISPLAY_NAMES,
         MODEL_RELEASE_DATES,
-        PaperResults,
     )
 
     note = _note(FABLE52_NOTE)
-    if not _recompute_against_frozen_snapshot(note):
-        return
+    assert _frozen_release() != RELEASE_20261111
     facts = note["facts"]
     text = " ".join(note["paragraphs"])
-    r = PaperResults()
+    root = _release_root(RELEASE_20261111)
+    r = _results_at(RELEASE_20261111)
     board = r.model_stats
     names = [row["model"] for row in board]
     exact = {row["model"]: row["exact"] for row in board}
@@ -6748,7 +6837,9 @@ def test_release_20261111_note_claims() -> None:
     ]
     # The API rejects a forced tool call, as the three peers' do: the JSON
     # contract at the provider default, with no reasoning setting sent.
-    serving = _load_json(SNAPSHOT_DIR / "model_serving_config.json")["models"]
+    serving = _load_json(_in(root, SNAPSHOT_DIR / "model_serving_config.json"))[
+        "models"
+    ]
     for model in (FABLE52, *FABLE52_PEERS):
         card = card_for(serving[model]["provider_id"])
         assert serving[model]["answer_contract"] == card.answer_contract == "json"
@@ -6791,7 +6882,9 @@ def test_release_20261111_note_claims() -> None:
     # not counted; the card's probe drew a thinking block.
     import pandas as pd
 
-    usage = pd.read_csv(PREDICTIONS_PATH, usecols=["model", "reasoning_tokens"])
+    usage = pd.read_csv(
+        _in(root, PREDICTIONS_PATH), usecols=["model", "reasoning_tokens"]
+    )
     claude = usage[usage["model"].str.startswith("claude")]
     assert set(claude["model"]) == {m for m in names if m.startswith("claude")}
     assert claude["reasoning_tokens"].fillna(0).eq(0).all()
@@ -7002,7 +7095,7 @@ def test_release_20261111_note_claims() -> None:
     )
     # The ruled exclusion: one record added to release 20261027's, a Minnesota
     # output whose $0 reference rests on an unstated Certificate of Rent Paid.
-    excluded = _excluded_at(ROOT)
+    excluded = _excluded_at(root)
     assert excluded - _excluded_at(then_root) == {FABLE52_RULED}
     # "no excluded output returns to scoring".
     assert _excluded_at(then_root) <= excluded
@@ -7015,7 +7108,7 @@ def test_release_20261111_note_claims() -> None:
     ) in text
     (record,) = [
         entry
-        for entry in _load_json(EXCLUSIONS_PATH)["exclusions"]
+        for entry in _load_json(_in(root, EXCLUSIONS_PATH))["exclusions"]
         if _key_of(entry) == FABLE52_RULED
     ]
     assert record["reason_code"] == "reference_depends_on_unlisted_input"
@@ -7031,11 +7124,11 @@ def test_release_20261111_note_claims() -> None:
     assert "states no Certificate of Rent Paid" in reading
     assert "requires the owner or managing agent of a rented homestead" in reading
     assert "a boolean tax-unit input that defaults to false" in reading
-    scenario = _dashboard()["scenarios"][FABLE52_RULED[0]]
+    scenario = _payload_at(root)["scenarios"][FABLE52_RULED[0]]
     assert scenario["state"] == "MN"
     references = {
         (row["scenario_id"], row["variable"]): float(row["value"])
-        for row in _read_csv(REFERENCES_PATH)
+        for row in _read_csv(_in(root, REFERENCES_PATH))
     }
     assert references[FABLE52_RULED] == 0.0
     # The answers: $0, a positive amount that is not the amount with the
@@ -7085,7 +7178,9 @@ def test_release_20261111_note_claims() -> None:
     for model in then_names:
         assert now_rank[model] == then_rank[model] + (model in below), model
     # The references are release 20261027's, on the same engine.
-    assert _read_csv(REFERENCES_PATH) == _read_csv(_in(then_root, REFERENCES_PATH))
+    assert _read_csv(_in(root, REFERENCES_PATH)) == _read_csv(
+        _in(then_root, REFERENCES_PATH)
+    )
     assert (
         facts["engineVersion"] == _results_at(RELEASE_20261027).policyengine_us_version
     )
@@ -7137,8 +7232,12 @@ def test_release_20261111_note_claims() -> None:
         _, scenario_id, variable = case_id.split("__")
         assert scenario_predictions[scenario_id][variable][FABLE52]["exact"] != 100.0
     # The flags: no committed case note keeps one, so each sits on a decision.
-    notes_path = ADJUDICATIONS_PATH.with_name("us_case_notes.csv")
-    assert {row["reference_suspect"] for row in _read_csv(notes_path)} == {"False"}
+    notes_csv = _git_show_at(
+        RELEASE_20261111_COMMIT,
+        ADJUDICATIONS_PATH.with_name("us_case_notes.csv").relative_to(ROOT),
+    ).decode("utf-8")
+    flags = {row["reference_suspect"] for row in csv.DictReader(io.StringIO(notes_csv))}
+    assert flags == {"False"}
     spec = _load_json(FABLE52_DOCS / "spec.json")
     flagged = _fable52_flagged()
     for entry in flagged:
@@ -7165,7 +7264,7 @@ def test_release_20261111_note_claims() -> None:
     triage = {_key_of(entry): entry for entry in spec["triage_adjudications"]}
     assert set(triage) == {FABLE52_AFFIRMED, *FABLE52_LATER_LAW}
     assert not set(triage) & excluded
-    scenarios = _dashboard()["scenarios"]
+    scenarios = _payload_at(root)["scenarios"]
     affirmed = triage[FABLE52_AFFIRMED]
     assert scenarios[FABLE52_AFFIRMED[0]]["state"] == "MT"
     assert affirmed["reference_verdict"] == "affirmed"
@@ -7535,6 +7634,215 @@ def test_release_20261111_note_claims() -> None:
     assert min(corrected)[:10] == "2026-09-01" and max(corrected)[:10] == "2026-10-31"
     assert "PolicyBench has corrected eleven of its notes" in text
     assert "from September 1 to October 31" in text
+    # Links resolve to committed paths.
+    for entry in note["data"]:
+        href = entry["href"]
+        for prefix in (
+            "https://github.com/PolicyEngine/policybench/blob/main/",
+            "https://github.com/PolicyEngine/policybench/tree/main/",
+        ):
+            if href.startswith(prefix):
+                assert (ROOT / href.removeprefix(prefix)).exists(), href
+
+
+ADDS1125_NOTE = "2026-12-04-five-models-join-the-board"
+RELEASE_20261203 = "dashboard-data-20261203"
+ADDS1125_NEW_MODELS = (
+    "gemini-4-hydrogen",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+)
+
+
+def test_release_20261203_note() -> None:
+    """The 2026-12-04 five-models release note's export, upgrade, blank-output,
+    fast-household, incumbent-move, judge-provenance and link claims follow
+    from the frozen dashboard-data-20261203 snapshot and release 20261111."""
+    from policybench.analysis import row_hit_scores
+    from policybench.paper_results import PaperResults
+
+    note = _note(ADDS1125_NOTE)
+    facts = note["facts"]
+    if not _recompute_against_frozen_snapshot(note):
+        return
+
+    assert note["release"] == RELEASE_20261203
+    assert note["boardSnapshot"] == facts["snapshotDate"] <= note["date"]
+    assert note["slug"].startswith(note["date"])
+    assert facts["engineVersion"] in note["title"]
+    assert f"#{facts['hydrogenRank']}" in note["title"]
+
+    r = PaperResults()
+    board = r.model_stats
+    by_model = {row["model"]: row for row in board}
+    ranks = {row["model"]: index + 1 for index, row in enumerate(board)}
+    by_score = sorted(board, key=lambda row: (-row["score"], row["model"]))
+    bounded_ranks = {row["model"]: index + 1 for index, row in enumerate(by_score)}
+
+    def one(v: float) -> float:
+        return _display_one_decimal(v)
+
+    def cost(model: str) -> str:
+        return f"{by_model[model]['costUsd']:.2f}"
+
+    assert facts["nModels"] == len(board) == 57
+    assert facts["hydrogenExact"] == one(by_model["gemini-4-hydrogen"]["exact"])
+    assert facts["hydrogenRank"] == ranks["gemini-4-hydrogen"] == 1
+    assert facts["solExact"] == one(by_model["gpt-6-sol"]["exact"])
+    assert facts["solRank"] == ranks["gpt-6-sol"] == 2
+    assert facts["sol62Exact"] == one(by_model["gpt-6.2-sol"]["exact"])
+    assert facts["sol62Rank"] == ranks["gpt-6.2-sol"] == 3
+    assert facts["astra62Exact"] == one(by_model["gpt-6.2-astra"]["exact"])
+    assert facts["astra62Rank"] == ranks["gpt-6.2-astra"] == 4
+    assert facts["opusRank"] == ranks["claude-opus-5.5"] == 5
+    assert facts["terraExact"] == one(by_model["gpt-6.1-terra"]["exact"])
+    assert facts["terraRank"] == ranks["gpt-6.1-terra"]
+    assert facts["sol61Exact"] == one(by_model["gpt-6.1-sol"]["exact"])
+    assert facts["sol61Rank"] == ranks["gpt-6.1-sol"]
+    assert facts["neonExact"] == one(by_model["gemini-4-neon"]["exact"])
+    assert facts["neonRank"] == ranks["gemini-4-neon"]
+    assert facts["neonBoundedRank"] == bounded_ranks["gemini-4-neon"]
+    assert facts["carbonExact"] == one(by_model["gemini-4-carbon"]["exact"])
+    assert facts["carbonRank"] == ranks["gemini-4-carbon"]
+    assert facts["argonExact"] == one(by_model["gemini-4-argon"]["exact"])
+    assert facts["argonRank"] == ranks["gemini-4-argon"]
+
+    for key, model in (
+        ("carbonCost", "gemini-4-carbon"),
+        ("hydrogenCost", "gemini-4-hydrogen"),
+        ("neonCost", "gemini-4-neon"),
+        ("argonCost", "gemini-4-argon"),
+        ("sol62Cost", "gpt-6.2-sol"),
+        ("astra62Cost", "gpt-6.2-astra"),
+        ("sol61Cost", "gpt-6.1-sol"),
+        ("terraCost", "gpt-6.1-terra"),
+    ):
+        assert facts[key] == cost(model), (key, model)
+
+    # Compare against superseded release dashboard-data-20261111.
+    then_payload = _payload_at(_release_root("dashboard-data-20261111"))
+    then_rows = [
+        row for row in then_payload["modelStats"] if row["condition"] == "no_tools"
+    ]
+    then_order = [
+        row["model"]
+        for row in sorted(
+            then_rows, key=lambda x: (-x["exact"], -x["score"], x["model"])
+        )
+    ]
+    then_exact = {row["model"]: row["exact"] for row in then_rows}
+    incumbent_order = [
+        row["model"] for row in board if row["model"] not in ADDS1125_NEW_MODELS
+    ]
+    assert incumbent_order == then_order
+    for model, old_exact in then_exact.items():
+        assert by_model[model]["exact"] == pytest.approx(old_exact, abs=1e-12), model
+    moves = [ranks[model] - (index + 1) for index, model in enumerate(then_order)]
+    assert sum(delta > 0 for delta in moves) == facts["incumbentsMovedDown"] == 52
+    assert max(moves) == facts["maxPlacesDown"] == 5
+
+    # Blank / ceiling-exhausted outputs and Carbon fast-household + scenario_099 checks.
+    excluded = {
+        (e["scenario_id"], e["variable"])
+        for e in _load_json(EXCLUSIONS_PATH)["exclusions"]
+    }
+    refs = {}
+    with REFERENCES_PATH.open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            refs[(row["scenario_id"], row["variable"])] = float(row["value"])
+    exhausted_all: Counter[str] = Counter()
+    exhausted_scored: Counter[str] = Counter()
+    exhausted_hh: dict[str, set[str]] = {m: set() for m in ADDS1125_NEW_MODELS}
+    fast_scored = fast_right = 0
+    s099_reasoning = 0.0
+    with gzip.open(PREDICTIONS_PATH, "rt", encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            model = row["model"]
+            sid, var = row["scenario_id"], row["variable"]
+            if model in ADDS1125_NEW_MODELS:
+                fs = row.get("failure_source") or ""
+                if fs:
+                    assert fs == "budget_exhausted_at_ceiling", (model, fs)
+                    exhausted_all[model] += 1
+                    exhausted_hh[model].add(sid)
+                    if (sid, var) not in excluded:
+                        exhausted_scored[model] += 1
+            if model == "gemini-4-carbon" and sid in {"scenario_003", "scenario_089"}:
+                if (sid, var) not in excluded:
+                    fast_scored += 1
+                    if (
+                        row_hit_scores(var, float(row["prediction"]), refs[(sid, var)])[
+                            "exact"
+                        ]
+                        == 1.0
+                    ):
+                        fast_right += 1
+            if model == "gemini-4-carbon" and sid == "scenario_099":
+                s099_reasoning += float(row["reasoning_tokens"] or 0.0)
+    assert exhausted_all["gemini-4-carbon"] == facts["carbonBlank"] == 32
+    assert len(exhausted_hh["gemini-4-carbon"]) == facts["carbonBlankHouseholds"] == 2
+    assert exhausted_scored["gemini-4-carbon"] == facts["carbonExhaustedScored"] == 32
+    assert exhausted_all["gemini-4-neon"] == facts["neonBlank"] == 66
+    assert len(exhausted_hh["gemini-4-neon"]) == facts["neonBlankHouseholds"] == 3
+    assert exhausted_scored["gemini-4-neon"] == facts["neonExhaustedScored"] == 63
+    for clean_model in ("gemini-4-hydrogen", "gpt-6.2-sol", "gpt-6.2-astra"):
+        assert exhausted_all[clean_model] == 0
+    assert (fast_scored, fast_right) == (
+        facts["carbonFastScored"],
+        facts["carbonFastRight"],
+    )
+    assert round(s099_reasoning) == 16_381
+
+    # Engine upgrade 2.60.0 -> 2.165.7 and sweep timing.
+    meta = _load_json(REFERENCE_META_PATH)
+    last_rev = meta["revisions"][-1]
+    assert last_rev["kind"] == "engine_upgrade"
+    assert last_rev["engine_version"] == f"policyengine-us {facts['engineVersion']}"
+    assert facts["previousEngine"] == r.previous_policyengine_us_version
+    assert facts["changedScored"] == len(last_rev["changed"]) == 2
+    assert (
+        facts["excludedRechecked"] == len(last_rev["excluded_outputs_rechecked"]) == 16
+    )
+    assert facts["excluded"] == len(excluded) == 50
+    scored_outputs = int(r.scored_outputs_per_model_fmt.replace(",", ""))
+    total_outputs = int(r.total_outputs_per_model_fmt.replace(",", ""))
+    assert facts["scoredOutputs"] == scored_outputs == 1934
+    assert facts["totalOutputs"] == total_outputs == 1984
+    by_chg = {(c["scenario_id"], c["variable"]): c for c in last_rev["changed"]}
+    ar = by_chg[("scenario_117", "state_income_tax_before_refundable_credits")]
+    mn = by_chg[("scenario_122", "state_income_tax_before_refundable_credits")]
+    assert facts["arPrev"] == f"{ar['previous']:,.2f}"
+    assert facts["arNew"] == f"{ar['regenerated']:,.2f}"
+    assert facts["mnPrev"] == f"{mn['previous']:,.2f}"
+    assert facts["mnNew"] == f"{mn['regenerated']:,.2f}"
+    timing_path = (
+        ROOT
+        / "reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json"
+    )
+    timing = _load_json(timing_path)
+    lead = by_model["gemini-4-hydrogen"]["exact"] - by_model["gpt-6-sol"]["exact"]
+    assert facts["hydrogenLeadPts"] == f"{lead:.2f}"
+    assert facts["excludedMovedFromPrev"] == 2
+    assert timing["reference_sweep"]["first_output_at_utc"][:10] == facts["upgradedOn"]
+    assert timing["pypi"]["read_at_utc"][:10] == facts["checkedOn"]
+    assert timing["pypi"]["newest_at_read"] == facts["checkedEngine"]
+    assert timing["publication_check"]["engine"] == facts["checkedEngine"]
+    assert timing["publication_check"]["same"] == facts["totalOutputs"]
+
+    # Judge provenance and triage wave.
+    prov = _load_json(ROOT / "docs/adds1125/judge_provenance.json")
+    verdicts = prov["verdicts"]
+    assert len(verdicts) == facts["rejudged"] == 174
+    days = sorted({v["judged_at_utc"][:10] for v in verdicts})
+    assert " and ".join(days) == facts["judgedOn"]
+    assert prov["counts"]["isolated: setup-token 2"] == facts["oauthJudgeCases"]
+    assert prov["counts"]["isolated: first-party api_key"] == facts["apiJudgeCases"]
+    adjs = _load_json(ADJUDICATIONS_PATH)["adjudications"]
+    wave_1203 = [a for a in adjs if a["adjudicated_on"] == "2026-12-03"]
+    assert len(wave_1203) == facts["triageOutputs"] == 2
+
     # Links resolve to committed paths.
     for entry in note["data"]:
         href = entry["href"]

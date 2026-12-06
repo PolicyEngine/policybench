@@ -3,7 +3,7 @@
   "sensitivity_model_id": "claude-haiku-5.5-thinking",
   "condition": "answer tool declared, tool_choice auto (POLICYBENCH_TOOL_CHOICE=auto), whole scenario; the board row forces the tool, which leaves Claude's extended thinking off",
   "run_date": "2026-10-08",
-  "release": "dashboard-data-20261111",
+  "release": "dashboard-data-20261203",
   "source": "results/local/haiku55-stage/auto-run (run_state treatment_fingerprint: answer_contract tool, tool_choice_mode auto, thinking provider_default); the model column renamed claude-haiku-5.5-thinking",
   "assets": {
     "sensitivity-claude-haiku-5-5-thinking-predictions.csv.gz": {
@@ -11,8 +11,8 @@
       "bytes": 171655
     },
     "sensitivity-claude-haiku-5-5-thinking-by-variable.csv.gz": {
-      "sha256": "ab699207543ac07fa8c690b1004a112f801267387e206619e2a6203b848c70f8",
-      "bytes": 898
+      "sha256": "b0a909ab3d048929a5f4734c322bfa1b76347af6728a3e159e686e97e21bf38a",
+      "bytes": 902
     }
   },
   "board": {
@@ -26,12 +26,12 @@
     "exact": 88.755,
     "within1pct": 90.31,
     "score": 94.395,
-    "would_rank": 13,
+    "would_rank": 18,
     "n": 1984,
     "n_parsed": 1984,
     "cost_usd": 0.2702,
     "cost_per_household": 0.002702
   },
   "delta_exact": 9.562,
-  "scored_against": "the frozen 52-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 50 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,934 scored outputs); exact, within-1% and the bounded score all on that universe"
+  "scored_against": "the frozen 57-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 50 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,934 scored outputs); exact, within-1% and the bounded score all on that universe"
 }

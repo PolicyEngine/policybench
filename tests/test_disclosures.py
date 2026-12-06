@@ -297,11 +297,11 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
     # counts from the payload (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 9_132,
-        "exact_misses": 9_128,
-        "annotated_exact_misses": 9_128,
+        "annotated": 9_533,
+        "exact_misses": 9_529,
+        "annotated_exact_misses": 9_529,
         "annotated_exact_hits": 4,
-        "unannotated_below_full_bounded_score": 2_497,
+        "unannotated_below_full_bounded_score": 2_953,
     }
 
     for path in (
@@ -709,7 +709,7 @@ def test_paper_takes_its_engine_times_from_the_timing_record():
     references have left."""
     source = PAPER.read_text()
     assert re.search(r"\d\d:\d\d UTC", source) is None
-    assert "r.engine_upgrade_timing_sentence" in source
+    assert "r.engine_upgrade_publication_sentence" in source
     for stale in (
         "r.reference_engine_uploaded_utc",
         "r.publication_check_pypi_read_utc",
@@ -907,10 +907,10 @@ def test_newest_engine_claims_are_anchored_to_a_time():
             assert any(phrase in window for phrase in anchored), (path.name, window)
 
 
-# The timing record of the move to the current engine (the 2026-10-22 audit's;
-# the 2026-10-12 audit timed the move to 2.41.0 that preceded it).
+# The timing record of the move to the current engine (the 2026-12-03 audit's;
+# the 2026-10-22 audit timed the move to 2.60.0 that preceded it).
 OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-10-22-engine-upgrade/verification/sweep_timing.json"
+    ROOT / "reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json"
 )
 
 
@@ -921,7 +921,7 @@ def _publication_check_sentence(timing: dict, engine: str) -> str:
     check = timing["publication_check"]
     assert check["engine"] == timing["pypi"]["newest_at_read"]
     if check["engine"] == engine:
-        return f"policyengine-us {engine} was still the newest release when {when}."
+        return f"It was still the newest release when {when}."
     if check["same"] == check["outputs"]:
         return (
             f"policyengine-us {check['engine']}, the newest release when {when}, "
@@ -966,7 +966,9 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     assert (
         f"The {len(exclusions)} excluded outputs keep the values they were decided "
         f"on ({groups}), and PolicyBench re-reviewed the {recheck} of them that "
-        f"move on {engine}; all {recheck} stay excluded."
+        f"differ from their decided values by more than $1 on {engine} "
+        "(including two that moved by more than $1 from 2.60.0); "
+        f"all {recheck} stay excluded."
     ) in card
     # The 2026-09-29 move: the timing record's upload time of its engine. That
     # day's later PyPI check stays in its audit record, which must still name
@@ -1130,7 +1132,8 @@ def test_card_counts_follow_the_frozen_records():
     assert prs and all(f"#{pr}" in current for pr in prs), prs
     assert (
         f"re-reviewed the {r.engine_upgrade_rechecked_count} excluded outputs "
-        f"whose values move on {r.policyengine_us_version}; all stay excluded."
+        f"whose {r.policyengine_us_version} values differ from their decided "
+        "values by more than $1"
     ) in current
     # The exclusion breakdown.
     assert (

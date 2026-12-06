@@ -1,8 +1,33 @@
 """Shared fixtures for PolicyBench tests."""
 
-import pytest
+import importlib
+import os
 
-from policybench.scenarios import Person, Scenario
+import pytest
+from dotenv.main import DotEnv
+
+
+def _import_litellm_with_local_model_map():
+    flag = "LITELLM_LOCAL_MODEL_COST_MAP"
+    os.environ[flag] = "True"
+    set_environment = DotEnv.set_as_environment_variables
+
+    def set_environment_with_local_map(dotenv):
+        loaded = set_environment(dotenv)
+        os.environ[flag] = "True"
+        return loaded
+
+    # Keep dotenv discovery and precedence for every other setting.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            DotEnv, "set_as_environment_variables", set_environment_with_local_map
+        )
+        importlib.import_module("litellm")
+
+
+_import_litellm_with_local_model_map()
+
+from policybench.scenarios import Person, Scenario  # noqa: E402
 
 
 @pytest.fixture
