@@ -11,7 +11,7 @@ After the publication check found two scored Wisconsin outputs moved on `policye
 | Base release | `dashboard-data-20261203`; payload sha256 `f75dba763d7fb8ee91e9f4effd640b919a16cfef495258458fca45692abe2e39` (154,070,667 bytes); `BASE_COMMIT` `b49840595777eadeeddacbb59c5d95596d77c149` |
 | Base references | release `20261203`'s five files (`policyengine-us 2.165.7`, 50 exclusions) |
 | Upgraded references | `reference_audit/2026-12-06-engine-upgrade/reference-build/` (`policyengine-us 2.173.0`: `reference_outputs.csv` `8da32dae…`, `reference_outputs.csv.meta.json` `1f512a10…`, `reference_exclusions.json` `f697f535…`, retaining all 50 exclusion records unchanged) |
-| Publication record | `reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json` (`policyengine-us 2.173.0`, 22,874 wheel files verified, newest on PyPI at sweep; checked bit-identical against `policyengine-us 2.175.0` on 2026-12-07 at 00:07 UTC, 1,984/1,984 outputs same) |
+| Publication record | `reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json` (`policyengine-us 2.173.0`, 22,874 wheel files verified, newest on PyPI at sweep; checked bit-identical against `policyengine-us 2.175.0` on 2026-12-07 at 00:15 UTC, 1,984/1,984 outputs same) |
 | Seed | the 681 judged cases of release `20261203`'s audit (`docs/ergo/seed_digest.csv`, sha256 `6eab822d…`) |
 | Grounding | `PB/results/local/unified_audit/grounding.csv`, sha256 `b1e4a9bc…` |
 | Run folder | `ergo-runs/ergo/run` (head `dc393dc8`, tool contract, `65,536 → 128,000`, `amazon-bedrock/us`, `d3730` `$28` cap; verified bound `$12.811683`) |

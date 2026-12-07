@@ -2,7 +2,7 @@
   "note": "When PolicyBench began sweeping the references for the 2026-12-06 move, which policyengine-us release was the newest then and at publication, and the publication check. Times are UTC. The PyPI upload times were read from the PyPI JSON API; the install and first-output times are filesystem birth times (st_birthtime) of the engine's dist-info directory and of the first file the sweep wrote.",
   "pypi": {
     "source": "https://pypi.org/pypi/policyengine-us/json",
-    "read_at_utc": "2026-12-07T00:07:56Z",
+    "read_at_utc": "2026-12-07T00:15:38Z",
     "newest_at_read": "2.175.0",
     "wheel_uploaded_at_utc": {
       "2.173.0": "2026-12-06T21:21:06.133227Z",
@@ -32,7 +32,7 @@
     "engine": "2.175.0",
     "engine_installed_at_utc": "2026-12-07T00:07:52Z",
     "engine_installed_evidence": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/venv-check-2.175.0/lib/python3.12/site-packages/policyengine_us-2.175.0.dist-info",
-    "check_computed": "results/local/check-sweep-2.175.0-mrfgp_xf/sweep/computed.csv",
+    "check_computed": "results/local/check-sweep-2.175.0-artxzjbd/sweep/computed.csv",
     "check_computed_sha256": "e064561b520730b8584c4b8768a1cc6e90b7954d8c7030ed8dc2e4909737537a",
     "check_sweep": {
       "builder_sha256": "95a163bf142b4e7970c17f04688fa3ff803934c1cbcc68f1fb7592f0ebc4bb8d",
@@ -48,7 +48,7 @@
         "fresh_bytecode_cache": true
       }
     },
-    "output_at_utc": "2026-12-07T00:09:51Z",
+    "output_at_utc": "2026-12-07T00:17:17Z",
     "output": "reference_audit/2026-12-06-engine-upgrade/verification/publication_check_2_175_0.csv",
     "output_sha256": "3271b253db3d78f2160a3eb5dfb3585b882edf45af6234d513db05c3cbf9ba31",
     "build": "reference_audit/2026-12-06-engine-upgrade/reference-build",

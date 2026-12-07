@@ -168,13 +168,13 @@ describe("notes", () => {
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
     expect(markup).toContain(
-      "PolicyBench added Amazon&#x27;s Ergo 1.0, its first Amazon model, to its 2026-12-06 snapshot, bringing the board to 58 models.",
+      "PolicyBench added Amazon&#x27;s Ergo 1.0, PolicyBench&#x27;s first Amazon model, to its 2026-12-06 snapshot, bringing the board to 58 models.",
     );
     expect(markup).toContain(
       "Ergo 1.0 gets 88.3% of answers right and ranks #21 of 58, second among the 11 open-weight models behind Kimi K3 (90.5%, #15) and ahead of Inkling (87.7%, #23).",
     );
     expect(markup).toContain(
-      "Within 1% of the reference, Ergo 1.0 reaches 92.4%, jumping to #15 overall and first among open-weight models ahead of Kimi K3 (91.8%); that 4.12-percentage-point gap between within-1% and exact match is the largest on the board.",
+      "Within 1% of the reference, Ergo 1.0 reaches 92.4%, jumping to #15 overall and first among open-weight models ahead of Kimi K3 (91.8%); Ergo 1.0&#x27;s 4.12-percentage-point gap between within-1% and exact match exceeds every other model&#x27;s on the board.",
     );
     expect(markup).toContain(
       "PolicyBench moved US scored references from policyengine-us 2.165.7 to 2.173.0",
