@@ -8001,7 +8001,10 @@ def test_release_20261206_note() -> None:
             denom = sum(raw.values())
             for var, mmap in scored:
                 item = mmap[model]
-                if var not in BINARY_PROGRAMS and item["groundTruth"] != 0:
+                if (
+                    output_group_id(var) not in BINARY_PROGRAMS
+                    and item["groundTruth"] != 0
+                ):
                     w = raw[var] / denom / 100.0
                     w_tot += w
                     w_ex += w * (item["exact"] / 100.0)
@@ -8013,7 +8016,7 @@ def test_release_20261206_note() -> None:
     assert facts["ergoNonzeroExact"] == one(ergo_nz_ex)
     assert facts["ergoNonzeroWithin1"] == one(ergo_nz_w1)
     assert facts["kimiNonzeroWithin1"] == one(kimi_nz_w1)
-    assert facts["ergoNonzeroTrailKimi"] == f"{kimi_nz_w1 - ergo_nz_w1:.1f}"
+    assert facts["ergoNonzeroTrailKimi"] == f"{kimi_nz_w1 - ergo_nz_w1:.2f}"
 
     # Compare against superseded release dashboard-data-20261203.
     then_payload = _payload_at(_release_root("dashboard-data-20261203"))
