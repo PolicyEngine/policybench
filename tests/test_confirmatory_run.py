@@ -117,6 +117,144 @@ def clear_import_route_settings(monkeypatch):
             monkeypatch.delenv(name, raising=False)
 
 
+COLLECTION_SETTINGS_RULE = (
+    "a test session starts without the settings the runner refuses, "
+    "other than the kept test inputs rule"
+)
+
+
+def test_collection_starts_without_refused_settings(tmp_path):
+    checkout_root = Path(__file__).resolve().parents[1]
+    node = (
+        "tests/collection_settings_probe.py"
+        "::test_the_extractor_s_import_time_timeout_is_its_default"
+    )
+    env = dict(
+        os.environ,
+        POLICYBENCH_THINKING_CLAUDE_REQUEST_TIMEOUT_SECONDS="301",
+        POLICYBENCH_R5F_PROBE="1",
+        OPENAI_BASE_URL="http://r5f.invalid",
+        POLICYBENCH_FREE_MEAL_REPORT="/nonexistent-r5f-report",
+        POLICYBENCH_FREE_MEAL_SETS="/nonexistent-r5f-sets",
+        LITELLM_LOCAL_MODEL_COST_MAP="True",
+    )
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp",
+        str(tmp_path / "bt"),
+        node,
+    ]
+    positive = subprocess.run(
+        command,
+        cwd=checkout_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    positive_lines = positive.stdout.strip().splitlines()
+    positive_summary = positive_lines[-1] if positive_lines else ""
+    assert (
+        positive.returncode == 0
+        and "1 passed" in positive_summary
+        and not any(word in positive_summary for word in ("failed", "error", "skipped"))
+    ), (
+        f"{COLLECTION_SETTINGS_RULE}: positive run rc {positive.returncode}, "
+        f"summary {positive_summary!r}, stdout {positive.stdout!r}, "
+        f"stderr {positive.stderr!r}"
+    )
+
+    control = subprocess.run(
+        [*command[:3], "--noconftest", *command[3:]],
+        cwd=checkout_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    control_output = control.stdout + control.stderr
+    control_lines = control.stdout.strip().splitlines()
+    control_summary = control_lines[-1] if control_lines else ""
+    assert (
+        control.returncode == 1
+        and "1 failed" in control_summary
+        and "collection probe: import-time settings" in control_output
+    ), (
+        f"{COLLECTION_SETTINGS_RULE}: --noconftest control rc {control.returncode}, "
+        f"summary {control_summary!r}, stdout {control.stdout!r}, "
+        f"stderr {control.stderr!r}"
+    )
+
+
+def test_conftest_refused_tuples_match_runner(monkeypatch):
+    import tests.conftest as runner_conftest
+
+    assert runner_conftest.AMBIENT_PREFIXES == cr.AMBIENT_PREFIXES, (
+        f"{COLLECTION_SETTINGS_RULE}: conftest AMBIENT_PREFIXES "
+        f"{runner_conftest.AMBIENT_PREFIXES!r} != {cr.AMBIENT_PREFIXES!r}"
+    )
+    assert runner_conftest.AMBIENT_NAMES == cr.AMBIENT_NAMES, (
+        f"{COLLECTION_SETTINGS_RULE}: conftest AMBIENT_NAMES "
+        f"{runner_conftest.AMBIENT_NAMES!r} != {cr.AMBIENT_NAMES!r}"
+    )
+    assert runner_conftest.BUNDLED_COST_MAP_NAME == cr.BUNDLED_COST_MAP_NAME, (
+        f"{COLLECTION_SETTINGS_RULE}: conftest BUNDLED_COST_MAP_NAME "
+        f"{runner_conftest.BUNDLED_COST_MAP_NAME!r} != {cr.BUNDLED_COST_MAP_NAME!r}"
+    )
+    monkeypatch.delenv(cr.BUNDLED_COST_MAP_NAME, raising=False)
+    runner_conftest.pytest_configure(None)
+    assert os.environ.get(cr.BUNDLED_COST_MAP_NAME) == "True", (
+        f"{COLLECTION_SETTINGS_RULE}: pytest_configure left "
+        f"{cr.BUNDLED_COST_MAP_NAME}={os.environ.get(cr.BUNDLED_COST_MAP_NAME)!r}"
+    )
+
+
+def test_conftest_kept_test_inputs_are_exact():
+    import tests.conftest as runner_conftest
+
+    expected = ("POLICYBENCH_FREE_MEAL_REPORT", "POLICYBENCH_FREE_MEAL_SETS")
+    assert runner_conftest.KEPT_TEST_INPUTS == expected, (
+        f"{COLLECTION_SETTINGS_RULE}: conftest KEPT_TEST_INPUTS "
+        f"{runner_conftest.KEPT_TEST_INPUTS!r} != {expected!r}"
+    )
+
+
+def test_kept_test_inputs_do_not_appear_in_production_paths():
+    import tests.conftest as runner_conftest
+
+    checkout_root = Path(__file__).resolve().parents[1]
+    patterns = [
+        part for name in runner_conftest.KEPT_TEST_INPUTS for part in ("-e", name)
+    ]
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(checkout_root),
+            "grep",
+            "-n",
+            "-F",
+            *patterns,
+            "--",
+            "scripts/",
+            "policybench/",
+        ],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), "HOME": ""},
+    )
+    assert result.returncode == 1 and result.stdout == "" and result.stderr == "", (
+        f"{COLLECTION_SETTINGS_RULE}: git grep over scripts/ and policybench/ "
+        f"gave rc {result.returncode}, stdout {result.stdout!r}, "
+        f"stderr {result.stderr!r}"
+    )
+
+
 # ---------------------------------------------------------------- streams
 
 
@@ -5432,14 +5570,29 @@ def test_web_run_rechecks_the_calculator_push_end_before_startup_writes(
     monkeypatch.setattr(pilot, "_require_engine", lambda _: None)
     monkeypatch.setattr(cr.signal, "signal", lambda *_: None)
     monkeypatch.setattr(cr, "Run", lambda design, *, design_sha256: plan)
-    # Only main's recheck reads the clock now: the preflight is stubbed.
+    # Only main's recheck reads the clock now: the preflight is stubbed. The
+    # clock steps back only once take_stage_lock returns, so a web recheck
+    # moved above the lock sees ended + 60 and misses the step.
     ended = calculator_final_push_end(w)
-    monkeypatch.setattr(cr, "wall_time", lambda: ended - 20.0)
+    locked = False
+    real_take_stage_lock = cr.take_stage_lock
+
+    def take_lock_then_step_clock(runs, design_sha256):
+        nonlocal locked
+        descriptor = real_take_stage_lock(runs, design_sha256)
+        locked = True
+        return descriptor
+
+    monkeypatch.setattr(cr, "take_stage_lock", take_lock_then_step_clock)
+    monkeypatch.setattr(
+        cr, "wall_time", lambda: (ended - 20.0) if locked else (ended + 60.0)
+    )
     capsys.readouterr()  # the world's setup output, as in the stage-lock tests
     status = cr.main(["run", str(path)])
     output = capsys.readouterr().out
     runs = Path(design["runs"])
     children = sorted(c.name for c in runs.iterdir()) if runs.is_dir() else None
+    assert locked, "the stage lock was taken before the clock stepped back"
     assert (
         status == 1
         and output.startswith("The run cannot start:\n- ")
@@ -8487,7 +8640,8 @@ UNREGISTERED_ANCHOR_URL = "https://github.com/example/unregistered.git"
 @pytest.fixture
 def anchor_git_config(tmp_path, monkeypatch):
     """Git reads the clone's own config and this empty global file, and no
-    system or command-line config unless a test adds some."""
+    system, command-line, GIT_CONFIG or repository-local variable unless a
+    test adds some."""
     settings = tmp_path / "global.gitconfig"
     settings.write_text("")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
@@ -8499,7 +8653,83 @@ def anchor_git_config(tmp_path, monkeypatch):
             "GIT_CONFIG_PARAMETERS",
         ) or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
             monkeypatch.delenv(name)
+    # GIT_CONFIG names the file that a `git config` write without --file
+    # changes (tests4).
+    monkeypatch.delenv("GIT_CONFIG", raising=False)
+    listed = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), "HOME": ""},
+    ).stdout.split()
+    for repository_variable in listed:
+        monkeypatch.delenv(repository_variable, raising=False)
     return settings
+
+
+@pytest.mark.parametrize("name", ["GIT_CONFIG", "GIT_INDEX_FILE", "GIT_DIR"])
+def test_anchor_git_config_drops_inherited_repository_variables(
+    tmp_path, monkeypatch, request, name
+):
+    rule = "anchor Git tests ignore the shell's Git variables rule"
+    decoy = tmp_path / f"decoy-{name.lower()}"
+    if name == "GIT_CONFIG":
+        decoy.write_text("")
+    monkeypatch.setenv(name, str(decoy))
+    request.getfixturevalue("anchor_git_config")
+    with monkeypatch.context() as m:
+        m.delenv(name, raising=False)
+        clone = synthetic_anchor_clone(tmp_path, "calculator", source_root=tmp_path)
+    if name == "GIT_CONFIG":
+        config = clone / ".git" / "config"
+        result = subprocess.run(
+            ["git", "-C", str(clone), "config", "r5f.probe", "yes"],
+            capture_output=True,
+            text=True,
+        )
+        config_text = config.read_text()
+        decoy_text = decoy.read_text()
+        assert (
+            result.returncode == 0
+            and "[r5f]" in config_text
+            and "probe = yes" in config_text
+            and decoy_text == ""
+        ), (
+            f"{rule}: {name} rc {result.returncode}, config {config_text!r}, "
+            f"decoy {decoy_text!r}, stderr {result.stderr!r}"
+        )
+    elif name == "GIT_INDEX_FILE":
+        index = clone / ".git" / "index"
+        before = index.read_bytes() if index.exists() else None
+        (clone / "r5f-probe.txt").write_text("probe\n")
+        result = subprocess.run(
+            ["git", "-C", str(clone), "add", "r5f-probe.txt"],
+            capture_output=True,
+            text=True,
+        )
+        after = index.read_bytes() if index.exists() else None
+        assert (
+            result.returncode == 0
+            and after is not None
+            and after != before
+            and not decoy.exists()
+        ), (
+            f"{rule}: {name} rc {result.returncode}, index changed "
+            f"{after is not None and after != before}, decoy exists "
+            f"{decoy.exists()}, stderr {result.stderr!r}"
+        )
+    else:
+        result = subprocess.run(
+            ["git", "-C", str(clone), "rev-parse", "--git-dir"],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0 and result.stdout.strip() == ".git", (
+            f"{rule}: {name} rc {result.returncode}, stdout {result.stdout!r}, "
+            f"stderr {result.stderr!r}"
+        )
 
 
 @pytest.mark.parametrize("kind", ["calculator", "web"])
@@ -12277,22 +12507,25 @@ def test_stage_lock_recheck_refuses_records_written_after_preflight(
 ):
     rule = "the launch rechecks freshness under the stage lock rule"
     written = []
+    w, path, plan = stage_lock_launch(world, tmp_path, monkeypatch)
+    model = cr.stage_for(w.design).models[0]
+    real_take_stage_lock = cr.take_stage_lock
 
-    def preflight_then_a_second_launch_writes(design, models, design_sha256=None):
-        # A second launch's first record, written after this launch's checks.
-        log = Path(design["runs"]) / models[0] / "run-log.jsonl"
+    def lock_then_a_second_launch_writes(runs, design_sha256):
+        descriptor = real_take_stage_lock(runs, design_sha256)
+        # A second launch's first record, written right after the lock is
+        # taken, so a freshness recheck moved above take_stage_lock misses it.
+        log = Path(runs) / model / "run-log.jsonl"
         log.parent.mkdir(parents=True)
         log.write_text("{}\n")
         written.append(log)
-        return []
+        return descriptor
 
-    w, path, plan = stage_lock_launch(
-        world, tmp_path, monkeypatch, preflight=preflight_then_a_second_launch_writes
-    )
+    monkeypatch.setattr(cr, "take_stage_lock", lock_then_a_second_launch_writes)
     capsys.readouterr()  # the world's setup output, as in the test above
     status = cr.main(["run", str(path)])
     output = capsys.readouterr().out
-    assert written, "the stand-in second launch wrote its record after preflight"
+    assert written, "the stand-in second launch wrote its record after the stage lock"
     refusal = f"{written[0].parent} already holds records; a run is never resumed"
     assert (
         status == 1
