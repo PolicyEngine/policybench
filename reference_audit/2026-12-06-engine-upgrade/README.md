@@ -53,11 +53,11 @@ impact-weighted exact-match scores shift by ±0.06 pp (`gemini-4-neon` -0.06 pp 
   `reference_outputs.csv.meta.json` (`1f512a10…`), `reference_exclusions.json`
   (`f697f535…`), and `reference_traces.json`.
 - `verification/sweep_timing.json`, `verification/build_receipt.json`,
-  `verification/wi_medical_subtraction_audit.md`, `verification/publication_check_2_174_0.csv`,
-  and `verification/publication_check_2_175_0.csv`: sweep timing, wheel-integrity
+  `verification/wi_medical_subtraction_audit.md`, and
+  `verification/publication_check_2_175_0.csv`: sweep timing, wheel-integrity
   record, statutory/alternative-reading audit for the two Wisconsin moves, and
-  publication checks confirming `policyengine-us 2.174.0` and `2.175.0` match
-  `2.173.0` on all 1,984 outputs (`max_abs_delta = 0.0`). In `sweep_timing.json`, the first-pass
+  publication check confirming `policyengine-us 2.175.0` matches `2.173.0` on all
+  1,984 outputs (`max_abs_delta = 0.0`). In `sweep_timing.json`, the first-pass
   `computed.csv` (`1bf2487c…`) and `reference-build/computed.csv` (`e064561b…`) have
   bit-identical `2.173.0` `recomputed` values on all 1,984 rows; only the `frozen`
   baseline column differs on `scenario_117` (AR) and `scenario_122` (MN) because the
@@ -68,4 +68,5 @@ impact-weighted exact-match scores shift by ±0.06 pp (`gemini-4-neon` -0.06 pp 
 - `scripts/check_defect_still_fixed.py` and `evidence/pe2.173.0_defect_check.json`:
   verifies `scenario_120` still has `r02_ira_219g` fixed on `2.173.0` (the other four
   `reference_engine_defect` exclusions — `scenario_005`, `scenario_052`, `scenario_080`,
-  and `scenario_081` — match their previously verified fixed values on `2.173.0`).
+  and `scenario_081` — match their previously verified fixed values in
+  `reference-build/computed.csv`'s `recomputed` column on `2.173.0`).

@@ -42,7 +42,7 @@ BASE_TAG = "dashboard-data-20261203"
 # freeze time; freeze_ergo.py and the design note read it from here.
 RELEASE_TAG = "dashboard-data-20261206"
 # Release 20261203's payload (154,070,667 bytes), which PR #326's squash
-# merge (e61eea4c) committed.
+# merge (b4984059) committed.
 BASE_SHA256 = "f75dba763d7fb8ee91e9f4effd640b919a16cfef495258458fca45692abe2e39"
 BASE_MODELS = 57
 BASE_OUTPUTS = 1984
@@ -401,7 +401,7 @@ def verify_staged_explanations(bundle: Path, *, upgraded: bool = True) -> None:
     Before --step install-references (upgraded=False), they keep release
     20261111's bytes. After install-references (upgraded=True), they match
     UPGRADED_EXPLANATIONS_SHA256, produced deterministically from release
-    20261111's explanations and the 2026-12-03 engine upgrade's hand-corrected
+    20261203's explanations and the 2026-12-06 engine upgrade's hand-corrected
     narratives for the two moved outputs.
     """
     path = bundle / "annotations" / REFERENCE_EXPLANATIONS.name
@@ -1268,7 +1268,7 @@ def base_adjudications() -> list[dict]:
 # --- The spec, and triage decisions (no ruled exclusion in this release) -----
 
 # Release 20261203's date conventions: the waves they name (its own two,
-# 2026-11-01 and 2026-11-11, last), and the end of the sentence on its last
+# 2026-12-03, last), and the end of the sentence on its last
 # wave, after which a new wave's sentence goes.
 DATE_CONVENTIONS_BASE = (
     "adjudicated_on names the audit wave that made the decision (2026-09-05, "
@@ -1282,7 +1282,7 @@ DATE_CONVENTIONS_ANCHOR = (
 )
 
 
-# The keys docs/adds1125/spec.json may hold. finish_fable52's proposals,
+# The keys docs/ergo/spec.json may hold. finish_fable52's proposals,
 # record_edits, derivation_insert, decided_on, wave_sentence, adjudications,
 # restated_adjudications and adjudications_written_on described Max's ruled
 # exclusion (d2180); this release rules none, so a spec naming them, or any
@@ -1306,7 +1306,7 @@ SPEC_KEYS = frozenset(
 
 
 def load_spec() -> dict:
-    """docs/adds1125/spec.json, refused if it holds a key outside SPEC_KEYS."""
+    """docs/ergo/spec.json, refused if it holds a key outside SPEC_KEYS."""
     spec = json.loads((ROOT / SPEC_PATH).read_text())
     require(isinstance(spec, dict), f"{SPEC_PATH} is not a JSON object")
     stray = sorted(set(spec) - SPEC_KEYS)
@@ -1394,7 +1394,7 @@ TRIAGE_ITEM_KEYS = frozenset(
 
 
 def triage_items(spec: dict | None = None) -> list[dict]:
-    """docs/adds1125/spec.json's triage_adjudications: the developer's decisions
+    """docs/ergo/spec.json's triage_adjudications: the developer's decisions
     on re-opened cases whose verdict triage could not accept as it stands.
     Each keeps the output scored and gives the case's rows the decided final
     class. It either affirms a reference the case's verdict flagged
@@ -2024,7 +2024,7 @@ def verify_adjudication_changes(
     require(
         not new,
         "Staged adjudications add decisions the spec does not list: "
-        f"{new[:8]}; a new decision goes in docs/adds1125/spec.json's "
+        f"{new[:8]}; a new decision goes in docs/ergo/spec.json's "
         "triage_adjudications",
     )
     require(
@@ -2650,7 +2650,7 @@ def seed_digest(audit: Path) -> dict[str, dict[str, str]]:
 
 
 def seed_digest_text(seed: dict[str, dict[str, str]]) -> str:
-    """The seed digest as docs/adds1125/seed_digest.csv spells it."""
+    """The seed digest as docs/ergo/seed_digest.csv spells it."""
     rows = [
         f"{case},{item['prompt_sha256']},{item['verdict_sha256']}\n"
         for case, item in sorted(seed.items())
@@ -2663,7 +2663,7 @@ def verify_seed(seed: dict[str, dict[str, str]]) -> None:
     require(
         hashlib.sha256(seed_digest_text(seed).encode()).hexdigest()
         == SEED_DIGEST_SHA256,
-        "the audit seed is not release 20261203's (see docs/adds1125/"
+        "the audit seed is not release 20261203's (see docs/ergo/"
         "seed_digest.csv): its cases, prompts or verdicts differ",
     )
 
@@ -3812,8 +3812,8 @@ def triage(args, bundle) -> None:
 
 
 # Review r1, M9: the sections check (a) holds to release 20261203 whole.
-# With the 2026-12-03 engine upgrade installed, policyengineBundles changes
-# only at us.model_version (2.60.0 -> 2.165.7); the other four stay identical.
+# With the 2026-12-06 engine upgrade installed, policyengineBundles changes
+# only at us.model_version (2.165.7 -> 2.173.0); the other four stay identical.
 BASE_RESTORED_SECTIONS = (
     "country",
     "scenarios",
@@ -3873,8 +3873,8 @@ def base_restoration_problems(
     form):
     - ``reopened``: every annotation field (TEXT_CELL_FIELDS | CLASS_CELL_FIELDS)
     - ``decided`` (outside ``reopened``): CLASS_CELL_FIELDS | {"caseAnnotation"}
-    - ``upgraded`` (moved scored references from the 2026-12-03 engine upgrade):
-      policyengineBundles.us.model_version (2.60.0 -> 2.165.7), the heatmap row
+    - ``upgraded`` (moved scored references from the 2026-12-06 engine upgrade):
+      policyengineBundles.us.model_version (2.165.7 -> 2.173.0), the heatmap row
       metrics of upgraded variables (holding exact and n fixed), and the
       upgraded cells' reference/error/score/annotation fields (holding
       prediction, exact, scored and exclusion fields fixed).
@@ -4077,7 +4077,7 @@ def build_payload(
 
     ``reopened`` names the cases this release re-judged (rejudged_cases),
     ``decided`` the cases it decides (decided_cases), and ``upgraded`` the
-    scored outputs moved by the 2026-12-03 engine upgrade (UPGRADED_CASES);
+    scored outputs moved by the 2026-12-06 engine upgrade (UPGRADED_CASES);
     base_restoration_problems lets their fields differ from the base's as its
     docstring says. All three are empty by default, so a caller that leaves
     them out holds every case to the base."""
@@ -4788,7 +4788,7 @@ def build_upgraded_explanations(scratch: Path) -> Path:
 
 
 def install_references(args) -> None:
-    """Install the committed 2026-12-03 engine upgrade (policyengine-us 2.165.7)
+    """Install the committed 2026-12-06 engine upgrade (policyengine-us 2.173.0)
     in place on a prepared stage, preserving every unchanged verdict byte for
     byte and re-opening only the cases whose prompts change."""
     import tempfile
@@ -4949,7 +4949,7 @@ def install_references(args) -> None:
 
 
 def stage_upgrade(stage: Path) -> dict:
-    """Require the pinned 2026-12-03 engine upgrade to be installed in ``stage``.
+    """Require the pinned 2026-12-06 engine upgrade to be installed in ``stage``.
 
     Verifies stage.json's references_installed record, every retained copy
     under stage/reference-build/, every upgraded case's rebuilt prompt hash,
