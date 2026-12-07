@@ -226,12 +226,14 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # thinking tokens) and $0.10 cached input, the standard-tier rates Google
     # lists "through November 30, 2026"; from 2026-12-01 they double to
     # $4 / $20 and $0.20 (ai.google.dev/gemini-api/docs/pricing, last updated
-    # and read 2026-10-13). The row is priced at the rate in force on its run
-    # day, as gemini-3.7-flash and gemini-3.8-flash are at their dated
-    # introductory rates. The page lists one rate at every prompt length and
-    # implicit caching only. litellm's remote price map carries the same
-    # three rates (read 2026-10-13); the override keeps the row priced if the
-    # map is unavailable or changes on 2026-12-01.
+    # and read 2026-10-13). This row holds the November rates. A call is
+    # priced at the rate in force when its request returned: from
+    # 2026-12-01T00:00:00Z, DATED_PRICE_OVERRIDES_PER_1M below gives the
+    # December rates, and pricing an Argon call with no return time refuses.
+    # The page lists one rate at every prompt length and implicit caching
+    # only. litellm's remote price map carries the same three rates (read
+    # 2026-10-13); the override keeps the row priced if the map is
+    # unavailable or changes on 2026-12-01.
     "gemini-4-argon": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
     # glm-5.3: $1.40 / $4.40 per 1M (OpenRouter list, 2026-09-03).
     "glm-5.3": {"input": 1.40, "output": 4.40},
@@ -327,6 +329,25 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     "glm-5.2": {"input": 0.574, "output": 1.804},
     "minimax-m3": {"input": 0.3, "output": 1.2},
     "qwen-3.7-max": {"input": 1.25, "output": 3.75},
+}
+
+# Dated per-1M-token USD list prices, keyed as PRICE_OVERRIDES_PER_1M. Each
+# model's rows are (instant, rates), in time order: a call whose request
+# returned at or after an instant (Unix seconds, UTC) pays that row's rates,
+# and one that returned before the first instant pays the model's
+# PRICE_OVERRIDES_PER_1M rates. Pricing a dated model needs the request's
+# return time (eval_no_tools._reconstruct_token_cost refuses without it).
+GEMINI_4_ARGON_DECEMBER_FROM = 1796083200.0  # 2026-12-01T00:00:00Z
+DATED_PRICE_OVERRIDES_PER_1M: dict[str, tuple[tuple[float, dict[str, float]], ...]] = {
+    # gemini-4-argon from 2026-12-01: $4 / $20 per 1M input/output tokens and
+    # $0.20 cached input, double the November rates (Google's pricing page,
+    # read 2026-10-13; see the PRICE_OVERRIDES_PER_1M row).
+    "gemini-4-argon": (
+        (
+            GEMINI_4_ARGON_DECEMBER_FROM,
+            {"input": 4.0, "output": 20.0, "cache_read": 0.20},
+        ),
+    ),
 }
 
 # Current output set. The benchmark contains signed household net-income

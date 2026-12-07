@@ -1,8 +1,41 @@
 """Shared fixtures for PolicyBench tests."""
 
+import os
+
 import pytest
 
 from policybench.scenarios import Person, Scenario
+
+# The names scripts/confirmatory_run.py refuses in the launch shell
+# (AMBIENT_PREFIXES and AMBIENT_NAMES), written out here so collection clears
+# them before any test module imports policybench.eval_no_tools or litellm
+# (r9 tests7-i).
+AMBIENT_PREFIXES = ("POLICYBENCH_", "LITELLM_")
+AMBIENT_NAMES = (
+    "OPENAI_BASE_URL",
+    "OPENAI_API_BASE",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_API_BASE",
+    "GEMINI_API_BASE",
+)
+BUNDLED_COST_MAP_NAME = "LITELLM_LOCAL_MODEL_COST_MAP"
+KEPT_TEST_INPUTS = (
+    "POLICYBENCH_FREE_MEAL_REPORT",
+    "POLICYBENCH_FREE_MEAL_SETS",
+)
+
+
+def pytest_configure(config):
+    """Clear refused request settings before collection imports the extractor
+    or LiteLLM, keeping the two round-4 test inputs and setting the bundled
+    cost-map flag (r9 tests7-i)."""
+    kept = (BUNDLED_COST_MAP_NAME, *KEPT_TEST_INPUTS)
+    for name in list(os.environ):
+        if name in AMBIENT_NAMES or (
+            name.startswith(AMBIENT_PREFIXES) and name not in kept
+        ):
+            os.environ.pop(name, None)
+    os.environ[BUNDLED_COST_MAP_NAME] = "True"
 
 
 @pytest.fixture

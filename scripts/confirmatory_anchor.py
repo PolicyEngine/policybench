@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -86,7 +87,27 @@ def main(argv=None) -> int:
             )
             return 1
         if snapshot != current or not target.exists():
-            target.write_bytes(snapshot)
+            # A new file in .git, created exclusively under a random name,
+            # synced, then renamed over the clone file: never written through.
+            for _ in range(100):
+                staged = repo / ".git" / f"anchors.jsonl.{os.urandom(8).hex()}.tmp"
+                try:
+                    handle = staged.open("xb")
+                except FileExistsError:
+                    continue
+                break
+            else:
+                print("anchor clone: no unused temporary name in .git", file=sys.stderr)
+                return 1
+            try:
+                with handle:
+                    handle.write(snapshot)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(staged, target)
+            except BaseException:
+                staged.unlink(missing_ok=True)
+                raise
         lines = snapshot.decode().splitlines()
         git(repo, lock.fileno(), "add", "anchors.jsonl")
         if git(repo, lock.fileno(), "status", "--porcelain", "--", "anchors.jsonl"):

@@ -26,7 +26,10 @@ setting the interrupt. A second signal immediately uses a nonblocking stderr
 write and exits, losing every unsaved attempt then under way with its spend;
 saved finals, archives and their recorded spend survive. Any signal before
 handler restoration requires exit 1 on graceful completion, even if every
-worker completed.
+worker completed. Before it imports the runner's module it refuses a launch
+that could run cached bytecode or load that module from anywhere but this
+folder; before its stage starts it runs the runner's checkout, byte and
+import-route checks.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -46,16 +50,57 @@ import threading
 import time
 from pathlib import Path
 
+
+def import_guard() -> str | None:
+    """Why importing the runner's module here could run code other than the
+    runner checkout's source, or None. This stage takes its
+    launch checks from that module, so it first rules out the two routes
+    that would change the checks themselves: cached bytecode (-B stops only
+    writes; CPython 3.12 importlib/_bootstrap_external.py:1066-1131) and a
+    confirmatory_run found anywhere but beside this file (a package folder
+    is found before a .py, :1618-1640, and an extension module before
+    source, :1733-1736)."""
+    prefix = sys.pycache_prefix
+    try:
+        cached = os.listdir(prefix) if prefix else None
+    except OSError:
+        cached = None
+    if not (sys.dont_write_bytecode and cached == []):
+        return (
+            "it must start with bytecode writes off (-B or "
+            "PYTHONDONTWRITEBYTECODE) and a cache prefix naming an empty "
+            "directory, so the runner's module, the harness and policybench "
+            "compile from the checkout's source (writes off "
+            f"{sys.dont_write_bytecode}, cache prefix {prefix!r})"
+        )
+    sibling = Path(__file__).resolve().with_name("confirmatory_run.py")
+    spec = importlib.util.find_spec("confirmatory_run")
+    origin = Path(spec.origin).resolve() if spec is not None and spec.origin else None
+    if origin != sibling:
+        return f"confirmatory_run would load from {origin}, not {sibling}"
+    return None
+
+
+if __name__ == "__main__":
+    import_refusal = import_guard()
+    if import_refusal:
+        print(f"The no-tools stage cannot start: {import_refusal}")
+        sys.exit(1)
+
 # confirmatory_run pins the harness and policybench to this checkout.
-from confirmatory_run import (
+from confirmatory_run import (  # noqa: E402
     CHEAP,
     MAX_RERUNS,
     PROMPT_VERSION,
     action,
     attempt_cost,
+    checkout_byte_problems,
+    checkout_provenance_problems,
     classify,
     completed_turns,
     default_completion,
+    import_route_problems,
+    longest_write_lines,
     pilot,
     sha256_file,
     write_json,
@@ -65,7 +110,7 @@ NO_TOOLS_CAP = 5.0
 MONEY_TOLERANCE = 1e-6  # dollars, as the report compares spent_before with records
 START_GRACE_SECONDS = 10
 NO_TOOLS_WORDING_SHA256 = (
-    "4d88071833a181f55f09a75da716f63ec661d8d24e159ca2274688c921bc61b5"
+    "d7fcbff78c54fbd29f5dfd2de26d8c85ce09df5e740d26f5fd36aaece27765c0"
 )
 
 
@@ -595,6 +640,21 @@ def check_baseline(design: dict) -> None:
         raise StateError(f"{at}: {error}") from error
 
 
+def no_tools_write_paths(
+    root: Path, models, folder: str, stage: str, ids
+) -> list[tuple[Path, bool]]:
+    """Every file the stage writes under its runs root, as (path, written
+    whole): each household's final through write_json, its archives by
+    rename, and the invocation lock, opened for append."""
+    paths = [(root / ".confirmatory-no-tools.lock", False)]
+    for model in models:
+        households = root / model / folder / stage / "households"
+        for sid in ids:
+            paths.append((households / f"{sid}.json", True))
+            paths.append((households / "attempts" / f"{sid}-{MAX_RERUNS}.json", False))
+    return paths
+
+
 def stage_problems(design: dict) -> list[str]:
     """Check the baseline, saved histories, treatment, standing and spend
     without a provider.
@@ -661,6 +721,8 @@ def stage_problems(design: dict) -> list[str]:
             problems.append(f"no-tools {model}: {error}")
     spent = exact_spend(costs)
     try:
+        if type(design.get("spent_before")) not in (int, float):
+            raise ValueError("spent_before must be a nonboolean number")
         declared = float(design.get("spent_before"))
     except (TypeError, ValueError, OverflowError):
         declared = math.nan
@@ -748,6 +810,14 @@ class Stage:
         )
         self._lock_file = None
         check_baseline(design)
+        # r9 code 7: every path the stage writes fits before its first write.
+        write_refusals = longest_write_lines(
+            no_tools_write_paths(
+                self.root, self.models, self.folder, self.stage, self.draw_order
+            )
+        )
+        if write_refusals:
+            raise StateError("; ".join(write_refusals))
         self.root.mkdir(parents=True, exist_ok=True)
         self._lock_file = (self.root / ".confirmatory-no-tools.lock").open("a")
         try:
@@ -989,7 +1059,8 @@ class Stage:
                     cls, _ = classify(record, 0.0, 0.0, None)
                     outcome = action(cls, n)
                     self.say(
-                        f"{model} {sid} {n} {cls} {outcome} ${attempt_cost(record):.6f}"
+                        f"{model} {sid} {n} {cls} {outcome} "
+                        f"${attempt_cost(record, saved=False):.6f}"
                     )
                     if self.interrupted.is_set():
                         self.states[model] = "interrupted"
@@ -1214,6 +1285,19 @@ class Stage:
         )
 
 
+def launch_code_problems(design: dict) -> list[str]:
+    """The runner's checks on the code a launch runs, for this
+    stage, which makes provider calls and starts no interpreter: the checkout
+    at the run commit, clean, with the treatment commit's treatment files and
+    the harness and policybench from it, HEAD's bytes and no untracked
+    importable file, and no import route outside the checkout and the
+    launching interpreter's standard library and site-packages."""
+    problems = checkout_provenance_problems(design)
+    problems.extend(checkout_byte_problems(pilot.ROOT))
+    problems.extend(import_route_problems(spawns_workers=False))
+    return problems
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1229,6 +1313,11 @@ def main(argv=None) -> int:
                 raise ValueError("design is not a JSON object")
         except (OSError, ValueError, RecursionError) as error:
             raise StateError(f"{args.design}: {error}") from error
+        launch_refusals = launch_code_problems(design)
+        if launch_refusals:
+            for line in launch_refusals:
+                print(f"The no-tools stage cannot start: {line}")
+            return 1
         with Stage(design, models=args.model) as stage:
             return stage.dry_run() if args.dry_run else stage.execute()
     except (StateError, OSError, ValueError, KeyError, TypeError) as error:

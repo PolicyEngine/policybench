@@ -1,0 +1,2118 @@
+{
+ "about": "d2758 state school-meal records, with the 51-jurisdiction survey folded in (evidence/d2727/state-survey: the first sweep's table and its second to fifth passes). Each of the 50 states and D.C. has three parts. (1) 'programs': every state program the survey found that serves school meals free beyond the federal rules and that the study's wording counts. Each has its citation; its participation, 'all' (every school must take part), 'opt-in' (schools choose to join) or 'condition' (a school gets it only on the condition stated); the school years it covers in 2026 ('2025-26' is January to June, '2026-27' July to December); the policyengine-us 2.90.4 parameter that models it ('engine', null if none); the rows of the survey's table it stands for ('survey', and 'set_aside' for an item the first sweep mentioned and did not count); and the survey's verdict on it. scripts/school_meal_exclusions.py reads a program both with and without it where the engine does not model it or its participation is 'condition', in the school years its periods name. (2) 'no_clause': every other row and set-aside item of the survey, and each item a later pass found ('pass_item'), with the reason it needs no clause: 'special-provision' (it frees meals only through the Community Eligibility Provision or Provision 2 or 3, which the definitions' school does not operate), 'subsumed' (a program the engine models already makes the same meals free), 'no-price-change' (it sets no price a student pays), 'not-in-effect' (not funded, repealed or never enacted in either school year) or 'local' (a district's own choice with its own money, which the definitions' school leaves out). (3) 'verdict': the basis of the record and its source. 'complete' is true only where a verifier of the survey examined every program row and each holds ('verifier-holds'; a row a verifier holds to be conditional holds, and reads both ways), or holds in part with the differing part recorded as a 'condition' or settled in the record's citation, so the rule reads what stays open both ways ('verifier-in-part'), or where the survey found no program and a verifier confirmed it ('none-found-verifier'). 'no-verifier' marks a jurisdiction with a program row no verifier examined: it stays incomplete, and the rule reads it as if it also had a program the engine does not model (clause UNRECORDED). A reading a pass left IN_PART on the student's charge, not established or unverified is in 'programs' with participation 'condition'. So is one on which a pass's researcher and its verifier disagree: the program's verdict gives both sides, and the mark lifts only when both hold the program without the condition. Premise: the survey asked for programs that make meals free. Its third pass (unit r3, with a verifier) found no state that sets a reduced price other than $0, and none that offers the reduced price above 185% of the guideline, in either school year: every state income limit above 185% makes the band free (Hawaii, New Jersey, North Dakota, Oregon). Four texts would permit a reduced price lowered without being ended: Virginia Item 125 para. 39 and C.29.b (F4 and S-VA, both conditions), Utah Code 53F-2-423(7)(b) (UT-copay-lunch, a condition) and Arizona Laws 2026, ch. 126, whose agency requires a $0 charge in both years (AZ-copay). 'cited' says whether the d2727 record or a verifier of the survey opened the law ('opened') or the program rests on the engine's own citation and the first sweep ('engine-cited').",
+ "survey": {
+  "status": "folded in 2026-11-14: the first sweep's table, the second pass (six units, each with a verifier), the third pass (r1, r2 and r3, each with a verifier), the fourth pass (four verifier units over CT, DC, OH, MI, MN, MA, CA, NY, HI, NE and ND) and the fifth pass (five units, each with a verifier: CO, PA, RI, NH and the federal reading of a child's earnings)",
+  "folder": "evidence/d2727/state-survey",
+  "table": "evidence/d2727/state-survey/survey.json",
+  "table_sha256": "7650b3530c9b1ed515351efcf9fe1f693c295cd0d22b72fce23e54e52f6c5a3c",
+  "table_copy": "scripts/school_meal_survey_table.json",
+  "table_copy_sha256": "7053ef72315aeec75f7e03e20a495bf5b2ed933a38f9e3c6b02c8a246370aa5b",
+  "second_pass": "evidence/d2727/state-survey/pass2/PASS2.md",
+  "second_pass_sha256": "c6ca6e6a23f14f0f86141e324fd89bf796549e1e63df86a5467cbf2b91f4d806",
+  "third_pass": {
+   "r1-set-aside.md": "c9a8b9791f825f385cd68ccb5447988c03a977c324c0cba531d801350a7698c7",
+   "verify-r1-set-aside.md": "3bacedd35e41db550859c538e0462c86c58bc5ee80faee5e83b70e0721fd791a",
+   "r2-unchecked.md": "18930a3eccd866028155ca747115c266a64d888ccb209ecc211a2525c71aaca1",
+   "verify-r2-unchecked.md": "bf6db6176d65fcb503163ffb34fad15b4376554360430ebb5c5ae746fdbc10f0",
+   "r3-conditions.md": "532a220b97220104db788d3aca4d65719476ed8afccc519af28d671852148909",
+   "verify-r3-conditions.md": "4846f3b4186bdc3d502c308668f580b23ac04f222c6235ba08d2939d0dbb2b42"
+  },
+  "fourth_pass": {
+   "v1-ct-dc-oh.md": "64fc5e480b98b740e96dab901fc6ec33d3a5d6a59b4e3545235973b88944ed46",
+   "v2-mi-mn-ma.md": "c85a07eacd91da17dd2e92e9162fbd5273184c2b4fd73f49b63b614e887a5a49",
+   "v3-ca-ny-hi.md": "7b34ef0c047a2576c03b2c803144063dab2a912970a7dde6ea9d42bbd463230c",
+   "v4-ne-nd.md": "5b9f8d4e7061cc08d03d6508542c49a0a74621464775ec4bc3904c7357ba1897"
+  },
+  "fifth_pass": {
+   "p5-co.md": "5ab09681e865c2b83c3f921ed3dfa58bff35f505770ddd8a8512ebd749ea2ad8",
+   "p5-fed-u1.md": "ce35f227459aa40b4d847850cedd612a61641a617c304afdef08a399b2a75dfe",
+   "p5-nh.md": "3b47007d60c4d05237887ae56be172c6ac1dff5828b796920a6d51ba65567fa2",
+   "p5-pa.md": "91e4b6938acc2b2577ec5b66ba12856f09f94c73c8d6bced32fbf67fedb5804f",
+   "p5-ri.md": "faeeedccadb65eb3cca86110e4e32a12a992943822fe1634c4d02e8148daade0",
+   "verify-p5-co.md": "feb75ce6b19bb12bbfb43dc12271475e465bb8bf7bee35faba84be6cf459f04d",
+   "verify-p5-fed-u1.md": "e99f6cab5884b6d7725931452f6a0fb54c9cbbc825f0934453e1f9b4ceb642cd",
+   "verify-p5-nh.md": "a31f89f66c2fe995ddb9b0dbf2a5cc72aa1b576988d292d8c194fb3ad6222e42",
+   "verify-p5-pa.md": "2115907bd935fbaf49d5b003d1e784df8e6467a8c6584c5946d2fc8716f5845d",
+   "verify-p5-ri.md": "ad05ad2744320ad296da7c44f963e609095c47cf94a02f4e555a5fa54056904f"
+  }
+ },
+ "jurisdictions": {
+  "AL": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Second pass row 51 (p6), verifier IN_PART: the School Breakfast Grant frees breakfast at schools outside the Community Eligibility Provision from the third allocation; which schools is settled only for five city districts. The open part is the condition on S-AL."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "S-AL",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students at schools that use the Alabama School Breakfast Grant for it",
+     "citation": "Act 2025-268; ALSDE third-allocation memorandum, 2026-04-23; Act 2026-599",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its school food authority applies, is awarded a grant and uses it to serve breakfast free to all students (established for Alabaster City, Auburn City and Homewood City from May 2026, and for Arab City and Cullman City too in 2026-27; not established for the 40 school-level awards)",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has AL false (state_universal_free_breakfast.yaml:25-26)",
+     "survey": [
+      "Supplemental School Breakfast funding / Alabama School Breakfast Grant"
+     ],
+     "verdict": "Second pass row 51, verifier IN_PART. Holds: the grant frees breakfast at schools outside the Community Eligibility Provision from the third allocation. Not established: the 40 school-level awards, the Act 2026-599 breakfast memo, and whether a second-allocation school went universal in 2025-26."
+    }
+   ],
+   "no_clause": []
+  },
+  "AK": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 1 (p1), verifier HOLDS: none found. HB 12 stopped in House Finance on 2026-04-13 and neither year's budget has a meal subsidy."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": []
+  },
+  "AZ": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 47 (p6), verifier HOLDS on the reduced-price reimbursement, the first sweep's only Arizona row."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "AZ-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Laws 2025, ch. 233, sec. 31 and Laws 2026, ch. 126, sec. 31 (one-time grants)",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "State-funded reimbursement for reduced-price meals / one-time school meal grants"
+     ],
+     "verdict": "Second pass row 47, verifier HOLDS: the $0 charge began January 1, 2023; state money from FY2025. Residue: the 2026-27 appropriation allows a proportional reduction, and no pass checked whether it covers every copay. Third pass r3, verifier HOLDS: the acts' words allow a partial cut ('reduce or eliminate copayments'; grants reduced 'proportionately'), and the agency's memos for both years (HNS 07-2025, HNS 08-2026) require meals 'free of charge' at a school food authority that claims the money; neither says an authority may charge if the grant is prorated, or whether it was."
+    }
+   ],
+   "no_clause": []
+  },
+  "AR": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 22 (verifier HOLDS, free breakfast) and 23 (the reduced-price copay), both p4. On row 23 the verifier held the cell in both years and returned IN_PART on a note about the fund that pays for it; the open part concerns no student's charge, so no program is conditional."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "AR-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "A.C.A. 6-18-722(f) (Act 123 of 2025)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null,
+     "survey": [
+      "Universal Free Breakfast"
+     ],
+     "verdict": "Second pass row 22, verifier HOLDS: $14,700,000 appropriated for FY2027, and A.C.A. 6-18-722 was re-enacted by Act 156 of 2026."
+    },
+    {
+     "id": "AR-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "A.C.A. 6-18-722(b)(1), (e)(2) (Act 656 of 2023; re-enacted by Act 156 of 2026, sec. 31); Ark. Code 19-27-341(c) (the Food Insecurity Fund)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price copay elimination"
+     ],
+     "verdict": "Second pass row 23, verifier IN_PART. Holds: reduced-price students eat free in both years (the bar on charging is unconditional, and the 2026-27 policy statement requires a $0 charge). Differs: the note on the Food Insecurity Fund that pays for it, whose certification the Chief Fiscal Officer 'may deny, modify, or approve'. The verifier held the cell twice, and the open part is about the fund, not the student's charge, so the program has no reading without it. Third pass r3, verifier HOLDS: the act bars the charge."
+    }
+   ],
+   "no_clause": []
+  },
+  "CA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v3, verifier HOLDS on the California Universal Meals Program in both school years and on a search for missed programs (none that changes a student's price)."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "CA-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "Cal. Educ. Code 49501.5 (AB 130, Stats. 2021, ch. 44); Budget Acts of 2025 (SB 101) and 2026 (AB 109), item 6100-203-0001",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "California Universal Meals Program"
+     ],
+     "verdict": "Fourth pass v3, verifier HOLDS both years: every district, county office and charter school 'shall make available' a breakfast and a lunch 'free of charge' each schoolday to any pupil who asks. The section operates only once the Legislature appropriates funds, and both Budget Acts do, with a provision that augments the item if claims exceed it."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: Cal. Educ. Code 49564.3",
+     "class": "special-provision",
+     "reason": "Cal. Educ. Code 49564.3 makes a district with a high-poverty school apply for a federal universal-meal provision (the Community Eligibility Provision or Provision 2). It works only through those provisions and frees no student section 49501.5 does not already free.",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: Cal. Educ. Code 49550.5",
+     "class": "subsumed",
+     "reason": "Cal. Educ. Code 49550.5 lets a school in the federal breakfast program serve breakfast free to all. Universal meals (CA-meals), which the engine models, already make breakfast free for every student.",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    }
+   ]
+  },
+  "CO": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 24 (p4), verifier HOLDS on Breakfast After the Bell (S-CO). Pass 5 (p5-co, verify-p5-co): verifier HOLDS that CO-meals is conditional on the Community Eligibility Provision where CDE's recommendations place the school (C.R.S. 22-82.9-204(3)), and verifier HOLDS on CO-copay, in both school years. CO-meals and S-CO read both ways."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "CO-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "C.R.S. 22-82.9-204(1)(a), (3)(a), (3)(b) (HB 22-1414; 2026 edition, no 2025 or 2026 act amends (3)); 1 CCR 301-114 (effective 2026-05-01); CDE School Nutrition Program application instructions for 2025-26 and 2026-27; SB 25-206 as amended by SB 25-214 and HB 26-1153; HB 26-1410",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "CDE's operating recommendations for the year do not place the school under the Community Eligibility Provision, alone, in a group or district-wide: each participating school food authority, 'as a condition of participating in the program', must maximize federal reimbursement, 'including ... the community eligibility provision for all schools that qualify, subject to determination by the department' (C.R.S. 22-82.9-204(3)(a)); an authority that chooses another option 'shall not receive healthy school meals for all program funding and must use other eligible funding sources' ((3)(b)); the recommendations 'must be followed to receive Healthy School Meals for All state reimbursements', and 'Sponsors may be required to operate CEP at eligible sites pending financial analysis' (CDE's instructions for 2025-26 and 2026-27). The wording fixes neither the school's identified student percentage nor CDE's analysis, and CDE publishes no per-site list",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Healthy School Meals for All"
+     ],
+     "verdict": "Pass 5 (p5-co and verify-p5-co), in both school years: the researcher finds CEP a condition of the program, and the verifier HOLDS that the record is conditional (its words: 'CONDITION. AGREE with the researcher's CHANGE to \"condition\"'). Both hold the rest: the program is optional and the definitions' school joins; a school CDE does not recommend for CEP serves free meals with state money as a non-provisional site (CDE FAQ, revised January 2026); money: 2025-26, SB 25-206 as amended by SB 25-214 and HB 26-1153 (about $152.0 million); 2026-27, HB 26-1410, $148,200,000 from the Healthy School Meals for All fund; Propositions LL and MM approved 2025-11-04. First raised by check-4a A1 (verify-4-check-4a-A1.md, CONFIRMED). The mark lifts only on an agency text showing that a school which qualifies for CEP and does not elect it still gets the program's free meals."
+    },
+    {
+     "id": "CO-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "C.R.S. 22-82.7-104(1), 22-82.9-105(1) (each 'may' from HB 26-1350, 2026-05-27); CDE State Funding Resource; CDE School Nutrition Program application instructions for 2025-26 and 2026-27; SB 25-206; HB 26-1350 s.11(2)",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Start Smart Nutrition Program",
+      "Child Nutrition School Lunch Protection Program"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Pass 5 (p5-co and verify-p5-co): researcher HOLDS and verifier HOLDS in both school years. 2025-26: CDE's State Funding Resource ('SFAs may not charge reduced-price students for breakfast', and 'for lunch') and its 2025-26 instructions ('Reduced-price lunch must always be $0.00'); money in SB 25-206 ($841,460 for lunch protection from the state education fund, $296,484 for Start Smart). 2026-27: HB 26-1350 makes both appropriations 'may' and repeals the Start Smart fund from 2026-09-01; CDE's 2026-27 instructions, written after it, still fix the public-school reduced price at $0.00 for breakfast and lunch, its 2026-27 rates list the $0.30 and $0.40 state payments, and s.11(2) appropriates $3,001,741 from the Healthy School Meals for All fund, of which the department 'may use' $235,000 for the lunch protection program and $65,000 for Start Smart. Residue: in 2026-27 the $0 rests on CDE's instructions and the year's appropriation, not on a duty to appropriate, and both articles say they create no entitlement."
+    },
+    {
+     "id": "S-CO",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students at schools with 70% or more of students eligible for free or reduced-price lunch (Breakfast After the Bell)",
+     "citation": "C.R.S. 22-82.8-103(3)(b), (3)(d) (2026 edition)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "70% or more of the school's students were eligible for free or reduced-cost lunch in the prior school year, and its district is not exempt as a small rural district under (3)(d): such a school must 'offer a free breakfast to each student in the school' (C.R.S. 22-82.8-103(3)(b)). It reaches a household only in the reading without CO-meals.",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has CO false (state_universal_free_breakfast.yaml:46-47)",
+     "survey": [
+      "Breakfast After the Bell"
+     ],
+     "verdict": "Second pass row 24 (p4), verifier HOLDS: a mandate with site lists for both years. Pass 5 (verify-p5-co, beside its own rows): once CO-meals reads both ways, the reason this row needed no clause ('subsumed' by CO-meals) fails in the reading without CO-meals, where the mandate may still free breakfast; the wording does not fix the school's free and reduced-price share. Builder 4 made it a program row read both ways in place of the no_clause entry."
+    }
+   ],
+   "no_clause": []
+  },
+  "CT": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v1, verifier HOLDS on both RISE rows in both school years (not in effect in 2025-26, in effect in 2026-27), on the set-aside item and on a search for missed programs (none found). Third pass r1, verifier HOLDS on the set-aside item."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "CT-breakfast-july",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "P.A. 26-68, sec. 1 (FY2027: School Breakfast Program $14,158,900, Child Nutrition State Match $2,877,755); CSDE Operational Memorandum 13-26 (RISE funds, 2026-08-10) and its Q&A",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null,
+     "survey": [
+      "School Meals: Readiness in School Everyday (RISE)"
+     ],
+     "verdict": "Fourth pass v1, verifier HOLDS both years: RISE funds let schools in the School Breakfast Program outside the Community Eligibility Provision serve breakfast 'at no cost to all students' in 2026-27; a school food authority opts in for all its schools or none; P.A. 26-68 funds it for FY2027. Nothing ran from January to June 2026."
+    },
+    {
+     "id": "CT-copay-july",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "P.A. 26-68, sec. 1 (FY2027: School Breakfast Program $14,158,900, Child Nutrition State Match $2,877,755); CSDE Operational Memorandum 13-26 (RISE funds, 2026-08-10) and its Q&A",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "School Meals: Readiness in School Everyday (RISE)"
+     ],
+     "verdict": "Fourth pass v1, verifier HOLDS both years: an authority that opts in agrees to 'eliminate the household share for all reduced-price lunch meals' for 2026-27, and breakfast is free under the all-student breakfast; the state pays 30 cents a reduced-price breakfast and 40 cents a lunch. Not in effect in 2025-26: the state stopped paying the household share on 2025-07-01. Third pass r3, verifier HOLDS: free, not a lower price."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "C.G.S. 10-266w grants districts $3,000 a school plus 10 cents a breakfast at severe-need schools. It sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS; fourth pass v1, verifier HOLDS both years."
+    }
+   ]
+  },
+  "DE": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 41 (p6), verifier HOLDS on free breakfast's start date; third pass r1, verifier HOLDS, read 14 Del. C. 4137, 4137A and 4137C in full. Third pass r3, verifier HOLDS on 14 Del. C. 4137A(b)."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "DE-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "14 Del. C. 4137C(b), (d) (85 Del. Laws c. 110; c. 65, sec. 33)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null,
+     "survey": [
+      "Free school breakfasts"
+     ],
+     "verdict": "Second pass row 41, verifier HOLDS: implementation moved to July 1, 2025 (85 Del. Laws c. 65, s. 33). Third pass r1's verifier read 14 Del. C. 4137C in full."
+    },
+    {
+     "id": "DE-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "14 Del. C. 4137A(b)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Free School Meals Program"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Third pass r1's verifier read 14 Del. C. 4137A(b); third pass r3, verifier HOLDS: public schools in both federal programs 'must provide a breakfast meal and a lunch meal free of charge to any student who qualifies for a reduced-price meal', with no cap or proration clause."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "special-provision",
+     "reason": "14 Del. C. 4137(c) requires breakfast 'at no cost to every student' only at schools in the Community Eligibility Provision, which the definitions' school does not operate.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "DC": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v1, verifier HOLDS on both Healthy Schools Act rows in both school years, on the set-aside item and on a search for missed programs (none found). Third pass r1, verifier HOLDS on the set-aside item."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "DC-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "D.C. Code 38-822.03(a)(1)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null,
+     "survey": [
+      "Healthy Schools Act universal breakfast"
+     ],
+     "verdict": "Fourth pass v1, verifier HOLDS both years: 'Public schools, public charter schools, and participating private schools shall offer free breakfast to all students', unamended since D.C. Law 23-211 (2021) and not conditioned on an appropriation."
+    },
+    {
+     "id": "DC-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "D.C. Code 38-822.03(b)(1); 38-821.02(c)(3) (the reimbursement, as amended by D.C. Law 26-55, sec. 4052(c))",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Healthy Schools Act reduced-price copay elimination"
+     ],
+     "verdict": "Fourth pass v1, verifier HOLDS both years: covered schools shall 'Not charge students for meals if the students qualify for reduced-price meals'. D.C. Law 26-55, sec. 4052(c) (2025-12-06) made the school's reimbursement depend on funding ('may be used'); the bar on charging stays unconditional. Third pass r3, verifier HOLDS: free, not a lower price."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "D.C. Code 38-822.03a(c) has the Mayor help agencies decide on the Community Eligibility Provision. It puts no duty on a school and sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS; fourth pass v1, verifier HOLDS both years."
+    }
+   ]
+  },
+  "FL": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 25 (p4), verifier HOLDS on universal school breakfast, the first sweep's only Florida row."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "S-FL",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students at high-eligibility schools",
+     "citation": "Fla. Stat. 595.405(5); ch. 2026-232 (School Breakfast Program line, $7,590,912)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a school where 80% or more of students are eligible for free or reduced-price meals, unless its district board declines after public testimony at two meetings; other schools may offer it",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has FL false (state_universal_free_breakfast.yaml:110-111)",
+     "survey": [
+      "Universal school breakfast"
+     ],
+     "verdict": "Second pass row 25, verifier HOLDS: a standing mandate, with a School Breakfast Program line of $7,590,912 in both years."
+    }
+   ],
+   "no_clause": []
+  },
+  "GA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 15 (p3), verifier HOLDS on reduced-price copay coverage, the first sweep's only Georgia row. Third pass r3, verifier HOLDS."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "F3",
+     "kind": "copay_both",
+     "share": null,
+     "name": "reduced-price breakfast and lunch paid from the state budget",
+     "citation": "No statute. HB 916 (FY2025), program 24.13, line 1871; HB 68 (FY2026), item 155.4; HB 974 (FY2027) carries the HB 68 base with no line of its own",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "paid from each year's appropriation; no statute or agency rule requiring a $0 charge was found, and the FY2027 act has no line that names the coverage",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine keeps GA false by reviewer decision (state_covers_reduced_price_copay.yaml:210-217)",
+     "survey": [
+      "Reduced-price meal copay coverage"
+     ],
+     "verdict": "Second pass row 15, verifier HOLDS: HB 916 line 1871 (FY2025) and HB 68 item 155.4 (FY2026) name the money; HB 974 (FY2027) carries the base with no line of its own; no statute or agency rule requiring a $0 charge was found. Third pass r3, verifier HOLDS: budget intent language over base money ($6,333,713, more than 30 and 40 cents on every 2023-24 reduced-price meal), so no partial price; the amended FY2026 act (HB 973) and both Governor's statements leave the money in place; no State Board item or agency memo stating the terms was found."
+    }
+   ],
+   "no_clause": []
+  },
+  "HI": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Fourth pass v3: verifier HOLDS on the reduced-price row in both school years; on the 300% limit, verifier HOLDS for 2025-26 (not in effect) and verifier IN_PART for 2026-27 (it reaches department schools only, HRS 302A-101, so not a public charter school). The open part is the condition on HI-limit-july. Verifier HOLDS on a search for missed programs (none found). Third pass r3, verifier HOLDS: the band above 185% is free, not reduced price."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "HI-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "HRS 302A-404(b) (Act 139, SLH 2025, secs. 2 and 3)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price meal subsidy"
+     ],
+     "verdict": "Fourth pass v3, verifier HOLDS both years: 'students who qualify for reduced-price meals under the National School Lunch Program shall receive free school meals' from 2025-26, with no limit to department schools; Act 139 appropriates $565,000 for each of FY2026 and FY2027, and the 2026 supplemental act leaves it in place."
+    },
+    {
+     "id": "HI-limit-july",
+     "kind": "free_limit",
+     "share": 3.0,
+     "name": "free meals up to a state income limit",
+     "citation": "HRS 302A-404(c) (Act 139, SLH 2025, secs. 2 and 4); HRS 302A-101",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "the student is enrolled in a department school: HRS 302A-404(c) frees meals for 'every student enrolled in a department school' at or under 300% of the poverty level, and a department school is a public school that is not a charter school (HRS 302A-101)",
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null,
+     "survey": [
+      "Expanded-income or ALICE school meals"
+     ],
+     "verdict": "Fourth pass v3, verifier HOLDS for 2025-26 (not in effect) and verifier IN_PART for 2026-27. Holds: free breakfast and lunch at every department school for students at or under 300% of the Hawaii poverty guideline, with $2,800,000 for FY2027. Differs: the limit does not reach a public charter school, and the engine applies it to every school. Third pass r3, verifier HOLDS: the band is free, not reduced price."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: Act 236, SLH 2026 (HRS 302A-405(a)) and HRS 302A-404(d)",
+     "class": "no-price-change",
+     "reason": "Act 236, SLH 2026 lowers the share of meal costs the department must recover from sales from one-half to one-quarter, which moves the floor under the paid price only, and HRS 302A-404(d) bars denying a meal for failure to pay. Neither changes a free or reduced-price student's price.",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    }
+   ]
+  },
+  "ID": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 2 (p1), verifier HOLDS: none found. Idaho Code Title 33 has one meal section, and no 2025 or 2026 meal bill passed."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": []
+  },
+  "IL": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 16, 17, 26 and 42 (p3, p4, p6), verifier HOLDS on each: neither listed program changes a student's price in either year. Third pass r1, verifier HOLDS on 105 ILCS 126/16."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": "Illinois Free Lunch and Breakfast reimbursement",
+     "set_aside": null,
+     "class": "no-price-change",
+     "reason": "The state pays only for meals served to students who are free under federal rules (23 Ill. Adm. Code 305.10(d)), so it changes no student's price.",
+     "verdict": "Second pass rows 16 and 42, verifier HOLDS."
+    },
+    {
+     "survey": "Healthy School Meals for All",
+     "set_aside": null,
+     "class": "not-in-effect",
+     "reason": "Healthy School Meals for All is 'subject to appropriation' (105 ILCS 125/2.3) and neither year's appropriations act funds it, so no school can join it in 2025-26 or 2026-27. No toggle. A supplemental appropriation would reopen 2026-27.",
+     "verdict": "Second pass rows 17 and 26, verifier HOLDS (twice)."
+    },
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "105 ILCS 126/16 requires breakfast after the bell at schools with 70% or more eligible students and sets no price; 126/15(b) lets districts charge students who are not federally free.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "IN": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 3 (p1): none found. Third pass r2, verifier HOLDS: Title 20 as amended through 2026 sets no meal price, and the 2025-27 budget's only school-meal lines are the federal lunch program and its match. Third pass r1, verifier HOLDS on both set-aside items."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "IC 20-26-9 requires the federal breakfast program at buildings with 15% or more eligible students. It sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS on the agency's statement of the law; the second pass (row 3) read the code text."
+    },
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "local",
+     "reason": "Crawfordsville's free breakfast is the district's own choice, paid from its food service account; the state neither requires nor pays for it.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "IA": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 4 (p1): none found. Third pass r2, verifier HOLDS: chapter 283A sets no price, and both years' appropriations hold only the state match (and, for FY2027, Summer EBT administration). Third pass r1, verifier HOLDS on the set-aside item."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "The state pays schools an added amount for free and reduced-price meals; the reduced-price charge stays. Chapter 283A has no price rule.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "KS": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 5 (p1): none found. Third pass r2, verifier HOLDS: K.S.A. 72-17,137 and 72-17,145 and both budgets set no price, and 2026 Senate Sub. for HB 2402 works only through the Community Eligibility Provision. Third pass r1, verifier HOLDS on the set-aside item."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "special-provision",
+     "reason": "2026 Senate Sub. for HB 2402 makes boards consider the federal Community Eligibility Provision, with no state money.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "KY": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 6 (p1), verifier HOLDS: none found. Third pass r1, verifier HOLDS on 702 KAR 6:050."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "702 KAR 6:050 restates the federal free and reduced-price scheme. It names no state payment and no $0 charge.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "LA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 27 (p4), verifier HOLDS on reduced-price copay coverage, the first sweep's only Louisiana row; third pass r1, verifier HOLDS on the breakfast mandate."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "LA-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "La. R.S. 17:192(B)(3)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price meal copay coverage"
+     ],
+     "verdict": "Second pass row 27, verifier HOLDS: unconditional once triggered in 2023; $359,454 in both budgets; the agency tells schools to enter 0 for reduced-price meals. Residue: no line in either act names the item, and the agency reimburses 'upon appropriation'. Third pass r3, verifier HOLDS: 'an eligible student shall be provided breakfast and lunch at no cost to the student'."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "third pass r1: La. R.S. 17:192(B)(1)-(2), named inside the first sweep's Louisiana row",
+     "class": "no-price-change",
+     "reason": "A duty to run the federal breakfast program at federal prices where 25% of a school's students are eligible, with a waiver. The price rule is (B)(3), which LA-copay records.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "ME": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 28 (p4), verifier HOLDS on School Meals for All, the first sweep's only Maine row."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "ME-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "20-A M.R.S. 6602(1)(H)-(I)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Maine School Meals for All"
+     ],
+     "verdict": "Second pass row 28, verifier HOLDS: funded in the enacted biennial budget (P.L. 2025, c. 388) and not cut in 2026."
+    },
+    {
+     "id": "ME-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "20-A M.R.S. 6602(1)(B), (D)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Maine School Meals for All"
+     ],
+     "verdict": "First sweep (primary sources), inside School Meals for All; second pass row 28, verifier HOLDS on the row that contains it."
+    }
+   ],
+   "no_clause": []
+  },
+  "MD": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 29 and 30 (p4), verifier HOLDS on both Maryland rows."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "MD-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Md. Code, Educ. 7-602(d)-(e)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Maryland Cares for Kids Act \u2014 reduced-price meal coverage"
+     ],
+     "verdict": "Second pass row 29, verifier HOLDS: both budgets enacted, and the bar on charging has no funding condition."
+    },
+    {
+     "id": "U2",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "Maryland Meals for Achievement In-Classroom Breakfast Program",
+     "citation": "Md. Code, Educ. 7-704(a)(2), (d)(1), (d)(3)-(4), (f)(1), (g)(1), (j); price: Charles County Public Schools (Southern Maryland News Net, 2025-08-25), breakfast free at its 32 MMFA schools for SY 2025-26",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "schools apply through their county board, must have at least 40% of students eligible for free or reduced-price meals, and are selected by the Department; at a participating school all students may take part 'regardless of family income'",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has no MD universal breakfast (state_universal_free_breakfast.yaml:134-135)",
+     "survey": [
+      "Maryland Meals for Achievement In-Classroom Breakfast Program"
+     ],
+     "verdict": "Second pass row 30, verifier HOLDS: $12,050,000 a year is mandated and the line that holds it is enacted. Residue: 2026-27 operation rests on one county system's page."
+    }
+   ],
+   "no_clause": []
+  },
+  "MA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v2, verifier HOLDS on universal free school meals in both school years, on both subsumed rows and on a search for missed programs (none found)."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "MA-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "M.G.L. c. 69, s. 1C(a)(1) (St. 2023, c. 28, s. 34); item 1596-2422 of St. 2025, c. 9 (FY2026) and St. 2026, c. 137 (FY2027), $180,000,000 each",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Universal Free School Meals"
+     ],
+     "verdict": "Fourth pass v2, verifier HOLDS both years: the board 'shall require' every school in the National School Lunch Program to 'make both breakfast and lunch available at no charge to each attending student regardless of household income'. The duty is not subject to appropriation and does not depend on the Community Eligibility Provision; item 1596-2422 funds it in both years."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": "Universal School Breakfast grant",
+     "set_aside": null,
+     "class": "subsumed",
+     "reason": "Universal free school meals (MA-meals), which the engine models, already make breakfast free for every student.",
+     "verdict": "Fourth pass v2, verifier HOLDS both years (item 7053-1925)."
+    },
+    {
+     "survey": "Breakfast After the Bell",
+     "set_aside": null,
+     "class": "subsumed",
+     "reason": "Universal free school meals (MA-meals), which the engine models, already make breakfast free for every student.",
+     "verdict": "Fourth pass v2, verifier HOLDS both years (c. 69, s. 1C(a)(2))."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v2: M.G.L. c. 71, s. 72A",
+     "class": "special-provision",
+     "reason": "M.G.L. c. 71, s. 72A makes a school with 60% or more identified students elect the Community Eligibility Provision or Provision 2. It frees meals only through those provisions, and c. 69, s. 1C already frees both meals at every school.",
+     "verdict": "Fourth pass v2, verifier HOLDS (its search for missed programs)."
+    }
+   ]
+  },
+  "MI": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Fourth pass v2, verifier IN_PART on Michigan School Meals in both school years: free breakfast and lunch for all students at a participating entity holds; participation is opt-in, and an entity at or above the Community Eligibility Provision's minimum must elect that provision (MCL 388.1630d(2)(c)). The open part is the condition on MI-meals. Verifier HOLDS on the set-aside item and on a search for missed programs (none found). Third pass r2, verifier HOLDS: the school meals reserve fund backs the public allocation in both years."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "MI-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "MCL 388.1630d (2025 PA 15 for 2025-26 and 2026 PA 25 for 2026-27: each not to exceed $200,000,000, backed by the school meals reserve fund, MCL 388.1630e)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its district opts in, which the definitions' school does, and need not run the Community Eligibility Provision for it: 'all eligible participating entities must elect CEP' (MCL 388.1630d(2)(c)), and the definitions' school does not operate that provision",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Michigan School Meals"
+     ],
+     "verdict": "Fourth pass v2, verifier IN_PART both years. Holds: a participating entity must 'Provide reimbursable breakfasts and reimbursable lunches at no cost to all students' (30d(2)(a)), and both years are funded. Differs: participation is not 'all'. A district opts in, and one whose identified student percentage reaches the Community Eligibility Provision's minimum must operate that provision (30d(2)(c)), which the engine does not model. Third pass r2, verifier HOLDS: the public allocation cannot run out by its own terms (the reserve fund appropriation in both acts); the fund's balance is not established; an entity must run the National School Lunch Program in 2025-26 and that program and the School Breakfast Program in 2026-27."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "MCL 388.1631f reimburses districts' breakfast costs net of participant payments. It sets no price; free breakfast for all comes from s. 30d (MI-meals).",
+     "verdict": "Third pass r1, verifier HOLDS; fourth pass v2, verifier HOLDS both years (the 2025-26 text is the same)."
+    }
+   ]
+  },
+  "MN": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Fourth pass v2, verifier IN_PART on the Free School Meals Program in both school years: it holds for a school below the federal identified student percentage (62.5%); a school at or above it takes part only through the Community Eligibility Provision (Minn. Stat. 124D.111, subd. 1c(c)). The open part is the condition on MN-meals. Verifier HOLDS on the reduced-price rows, on the set-aside item and on a search for missed programs (none found)."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "MN-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "Minn. Stat. 124D.111, subd. 1c; Laws 2025, 1st Spec. Sess., ch. 10, art. 9, sec. 11, as amended by Laws 2026, ch. 109, sec. 26",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its identified student percentage is below the federal percentage at which the Community Eligibility Provision pays every meal at the free rate (62.5%); a school at or above it 'must participate in the federal Community Eligibility Provision in order to participate in the free school meals program' (124D.111, subd. 1c(c)), and the definitions' school does not operate that provision",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Minnesota Free School Meals"
+     ],
+     "verdict": "Fourth pass v2, verifier IN_PART both years. Holds: each school in the National School Lunch Program below the federal percentage 'must participate in the free school meals program' and serve one breakfast and one lunch a day at no cost to all students; both fiscal years are appropriated. Differs: subd. 1c(c), which the engine does not model. Outside the program, MN-copay still frees both meals for reduced-price students."
+    },
+    {
+     "id": "MN-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Minn. Stat. 124D.111, subds. 1, 4; 124D.1158",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "State School Breakfast Program",
+      "State lunch aid: reduced-price copay protection"
+     ],
+     "verdict": "Fourth pass v2, verifier HOLDS both years: a participant that receives school lunch aid 'must make lunch available without charge' to students who qualify for free or reduced-price meals (124D.111, subd. 4), and a school that receives breakfast aid must do the same at breakfast in grades 1 to 12 (124D.1158, subd. 4; kindergarten breakfast is free for all). The aid goes to every participant that applies. Moot wherever MN-meals applies."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "not-in-effect",
+     "reason": "Fast Break to Learning (Minn. Stat. 124D.1156) was repealed in 2003.",
+     "verdict": "Third pass r1, verifier HOLDS; fourth pass v2, verifier HOLDS both years."
+    }
+   ]
+  },
+  "MS": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 7 (p1), verifier HOLDS: none found. Five bills died (2024 to 2026) and neither year's appropriation has a meal line. Third pass r2, verifier HOLDS: neither year's education appropriation has a meal word, and no meal bill became law in 2025 or 2026."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": []
+  },
+  "MO": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 8 (p2): none found. Third pass r2, verifier HOLDS: both years' appropriations fund only the School Nutrition Services reimbursement, no 2026 act of either chamber creates a meal-price program, and the House meal bills stayed as introduced. Third pass r1, verifier HOLDS on RSMo 191.803 and the LEA option."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "RSMo 191.803 requires a breakfast program at schools with 35% or more eligible students. It sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "third pass r1: 'LEAs may choose free reduced-price meals without state funds' (the first sweep's Checked cell)",
+     "class": "local",
+     "reason": "An LEA may charge less than the reduced price, or nothing, with its own money; Missouri adds no payment and no rule.",
+     "verdict": "Third pass r1, verifier HOLDS on the 2025-26 booklet."
+    }
+   ]
+  },
+  "MT": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 9 (p2): none found. Third pass r2, verifier HOLDS: the legislature's record shows HB 551 vetoed on 2025-06-19 with no override, the Governor vetoed its $600,000 line in HB 2, and Title 20, ch. 10, part 2 has no copay or free-meal section."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": []
+  },
+  "NE": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Fourth pass v4, verifier HOLDS on the Hunger-Free Schools Act for 2025-26 (not in effect) and verifier IN_PART for 2026-27: reduced-price students eat free as recorded; the statute makes it a pilot a school applies to and the department selects for, while the agency applies it to every school with no application, and the public-school money comes from a cash fund of legislative transfers and gifts, with no transfer found. The open part is the condition on NE-copay-july. Verifier HOLDS on a search for missed programs (none found). Third pass r3, verifier HOLDS: free, not a lower price."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "NE-copay-july",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Neb. Rev. Stat. 79-10,139.01 to 79-10,139.09 (LB966, 2026; effective 2026-07-18); Nebraska Department of Education, Meal Prices and Charge Policy (updated 2026-11-05)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "the department selects the school for the pilot and the cash fund pays: a qualified school 'may apply' and the department 'shall annually select schools' (79-10,139.04), though the agency applies the program to every school in the federal programs with no application; the Hunger-Free Schools Cash Fund holds only legislative transfers and gifts (79-10,139.07), and no transfer into it was found",
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Hunger-Free Schools Act"
+     ],
+     "verdict": "Fourth pass v4, verifier HOLDS for 2025-26 (not in effect) and verifier IN_PART for 2026-27. Holds: breakfast and lunch at no cost to reduced-price students from 2026-27; the agency says 'SFAs must charge $0.00 for reimbursable reduced-price breakfasts and lunches' and 'No application is required'; LB966, sec. 10 appropriates $55,638 from the General Fund and $1,151,180 from the cash fund for FY2026-27. Differs: participation 'all' rests on the agency's guidance, not on the statute's apply-and-select words, and the cash fund is gift-funded. Third pass r3, verifier HOLDS: free, not a lower price."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v4: state school breakfast and lunch aid (former Neb. Rev. Stat. 79-10,138 and 79-10,139; LB261 of 2025)",
+     "class": "no-price-change",
+     "reason": "The state pays schools five cents a breakfast (repealed by LB966 from 2026-07-18) and a lunch match by lunches served. Neither sets a price a student pays.",
+     "verdict": "Fourth pass v4, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v4: Neb. Rev. Stat. 79-10,144",
+     "class": "special-provision",
+     "reason": "Neb. Rev. Stat. 79-10,144 has the department promote the Community Eligibility Provision. It puts no duty on a school and pays nothing for a meal.",
+     "verdict": "Fourth pass v4, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v4: Rural Health Transformation Program",
+     "class": "no-price-change",
+     "reason": "The Nebraska Department of Education's Rural Health Transformation Program money (press release of 2026-06-29) pays for rural kitchen grants, local food, equipment and training. It sets no price a student pays and changes no eligibility.",
+     "verdict": "Fourth pass v4, verifier HOLDS (its search for missed programs; v4-ne-nd.md:138)."
+    }
+   ]
+  },
+  "NV": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 10 (p2), verifier HOLDS: none found. Third pass r1, verifier HOLDS on Breakfast After the Bell (NRS 387.114-387.1175). Third pass r2, verifier HOLDS: chapter 387 has no free-meal words, AB 268 took no final vote, and neither the 2025 budget acts nor the special session's acts fund free meals."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "NRS 387.114-387.1175 require breakfast after the bell at schools with 70% or more eligible pupils. No section makes it free.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "NH": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 31 (p4), verifier HOLDS on the reduced-price breakfast reimbursement, the first sweep's only New Hampshire row. Pass 5 (p5-nh, verify-p5-nh): verifier HOLDS that the charge is barred, the researcher finds it conditional; NH-copay-breakfast reads both ways while they disagree."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "NH-copay-breakfast",
+     "kind": "copay_breakfast",
+     "share": null,
+     "name": "breakfast free for students who qualify for reduced-price meals",
+     "citation": "RSA 189:11-a, VII(b); a reimbursement a school applies for; NHED's Permanent Agreement and Policy Statement for 2025-26 and 2026-27; NHED's eligibility-notice template and School Breakfast Program training (July 2025)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "the school charges a reduced-price student nothing for breakfast, which pass 5 left disputed: RSA 189:11-a VII(b) pays a school that applies 30 cents a reduced-price breakfast (27 of them on an approved wellness policy) and has the department ask for money 'to ensure students eligible for reduced price meals are offered breakfast at no cost'; NHED's 2025-26 and 2026-27 agreements set reduced-price charges 'at or below the maximum reduced price allowed by federal regulations'; NHED's eligibility-notice template says '$.00 cents daily for breakfast'",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay_breakfast_only",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price breakfast reimbursement"
+     ],
+     "verdict": "Second pass row 31, verifier HOLDS: budget unit 3029, class 602 funds the state share in both years. Third pass r3, verifier HOLDS: the state pays 30 cents a reduced-price breakfast, the whole federal maximum, so no partial price. Pass 5 (p5-nh and verify-p5-nh) disagrees on the charge in both school years. The researcher finds it a condition: NHED's 2025-26 and 2026-27 agreements (item 16) cap the charge only at the federal maximum; the 27 cents depends only on a wellness policy; the parent-letter default 'Breakfast would be at no cost' is a field the school edits; the $.00 cap was in the 2024-25 policy statement only. The verifier HOLDS the record as 'opt-in': NHED's eligibility-notice template, a department form posted under 2026-27, says '$.00 cents daily for breakfast' with no field to edit; its July 2025 breakfast training says reduced-price breakfast 'is at no cost for the families in the state of New Hampshire due to State Law RSA 189-11 a'; the agreement binds the school to NHED's guidance; no New Hampshire text permits a charge; for 2026-27 no document dated for that year states $0 as a rule. Both hold the money: 2025 Laws ch. 140, unit 3029, class 602, $290,515 in each year. First raised by check-4a A3. The row reads both ways until the two agree."
+    }
+   ],
+   "no_clause": []
+  },
+  "NJ": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 32 (p5) and 48 (p6), verifier HOLDS on the state payment of reduced-price charges; third pass r1, verifier HOLDS on the breakfast-after-the-bell law. Third pass r3, verifier HOLDS on the 224% band: free, not reduced price."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "NJ-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "N.J.S.A. 18A:33-21.1 (P.L.2019, c.445)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "State payment of reduced-price meal charges"
+     ],
+     "verdict": "Second pass rows 32 and 48, verifier HOLDS: a named $4,500,000 line in both acts, and the FY2027 rate sheet pays 40 and 30 cents."
+    },
+    {
+     "id": "NJ-limit",
+     "kind": "free_limit",
+     "share": 2.24,
+     "name": "free meals up to a state income limit",
+     "citation": "N.J.S.A. 18A:33-14a; P.L.2025, c.74 (FY2026)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null,
+     "survey": [
+      "Working Class Families\u2019 Anti-Hunger Act \u2014 expanded income eligibility"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Third pass r1's verifier confirms meals are free only for federally free or reduced-price students and those at 186% to 224% of the guideline. Watch: Assembly Bill 5658 (free breakfast for all), introduced 2026-10-19, is not law. Third pass r3, verifier HOLDS: the band from 186% to 224% is free, not reduced price. P.L. 2023, c. 336 schedules the 224% band for 2024-25 only; for the study's years it rests on the Department of Education's broadcasts of 2025-07-30 and 2026-07-29, which the verifier opened."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "C.18A:33-11.3 requires breakfast after the bell at schools with 70% or more eligible students, and C.18A:33-11.7 pays districts 10 cents a breakfast. Paid students still pay (C.18A:33-11.5).",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "NM": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 33 and 34 (p5), verifier HOLDS on Breakfast After the Bell and the copayment rule."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "NM-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "N.M. Stat. 22-13C-4(A)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Healthy Universal School Meals"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Second pass rows 33 and 34, verifier HOLDS: the universal-meals line ($42,201,000 each year, not vetoed) pays; and on the universal-meals law itself (pass2/verify-p5-funding-b.md:100 to :102): 22-13C-4(A) has districts and charter schools in the school lunch and breakfast programs 'offer high-quality meals at no charge to all students', unamended through the 2026 session."
+    },
+    {
+     "id": "NM-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Laws 2020, ch. 12 (HB 10), secs. 1(B), 2",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price copayment elimination"
+     ],
+     "verdict": "Second pass row 34, verifier HOLDS: the bar on the copay is unconditional."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": "Breakfast After the Bell",
+     "set_aside": null,
+     "class": "subsumed",
+     "reason": "Healthy Universal School Meals (NM-meals), which the engine models, already make breakfast free for every student.",
+     "verdict": "Second pass row 33, verifier HOLDS."
+    }
+   ]
+  },
+  "NY": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v3, verifier HOLDS on universal free school meals in both school years and on a search for missed programs (none found). The verifier did not open the 2026 line-veto memos 2 to 4; the meal items were in the governor's own bill, so no veto can reach them."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "NY-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "Education Law 915-a (L. 2025, ch. 56, Part B); Aid to Localities item 21702 (L. 2025, ch. 53: $340,000,000; L. 2026, ch. 53: $395,000,000)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Universal Free School Meals"
+     ],
+     "verdict": "Fourth pass v3, verifier HOLDS both years: every district, charter school and nonpublic school in the federal lunch or breakfast program must 'serve breakfast and lunch at no cost to the student'; the state pays the difference up to the free rate from 2025-26 on, and both years are appropriated."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: Education Law 925",
+     "class": "not-in-effect",
+     "reason": "Education Law 925, a state subsidy for schools in the Community Eligibility Provision, was repealed on 2025-07-01 (L. 2025, ch. 56, Part B, sec. 2).",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: Aid to Localities item 23316",
+     "class": "subsumed",
+     "reason": "The 2019 state payment of the reduced-price charge (item 23316) has no new appropriation for either school year, and universal meals (NY-meals), which the engine models, already free those students' meals.",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: breakfast after the bell (L. 2018, ch. 56, Part B, sec. 2)",
+     "class": "no-price-change",
+     "reason": "The 2018 law makes schools with 70% or more eligible students offer breakfast after the school day begins. It sets when breakfast is served, not its price.",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v3: the 30% New York-food lunch subsidy and Education Law 908",
+     "class": "no-price-change",
+     "reason": "The 30% New York-food subsidy pays the school food authority more for each lunch, and Education Law 908 bars meal shaming. Neither sets a price a student pays.",
+     "verdict": "Fourth pass v3, verifier HOLDS (its search for missed programs)."
+    }
+   ]
+  },
+  "NC": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 18 (p3), 19 (p3) and 35 (p5), verifier HOLDS on both North Carolina rows."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "NC-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "N.C. Gen. Stat. 115C-264(a1) (S.L. 2025-89)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price copay coverage"
+     ],
+     "verdict": "Second pass row 18, verifier HOLDS: G.S. 115C-264(a1) is untouched by the 2026 act; S.L. 2025-89 gives $3,000,000 recurring in each year."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": "CEP Meal Incentive Program",
+     "set_aside": null,
+     "class": "special-provision",
+     "reason": "The CEP Meal Incentive Program pays schools that newly elect the Community Eligibility Provision, which the definitions' school does not operate.",
+     "verdict": "Second pass rows 19 and 35, verifier HOLDS (twice)."
+    }
+   ]
+  },
+  "ND": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v4, verifier HOLDS on State 225 in both school years and on a search for missed programs (none found). Third pass r3, verifier HOLDS: the band from 186% to 225% is free, not reduced price."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "ND-limit",
+     "kind": "free_limit",
+     "share": 2.25,
+     "name": "free meals up to a state income limit",
+     "citation": "N.D. H.B. 1013 (2025), sec. 12 ($6,000,000 from the general fund for the 2025-27 biennium); Department of Public Instruction, expanded income eligibility guidelines for 2026-27",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null,
+     "survey": [
+      "Expanded eligibility / State 225 meals, including reduced-price copay coverage"
+     ],
+     "verdict": "Fourth pass v4, verifier HOLDS both years: grants to school districts 'to defray the expenses of providing meals, free of charge, for all students enrolled in public or nonpublic school at or below two hundred twenty-five percent of the federal poverty guideline' through 2027-06-30. Participation: the act is a grant to districts under the superintendent's guidelines, and the Department of Public Instruction applies it to every school in the National School Lunch Program, so 'opt-in' and 'all' give the same answer for the definitions' school. The grant is capped at $6,000,000, which the engine does not model; the verifier found no proration or exhaustion notice."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v4: school food service matching grants; N.D.C.C. 15.1-07-38, 15.1-07-39 and 15.1-07-40",
+     "class": "no-price-change",
+     "reason": "The matching grants ($1,380,000 for 2025-27) pay schools the state's match. N.D.C.C. 15.1-07-38 bars denying a reimbursable meal over meal debt, 15.1-07-39 requires an online application form and 15.1-07-40 allows whole milk in bulk dispensers. None sets a price.",
+     "verdict": "Fourth pass v4, verifier HOLDS (its search for missed programs)."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "fourth pass v4: 2025 HB 1553 and HB 1100; January 2026 HB 1624 and HB 1627; Initiated Constitutional Measure No. 2",
+     "class": "not-in-effect",
+     "reason": "The 2025 and January 2026 bills failed, and the November 2026 ballot measure could start no earlier than 2027-28.",
+     "verdict": "Fourth pass v4, verifier HOLDS (its search for missed programs)."
+    }
+   ]
+  },
+  "OH": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Fourth pass v1, verifier HOLDS on the reduced-price row in both school years, on the set-aside item and on a search for missed programs (none found). Third pass r1, verifier HOLDS on the set-aside item."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "OH-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Ohio Rev. Code 3313.819(B), 3301.91; Am. Sub. H.B. 96 (136th G.A.), secs. 265.10 and 265.160 (item 200505, School Meal Programs, $13,163,000 in each of FY2026 and FY2027)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Free reduced-price school meals"
+     ],
+     "verdict": "Fourth pass v1, verifier HOLDS both years: a public or chartered nonpublic school in the federal program 'shall provide each student eligible for a reduced-price breakfast a breakfast at no cost to the student', and the same for lunch; the duty is not conditioned on an appropriation, and H.B. 96 funds the reimbursement in both years. Third pass r3, verifier HOLDS: free, not a lower price."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "R.C. 3313.813 and 3313.818 require meal programs at certain schools and keep the federal charges. Their one price rule, 3313.813(F) (and 3314.18(F) for community schools), frees the reduced-price breakfast in a funded year, which OH-copay already does.",
+     "verdict": "Third pass r1, verifier HOLDS; fourth pass v1, verifier HOLDS both years."
+    }
+   ]
+  },
+  "OK": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Second pass row 11 (p2), verifier IN_PART: none found holds; the agency's July 2025 directive stays flagged. The open part is the condition on S-OK."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "S-OK",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students, as the Oklahoma State Department of Education's July 2025 directive said districts must provide",
+     "citation": "OSDE news release, 2025-07-07 (the department 'will mandate' that districts pay for all student meals from existing money); no statute, appropriation, adopted rule or State Board action",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its district follows the directive and a reader counts the directive as a state program; both agency manuals keep paid pricing, and whether the agency enforced or withdrew the directive is not established",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has OK false in every state school-meal parameter",
+     "survey": [],
+     "verdict": "Second pass row 11, verifier IN_PART. Holds: none found. Open: the directive, a claimed duty on districts with no law, rule or money behind it, never formally withdrawn as far as primary sources show.",
+     "pass_item": "second pass row 11"
+    }
+   ],
+   "no_clause": []
+  },
+  "OR": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 49 and 53 (p6), verifier HOLDS on breakfast at 70% sites and the universal-meal supplement; third pass r1, verifier HOLDS, read ORS 327.531 and 327.535 in full. Third pass r3, verifier HOLDS on the 300% limit and its insufficient-funds condition (ORS 327.531(2), (3))."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "OR-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "ORS 327.531, 327.535(6)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Expanded Income Guidelines, including reduced-price copay elimination"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Third pass r3, verifier HOLDS on ORS 327.531(2), which frees both meals up to 300% of the guideline and so for every reduced-price student. Residue: the same insufficient-funds condition as OR-limit (ORS 327.531(3))."
+    },
+    {
+     "id": "OR-limit",
+     "kind": "free_limit",
+     "share": 3.0,
+     "name": "free meals up to a state income limit",
+     "citation": "ORS 327.531(2)(a) (HB 2536, 2021); schools outside the Community Eligibility Provision",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_free_income_limit",
+     "engine_note": null,
+     "survey": [
+      "Expanded Income Guidelines, including reduced-price copay elimination"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Third pass r3, verifier HOLDS: each school outside a universal provision 'Offers lunch at no charge to students from households with incomes that do not exceed 300 percent of the federal poverty guidelines', and breakfast where ORS 327.535 requires it; the band above 185% is free, not reduced price; no 2026 act amended the section, and SB 1581 (free meals for all) was not enacted. Residue: a school 'is not required to provide breakfast or lunch at no charge to students if the Department of Education has insufficient funds' (ORS 327.531(3)); the department must give 12 weeks' notice (OAR 581-051-0615(13)), and no notice for 2025-26 or 2026-27 was found."
+    },
+    {
+     "id": "U3",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "breakfast free to all students at high-eligibility school sites",
+     "citation": "ORS 327.535(8)(a), (b)(B), (d)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a school site where 70% or more of students are eligible students, unless 70% or more of its eligible students already regularly eat breakfast there",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine notes it as not modeled (state_free_income_limit.yaml:213-214)",
+     "survey": [],
+     "set_aside": 0,
+     "verdict": "Second pass row 49, verifier HOLDS, and third pass r1, verifier HOLDS: ORS 327.535(8)(b)(B) makes breakfast free 'to all students' at sites where 70% or more are eligible. The first sweep's note said otherwise and was wrong."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": "State universal-meal supplement, including CEP Incentive and Provision 2 support",
+     "set_aside": null,
+     "class": "special-provision",
+     "reason": "The state supplement pays sites approved under the Community Eligibility Provision or Provision 2, which the definitions' school does not operate.",
+     "verdict": "Second pass row 53, verifier HOLDS."
+    }
+   ]
+  },
+  "PA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 36 (p5) and third pass r3, verifier HOLDS on the reduced-price lunch copay. Pass 5 (p5-pa, verify-p5-pa): verifier HOLDS on PA-breakfast and PA-copay in both school years."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "PA-breakfast",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "24 P.S. 13-1337.1(c.2) (Act 33 of 2023), which pays schools 'to the extent funds are available'; PDE's School Breakfast Program condition, issued under 24 P.S. 13-1337(c); Act 1A of 2025, sec. 215; Act 1A of 2026, secs. 215 and 5113",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null,
+     "survey": [
+      "Free School Breakfasts for All"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Pass 5 (p5-pa and verify-p5-pa): researcher HOLDS and verifier HOLDS in both school years, on the money, the duty to serve breakfast free, opting out and charging. Money: 2025-26, Act 1A of 2025, sec. 215, school food services $76,421,000, raised to $83,498,000 by Act 1A of 2026, sec. 5113; 2026-27, Act 1A of 2026, sec. 215, $97,802,000, equal to PDE's itemization with 'Breakfast Initiative - $62,532,000'. PDE's condition on breakfast-program sites: 'schools/sites participating in SBP must offer all students a free breakfast' (captures 2025-09-15, 2026-02-12 and 2026-05-13; live 2026-11-14). A school may decline the breakfast program, not free pricing within it; the definitions' school takes part. Residue: the statute is silent on charging, and the bar comes from PDE's condition, issued under 1337(c); no enacted line names breakfast."
+    },
+    {
+     "id": "PA-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "24 P.S. 13-1337.1(c.2) (Act 33 of 2023)",
+     "cited": "opened",
+     "participation": "opt-in",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price lunch copay elimination"
+     ],
+     "verdict": "Second pass row 36, verifier HOLDS: the enacted school food services total equals the six itemized activities, one of which is the lunch copay. Residue: no enacted line names it, and the statute pays 'to the extent funds are available'. Third pass r3, verifier HOLDS: the agency says reduced-price students 'receive their meal at no cost'. Pass 5 (p5-pa and verify-p5-pa): verifier HOLDS in both school years: PDE's school lunch page (captures 2025-11-02 and 2026-04-17; live 2026-11-14) says reduced-price-eligible students 'receive their meal at no cost', and PDE's 2026-27 itemization within the $97,802,000 includes 'Lunch Initiative - $1,134,000'."
+    }
+   ],
+   "no_clause": []
+  },
+  "RI": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 37 (p5), verifier HOLDS on the reduced-price copay, the first sweep's only Rhode Island row. Pass 5 (p5-ri, verify-p5-ri): verifier HOLDS that RI-copay is conditional on the funds clause of 16-8-10 and 16-8-10.1(a) in both school years; it reads both ways."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "RI-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "R.I. Gen. Laws 16-8-10, 16-8-10.1(a)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "the state's money covers the school's reduced-price meals: 'To the extent that federal, state, and other funds are available, free and reimbursable lunches shall be provided to all students from families that meet the current specific criteria ... to qualify for free or reduced-price meals' (R.I. Gen. Laws 16-8-10), and the same for breakfast (16-8-10.1(a), a sentence written in 2024); no source gives FY2026 spending or a rule for claims above the lines ($464,544 for lunch and $348,408 for breakfast in FY2026, $812,952 in FY2027, within a single Education Aid appropriation)",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price copay elimination"
+     ],
+     "verdict": "Second pass row 37, verifier HOLDS: named lines in FY2026 and $0.8 million in the FY2027 enacted summary. Residue: the statute applies 'to the extent that federal, state, and other funds are available'. Third pass r3, verifier HOLDS: free or nothing; the state pays the whole difference between the free and reduced-price rates. Pass 5 (p5-ri and verify-p5-ri), in both school years: the researcher finds the funds clause a condition, and the verifier HOLDS that the record is conditional ('CONDITION. I agree with the researcher'). No RIDE text requires $0 whatever the claims, reports FY2026 claims or sets a rule for claims above the lines; RIDE's 2026-27 household letter leaves the reduced price blank, and its family pages give $0.30 and $0.40. The charged reading is unlikely to bind: FY2025 spending was $258,408 ($206,621 lunch, $51,787 breakfast), so lunch would need about 2.25 times FY2025 lunch spending and breakfast about 6.7 times; RIDE's October 2025 count of 5,473 reduced-price-eligible students, at every meal for 180 days, costs $689,598, inside both lines. First raised by check-4a A2 (verify-4-check-4a-A2.md, PARTLY). The mark lifts only on a RIDE text for 2025-26 and 2026-27 requiring $0 whatever the claims, or a statement that every FY2026 claim was paid in full."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "special-provision",
+     "reason": "The agency page describes the federal Community Eligibility Provision; chapter 16-8 has no state mandate or payment for it.",
+     "verdict": "Third pass r1, verifier HOLDS on the statute; the agency page was not reopened."
+    }
+   ]
+  },
+  "SC": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass rows 20 (p3) and 50 (p6), verifier HOLDS on the supplemental breakfast; third pass r1, verifier HOLDS on S.C. Code 59-63-795. Third pass r3, verifier HOLDS on the reduced-price provisos."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "SC-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "Provisos 1.109 (FY2025-26) and 1.103(A) (FY2026-27)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Child Nutrition Programs reduced-price copay elimination"
+     ],
+     "verdict": "First sweep (primary sources), matching the engine. Third pass r3, verifier HOLDS: provisos 1.109 (FY2025-26) and 1.103(A) (FY2026-27) say child nutrition programs 'shall not charge a qualifying student a reduced-price copayment'. Residue: the bar opens 'subject to the appropriation of funds', and reimbursements 'shall be reduced proportionately' on a shortfall."
+    },
+    {
+     "id": "SC-breakfast-july",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students",
+     "citation": "FY2026-27 Appropriations Act, Part IB, Proviso 1.103(B)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_universal_free_breakfast",
+     "engine_note": null,
+     "survey": [
+      "Supplemental school breakfast program"
+     ],
+     "verdict": "Second pass rows 20 and 50, verifier HOLDS: public schools outside the Community Eligibility Provision, $2.12 a meal from up to $2.78 million (Act 259 of 2026). Residue: the money is capped, and its first day of service and whether it lasts the year are not established. The program-date clause already reads the state with and without it."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "special-provision",
+     "reason": "S.C. Code 59-63-795(B) makes qualifying districts resolve in public on the Community Eligibility Provision, and they may decline; (A) sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "SD": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 38 (p5), verifier HOLDS on reduced-price meals, the first sweep's only South Dakota row."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "SD-copay-july",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "2026 S.D. Sess. Laws ch. 84 (HB 1082), secs. 2-3",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Covering the Cost of Reduced-Price School Meals"
+     ],
+     "verdict": "Second pass row 38, verifier HOLDS: a named $592,224 line, and the agency sets the charge at $0.00."
+    }
+   ],
+   "no_clause": []
+  },
+  "TN": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 12 (p2): none found. Third pass r2, verifier HOLDS: the 2026 appropriations act (Public Chapter 1142) has no reduced-price or free-meal item, and HB 1153 / SB 740 did not pass. Third pass r1, verifier HOLDS on the breakfast statute as the legislature summarizes it. No pass opened the text of Tenn. Code 49-6-2301 to 49-6-2307."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "Tenn. Code 49-6-2302 requires breakfast programs at certain schools and pays the district's added expenses. The 2025 bill to free reduced-price meals did not pass.",
+     "verdict": "Third pass r1, verifier HOLDS on the legislature's summary; no pass opened the code text."
+    }
+   ]
+  },
+  "TX": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Third pass r2, verifier HOLDS on both Texas rows: Education Code 33.901 (free breakfast at 80% campuses, with a one-year waiver) and Riders 29 and 31 (free breakfast and lunch in place of reduced-price meals in both years). Third pass r3, verifier HOLDS: the riders make the meals free, not cheaper."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "TX-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "General Appropriations Act 2026-27 (S.B. 1, 89th Leg.), Art. VI, Department of Agriculture, Riders 29 ($3,300,000 a year, breakfast) and 31 ($6,600,000 a year, lunch)",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-Price School Meals Now Free"
+     ],
+     "verdict": "Third pass r2, verifier HOLDS: the riders pay for 'free breakfast in lieu of reduced priced breakfast' and 'free lunch in lieu of reduced price lunch' from 2025-09-01 to 2027-08-31, and the agency bars a charge at a school that takes the money (a school declines it only by listing a $0.00 price). A lunch served in August 2025, before the study's year, could cost up to $0.40. Residue: the riders are fixed sums, and nothing the verifier opened says what happens if claims exceed them. Third pass r3, verifier HOLDS."
+    },
+    {
+     "id": "S-TX",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "free breakfast for all students at high-eligibility campuses",
+     "citation": "Tex. Educ. Code 33.901(b)-(c)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a campus or open-enrollment charter school where 80% or more of students qualify for free or reduced-price breakfast, unless its board votes at its annual budget meeting, as a separate agenda item with public comment, to ask for a one-year waiver, which the commissioner of education must grant (33.901(c))",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has TX false (state_universal_free_breakfast.yaml:229-230)",
+     "survey": [
+      "Universal Breakfast"
+     ],
+     "verdict": "Third pass r2, verifier HOLDS: such a campus 'shall offer a free breakfast to each student'; the statute is unchanged since 2015 and has no expiry; the Texas Education Agency approves waivers and the Department of Agriculture processes them; the mandate is not tied to the Community Eligibility Provision or Provision 2. The agency lists 4,658 campuses for 2026-27 by claiming percentage (the list does not separate campuses in those provisions), and no list of waivers granted was found."
+    }
+   ],
+   "no_clause": []
+  },
+  "UT": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Second pass row 21 (p3), verifier HOLDS on the reduced-price lunch program, the first sweep's only Utah row. Third pass r3, verifier IN_PART only on R277-727's effective date, now settled (Bulletin 2026-22: in force 2026-11-09); verifier HOLDS that the record is conditional on 53F-2-423(7)(b) (UT-1a: the duty to serve lunch at no charge is unconditional, only the state's payment depends on the appropriation, and an LEA may ask a parent to cover a shortfall) and HOLDS that no source shows whether FY2026 claims were prorated. The condition on UT-copay-lunch rests on those two HOLDS."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "UT-copay-lunch",
+     "kind": "copay_lunch",
+     "share": null,
+     "name": "lunch free for students who qualify for reduced-price meals",
+     "citation": "Utah Code 53F-2-423(2), (3)(a)(i), (7); Utah Admin. Code R277-727 as amended effective 2026-11-09 (Utah State Bulletin 2026-19, proposed; 2026-22, effective); 2025 S.B. 3, Item 356 and 2026 S.B. 2, Item 12 ($2,516,900 one-time for each of FY2026 and FY2027)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "the appropriation covers the school's reduced-price lunches: the LEA 'shall provide lunch to an eligible student on a school day at no charge' (53F-2-423(2)), the state pays 'subject to legislative appropriations' and pro rata on a shortfall, and the LEA then 'may ask the parent of an eligible student to cover the remaining cost' (53F-2-423(7)); no source shows whether claims stayed inside the appropriation in either year",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay_lunch_only",
+     "engine_note": null,
+     "survey": [
+      "School meal program"
+     ],
+     "verdict": "Second pass row 21, verifier HOLDS: in effect from 2025-07-01. Third pass r3, verifier HOLDS on the charge and that the record is conditional: the no-charge duty is unconditional, only the state's payment depends on the appropriation, and the one opening is the power to ask a parent; verifier IN_PART only in that the amended rule (R277-727-4(1)) took effect 2026-11-09, which the citation now records; it repeats 'at no charge' and says nothing about asking parents. Verifier HOLDS: whether FY2026 claims were prorated is not established; the fiscal note put the FY2026 cost at $2,859,100 against $2,516,900 appropriated; no FY2026 supplemental and no FY2027 estimate exist. The State Board's total of FY2026 reimbursements, or its statement that every claim was paid in full, would settle it."
+    }
+   ],
+   "no_clause": []
+  },
+  "VT": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 43 (p6), verifier HOLDS on universal school meals, the first sweep's only Vermont row."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "VT-meals",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all students",
+     "citation": "16 V.S.A. 1264(a)(1)(B), 4017",
+     "cited": "opened",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_universal_free_meals",
+     "engine_note": null,
+     "survey": [
+      "Universal School Meals, Act 64"
+     ],
+     "verdict": "Second pass row 43, verifier HOLDS: Act 151 of 2022 required free meals for 2022-23, and Act 64 of 2023 made them permanent."
+    },
+    {
+     "id": "VT-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "16 V.S.A. 1264(c)",
+     "cited": "engine-cited",
+     "participation": "all",
+     "condition": null,
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Universal School Meals, Act 64"
+     ],
+     "verdict": "First sweep (primary sources), inside Universal School Meals; second pass row 43, verifier HOLDS on the row that contains it."
+    }
+   ],
+   "no_clause": []
+  },
+  "VA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Second pass row 44 (p6), verifier IN_PART on Item 125 para. 39; third pass r1, verifier HOLDS on C.29.c and IN_PART on C.29.a-b; third pass r3, verifier IN_PART on para. 39 (the act text and amounts hold; the agency's screen takes a site-entered reduced price, so the $0 rule rests on the 2022 memos alone) and HOLDS on C.29.b. Both open items are conditions (F4, S-VA)."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "F4",
+     "kind": "copay_both",
+     "share": null,
+     "name": "funds for school divisions to reduce or eliminate the reduced-price charge",
+     "citation": "Appropriation Act, Item 125, para. 39 (HB1600 ch. 725 of 2025 and HB29 ch. 7 of 2026: $4,100,000 for FY2026; HB30 ch. 1 of 2026 Special Session I: $1,600,000 for FY2027); VDOE SNP Memos 2022-2023-16 and 2022-2023-57",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its school food authority elects the funding and waives the charge; the act lets a division 'reduce or eliminate' the cost and lets the department 'reduce this amount proportionately', the rule that an electing authority charges $0 is stated only in 2022-23 agency memos, and no agency document for 2025-26 or 2026-27 names the money",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine keeps VA false as a modeling choice (state_covers_reduced_price_copay.yaml:643-652)",
+     "survey": [
+      "Reduced-price meal funding"
+     ],
+     "verdict": "Second pass row 44, verifier IN_PART. Third pass r3, verifier IN_PART. Holds: the act's words and amounts, and the 2022 memo, under which an electing authority must set the price to zero. Differs: the act permits a partial cut ('reduce or eliminate') and a proportional reduction; the agency's pricing question lists 'Reduced Charge Waived' beside a reduced price the site enters, capped at 30 and 40 cents, so it sets no state price; no memo for 2025-26 or 2026-27 names the money or a student charge. The rule reads the reduced-price charge both ways, waived (the program) and in place (the engine). A partial cut would move only the reduced output, which the reading with the program already reaches."
+    },
+    {
+     "id": "S-VA",
+     "kind": "universal_breakfast",
+     "share": null,
+     "name": "state breakfast payments a division may use to lower the price students pay for breakfast",
+     "citation": "Appropriation Act, Item 125 C.29.a-b (HB1600 ch. 725 of 2025; HB29 ch. 7 of 2026; HB30 ch. 1 of 2026 Special Session I)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its division uses the payments to lower the breakfast price to nothing; the acts set no price, and no division's use is established",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has VA false (state_universal_free_breakfast.yaml:233-234)",
+     "survey": [],
+     "verdict": "Third pass r1, verifier IN_PART. Holds: the permitted use ('reducing the per meal price paid by students') in all three acts; no act sets a price or requires a cut. Not established: whether any division lowers a price with the money, and for whom; the cut may reach any student. Third pass r3, verifier HOLDS: no state price and no use shown; the payment is $0.28 a breakfast above the baseline in FY2026 and $0.50 in FY2027, and the agency's FY2026 certification form leaves the price-reduction example out of the efforts it lists.",
+     "pass_item": "third pass r1 (not in the first sweep's table)"
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "Item 125 C.29.c pays schools 5 or 10 cents a breakfast for serving breakfast after the bell. No act sets a price.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "WA": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-holds",
+    "source": "Second pass row 39 (p5), verifier HOLDS on the reduced-price copay. Third pass r2, verifier HOLDS on Meals for Washington Students (F6), on the row that requires the Community Eligibility Provision and on the copay row; third pass r3, verifier HOLDS on the breakfast payment. The verifier left one point not established, whether the state pays the copay at a charter or state-tribal compact school, which is the condition on WA-copay."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "WA-copay",
+     "kind": "copay_both",
+     "share": null,
+     "name": "breakfast and lunch free for students who qualify for reduced-price meals",
+     "citation": "RCW 28A.235.160(7) (lunch: a mandate on school districts, prekindergarten to grade 12); 2025 c 424 s 508(1)(a), as amended by 2026 c 268 s 508(1)(a) (breakfast: an allowable use of state matching money, which the Office of Superintendent of Public Instruction pays for all grades at public school districts)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its school is in a public school district: the Office of Superintendent of Public Instruction pays the breakfast copay 'for public school districts' as a budget's allowable use ('may support'), which no statute requires, and whether it pays the breakfast or lunch copay at a charter or state-tribal compact school is not established; without that payment only the lunch mandate remains (WA-copay-lunch)",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": "state_covers_reduced_price_copay",
+     "engine_note": null,
+     "survey": [
+      "Reduced-price copay elimination"
+     ],
+     "verdict": "Second pass row 39, verifier HOLDS: $11,692,000 kept for FY2027. Third pass r2 and r3, each with a verifier that HOLDS: lunch is a statutory mandate; breakfast is a state payment to every public school district in both years (the 2025-26 and 2026-27 renewal checklists, the September 2025 release and the 2026-27 rate table, which pays 30 and 40 cents), with no district election; no text bars a district from charging the breakfast copay. Not established (the r3 verifier's open point): whether the state pays the copay at a charter or state-tribal compact school. The rule keeps reading the program both ways on that point."
+    },
+    {
+     "id": "WA-copay-lunch",
+     "kind": "copay_lunch",
+     "share": null,
+     "name": "lunch free for students who qualify for reduced-price meals",
+     "citation": "RCW 28A.235.160(7), (9)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "its district is not exempted for good cause (RCW 28A.235.160(9)); the statute requires school districts to eliminate lunch copays, and its reach to a charter or state-tribal compact school is not established",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine holds Washington's lunch coverage inside state_covers_reduced_price_copay (WA-copay); this entry keeps the lunch mandate where the breakfast payment is read as absent",
+     "survey": [
+      "Reduced-price copay elimination"
+     ],
+     "verdict": "Second pass row 39, verifier HOLDS: lunch is a statutory mandate, and districts may be exempted 'by showing good cause'. Third pass r2 and r3, verifier HOLDS: the section has no breakfast-copay sentence."
+    },
+    {
+     "id": "F6",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch at qualifying K-4 schools",
+     "citation": "RCW 28A.235.135 (2023 c 379 s 2); 2026 c 268 s 508(5) (the appropriation)",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "a public, charter or state-tribal compact school that serves any of grades K-4, has 30% or more of its students eligible for free or reduced-price meals and is not exempted for good cause (RCW 28A.235.135(3)); every student in the building then eats free",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has WA false (state_universal_free_meals.yaml:321-322)",
+     "survey": [
+      "Meals for Washington Students"
+     ],
+     "verdict": "Third pass r2, verifier HOLDS: the district 'must provide the meals at no charge to the student' at such a school in both years; the school claims by category, so the program is not tied to the Community Eligibility Provision or Provision 2 (a covered school may choose Provision 2); $26,614,000 a year funds it; universal meals were not enacted for 2026-27."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": "State-required CEP participation and reimbursement",
+     "set_aside": null,
+     "class": "special-provision",
+     "reason": "RCW 28A.235.300 requires schools with 40% or more identified students to run the Community Eligibility Provision and supplements their meals; it frees meals only through that provision.",
+     "verdict": "Third pass r2, verifier HOLDS: RCW 28A.235.300 works only through the Community Eligibility Provision."
+    },
+    {
+     "survey": null,
+     "set_aside": null,
+     "pass_item": "third pass r2: RCW 28A.235.200 and 28A.235.210",
+     "class": "no-price-change",
+     "reason": "RCW 28A.235.210 makes schools with 70% or more eligible students offer breakfast after the bell (it expires 2028-06-30). It is a serving duty and sets no price.",
+     "verdict": "Third pass r2, verifier HOLDS."
+    }
+   ]
+  },
+  "WV": {
+   "complete": true,
+   "verdict": {
+    "basis": "verifier-in-part",
+    "source": "Second pass row 40 (p5), verifier IN_PART: Feed to Achieve is not established in either year, which is the condition on S-WV. Third pass r1, verifier HOLDS on both set-aside items."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [
+    {
+     "id": "S-WV",
+     "kind": "universal_meals",
+     "share": null,
+     "name": "free breakfast and lunch for all elementary students under the Feed to Achieve initiative",
+     "citation": "W. Va. Code 18-5D-3(a)-(b), 18-5D-4",
+     "cited": "opened",
+     "participation": "condition",
+     "condition": "an elementary school where free meals are practical and funds are available ('donations, contributions and payments', gifts, grants and 'other available funds'); no school is shown to serve all elementary students free under it in either year",
+     "periods": [
+      "2025-26",
+      "2026-27"
+     ],
+     "engine": null,
+     "engine_note": "the engine has WV false (state_universal_free_meals.yaml:325-326)",
+     "survey": [
+      "Feed to Achieve initiative"
+     ],
+     "verdict": "Second pass row 40, verifier IN_PART. Holds: both years stay not established. No appropriation line or earmark names Feed to Achieve or free meals for all elementary students."
+    }
+   ],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "W. Va. Code 18-5D-3(c) is a breakfast delivery rule for every school. It sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    },
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "not-in-effect",
+     "reason": "2025 HB 2821 (statewide participation in the Community Eligibility Provision) was introduced and went no further.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  },
+  "WI": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 13 (p2): none found. Third pass r2, verifier HOLDS: ch. 115, subch. II and 2025 Act 15 set no price, the Legislature left the Governor's free-meal aid out, and 2025 SB 67 failed. Third pass r1, verifier HOLDS on Wis. Stat. 115.341."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "no-price-change",
+     "reason": "Wis. Stat. 115.341 pays the school up to 15 cents for every breakfast (7.3 cents in 2025-26, prorated). It sets no price.",
+     "verdict": "Third pass r1, verifier HOLDS; third pass r2, verifier HOLDS."
+    }
+   ]
+  },
+  "WY": {
+   "complete": true,
+   "verdict": {
+    "basis": "none-found-verifier",
+    "source": "Second pass row 14 (p2): none found. Third pass r2, verifier HOLDS: the 2024 and 2026 budget acts hold only a $50,000 meat-processing item, 2026 SF0081 only lists school nutrition for study, and Title 21 has no price, copay or eligibility section. Third pass r1, verifier HOLDS on 2023 HB 192."
+   },
+   "source": "d2727 and d2758 record, rounds 1-4 (runs/d2727-free-meals, runs/d2758-round4), with the 51-jurisdiction survey folded in on 2026-11-14",
+   "programs": [],
+   "no_clause": [
+    {
+     "survey": null,
+     "set_aside": 0,
+     "class": "not-in-effect",
+     "reason": "2023 HB 192 died in the House on 2023-02-06.",
+     "verdict": "Third pass r1, verifier HOLDS."
+    }
+   ]
+  }
+ }
+}

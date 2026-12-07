@@ -414,17 +414,104 @@ WEB_TOOL_NOTICE, JSON_WEB_TOOL_NOTICE = (
 # (Medicaid, CHIP, free and reduced-price school meals; d1705) rewritten in
 # neutral terms. It is a pilot stand-in for the v2 prompts, not the v2 board
 # wording. Each rewrite states the convention the reference follows where the
-# law alone would not settle it, read from policyengine-us 2.41.0, which the
+# law alone would not settle it, read from policyengine-us 2.41.0 (Medicaid,
+# CHIP and reduced-price meals) and 2.90.4 (free meals, d2727), which the
 # convention reform leaves untouched for these outputs:
 # - is_in_k12_school treats everyone aged 5 to 17 as a K-12 student, and
 #   school_meal_net_subsidy is zero without one.
-# - school_meal_tier is free at or under 130% of poverty, with categorical
-#   eligibility, in a universal-free-meals state (CA, CO, MA, ME, MI, MN, NM,
-#   NY and VT in 2026), or where the state pays the reduced-price copay (NC);
-#   reduced price up to 185%. Both parameters describe breakfast and lunch
-#   together (state_universal_free_meals: "free breakfast and lunch to all
-#   students"), so the wording says so: a breakfast-only program is not free
-#   meals here.
+# - free_school_meals is positive when the breakfast tier or the lunch tier is
+#   free, so one free meal is enough. school_meal_tier makes both meals free at
+#   or under the higher of 130% of the poverty guideline and the state's
+#   free-meal limit, with categorical eligibility, in a universal-free-meals
+#   state, or up to 185% where the state pays the reduced-price copay for both
+#   meals; school_meal_breakfast_tier adds universal free breakfast and
+#   breakfast-only copay coverage, and school_meal_lunch_tier lunch-only copay
+#   coverage. FREE_MEAL_STATES_2026 and FREE_MEAL_INCOME_LIMITS_2026 below
+#   record each state parameter as the engine reads it for 2026. Before d2727
+#   (Max, 2026-11-10) the wording counted only programs that cover breakfast
+#   and lunch together, so it missed universal free breakfast (AR, DC, DE,
+#   PA), one-meal copay coverage (NH breakfast, UT lunch) and the higher
+#   limits (ND, NJ, OR). The d2727 record quotes the law each of those
+#   parameters cites. It supports each 2026 value, with two qualifications
+#   (the d2727 check, F5 and N2): Pennsylvania's statute (24 P.S.
+#   13-1337.1(c.2)) pays schools for breakfast "to the extent funds are
+#   available" without barring a charge, so breakfast free for all students
+#   rests on the state's announcements; and New Hampshire's (RSA 189:11-a
+#   VII(b)) is a reimbursement a school applies for, paid from a budget line
+#   of $290,515 a year (2025 Laws ch. 140), which the 51-jurisdiction
+#   survey's second and fifth passes opened.
+# - The engine assumes a school covered by every state program it counts,
+#   without opt-in, request, community eligibility or funding conditions
+#   (state_covers_reduced_price_copay.yaml:11-15), and its tier reads only
+#   income, categorical eligibility and the state parameters, no school's
+#   provision (school_meal_tier.py:32-67). Both definitions state the
+#   same school: it joins every state program that public schools in its
+#   state may choose to join, which settles joining the optional programs
+#   the engine counts (NH, CO, AZ, PA, ND) its way, and it makes a student's
+#   meals free only through that student's own federal free-meal eligibility
+#   or a state program. Joining does not settle New Hampshire's breakfast
+#   copay or Colorado's free meals, which the rule below reads both ways on
+#   other grounds (a disputed charge; the Community Eligibility Provision).
+#   The school sentence leaves out, without listing them one by one, every way
+#   a school can serve a student free beyond the student's own eligibility:
+#   the Community Eligibility Provision and Provisions 2 and 3, under which a
+#   school serves every student's meals free (7 CFR 245.9(b), (d), (f)), a
+#   non-pricing program, which serves every child with no separate charge
+#   (the USDA Eligibility Manual for School Meals, June 29, 2017, p. 97),
+#   summer meal programs, and meals a school or district pays for itself. The
+#   d2758 recheck found the earlier words could be read to bring CEP and
+#   Provision 2 and 3 schools in, and the reduced-price definition, without
+#   the school sentence, could be read to leave the opt-in programs out
+#   (N4'); round 3's coverage table found the non-pricing program the CEP
+#   words left open. The words no longer say
+#   "every state school-meal program open to it", which also pulled in
+#   programs the engine leaves out (d2727 check, F6). "May choose to join"
+#   still reaches programs a school gets only on a condition the engine does
+#   not model (GA, VA, WA K-4, MD Meals for Achievement, OR 70% sites, and
+#   the 51-jurisdiction survey's AL, FL, TX and WV programs); the rule below
+#   excludes the cells they can touch.
+# - Where the engine parts from the law, the wording does not follow it.
+#   d2758 (Max, 2026-11-11; it replaced d2754) excludes instead, by a rule
+#   that reads only the stated facts and the engine's parameter files
+#   (scripts/school_meal_exclusions.py), the free and reduced-price cells
+#   these gaps can touch: the engine reads every parameter at 2026-01-01, so
+#   programs that begin with school year 2026-27 (CT and SC breakfast; CT, NE
+#   and SD copay; HI's 300% limit) are not in its 2026; it compares 2026
+#   income with the 2026 HHS poverty guideline, where schools apply
+#   July-to-June guidelines (state_free_income_limit.yaml says so); it leaves
+#   out the state programs the d2727 check, its rechecks and the
+#   51-jurisdiction survey found (Georgia's and Virginia's reduced-price
+#   programs, Virginia's breakfast payments, Washington's free meals at
+#   qualifying K-4 schools, Maryland's Meals for Achievement breakfast,
+#   Oregon's breakfast at 70% sites, Alabama's breakfast grant, free breakfast
+#   at Colorado's 70% schools and at Florida's and Texas's 80% schools, West
+#   Virginia's Feed to Achieve and Oklahoma's 2025 directive), and it counts
+#   for every school nine programs a school may not get (Colorado's,
+#   Michigan's and Minnesota's free meals, which a school the Community
+#   Eligibility Provision reaches takes only through that provision;
+#   Hawaii's 300% limit, which reaches department schools and not charter
+#   schools; Nebraska's copay pilot, which a school applies to; New
+#   Hampshire's breakfast copay, where the survey's researcher and verifier
+#   disagree on whether a school may charge; Rhode Island's free meals for
+#   reduced-price students, which the law provides "to the extent that
+#   federal, state, and other funds are available"; Utah's
+#   lunch payment, where an LEA may ask parents to cover a shortfall; and
+#   Washington's copay payment, which is not established at charter or
+#   state-tribal compact schools); the rule
+#   reads all of these from scripts/school_meal_state_records.json, which
+#   holds the survey's verdict on each jurisdiction; a jurisdiction whose
+#   record has a program no verifier of the survey examined has its cells
+#   excluded wherever an unlisted program could make a meal free; its
+#   school-meal income leaves out income the law
+#   counts, counts income the law may leave out (educational assistance, the
+#   irregular earnings of anyone who may be a child) and nets a business or
+#   rental loss the
+#   Eligibility Manual lists as zero; it has no route for direct
+#   certification with Medicaid, which FNS's demonstrations run in 44 states
+#   on Medicaid's income; it reads a child stated as having been in foster
+#   care as one now; and it spreads a Head Start child's categorical
+#   eligibility over the household. The rule excludes only the cells its
+#   clauses reach, not every cell some reading of the law could move.
 # - is_chip_eligible_child excludes anyone Medicaid-eligible, and chip_category
 #   includes CHIP coverage of pregnant women.
 # - is_medicaid_eligible counts medicaid_category's groups (children, adults,
@@ -461,14 +548,21 @@ V2_PILOT_DEFINITIONS = (
             r"for the household \(1 if yes, 0 if no; reduced-price meals do not "
             r"count as 1\)"
         ),
-        "whether the household's children get free school meals in 2026: treat "
-        "everyone aged 5 to 17 as attending a public K-12 school that takes part "
-        "in the National School Lunch and School Breakfast Programs, and count "
-        "meals at no charge to the family, whether through federal free-meal "
-        "eligibility or a state program that makes both breakfast and lunch free "
-        "for all students or pays the reduced-price charge for both breakfast and "
-        "lunch (1 if yes, 0 if no; 0 if no one is aged 5 to 17; reduced-price "
-        "meals do not count as 1)",
+        "whether the household's children get free school meals in 2026: "
+        "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
+        "part in the National School Lunch and School Breakfast Programs and in "
+        "every state school-meal program that public schools in its state may "
+        "choose to join, and that makes a student's meals free only through that "
+        "student's federal free-meal eligibility or a state program (so not "
+        "through the Community Eligibility Provision, Provision 2 or 3, a "
+        "summer meal program, or its own or its district's funds); "
+        "answer 1 if breakfast or lunch, or both, is at no charge to the family, "
+        "whether through federal free-meal eligibility or through a state program "
+        "that makes breakfast, "
+        "or breakfast and lunch, free for all students, makes breakfast, lunch or "
+        "both free for students who qualify for reduced-price meals, or makes "
+        "meals free up to an income limit above the federal one (1 if yes, 0 if "
+        "no; 0 if no one is aged 5 to 17; reduced-price meals do not count as 1)",
     ),
     (
         re.compile(
@@ -478,12 +572,43 @@ V2_PILOT_DEFINITIONS = (
         ),
         "whether the household's children get reduced-price school meals in 2026: "
         "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
-        "part in the National School Lunch and School Breakfast Programs, and "
+        "part in the National School Lunch and School Breakfast Programs and in "
+        "every state school-meal program that public schools in its state may "
+        "choose to join, and that makes a student's meals free only through that "
+        "student's federal free-meal eligibility or a state program (so not "
+        "through the Community Eligibility Provision, Provision 2 or 3, a "
+        "summer meal program, or its own or its district's funds); "
         "count meals at the federal reduced price that no state program makes "
         "free (1 if yes, 0 if no; 0 if no one is aged 5 to 17; free meals do not "
         "count as 1)",
     ),
 )
+# The engine's school-meal state parameters behind the free-meals definition,
+# as policyengine-us 2.90.4 reads them for 2026 (at 2026-01-01; d2727). The
+# definition names no state; tests/test_v2_free_meal_definition.py holds these
+# sets to the installed engine and checks the definition's words against the
+# reference on a grid of households.
+FREE_MEAL_DEFINITION_ENGINE = "2.90.4"
+FREE_MEAL_STATES_2026 = {
+    # Free breakfast and lunch for all students.
+    "state_universal_free_meals": frozenset(
+        {"CA", "CO", "MA", "ME", "MI", "MN", "NM", "NY", "VT"}
+    ),
+    # Free breakfast for all students.
+    "state_universal_free_breakfast": frozenset({"AR", "DC", "DE", "PA"}),
+    # Breakfast and lunch free for students who qualify for reduced price.
+    "state_covers_reduced_price_copay": frozenset(
+        "AR AZ CO DC DE HI LA MD ME MN NC NJ NM OH OR PA RI SC TX VT WA".split()
+    ),
+    # Breakfast only, or lunch only, free for them.
+    "state_covers_reduced_price_copay_breakfast_only": frozenset({"NH"}),
+    "state_covers_reduced_price_copay_lunch_only": frozenset({"UT"}),
+}
+# Free meals up to this share of the poverty guideline, above the federal 130%.
+FREE_MEAL_INCOME_LIMITS_2026 = {
+    "state_free_income_limit": {"ND": 2.25, "NJ": 2.24, "OR": 3.0},
+    "state_free_income_limit_breakfast_only": {},
+}
 # d1029 (Max, 2026-11-01): the US income tax outputs cover the head and spouse's
 # return only. The reference has no second tax unit, so a dependent's own return
 # is in no reference, and household sets drop households where a dependent has
@@ -949,6 +1074,14 @@ BASE_STATED_INPUTS = frozenset(
         "is_tax_unit_spouse",
         "state_code",
         "weekly_hours_worked_before_lsr",
+        # From policyengine-us 2.90 these four have formulas, and their
+        # promptable sources are the _reported inputs, which
+        # policybench.scenarios.INPUT_NAME_ALIASES gives these names. The
+        # reference situation sets the public names, so a stated amount does.
+        "social_security_retirement",
+        "social_security_disability",
+        "social_security_survivors",
+        "social_security_dependents",
     }
 )
 CONVENTION_PREFIXES = ("takes_up_", "would_")
@@ -3367,7 +3500,15 @@ def run_household(
                     turn.finish_reason == "length"
                     and kwargs.get(budget_key, 0) < ceiling
                 ):
-                    usage = _extract_usage_metadata(response, profile.model_id, [], "")
+                    # The truncated request is billed and priced on its own:
+                    # its times are its own, before the retry replaces them.
+                    usage = _extract_usage_metadata(
+                        response,
+                        profile.model_id,
+                        [],
+                        "",
+                        request_completed_at=completed_at,
+                    )
                     spend.add(usage.get("total_cost_usd"))
                     record["turns"].append(
                         {
@@ -3375,6 +3516,8 @@ def run_household(
                             "kind": kind,
                             "truncated_and_retried": True,
                             "completion_budget": kwargs.get(budget_key),
+                            "request_started_at": started_at,
+                            "request_completed_at": completed_at,
                             "latency_seconds": latency,
                             **usage,
                             **bill_searches(response, turn),
@@ -3400,7 +3543,11 @@ def run_household(
                 function_call=None,
             )
             usage = _extract_usage_metadata(
-                response, profile.model_id, [], raw or turn.content or ""
+                response,
+                profile.model_id,
+                [],
+                raw or turn.content or "",
+                request_completed_at=completed_at,
             )
             spend.add(usage.get("total_cost_usd"))
             turn_record = {

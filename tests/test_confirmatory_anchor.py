@@ -1,5 +1,6 @@
 """The anchor command: each call commits the run's anchors and pushes them."""
 
+import errno
 import fcntl
 import hashlib
 import io
@@ -86,6 +87,116 @@ def test_each_anchor_is_committed_and_pushed(clone, tmp_path, name):
     assert sorted(path.name for path in repo.iterdir() if path.name != ".git") == [
         "anchors.jsonl"
     ]
+
+
+def test_the_runner_checks_the_lock_the_helper_takes(clone, tmp_path):
+    """The runner's preflight checks `.git/<cr.ANCHOR_LOCK_NAME>`; a real
+    helper run leaves exactly that lock file, so the two names can't drift."""
+    rule = "the runner's anchor lock name is the helper's lock rule"
+    remote, repo = clone
+    anchors = tmp_path / "anchors.jsonl"
+    anchors.write_bytes(b'{"time": 1.0}\n')
+    out = anchor_command(repo, anchors)
+    assert out.returncode == 0, out.stderr
+    lock = repo / ".git" / cr.ANCHOR_LOCK_NAME
+    assert lock.is_file() and not lock.is_symlink(), f"{rule}: {lock}"
+    assert sorted(path.name for path in (repo / ".git").glob("*.lock")) == [
+        cr.ANCHOR_LOCK_NAME
+    ], rule
+
+
+def test_the_helper_replaces_the_clone_file_and_never_writes_through_it(
+    clone, tmp_path
+):
+    """The helper stages each copy under a new name in `.git` and renames it
+    over the clone's `anchors.jsonl`, so a hard link there to a file outside
+    the clone keeps that file's bytes."""
+    rule = "the anchor helper replaces the clone file rule"
+    remote, repo = clone
+    anchors = tmp_path / "snapshot.jsonl"
+    first = b'{"time": 1.0, "prev": "a"}\n'
+    anchors.write_bytes(first)
+    assert confirmatory_anchor.main(["--repo", str(repo), str(anchors)]) == 0
+    canary = tmp_path / "canary.jsonl"
+    canary.write_bytes(first)
+    (repo / "anchors.jsonl").unlink()
+    os.link(canary, repo / "anchors.jsonl")
+    longer = first + b'{"time": 2.0, "prev": "b"}\n'
+    anchors.write_bytes(longer)
+    # The Git commands of the first call inherit the clone's lock, and one
+    # that outlives its call can hold it a moment on a loaded host.
+    deadline = time.monotonic() + 60
+    with (repo / ".git" / "confirmatory-anchor.lock").open("a") as lock:
+        while True:
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                assert time.monotonic() < deadline, "the first call's lock clears"
+                time.sleep(0.1)
+    result = confirmatory_anchor.main(["--repo", str(repo), str(anchors)])
+    assert result == 0, "the helper pushes the longer snapshot"
+    assert canary.read_bytes() == first, rule
+    assert (repo / "anchors.jsonl").read_bytes() == longer, rule
+    assert remote_file(remote).encode() == longer, rule
+    assert sorted((repo / ".git").glob("anchors.jsonl.*.tmp")) == [], rule
+
+
+def test_the_helper_never_opens_a_taken_staging_name(clone, tmp_path, monkeypatch):
+    """A random staging name that is already taken costs a draw of a new name;
+    the taken entry, here a hard link to a file outside the clone, is never
+    opened."""
+    rule = "the anchor helper never opens a taken staging name rule"
+    remote, repo = clone
+    canary = tmp_path / "canary.bin"
+    canary.write_bytes(b"a file outside the clone\n")
+    fixed = bytes(range(8))
+    real = os.urandom
+    draws = []
+
+    def urandom(n):
+        draws.append(n)
+        return fixed[:n] if len(draws) == 1 else real(n)
+
+    monkeypatch.setattr(confirmatory_anchor.os, "urandom", urandom)
+    taken = repo / ".git" / f"anchors.jsonl.{fixed.hex()}.tmp"
+    os.link(canary, taken)
+    inode = canary.stat().st_ino
+    anchors = tmp_path / "snapshot.jsonl"
+    anchors.write_bytes(b'{"time": 1.0, "prev": "a"}\n')
+    assert confirmatory_anchor.main(["--repo", str(repo), str(anchors)]) == 0, rule
+    assert canary.read_bytes() == b"a file outside the clone\n", rule
+    assert canary.stat().st_ino == inode == taken.lstat().st_ino, rule
+    assert (repo / "anchors.jsonl").read_bytes() == anchors.read_bytes(), rule
+    assert remote_file(remote).encode() == anchors.read_bytes(), rule
+    assert len(draws) == 2, f"{rule}: {draws}"
+
+
+def test_a_failed_anchor_staging_leaves_no_temporary_file(clone, tmp_path, monkeypatch):
+    """A staged copy whose rename over the clone file fails, here across file
+    systems, is removed, and the helper raises with the clone file as it was."""
+    rule = "a failed anchor staging leaves no temporary file rule"
+    remote, repo = clone
+    first = b'{"time": 1.0, "prev": "a"}\n'
+    (repo / "anchors.jsonl").write_bytes(first)
+    anchors = tmp_path / "snapshot.jsonl"
+    anchors.write_bytes(first + b'{"time": 2.0, "prev": "b"}\n')
+    real = os.replace
+    renamed = []
+
+    def replace(source, destination):
+        if Path(destination) == repo / "anchors.jsonl":
+            renamed.append(Path(source))
+            raise OSError(errno.EXDEV, "synthetic cross-device rename", str(source))
+        return real(source, destination)
+
+    monkeypatch.setattr(confirmatory_anchor.os, "replace", replace)
+    with pytest.raises(OSError) as raised:
+        confirmatory_anchor.main(["--repo", str(repo), str(anchors)])
+    left = sorted((repo / ".git").glob("anchors.jsonl.*.tmp"))
+    assert raised.value.errno == errno.EXDEV and len(renamed) == 1, rule
+    assert (repo / "anchors.jsonl").read_bytes() == first, rule
+    assert left == [], f"{rule}: {left}"
 
 
 def test_an_unchanged_file_makes_no_commit(clone, tmp_path):
@@ -1147,3 +1258,94 @@ def test_a_retired_command_cannot_shrink_the_remote_after_the_final_push(
     assert path.read_bytes() == before
     assert remote_file(remote).encode() == newer
     assert remote_log(remote) == history
+
+
+REGISTERED_ANCHOR_URL = "https://github.com/PolicyEngine/policybench-v2-anchors.git"
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        "pushurl",
+        "push-instead-of",
+        "instead-of",
+        "global-push-instead-of",
+        "command-line-pushurl",
+    ],
+)
+def test_the_anchor_clone_preflight_reads_where_the_push_goes(
+    clone, tmp_path, monkeypatch, route
+):
+    """With origin's URL on the registered repository, each route still sends
+    the real helper's push to another repository (a local one, so no network
+    is used), and the runner's anchor-clone preflight refuses that clone.
+    Without the route, the preflight accepts the same clone.
+
+    The preflight reads the clone as a stage start finds it: a checked-out
+    commit and no anchor chain. So the clone gets an empty first commit, and
+    both preflight reads, without the route and then with it, come before the
+    helper's push, whose committed chain the preflight's own prerequisites
+    refuse."""
+    remote, repo = clone
+    branch = "anchors/v2-confirmatory"
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-b", branch], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "start"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "remote", "set-url", "origin", REGISTERED_ANCHOR_URL],
+        check=True,
+    )
+    elsewhere = str(remote)
+
+    def git_config(*args):
+        subprocess.run(["git", "-C", str(repo), "config", *args], check=True)
+
+    key = {
+        "pushurl": "remote.origin.pushurl",
+        "push-instead-of": f"url.{elsewhere}.pushInsteadOf",
+        "instead-of": f"url.{elsewhere}.insteadOf",
+        "global-push-instead-of": f"url.{elsewhere}.pushInsteadOf",
+    }.get(route)
+    value = elsewhere if route == "pushurl" else REGISTERED_ANCHOR_URL
+    scope = (
+        ["--file", os.environ["GIT_CONFIG_GLOBAL"]]
+        if route.startswith("global")
+        else []
+    )
+    command = ["anchor", "--repo", str(repo)]
+    assert cr.anchor_clone_problems(command, cr.STAGES["calculator"]) == [], (
+        "the same clone without the route passes the anchor clone preflight"
+    )
+    if route == "command-line-pushurl":
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "remote.origin.pushurl")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", elsewhere)
+    else:
+        git_config(*scope, key, value)
+    assert cr.anchor_clone_problems(command, cr.STAGES["calculator"]) == [
+        f"the anchor clone {repo}: origin must name "
+        "PolicyEngine/policybench-v2-anchors over SSH or HTTPS"
+    ], "anchor clone push and fetch URLs name the registered repository rule"
+    anchors = tmp_path / "anchors.jsonl"
+    anchors.write_text('{"time": 1.0}\n')
+    assert confirmatory_anchor.main(["--repo", str(repo), str(anchors)]) == 0
+    pushed = subprocess.run(
+        ["git", "-C", str(remote), "show", f"refs/heads/{branch}:anchors.jsonl"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert pushed == anchors.read_text(), (
+        "the helper's push reached the other repository"
+    )
+    configured = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "remote.origin.url"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert configured == REGISTERED_ANCHOR_URL, (
+        "origin's configured URL stays registered"
+    )

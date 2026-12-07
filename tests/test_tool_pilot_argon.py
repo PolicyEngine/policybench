@@ -13,6 +13,7 @@ import importlib.metadata
 import json
 import math
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,7 +26,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import tool_pilot_argon as pilot  # noqa: E402
 
-from policybench.scenarios import Person, Scenario  # noqa: E402
+from policybench.scenarios import InputVariableSpec, Person, Scenario  # noqa: E402
+
+# Argon's price step, 2026-12-01T00:00:00Z, and a November instant well before
+# it, in Unix seconds.
+ARGON_STEP = 1796083200.0
+NOVEMBER_CLOCK = 1794700800.0  # 2026-11-15T00:00:00Z
+
+
+class HarnessTime:
+    """The harness module's `time`: the real module, with its wall clock read
+    from `wall`. The harness stamps each request with `time.time()`, and an
+    Argon call is priced at its stamp, so the tests fix it."""
+
+    def __init__(self, wall):
+        self.wall = wall
+
+    def time(self):
+        return self.wall()
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+@pytest.fixture(autouse=True)
+def november_harness_clock(monkeypatch):
+    """No test here depends on the date it runs: the harness's clock starts on
+    2026-11-15 and runs at the real rate, so every Argon call is priced at the
+    November rate however long the file takes."""
+    started = time.monotonic()
+    monkeypatch.setattr(
+        pilot,
+        "time",
+        HarnessTime(lambda: NOVEMBER_CLOCK + (time.monotonic() - started)),
+    )
+
+
+def scripted_harness_clock(monkeypatch, readings):
+    """The harness's clock reads `readings` in order. A request reads it once
+    as it starts and once as it returns, so each request takes two."""
+    queue = list(readings)
+
+    def wall():
+        assert queue, "the harness read its clock more often than scripted"
+        return queue.pop(0)
+
+    monkeypatch.setattr(pilot, "time", HarnessTime(wall))
+    return queue
+
 
 V = pilot.VariableInfo
 REGISTRY = {
@@ -205,6 +253,86 @@ json_values = st.recursive(
     ),
     max_leaves=25,
 )
+
+
+# Synthetic stated amounts.
+SOCIAL_SECURITY_AMOUNTS = {
+    "social_security_retirement": 15000.0,
+    "social_security_disability": 2500.0,
+    "social_security_survivors": 1800.0,
+    "social_security_dependents": 900.0,
+}
+
+
+@pytest.mark.parametrize("arm", ["pe3", "web+pe3"])
+def test_stated_social_security_amounts_stay_inputs_in_pe3(monkeypatch, arm):
+    """From policyengine-us 2.90 the four Social Security amounts have formulas
+    and their promptable sources are the _reported inputs, so stated_inputs()
+    holds the public names only through BASE_STATED_INPUTS. Without them a pe3
+    arm would tell the model that a stated benefit is computed by the engine
+    and that the value replaces its formula. The specs are patched to the 2.90
+    shape: at the board's engine the public names are plain inputs, so the
+    real specs would carry them anyway. No engine call."""
+    specs = tuple(
+        InputVariableSpec(name, f"{name}_reported", "person", "float", 0.0)
+        for name in SOCIAL_SECURITY_AMOUNTS
+    )
+    monkeypatch.setattr(pilot, "_promptable_specs", lambda: specs)
+    stated = pilot.stated_inputs()
+    missing = sorted(set(SOCIAL_SECURITY_AMOUNTS) - stated)
+    assert not missing, (
+        f"stated Social Security amounts are stated inputs rule: {missing}"
+    )
+    system = SimpleNamespace(
+        variables={
+            name: SimpleNamespace(
+                entity=SimpleNamespace(key="person"),
+                value_type=float,
+                label=name.replace("_", " "),
+                definition_period="year",
+                possible_values=None,
+                formulas={"2025-01-01": lambda person, period: 0},
+                adds=None,
+                subtracts=None,
+            )
+            for name in SOCIAL_SECURITY_AMOUNTS
+        }
+    )
+    built = pilot.build_registry(system)
+    computed = sorted(name for name, info in built.items() if info.computed)
+    assert not computed, (
+        f"stated Social Security amounts are not computed rule: {computed}"
+    )
+    household = {
+        "state": "CO",
+        "people": [
+            {
+                "name": "head",
+                "role": "head",
+                "facts": {"age": 68, **SOCIAL_SECURITY_AMOUNTS},
+            }
+        ],
+        "household_facts": {},
+    }
+    request, error = pilot.normalize_request(
+        {"household": json.dumps(household), "variables": ["snap"]},
+        {**REGISTRY, **built},
+        features=pilot.arm_features(arm),
+    )
+    assert error is None, error
+    head = request["situation"]["people"]["head"]
+    assert {name: head.get(name) for name in SOCIAL_SECURITY_AMOUNTS} == {
+        name: {"2026": value} for name, value in SOCIAL_SECURITY_AMOUNTS.items()
+    }
+    flagged = [
+        note
+        for note in request.get("notes", [])
+        if any(name in note for name in SOCIAL_SECURITY_AMOUNTS)
+        and ("computed by the engine" in note or "replaces its formula" in note)
+    ]
+    assert not flagged, (
+        f"pe3 notes no stated Social Security amount as computed rule: {flagged}"
+    )
 
 
 @settings(max_examples=300, deadline=None)
@@ -1056,6 +1184,206 @@ def test_a_truncated_turn_is_retried_at_the_ceiling_and_paid_for():
     assert totals["cost_usd"] == pytest.approx(
         (3000 * 2 + (16384 + 200 + 200) * 10) / 1e6
     )
+
+
+def argon_fixture_response(calls):
+    """The item's fixture reply: 10,000 prompt tokens, 2,000 of them cached,
+    and 1,000 completion tokens ($0.0262 in November, $0.0524 in December)."""
+    reply = response(calls, prompt=10_000, completion=1_000)
+    reply.usage.prompt_tokens_details = SimpleNamespace(cached_tokens=2_000)
+    return reply
+
+
+def test_an_argon_request_is_priced_at_its_return_time(monkeypatch):
+    """Test 4: a request that started at 23:59:50Z on 2026-11-30 and returned
+    at 00:00:05Z on 2026-12-01 pays the December rate, and its turn records
+    both times."""
+    scripted_harness_clock(monkeypatch, [ARGON_STEP - 10, ARGON_STEP + 5])
+    model = FakeModel([argon_fixture_response([submit({"snap": 1, VARIABLES[1]: 2})])])
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    assert record["status"] == "complete", record.get("error")
+    (turn,) = record["turns"]
+    assert (turn["request_started_at"], turn["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    assert turn["total_cost_usd"] == pytest.approx(0.0524, abs=1e-12), (
+        "Argon is priced at its request's return time rule: the request that "
+        f"returned after midnight cost {turn['total_cost_usd']}"
+    )
+    assert spend.spent_usd == pytest.approx(0.0524, abs=1e-12)
+
+
+def test_a_truncated_argon_request_is_timed_and_priced_on_its_own(monkeypatch):
+    """Test 5: the truncated-and-retried request records its own request
+    times and pays the rate in force at its own return (November here), and
+    the retry that replaces it pays the rate at its own (December). The two
+    replies' tokens differ, so a reused time or bill can't pass."""
+    scripted_harness_clock(
+        monkeypatch,
+        [ARGON_STEP - 30, ARGON_STEP - 20, ARGON_STEP - 10, ARGON_STEP + 5],
+    )
+    truncated = argon_fixture_response([calculate()])
+    truncated.choices[0].finish_reason = "length"
+    model = FakeModel([truncated, response([submit({"snap": 1, VARIABLES[1]: 2})])])
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    assert record["status"] == "complete", record.get("error")
+    cut, kept = record["turns"]
+    assert cut["truncated_and_retried"] is True
+    assert (cut["request_started_at"], cut["request_completed_at"]) == (
+        ARGON_STEP - 30,
+        ARGON_STEP - 20,
+    ), "the truncated Argon request records its own request times rule"
+    assert (kept["request_started_at"], kept["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    assert cut["total_cost_usd"] == pytest.approx(0.0262, abs=1e-12), (
+        "the truncated Argon request is priced at its own return time rule: "
+        f"it cost {cut['total_cost_usd']}"
+    )
+    # 1,000 prompt and 200 completion tokens at $4 / $20 per 1M.
+    assert kept["total_cost_usd"] == pytest.approx(0.008, abs=1e-12)
+    assert record["totals"]["cost_usd"] == pytest.approx(0.0342, abs=1e-12)
+    assert spend.spent_usd == pytest.approx(0.0342, abs=1e-12)
+
+
+def test_a_truncated_argon_request_crossing_midnight_pays_december(monkeypatch):
+    """A truncated-and-retried Argon request that started at 23:59:50Z on
+    2026-11-30 and returned at 00:00:05Z on 2026-12-01 pays December's rate at
+    its own return time, $0.0524; priced at its start it would pay November's
+    $0.0262. The retry that replaces it pays $0.008, so the household's total
+    and the shared spend are $0.0604."""
+    scripted_harness_clock(
+        monkeypatch,
+        [ARGON_STEP - 10, ARGON_STEP + 5, ARGON_STEP + 6, ARGON_STEP + 7],
+    )
+    truncated = argon_fixture_response([calculate()])
+    truncated.choices[0].finish_reason = "length"
+    model = FakeModel([truncated, response([submit({"snap": 1, VARIABLES[1]: 2})])])
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    rule = "the truncated Argon request is priced at its own return time rule"
+    assert record["status"] == "complete", record.get("error")
+    cut, kept = record["turns"]
+    assert cut["truncated_and_retried"] is True
+    assert (cut["request_started_at"], cut["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    assert cut["total_cost_usd"] == pytest.approx(0.0524, abs=1e-12), (
+        f"{rule}: the truncated request that returned after midnight cost "
+        f"{cut['total_cost_usd']}"
+    )
+    assert (kept["request_started_at"], kept["request_completed_at"]) == (
+        ARGON_STEP + 6,
+        ARGON_STEP + 7,
+    )
+    # 1,000 prompt and 200 completion tokens at $4 / $20 per 1M.
+    assert kept["total_cost_usd"] == pytest.approx(0.008, abs=1e-12)
+    assert record["totals"]["cost_usd"] == pytest.approx(0.0604, abs=1e-12), (
+        f"{rule}: the household's total is {record['totals']['cost_usd']}"
+    )
+    assert spend.spent_usd == pytest.approx(0.0604, abs=1e-12), (
+        f"{rule}: the shared spend is {spend.spent_usd}"
+    )
+
+
+def zero_completion_argon_reply(finish_reason):
+    """A reply with no content and no calls, 10,000 prompt tokens and an
+    explicit 0 completion tokens: litellm's shape for a blocked prompt or a
+    flagged Gemini reply (content_filter), and the observed shape of an empty
+    truncated one (length)."""
+    reply = response([], prompt=10_000, completion=0, reasoning=0)
+    reply.choices[0].finish_reason = finish_reason
+    return reply
+
+
+@pytest.mark.parametrize("kind", ["ordinary", "truncated"])
+def test_a_zero_completion_argon_reply_is_priced_on_both_turn_kinds(monkeypatch, kind):
+    """A zero-completion Argon request that started at 23:59:50Z on 2026-11-30
+    and returned at 00:00:05Z on 2026-12-01 records 0 completion tokens and
+    pays its prompt at December's rate, $0.04, on an ordinary turn (a
+    content_filter finish, after which the model is nudged) and on a truncated
+    and retried one (a length finish, then the retry). The shared spend counts
+    it with the answer that follows."""
+    scripted_harness_clock(
+        monkeypatch,
+        [ARGON_STEP - 10, ARGON_STEP + 5, ARGON_STEP + 10, ARGON_STEP + 15],
+    )
+    finish_reason = {"ordinary": "content_filter", "truncated": "length"}[kind]
+    model = FakeModel(
+        [
+            zero_completion_argon_reply(finish_reason),
+            response([submit({"snap": 1, VARIABLES[1]: 2})]),
+        ]
+    )
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(make_scenario(), VARIABLES, fake_tool, model, spend)
+    rule = "an explicit zero token count is kept rule"
+    zero = record["turns"][0]
+    tokens = (zero["prompt_tokens"], zero["completion_tokens"])
+    assert tokens == (10_000, 0), (
+        f"{rule}: the {kind} zero-completion Argon turn recorded {tokens}"
+    )
+    # 10,000 prompt tokens at December's $4 per 1M, and no output.
+    assert zero["total_cost_usd"] == pytest.approx(0.04, abs=1e-12), (
+        f"{rule}: the {kind} zero-completion Argon turn cost {zero['total_cost_usd']}"
+    )
+    assert record["status"] == "complete", record.get("error")
+    assert [t.get("truncated_and_retried", False) for t in record["turns"]] == [
+        kind == "truncated",
+        False,
+    ]
+    assert (zero["request_started_at"], zero["request_completed_at"]) == (
+        ARGON_STEP - 10,
+        ARGON_STEP + 5,
+    )
+    if kind == "ordinary":
+        assert zero["finish_reason"] == "content_filter"
+    # The answer: 1,000 prompt and 200 completion tokens at $4 / $20 per 1M.
+    assert record["turns"][1]["total_cost_usd"] == pytest.approx(0.008, abs=1e-12)
+    assert spend.spent_usd == pytest.approx(0.048, abs=1e-12), (
+        f"{rule}: the shared spend after the {kind} zero-completion turn and "
+        f"the answer is {spend.spent_usd}"
+    )
+
+
+def test_a_december_flash_lite_web_turn_keeps_its_token_and_search_prices(
+    monkeypatch,
+):
+    """Test 6's search half: after Argon's step, a Flash-Lite web turn still
+    pays $14 per 1,000 searches (SEARCH_USD_PER_1K) and its own token rates,
+    $0.30 / $2.50 per 1M."""
+    scripted_harness_clock(monkeypatch, [ARGON_STEP + 100, ARGON_STEP + 101])
+    profile = pilot.model_profile("gemini-3.5-flash-lite", "web")
+    model = FakeModel(
+        [
+            with_fields(
+                response([submit({"snap": 2553, VARIABLES[1]: 0})]),
+                gemini_searches(("g1", ["co snap 2026", "co standard deduction"])),
+            )
+        ]
+    )
+    spend = pilot.Spend(50.0)
+    record = pilot.run_household(
+        make_scenario(), VARIABLES, fake_tool, model, spend, profile=profile
+    )
+    assert record["status"] == "complete", record.get("error")
+    totals = record["totals"]
+    assert totals["search_cost_usd"] == pytest.approx(0.028, abs=1e-12), (
+        "Argon's December rate leaves other models' prices unchanged rule: "
+        f"searches cost {totals['search_cost_usd']}"
+    )
+    assert totals["token_cost_usd"] == pytest.approx(
+        (1000 * 0.30 + 200 * 2.50) / 1e6, abs=1e-12
+    ), (
+        "Argon's December rate leaves other models' prices unchanged rule: "
+        f"tokens cost {totals['token_cost_usd']}"
+    )
+    assert spend.spent_usd == pytest.approx(totals["cost_usd"])
 
 
 def test_submit_in_the_same_turn_as_a_calculation_ends_it_without_running_it():
@@ -3391,14 +3719,80 @@ def test_relocation_keeps_litellms_block_order_with_thinking_and_nested_searches
     assert second_kinds[b_call + 1] == ("web_search_tool_result", "srvtoolu_b")
 
 
-def test_the_meal_wording_names_breakfast_and_lunch():
+def test_the_meal_wording_counts_one_free_meal_and_each_state_route():
+    """d2727: one free meal is enough, and the definition names each kind of
+    state program the engine counts (universal breakfast, one-meal copay
+    coverage, a higher income limit). d2758: the school joins every state
+    program public schools in its state may choose to join, which settles the
+    opt-in programs the engine counts, and no longer every program "open to
+    it", which also reached programs the engine leaves out."""
     text = pilot.v2_pilot_text(
         "- free_school_meals_eligible: whether PolicyEngine returns positive annual "
         "free school meal support for the household (1 if yes, 0 if no; "
         "reduced-price meals do not count as 1)"
     )
-    assert "both breakfast and lunch free for all students" in text
-    assert "reduced-price charge for both breakfast and lunch" in text
+    assert (
+        "in every state school-meal program that public schools in its state may "
+        "choose to join" in text
+    )
+    assert "open to it" not in text
+    assert "answer 1 if breakfast or lunch, or both, is at no charge" in text
+    assert "makes breakfast, or breakfast and lunch, free for all students" in text
+    assert (
+        "makes breakfast, lunch or both free for students who qualify for "
+        "reduced-price meals" in text
+    )
+    assert "makes meals free up to an income limit above the federal one" in text
+    assert "PolicyEngine" not in text
+    # d2758 replaced d2754: the date and guideline-year conventions are not
+    # stated; scripts/school_meal_exclusions.py excludes the cells they touch.
+    assert "January 1, 2026" not in text
+    assert "poverty guidelines" not in text
+
+
+SCHOOL_SENTENCE = (
+    "treat everyone aged 5 to 17 as attending a public K-12 school that takes "
+    "part in the National School Lunch and School Breakfast Programs and in "
+    "every state school-meal program that public schools in its state may "
+    "choose to join, and that makes a student's meals free only through that "
+    "student's federal free-meal eligibility or a state program (so not "
+    "through the Community Eligibility Provision, Provision 2 or 3, a summer "
+    "meal program, or its own or its district's funds); "
+)
+
+
+def test_both_meal_definitions_state_the_same_school():
+    """d2758 round 3: the reduced-price definition states the free one's
+    school, so neither can be read as leaving out the opt-in programs the
+    engine counts (N4'), and both make a student's meals free only through
+    the student's own federal eligibility or a state program. That leaves out
+    every way a school serves students free beyond their own eligibility,
+    named or not: the Community Eligibility Provision and Provisions 2 and 3
+    (7 CFR 245.9(b), (d), (f)), a non-pricing program (the USDA Eligibility
+    Manual for School Meals, 2017, p. 97), summer meal programs and a school's
+    or district's own funds. The engine models none of them."""
+    free = pilot.v2_pilot_text(
+        "- free_school_meals_eligible: whether PolicyEngine returns positive annual "
+        "free school meal support for the household (1 if yes, 0 if no; "
+        "reduced-price meals do not count as 1)"
+    )
+    reduced = pilot.v2_pilot_text(
+        "- reduced_price_school_meals_eligible: whether PolicyEngine returns "
+        "positive annual reduced-price school meal support for the household (1 "
+        "if yes, 0 if no; free meals do not count as 1)"
+    )
+    for text in (free, reduced):
+        assert text.count(SCHOOL_SENTENCE) == 1, text
+        assert "PolicyEngine" not in text
+    assert (
+        SCHOOL_SENTENCE + "answer 1 if breakfast or lunch, or both, is at no charge"
+        in free
+    )
+    assert (
+        SCHOOL_SENTENCE + "count meals at the federal reduced price that no state "
+        "program makes free (1 if yes, 0 if no; 0 if no one is aged 5 to 17; free "
+        "meals do not count as 1)" in reduced
+    )
 
 
 def _labeled_household():
