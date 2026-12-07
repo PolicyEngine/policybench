@@ -167,8 +167,8 @@ publishes it.
   `dashboard-data.json`, the same values as the frozen `data.json.gz`) is the
   median of household sums with replays counted as calls. Every value
   reproduces from the frozen predictions except Fable 5's, which is carried
-  from its original rows. For the four open-weight models it publishes 0.003 to
-  0.033 seconds, which is cache-lookup time and not latency. For the twelve
+  from its original rows. For Qwen3.7-max, GLM-5.2, Kimi K2.6 and MiniMax M3 it
+  publishes 0.003 to 0.033 seconds, which is cache-lookup time and not latency. For the twelve
   other models with sub-second households it publishes medians lowered by up
   to 2.5 s (DeepSeek V4 Pro). Partial replays lower medians further, by an
   unknown amount.
@@ -176,8 +176,8 @@ publishes it.
 - **The leaderboard** shows no latency: the column was dropped on 2026-07-05
   (#100), and `latencySeconds` is not rendered anywhere in the app.
 - **The paper's cost-and-latency table** treats a sub-second or missing
-  median as unmeasured and falls back to `modelStats`. The four open-weight
-  models and GPT-5.5 therefore show a dash, and Fable 5 shows its carried
+  median as unmeasured and falls back to `modelStats`. Qwen3.7-max, GLM-5.2,
+  Kimi K2.6, MiniMax M3 and GPT-5.5 therefore show a dash, and Fable 5 shows its carried
   98 s. The paragraph under the table used to attribute the dashes to "batch or
   asynchronous dispatch whose logged times reflect submission rather than
   generation". That fits no model in the board: GPT-5.5's batch rows log no

@@ -70,8 +70,8 @@ be described as faithful reasoning traces.
 PolicyBench computes each scored US reference by running
 `policyengine_us.Simulation` from policyengine-us 2.173.0, the newest release
 when PolicyBench began sweeping the references on 2026-12-06 (uploaded
-21:21 UTC). policyengine-us 2.174.0, the newest release when PolicyBench checked PyPI on
-2026-12-06 at 23:06 UTC, gives the same value as 2.173.0 for all 1,984 outputs
+21:21 UTC). policyengine-us 2.175.0, the newest release when PolicyBench checked PyPI on
+2026-12-07 at 00:07 UTC, gives the same value as 2.173.0 for all 1,984 outputs
 under the same conventions and adapter. The 50
 excluded outputs keep the values they were decided on (29 computed with
 policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench

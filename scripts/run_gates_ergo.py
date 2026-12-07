@@ -1,10 +1,8 @@
-"""The eleven run-folder gates of the 2026-11-26 board additions.
+"""The eleven run-folder gates of the 2026-12-06 Amazon Ergo 1.0 release.
 
-Each supervised run this release adds (Gemini 4 Carbon, Gemini 4 Hydrogen,
-GPT-6.2 Sol, GPT-6.2 Astra and Gemini 4 Neon) is read from its run folder and
-held to its block in docs/ergo/spec.json and to its model card at HEAD.
-The gates generalize the eleven that release-prep listed for Carbon and
-Hydrogen (release-driver-gates.md) to all five runs:
+The supervised run this release adds (Amazon Ergo 1.0, routed to Amazon
+Bedrock US via OpenRouter) is read from its run folder and held to its block
+in docs/ergo/spec.json and to its model card at HEAD:
 
 1. Supervisor history: one start, of the run's model (on the start line or,
    for the Carbon and Hydrogen launcher, its one "model" line), no resume,
@@ -112,6 +110,7 @@ RUN_KEYS = frozenset(
         "empty_responses",
         "responses_with_text",
         "responses_with_extra_properties",
+        "supervisor_tree_unlogged",
         "exhausted_outputs",
         "blank_outputs",
         "ruling",
@@ -143,10 +142,9 @@ TEXT_KEYS = frozenset({"model", "run", "ruling"})
 CAP_KEYS = frozenset(
     {"cap_usd", "models", "outside_runs_usd", "verified_bound_usd", "sources"}
 )
-# Max's spend rulings on these runs: each one's cap and runs, and for d2873
-# the lead's verified bound (read-runs-r1.md), held in code so that a spec
-# edit cannot raise a cap (review r1, r1-gates-8). finish_adds1125 passes
-# them to validate_spec; the mock runs of the tests pass their own.
+# Max's spend ruling on this run: cap, model list and verified spend bound,
+# held in code so that a spec edit cannot raise a cap. finish_ergo passes
+# them to validate_spec.
 RULING_CAPS = {
     "d3730": {
         "cap_usd": 28.0,
@@ -154,15 +152,26 @@ RULING_CAPS = {
         "verified_bound_usd": 12.811683,
     },
 }
-# Each model's input window, the most input tokens one request can carry,
-# held in code so that a spec edit cannot shrink the bound gate 10 gives an
-# unknown-cost call (review r2, r2-gates-2): the Gemini Models API's
-# inputTokenLimit (the spec's sources cite the three probes) and, for
-# GPT-6.2, OpenAI's maximum input as the harness holds it
-# (eval_no_tools.GPT_RESPONSES_MAX_INPUT_TOKENS, read by input_window).
-GEMINI_INPUT_WINDOWS = {
+# The two audited sequential onboarding smoke cache hits pinned in code so a
+# spec edit cannot widen the cache-replay allowlist.
+PINNED_SMOKE_CACHE_HITS: dict[str, dict[str, dict[str, object]]] = {
+    "ergo-1.0": {
+        "scenario_000": {
+            "provider_response_id": "gen-1796586715-ozgMqynPXoHIeEEzym2N",
+            "cached_response_cost_usd": 0.091926032,
+        },
+        "scenario_001": {
+            "provider_response_id": "gen-1796586785-AKMwOaIwkNV7r2menTGy",
+            "cached_response_cost_usd": 0.050083,
+        },
+    }
+}
+# Each model's input window, held in code so that a spec edit cannot shrink
+# the bound gate 10 gives an unknown-cost call.
+MODEL_INPUT_WINDOWS = {
     "ergo-1.0": 1_048_576,
 }
+GEMINI_INPUT_WINDOWS = MODEL_INPUT_WINDOWS
 ANSWER_FUNCTION = "submit_outputs"
 EXPLANATION_FUNCTION = "submit_explanations"
 RESPONSE_STATUSES = ("ok", "parse_error")
@@ -225,7 +234,7 @@ REPRICE_TOLERANCE_USD = 1e-6
 STAMP = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
 START = re.compile(
     rf"^=== (?P<at>{STAMP}) start (?:(?P<model>\S+) )?head (?P<head>[0-9a-f]{{40}})"
-    r"(?: (?:tree (?P<tree>\S+)|dirty (?P<dirty>\d+)))?(?: ===)?(?: .*)?$"
+    r"(?: (?:tree (?P<tree>\S+)(?: .*)?|dirty (?P<dirty>\d+)(?: .*)?)| ===)$"
 )
 # Review r1 (r1-gates-4): Neon's continue_board_run.sh writes "continue",
 # which is a resume.
@@ -325,6 +334,11 @@ def figure_problems(block: dict) -> list[str]:
         isinstance(block["head"], str) and re.fullmatch(r"[0-9a-f]{40}", block["head"])
     ):
         problems.append(f"head is {block['head']!r}, not a 40-hex commit")
+    if not isinstance(block["supervisor_tree_unlogged"], bool):
+        problems.append(
+            f"supervisor_tree_unlogged is {block['supervisor_tree_unlogged']!r}, "
+            "not bool"
+        )
     if block["answer_contract"] not in ("tool", "json"):
         problems.append(f"answer_contract is {block['answer_contract']!r}")
     rates = block["rates_per_1m"]
@@ -387,7 +401,7 @@ def validate_spec(
     RUN_KEYS, every figure filled (no "[LEAD" placeholder in any spelling)
     and of its type, and one cap block per ruling the run blocks name,
     covering exactly its runs. With ``rulings`` (RULING_CAPS, which
-    finish_adds1125 passes), the caps must be the rulings' own."""
+    finish_ergo passes), the caps must be the rulings' own."""
     runs, caps = spec.get("runs"), spec.get("caps")
     if not isinstance(runs, dict) or set(runs) != set(models):
         raise GateError(
@@ -783,7 +797,9 @@ def outputs_object(text) -> dict | None:
     return None
 
 
-def tool_argument_problems(call: dict, variables: list[str]) -> list[str]:
+def tool_argument_problems(
+    call: dict, variables: list[str], *, allow_extra_properties: bool = False
+) -> list[str]:
     """A tool call's name and arguments against the harness's tool schemas."""
     import jsonschema
 
@@ -819,16 +835,18 @@ def tool_argument_problems(call: dict, variables: list[str]) -> list[str]:
             return {
                 k: _relax_additional(v)
                 for k, v in node.items()
-                if k != "additionalProperties"
+                if not (k == "additionalProperties" and v is False)
             }
         if isinstance(node, list):
             return [_relax_additional(x) for x in node]
         return node
 
+    params_schema = schema["function"]["parameters"]
+    if allow_extra_properties:
+        params_schema = _relax_additional(params_schema)
+
     errors = sorted(
-        jsonschema.Draft202012Validator(
-            _relax_additional(schema["function"]["parameters"])
-        ).iter_errors(arguments),
+        jsonschema.Draft202012Validator(params_schema).iter_errors(arguments),
         key=lambda error: list(error.path),
     )
     return [
@@ -937,7 +955,10 @@ def gate_supervisor(
             )
         if start["model"] is not None and start["model"] != run.model:
             problems.append(f"started {start['model']}")
-        if (start["tree"] or "clean") != "clean" or int(start["dirty"] or 0) != 0:
+        if start["tree"] is None and start["dirty"] is None:
+            if not block.get("supervisor_tree_unlogged"):
+                problems.append("start line did not record clean/dirty tree status")
+        elif (start["tree"] or "clean") != "clean" or int(start["dirty"] or 0) != 0:
             problems.append("started on a dirty tree")
     named = [m["model"] for line in lines if (m := MODEL_LINE.match(line))]
     if any(name != run.model for name in named):
@@ -998,7 +1019,9 @@ def gate_spend(run: RunData, block: dict, harness: Harness, card: dict) -> list[
     if not all(is_number(cost) for cost in costs):
         return ["a ledger cost is not a number"]
     live_total = math.fsum(costs)
-    # OpenRouter /api/v1/credits can lag the final call briefly at exit.
+    # OpenRouter /api/v1/credits (which the supervisor reads into spent_usd on
+    # OpenRouter-routed runs) can briefly lag the final completed call at exit.
+    is_openrouter_run = bool(block.get("openrouter_provider"))
     last_rec = max(
         (
             r
@@ -1015,10 +1038,8 @@ def gate_spend(run: RunData, block: dict, harness: Harness, card: dict) -> list[
             f"ledger live total {live_total:.6f} is not the spec's "
             f"{block['ledger_live_usd']:.6f}"
         )
-    if (
-        abs(spent - live_total) >= 0.005
-        and abs(spent - (live_total - last_cost)) >= 0.0005
-    ):
+    lag_ok = is_openrouter_run and abs(spent - (live_total - last_cost)) < 0.0005
+    if abs(spent - live_total) >= 0.005 and not lag_ok:
         problems.append(
             f"spent_usd {spent} disagrees with ledger live total {live_total:.6f} "
             f"(even after final-call settlement lag {last_cost:.6f})"
@@ -1047,7 +1068,13 @@ def gate_ledger(run: RunData, block: dict, harness: Harness, card: dict) -> list
     # live_calls, the requests the provider answered (_aggregate_call_
     # provenance over every round's results); a provider error appears only in
     # the ledger, so live_calls is the household's ok and parse_error records.
+    pinned_smoke = PINNED_SMOKE_CACHE_HITS.get(run.model, {})
     allowed_smoke = block.get("smoke_cache_hits") or {}
+    if allowed_smoke != pinned_smoke:
+        problems.append(
+            f"spec smoke_cache_hits {allowed_smoke!r} disagrees with code pin "
+            f"{pinned_smoke!r}"
+        )
     seen_smoke = set()
     for household in run.households:
         where = f"scenario_{household.index:03d}"
@@ -1165,14 +1192,20 @@ def _call_has_extra_properties(call: dict, variables: list[str]) -> bool:
     if isinstance(arguments, str):
         arguments = json.loads(arguments)
     keys = arguments.get("outputs") if name == ANSWER_FUNCTION else arguments
+    # Repair calls only cover a subset of household variables, so build the
+    # schema on the submitted keys (tool_argument_problems already rejected any
+    # stray variable outside ``variables``) and check strictly for
+    # additionalProperties violations.
+    if not isinstance(keys, dict) or (set(keys) - set(variables)):
+        return False
     schema = (
         _build_answer_tool(sorted(keys), include_explanations=True)
         if name == ANSWER_FUNCTION
         else _build_explanation_tool(sorted(keys))
     )
     return any(
-        True
-        for _ in jsonschema.Draft202012Validator(
+        err.validator == "additionalProperties"
+        for err in jsonschema.Draft202012Validator(
             schema["function"]["parameters"]
         ).iter_errors(arguments)
     )
@@ -1200,8 +1233,11 @@ def gate_transport(
                     continue
                 if isinstance(content, str) and content.strip():
                     with_text += 1
+                allow_extra = block["responses_with_extra_properties"] > 0
                 for call in tool_calls:
-                    call_probs = tool_argument_problems(call, variables)
+                    call_probs = tool_argument_problems(
+                        call, variables, allow_extra_properties=allow_extra
+                    )
                     problems += [f"{where} response {number_}: {p}" for p in call_probs]
                     if not call_probs and _call_has_extra_properties(call, variables):
                         with_extra += 1
@@ -1758,7 +1794,7 @@ def run_gates(
     """All eleven gates on every run; the record --step run-gates writes.
 
     Refuses before reading a run when the spec holds a placeholder, when its
-    caps are not ``rulings`` (finish_adds1125 passes RULING_CAPS) or when a
+    caps are not ``rulings`` (finish_ergo passes RULING_CAPS) or when a
     provider override is set in the environment."""
     validate_spec(spec, models, rulings)
     overrides = sorted(name for name in os.environ if name.startswith("POLICYBENCH_"))

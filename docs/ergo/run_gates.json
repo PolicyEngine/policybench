@@ -39,7 +39,7 @@
       "model": "ergo-1.0",
       "repriced_usd": 12.546137197,
       "run": "ergo-runs/ergo/run",
-      "spec_block_sha256": "c428aa0952603225978d70f82f4005fa20aa6c8b5b39c3f80c7dd6b90ac3fdfb",
+      "spec_block_sha256": "032d25f29bf15e9de7d008ee6a40d9de87362e2bfc4f6b4a2a444da763561bee",
       "unknown_calls_at_ceiling_usd": 0.0
     }
   }

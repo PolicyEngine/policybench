@@ -2529,8 +2529,8 @@ _EXPECTED_RENDERED_UPGRADE_STRINGS = (
     "policyengine-us 2.60.0 to 2.165.7",
     "On 2026-12-06 PolicyBench moved the references from "
     "policyengine-us 2.165.7 to 2.173.0",
-    "policyengine-us 2.174.0, the newest release when PolicyBench checked "
-    "PyPI on 2026-12-06 at 23:06 UTC",
+    "policyengine-us 2.175.0, the newest release when PolicyBench checked "
+    "PyPI on 2026-12-07 at 00:07 UTC",
 )
 
 

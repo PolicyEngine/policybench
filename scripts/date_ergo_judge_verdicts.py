@@ -49,7 +49,7 @@ def release_day_label(tag: str) -> str:
 # Named for the release tag's day (dashboard-data-YYYYMMDD[a-z]).
 OUT = ROOT / f"docs/ergo/judge_verdicts_{release_day_label(driver.RELEASE_TAG)}.json"
 EVIDENCE = ROOT / "reference_audit/2026-09-28/verification/judge_verdicts.json"
-# Release 20261111's waves: release 20261014's seven, each naming the commit
+# Release 20261203's waves: release 20261014's seven, each naming the commit
 # that published it, and its own two, which its evidence left unfilled
 # (FILL_WAVES). This step fills them from BASE_COMMIT (fill_release).
 BASE_WAVES = [
@@ -69,7 +69,7 @@ FILL_RELEASE = "dashboard-data-20261203"
 
 
 def fill_release() -> dict:
-    """Release 20261111's waves' release as committed: the base commit, its
+    """Release 20261203's waves' release as committed: the base commit, its
     pull request (the squash subject's "(#N)") and its UTC commit day, as
     date_terra_judge_verdicts.fill_release spelled the 2026-10-14 wave's."""
     import datetime
@@ -144,7 +144,7 @@ def committed_record() -> dict:
 
 
 def new_waves(record: dict, spec: dict | None = None) -> dict[str, str]:
-    """The waves the record names beyond release 20261111's, each with the UTC
+    """The waves the record names beyond release 20261203's, each with the UTC
     day its decisions were written.
 
     This release rules no exclusion, so it has no ruled wave (finish_fable52's
@@ -236,7 +236,7 @@ def bound_provenance(stage: Path) -> dict:
 
     Review r2, N4 (G P3-2): export writes the record's path and sha256 into
     the stage's release-ready.json ("judge_provenance"), and the freeze holds
-    the record to them (freeze_adds1125.verify_judge_provenance). This step
+    the record to them (freeze_ergo.verify_judge_provenance). This step
     reads the record from the working tree, so it holds the bytes it parses
     to the same sha256: a stale or edited record stops here, whatever cases
     it names. The freeze and finalize rewrite the receipt and keep that
@@ -328,24 +328,24 @@ def restatements(stage: Path, record: dict) -> dict:
 
 
 def base_evidence() -> dict:
-    """Release 20261111's evidence, read from git at BASE_COMMIT. This step
+    """Release 20261203's evidence, read from git at BASE_COMMIT. This step
     rewrites the working tree's copy; the base's has not changed since
-    release 20261111 published it."""
+    release 20261203 published it."""
     return json.loads(driver.base_commit_blob(EVIDENCE.relative_to(ROOT)))
 
 
 def base_wave_releases(waves: dict) -> dict:
-    """Release 20261111's waves, the two it left unfilled now filled
+    """Release 20261203's waves, the two it left unfilled now filled
     (fill_release). Waves after them are this release's own, uncommitted,
     from an earlier pass; they are dropped and written again.
 
     Review r1, M14 (Z P3-3): each of release 20261014's seven waves must be
-    release 20261111's record of it, commit, release, pull request and day,
+    release 20261203's record of it, commit, release, pull request and day,
     as its evidence file holds them at BASE_COMMIT; each FILL_WAVES wave must
     be that record (unfilled) or its filled form, from an earlier pass."""
     driver.require(
         list(waves)[: len(BASE_WAVES)] == BASE_WAVES,
-        "the evidence's waves are not release 20261111's",
+        "the evidence's waves are not release 20261203's",
     )
     ours = [
         wave
@@ -355,17 +355,17 @@ def base_wave_releases(waves: dict) -> dict:
     ]
     driver.require(
         ours == list(waves)[len(BASE_WAVES) :],
-        "the evidence names waves after release 20261111's that are not this release's",
+        "the evidence names waves after release 20261203's that are not this release's",
     )
     base = base_evidence()["wave_releases"]
     driver.require(
-        list(base) == BASE_WAVES, "release 20261111's evidence names other waves"
+        list(base) == BASE_WAVES, "release 20261203's evidence names other waves"
     )
     unfilled = [wave for wave in BASE_WAVES if base[wave].get("commit") is None]
     driver.require(
         unfilled == list(FILL_WAVES)
         and all(base[wave].get("release") == FILL_RELEASE for wave in FILL_WAVES),
-        f"release 20261111's evidence leaves {unfilled} unfilled, not {FILL_WAVES}",
+        f"release 20261203's evidence leaves {unfilled} unfilled, not {FILL_WAVES}",
     )
     filled = fill_release()
     # Review r1 (r1-freeze-3): Terra's check, restored. Each wave's decisions
@@ -378,7 +378,7 @@ def base_wave_releases(waves: dict) -> dict:
     ]
     driver.require(
         not late,
-        f"release 20261111's waves {late} were written after its release was "
+        f"release 20261203's waves {late} were written after its release was "
         f"committed ({filled['committed_on']})",
     )
     changed = [
@@ -389,7 +389,7 @@ def base_wave_releases(waves: dict) -> dict:
     ]
     driver.require(
         not changed,
-        f"the evidence's records of release 20261111's waves {changed} are not "
+        f"the evidence's records of release 20261203's waves {changed} are not "
         "that release's",
     )
     out = {wave: waves[wave] for wave in BASE_WAVES}
@@ -398,13 +398,13 @@ def base_wave_releases(waves: dict) -> dict:
 
 
 def fill_published(filled: dict) -> dict[str, dict]:
-    """For each decision of release 20261111's FILL_WAVES, as BASE_COMMIT's
+    """For each decision of release 20261203's FILL_WAVES, as BASE_COMMIT's
     record holds it, the verdict that release published, in the form
     date_terra_judge_verdicts.updated_evidence wrote for the 2026-10-14 wave.
 
     Review r1 (r1-freeze-3): a committed wave's release published the verdict
     each of its decisions reviewed (tests/test_adjudications.py), so filling
-    a wave's commit fills its decisions' 'published' too. Release 20261111's
+    a wave's commit fills its decisions' 'published' too. Release 20261203's
     evidence lists each of these cases, without a 'published'."""
     base = base_evidence()["cases"]
     published = {}
@@ -414,7 +414,7 @@ def fill_published(filled: dict) -> dict[str, dict]:
         case = case_id(entry)
         driver.require(
             case in base and "published" not in base[case],
-            f"{case}: release 20261111's evidence does not list it unpublished",
+            f"{case}: release 20261203's evidence does not list it unpublished",
         )
         published[case] = {
             "release": filled["release"],
@@ -425,7 +425,7 @@ def fill_published(filled: dict) -> dict[str, dict]:
             "judged_on_utc": entry.get("judged_on_utc"),
         }
     driver.require(
-        published, f"release 20261111 published no {list(FILL_WAVES)} decision"
+        published, f"release 20261203 published no {list(FILL_WAVES)} decision"
     )
     return published
 
@@ -434,22 +434,22 @@ def verify_base_cases(
     evidence: dict, ours: set[str], fills: dict[str, dict] | None = None
 ) -> None:
     """Review r1, M14 (Z P3-3): every case outside this release's waves is
-    release 20261111's evidence for it, and so is the rest of the file
+    release 20261203's evidence for it, and so is the rest of the file
     beside the waves. A case this release's waves decide keeps release
-    20261111's fields too, if it has any, besides the two this step writes:
+    20261203's fields too, if it has any, besides the two this step writes:
     'current', the stage verdict, and 'published', which it drops. A case
     of the filled waves (``fills``, fill_published) may also carry the
     'published' an earlier pass of this step gave it, and nothing else
     (review r1, r1-freeze-3). The check reads every case of this release's
     waves that either file lists, so the evidence cannot drop one that
-    carries other fields in release 20261111's evidence, and the step never
+    carries other fields in release 20261203's evidence, and the step never
     recreates such a case without them (review r7, r7-round-diff-1)."""
     fills = fills or {}
     base = base_evidence()
     driver.require(
         {k: v for k, v in evidence.items() if k not in ("wave_releases", "cases")}
         == {k: v for k, v in base.items() if k not in ("wave_releases", "cases")},
-        "the evidence's note or fields are not release 20261111's",
+        "the evidence's note or fields are not release 20261203's",
     )
     cases, before = evidence["cases"], base["cases"]
     changed = sorted(
@@ -471,14 +471,14 @@ def verify_base_cases(
     )
     driver.require(
         not changed,
-        f"the evidence's cases {changed[:8]} are not release 20261111's",
+        f"the evidence's cases {changed[:8]} are not release 20261203's",
     )
 
 
 def updated_evidence(evidence: dict, stage: Path, record: dict) -> dict:
     """The evidence, checked against this release and given its waves:
-    release 20261111's waves are all published, its two unfilled ones now
-    with PR #260's merge and each of their decisions with the verdict that
+    release 20261203's waves are all published, its two unfilled ones now
+    with PR #326's merge and each of their decisions with the verdict that
     merge published (fill_published); this release's waves join uncommitted,
     and each of their decisions gains the stage verdict it names
     ('current') in place of any 'published'."""

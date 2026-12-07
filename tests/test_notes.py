@@ -7922,10 +7922,22 @@ def test_release_20261206_note() -> None:
     assert facts["sol62Exact"] == one(by_model["gpt-6.2-sol"]["exact"])
     assert facts["astra62Exact"] == one(by_model["gpt-6.2-astra"]["exact"])
     assert facts["opusExact"] == one(by_model["claude-opus-5.5"]["exact"])
+    astra_lead = (
+        by_model["gpt-6.2-astra"]["exact"] - by_model["claude-opus-5.5"]["exact"]
+    )
+    assert facts["astra62LeadOpus"] == f"{astra_lead:.2f}"
     assert facts["opusRank"] == ranks["claude-opus-5.5"]
     assert facts["ergoCost"] == f"{by_model['ergo-1.0']['costUsd']:.2f}"
     assert facts["ergoCostPerHh"] == f"{by_model['ergo-1.0']['costUsd'] / 100:.4f}"
     assert facts["ergoMedianSeconds"] == f"{by_model['ergo-1.0']['latencySeconds']:.1f}"
+    assert facts["ergoLiveMedianSeconds"] == "78.6"
+    assert (
+        facts["ergoLiveInitial"]
+        + facts["smokeCacheHits"]
+        + facts["ergoEscalated"]
+        + facts["ergoRepairs"]
+        == facts["ergoCalls"]
+    )
 
     # Verify spec facts.
     spec = _load_json(ROOT / "docs/ergo/spec.json")["runs"]["ergo"]
@@ -8001,6 +8013,7 @@ def test_release_20261206_note() -> None:
     assert facts["ergoNonzeroExact"] == one(ergo_nz_ex)
     assert facts["ergoNonzeroWithin1"] == one(ergo_nz_w1)
     assert facts["kimiNonzeroWithin1"] == one(kimi_nz_w1)
+    assert facts["ergoNonzeroTrailKimi"] == f"{kimi_nz_w1 - ergo_nz_w1:.1f}"
 
     # Compare against superseded release dashboard-data-20261203.
     then_payload = _payload_at(_release_root("dashboard-data-20261203"))
@@ -8036,7 +8049,7 @@ def test_release_20261206_note() -> None:
     assert facts["grok43Exact"] == f"{by_model['grok-4.3']['exact']:.2f}"
     assert facts["grok43Rank"] == ranks["grok-4.3"]
 
-    # Engine upgrade 2.165.7 -> 2.173.0 and 2.174.0 publication check.
+    # Engine upgrade 2.165.7 -> 2.173.0 and 2.175.0 publication check.
     meta = _load_json(REFERENCE_META_PATH)
     last_rev = meta["revisions"][-1]
     assert last_rev["kind"] == "engine_upgrade"
