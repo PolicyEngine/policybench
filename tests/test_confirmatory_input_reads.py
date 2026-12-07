@@ -30,7 +30,13 @@ from tests.test_confirmatory_no_tools_records import (
 from tests.test_confirmatory_no_tools_records import (
     treatment_templates as _treatment_templates_fixture,
 )
-from tests.test_confirmatory_run import N_DRAW, World, complete_preflight_design, cr
+from tests.test_confirmatory_run import (
+    N_DRAW,
+    World,
+    clear_import_route_settings,  # noqa: F401
+    complete_preflight_design,
+    cr,
+)
 
 setup = _setup_fixture
 saved_records = _saved_records_fixture

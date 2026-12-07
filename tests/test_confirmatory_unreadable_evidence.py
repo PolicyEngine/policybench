@@ -22,6 +22,7 @@ from tests.test_confirmatory_no_tools import (
     setup as _setup_fixture,
 )
 from tests.test_confirmatory_run import (
+    clear_import_route_settings,  # noqa: F401
     complete_preflight_design,
     cr,
 )

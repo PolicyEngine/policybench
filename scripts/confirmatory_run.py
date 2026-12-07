@@ -142,7 +142,18 @@ records: a run is never resumed. The launch shell must set
 import, and may set no other ``POLICYBENCH_*`` or ``LITELLM_*`` name and no
 provider base URL (``OPENAI_BASE_URL``, ``OPENAI_API_BASE``,
 ``ANTHROPIC_BASE_URL``, ``ANTHROPIC_API_BASE`` or ``GEMINI_API_BASE``): each
-can change the treatment's requests, and the design binds none of them. Before
+can change the treatment's requests, and the design binds none of them, and its
+preflight refuses them before it builds a model profile, which imports the
+extractor and LiteLLM. The launch shell's locale must encode text as UTF-8,
+since the runner reads the host's guard and power logs in the locale's
+encoding. A launch refuses every PYTHON name but PYTHONPYCACHEPREFIX,
+PYTHONDONTWRITEBYTECODE, PYTHONSAFEPATH, PYTHONNOUSERSITE, PYTHONUTF8 and
+PYTHON_DOTENV_DISABLED, and every DYLD_ name, since some change where code or
+data is found, or what the dynamic loader prints. It starts with -P, imports
+only from its checkout and its interpreter's standard library and
+site-packages, holds no editable install, loads the engine, its core and
+LiteLLM from the files their metadata names, and runs the LiteLLM version the
+Gemini search patch was checked against. Before
 its first write a launch takes
 ``stage.lock`` in the runs folder with an exclusive create and checks again,
 under it, that the folder holds no records; a second launch, or a lock an
@@ -167,12 +178,15 @@ interrupt.
 from __future__ import annotations
 
 import argparse
+import codecs
 import fcntl
 import fnmatch
 import hashlib
 import importlib.machinery
 import importlib.metadata
+import importlib.util
 import json
+import locale
 import math
 import os
 import re
@@ -181,6 +195,7 @@ import signal
 import stat
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 import traceback
@@ -361,6 +376,37 @@ AMBIENT_NAMES = (
 # otherwise it fetches the map from the network and falls back to the bundled
 # one only on failure (litellm_core_utils/get_model_cost_map.py:248-262).
 BUNDLED_COST_MAP_NAME = "LITELLM_LOCAL_MODEL_COST_MAP"
+# The interpreter settings a launch may carry: the cache setup
+# item 39's bytecode rule requires, the variables of -P and -s, UTF-8 mode,
+# which the locale rule accepts, and python-dotenv's switch that turns .env
+# loading off. The launch refuses every other PYTHON name and every DYLD_
+# name: some change where a process of the stage finds code or data, or
+# what the dynamic loader prints, and its tool workers inherit them.
+IMPORT_ENV_ALLOWED = (
+    "PYTHONPYCACHEPREFIX",
+    "PYTHONDONTWRITEBYTECODE",
+    "PYTHONSAFEPATH",
+    "PYTHONNOUSERSITE",
+    "PYTHONUTF8",
+    "PYTHON_DOTENV_DISABLED",
+)
+IMPORT_ENV_PREFIXES = ("PYTHON", "DYLD_")
+# Distributions whose import must load the files their metadata names: the
+# engine and its core, which only the tool workers import, and LiteLLM.
+GUARDED_DISTRIBUTIONS = (
+    ("policyengine-us", "policyengine_us"),
+    ("policyengine-core", "policyengine_core"),
+    ("litellm", "litellm"),
+)
+# The base install's scheme variables: in a venv, sys.prefix and
+# sys.exec_prefix name the venv, whose lib/python3.X holds only site-packages,
+# so the standard library's entries are the base install's.
+BASE_INSTALL_VARS = {
+    "base": sys.base_prefix,
+    "platbase": sys.base_exec_prefix,
+    "installed_base": sys.base_prefix,
+    "installed_platbase": sys.base_exec_prefix,
+}
 # A launch's exclusive lock in the runs folder, taken before the stage's first
 # write and never removed: a second launch, or a leftover lock, refuses.
 STAGE_LOCK = "stage.lock"
@@ -5081,6 +5127,52 @@ def checkout_git(*args: str) -> str:
     return read.stdout.strip()
 
 
+def checkout_provenance_problems(design: dict) -> list[str]:
+    """Whether the runner checkout is clean at the design's run commit, holds
+    the treatment commit's treatment files, and supplies the harness and
+    policybench."""
+    problems: list[str] = []
+    try:
+        head, dirty = (
+            checkout_git("rev-parse", "HEAD"),
+            checkout_git("status", "--porcelain"),
+        )
+    except ValueError as error:
+        # Appended here, so the outer handler can't reword it as a malformed
+        # design.
+        problems.append(f"the runner checkout's Git state cannot be read: {error}")
+    else:
+        if head != design["run_commit"] or dirty:
+            problems.append(
+                f"the runner is at {head[:12]} (dirty {bool(dirty)}), "
+                "not the run commit, clean"
+            )
+    changed = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(pilot.ROOT),
+            "diff",
+            "--quiet",
+            TREATMENT_COMMIT,
+            "HEAD",
+            "--",
+            *TREATMENT_PATHS,
+        ]
+    ).returncode
+    if changed:
+        problems.append(f"the treatment's code differs from {TREATMENT_COMMIT[:12]}'s")
+    import policybench
+
+    places = [Path(p).resolve() for p in policybench.__path__]
+    if pilot.ROOT != ROOT or not all(p.is_relative_to(ROOT) for p in places):
+        problems.append(
+            f"the harness ({pilot.__file__}) or policybench ({places}) is not "
+            "this checkout's"
+        )
+    return problems
+
+
 def checkout_git_bytes(root: Path, *args: str) -> bytes:
     """One Git read of the checkout at ``root``, as bytes. It fails as
     ``checkout_git`` fails: a read that exits nonzero, or that Git can't
@@ -5257,6 +5349,182 @@ def bytecode_problems(interpreter=None) -> list[str]:
     ]
 
 
+def import_places():
+    """Where a stage process may import from: path entries that
+    are exactly this checkout's root or scripts folder or a standard-library
+    entry of the base install, or lie inside the launching interpreter's
+    site-packages; module files inside this checkout, the standard library or
+    site-packages."""
+    base = sysconfig.get_paths(vars=dict(BASE_INSTALL_VARS))
+    paths = sysconfig.get_paths()
+    stdlib = Path(base["stdlib"]).resolve()
+    platstdlib = Path(base["platstdlib"]).resolve()
+    version = f"python{sys.version_info.major}{sys.version_info.minor}"
+    archive = (Path(sys.base_prefix) / "lib" / f"{version}.zip").resolve()
+    site = tuple(Path(paths[key]).resolve() for key in ("purelib", "platlib"))
+    dynload = platstdlib / "lib-dynload"
+    entries = frozenset({ROOT, ROOT / "scripts", stdlib, platstdlib, dynload, archive})
+    return entries, site, (ROOT, stdlib, platstdlib, archive, *site)
+
+
+def editable_install(dist) -> bool:
+    """Whether a distribution is an editable install (PEP 610
+    direct_url.json); one whose file can't be decoded counts as one."""
+    text = dist.read_text("direct_url.json")
+    if text is None:
+        return False
+    try:
+        return bool(json.loads(text).get("dir_info", {}).get("editable"))
+    except (ValueError, AttributeError):
+        return True
+
+
+def module_places(module) -> list[Path]:
+    """The files a loaded module came from: its __file__, or each __path__
+    entry of a namespace package."""
+    file = getattr(module, "__file__", None)
+    if isinstance(file, str):
+        return [Path(file).resolve()]
+    try:
+        return [Path(p).resolve() for p in getattr(module, "__path__", None) or ()]
+    except TypeError:
+        return []
+
+
+def distribution_origin_problems(guarded=GUARDED_DISTRIBUTIONS) -> list[str]:
+    """Whether an import of each guarded package would load the file its
+    installed metadata names. The version check reads metadata (harness
+    :3839-3846) and the import resolves by path, so a source tree earlier on
+    the path, or a copy without metadata, passes the one and runs."""
+    problems = []
+    for name, top in guarded:
+        try:
+            located = importlib.metadata.distribution(name).locate_file(
+                f"{top}/__init__.py"
+            )
+            expected = Path(located).resolve()
+            spec = importlib.util.find_spec(top)
+        except (
+            importlib.metadata.PackageNotFoundError,
+            ImportError,
+            ValueError,
+        ) as error:
+            problems.append(f"{name}'s import origin cannot be checked: {error}")
+            continue
+        found = spec is not None and spec.origin
+        origin = Path(spec.origin).resolve() if found else None
+        if origin != expected:
+            problems.append(
+                f"{top} would load from {origin}, not {expected}, the file "
+                f"{name}'s installed metadata names"
+            )
+    return problems
+
+
+def import_environment_problems(environ=None) -> list[str]:
+    """The refused environment names: every PYTHON name not in IMPORT_ENV_ALLOWED
+    and every DYLD_ name. Some change where a process of the stage finds code or
+    data, or what the dynamic loader prints. The preflight runs this scan before
+    it builds a model profile, beside launch_setting_problems, and
+    import_route_problems runs it again for names LiteLLM's load_dotenv adds."""
+    environ = os.environ if environ is None else environ
+    loader_names = sorted(
+        name
+        for name in environ
+        if name.startswith(IMPORT_ENV_PREFIXES) and name not in IMPORT_ENV_ALLOWED
+    )
+    if loader_names:
+        return [
+            f"the environment sets {', '.join(loader_names)}; unset each: "
+            "the launch refuses these environment settings"
+        ]
+    return []
+
+
+def import_route_problems(
+    spawns_workers,
+    *,
+    environ=None,
+    flags=None,
+    path=None,
+    modules=None,
+    distributions=None,
+    versions=None,
+) -> list[str]:
+    """Why a process of this launch could import code other than this
+    checkout's tracked files and the launching interpreter's standard library
+    and site-packages. Spawned tool workers inherit the executable, the flags
+    spawn passes (-P among them), the environment and the import path
+    (CPython 3.12 multiprocessing/spawn.py:50-51, :83-95, :173-183,
+    :228-229; multiprocessing/util.py:456-460; subprocess.py:320-328) and
+    rerun the same startup, so these checks bind what the workers import.
+    Item 39 binds the checkout's files and the caches."""
+    flags = sys.flags if flags is None else flags
+    path = sys.path if path is None else path
+    modules = sys.modules if modules is None else modules
+    if distributions is None:
+        distributions = importlib.metadata.distributions
+    if versions is None:
+        versions = importlib.metadata.version
+    problems = import_environment_problems(environ)
+    if spawns_workers and not flags.safe_path:
+        problems.append(
+            "the runner must start with -P (or PYTHONSAFEPATH set), so its tool "
+            "workers and resource tracker, started with -c, don't import from "
+            "the working folder"
+        )
+    entries, site, module_roots = import_places()
+    foreign_roots = [
+        entry
+        for entry in path
+        if not entry
+        or (
+            Path(entry).resolve() not in entries
+            and not any(Path(entry).resolve().is_relative_to(s) for s in site)
+        )
+    ]
+    if foreign_roots:
+        problems.append(
+            f"the import path holds {foreign_roots[:5]!r}, outside this checkout, "
+            "the standard library and the environment's site-packages"
+        )
+    editable = sorted(
+        dist.metadata["Name"] for dist in distributions() if editable_install(dist)
+    )
+    if editable:
+        problems.append(
+            f"the environment holds editable installs ({', '.join(editable)}), "
+            "whose code lies outside its site-packages"
+        )
+    origin_problems = distribution_origin_problems()
+    if origin_problems:
+        problems.extend(origin_problems)
+    try:
+        litellm_version = versions("litellm")
+    except importlib.metadata.PackageNotFoundError:
+        litellm_version = None
+    if litellm_version != pilot.GEMINI_SEARCH_PATCH_LITELLM:
+        problems.append(
+            f"the environment's litellm is {litellm_version or 'absent'}, not "
+            f"{pilot.GEMINI_SEARCH_PATCH_LITELLM}: the stage sends its requests "
+            "through LiteLLM and prices them with its bundled cost map, so the "
+            "run pins the version the Gemini search patch was checked against"
+        )
+    foreign_loaded = sorted(
+        f"{name} ({place})"
+        for name, module in list(modules.items())
+        for place in module_places(module)
+        if not any(place.is_relative_to(root) for root in module_roots)
+    )
+    if foreign_loaded:
+        problems.append(
+            f"{len(foreign_loaded)} loaded modules come from outside this "
+            "checkout, the standard library and the environment's "
+            f"site-packages ({'; '.join(foreign_loaded[:5])})"
+        )
+    return problems
+
+
 NAME_MAX = 255  # characters; this Mac's data volume refuses a longer name
 # The longest-write check (r9 code 7) counts a file written through
 # write_whole by the temporary name write_whole opens beside it, and holds
@@ -5285,6 +5553,48 @@ def one_component(value) -> bool:
     return True
 
 
+def launch_setting_problems(encoding=None) -> list[str]:
+    """The launch shell's settings the preflight refuses before it builds a
+    model profile, which imports the extractor and LiteLLM: the request
+    settings and the locale. The preflight scans again after that import, for
+    names LiteLLM's load_dotenv adds."""
+    problems: list[str] = []
+    # The launch shell's request settings (r8 code 8): the bundled cost map is
+    # required, with LiteLLM's own test of the value, and every other
+    # POLICYBENCH_ or LITELLM_ name, and each provider base URL, refuses.
+    bundled_cost_map = os.environ.get(BUNDLED_COST_MAP_NAME, "").lower() == "true"
+    if not bundled_cost_map:
+        problems.append(
+            f"the environment must set {BUNDLED_COST_MAP_NAME}=True: without it "
+            "LiteLLM loads its cost map from the network at import, which can "
+            "change the model entries the treatment registers and the requests "
+            "it sends"
+        )
+    for name in sorted(os.environ):
+        if name != BUNDLED_COST_MAP_NAME and (
+            name.startswith(AMBIENT_PREFIXES) or name in AMBIENT_NAMES
+        ):
+            problems.append(
+                f"the environment sets {name}; unset it: names of this kind can "
+                "change the treatment's requests, and the design doesn't bind them"
+            )
+    # The runner reads the guard log and pmset in the locale's encoding
+    # (read_guard_log, read_power_log). Under any other encoding, a kept excerpt
+    # can be valid UTF-8 and still not be the host's bytes.
+    encoding = locale.getpreferredencoding(False) if encoding is None else encoding
+    try:
+        locale_utf8 = codecs.lookup(encoding).name == "utf-8"
+    except LookupError:
+        locale_utf8 = False
+    if not locale_utf8:
+        problems.append(
+            f"the locale's text encoding is {encoding}, not UTF-8: the stage "
+            "reads the host's guard and power logs in it; launch under a UTF-8 "
+            "locale or with PYTHONUTF8=1"
+        )
+    return problems
+
+
 def preflight(
     design: dict, models: tuple[str, ...], design_sha256: str | None = None
 ) -> list[str]:
@@ -5308,6 +5618,15 @@ def preflight(
         OverflowError,
         RuntimeError,
     ) as error:
+        # A name LiteLLM's import (load_dotenv) added can make a later profile
+        # call raise before the post-import rescan; record any newly added
+        # refused setting alongside the raise.
+        late_settings = [
+            p
+            for p in (*launch_setting_problems(), *import_environment_problems())
+            if p not in problems
+        ]
+        problems.extend(late_settings)
         return [*problems, f"the design is malformed: {error}"]
     except MemoryError as error:
         # An allocation failure doesn't make the design malformed: name the
@@ -5326,6 +5645,13 @@ def _preflight(
     problems: list[str] | None = None,
 ) -> list[str]:
     """What stops the run from starting."""
+    if problems is None:
+        problems = []
+    early_settings = launch_setting_problems()
+    early_settings.extend(import_environment_problems())
+    problems.extend(early_settings)
+    if early_settings:
+        return problems
     missing = [k for k in REQUIRED if k not in design]
     if missing:
         return [f"the design has no {', '.join(missing)}"]
@@ -5343,8 +5669,6 @@ def _preflight(
         and any(key in design for key in ("frontier_arms", "frontier_models"))
     ):
         return ["the design's arms are not the registered ones"]
-    if problems is None:
-        problems = []
     # Run.__init__ converts workers with int(): refuse every value but an int of
     # at least 1 here, before any spend. A bool is an int subclass and refuses.
     # An int above the registered MAX_WORKERS refuses in the bound's words.
@@ -5468,44 +5792,7 @@ def _preflight(
                 )
     except BOARD_INPUT_ERRORS as error:
         problems.append(f"{pool_path}: cannot read the eligible pool: {error}")
-    try:
-        head, dirty = (
-            checkout_git("rev-parse", "HEAD"),
-            checkout_git("status", "--porcelain"),
-        )
-    except ValueError as error:
-        # Appended here, so the outer handler can't reword it as a malformed
-        # design.
-        problems.append(f"the runner checkout's Git state cannot be read: {error}")
-    else:
-        if head != design["run_commit"] or dirty:
-            problems.append(
-                f"the runner is at {head[:12]} (dirty {bool(dirty)}), "
-                "not the run commit, clean"
-            )
-    changed = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(pilot.ROOT),
-            "diff",
-            "--quiet",
-            TREATMENT_COMMIT,
-            "HEAD",
-            "--",
-            *TREATMENT_PATHS,
-        ]
-    ).returncode
-    if changed:
-        problems.append(f"the treatment's code differs from {TREATMENT_COMMIT[:12]}'s")
-    import policybench
-
-    places = [Path(p).resolve() for p in policybench.__path__]
-    if pilot.ROOT != ROOT or not all(p.is_relative_to(ROOT) for p in places):
-        problems.append(
-            f"the harness ({pilot.__file__}) or policybench ({places}) is not "
-            "this checkout's"
-        )
+    problems.extend(checkout_provenance_problems(design))
     harness = design["treatment_harness"]
     harness_head = subprocess.run(
         ["git", "-C", harness, "rev-parse", "HEAD"], capture_output=True, text=True
@@ -5543,25 +5830,10 @@ def _preflight(
         key = pilot.provider_key(pilot.model_profile(model).model_id)
         if not os.environ.get(key):
             problems.append(f"{model}: {key} is not set")
-    # The launch shell's request settings (r8 code 8): the bundled cost map is
-    # required, with LiteLLM's own test of the value, and every other
-    # POLICYBENCH_ or LITELLM_ name, and each provider base URL, refuses.
-    bundled_cost_map = os.environ.get(BUNDLED_COST_MAP_NAME, "").lower() == "true"
-    if not bundled_cost_map:
-        problems.append(
-            f"the environment must set {BUNDLED_COST_MAP_NAME}=True: without it "
-            "LiteLLM loads its cost map from the network at import, which can "
-            "change the model entries the treatment registers and the requests "
-            "it sends"
-        )
-    for name in sorted(os.environ):
-        if name != BUNDLED_COST_MAP_NAME and (
-            name.startswith(AMBIENT_PREFIXES) or name in AMBIENT_NAMES
-        ):
-            problems.append(
-                f"the environment sets {name}; unset it: names of this kind can "
-                "change the treatment's requests, and the design doesn't bind them"
-            )
+    # Rescan after LiteLLM's import (load_dotenv): a launch whose shell already
+    # set a refused setting returned above, so this lists only names LiteLLM's
+    # import added; preflight's handler covers a raise before this point.
+    problems.extend(launch_setting_problems())
     # The source the stage runs is the run commit's (r9 code 5): every tracked
     # file holds HEAD's blob, every module loaded from the checkout is
     # tracked, no untracked file could serve an import, and neither the runner
@@ -5573,6 +5845,9 @@ def _preflight(
     cached_bytecode = bytecode_problems()
     if cached_bytecode:
         problems.extend(cached_bytecode)
+    import_routes = import_route_problems(spawns_workers=True)
+    if import_routes:
+        problems.extend(import_routes)
     problems.extend(record_leftover_problems(design, stage))
     ac, lid = host_power()
     if not (ac and lid):

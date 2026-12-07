@@ -15,6 +15,8 @@ import copy
 import errno
 import fcntl
 import hashlib
+import importlib
+import importlib.metadata
 import io
 import json
 import math
@@ -28,6 +30,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -99,6 +102,19 @@ def clear_ambient_request_settings(monkeypatch):
         if name.startswith(AMBIENT_REFUSED_PREFIXES) or name in AMBIENT_REFUSED_NAMES:
             monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+
+@pytest.fixture(autouse=True)
+def clear_import_route_settings(monkeypatch):
+    """Start every test without any PYTHON* or DYLD_* setting the import-route
+    scan refuses (such as the runner suite's PYTHONPATH), so an unrelated
+    preflight doesn't return at the early environment scan."""
+    for name in list(os.environ):
+        if (
+            name.startswith(cr.IMPORT_ENV_PREFIXES)
+            and name not in cr.IMPORT_ENV_ALLOWED
+        ):
+            monkeypatch.delenv(name, raising=False)
 
 
 # ---------------------------------------------------------------- streams
@@ -3455,6 +3471,377 @@ def test_preflight_refuses_ambient_request_settings(world, tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize(
+    "case",
+    [
+        "flag-unset",
+        "contract-override-empty",
+        "inert-name",
+        "pythonpath",
+        "clean",
+        "web-flag-unset",
+        "web-clean",
+    ],
+)
+def test_a_launch_without_the_cost_map_flag_imports_no_litellm(
+    world, tmp_path, monkeypatch, case
+):
+    """A cold launch without the cost-map flag or with any refused setting
+    returns from preflight before building a model profile or importing
+    LiteLLM; the clean calculator and web controls prove the cold preflight
+    otherwise reaches a LiteLLM import inside _preflight."""
+    rule = "launch settings refuse before the first LiteLLM import rule"
+    if case.startswith("web-"):
+        _, design = complete_web_design(world, tmp_path, monkeypatch)
+    else:
+        design = complete_preflight_design(world(models=("gpt-6-luna",)), tmp_path)
+    design_path = tmp_path / "cold-design.json"
+    design_path.write_text(json.dumps(design))
+    sentinel_root = tmp_path / "sentinel"
+    (sentinel_root / "litellm").mkdir(parents=True)
+    marker = tmp_path / "litellm-imported.txt"
+    (sentinel_root / "litellm" / "__init__.py").write_text(
+        "import pathlib, traceback\n"
+        f"pathlib.Path({str(marker)!r}).write_text(''.join(traceback.format_stack()))\n"
+        "raise ImportError('sentinel litellm imported')\n"
+    )
+    program = (
+        "import sys\n"
+        "sys.path[:0] = [sys.argv[1], sys.argv[2]]\n"
+        "import confirmatory_run as cr\n"
+        "raise SystemExit(cr.main(['run', sys.argv[3], '--dry-run']))\n"
+    )
+    env = dict(os.environ)
+    if case in ("flag-unset", "web-flag-unset"):
+        env.pop("LITELLM_LOCAL_MODEL_COST_MAP", None)
+    elif case == "contract-override-empty":
+        env["POLICYBENCH_CONTRACT_OVERRIDE"] = ""
+    elif case == "inert-name":
+        env["POLICYBENCH_R5F_PROBE"] = "1"
+    elif case == "pythonpath":
+        env["PYTHONPATH"] = str(tmp_path / "shadow")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            program,
+            str(sentinel_root),
+            str(cr.ROOT / "scripts"),
+            str(design_path),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    lines = [
+        line.removeprefix("- ")
+        for line in result.stdout.splitlines()
+        if line.startswith("- ")
+    ]
+    if case in ("clean", "web-clean"):
+        assert marker.exists(), (
+            f"{rule}: clean control did not reach LiteLLM import: "
+            f"rc={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
+        stack = marker.read_text()
+        assert "in _preflight" in stack, f"{rule}: unexpected import stack:\n{stack}"
+    else:
+        assert not marker.exists(), (
+            f"{rule}: LiteLLM was imported before refusal:\n{marker.read_text()}"
+        )
+        assert result.returncode == 1, (
+            f"{rule}: expected exit 1, got {result.returncode}\n"
+            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
+        if case in ("flag-unset", "web-flag-unset"):
+            assert BUNDLED_COST_MAP_REFUSAL in lines, f"{rule}: {result.stdout}"
+        elif case == "contract-override-empty":
+            expected = (
+                "the environment sets POLICYBENCH_CONTRACT_OVERRIDE; unset it: "
+                "names of this kind can change the treatment's requests, and "
+                "the design doesn't bind them"
+            )
+            assert expected in lines, f"{rule}: {result.stdout}"
+            assert "the design is malformed" not in result.stdout, (
+                f"{rule}: {result.stdout}"
+            )
+        elif case == "inert-name":
+            expected = (
+                "the environment sets POLICYBENCH_R5F_PROBE; unset it: "
+                "names of this kind can change the treatment's requests, and "
+                "the design doesn't bind them"
+            )
+            assert expected in lines, f"{rule}: {result.stdout}"
+        elif case == "pythonpath":
+            assert any(
+                line.startswith("the environment sets PYTHONPATH;") for line in lines
+            ), f"{rule}: {result.stdout}"
+
+
+@pytest.mark.parametrize(
+    "case", ["inert-name", "invalid-override", "path-name-and-raise"]
+)
+def test_a_name_added_during_import_still_refuses(world, tmp_path, monkeypatch, case):
+    """A refused setting added during LiteLLM's import (load_dotenv) is still
+    named by the post-import rescan when preflight ends normally, and by
+    preflight's handler when a later profile call raises."""
+    rule = "a setting LiteLLM's import adds still refuses rule"
+    design = complete_preflight_design(world(models=("gpt-6-luna",)), tmp_path)
+    monkeypatch.setattr(cr, "host_power", lambda: (True, True))
+    if case == "inert-name":
+        additions = {"POLICYBENCH_R5F_DOTENV": "1"}
+    elif case == "invalid-override":
+        additions = {"POLICYBENCH_CONTRACT_OVERRIDE": ""}
+    else:
+        additions = {
+            "PYTHONPATH": str(tmp_path / "shadow"),
+            "POLICYBENCH_CONTRACT_OVERRIDE": "",
+        }
+    real_arm_profile = cr.arm_profile
+    added = False
+
+    def arm_profile_with_dotenv(model, label):
+        nonlocal added
+        if not added:
+            added = True
+            for name, value in additions.items():
+                monkeypatch.setenv(name, value)
+        return real_arm_profile(model, label)
+
+    monkeypatch.setattr(cr, "arm_profile", arm_profile_with_dotenv)
+    problems = cr.preflight(design, ("gpt-6-luna",))
+    if case == "inert-name":
+        expected = (
+            "the environment sets POLICYBENCH_R5F_DOTENV; unset it: names of "
+            "this kind can change the treatment's requests, and the design "
+            "doesn't bind them"
+        )
+        assert expected in problems, f"{rule}: {problems}"
+    elif case == "invalid-override":
+        expected = (
+            "the environment sets POLICYBENCH_CONTRACT_OVERRIDE; unset it: "
+            "names of this kind can change the treatment's requests, and the "
+            "design doesn't bind them"
+        )
+        assert expected in problems, f"{rule}: {problems}"
+        assert problems[-1].startswith("the design is malformed: "), (
+            f"{rule}: {problems}"
+        )
+    else:
+        assert any(
+            p.startswith("the environment sets PYTHONPATH;") for p in problems
+        ), f"{rule}: {problems}"
+        assert problems[-1].startswith("the design is malformed: "), (
+            f"{rule}: {problems}"
+        )
+
+
+@pytest.mark.parametrize("encoding", ["ISO8859-1", "utf-8"], ids=["iso8859-1", "utf-8"])
+def test_launch_settings_require_a_utf8_locale(encoding):
+    """The launch settings check refuses a non-UTF-8 locale encoding and
+    accepts UTF-8."""
+    rule = "launch settings require a UTF-8 locale rule"
+    problems = cr.launch_setting_problems(encoding=encoding)
+    if encoding == "ISO8859-1":
+        assert len(problems) == 1 and problems[0].startswith(
+            "the locale's text encoding is ISO8859-1, not UTF-8"
+        ), f"{rule}: {problems}"
+    else:
+        assert problems == [], f"{rule}: {problems}"
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        "pythonpath",
+        "pythonhome",
+        "dyld",
+        "allowed-names",
+        "no-safe-path",
+        "no-tools-no-safe-path",
+        "empty-entry",
+        "outside-entry",
+        "editable",
+        "origin-mismatch",
+        "litellm-version",
+        "litellm-absent",
+        "foreign-module",
+        "namespace-outside",
+        "clean",
+    ],
+)
+def test_import_route_problems_refuses_each_route(tmp_path, monkeypatch, route):
+    """import_route_problems refuses every environment, flag, import-path,
+    editable-install, distribution-origin, LiteLLM-version and loaded-module
+    route outside the checkout, standard library and site-packages."""
+    rule = (
+        "a stage imports only its checkout and its interpreter's stdlib and "
+        "site-packages rule"
+    )
+    monkeypatch.setattr(cr, "distribution_origin_problems", lambda: [])
+    environ = {"PYTHONPYCACHEPREFIX": str(tmp_path)}
+    flags = SimpleNamespace(safe_path=1)
+    path = [str(cr.ROOT), str(cr.ROOT / "scripts")]
+    modules = {"json": json}
+    distributions = lambda: []  # noqa: E731
+    versions = lambda name: cr.pilot.GEMINI_SEARCH_PATCH_LITELLM  # noqa: E731
+    spawns_workers = True
+    expected_prefix = None
+
+    if route == "pythonpath":
+        environ["PYTHONPATH"] = str(tmp_path / "shadow")
+        expected_prefix = "the environment sets PYTHONPATH;"
+    elif route == "pythonhome":
+        environ["PYTHONHOME"] = str(tmp_path / "home")
+        expected_prefix = "the environment sets PYTHONHOME;"
+    elif route == "dyld":
+        environ["DYLD_INSERT_LIBRARIES"] = str(tmp_path / "lib.dylib")
+        expected_prefix = "the environment sets DYLD_INSERT_LIBRARIES;"
+    elif route == "allowed-names":
+        environ.update(
+            {
+                "PYTHONPYCACHEPREFIX": str(tmp_path),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONSAFEPATH": "1",
+                "PYTHONNOUSERSITE": "1",
+                "PYTHONUTF8": "1",
+                "PYTHON_DOTENV_DISABLED": "1",
+            }
+        )
+    elif route == "no-safe-path":
+        flags = SimpleNamespace(safe_path=0)
+        expected_prefix = "the runner must start with -P"
+    elif route == "no-tools-no-safe-path":
+        flags = SimpleNamespace(safe_path=0)
+        spawns_workers = False
+    elif route == "empty-entry":
+        path = ["", *path]
+        expected_prefix = "the import path holds"
+    elif route == "outside-entry":
+        path = [*path, str(tmp_path / "outside")]
+        expected_prefix = "the import path holds"
+    elif route == "editable":
+        distributions = lambda: [  # noqa: E731
+            SimpleNamespace(
+                metadata={"Name": "fakepkg"},
+                read_text=lambda n: (
+                    '{"url": "file:///x", "dir_info": {"editable": true}}'
+                    if n == "direct_url.json"
+                    else None
+                ),
+            )
+        ]
+        expected_prefix = "the environment holds editable installs (fakepkg)"
+    elif route == "origin-mismatch":
+        monkeypatch.setattr(
+            cr, "distribution_origin_problems", lambda: ["sentinel origin"]
+        )
+    elif route == "litellm-version":
+        versions = lambda name: "1.0.0"  # noqa: E731
+        expected_prefix = "the environment's litellm is 1.0.0, not"
+    elif route == "litellm-absent":
+
+        def missing_version(name):
+            raise importlib.metadata.PackageNotFoundError(name)
+
+        versions = missing_version
+        expected_prefix = "the environment's litellm is absent, not"
+    elif route == "foreign-module":
+        modules = {
+            **modules,
+            "foreign_mod": SimpleNamespace(__file__=str(tmp_path / "x.py")),
+        }
+        expected_prefix = "1 loaded modules come from outside"
+    elif route == "namespace-outside":
+        modules = {
+            **modules,
+            "foreign_ns": SimpleNamespace(__file__=None, __path__=[str(tmp_path)]),
+        }
+        expected_prefix = "1 loaded modules come from outside"
+
+    problems = cr.import_route_problems(
+        spawns_workers,
+        environ=environ,
+        flags=flags,
+        path=path,
+        modules=modules,
+        distributions=distributions,
+        versions=versions,
+    )
+    if route == "origin-mismatch":
+        assert problems == ["sentinel origin"], f"{rule}: {problems}"
+    elif expected_prefix is None:
+        assert problems == [], f"{rule}: {problems}"
+    else:
+        assert len(problems) == 1 and problems[0].startswith(expected_prefix), (
+            f"{rule}: {problems}"
+        )
+
+
+def test_import_places_admits_this_interpreters_standard_library():
+    """import_places reads standard-library entries from the base install, so
+    every standard-library entry on this venv's sys.path (including
+    lib-dynload) is admitted."""
+    base = Path(sys.base_prefix).resolve()
+    standard = [
+        Path(entry).resolve()
+        for entry in sys.path
+        if entry
+        and Path(entry).resolve().is_relative_to(base)
+        and "site-packages" not in Path(entry).resolve().parts
+    ]
+    assert standard, (
+        "the suite's interpreter has standard-library entries under its base install"
+    )
+    entries = cr.import_places()[0]
+    missing = [entry for entry in standard if entry not in entries]
+    assert not missing, (
+        "a stage imports only its checkout and its interpreter's stdlib and "
+        f"site-packages rule: standard-library entries refused: {missing}"
+    )
+
+
+@pytest.mark.parametrize("route", ["shadowed", "same-place"])
+def test_distribution_origin_problems_sees_an_import_metadata_does_not_name(
+    tmp_path, monkeypatch, route
+):
+    """A package shadowed earlier on sys.path without metadata passes the
+    metadata version read while distribution_origin_problems refuses it."""
+    rule = "an import loads the file its metadata names rule"
+    site = tmp_path / "site"
+    (site / "fakepkg").mkdir(parents=True)
+    (site / "fakepkg" / "__init__.py").write_text("")
+    dist_info = site / "fakepkg-1.0.dist-info"
+    dist_info.mkdir(parents=True)
+    (dist_info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: fakepkg\nVersion: 1.0\n"
+    )
+    shadow = tmp_path / "shadow"
+    (shadow / "fakepkg").mkdir(parents=True)
+    (shadow / "fakepkg" / "__init__.py").write_text("")
+    monkeypatch.delitem(sys.modules, "fakepkg", raising=False)
+    order = (
+        [str(shadow), str(site)] if route == "shadowed" else [str(site), str(shadow)]
+    )
+    monkeypatch.setattr(sys, "path", [*order, *sys.path])
+    importlib.invalidate_caches()
+    problems = cr.distribution_origin_problems((("fakepkg", "fakepkg"),))
+    if route == "shadowed":
+        assert importlib.metadata.version("fakepkg") == "1.0", f"{rule}: version check"
+        shadow_init = str((shadow / "fakepkg" / "__init__.py").resolve())
+        site_init = str((site / "fakepkg" / "__init__.py").resolve())
+        assert (
+            len(problems) == 1
+            and shadow_init in problems[0]
+            and site_init in problems[0]
+        ), f"{rule}: {problems}"
+    else:
+        assert problems == [], f"{rule}: {problems}"
+
+
+@pytest.mark.parametrize(
     "drawing, clamshell, expected",
     [
         ("AC Power", "No", (True, True)),
@@ -3612,6 +3999,9 @@ def complete_web_design(world, tmp_path, monkeypatch, *, archives=False, validat
     # process (r9 code 5); their own tests cover them.
     monkeypatch.setattr(cr, "checkout_byte_problems", lambda root, modules=None: [])
     monkeypatch.setattr(cr, "bytecode_problems", lambda interpreter=None: [])
+    monkeypatch.setattr(
+        cr, "import_route_problems", lambda spawns_workers, **arguments: []
+    )
     real = subprocess.run
 
     def git_pins(args, *a, **kw):
@@ -4721,7 +5111,8 @@ def test_calculator_gemini_preflight_has_no_web_litellm_version_check(
         lambda name: "9.9.9" if name == "litellm" else real_version(name),
     )
     assert cr.preflight(calculator, ("gemini-3.5-flash-lite",)) == [], (
-        "a calculator design must remain valid regardless of the web patch version"
+        "a calculator design has no web patch check; the import-route check, "
+        "stubbed here, pins LiteLLM for every launch"
     )
 
 
@@ -9803,6 +10194,9 @@ def write_location_preflight(tmp_path, monkeypatch, write_location_checkout):
     # prefix: the byte check and the bytecode rule have their own tests.
     monkeypatch.setattr(cr, "checkout_byte_problems", lambda root, modules=None: [])
     monkeypatch.setattr(cr, "bytecode_problems", lambda interpreter=None: [])
+    monkeypatch.setattr(
+        cr, "import_route_problems", lambda spawns_workers, **arguments: []
+    )
 
     def runner_git(*args):
         if args == ("rev-parse", "HEAD"):
@@ -9936,6 +10330,30 @@ def test_preflight_lists_bytecode_problems(
     assert "synthetic cached bytecode problem" in problems, (
         f"{CACHED_BYTECODE_RULE}: the preflight lists the bytecode rule's line: "
         f"{problems}"
+    )
+
+
+def test_preflight_lists_import_route_problems(
+    tmp_path, write_location_preflight, monkeypatch
+):
+    """The preflight lists the import-route check's lines and runs it for a
+    stage that spawns tool workers (G4). The fixture stubs the check; this
+    test plants one line through it."""
+    _, make = write_location_preflight
+    design = make("calculator")
+    calls = []
+
+    def planted(**kwargs):
+        calls.append(kwargs)
+        return ["sentinel import route"]
+
+    monkeypatch.setattr(cr, "import_route_problems", planted)
+    problems = cr.preflight(design, (cr.STAGES["calculator"].models[0],))
+    assert "sentinel import route" in problems and calls == [
+        {"spawns_workers": True}
+    ], (
+        "a stage imports only its checkout and its interpreter's stdlib and "
+        f"site-packages rule: {problems}, calls {calls}"
     )
 
 

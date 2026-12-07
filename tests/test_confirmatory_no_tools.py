@@ -11,6 +11,7 @@ import math
 import operator
 import os
 import signal
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -380,8 +381,11 @@ def test_registered_cap_matches_the_report_when_available():
     assert nt.NO_TOOLS_CAP == cap == 5.0
 
 
-def test_main_supports_multiple_model_options_and_dry_run(setup, tmp_path, capsys):
+def test_main_supports_multiple_model_options_and_dry_run(
+    setup, tmp_path, capsys, monkeypatch
+):
     write_board_fixture(setup, tmp_path / "board")
+    monkeypatch.setattr(nt, "launch_code_problems", lambda design: [])
     path = tmp_path / "design.json"
     path.write_text(json.dumps(setup["design"]))
     assert (
@@ -1079,6 +1083,153 @@ def test_undecodable_stage_file_refuses_with_path(setup, tmp_path, reader, fault
         assert provider.calls == []
         """,
     )
+
+
+@pytest.mark.parametrize(
+    "route", ["no-prefix", "filled-prefix", "writes-on", "sibling-shadow", "clean"]
+)
+def test_no_tools_refuses_a_cache_reading_launch_before_importing_the_runner(
+    tmp_path, route
+):
+    """When invoked as __main__, confirmatory_no_tools refuses a launch that
+    could execute cached bytecode or load confirmatory_run from anywhere other
+    than its own folder, before importing confirmatory_run."""
+    rule = (
+        "no-tools compiles the runner checkout's source before it imports the "
+        "runner rule"
+    )
+    env = dict(os.environ)
+    for name in (
+        "PYTHONPYCACHEPREFIX",
+        "PYTHONDONTWRITEBYTECODE",
+        "PYTHONPATH",
+        "PYTHONSAFEPATH",
+    ):
+        env.pop(name, None)
+    script = Path(nt.__file__).resolve()
+    flags = ["-B"]
+    scripts_dir = None
+    if route == "no-prefix":
+        pass
+    elif route == "filled-prefix":
+        prefix = tmp_path / "cache"
+        prefix.mkdir()
+        (prefix / "stale.pyc").write_bytes(b"x")
+        env["PYTHONPYCACHEPREFIX"] = str(prefix)
+    elif route == "writes-on":
+        prefix = tmp_path / "cache"
+        prefix.mkdir()
+        env["PYTHONPYCACHEPREFIX"] = str(prefix)
+        flags = []
+    elif route == "sibling-shadow":
+        scripts_dir = tmp_path / "scripts"
+        scripts_dir.mkdir()
+        script = scripts_dir / "confirmatory_no_tools.py"
+        script.write_bytes(Path(nt.__file__).read_bytes())
+        (scripts_dir / "confirmatory_run").mkdir()
+        (scripts_dir / "confirmatory_run" / "__init__.py").write_text("")
+        (scripts_dir / "confirmatory_run.py").write_text(
+            'raise SystemExit("imported")\n'
+        )
+        prefix = tmp_path / "cache"
+        prefix.mkdir()
+        env["PYTHONPYCACHEPREFIX"] = str(prefix)
+    elif route == "clean":
+        prefix = tmp_path / "cache"
+        prefix.mkdir()
+        env["PYTHONPYCACHEPREFIX"] = str(prefix)
+    result = subprocess.run(
+        [sys.executable, *flags, str(script), "run", str(tmp_path / "absent.json")],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    detail = (
+        f"rc={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    )
+    if route in ("no-prefix", "filled-prefix", "writes-on"):
+        assert result.returncode == 1, f"{rule}: {detail}"
+        assert (
+            "The no-tools stage cannot start: it must start with bytecode writes off"
+            in result.stdout
+        ), f"{rule}: {detail}"
+        assert (
+            "absent.json" not in result.stdout and "absent.json" not in result.stderr
+        ), f"{rule}: reached design read:\n{detail}"
+    elif route == "sibling-shadow":
+        assert result.returncode == 1, f"{rule}: {detail}"
+        shadow_init = str((scripts_dir / "confirmatory_run" / "__init__.py").resolve())
+        assert (
+            "confirmatory_run would load from" in result.stdout
+            and shadow_init in result.stdout
+        ), f"{rule}: {detail}"
+        assert "imported" not in result.stdout and "imported" not in result.stderr, (
+            f"{rule}: imported runner module:\n{detail}"
+        )
+    else:
+        assert result.returncode == 1, f"{rule}: {detail}"
+        assert "absent.json" in result.stdout, (
+            f"{rule}: clean control did not reach design read:\n{detail}"
+        )
+        assert "must start with bytecode" not in result.stdout, (
+            f"{rule}: clean control refused by bytecode guard:\n{result.stdout}"
+        )
+
+
+def test_no_tools_main_refuses_before_its_stage_on_launch_problems(
+    tmp_path, monkeypatch, capsys
+):
+    """main runs the runner's launch code checks before Stage opens or takes
+    its lock, printing each refusal line with the stage's prefix."""
+    rule = "no-tools runs the runner's launch checks before its stage rule"
+    path = tmp_path / "design.json"
+    path.write_text(json.dumps({"kind": "calculator"}))
+
+    def unexpected_stage(*args, **kwargs):
+        pytest.fail(f"{rule}: Stage was called")
+
+    monkeypatch.setattr(nt, "launch_code_problems", lambda design: ["sentinel"])
+    monkeypatch.setattr(nt, "Stage", unexpected_stage)
+    assert nt.main(["run", str(path), "--dry-run"]) == 1, rule
+    output = capsys.readouterr().out
+    assert "The no-tools stage cannot start: sentinel" in output, f"{rule}: {output}"
+
+
+def test_launch_code_problems_runs_the_runners_checks(monkeypatch):
+    """launch_code_problems runs the runner's checkout provenance, checkout
+    byte and import-route checks in order, with spawns_workers=False."""
+    rule = "no-tools runs the runner's launch checks before its stage rule"
+    calls = []
+    design = {"run_commit": "0" * 40}
+
+    def fake_provenance(d):
+        calls.append(("provenance", d))
+        return ["sentinel provenance"]
+
+    def fake_bytes(root):
+        calls.append(("bytes", root))
+        return ["sentinel bytes"]
+
+    def fake_routes(**kwargs):
+        calls.append(("routes", kwargs))
+        return ["sentinel routes"]
+
+    monkeypatch.setattr(nt, "checkout_provenance_problems", fake_provenance)
+    monkeypatch.setattr(nt, "checkout_byte_problems", fake_bytes)
+    monkeypatch.setattr(nt, "import_route_problems", fake_routes)
+    problems = nt.launch_code_problems(design)
+    assert problems == [
+        "sentinel provenance",
+        "sentinel bytes",
+        "sentinel routes",
+    ], f"{rule}: {problems}"
+    assert calls == [
+        ("provenance", design),
+        ("bytes", nt.pilot.ROOT),
+        ("routes", {"spawns_workers": False}),
+    ], f"{rule}: {calls}"
 
 
 def write_board_fixture(setup, directory):

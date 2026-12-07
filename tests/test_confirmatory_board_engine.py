@@ -9,6 +9,7 @@ import pytest
 
 from tests.test_confirmatory_run import (
     ENGINE,
+    clear_import_route_settings,  # noqa: F401
     complete_preflight_design,
     cr,
     pilot,
