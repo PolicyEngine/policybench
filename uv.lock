@@ -2363,7 +2363,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.0" },
     { name = "policyengine", specifier = "==6.1.2" },
     { name = "policyengine-uk", specifier = "==2.126.7" },
-    { name = "policyengine-us", specifier = "==2.165.7" },
+    { name = "policyengine-us", specifier = "==2.173.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2434,7 +2434,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-us"
-version = "2.165.7"
+version = "2.173.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microdf-python" },
@@ -2444,9 +2444,9 @@ dependencies = [
     { name = "tables" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/84/42/32df8c00c00ce3dde7094ce52d41b1fb277591323f04c77ed4e2b7d70047/policyengine_us-2.165.7.tar.gz", hash = "sha256:642fad3bee98fb8c1a30583563055f9a3f9c67c35c36ebca122f6956cd6942b3", size = 21333045, upload-time = "2026-12-03T21:57:12.57Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/9c/2dd03ca1ea2ddb11f3a339d424aa71e12943a6072769b30c6ccc5ea0dfed/policyengine_us-2.173.0.tar.gz", hash = "sha256:b9ed1a12b83250d85be4a158c33a8efddf07422c7123376bdaf5d2fc10ae1a75", size = 21453324, upload-time = "2026-12-06T21:21:09.867Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/6d/bbe318709d06b416a3840ffa0698f0aad6986bd30940b4e0369f719eb1c9/policyengine_us-2.165.7-py3-none-any.whl", hash = "sha256:eda8e0000484245df74e1ff64c4eb94e88012cedb8830c2f1108c732af5231d4", size = 26317907, upload-time = "2026-12-03T21:57:08.293Z" },
+    { url = "https://files.pythonhosted.org/packages/b1/ef/9a7d68edaa6f1c4df706e0c2bbf5d388daca7a7122a5ad75abf0d345e45e/policyengine_us-2.173.0-py3-none-any.whl", hash = "sha256:6cefd4ac488a180aab84d6935699de6b4852c3fdb49cab0e47c8f8cfaa938ba7", size = 26510345, upload-time = "2026-12-06T21:21:06.133Z" },
 ]
 
 [[package]]

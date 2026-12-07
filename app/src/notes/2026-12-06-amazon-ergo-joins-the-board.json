@@ -1,0 +1,138 @@
+{
+  "slug": "2026-12-06-amazon-ergo-joins-the-board",
+  "date": "2026-12-06",
+  "title": "Amazon's Ergo 1.0 joins the board as PolicyBench updates US references to policyengine-us 2.173.0",
+  "paragraphs": [
+    "PolicyBench added Amazon's Ergo 1.0, PolicyBench's first Amazon model, to its {snapshotDate} snapshot, bringing the board to {nModels} models. Ergo 1.0 gets {ergoExact}% of answers right and ranks #{ergoRank} of {nModels}, second among the {openWeightModels} open-weight models behind Kimi K3 ({kimiExact}%, #{kimiRank}) and ahead of Inkling ({inklingExact}%, #{inklingRank}). Within 1% of the reference, Ergo 1.0 reaches {ergoWithin1}%, jumping to #{ergoWithin1Rank} overall and first among open-weight models ahead of Kimi K3 ({kimiWithin1}%); Ergo 1.0's {ergoGapPts}-percentage-point gap between within-1% and exact match exceeds every other model's on the board. On the bounded score, which gives partial credit for amounts close to the reference, Ergo 1.0 ranks #{ergoBoundedRank}. Gemini 4 Hydrogen still leads at {hydrogenExact}% of answers right, ahead of GPT-6 Sol ({solExact}%), GPT-6.2 Sol ({sol62Exact}%), GPT-6.2 Astra ({astra62Exact}%) and Claude Opus 5.5 ({opusExact}%; GPT-6.2 Astra leads Claude Opus 5.5 by {astra62LeadOpus} percentage points). PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches. It weights each answer by household impact.",
+    "Amazon released Ergo 1.0 on {ergoReleasedOn} on Amazon Bedrock and published its weights on Hugging Face under the Amazon Ergo Open-Weights License. PolicyBench ran Ergo 1.0 on {ergoRunOn} across the board's {households} households through OpenRouter pinned exclusively to Amazon Bedrock's US cross-Region endpoint (amazon-bedrock/us, with fallbacks off and parameter enforcement on), sending no reasoning or sampling overrides. Because Ergo 1.0 hit the {firstBudget}-token output limit on two onboarding checks, PolicyBench started the board run at {ergoStartBudget} output tokens and escalated {ergoEscalated:words} length-truncated households to {ergoCeiling} tokens; Ergo 1.0 answered all {totalOutputs} requested outputs with no blanks, though {ergoExtraKeys} tool responses carried extra JSON properties beside the required value and explanation fields, which the parser ignored. At Bedrock's US list rates (${ergoInputPrice}/${ergoOutputPrice} per million input/output tokens, ${ergoCacheReadPrice} cached read, ${ergoCacheWritePrice} cache write), the {households} households cost ${ergoCost} (${ergoCostPerHh} per household) across {ergoCalls} calls ({ergoLiveInitial} live initial calls, {smokeCacheHits:words} onboarding smoke calls replayed from the request cache, {ergoEscalated:words} budget escalations and {ergoRepairs:words} format repairs). PolicyBench verified that total against OpenRouter's per-generation billing API across all {ergoCalls} unique generation IDs, including the two original smoke calls. Its median recorded household latency is {ergoMedianSeconds} seconds including the two cached onboarding smoke replays, and {ergoLiveMedianSeconds} seconds across the {ergoLiveInitial} freshly called households.",
+    "Ergo 1.0's {ergoGapPts}-percentage-point jump from exact match to within 1% comes from {ergoWithin1NotExact} scored dollar amounts where it lands within 1% of the reference without falling within $1: {ergoNearMissFed} federal income tax rows, {ergoNearMissSnap:words} SNAP rows, {ergoNearMissPayroll:words} payroll tax rows, {ergoNearMissState:words} state income tax rows and {ergoNearMissFedCredit:words} federal refundable credit row. In {ergoFedCloseCount} of those federal income tax rows, Ergo 1.0 missed exact match by $4 to $10.06, most often computing taxable income accurately and then applying lower 10% federal bracket edges (such as $12,150 for single filers and $24,500 for joint filers) instead of the enacted 2026 thresholds ($12,400 and $24,800). On outputs whose true value is a nonzero dollar amount, Ergo 1.0 gets {ergoNonzeroExact}% exact and {ergoNonzeroWithin1}% within 1%, trailing Kimi K3's {kimiNonzeroWithin1}% by {ergoNonzeroTrailKimi} percentage points.",
+    "PolicyBench moved US scored references from policyengine-us {previousEngine} to {engineVersion}, the newest PyPI release when recomputation began on {upgradedOn}, leaving {scoredOutputs} scored outputs per model. PolicyBench updated {changedScored:words} scored references by more than $1, both from Wisconsin's 100% medical care insurance subtraction under Wis. Stat. 71.05(6)(b)19, 35, 38 and 42 (policyengine-us #11695): state income tax before refundable credits falls from ${wi1Prev} to ${wi1New} for one married Wisconsin household and from ${wi2Prev} to ${wi2New} for one single Wisconsin household. On {engineVersion}, {excludedRechecked} excluded outputs differ from the values they held at exclusion by more than $1, including {excludedMovedFromPrev:words} that moved by more than $1 from {previousEngine}; PolicyBench rechecked all {excludedRechecked} and kept all {excluded} exclusions. Across the {priorModels} earlier models, no model changes rank relative to another, and {incumbentsMovedDown} move down one place where Ergo 1.0 enters at #{ergoRank}. Three earlier models shift by 0.06 percentage points on the two updated Wisconsin references: Gemini 4 Neon moves from {neonPrevExact}% to {neonExact}% (#{neonRank}), Claude Opus 5 from {opus5PrevExact}% to {opus5Exact}% (#{opus5Rank}) and Grok 4.3 from {grok43PrevExact}% to {grok43Exact}% (#{grok43Rank}). The other {unchangedIncumbents} earlier models keep their exact-match shares unchanged. PolicyBench checked PyPI on {checkedOn} UTC: policyengine-us {checkedEngine}, the newest release at that check, gives the same value as {engineVersion} for all {totalOutputs} outputs.",
+    "On {judgedOn}, Claude Opus 5.5 judged {rejudged} audit cases where Ergo 1.0 missed or a reference moved, in separate single-case runs that named each model alongside its wrong answers (including Claude Opus 5.5's own row). The judge flagged {flaggedCurrent:words} references as suspect, all already adjudicated ({flaggedExcluded:words} excluded outputs and {flaggedAffirmed:words} affirmed references), so PolicyBench needed no new developer adjudications. An agent on Google's Gemini 4 Neon (#{neonRank}) onboarded Ergo 1.0, ran its board evaluation, executed the {engineVersion} reference upgrade and {checkedEngine} publication check, triggered the {rejudged} Claude Opus 5.5 judge runs, froze the board and drafted this note. Anthropic's Claude Opus 5.5 (#{opusRank}; Amazon invests in Anthropic and hosts Anthropic models on Bedrock) reviewed the release diffs, gate drivers, {engineVersion} upgrade records and this note before publication."
+  ],
+  "facts": {
+    "snapshotDate": "2026-12-06",
+    "nModels": 58,
+    "ergoExact": 88.3,
+    "ergoRank": 21,
+    "openWeightModels": 11,
+    "kimiExact": 90.5,
+    "kimiRank": 15,
+    "inklingExact": 87.7,
+    "inklingRank": 23,
+    "ergoWithin1": 92.4,
+    "ergoWithin1Rank": 15,
+    "kimiWithin1": 91.8,
+    "ergoGapPts": "4.12",
+    "ergoBoundedRank": 20,
+    "hydrogenExact": 95.3,
+    "solExact": 95.2,
+    "sol62Exact": 94.5,
+    "astra62Exact": 94.1,
+    "opusExact": 94.1,
+    "astra62LeadOpus": "0.08",
+    "ergoReleasedOn": "December 1",
+    "ergoRunOn": "2026-12-06",
+    "households": 100,
+    "firstBudget": 16384,
+    "ergoStartBudget": 65536,
+    "ergoEscalated": 5,
+    "ergoCeiling": 128000,
+    "totalOutputs": 1984,
+    "ergoExtraKeys": 18,
+    "ergoInputPrice": "1.10",
+    "ergoOutputPrice": "3.30",
+    "ergoCacheReadPrice": "0.033",
+    "ergoCacheWritePrice": "1.375",
+    "ergoCost": "12.55",
+    "ergoCostPerHh": "0.1255",
+    "ergoCalls": 114,
+    "ergoLiveInitial": 98,
+    "smokeCacheHits": 2,
+    "ergoRepairs": 9,
+    "ergoMedianSeconds": "77.9",
+    "ergoLiveMedianSeconds": "78.6",
+    "ergoWithin1NotExact": 26,
+    "ergoNearMissFed": 16,
+    "ergoNearMissSnap": 4,
+    "ergoNearMissPayroll": 3,
+    "ergoNearMissState": 2,
+    "ergoNearMissFedCredit": 1,
+    "ergoFedCloseCount": 13,
+    "ergoNonzeroExact": 55.2,
+    "ergoNonzeroWithin1": 74.3,
+    "kimiNonzeroWithin1": 75.4,
+    "ergoNonzeroTrailKimi": "1.04",
+    "previousEngine": "2.165.7",
+    "engineVersion": "2.173.0",
+    "upgradedOn": "2026-12-06",
+    "excluded": 50,
+    "scoredOutputs": 1934,
+    "changedScored": 2,
+    "wi1Prev": "4,599.62",
+    "wi1New": "4,500.59",
+    "wi2Prev": "878.52",
+    "wi2New": "789.81",
+    "excludedMovedFromPrev": 2,
+    "excludedRechecked": 18,
+    "priorModels": 57,
+    "incumbentsMovedDown": 37,
+    "neonPrevExact": "92.88",
+    "neonExact": "92.82",
+    "neonRank": 8,
+    "opus5PrevExact": "83.60",
+    "opus5Exact": "83.54",
+    "opus5Rank": 31,
+    "grok43PrevExact": "80.28",
+    "grok43Exact": "80.34",
+    "grok43Rank": 42,
+    "unchangedIncumbents": 54,
+    "checkedOn": "2026-12-07",
+    "checkedEngine": "2.175.0",
+    "judgedOn": "2026-12-06",
+    "rejudged": 175,
+    "flaggedCurrent": 7,
+    "flaggedExcluded": 5,
+    "flaggedAffirmed": 2,
+    "opusRank": 5
+  },
+  "data": [
+    {
+      "label": "Dashboard data release",
+      "href": "https://github.com/PolicyEngine/policybench/releases/tag/dashboard-data-20261206"
+    },
+    {
+      "label": "Release design note",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/ergo/design.md"
+    },
+    {
+      "label": "Engine upgrade record (policyengine-us 2.173.0)",
+      "href": "https://github.com/PolicyEngine/policybench/tree/main/reference_audit/2026-12-06-engine-upgrade"
+    },
+    {
+      "label": "Publication timing check (policyengine-us 2.175.0)",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json"
+    },
+    {
+      "label": "Exclusion record",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace/reference_exclusions.json"
+    },
+    {
+      "label": "Developer adjudications",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json"
+    },
+    {
+      "label": "Judge provenance for the judged cases",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/ergo/judge_provenance.json"
+    },
+    {
+      "label": "Ergo 1.0 model page",
+      "href": "/model/ergo-1.0"
+    },
+    {
+      "label": "Previous release note (December 4)",
+      "href": "/notes/2026-12-04-five-models-join-the-board"
+    }
+  ],
+  "boardSnapshot": "2026-12-06",
+  "release": "dashboard-data-20261206"
+}

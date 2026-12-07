@@ -3,21 +3,21 @@
   "sensitivity_model_id": "claude-fable-5.1-thinking",
   "condition": "answer tool declared, tool_choice auto (POLICYBENCH_CONTRACT_OVERRIDE=tool POLICYBENCH_TOOL_CHOICE=auto), whole scenario",
   "run_date": "2026-09-01",
-  "release": "dashboard-data-20261203",
+  "release": "dashboard-data-20261206",
   "assets": {
     "sensitivity-claude-fable-5-1-thinking-predictions.csv.gz": {
       "sha256": "452bf5165540462561748ea75dcfa71f5a023ef0281f303aeac7c7ea39c1f1bd",
       "bytes": 183014
     },
     "sensitivity-claude-fable-5-1-thinking-by-variable.csv.gz": {
-      "sha256": "ad1ce1454fceef9f8a3315da7f85d63f0a219d0fcbc0f25b3339100955a1046e",
-      "bytes": 826
+      "sha256": "4ff3a934e09995fc059bdd26b2f3ffa5b1c551e8d3044c6dfb759b4545ef11b6",
+      "bytes": 832
     }
   },
   "board": {
     "exact": 90.84,
     "within1pct": 92.407,
-    "score": 96.71,
+    "score": 96.701,
     "cost_per_household": 0.257,
     "latency_seconds": 49.12,
     "n_parsed": 1934,
@@ -27,7 +27,7 @@
     "exact": 91.678,
     "would_rank": 12,
     "within1pct": 93.693,
-    "score": 97.36,
+    "score": 97.351,
     "cost_per_household": 0.3481,
     "cost_usd": 34.81,
     "latency_seconds": 52.54,
@@ -35,5 +35,5 @@
     "n": 1984
   },
   "delta_exact": 0.838,
-  "scored_against": "the frozen 57-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 50 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,934 scored outputs); exact, within-1% and the bounded score all on that universe. The fold used results/local/fable51/predictions32.csv as the incumbent base"
+  "scored_against": "the frozen 58-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 50 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,934 scored outputs); exact, within-1% and the bounded score all on that universe. The fold used results/local/fable51/predictions32.csv as the incumbent base"
 }

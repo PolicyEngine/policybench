@@ -1,9 +1,9 @@
 {
   "asset": "dashboard-data.json",
-  "bytes": 154070667,
+  "bytes": 156632682,
   "repo": "PolicyEngine/policybench",
-  "sha256": "f75dba763d7fb8ee91e9f4effd640b919a16cfef495258458fca45692abe2e39",
-  "tag": "dashboard-data-20261203",
-  "url": "https://github.com/PolicyEngine/policybench/releases/download/dashboard-data-20261203/dashboard-data.json",
+  "sha256": "b23b720c33b684a8c09060568396c9f022ae3a460a87ff30ca987bd9aa6d801b",
+  "tag": "dashboard-data-20261206",
+  "url": "https://github.com/PolicyEngine/policybench/releases/download/dashboard-data-20261206/dashboard-data.json",
   "version": 1
 }

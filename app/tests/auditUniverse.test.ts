@@ -18,16 +18,16 @@ describe("audit universe", () => {
     expect(AUDIT_SELECTION_RULE).toBe(
       "rows whose legacy threshold score is below 1",
     );
-    // Release 20261203: the counts tests/test_disclosures.py recomputes
-    // from the frozen annotations and payload (57 models on policyengine-us
-    // 2.165.7; release 20261111: 9,132 annotated, 2,497 unannotated).
+    // Release 20261206: the counts tests/test_disclosures.py recomputes
+    // from the frozen annotations and payload (58 models on policyengine-us
+    // 2.173.0; release 20261203: 9,533 annotated, 2,953 unannotated).
     expect(summarizeAuditUniverse(us)).toEqual({
-      annotatedRowCount: 9_533,
-      legacyThresholdRowCount: 9_533,
-      exactMissCount: 9_529,
-      annotatedExactMissCount: 9_529,
+      annotatedRowCount: 9_673,
+      legacyThresholdRowCount: 9_673,
+      exactMissCount: 9_669,
+      annotatedExactMissCount: 9_669,
       annotatedExactHitCount: 4,
-      unannotatedBelowFullBoundedScoreCount: 2_953,
+      unannotatedBelowFullBoundedScoreCount: 3_014,
     });
   });
 });

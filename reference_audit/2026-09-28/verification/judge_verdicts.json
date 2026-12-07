@@ -56,10 +56,10 @@
       "committed_on": "2026-11-13"
     },
     "2026-12-03": {
-      "commit": null,
+      "commit": "b49840595777eadeeddacbb59c5d95596d77c149",
       "release": "dashboard-data-20261203",
-      "pull_request": null,
-      "adjudications_written_on": "2026-12-03"
+      "pull_request": 326,
+      "committed_on": "2026-12-04"
     }
   },
   "cases": {
@@ -2211,6 +2211,14 @@
         "reference_suspect": false,
         "judged_at_utc": "2026-12-01T13:48:38.580638+00:00",
         "verdict_sha256": "9b075ddc8317b8b10cfcdc46d130e9cded4879113c6c253e407689711a60935f"
+      },
+      "published": {
+        "release": "dashboard-data-20261203",
+        "commit": "b49840595777eadeeddacbb59c5d95596d77c149",
+        "judge_model": "claude-opus-5-5",
+        "case_failure_source": "reference_later_law",
+        "case_failure_subtype": "state_local_rule",
+        "judged_on_utc": "2026-12-01"
       }
     },
     "us__scenario_122__state_income_tax_before_refundable_credits": {
@@ -2222,6 +2230,14 @@
         "reference_suspect": false,
         "judged_at_utc": "2026-12-03T22:33:10.542342+00:00",
         "verdict_sha256": "73b9b6164fd606bf08b1e0c4075f6976c4f0e4c02aa6e8a32f578d54e7406399"
+      },
+      "published": {
+        "release": "dashboard-data-20261203",
+        "commit": "b49840595777eadeeddacbb59c5d95596d77c149",
+        "judge_model": "claude-opus-5-5",
+        "case_failure_source": "llm_error",
+        "case_failure_subtype": "taxable_income_or_deductions",
+        "judged_on_utc": "2026-12-03"
       }
     }
   }

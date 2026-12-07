@@ -40,12 +40,14 @@ from tests.second_engine_upgrade import (
 )
 
 
-def test_frozen_roster_has_57_display_names_and_release_dates():
+def test_frozen_roster_has_58_display_names_and_release_dates():
     roster = {row["model"] for row in r.model_stats}
 
-    assert len(roster) == 57
+    assert len(roster) == 58
     assert set(MODEL_DISPLAY_NAMES) == roster
     assert roster <= set(MODEL_RELEASE_DATES)
+    assert MODEL_DISPLAY_NAMES["ergo-1.0"] == "Ergo 1.0"
+    assert MODEL_RELEASE_DATES["ergo-1.0"] == "2026-12-01"
     assert MODEL_DISPLAY_NAMES["claude-fable-5.1"] == "Claude Fable 5.1"
     assert MODEL_RELEASE_DATES["claude-fable-5.1"] == "2026-09-01"
     assert MODEL_DISPLAY_NAMES["gemini-3.7-flash"] == "Gemini 3.7 Flash"
@@ -205,8 +207,8 @@ def test_parse_contract_failure_counts_come_from_frozen_dashboard():
     )
     assert r.parse_contract_failure_count == 668
     assert r.parse_contract_failure_count_fmt == "668"
-    # 668 of the 57-model board's 110,238 scored answers (57 x 1,934).
-    assert r.n_canonical_rows == 110_238
+    # 668 of the 58-model board's 112,172 scored answers (58 x 1,934).
+    assert r.n_canonical_rows == 112_172
     assert r.parse_contract_failure_pct_fmt == "0.6"
 
 
@@ -229,17 +231,17 @@ def test_audit_universe_counts_come_from_frozen_rows_and_annotations():
     # bounded score below full, and its exclusion of scenario_122's state
     # refundable credits (decision d2180) takes out that output's 9 annotated
     # misses: 9,132, 9,128 and 2,497.
-    assert r.audit_annotated_row_count == 9_533
-    assert r.audit_annotated_row_count_fmt == "9,533"
+    assert r.audit_annotated_row_count == 9_673
+    assert r.audit_annotated_row_count_fmt == "9,673"
     assert r.audit_selection_rule == ("rows whose legacy threshold score is below 1")
-    assert r.exact_match_miss_count == 9_529
-    assert r.exact_match_miss_count_fmt == "9,529"
-    assert r.annotated_exact_miss_count == 9_529
-    assert r.annotated_exact_miss_count_fmt == "9,529"
+    assert r.exact_match_miss_count == 9_669
+    assert r.exact_match_miss_count_fmt == "9,669"
+    assert r.annotated_exact_miss_count == 9_669
+    assert r.annotated_exact_miss_count_fmt == "9,669"
     assert r.annotated_exact_hit_count == 4
     assert r.annotated_exact_hit_count_fmt == "4"
-    assert r.unannotated_below_full_bounded_score_count == 2_953
-    assert r.unannotated_below_full_bounded_score_count_fmt == "2,953"
+    assert r.unannotated_below_full_bounded_score_count == 3_014
+    assert r.unannotated_below_full_bounded_score_count_fmt == "3,014"
 
 
 def test_contract_violations_are_counted_both_ways():
@@ -353,16 +355,16 @@ def test_serving_evidence_caption_comes_from_frozen_configuration():
     # Muse Spark 1.3's, GPT-6.1 Terra's and Claude Fable 5.2's supervised runs
     # fingerprint all four fields, and their reasoning setup and timeouts.
     assert r.serving_evidence_pinned_counts == {
-        "answer contract": 28,
-        "request shape": 28,
-        "tool choice": 27,
-        "completion ceiling": 28,
+        "answer contract": 29,
+        "request shape": 29,
+        "tool choice": 28,
+        "completion ceiling": 29,
     }
-    assert summary == {"registry": 29, "run_state": 28}
+    assert summary == {"registry": 29, "run_state": 29}
     assert r.serving_evidence_caption == (
         "Supervised-run fingerprints pin answer contract, request shape, "
-        "and completion ceiling for 28 rows; tool choice for 27 rows; reasoning "
-        "setup and timeouts for 18 rows. Reasoning setup and timeouts for the "
+        "and completion ceiling for 29 rows; tool choice for 28 rows; reasoning "
+        "setup and timeouts for 19 rows. Reasoning setup and timeouts for the "
         "other ten fingerprinted rows, and all fields for the other "
         f"{summary['registry']} rows, are the harness registry as frozen in the "
         "snapshot's serving-configuration file."
@@ -374,11 +376,11 @@ def test_serving_evidence_counts_exclude_legacy_or_unrecorded_fields():
     results.serving_config = deepcopy(r.serving_config)
     fable_evidence = results.serving_config["models"]["claude-fable-5.1"]["evidence"]
 
-    assert results.serving_evidence_pinned_counts["tool choice"] == 27
-    del fable_evidence["legacy_tool_choice_label"]
     assert results.serving_evidence_pinned_counts["tool choice"] == 28
+    del fable_evidence["legacy_tool_choice_label"]
+    assert results.serving_evidence_pinned_counts["tool choice"] == 29
     del fable_evidence["treatment_fingerprint"]["answer_contract"]
-    assert results.serving_evidence_pinned_counts["answer contract"] == 27
+    assert results.serving_evidence_pinned_counts["answer contract"] == 28
 
 
 def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
@@ -486,9 +488,9 @@ def test_judge_provenance_is_frozen_in_the_manifest():
     # Fable 5.2 re-opened (none new; one of them Opus 5's, one GPT-5.6 Sol's;
     # 91, 327 and 263 in release 20261111, of 681). A re-judged case with an
     # adjudication keeps the replaced verdict under judge_previous.
-    assert prov["by_judge"]["claude-opus-5"]["cases"] == 83
+    assert prov["by_judge"]["claude-opus-5"]["cases"] == 82
     assert prov["by_judge"]["claude-opus-5"]["judged_on_utc"] == ["2026-09-05"]
-    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 340
+    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 347
     assert "2026-09-30" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-09" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-13" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
@@ -496,12 +498,12 @@ def test_judge_provenance_is_frozen_in_the_manifest():
     assert "2026-10-27" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-11-11" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-12-01" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-12-03" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 258
-    assert r.audit_case_count_fmt == "681"
-    assert r.audit_opus_judged_case_count_fmt == "83"
-    assert r.audit_opus55_judged_case_count_fmt == "340"
-    assert r.audit_sol_judged_case_count_fmt == "258"
+    assert "2026-12-06" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
+    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 253
+    assert r.audit_case_count_fmt == "682"
+    assert r.audit_opus_judged_case_count_fmt == "82"
+    assert r.audit_opus55_judged_case_count_fmt == "347"
+    assert r.audit_sol_judged_case_count_fmt == "253"
 
 
 def test_joint_credit_table_orders_ties_deterministically():
@@ -594,7 +596,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     # 1.3's 37 rows on the same 49 outputs (1,915), then by GPT-6.1 Terra's 34
     # (1,949), then by Claude Fable 5.2's 31 and the 9 annotated rows on the
     # output decision d2180 excludes.
-    assert r.excluded_output_annotation_row_count == 2170
+    assert r.excluded_output_annotation_row_count == 2206
     # Release 20260930's 820 plus the review's 325 relabeled llm_error rows
     # (135 SALT, 45 Part B, 145 payroll); its eight parse failures stay.
     # 1,145 in release 20261006; 1,481 in release 20261013. Release 20261014
@@ -603,7 +605,8 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     # Release 20261111 adds Claude Fable 5.2's 27 and relabels the 8 llm_error
     # rows on the output decision d2180 excludes; Kimi K2.6's parse failure
     # there stays, the 39th excluded-output row without a descriptive class.
-    assert r.prompt_ambiguity_row_count == 1748
+    # Release 20261206 adds Ergo 1.0's 29 unlisted-input rows (1,777).
+    assert r.prompt_ambiguity_row_count == 1777
     assert (
         r.excluded_output_annotation_row_count - r.excluded_descriptive_row_count == 42
     )
@@ -2524,8 +2527,10 @@ _EXPECTED_RENDERED_UPGRADE_STRINGS = (
     "from policyengine-us 2.41.0 to 2.60.0",
     "On 2026-12-03 PolicyBench moved the references from "
     "policyengine-us 2.60.0 to 2.165.7",
-    "policyengine-us 2.165.8, the newest release when PolicyBench checked "
-    "PyPI on 2026-12-04 at 02:51 UTC",
+    "On 2026-12-06 PolicyBench moved the references from "
+    "policyengine-us 2.165.7 to 2.173.0",
+    "policyengine-us 2.175.0, the newest release when PolicyBench checked "
+    "PyPI on 2026-12-07 at 00:15 UTC",
 )
 
 
@@ -2743,8 +2748,8 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
     from policybench.paper_results import PaperResults
 
     key = ("scenario_120", "federal_income_tax_before_refundable_credits")
-    audit = "reference_audit/2026-12-03-engine-upgrade"
-    ev_rel = f"{audit}/evidence/pe2.165.7_defect_check.json"
+    audit = "reference_audit/2026-12-06-engine-upgrade"
+    ev_rel = f"{audit}/evidence/pe2.173.0_defect_check.json"
     gen_rel = f"{audit}/scripts/check_defect_still_fixed.py"
     base_ev = json.loads((ROOT / ev_rel).read_text())
 

@@ -1462,22 +1462,28 @@ MODEL_CARDS: dict[str, ModelCard] = {
     #   ceiling.
     "openrouter/amazon/ergo-1.0": ModelCard(
         litellm_id="openrouter/amazon/ergo-1.0",
+        answer_contract="tool",
+        request_timeout_seconds=600,
         thinking_budget=True,
+        completion_token_cap=65_536,
         openrouter_provider="amazon-bedrock/us",
+        expected_cost_per_scenario_usd=0.071,
         notes=(
-            "Written 2026-12-02 from Amazon's own pages, before onboarding; "
-            "Amazon released the model on 2026-12-01. Requests go through "
-            "OpenRouter to its amazon-bedrock/us endpoint only, with "
-            "fallbacks off and require_parameters on, so OpenRouter refuses "
-            "a request carrying a parameter the endpoint does not support "
-            "instead of dropping it; chosen so the first probe fails loudly "
-            "if a parameter is unsupported. They carry no reasoning parameter "
-            "and no temperature or other sampling setting. Amazon says the "
-            "model always reasons and that a reasoning effort of none is an "
-            "error on Bedrock; neither Amazon's pages nor OpenRouter's model "
-            "listing says which effort OpenRouter forwards or Bedrock applies "
-            "when a request names none. The answer contract, timeout, "
-            "starting budget and expected cost wait on onboarding."
+            "Onboarded 2026-12-06 (Amazon released the model on 2026-12-01). "
+            "Requests go through OpenRouter to its amazon-bedrock/us endpoint "
+            "only, with fallbacks off and require_parameters on. They carry no "
+            "reasoning parameter and no temperature or other sampling setting. "
+            "At the 16,384 thinking-class default both tool-3var and json-3var "
+            "hit finish=length (0/3 parsed in ~41s, ~410 tok/s). At 65,536 "
+            "starting headroom, forced tool calling passed 3/3 (74.1s, 30,539 "
+            "completion / 30,229 reasoning tokens, $0.1008) and 16/16 whole-"
+            "scenario (36.8s, 15,219 completion / 14,411 reasoning tokens, "
+            "$0.0539), and a sequential two-household smoke parsed 36/36 "
+            "outputs with 0 errors for $0.1420 ($0.0919 and $0.0501). "
+            "OpenRouter /api/v1/generation confirmed Amazon Bedrock on every "
+            "call and reconstructed US rates ($1.10/$3.30/$0.033/$1.375) "
+            "matched provider-reported cost to 9 decimals. Timeout set to "
+            "600s to cover any 128,000-token escalation."
         ),
     ),
     "openrouter/z-ai/glm-5.2": ModelCard(

@@ -195,6 +195,9 @@ SUPERSEDED_RELEASES = {
     # Gemini 4 Hydrogen, Gemini 4 Neon, GPT-6.2 Sol and GPT-6.2 Astra and
     # moves the US references to policyengine-us 2.165.7.
     "dashboard-data-20261111": "2026-11-11",
+    # Superseded by dashboard-data-20261206, which adds Amazon Ergo 1.0 and
+    # moves the US references to policyengine-us 2.173.0.
+    "dashboard-data-20261203": "2026-12-03",
 }
 # The frozen release's board snapshot is its manifest's snapshot date.
 CURRENT_RELEASE_SNAPSHOT = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())[
@@ -225,6 +228,8 @@ RELEASE_20261027 = "dashboard-data-20261027"
 RELEASE_20261027_COMMIT = "875fe1f6f59f4d584b500ca193b60838d3bdf14c"
 # The squash merge of #260, which froze release dashboard-data-20261111.
 RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
+# The squash merge of #326, which froze release dashboard-data-20261203.
+RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
 RELEASE_COMMITS = {
     "dashboard-data-20260929": RELEASE_20260929_COMMIT,
     "dashboard-data-20260930": RELEASE_20260930_COMMIT,
@@ -234,6 +239,7 @@ RELEASE_COMMITS = {
     RELEASE_20261014: RELEASE_20261014_COMMIT,
     RELEASE_20261027: RELEASE_20261027_COMMIT,
     "dashboard-data-20261111": RELEASE_20261111_COMMIT,
+    "dashboard-data-20261203": RELEASE_20261203_COMMIT,
 }
 
 
@@ -7842,6 +7848,260 @@ def test_release_20261203_note() -> None:
     adjs = _load_json(ADJUDICATIONS_PATH)["adjudications"]
     wave_1203 = [a for a in adjs if a["adjudicated_on"] == "2026-12-03"]
     assert len(wave_1203) == facts["triageOutputs"] == 2
+
+    # Links resolve to committed paths.
+    for entry in note["data"]:
+        href = entry["href"]
+        for prefix in (
+            "https://github.com/PolicyEngine/policybench/blob/main/",
+            "https://github.com/PolicyEngine/policybench/tree/main/",
+        ):
+            if href.startswith(prefix):
+                assert (ROOT / href.removeprefix(prefix)).exists(), href
+
+
+ERGO_NOTE = "2026-12-06-amazon-ergo-joins-the-board"
+RELEASE_20261206 = "dashboard-data-20261206"
+
+
+def test_release_20261206_note() -> None:
+    """The 2026-12-06 Amazon Ergo 1.0 release note's scores, within-1% gap,
+    near-miss breakdown, engine upgrade, incumbent shifts, judge provenance,
+    and link claims follow from the frozen dashboard-data-20261206 snapshot
+    and release dashboard-data-20261203."""
+    from policybench.analysis import BINARY_PROGRAMS
+    from policybench.paper_results import OPEN_WEIGHT_MODELS, PaperResults
+    from policybench.spec import output_group_id
+
+    note = _note(ERGO_NOTE)
+    facts = note["facts"]
+    if not _recompute_against_frozen_snapshot(note):
+        return
+
+    assert note["release"] == RELEASE_20261206
+    assert note["boardSnapshot"] == facts["snapshotDate"] <= note["date"]
+    assert note["slug"].startswith(note["date"])
+    assert facts["engineVersion"] in note["title"]
+
+    r = PaperResults()
+    board = r.model_stats
+    by_model = {row["model"]: row for row in board}
+    ranks = {row["model"]: index + 1 for index, row in enumerate(board)}
+    by_w1 = sorted(
+        board, key=lambda row: (-row["within1pct"], -row["exact"], row["model"])
+    )
+    w1_ranks = {row["model"]: index + 1 for index, row in enumerate(by_w1)}
+    by_score = sorted(board, key=lambda row: (-row["score"], row["model"]))
+    bounded_ranks = {row["model"]: index + 1 for index, row in enumerate(by_score)}
+
+    def one(v: float) -> float:
+        return _display_one_decimal(v)
+
+    assert facts["nModels"] == len(board) == 58
+    assert facts["openWeightModels"] == sum(
+        row["model"] in OPEN_WEIGHT_MODELS for row in board
+    )
+    assert facts["ergoExact"] == one(by_model["ergo-1.0"]["exact"])
+    assert facts["ergoRank"] == ranks["ergo-1.0"] == 21
+    assert facts["ergoWithin1"] == one(by_model["ergo-1.0"]["within1pct"])
+    assert facts["ergoWithin1Rank"] == w1_ranks["ergo-1.0"] == 15
+    assert facts["ergoBoundedRank"] == bounded_ranks["ergo-1.0"] == 20
+    gap = by_model["ergo-1.0"]["within1pct"] - by_model["ergo-1.0"]["exact"]
+    assert facts["ergoGapPts"] == f"{gap:.2f}"
+    # Largest within1pct - exact gap on the entire 58-model board.
+    assert max(board, key=lambda row: row["within1pct"] - row["exact"])["model"] == (
+        "ergo-1.0"
+    )
+    assert facts["kimiExact"] == one(by_model["kimi-k3"]["exact"])
+    assert facts["kimiRank"] == ranks["kimi-k3"]
+    assert facts["kimiWithin1"] == one(by_model["kimi-k3"]["within1pct"])
+    assert facts["inklingExact"] == one(by_model["inkling"]["exact"])
+    assert facts["inklingRank"] == ranks["inkling"]
+    assert facts["hydrogenExact"] == one(by_model["gemini-4-hydrogen"]["exact"])
+    assert facts["solExact"] == one(by_model["gpt-6-sol"]["exact"])
+    assert facts["sol62Exact"] == one(by_model["gpt-6.2-sol"]["exact"])
+    assert facts["astra62Exact"] == one(by_model["gpt-6.2-astra"]["exact"])
+    assert facts["opusExact"] == one(by_model["claude-opus-5.5"]["exact"])
+    astra_lead = (
+        by_model["gpt-6.2-astra"]["exact"] - by_model["claude-opus-5.5"]["exact"]
+    )
+    assert facts["astra62LeadOpus"] == f"{astra_lead:.2f}"
+    assert facts["opusRank"] == ranks["claude-opus-5.5"]
+    assert facts["ergoCost"] == f"{by_model['ergo-1.0']['costUsd']:.2f}"
+    assert facts["ergoCostPerHh"] == f"{by_model['ergo-1.0']['costUsd'] / 100:.4f}"
+    assert facts["ergoMedianSeconds"] == f"{by_model['ergo-1.0']['latencySeconds']:.1f}"
+    assert facts["ergoLiveMedianSeconds"] == "78.6"
+    assert (
+        facts["ergoLiveInitial"]
+        + facts["smokeCacheHits"]
+        + facts["ergoEscalated"]
+        + facts["ergoRepairs"]
+        == facts["ergoCalls"]
+    )
+
+    # Verify spec facts.
+    spec = _load_json(ROOT / "docs/ergo/spec.json")["runs"]["ergo"]
+    assert facts["ergoStartBudget"] == spec["initial_completion_budget_tokens"]
+    assert facts["ergoEscalated"] == spec["escalations"]
+    assert facts["ergoCeiling"] == spec["completion_budget_ceiling"]
+    assert facts["ergoExtraKeys"] == spec["responses_with_extra_properties"]
+    assert facts["ergoCalls"] == spec["ledger_records"]
+    assert facts["smokeCacheHits"] == len(spec["smoke_cache_hits"])
+
+    # Verify within-1% near-miss counts and nonzero dollar breakdown.
+    sp = r.dashboard["scenarioPredictions"]
+    near_by_var: Counter[str] = Counter()
+    fed_close = 0
+    for vmap in sp.values():
+        for var, mmap in vmap.items():
+            row = mmap["ergo-1.0"]
+            if row.get("scored") is False:
+                continue
+            if row["within1pct"] == 100 and row["exact"] != 100:
+                near_by_var[var] += 1
+                if (
+                    var == "federal_income_tax_before_refundable_credits"
+                    and 4.0 <= abs(row["prediction"] - row["groundTruth"]) <= 10.10
+                ):
+                    fed_close += 1
+    assert sum(near_by_var.values()) == facts["ergoWithin1NotExact"] == 26
+    assert (
+        near_by_var["federal_income_tax_before_refundable_credits"]
+        == (facts["ergoNearMissFed"])
+    )
+    assert near_by_var["snap"] == facts["ergoNearMissSnap"]
+    assert near_by_var["payroll_tax"] == facts["ergoNearMissPayroll"]
+    assert (
+        near_by_var["state_income_tax_before_refundable_credits"]
+        == (facts["ergoNearMissState"])
+    )
+    assert near_by_var["federal_refundable_credits"] == facts["ergoNearMissFedCredit"]
+    assert fed_close == facts["ergoFedCloseCount"] == 13
+
+    gw = r.dashboard["globalWeights"]["household"]
+    grouped: dict[str, float] = {}
+    for var, weight in gw.items():
+        grp = output_group_id(var)
+        grouped[grp] = grouped.get(grp, 0.0) + weight
+
+    def nonzero_dollar_rates(model: str) -> tuple[float, float]:
+        w_tot = w_ex = w_1 = 0.0
+        for vmap in sp.values():
+            scored = [
+                (var, mmap)
+                for var, mmap in vmap.items()
+                if output_group_id(var) in grouped
+                and not any(item.get("scored") is False for item in mmap.values())
+            ]
+            gc: Counter[str] = Counter(output_group_id(var) for var, _ in scored)
+            raw = {
+                var: grouped[output_group_id(var)] / gc[output_group_id(var)]
+                for var, _ in scored
+            }
+            denom = sum(raw.values())
+            for var, mmap in scored:
+                item = mmap[model]
+                if (
+                    output_group_id(var) not in BINARY_PROGRAMS
+                    and item["groundTruth"] != 0
+                ):
+                    w = raw[var] / denom / 100.0
+                    w_tot += w
+                    w_ex += w * (item["exact"] / 100.0)
+                    w_1 += w * (item["within1pct"] / 100.0)
+        return 100.0 * w_ex / w_tot, 100.0 * w_1 / w_tot
+
+    ergo_nz_ex, ergo_nz_w1 = nonzero_dollar_rates("ergo-1.0")
+    _, kimi_nz_w1 = nonzero_dollar_rates("kimi-k3")
+    assert facts["ergoNonzeroExact"] == one(ergo_nz_ex)
+    assert facts["ergoNonzeroWithin1"] == one(ergo_nz_w1)
+    assert facts["kimiNonzeroWithin1"] == one(kimi_nz_w1)
+    assert facts["ergoNonzeroTrailKimi"] == f"{kimi_nz_w1 - ergo_nz_w1:.2f}"
+
+    # Compare against superseded release dashboard-data-20261203.
+    then_payload = _payload_at(_release_root("dashboard-data-20261203"))
+    then_rows = [
+        row for row in then_payload["modelStats"] if row["condition"] == "no_tools"
+    ]
+    then_order = [
+        row["model"]
+        for row in sorted(
+            then_rows, key=lambda x: (-x["exact"], -x["score"], x["model"])
+        )
+    ]
+    then_exact = {row["model"]: row["exact"] for row in then_rows}
+    incumbent_order = [row["model"] for row in board if row["model"] != "ergo-1.0"]
+    assert incumbent_order == then_order
+    assert len(then_order) == facts["priorModels"] == 57
+    moved_down = sum(ranks[model] > index + 1 for index, model in enumerate(then_order))
+    assert moved_down == facts["incumbentsMovedDown"] == 37
+    changed_exact = {
+        model
+        for model, old_exact in then_exact.items()
+        if abs(by_model[model]["exact"] - old_exact) > 1e-12
+    }
+    assert changed_exact == {"gemini-4-neon", "claude-opus-5", "grok-4.3"}
+    assert len(then_order) - len(changed_exact) == facts["unchangedIncumbents"] == 54
+    assert facts["neonPrevExact"] == f"{then_exact['gemini-4-neon']:.2f}"
+    assert facts["neonExact"] == f"{by_model['gemini-4-neon']['exact']:.2f}"
+    assert facts["neonRank"] == ranks["gemini-4-neon"]
+    assert facts["opus5PrevExact"] == f"{then_exact['claude-opus-5']:.2f}"
+    assert facts["opus5Exact"] == f"{by_model['claude-opus-5']['exact']:.2f}"
+    assert facts["opus5Rank"] == ranks["claude-opus-5"]
+    assert facts["grok43PrevExact"] == f"{then_exact['grok-4.3']:.2f}"
+    assert facts["grok43Exact"] == f"{by_model['grok-4.3']['exact']:.2f}"
+    assert facts["grok43Rank"] == ranks["grok-4.3"]
+
+    # Engine upgrade 2.165.7 -> 2.173.0 and 2.175.0 publication check.
+    meta = _load_json(REFERENCE_META_PATH)
+    last_rev = meta["revisions"][-1]
+    assert last_rev["kind"] == "engine_upgrade"
+    assert last_rev["engine_version"] == f"policyengine-us {facts['engineVersion']}"
+    assert facts["previousEngine"] == r.previous_policyengine_us_version
+    assert facts["changedScored"] == len(last_rev["changed"]) == 2
+    assert (
+        facts["excludedRechecked"] == len(last_rev["excluded_outputs_rechecked"]) == 18
+    )
+    excluded = _load_json(EXCLUSIONS_PATH)["exclusions"]
+    assert facts["excluded"] == len(excluded) == 50
+    by_chg = {(c["scenario_id"], c["variable"]): c for c in last_rev["changed"]}
+    wi1 = by_chg[("scenario_064", "state_income_tax_before_refundable_credits")]
+    wi2 = by_chg[("scenario_091", "state_income_tax_before_refundable_credits")]
+    assert facts["wi1Prev"] == f"{wi1['previous']:,.2f}"
+    assert facts["wi1New"] == f"{wi1['regenerated']:,.2f}"
+    assert facts["wi2Prev"] == f"{wi2['previous']:,.2f}"
+    assert facts["wi2New"] == f"{wi2['regenerated']:,.2f}"
+    timing = _load_json(
+        ROOT
+        / "reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json"
+    )
+    assert timing["reference_sweep"]["first_output_at_utc"][:10] == facts["upgradedOn"]
+    assert timing["pypi"]["read_at_utc"][:10] == facts["checkedOn"]
+    assert timing["pypi"]["newest_at_read"] == facts["checkedEngine"]
+    assert timing["publication_check"]["engine"] == facts["checkedEngine"]
+    assert timing["publication_check"]["same"] == facts["totalOutputs"]
+
+    # Judge provenance.
+    prov = _load_json(ROOT / "docs/ergo/judge_provenance.json")
+    assert len(prov["verdicts"]) == facts["rejudged"] == 175
+    assert {v["judged_at_utc"][:10] for v in prov["verdicts"]} == {facts["judgedOn"]}
+    restated_cases = _load_json(ROOT / "docs/ergo/judge_verdicts_20261206.json")[
+        "cases"
+    ]
+    adjs = {
+        f"{a['country']}__{a['scenario_id']}__{a['variable']}": a
+        for a in _load_json(ADJUDICATIONS_PATH)["adjudications"]
+    }
+    flagged = [cid for cid, v in restated_cases.items() if v["reference_suspect"]]
+    assert len(flagged) == facts["flaggedCurrent"] == 7
+    assert (
+        sum(bool(adjs[cid].get("excluded_from_scoring")) for cid in flagged)
+        == (facts["flaggedExcluded"])
+    )
+    assert (
+        sum(adjs[cid].get("reference_verdict") == "affirmed" for cid in flagged)
+        == (facts["flaggedAffirmed"])
+    )
 
     # Links resolve to committed paths.
     for entry in note["data"]:

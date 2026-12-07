@@ -1549,6 +1549,7 @@ def test_the_frozen_us_run_records_the_columns_only_for_terra_and_fable_52():
         "gemini-4-neon",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
+        "ergo-1.0",
     )
     recording = frame["model"].isin(recorded)
     assert frame.loc[~recording, list(PROVENANCE)].isna().all().all()
@@ -1556,8 +1557,19 @@ def test_the_frozen_us_run_records_the_columns_only_for_terra_and_fable_52():
     status = household_call_provenance(frame)["status"]
     by_model = status.groupby(level="model").agg(lambda s: tuple(sorted(set(s))))
     for model in recorded:
-        assert by_model.pop(model) == ("live",)
-        assert (status.loc[model] == "live").sum() == 100
+        if model == "ergo-1.0":
+            # Two audited sequential onboarding smoke calls (scenario_000 and
+            # scenario_001) replayed via cache; the other 98 households ran live.
+            assert by_model.pop(model) == ("full_replay", "live")
+            ergo_status = status.xs("ergo-1.0", level="model")
+            assert sorted(ergo_status[ergo_status == "full_replay"].index) == [
+                "scenario_000",
+                "scenario_001",
+            ]
+            assert int((ergo_status == "live").sum()) == 98
+        else:
+            assert by_model.pop(model) == ("live",)
+            assert (status.loc[model] == "live").sum() == 100
     assert len(by_model) == 50
     assert set(by_model) == {("unknown",)}
 

@@ -95,6 +95,7 @@ OCTOBER_UPGRADE_AUDITS = (
     "reference_audit/2026-10-12-engine-upgrade",
     "reference_audit/2026-10-22-engine-upgrade",
     "reference_audit/2026-12-03-engine-upgrade",
+    "reference_audit/2026-12-06-engine-upgrade",
 )
 OCTOBER_UPGRADE_AUDIT = OCTOBER_UPGRADE_AUDITS[-1]
 OCTOBER_SWEEP_TIMING = (
@@ -172,6 +173,11 @@ CHANGE_CAUSE_LABELS = {
         "Minnesota's 1 percent charitable contribution floor under Minn. Stat. "
         "290.0122 subd. 4(a) (Laws 2026, ch. 128, art. 1, sec. 4, signed May "
         "27, 2026)"
+    ),
+    # The 2026-12-06 audit's two scored changes (policyengine-us 2.165.7 -> 2.173.0).
+    "wi_medical_care_insurance_subtraction_11695": (
+        "Wisconsin's 100 percent medical care insurance subtraction under "
+        "Wis. Stat. 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6)"
     ),
 }
 UPSTREAM_PR = re.compile(r"policyengine-us#(\d+)")
@@ -721,6 +727,7 @@ MODEL_DISPLAY_NAMES = {
     "inkling": "Inkling",
     "muse-wonder": "Muse Wonder",
     "muse-spark-1.3": "Muse Spark 1.3",
+    "ergo-1.0": "Ergo 1.0",
     "gemini-4-argon": "Gemini 4 Argon",
     "gemini-4-carbon": "Gemini 4 Carbon",
     "gemini-4-hydrogen": "Gemini 4 Hydrogen",
@@ -3916,7 +3923,9 @@ MODEL_RELEASE_DATES: dict[str, str] = {
 # Qwen 3.7 Max and 3.8 Max
 # are API-only as of 2026-08-03 (3.8's weights are promised but unpublished);
 # Kimi K3's weights shipped on Hugging Face 2026-07-26/27 under a custom
-# license; Inkling's shipped day one (2026-07-15) under Apache 2.0.
+# license; Inkling's shipped day one (2026-07-15) under Apache 2.0; Amazon
+# Ergo 1.0's weights shipped day one (2026-12-01) on Hugging Face
+# (huggingface.co/Amazon-FMR/Ergo) under the Amazon Ergo Open-Weights License.
 OPEN_WEIGHT_MODELS: frozenset[str] = frozenset(
     {
         "deepseek-v4-pro",
@@ -3930,5 +3939,6 @@ OPEN_WEIGHT_MODELS: frozenset[str] = frozenset(
         "glm-5.3",
         "minimax-m3",
         "inkling",
+        "ergo-1.0",
     }
 )

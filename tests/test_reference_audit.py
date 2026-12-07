@@ -529,12 +529,12 @@ def test_frozen_narratives_state_the_frozen_path():
 
 
 def _upgrade_narratives() -> dict[tuple[str, str], str]:
-    """The hand-corrected narratives each October engine upgrade published for
+    """The hand-corrected narratives each engine upgrade published for
     the outputs it regenerated (its hand_corrected_narratives.json)."""
     found: dict[tuple[str, str], str] = {}
     for path in sorted(
         (ROOT / "reference_audit").glob(
-            "2026-10-*-engine-upgrade/hand_corrected_narratives.json"
+            "2026-*-*-engine-upgrade/hand_corrected_narratives.json"
         )
     ):
         for key, text in _load(path).items():

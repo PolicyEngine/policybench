@@ -297,11 +297,11 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
     # counts from the payload (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 9_533,
-        "exact_misses": 9_529,
-        "annotated_exact_misses": 9_529,
+        "annotated": 9_673,
+        "exact_misses": 9_669,
+        "annotated_exact_misses": 9_669,
         "annotated_exact_hits": 4,
-        "unannotated_below_full_bounded_score": 2_953,
+        "unannotated_below_full_bounded_score": 3_014,
     }
 
     for path in (
@@ -907,10 +907,10 @@ def test_newest_engine_claims_are_anchored_to_a_time():
             assert any(phrase in window for phrase in anchored), (path.name, window)
 
 
-# The timing record of the move to the current engine (the 2026-12-03 audit's;
-# the 2026-10-22 audit timed the move to 2.60.0 that preceded it).
+# The timing record of the move to the current engine (the 2026-12-06 audit's;
+# the 2026-12-03 audit timed the move to 2.165.7 that preceded it).
 OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-12-03-engine-upgrade/verification/sweep_timing.json"
+    ROOT / "reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json"
 )
 
 
@@ -967,7 +967,7 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
         f"The {len(exclusions)} excluded outputs keep the values they were decided "
         f"on ({groups}), and PolicyBench re-reviewed the {recheck} of them that "
         f"differ from their decided values by more than $1 on {engine} "
-        "(including two that moved by more than $1 from 2.60.0); "
+        "(including two that moved by more than $1 from 2.165.7); "
         f"all {recheck} stay excluded."
     ) in card
     # The 2026-09-29 move: the timing record's upload time of its engine. That

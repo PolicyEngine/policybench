@@ -11,7 +11,7 @@
       "policyengine_version": "6.1.2",
       "bundled_policyengine_version": "6.1.2",
       "model_package": "policyengine-us",
-      "model_version": "2.165.7",
+      "model_version": "2.173.0",
       "model_direct_url": null,
       "bundled_model_version": "2.2.1",
       "model_version_source": "installed package",
@@ -60,7 +60,7 @@
   "split": "public",
   "split_seed": 1042,
   "task": "reference_outputs",
-  "reference_csv_sha256": "a958373c5ff1e5bc82b2767f0c3b26b2d6b1133a67c725bcefbce88a28e34cf5",
+  "reference_csv_sha256": "8da32dae825e9feca9e41ffd8f142532ffb817be7f6e2dcef798b9ea32fbdbc4",
   "revisions": [
     {
       "date": "2026-09-22",
@@ -3349,7 +3349,244 @@
           "basis": "Minnesota Laws 2026, chapter 128, article 1, section 4 (H.F. 2438, signed May 27, 2026, before the July 3, 2026 reference freeze) amended Minn. Stat. \u00a7 290.0122, subd. 4(a) to limit Minnesota charitable deductions to contributions exceeding 1% of the contribution base starting in tax year 2026. PolicyEngine/policyengine-us#10872 (Apply Minnesota's charitable floor and property tax cap) computes mn_charitable_deduction with that 1% floor rather than inheriting the federal 0.5% floor. On policyengine-us 2.165.7, this single 73-year-old blind Minnesota filer with $70,646.18 AGI and $10,807.59 of charitable contributions has mn_charitable_deduction of $10,101.13 (versus $10,454.36 under the federal 0.5% floor on 2.60.0), lowering the 50%-above-$500 non-itemizer charitable subtraction from $4,977.18 to $4,800.56. With the $19,300.00 standard deduction and $27,200.00 Social Security subtraction, Minnesota taxable income rises from $19,169.00 to $19,345.62 and state income tax before refundable credits (at 5.35%) rises from $1,025.54 on policyengine-us 2.60.0 to $1,034.99."
         }
       ]
+    },
+    {
+      "date": "2026-12-06",
+      "kind": "engine_upgrade",
+      "root_cause": "engine_upgrade_policyengine_us_2_173_0",
+      "outputs": "every scored output",
+      "rule": "A scored reference follows from the stated facts and from law published before the 2026-07-03 reference freeze. References come from the newest policyengine-us release when PolicyBench begins the reference sweep; at publication PolicyBench checks that the newest release gives the same values. Max, 2026-09-28: 'we should be using the latest pe for this always!'; and 2026-10-09, on waiting for the release that fixes the engine defects behind PolicyBench's exclusions: 'yes i want to wait for hte fixed engine'. An excluded output whose engine defect the new release fixes, landing on its audited corrected value, is regenerated and its exclusion record removed (the #178 precedent); every other excluded output keeps the value it was decided on.",
+      "engine_version": "policyengine-us 2.173.0",
+      "previous_engine_version": "policyengine-us 2.165.7",
+      "policyengine_py": "policyengine 6.1.2, provenance only: its certified US bundle is policyengine-us 2.2.1",
+      "fix_modules": [
+        {
+          "module": "latest_c_ca_hold_2025.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_ca_hold_2025.py",
+          "sha256": "f19a47b9583032a0602a31e52f995eee824a427a76e87a9d4257d6682a016fa2"
+        },
+        {
+          "module": "latest_c_irs_sales_tax_2025.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_irs_sales_tax_2025.py",
+          "sha256": "7f7fd235b29c45d1d5cceded0c3391aceb38740518dfda770e3aebcc3003228e"
+        },
+        {
+          "module": "latest_c_wi_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_wi_published_2026.py",
+          "sha256": "4edf4c714c05d300e6fa32c4b56879aad8aa0de1d9ddd9a77987eefe3b06acce"
+        },
+        {
+          "module": "latest_c_id_hold_2025.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_id_hold_2025.py",
+          "sha256": "39fb99292691600cd273a1c6ef3c90847453e21e4d7b872603bcaac71727f8a5"
+        },
+        {
+          "module": "latest_c_mn_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_mn_published_2026.py",
+          "sha256": "02a8ccc1fce71485fc9411d4a55f33226de4c8de09cf6375f99866b79da70522"
+        },
+        {
+          "module": "latest_c_md_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_md_2026.py",
+          "sha256": "8111c77ffd2e43d434d083994a7e8506ba42461a0845b33ac47ce0df988c2c76"
+        },
+        {
+          "module": "latest_c_mi_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_mi_published_2026.py",
+          "sha256": "787cf837422e0bdf331a8e01a6fa8e8f2e3b78c35c248a4da83f3b2dbfa9ef9e"
+        },
+        {
+          "module": "latest_c_mo_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_mo_published_2026.py",
+          "sha256": "0474524c83a7eb0c8440abf06bbeee38d4394e08260464d0dacb195ed3a8d916"
+        },
+        {
+          "module": "latest_c_snap_hold_fy2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_snap_hold_fy2026.py",
+          "sha256": "3a8709ef36582af2248e460136db618fd319d490b7aeed94adbd6143ad9c07dd"
+        },
+        {
+          "module": "latest_conventions.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_conventions.py",
+          "sha256": "4155ed4a0be72c907815b33e2b3603cf0b5ea3eca351ad7509f8bd9ea5bb8ddb"
+        },
+        {
+          "module": "latest_md_local_output_scope.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_md_local_output_scope.py",
+          "sha256": "53a6de3cd9b149467e5d86a5bb1fcc258e859478a7c16b7d3df951c713e423dd"
+        },
+        {
+          "module": "latest_final.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_final.py",
+          "sha256": "dbbdd228b99933c6f336af97970821c25c863a18606285e8d6d9ffb3bc9af78e"
+        },
+        {
+          "module": "r19_irs_sales_tax_2025.json",
+          "path": "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json",
+          "sha256": "7cf93799aad6a8c3a6fc70e7df4acc6043202a1ecc083f2c3101f76b87a85eae"
+        }
+      ],
+      "builder": "reference_audit/2026-12-06-engine-upgrade/scripts/build_references_upgrade.py; households from policybench.scenarios.Scenario.to_pe_household through reference_audit/2026-09-28/scripts/sweep.py build_situation, as in the 2026-09-29 upgrade",
+      "provenance": {
+        "builder_sha256": "95a163bf142b4e7970c17f04688fa3ff803934c1cbcc68f1fb7592f0ebc4bb8d",
+        "harness": "reference_audit/2026-09-28/scripts/sweep.py",
+        "harness_sha256": "f4c7783453a473a1bedcf64ef554c3a2fc29f9d663626948d920ed3ef2ea2b69",
+        "actions_sha256": "ed8342ae521c4296a600d8bbf279111547ddf656a992bfdd0365a039632910aa",
+        "base_commit": "b49840595777eadeeddacbb59c5d95596d77c149",
+        "policyengine_core": "3.43.0"
+      },
+      "excluded_outputs_untouched": true,
+      "excluded_outputs_rechecked": [
+        {
+          "scenario_id": "scenario_002",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_173_0": 1890.300048828125,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $1,890.30, the record's alternative value, since it takes that reading by default, but the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it; the record keeps $0.00. The value is policyengine-us 2.165.7's, unchanged on 2.173.0."
+        },
+        {
+          "scenario_id": "scenario_005",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 106505.8984375,
+          "value_on_2_173_0": 108525.578125,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $108,525.58, unchanged from policyengine-us 2.165.7, and the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle; the record keeps $106,505.90."
+        },
+        {
+          "scenario_id": "scenario_020",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 68056.7109375,
+          "value_on_2_173_0": 68334.734375,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the reference depends on whether federal income tax before refundable credits includes the net investment income tax, which the output's definition does not say (reference_depends_on_unlisted_input); the record keeps $68,056.71, and policyengine-us 2.173.0 gives $68,334.73, unchanged from 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_023",
+          "variable": "snap",
+          "kept_value": 461.3397216796875,
+          "value_on_2_173_0": 408.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $461.34, and policyengine-us 2.173.0 gives $408.00, unchanged from 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_052",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 104211.40625,
+          "value_on_2_173_0": 104225.2578125,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $104,225.26, unchanged from policyengine-us 2.165.7, and the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle; the record keeps $104,211.41."
+        },
+        {
+          "scenario_id": "scenario_056",
+          "variable": "snap",
+          "kept_value": 1140.0,
+          "value_on_2_173_0": 95.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the reference depends on weekly_hours_worked_before_lsr and whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input); the record keeps $1,140.00, and policyengine-us 2.173.0 gives $95.00, unchanged from 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_057",
+          "variable": "snap",
+          "kept_value": 2669.217041015625,
+          "value_on_2_173_0": 2628.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input); the record keeps $2,669.22, and policyengine-us 2.173.0 gives $2,628.00, unchanged from 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_080",
+          "variable": "snap",
+          "kept_value": 3596.039794921875,
+          "value_on_2_173_0": 3240.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $3,240.00, on the record's corrected value $3,240.00, so its defect (r30_snap_heat_and_eat_sua) is fixed there, but the 2026-09-29 recheck found the output indeterminate on the stated facts, a second reason that a new engine does not settle; the record keeps $3,596.04. Unchanged from policyengine-us 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_081",
+          "variable": "state_income_tax_before_refundable_credits",
+          "kept_value": 8238.40625,
+          "value_on_2_173_0": 8232.900390625,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $8,232.90, unchanged from policyengine-us 2.165.7, and the record still names a second unlisted-input reason (r23_ma_interest_source) that an engine release does not settle; the record keeps $8,238.41."
+        },
+        {
+          "scenario_id": "scenario_093",
+          "variable": "state_income_tax_before_refundable_credits",
+          "kept_value": 3388.24560546875,
+          "value_on_2_173_0": 3341.24560546875,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $3,341.25 (down $47.00 from policyengine-us 2.165.7's $3,388.25 because policyengine-us#11734 counts health insurance premiums withheld from Social Security in Missouri's health insurance deduction), and the reference still depends on household_scope_dependent_returns (whether the income tax outputs cover only the head and spouse's return or also the dependent's own MO-1040; reference_depends_on_unlisted_input, d1022); the record keeps its decided $3,388.25."
+        },
+        {
+          "scenario_id": "scenario_100",
+          "variable": "snap",
+          "kept_value": 8625.8896484375,
+          "value_on_2_173_0": 6924.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input); the record keeps $8,625.89, and policyengine-us 2.173.0 gives $6,924.00, unchanged from 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_107",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_173_0": 211.232421875,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $211.23, unchanged from policyengine-us 2.165.7, and the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input); the record keeps $0.00."
+        },
+        {
+          "scenario_id": "scenario_108",
+          "variable": "state_refundable_credits",
+          "kept_value": 271.3916015625,
+          "value_on_2_173_0": 442.5094299316406,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $442.51 (up $171.12 from policyengine-us 2.165.7's $271.39 because policyengine-us#11695 subtracts $2,434.80 of medical care insurance premiums from wi_homestead_income, lowering it to $18,155.20 and raising wi_homestead_credit to $442.51), and the reference still depends on the unlisted source and taxability of survivor benefits other than Social Security (reference_depends_on_unlisted_input); the record keeps its decided $271.39."
+        },
+        {
+          "scenario_id": "scenario_112",
+          "variable": "snap",
+          "kept_value": 287.68316650390625,
+          "value_on_2_173_0": 0.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $0.00, unchanged from policyengine-us 2.165.7, and the reference still depends on weekly_hours_worked_before_lsr (reference_depends_on_unlisted_input); the record keeps $287.68."
+        },
+        {
+          "scenario_id": "scenario_118",
+          "variable": "snap",
+          "kept_value": 2903.9404296875,
+          "value_on_2_173_0": 2400.0,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the reference depends on whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input); the record keeps $2,903.94, and policyengine-us 2.173.0 gives $2,400.00, unchanged from 2.165.7."
+        },
+        {
+          "scenario_id": "scenario_120",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 40021.81640625,
+          "value_on_2_173_0": 40330.20703125,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $40,330.21, unchanged from policyengine-us 2.165.7, and the record still names unlisted-input reasons (r25_niit_in_federal_output and the state income tax withheld reading for Connecticut SALT) that an engine release does not settle; the record keeps its decided $40,021.82."
+        },
+        {
+          "scenario_id": "scenario_121",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_173_0": 886.3175659179688,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $886.32, unchanged from policyengine-us 2.165.7, and the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input); the record keeps its decided $0.00."
+        },
+        {
+          "scenario_id": "scenario_121",
+          "variable": "state_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_173_0": 212.23350524902344,
+          "reason": "Stays excluded on policyengine-us 2.173.0: the engine gives $212.23, unchanged from policyengine-us 2.165.7, and the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input); the record keeps $0.00."
+        }
+      ],
+      "regenerated_exclusions": [],
+      "new_exclusions": [],
+      "changed": [
+        {
+          "scenario_id": "scenario_064",
+          "variable": "state_income_tax_before_refundable_credits",
+          "frozen": 4605.9970703125,
+          "previous": 4599.62158203125,
+          "regenerated": 4500.5888671875,
+          "cause": "wi_medical_care_insurance_subtraction_11695",
+          "basis": "Wis. Stat. \u00a7 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6, pre-freeze law) allows Wisconsin filers to subtract 100% of after-tax medical care insurance premiums they pay, excluding employer-paid and pre-tax payroll premiums, up to Wisconsin taxable income before the subtraction. PolicyEngine/policyengine-us#11695 (Subtract Wisconsin medical care insurance premiums and carry the subtraction into homestead household income) adds wi_medical_care_insurance_subtraction and includes it in wi_income_subtractions. On policyengine-us 2.173.0, this married-filing-jointly Wisconsin household subtracts the head's $1,560.00 of after-tax health insurance premiums (leaving the dependent's $780.00 off the filers' return), lowering Wisconsin AGI from $114,421.41 to $112,861.41, raising the sliding-scale standard deduction from $8,953.27 to $9,261.80, lowering Wisconsin taxable income from $101,968.14 to $100,099.60 (after $3,500.00 of exemptions), and reducing state income tax before refundable credits from $4,599.62 on policyengine-us 2.165.7 to $4,500.59."
+        },
+        {
+          "scenario_id": "scenario_091",
+          "variable": "state_income_tax_before_refundable_credits",
+          "frozen": 843.6614990234375,
+          "previous": 878.5157470703125,
+          "regenerated": 789.811767578125,
+          "cause": "wi_medical_care_insurance_subtraction_11695",
+          "basis": "Wis. Stat. \u00a7 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6, pre-freeze law) allows Wisconsin filers to subtract 100% of after-tax medical care insurance premiums they pay, excluding employer-paid and pre-tax payroll premiums. PolicyEngine/policyengine-us#11695 adds wi_medical_care_insurance_subtraction and includes it in wi_income_subtractions. On policyengine-us 2.173.0, this single Wisconsin filer subtracts $1,800.00 of after-tax health insurance premiums in addition to the $351.00 capital gain exclusion ($2,151.00 total subtractions), lowering Wisconsin AGI from $35,831.56 to $34,031.56, raising the sliding-scale standard deduction from $12,074.61 to $12,290.61, lowering Wisconsin taxable income from $23,056.95 to $21,040.95 (after the $700.00 personal exemption), and reducing state income tax before refundable credits from $878.52 on policyengine-us 2.165.7 to $789.81."
+        }
+      ]
     }
   ],
-  "regenerated_at_utc": "2026-12-03T22:15:40.140998+00:00"
+  "regenerated_at_utc": "2026-12-06T22:03:06.533785+00:00"
 }
