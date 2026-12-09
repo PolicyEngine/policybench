@@ -1,40 +1,42 @@
 # Queued wording amendments
 
 `docs/queued_wording.json` lists wording-only amendments to the US adjudication
-record (`annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json`)
-that the first board release after `dashboard-data-20261206` applies.
-`policybench/queued_wording.py` reads the file, and `tests/test_queued_wording.py`
-holds each release to it.
+record (`annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json`).
+A board release after `dashboard-data-20261206` applies them, or names itself in
+the file's `deferred_by` with a reason. `policybench/queued_wording.py` reads the
+file, `tests/test_queued_wording.py` holds the committed files and the frozen
+snapshot to it, and `app/tests/queuedWording.test.ts` holds the live dashboard
+asset to it.
 
 ## What is queued
 
-Twelve decisions' reasoning contains this sentence:
+Twelve decisions' reasoning ends with a sentence whose last clause contrasts
+the reference with the model:
+`the class prompt_ambiguity records that the reference, not the model, is indeterminate here`.
+The queue drops the contrast, so the clause reads
+`the class prompt_ambiguity records that the reference is indeterminate here`.
+The 2026-09-05 wave wrote the clause into eleven decisions (scenario_007, 073,
+074, 079 and 084 `head_medicare_eligible`; scenario_023, 057 and 100 `snap`;
+scenario_057, 064 and 067 `ssi`). The 2026-09-29 wave wrote it into one more
+(scenario_023 `head_medicaid_eligible`).
 
-> Judge diagnoses are retained as description; the class prompt_ambiguity records that the reference, not the model, is indeterminate here.
-
-The queue changes "the reference, not the model, is indeterminate here" to "the
-reference is indeterminate here" in each of them. The 2026-09-05 wave wrote the
-sentence into eleven decisions (scenario_007, 073, 074, 079 and 084
-`head_medicare_eligible`; scenario_023, 057 and 100 `snap`; scenario_057, 064
-and 067 `ssi`). The 2026-09-29 wave wrote it into one more (scenario_023
-`head_medicaid_eligible`). Release dashboard-data-20261027's fourth review
-proposed the new wording.
-
-No script or template writes the sentence. Each decision's `reasoning` is its only
-source. `apply_adjudications` (`policybench/adjudications.py`) rebuilds each
-case note's adjudication sentence from the reasoning, and the payload's
-`caseAnnotation` comes from the case note. At release 20261206 the sentence
-appears once in each of the twelve reasonings and case notes, and 479 times in
-the snapshot payload (once per model cell in those cases). The amendments
-change no class, exclusion, reference or score.
+The release code takes the clause from each decision's `reasoning`; no script
+or template writes it. `apply_adjudications` (`policybench/adjudications.py`)
+rebuilds each case note's adjudication sentence from the reasoning, and the
+payload's `caseAnnotation` comes from the case note. At release 20261206 the
+clause appears once in each of the twelve reasonings and case notes, and 479
+times in the snapshot payload: once in each cell of those cases that carries
+the case note. The payload attaches a case note only to a cell the model
+missed (`policybench/analysis.py` :2546-2552). The amendments change no class,
+exclusion, reference or score.
 
 ## Why a queue
 
 A release's own wording amendments reach only the cases a new model re-opened:
-`load_amendments` in `scripts/finish_ergo.py` refuses any other case. A release
-re-judges some of these twelve cases and not others: release 20261203
-re-judged all twelve, and release 20261206 re-judged nine. Neither release
-listed the change, so the sentence has stayed published.
+`load_amendments` in `scripts/finish_ergo.py` refuses any other case. Which of
+these twelve cases a release re-judges varies: release 20261203 re-judged all
+twelve, and release 20261206 re-judged nine. Neither release listed the change,
+so the clause has stayed published.
 
 Between releases the record and case notes stay as the last release froze them.
 `tests/test_snapshot_artifacts.py` pins their bytes to the frozen manifest, and
@@ -43,19 +45,29 @@ each release driver reads its base record from the base release's commit
 
 ## The rule
 
-`tests/test_queued_wording.py` reads the live pointer, `app/src/data.artifact.json`.
+The tests read the live pointer, `app/src/data.artifact.json`.
 
 - While the pointer names `queued_after` (`dashboard-data-20261206`) or a release
   listed in `deferred_by`, the old text may stay.
-- Once it names any other release, no record reasoning, case note or snapshot
-  payload cell may hold a queued old text.
+- Once it names any other release, no record reasoning, case note, snapshot
+  payload cell or live asset string may hold a queued old text. The snapshot
+  payload must also be canonical `json.dumps` output, so a text search covers
+  every spelling; the app test parses the live asset and checks every string.
+- At every release, a queued case's reasoning holds one copy of the old text,
+  one copy of the new text, or neither; its case note ends with the
+  decision's adjudication sentence; and only a queued case may hold a queued
+  old text.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.
-- After a release applies the queue, the file stays as the record of what was
-  queued, and the test keeps the old text from returning.
-  `pending_amendments` gives a later driver only the items still pending in its
-  base record, so a later release applies nothing twice.
+- After a release applies the queue, the file stays as the record of the queue,
+  and the tests keep the old text from returning. `pending_amendments` gives a
+  later driver only the items still pending in its base record, so a later
+  release applies nothing twice.
+
+The tests take their pending state from release 20261206's record and case
+notes, read from git at its commit. A later release may drop a queued decision
+or give it new reasoning without changing them.
 
 ## What the applying release's driver changes
 
@@ -69,39 +81,50 @@ queue before building that driver: the driver reads
    index 2 as the sweep timing file (`freeze_ergo.py` :589), so an insert
    would shift it. The binding refuses any edit to the queue between export
    and finalize, a reason-only edit included. `repository_input_hashes`
-   refuses a missing bound file (`finish_ergo.py` :126-127), so a later
+   refuses a missing bound file (`finish_ergo.py` :127-128), so a later
    driver drops the path if the queue file is ever deleted.
 2. **Stage the pending items.** Unless the release's own tag is in
    `deferred_by`, read the base record (`base_adjudication_record`) and take
-   `pending_amendments(load_queue(QUEUE), base_entries)`. Append them to the
-   stage's `wording-amendments.json` after the release's own amendments, and
-   name them in the stage list's `note`. If the release re-decides a queued
-   case with new reasoning, leave that case's item out; step 5 confirms the
-   old text is gone. Export binds the stage file (`freeze_ergo.py`
-   `verify_receipt`, :466-467). The freeze appends the stage list to
-   `us_wording-amendments.json` (`committed_amendments`, :1182-1221), the
-   same public trail every other amendment has. The trail is the change's only
-   record: `verify_record_form` (`finish_ergo.py` :1736) keeps the record's
-   keys fixed, and each decision keeps its `adjudicated_on` date.
+   `pending_amendments(load_queue(QUEUE), base_entries)`. Each time triage
+   runs, rebuild the stage's `wording-amendments.json` from the release's own
+   amendments followed by these items, so a rerun never stages an item twice,
+   and name them in the stage list's `note`. The copied driver changes a
+   recorded decision's reasoning only through listed amendments
+   (`finish_ergo.py` :2004-2008, :2034-2056). If one of the release's own
+   reasoning amendments on a re-opened queued case rewrites text that holds
+   the queued old text, fold the queued change into that amendment's new text
+   and leave the queued item out; step 5 confirms the old text is gone. Export
+   binds the stage file (`finish_ergo.py` :4311-4323), and the freeze requires
+   that binding (`freeze_ergo.py` `verify_receipt`, :466-467). The freeze
+   appends the stage list to `us_wording-amendments.json`
+   (`committed_amendments`, :1182-1221), the same public trail every other
+   amendment has. The trail is the change's only record: `verify_record_form`
+   (`finish_ergo.py` :1736) keeps the record's keys fixed, and each decision
+   keeps its `adjudicated_on` date. If the repository has a per-release
+   registry of wording amendments by then (`policybench/wording_amendments.py`,
+   draft PR #270), register the appended items there too.
 3. **Let the loader accept them.** `load_amendments` (`finish_ergo.py`
    :1866-1908) refuses a case outside `rejudged` (:1895-1898). Accept such a
    case only when the item equals a pending queue item exactly. Triage
    (`finish_ergo.py` :3770) and the freeze (`freeze_ergo.py` :1807-1808) both
    call it.
-4. **Exempt the queued case notes in the payload check.**
+4. **Exempt the pending case notes in the payload check.**
    `base_restoration_problems` (`finish_ergo.py` :3856-3982) holds every cell
    of a kept, undecided case to the base release, `caseAnnotation` included.
-   Give it the set of queued case ids, and exempt `caseAnnotation`, and only
-   that field, on those cases. The class fields that `decided` exempts stay
-   held. Thread the set through `build_payload` (:4065) and
-   `_build_payload_in_scratch` (:4117) to the check (:4205-4207), and pass it
-   from export (:4255-4273) and from the freeze's `rebuild_payload`
-   (`freeze_ergo.py` :1044-1050).
-5. **Refuse at export on any queue problem.** Once export builds the payload,
-   run `queue_problems` on the staged record's entries, the staged case notes
-   and the payload text, with the release's own tag as `pointer_tag`, and
-   refuse on any problem. A skipped or partly applied item then stops export,
-   where the CI test would catch it only after the pointer moves.
+   Give it the case ids of step 2's pending items, and exempt
+   `caseAnnotation`, and only that field, on those cases. The class fields
+   that `decided` exempts stay held. A release that defers, and every release
+   after the applying one, passes an empty set. Thread the set through
+   `build_payload` (:4065) and `_build_payload_in_scratch` (:4117) to the check
+   (:4205-4207), and pass it from export (:4255-4273) and from the freeze's
+   `rebuild_payload` (`freeze_ergo.py` :1044-1050).
+5. **Refuse at strict export on any queue problem.** Once strict export builds
+   the payload, run `queue_problems` on the staged record's entries, the
+   staged case notes and the payload text, with the release's own tag as
+   `pointer_tag`, and refuse on any problem. Skip the check in the `--early`
+   and `--partial` rehearsals (`rehearsal` in export, :4255), which can export
+   before triage stages anything (`finish_ergo.py` :5148-5151). A skipped or partly applied item then stops
+   export, where the CI tests would catch it only after the pointer moves.
    `stage_adjudications` applies an amendment only while the staged reasoning
    equals the base reasoning (`finish_ergo.py` :2086-2093), so this check is
    what proves each queued case lost the old text.
@@ -111,15 +134,21 @@ queue before building that driver: the driver reads
    ones. Keep the function reading only the stage list, with no call to
    `rejudged_cases` or the seed: the copied tests call it on a bare folder
    (`tests/test_freeze_adds1125.py` :528-551 and the `frozen` fixture), and
-   :540-551 checks the note's "after the first N" phrase.
+   :540-551 checks the note's "after the first N" phrase. The copied
+   kept-code tests compare each listed function with the previous driver's:
+   drop `load_amendments`, and `triage` if it stages the items, from `KEPT`
+   (`tests/test_finish_adds1125.py` :1819), and `committed_amendments` from
+   `FREEZE_KEPT` (`tests/test_freeze_adds1125.py` :455).
 7. **Pin the release 20261111 test to its own commit.**
    `test_the_fable52_release_restates_the_reopened_cases_and_adds_its_waves`
    (`tests/test_adjudications.py` :2497) reads the working-tree trail
    (:2695-2697). It requires every reasoning amendment after release
-   20261027's prefix to name a case Claude Fable 5.2 re-opened, and replays
-   them onto release 20261111's entries (:2698-2722). The queued items fail
-   both checks. Read that list with `_file_at(RELEASE_20261111_COMMIT, ...)`,
-   as the release 20261027 test reads its own (:2426-2433).
+   20261027's prefix to name a case Claude Fable 5.2 re-opened (:2703). It
+   then replays those amendments onto release 20261027's reasoning and
+   requires release 20261111's committed reasoning to equal the result
+   (:2717-2721). The queued items fail both checks. Read that list with
+   `_file_at(RELEASE_20261111_COMMIT, ...)`, as the release 20261027 test reads
+   its own (:2426-2433).
 
 The rest of the path needs no change. `stage_adjudications` applies a listed
 reasoning amendment to any recorded decision (`finish_ergo.py` :2060-2108), and
@@ -128,6 +157,6 @@ reasoning amendment to any recorded decision (`finish_ergo.py` :2060-2108), and
 (:2196-2362). The freeze's annotation rebuild follows the same path
 (`freeze_ergo.py` :1127-1174).
 
-A line for the release note: "Rewords one sentence in the reasoning of twelve
+A line for the release note: "Rewords one clause in the reasoning of twelve
 decisions on ambiguous outputs, so it states what the prompt_ambiguity class
 records. No score or rank changes."

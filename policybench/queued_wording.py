@@ -10,22 +10,25 @@ whether or not the release re-judges its case. Triage rebuilds a case note's
 adjudication sentence from the reasoning (``apply_adjudications``), so the case
 note and the payload follow the record.
 
-The queue names the release it was written against (``queued_after``) and any
-later release that carried it forward with a stated reason (``deferred_by``).
-While the live pointer (``app/src/data.artifact.json``) names one of those
-releases, an amendment may be pending. Once the pointer names any other
-release, the committed record, case notes and snapshot payload must publish
-the new text.
+The queue names the release it follows (``queued_after``) and any later
+release that carried it forward with a stated reason (``deferred_by``). While
+the live pointer (``app/src/data.artifact.json``) names one of those releases,
+an amendment may be pending. Once the pointer names any other release, no
+record entry, case note or payload cell may hold a queued old text.
 """
 
 from __future__ import annotations
 
 import json
+import re
+
+from policybench.adjudications import adjudication_sentence
 
 QUEUE_KEYS = frozenset({"note", "queued_after", "deferred_by", "amendments"})
 # A release stage's wording-amendments.json entry for the record's reasoning
-# (finish_ergo.load_amendments); only the reasoning is queued, because the case
-# note's adjudication sentence is rebuilt from it.
+# (finish_ergo.load_amendments). The queue takes only reasoning amendments,
+# because triage rebuilds the case note's adjudication sentence from the
+# reasoning.
 AMENDMENT_KEYS = frozenset({"case_id", "field", "old", "new", "reason"})
 QUEUED_FIELDS = frozenset({"reasoning"})
 DEFERRAL_KEYS = frozenset({"release", "reason"})
@@ -70,13 +73,13 @@ def parse_queue(payload: object) -> dict:
                 f"an amendment must have exactly the keys {sorted(AMENDMENT_KEYS)}: "
                 f"{item!r}"
             )
-        if item["field"] not in QUEUED_FIELDS:
-            raise QueuedWordingError(
-                f"only {sorted(QUEUED_FIELDS)} may be queued: {item!r}"
-            )
         if not all(_text(item[key]) for key in AMENDMENT_KEYS):
             raise QueuedWordingError(
                 f"every amendment field must be non-empty text: {item!r}"
+            )
+        if item["field"] not in QUEUED_FIELDS:
+            raise QueuedWordingError(
+                f"the queue takes only {sorted(QUEUED_FIELDS)} amendments: {item!r}"
             )
         if item["old"] in item["new"] or item["new"] in item["old"]:
             raise QueuedWordingError(
@@ -85,7 +88,9 @@ def parse_queue(payload: object) -> dict:
             )
         key = (item["case_id"], item["old"])
         if key in seen:
-            raise QueuedWordingError(f"{item['case_id']} is queued twice for one text")
+            raise QueuedWordingError(
+                f"the queue lists {item['case_id']} twice for one text"
+            )
         seen.add(key)
     return payload
 
@@ -105,9 +110,9 @@ def pending_amendments(queue: dict, record_entries: list[dict]) -> list[dict]:
     """The queued amendments a release still has to apply to ``record_entries``.
 
     Pass the base release's record. An amendment is pending while its case's
-    reasoning holds the old text; once a release has applied it (or the
-    decision has left the record) a later release skips it, so the queue file
-    can stay in place as the record of what was queued.
+    reasoning holds the old text. Once a release has applied it, or the
+    decision has left the record, a later release skips it, so the queue file
+    stays in place as the record of the queue.
     """
     by_case = {case_id(entry): entry for entry in record_entries}
     return [
@@ -134,6 +139,33 @@ def _payload_forms(text: str) -> set[str]:
     return {json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
 
 
+# A ``\uXXXX`` escape that an odd run of backslashes starts, so the backslash
+# before ``u`` is itself unescaped.
+_ESCAPE = r"(?<!\\)(?:\\\\)*\\u"
+# json.dumps writes no printable ASCII character (0x20 to 0x7e) as an escape,
+# and it writes hex digits in lower case.
+_ASCII_ESCAPE = re.compile(_ESCAPE + r"00(?:[2-6][0-9A-Fa-f]|7[0-9A-Ea-e])")
+_UPPER_ESCAPE = re.compile(_ESCAPE + r"[0-9a-f]{0,3}[A-F]")
+_NON_ASCII_ESCAPE = re.compile(_ESCAPE + r"(?:00[89a-f]|0[1-9a-f][0-9a-f]|[1-9a-f])")
+_NON_ASCII = re.compile(r"[^\x00-\x7f]")
+
+
+def _noncanonical(payload_text: str) -> str | None:
+    """Why a text search of ``payload_text`` could miss a queued text, if it could.
+
+    The search matches the two spellings json.dumps writes. A payload that
+    escapes a printable ASCII character, writes upper-case hex, or mixes
+    escaped and raw non-ASCII characters could spell a queued text another way.
+    """
+    if _ASCII_ESCAPE.search(payload_text):
+        return "it escapes a printable ASCII character"
+    if _UPPER_ESCAPE.search(payload_text):
+        return "it writes an escape in upper-case hex"
+    if _NON_ASCII_ESCAPE.search(payload_text) and _NON_ASCII.search(payload_text):
+        return "it holds both escaped and raw non-ASCII characters"
+    return None
+
+
 def queue_problems(
     queue: dict,
     *,
@@ -148,11 +180,12 @@ def queue_problems(
     maps a case id to its case note, and ``payload_text`` is the snapshot
     payload's JSON text (checked only once the pointer has moved on).
 
-    Each amendment's text in the record is pending (the old text once, no new
-    text) or applied (no old text); the case note agrees with the record.
-    Every record entry whose reasoning holds a queued old text is queued. Once
-    the pointer names a release the queue does not allow as pending, no record
-    entry, case note or payload cell publishes a queued old text.
+    A queued case's reasoning holds the old text at most once, the new text at
+    most once, and never both. Its case note ends with the decision's
+    adjudication sentence and agrees with the record on the old text. A record
+    entry or case note that holds a queued old text belongs to a queued case.
+    Once the pointer names a release the queue does not allow as pending, no
+    record entry, case note or payload cell publishes a queued old text.
     """
     problems = []
     by_case = {case_id(entry): entry for entry in record_entries}
@@ -166,6 +199,10 @@ def queue_problems(
         count = reasoning.count(old)
         if count > 1:
             problems.append(f"{case}: the reasoning holds the old text {count} times")
+        if reasoning.count(new) > 1:
+            problems.append(
+                f"{case}: the reasoning holds the new text {reasoning.count(new)} times"
+            )
         if count and new in reasoning:
             problems.append(
                 f"{case}: the reasoning holds both the old and the new text"
@@ -174,6 +211,15 @@ def queue_problems(
         if entry is not None and note is None:
             problems.append(
                 f"{case}: the record decides the case but it has no case note"
+            )
+        if (
+            entry is not None
+            and note is not None
+            and not note.endswith(adjudication_sentence(entry))
+        ):
+            problems.append(
+                f"{case}: the case note does not end with the decision's "
+                "adjudication sentence"
             )
         if note is not None and (old in note) != bool(count):
             problems.append(
@@ -195,6 +241,16 @@ def queue_problems(
             problems.append(
                 f"the record holds a queued old text in unqueued cases: {unqueued}"
             )
+        unqueued_notes = sorted(
+            case
+            for case, note in case_notes.items()
+            if old in note and case not in cases
+        )
+        if unqueued_notes:
+            problems.append(
+                "the case notes hold a queued old text in unqueued cases: "
+                f"{unqueued_notes}"
+            )
         if not may_pend and payload_text is not None:
             hits = sum(payload_text.count(form) for form in _payload_forms(old))
             if hits:
@@ -202,4 +258,11 @@ def queue_problems(
                     f"release {pointer_tag}'s payload publishes the queued old text "
                     f"{old[:60]!r} {hits} times"
                 )
+    if not may_pend and payload_text is not None:
+        reason = _noncanonical(payload_text)
+        if reason:
+            problems.append(
+                f"release {pointer_tag}'s payload is not canonical JSON ({reason}), "
+                "so a text search cannot rule out a queued old text"
+            )
     return problems

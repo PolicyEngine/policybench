@@ -1,10 +1,12 @@
 """Wording amendments queued for a later board release (docs/queued_wording.json).
 
 The committed files publish each queued amendment's old text only while the live
-pointer names the release the queue was written against, or a release that
-deferred it with a reason. A board release that moves the pointer applies the
-queue or records its deferral. Every test here holds both before and after a
-release applies the queue: the negative controls build their own pending state.
+pointer names the release the queue follows, or a release that deferred it with
+a reason. A board release that moves the pointer applies the queue or records
+its deferral. The negative controls start from release 20261206's committed
+record and case notes, read from git, so every test holds before and after a
+release applies the queue, and after a later release drops or re-decides a
+queued case.
 """
 
 from __future__ import annotations
@@ -12,7 +14,9 @@ from __future__ import annotations
 import copy
 import csv
 import gzip
+import io
 import json
+import subprocess
 import sys
 from functools import cache
 from pathlib import Path
@@ -40,6 +44,8 @@ from policybench.queued_wording import (
 ROOT = Path(__file__).resolve().parents[1]
 RUN_LABEL = "us_full_run_20260612_policyengine_4_16_1_populace"
 ANNOTATIONS = ROOT / "annotations" / RUN_LABEL
+# Release dashboard-data-20261206, the release the queue follows.
+RELEASE_20261206_COMMIT = "4246d1217d4a58cdf409789c03567c9a30a80fdd"
 RECORD = ANNOTATIONS / "us_adjudications.json"
 QUEUE = ROOT / "docs/queued_wording.json"
 POINTER = ROOT / "app/src/data.artifact.json"
@@ -79,15 +85,34 @@ def _record() -> dict:
     return json.loads(RECORD.read_text())
 
 
+def _notes(text: str) -> dict[str, str]:
+    return {
+        f"{row['country']}__{row['scenario_id']}__{row['variable']}": row[
+            "case_annotation"
+        ]
+        for row in csv.DictReader(io.StringIO(text))
+    }
+
+
 @cache
 def _case_notes() -> dict[str, str]:
-    with open(ANNOTATIONS / "us_case_notes.csv", newline="", encoding="utf-8") as f:
-        return {
-            f"{row['country']}__{row['scenario_id']}__{row['variable']}": row[
-                "case_annotation"
-            ]
-            for row in csv.DictReader(f)
-        }
+    return _notes((ANNOTATIONS / "us_case_notes.csv").read_text(encoding="utf-8"))
+
+
+@cache
+def _base_file(name: str) -> str:
+    """An annotation file as release 20261206 committed it."""
+    path = f"annotations/{RUN_LABEL}/{name}"
+    shown = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{RELEASE_20261206_COMMIT}:{path}"],
+        capture_output=True,
+        text=True,
+    )
+    assert shown.returncode == 0, (
+        f"{path} at {RELEASE_20261206_COMMIT[:12]} needs git history; fetch "
+        f"full history. {shown.stderr}"
+    )
+    return shown.stdout
 
 
 def _pointer_tag() -> str:
@@ -95,22 +120,11 @@ def _pointer_tag() -> str:
 
 
 def _pending_state() -> tuple[list[dict], dict[str, str]]:
-    """The committed record and case notes with every queued text pending.
-
-    Before the queue is applied these are the committed files; after, the
-    queued cases' new text is put back to the old.
-    """
-    entries = copy.deepcopy(_record()["adjudications"])
-    notes = dict(_case_notes())
-    items = {item["case_id"]: item for item in _queue()["amendments"]}
-    for entry in entries:
-        item = items.get(case_id(entry))
-        if item and item["old"] not in entry["reasoning"]:
-            entry["reasoning"] = entry["reasoning"].replace(item["new"], item["old"])
-            notes[item["case_id"]] = notes[item["case_id"]].replace(
-                item["new"], item["old"]
-            )
-    return entries, notes
+    """Release 20261206's record entries and case notes, every queued text pending."""
+    record = json.loads(_base_file("us_adjudications.json"))
+    return copy.deepcopy(record["adjudications"]), _notes(
+        _base_file("us_case_notes.csv")
+    )
 
 
 def _applied_state() -> tuple[list[dict], dict[str, str]]:
@@ -141,6 +155,19 @@ def test_the_queue_holds_the_twelve_prompt_ambiguity_amendments():
     assert all(", not " not in item["reason"] for item in amendments)
 
 
+def test_release_20261206_holds_each_queued_text_once():
+    """The queue matches the release it follows: every item is pending there."""
+    entries, notes = _pending_state()
+    by_case = {case_id(e): e for e in entries}
+    for item in _queue()["amendments"]:
+        entry = by_case[item["case_id"]]
+        assert entry["reasoning"].count(item["old"]) == 1
+        assert item["new"] not in entry["reasoning"]
+        assert notes[item["case_id"]].endswith(adjudication_sentence(entry))
+    assert pending_amendments(_queue(), entries) == queued_amendments(_queue())
+    assert _problems(entries, notes, "dashboard-data-20261206") == []
+
+
 def test_the_committed_files_follow_the_queue_rule():
     """The record, case notes and, after a release, the payload obey the queue.
 
@@ -154,15 +181,6 @@ def test_the_committed_files_follow_the_queue_rule():
     assert (
         _problems(_record()["adjudications"], _case_notes(), tag, payload=payload) == []
     )
-
-
-def test_each_queued_case_note_ends_with_its_adjudication_sentence():
-    """The case note follows the reasoning, so amending the record suffices."""
-    by_case = {case_id(e): e for e in _record()["adjudications"]}
-    notes = _case_notes()
-    for item in _queue()["amendments"]:
-        entry = by_case[item["case_id"]]
-        assert notes[item["case_id"]].endswith(adjudication_sentence(entry))
 
 
 def test_applying_the_queue_rebuilds_the_twelve_notes_and_satisfies_the_rule():
@@ -185,8 +203,8 @@ def test_applying_the_queue_rebuilds_the_twelve_notes_and_satisfies_the_rule():
             entry["reasoning"] = entry["reasoning"].replace(item["old"], item["new"])
     assert pending_amendments(_queue(), entries) == []
     amended = parse_adjudications({"adjudications": entries}, "the amended record")
-    rows = pd.read_csv(ANNOTATIONS / "us_audit_row_annotations.csv")
-    cases = pd.read_csv(ANNOTATIONS / "us_case_notes.csv")
+    rows = pd.read_csv(io.StringIO(_base_file("us_audit_row_annotations.csv")))
+    cases = pd.read_csv(io.StringIO(_base_file("us_case_notes.csv")))
     new_rows, new_cases, _ = apply_adjudications(rows, cases, amended)
     verify_adjudications_applied(new_rows, new_cases, amended)
     pd.testing.assert_frame_equal(new_rows, rows)
@@ -232,11 +250,88 @@ def test_a_payload_that_still_publishes_the_old_text_fails():
     assert _problems(entries, notes, LATER, payload=fresh) == []
 
 
+@pytest.mark.parametrize("ensure_ascii", [True, False])
+def test_the_payload_check_finds_a_non_ascii_old_text_either_way(ensure_ascii):
+    """json.dumps writes a non-ASCII old text two ways; the check finds both."""
+    old, new = "§ 1382 says the reference, not the model", "§ 1382 says the reference"
+    queue = {
+        "queued_after": "dashboard-data-20261206",
+        "deferred_by": [],
+        "amendments": [
+            {
+                "case_id": "us__scenario_000__ssi",
+                "field": "reasoning",
+                "old": old,
+                "new": new,
+                "reason": "A stated reason.",
+            }
+        ],
+    }
+    stale = json.dumps({"caseAnnotation": "a " + old}, ensure_ascii=ensure_ascii)
+    problems = _problems([], {}, LATER, queue=queue, payload=stale)
+    assert len(problems) == 1 and "1 times" in problems[0]
+    fresh = json.dumps({"caseAnnotation": "a " + new}, ensure_ascii=ensure_ascii)
+    assert _problems([], {}, LATER, queue=queue, payload=fresh) == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        # "the" with its first letter escaped spells the old text another way.
+        '{"caseAnnotation": "\\u0074' + OLD[1:] + '"}',
+        '{"caseAnnotation": "\\u00A7 note"}',
+        '{"caseAnnotation": "\\u00a7 note \u00e9"}',
+    ],
+)
+def test_a_payload_a_text_search_cannot_vouch_for_fails(payload):
+    entries, notes = _applied_state()
+    assert json.loads(payload)
+    problems = _problems(entries, notes, LATER, payload=payload)
+    assert any("not canonical" in p for p in problems)
+
+
+def test_canonical_escapes_and_escaped_backslashes_pass():
+    entries, notes = _applied_state()
+    payload = json.dumps({"a": '\\u0074 \x7f " § \U0001f600', "b": NEW})
+    assert _problems(entries, notes, LATER, payload=payload) == []
+
+
 def test_an_unqueued_case_with_the_old_text_fails():
     entries, notes = _pending_state()
     other = next(e for e in entries if case_id(e) not in CASES)
     other["reasoning"] += " " + OLD + "."
     assert any("unqueued" in p for p in _problems(entries, notes, LATER))
+
+
+def test_an_unqueued_case_note_with_the_old_text_fails():
+    entries, notes = _applied_state()
+    other = next(case for case in notes if case not in CASES)
+    notes[other] += " " + OLD + "."
+    problems = _problems(entries, notes, LATER)
+    assert any("case notes hold" in p and other in p for p in problems)
+
+
+def test_an_applied_note_without_its_adjudication_sentence_fails():
+    entries, notes = _applied_state()
+    case = sorted(CASES)[0]
+    notes[case] = notes[case].split(" Developer adjudication (")[0] + " " + NEW
+    problems = _problems(entries, notes, LATER)
+    assert any("adjudication sentence" in p for p in problems)
+
+
+def test_a_queued_case_that_leaves_or_is_re_decided_passes():
+    """A later release may drop a queued decision or give it new reasoning."""
+    entries, notes = _applied_state()
+    dropped, redecided = sorted(CASES)[:2]
+    entries = [e for e in entries if case_id(e) != dropped]
+    notes[dropped] = notes[dropped].split(" Developer adjudication (")[0]
+    entry = next(e for e in entries if case_id(e) == redecided)
+    entry["reasoning"] = "The prompt leaves the reference open."
+    notes[redecided] = notes[redecided].split(" Developer adjudication (")[0] + (
+        adjudication_sentence(entry)
+    )
+    assert _problems(entries, notes, LATER) == []
+    assert pending_amendments(_queue(), entries) == []
 
 
 def test_a_doubled_or_partial_amendment_fails():
@@ -248,11 +343,23 @@ def test_a_doubled_or_partial_amendment_fails():
     assert any("2 times" in p for p in _problems(entries, notes, _pointer_tag()))
 
 
+def test_a_doubled_new_text_fails():
+    entries, notes = _applied_state()
+    target = next(e for e in entries if case_id(e) in CASES)
+    target["reasoning"] += " " + NEW + "."
+    notes[case_id(target)] = notes[case_id(target)].split(" Developer adjudication (")[
+        0
+    ] + adjudication_sentence(target)
+    problems = _problems(entries, notes, LATER)
+    assert any("new text 2 times" in p for p in problems)
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
         lambda q: q.pop("deferred_by"),
         lambda q: q["amendments"][0].update(field="case_annotation"),
+        lambda q: q["amendments"][0].update(field=[]),
         lambda q: q["amendments"][0].update(reason=" "),
         lambda q: q["amendments"][0].pop("reason"),
         lambda q: q["amendments"].append(dict(q["amendments"][0])),
