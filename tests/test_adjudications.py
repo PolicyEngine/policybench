@@ -933,6 +933,22 @@ def test_newlines_survive_a_csv_round_trip(keep_default_na):
     verify_adjudications_applied(out_rows, read, [entry])
 
 
+def test_an_empty_note_read_as_missing_is_an_empty_note():
+    """Several drivers read the case notes with plain pd.read_csv, which
+    reads an empty note as missing; an undecided one passes, and a decided
+    one fails as a missing sentence, not with a type error."""
+    rows, cases, _, _ = _applied()
+    read = pd.read_csv(io.StringIO(_with_note(cases, 1, "").to_csv(index=False)))
+    assert pd.isna(read.loc[1, "case_annotation"])
+    verify_adjudications_applied(rows, read, [_entry()])
+    read = pd.read_csv(io.StringIO(_with_note(cases, 0, "").to_csv(index=False)))
+    assert pd.isna(read.loc[0, "case_annotation"])
+    with pytest.raises(
+        AdjudicationError, match="does not carry the recorded adjudication sentence"
+    ):
+        verify_adjudications_applied(rows, read, [_entry()])
+
+
 @pytest.mark.parametrize("separator", WHITESPACE)
 def test_strip_and_apply_replace_a_block_after_any_whitespace(separator):
     stale = adjudication_sentence(STALE_BLOCKS["earlier_date"]).strip()

@@ -423,7 +423,7 @@ def verify_adjudications_applied(
                         f"{label} of {key} still carry reference_suspect after "
                         "the reference verdict"
                     )
-        for note in cases.loc[case_mask, "case_annotation"].astype(str):
+        for note in cases.loc[case_mask, "case_annotation"].map(_note_text):
             problem = adjudication_note_problem(note, entry)
             if problem:
                 raise AdjudicationError(f"case note for {key} {problem}")
@@ -433,13 +433,20 @@ def verify_adjudications_applied(
     decided = {tuple(str(entry[c]) for c in CASE_KEY) for entry in adjudications}
     for key, note in zip(
         cases[CASE_KEY].astype(str).itertuples(index=False, name=None),
-        cases["case_annotation"].astype(str),
+        cases["case_annotation"].map(_note_text),
     ):
         if key in decided:
             continue
         problem = adjudication_note_problem(note, None)
         if problem:
             raise AdjudicationError(f"case note for {list(key)} {problem}")
+
+
+def _note_text(value: object) -> str:
+    """A case note as text: an empty note that ``pd.read_csv`` read as missing
+    is empty. (Under pandas 3's string dtype, ``astype(str)`` keeps a missing
+    value as NaN rather than the string "nan".)"""
+    return "" if pd.isna(value) else str(value)
 
 
 def _truthy(value: object) -> bool:
