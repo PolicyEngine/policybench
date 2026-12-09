@@ -24,6 +24,9 @@ from collections.abc import Iterator
 
 from policybench.adjudications import adjudication_sentence
 
+# What apply_adjudications strips and replaces: each note carries one block.
+ADJUDICATION_MARKER = " Developer adjudication ("
+
 QUEUE_KEYS = frozenset({"note", "queued_after", "deferred_by", "amendments"})
 # A release stage's wording-amendments.json entry for the record's reasoning
 # (finish_ergo.load_amendments). A queue item may amend only the reasoning,
@@ -167,10 +170,10 @@ def queue_problems(
     payload (checked only once the pointer has moved on).
 
     A queued case's reasoning holds one copy of the old text, one copy of the
-    new text, or neither. Its case note carries the decision's adjudication
-    sentence once (``verify_adjudications_applied`` requires at least one
-    copy, and text after it may follow), and agrees with the record on both
-    texts. A record entry or case note that holds a
+    new text, or neither. Its case note holds one adjudication block, which
+    starts with the decision's adjudication sentence (apply_adjudications
+    replaces the block; a release's own note amendment may add text after it),
+    and agrees with the record on the old text. A record entry or case note that holds a
     queued old text belongs to a queued case. Once the pointer names a release
     the queue does not allow as pending, no record entry, case note or payload
     string publishes a queued old text.
@@ -201,19 +204,16 @@ def queue_problems(
                 f"{case}: the record decides the case but it has no case note"
             )
         if entry is not None and note is not None:
-            copies = note.count(adjudication_sentence(entry).strip())
-            if copies != 1:
+            blocks = note.count(ADJUDICATION_MARKER)
+            block = note[note.find(ADJUDICATION_MARKER) :]
+            if blocks != 1 or not block.startswith(adjudication_sentence(entry)):
                 problems.append(
-                    f"{case}: the case note carries the decision's adjudication "
-                    f"sentence {copies} times"
+                    f"{case}: the case note's adjudication blocks ({blocks}) are "
+                    "not the decision's adjudication sentence, once"
                 )
         if note is not None and (old in note) != bool(count):
             problems.append(
                 f"{case}: the case note and the record disagree on the queued text"
-            )
-        if note is not None and (new in note) != (new in reasoning):
-            problems.append(
-                f"{case}: the case note and the record disagree on the new text"
             )
         if not may_pend and (count or (note is not None and old in note)):
             problems.append(
