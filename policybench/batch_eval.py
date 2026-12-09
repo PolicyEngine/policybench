@@ -1322,29 +1322,14 @@ def _publish_batch_output(
         mirror_path = ledger_path_for(output)
         staged_csv = _staged_csv_path(output)
         if provenance_path.exists():
-            # The surviving marker was checked against this evaluation above.
-            # Replay may fill a lost CSV, but must not revise its provenance.
-            stored = json.loads(provenance_path.read_text(encoding="utf-8"))
-
-            def refuse(reason: str) -> ValueError:
-                return ValueError(
-                    f"Cannot publish replayed batch CSV {output}: {reason}. "
-                    "Use a new --output-dir to keep this completion record intact."
-                )
-
-            with _staged_batch_file(output) as temp_csv:
-                frame.to_csv(temp_csv, index=False)
-                if _file_sha256(temp_csv) != stored.get("csv_sha256"):
-                    raise refuse("CSV sha256 differs from batch provenance")
-                if len(frame) != stored.get("row_count"):
-                    raise refuse("row count differs from batch provenance")
-                _verify_or_restore_spend_mirror(
-                    output, stored, log, refuse, spend_ledger_path=spend_ledger_path
-                )
-                os.replace(temp_csv, staged_csv)
-            os.replace(staged_csv, output)
-            log(f"[{output.stem}] wrote {output} ({len(frame):,} rows)")
-            return frame
+            # run_batch_eval recovers a surviving completion record before any
+            # round (_recover_recorded_batch_locked); publication never
+            # revises one.
+            raise ValueError(
+                f"Cannot publish batch CSV {output}: a completion record exists "
+                "without its CSV. Use a new --output-dir to keep this completion "
+                "record intact."
+            )
 
         marker_installed = False
         try:
@@ -1433,14 +1418,12 @@ def run_batch_eval(
             run_dir, model_name, provenance
         )
 
-        return _run_batch_rounds_locked(
+        round_kwargs = dict(
             scenarios=scenarios,
             programs=programs,
             model_name=model_name,
             model_id=model_id,
             run_dir=run_dir,
-            output=output,
-            spend_ledger_path=spend_ledger_path,
             units=units,
             provenance=provenance,
             identity_persisted=identity_persisted,
@@ -1451,6 +1434,110 @@ def run_batch_eval(
             clock=clock,
             log=log,
         )
+        if output.with_suffix(".batch.json").exists():
+            # _read_completed_batch matched this completion record to the
+            # evaluation but found no CSV it could install.
+            return _recover_recorded_batch_locked(
+                output=output, spend_ledger_path=spend_ledger_path, **round_kwargs
+            )
+        frame, ledger = _run_batch_rounds_locked(
+            spend_ledger_path=spend_ledger_path, **round_kwargs
+        )
+        return _publish_batch_output(
+            output,
+            frame,
+            ledger,
+            provenance,
+            log,
+            locked=True,
+            spend_ledger_path=spend_ledger_path,
+        )
+
+
+def _recover_recorded_batch_locked(
+    *, output: Path, spend_ledger_path: Path, log, **round_kwargs
+) -> pd.DataFrame:
+    """Rebuild a CSV lost after its completion record was installed.
+
+    Recovery collects only the rounds already saved and never submits a new
+    one, whatever the current repair cap. It replays against a disposable copy
+    of the spend ledger, so neither ``batches/<model>.spend.jsonl`` nor the
+    ``by_model`` mirror changes during replay. The CSV and any ledger bytes for
+    the mirror are checked against the completion record before anything is
+    installed, and the mirror receives the checksum-matched original bytes.
+    """
+    provenance_path = output.with_suffix(".batch.json")
+    stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+
+    def refuse(reason: str) -> ValueError:
+        return ValueError(
+            f"Cannot publish replayed batch CSV {output}: {reason}. "
+            "Use a new --output-dir to keep this completion record intact."
+        )
+
+    expected_mirror_sha = stored.get("spend_mirror_sha256")
+    if not isinstance(expected_mirror_sha, str) or not expected_mirror_sha:
+        raise refuse("missing spend mirror checksum in batch provenance")
+
+    def verified_ledger_bytes(path: Path) -> bytes | None:
+        if not path.is_file():
+            return None
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected_mirror_sha:
+            return None
+        return data
+
+    mirror_path = ledger_path_for(output)
+    original_ledger = verified_ledger_bytes(mirror_path)
+    if original_ledger is None:
+        original_ledger = verified_ledger_bytes(spend_ledger_path)
+    # Without a verified copy, only replayed bytes that pass the checksum
+    # below may restore the mirror.
+    mirror_source = (
+        "verified batch ledger"
+        if original_ledger is not None
+        else "a replay that matched the recorded checksum"
+    )
+    if original_ledger is not None:
+        seed = original_ledger
+    elif spend_ledger_path.is_file():
+        seed = spend_ledger_path.read_bytes()
+    else:
+        seed = b""
+    with _staged_batch_file(spend_ledger_path) as replay_ledger:
+        replay_ledger.write_bytes(seed)
+        frame, _ = _run_batch_rounds_locked(
+            spend_ledger_path=replay_ledger, log=log, replay_only=True, **round_kwargs
+        )
+        if original_ledger is None:
+            # No verified copy survived; the replayed ledger may stand in only
+            # if it reproduces the recorded bytes.
+            original_ledger = verified_ledger_bytes(replay_ledger)
+
+    staged_csv = _staged_csv_path(output)
+    with _staged_batch_file(output) as temp_csv:
+        frame.to_csv(temp_csv, index=False)
+        if _file_sha256(temp_csv) != stored.get("csv_sha256"):
+            raise refuse("CSV sha256 differs from batch provenance")
+        if len(frame) != stored.get("row_count"):
+            raise refuse("row count differs from batch provenance")
+        install_mirror = verified_ledger_bytes(mirror_path) is None
+        if install_mirror and original_ledger is None:
+            raise refuse("missing or damaged spend mirror")
+        # Every recovered artifact matches the completion record; install the
+        # mirror (if needed) and then the CSV last.
+        if install_mirror:
+            with _staged_batch_file(mirror_path) as staged_mirror:
+                staged_mirror.write_bytes(original_ledger)
+                os.replace(staged_mirror, mirror_path)
+            log(
+                f"[{output.stem}] restored missing or damaged spend mirror "
+                f"from {mirror_source}"
+            )
+        os.replace(temp_csv, staged_csv)
+    os.replace(staged_csv, output)
+    log(f"[{output.stem}] wrote {output} ({len(frame):,} rows)")
+    return frame
 
 
 def _run_batch_rounds_locked(
@@ -1460,7 +1547,6 @@ def _run_batch_rounds_locked(
     model_name: str,
     model_id: str,
     run_dir: Path,
-    output: Path,
     spend_ledger_path: Path,
     units: list[BatchUnit],
     provenance: dict,
@@ -1471,7 +1557,13 @@ def _run_batch_rounds_locked(
     sleep,
     clock,
     log,
-) -> pd.DataFrame:
+    replay_only: bool = False,
+) -> tuple[pd.DataFrame, list[dict]]:
+    """Run or resume the rounds; return the merged frame and its spend ledger.
+
+    With ``replay_only`` the loop collects saved rounds and stops at the first
+    round with no saved state instead of submitting it.
+    """
     scenario_by_id = {scenario.id: scenario for scenario in scenarios}
     rows_by_key: dict[tuple[str, str], dict] = {}
     attempts_by_key: dict[tuple[str, str], list[dict]] = {}
@@ -1481,7 +1573,7 @@ def _run_batch_rounds_locked(
     while units:
         state = BatchRunState.load(run_dir, model_name, round_index)
         if state is None:
-            if round_index > MAX_REPAIR_ROUNDS:
+            if replay_only or round_index > MAX_REPAIR_ROUNDS:
                 break
             repair = round_index > 0
             for unit in units:
@@ -1673,7 +1765,7 @@ def _run_batch_rounds_locked(
         units = _repair_targets(scenario_by_id, programs, model_id, rows_by_key)
         next_round = round_index + 1
         if units and (
-            next_round <= MAX_REPAIR_ROUNDS
+            (not replay_only and next_round <= MAX_REPAIR_ROUNDS)
             or BatchRunState.load(run_dir, model_name, next_round) is not None
         ):
             log(
@@ -1685,15 +1777,7 @@ def _run_batch_rounds_locked(
     frame = pd.DataFrame(list(rows_by_key.values()))
     ledger = read_spend_ledger(spend_ledger_path)
     _apply_spend_ledger_costs(frame, ledger)
-    return _publish_batch_output(
-        output,
-        frame,
-        ledger,
-        provenance,
-        log,
-        locked=True,
-        spend_ledger_path=spend_ledger_path,
-    )
+    return frame, ledger
 
 
 def _repair_targets(
