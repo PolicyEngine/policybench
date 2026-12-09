@@ -501,6 +501,22 @@ records of them:
   `live_elapsed_seconds` exactly 0;
 - a row with no replays has `live_elapsed_seconds` equal to `elapsed_seconds`.
 
+`ledger_call_keys` names the same responses' records in the spend ledger: a
+JSON list of their `call_key`s, live calls and replays alike, repeated on
+every row of the group. Failed attempts stay out of it, as they do out of the
+counts. The supervisor's spend meter uses it to tell which ledger records a
+group's charge already covers, with or without a provider response ID, and
+for mixed live/replay groups as well as live-only ones.
+Rows written before the column existed leave it out, and the meter then
+matches a live-only group by its recorded `provider_response_id`, which
+proves only one of its calls, and counts nothing for a mixed group once the
+ledger holds evidence; a supervised run resumed across the change accepts
+those scenario files. Batch rows name no call keys: a batch output leaves the
+column out, or carries it blank when repair rounds merged into it. Row repair
+writes no spend ledger, so the keys a repaired row carries name the calls
+behind it, not ledger records. A row-repair merge clears the column on a row
+it replaces unless the repair carries its own.
+
 `call_provenance.household_call_provenance` classifies each household as `live`,
 `partial_replay`, `full_replay`, `no_response` or `unknown` (rows that
 predate the columns), with its summed live time. No published figure uses it:

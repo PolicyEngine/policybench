@@ -15,6 +15,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -37,7 +38,14 @@ from policybench.policyengine_runtime import (
     write_policyengine_provenance,
 )
 from policybench.scenarios import Person, Scenario, scenario_to_dict
-from policybench.spend_ledger import spend_ledger_path, upsert_spend_ledger
+from policybench.spend_ledger import (
+    LEDGER_CALL_KEYS_COLUMN,
+    read_spend_ledger,
+    replace_spend_ledger,
+    serialize_ledger_call_keys,
+    spend_ledger_path,
+    upsert_spend_ledger,
+)
 from policybench.supervisor import (
     ADAPTIVE_WINDOW,
     BUDGET_STOP_FRACTION,
@@ -490,7 +498,10 @@ def test_current_worker_sidecar_passes_scenario_validation(manifest, tmp_path):
     assert supervisor._scenario_complete(0) is True
 
 
-@pytest.mark.parametrize("missing_column", NO_TOOLS_RESULT_COLUMNS)
+@pytest.mark.parametrize(
+    "missing_column",
+    [column for column in NO_TOOLS_RESULT_COLUMNS if column != LEDGER_CALL_KEYS_COLUMN],
+)
 def test_scenario_completion_requires_full_worker_schema(
     manifest, tmp_path, missing_column
 ):
@@ -512,6 +523,23 @@ def test_scenario_written_before_call_provenance_is_still_complete(manifest, tmp
     path, _ = write_current_worker_output(supervisor, 0)
     frame = pd.read_csv(path).drop(columns=list(NO_TOOLS_CALL_PROVENANCE_COLUMNS))
     frame.to_csv(path, index=False)
+
+    assert supervisor._scenario_complete(0) is True
+
+
+@pytest.mark.parametrize(
+    "dropped",
+    [
+        [LEDGER_CALL_KEYS_COLUMN],
+        [LEDGER_CALL_KEYS_COLUMN, *NO_TOOLS_CALL_PROVENANCE_COLUMNS],
+    ],
+)
+def test_scenario_written_before_ledger_call_keys_is_still_complete(
+    manifest, tmp_path, dropped
+):
+    supervisor = make_supervisor(manifest, tmp_path)
+    path, _ = write_current_worker_output(supervisor, 0)
+    pd.read_csv(path).drop(columns=dropped).to_csv(path, index=False)
 
     assert supervisor._scenario_complete(0) is True
 
@@ -1403,23 +1431,40 @@ def test_recorded_live_csv_preserves_all_unmatched_ledger_estimates(
     assert supervisor._spent() == pytest.approx(1.50)
 
 
+def csv_call_link(link: str, call_keys: list[str], response_id: str) -> dict:
+    """CSV columns linking a request group to its ledger records.
+
+    ``call_keys`` names every call, as the worker now writes; ``response_id``
+    is a file written before the keys, which records the group's first ID.
+    """
+    if link == "call_keys":
+        return {LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(call_keys)}
+    return {"provider_response_id": response_id}
+
+
+def ledger_response_id(link: str, response_id: str) -> dict:
+    """A ledger record's provider ID; the call-key cases have none."""
+    return {"provider_response_id": response_id} if link == "response_id" else {}
+
+
+@pytest.mark.parametrize("link", ["response_id", "call_keys"])
 @pytest.mark.parametrize(
     ("initial_usage", "initial_estimate"),
     [({}, 0.0), ({"prompt_tokens": 100_000, "completion_tokens": 20_000}, 0.30)],
 )
 def test_spend_does_not_double_count_apportioned_repair_cost(
-    manifest, tmp_path, monkeypatch, initial_usage, initial_estimate
+    manifest, tmp_path, monkeypatch, initial_usage, initial_estimate, link
 ):
     monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
     supervisor = make_supervisor(manifest, tmp_path)
     path = supervisor.scenario_csv(0)
     path.parent.mkdir(parents=True)
-    # The initial response has no ID; both rows carry the repair's ID
-    # and a share of the group's recorded cost.
+    # The initial response has no ID; both rows carry the group's link (the
+    # repair's ID, or both calls' keys) and a share of its recorded cost.
     pd.DataFrame(
         {
             "variable": ["a", "b"],
-            "provider_response_id": "repair",
+            **csv_call_link(link, ["sync:initial", "sync:repair"], "repair"),
             "total_cost_usd": 0.10,
             "live_calls": 2,
             "cache_hit_calls": 0,
@@ -1443,7 +1488,7 @@ def test_spend_does_not_double_count_apportioned_repair_cost(
                 "call_key": "sync:repair",
                 "variables": ["b"],
                 "cache_hit": False,
-                "provider_response_id": "repair",
+                **ledger_response_id(link, "repair"),
                 "total_cost_usd": 0.20,
                 "request_started_at": 200.0,
                 "request_completed_at": 205.0,
@@ -1456,7 +1501,9 @@ def test_spend_does_not_double_count_apportioned_repair_cost(
 
 @pytest.mark.parametrize(
     ("response_id", "expected"),
-    [("covered", 0.80), ("unmatched", 0.90), (None, 0.90)],
+    # The covered call counts once, at the CSV's recorded $0.10 rather than
+    # the ledger's $0.30 estimate (round 5, P1 #1).
+    [("covered", 0.60), ("unmatched", 0.90), (None, 0.90)],
 )
 def test_single_csv_charge_cannot_erase_multiple_ledger_estimates(
     manifest, tmp_path, monkeypatch, response_id, expected
@@ -1503,16 +1550,28 @@ def test_single_csv_charge_cannot_erase_multiple_ledger_estimates(
     assert supervisor._spent() == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("unmatched_row_cost", [None, 0.15])
 @pytest.mark.parametrize(
-    ("matched_usage", "ledger_cost"),
+    ("unmatched_row_cost", "unmatched_total"),
+    # Recorded shares total $0.40, unlike the rows' $0.30 token estimate.
+    [(None, 0.30), (0.20, 0.40)],
+)
+@pytest.mark.parametrize(
+    ("matched_usage", "matched_cost"),
     [
-        ({"total_cost_usd": 0.50}, 0.50),
-        ({"prompt_tokens": 100_000, "completion_tokens": 20_000}, 0.30),
+        # The ledger's recorded cost outranks the CSV's $0.50 charge...
+        ({"total_cost_usd": 0.45}, 0.45),
+        # ...and the CSV's recorded charge outranks the ledger's estimate.
+        ({"prompt_tokens": 100_000, "completion_tokens": 20_000}, 0.50),
     ],
 )
 def test_spend_includes_unmatched_csv_group_beside_ledger(
-    manifest, tmp_path, monkeypatch, unmatched_row_cost, matched_usage, ledger_cost
+    manifest,
+    tmp_path,
+    monkeypatch,
+    unmatched_row_cost,
+    unmatched_total,
+    matched_usage,
+    matched_cost,
 ):
     monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
     supervisor = make_supervisor(manifest, tmp_path)
@@ -1554,8 +1613,565 @@ def test_spend_includes_unmatched_csv_group_beside_ledger(
         ],
     )
 
-    # Only the ledger's matched cost and the unmatched group's shares count.
-    assert supervisor._spent() == pytest.approx(ledger_cost + 0.30)
+    # The matched call counts once and the unmatched group's shares count.
+    assert supervisor._spent() == pytest.approx(matched_cost + unmatched_total)
+
+
+@pytest.mark.parametrize("link", ["response_id", "call_keys"])
+@pytest.mark.parametrize(
+    ("matched_usage", "other_records", "expected"),
+    [
+        pytest.param(
+            {"prompt_tokens": 100_000, "completion_tokens": 20_000},
+            [],
+            0.70,
+            id="ledger-estimate",
+        ),
+        pytest.param(
+            {},
+            [{"call_key": "sync:earlier", "cache_hit": False, "total_cost_usd": 0.20}],
+            0.90,
+            id="ledger-without-usage",
+        ),
+    ],
+)
+def test_matched_single_call_keeps_its_recorded_csv_charge(
+    manifest, tmp_path, monkeypatch, link, matched_usage, other_records, expected
+):
+    """Round 5, P1 #1. A live-only CSV group records $0.70 for its one call.
+    The ledger's record of that call has no recorded cost: it either prices
+    to a $0.30 estimate or has no usable tokens beside a separate $0.20 call.
+    The recorded charge wins over the estimate and every other record
+    counts."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.60, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            **csv_call_link(link, ["sync:matched"], "matched"),
+            "total_cost_usd": 0.35,
+            "live_calls": 1,
+            "cache_hit_calls": 0,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            *other_records,
+            {
+                "call_key": "sync:matched",
+                "cache_hit": False,
+                **ledger_response_id(link, "matched"),
+                **matched_usage,
+            },
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(expected)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert not supervisor.budget_allows_dispatch()
+
+
+@pytest.mark.parametrize("link", ["response_id", "call_keys"])
+@pytest.mark.parametrize(
+    ("row_usage", "expected"),
+    [
+        # The CSV's two token shares price to $0.60, above the ledger's $0.30.
+        pytest.param({"prompt_tokens": 100_000, "completion_tokens": 20_000}, 0.60),
+        # They price to $0.15, below it.
+        pytest.param({"prompt_tokens": 25_000, "completion_tokens": 5_000}, 0.30),
+    ],
+)
+def test_matched_unpriced_call_takes_the_larger_estimate(
+    manifest, tmp_path, monkeypatch, link, row_usage, expected
+):
+    """With no recorded charge on either side, a proven single call counts
+    once, at the larger of its two token estimates."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            **csv_call_link(link, ["sync:matched"], "matched"),
+            **row_usage,
+            "live_calls": 1,
+            "cache_hit_calls": 0,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:matched",
+                "cache_hit": False,
+                **ledger_response_id(link, "matched"),
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+            }
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(expected)
+
+
+INITIAL_ESTIMATED = {"prompt_tokens": 100_000, "completion_tokens": 20_000}
+INITIAL_PRICED = {"total_cost_usd": 0.30}
+
+
+@pytest.mark.parametrize(
+    ("link", "initial_record", "repair_record"),
+    [
+        pytest.param("response_id", INITIAL_ESTIMATED, [], id="first-id-repair-lost"),
+        pytest.param("call_keys", INITIAL_ESTIMATED, [], id="call-keys-repair-lost"),
+        pytest.param(
+            "call_keys",
+            INITIAL_ESTIMATED,
+            [{"call_key": "sync:repair", "cache_hit": False, "total_cost_usd": 0.50}],
+            id="call-keys-all-covered",
+        ),
+        # With the initial call priced, a group wrongly taken as fully covered
+        # would count the ledger's $0.30 instead of its own $0.80 (with an
+        # estimate, the recorded charge wins either way), so these two arms
+        # pin the coverage check.
+        pytest.param(
+            "response_id", INITIAL_PRICED, [], id="first-id-priced-initial-repair-lost"
+        ),
+        pytest.param(
+            "call_keys", INITIAL_PRICED, [], id="call-keys-priced-initial-repair-lost"
+        ),
+    ],
+)
+def test_partly_covered_group_keeps_its_uncovered_repair_charge(
+    manifest, tmp_path, monkeypatch, link, initial_record, repair_record
+):
+    """Round 5, P1 #2. A two-call group records $0.80: a $0.30 initial call
+    and a $0.50 repair. The ledger holds a separate $0.10 call and the
+    initial call, at a $0.30 estimate or a recorded $0.30; the repair's record
+    may be missing. Proof that one call is covered cannot suppress the other's
+    charge."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.60, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            **csv_call_link(link, ["sync:initial", "sync:repair"], "initial"),
+            "total_cost_usd": 0.40,
+            "live_calls": 2,
+            "cache_hit_calls": 0,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {"call_key": "sync:earlier", "cache_hit": False, "total_cost_usd": 0.10},
+            {
+                "call_key": "sync:initial",
+                "cache_hit": False,
+                **ledger_response_id(link, "initial"),
+                **initial_record,
+            },
+            *repair_record,
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.90)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert not supervisor.budget_allows_dispatch()
+
+
+@pytest.mark.parametrize(
+    ("repair_record", "expected"),
+    [
+        # Every call named is in the ledger as the kind the group counted:
+        # the ledger's figures stand, $0.10 + $0 + $0.50.
+        pytest.param(
+            [
+                {
+                    "call_key": "sync:repair",
+                    "cache_hit": False,
+                    "total_cost_usd": 0.50,
+                }
+            ],
+            0.60,
+            id="fully-covered",
+        ),
+        # The live repair's record is lost: the group keeps its $0.90 charge,
+        # which overcounts by the replay's original $0.40, beside the $0.10.
+        pytest.param([], 1.00, id="live-repair-lost"),
+    ],
+)
+def test_keyed_mixed_group_gives_way_only_when_fully_covered(
+    manifest, tmp_path, monkeypatch, repair_record, expected
+):
+    """A mixed group replayed its initial call and made a live $0.50 repair.
+    Its rows record $0.90 (the replay's original $0.40 and the repair) and
+    name both calls' ledger keys."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(
+                ["sync:initial", "sync:repair"]
+            ),
+            "provider_response_id": "initial",
+            "total_cost_usd": 0.45,
+            "live_calls": 1,
+            "cache_hit_calls": 1,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {"call_key": "sync:earlier", "cache_hit": False, "total_cost_usd": 0.10},
+            {
+                "call_key": "sync:initial",
+                "cache_hit": True,
+                "provider_response_id": "initial",
+                "total_cost_usd": 0.0,
+            },
+            *repair_record,
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("repair_record_lost", [False, True])
+def test_worker_replay_then_live_repair_counts_its_repair(
+    manifest, tmp_path, monkeypatch, repair_record_lost
+):
+    """The real worker replays the initial call from the disk cache and makes
+    a live repair for the output it omitted. If the repair's ledger record is
+    lost, the group's recorded charge still covers it."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    expected_outputs = supervisor._expected_outputs_for_scenario(0)
+    outputs = {
+        variable: {"value": float(index), "explanation": f"Reason. value = {index}"}
+        for index, variable in enumerate(expected_outputs, start=1)
+    }
+    calls = []
+
+    def provider(**_kwargs):
+        calls.append(None)
+        number = len(calls)
+        submitted = dict(outputs)
+        if number == 1:
+            submitted.pop(expected_outputs[-1])
+        call = SimpleNamespace(
+            function=SimpleNamespace(
+                name="submit_outputs", arguments=json.dumps({"outputs": submitted})
+            )
+        )
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=None, tool_calls=[call], function_call=None
+                    ),
+                    finish_reason="stop",
+                )
+            ],
+            usage=SimpleNamespace(
+                prompt_tokens=100_000 * number,
+                completion_tokens=20_000 * number,
+                total_tokens=120_000 * number,
+            ),
+            _hidden_params={"cache_hit": number == 1},
+        )
+
+    monkeypatch.setattr("policybench.eval_no_tools.completion", provider)
+    monkeypatch.setattr("policybench.eval_no_tools.responses", provider)
+    run_no_tools_eval(
+        scenarios=[supervisor.scenarios[0]],
+        models={supervisor.model: supervisor.litellm_id},
+        programs=PROGRAMS,
+        output_path=str(path),
+    )
+
+    ledger_path = spend_ledger_path(path)
+    ledger = read_spend_ledger(ledger_path)
+    assert [(record["phase"], record["cache_hit"]) for record in ledger] == [
+        ("initial", True),
+        ("repair", False),
+    ]
+    billed = sum(
+        record["total_cost_usd"] for record in ledger if not record["cache_hit"]
+    )
+    assert billed > 0
+    rows = pd.read_csv(path)
+    assert (rows["live_calls"] == 1).all()
+    assert (rows["cache_hit_calls"] == 1).all()
+    charge = rows["total_cost_usd"].sum()
+    if not repair_record_lost:
+        assert supervisor._spent() == pytest.approx(billed)
+        return
+
+    replace_spend_ledger(
+        ledger_path, [record for record in ledger if record["phase"] != "repair"]
+    )
+    # The group's charge includes the replay's original cost, so it exceeds
+    # what was billed: an overcount, never an undercount.
+    assert charge > billed
+    assert supervisor._spent() == pytest.approx(charge)
+
+
+def test_fully_covered_group_estimates_its_unpriced_call_once(
+    manifest, tmp_path, monkeypatch
+):
+    """Both calls of a group are in the ledger; only the first recorded a
+    cost, so the group's $0.20 charge is that call's alone. The second counts
+    at its $0.30 estimate, and neither is counted twice."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(
+                ["sync:priced", "sync:unpriced"]
+            ),
+            "total_cost_usd": 0.10,
+            "live_calls": 2,
+            "cache_hit_calls": 0,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {"call_key": "sync:priced", "cache_hit": False, "total_cost_usd": 0.20},
+            {
+                "call_key": "sync:unpriced",
+                "cache_hit": False,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+            },
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.50)
+
+
+def test_fully_covered_group_keeps_a_charge_that_includes_its_unpriced_call(
+    manifest, tmp_path, monkeypatch
+):
+    """Both calls of a group are in the ledger. The CSV's $0.80 charge holds
+    the initial call's recorded $0.30 and the repair's $0.50, but the ledger
+    holds the initial call only as tokens that price to $0.15 (a restored
+    sidecar, as in round 5's P1 #2) and the repair at a recorded $0.50. The
+    charge cannot be split by call, so the meter counts the larger of it and
+    the ledger's $0.65: $0.80, not the ledger's figures alone."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(
+                ["sync:initial", "sync:repair"]
+            ),
+            "total_cost_usd": 0.40,
+            "live_calls": 2,
+            "cache_hit_calls": 0,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:initial",
+                "cache_hit": False,
+                "prompt_tokens": 50_000,
+                "completion_tokens": 10_000,
+            },
+            {"call_key": "sync:repair", "cache_hit": False, "total_cost_usd": 0.50},
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.80)
+
+
+def test_call_without_response_id_counts_once_by_its_call_key(
+    manifest, tmp_path, monkeypatch
+):
+    """Round 5, P1 #3. A single live $0.20 response omitted its provider ID.
+    The worker recorded it in the ledger and apportioned it across the rows,
+    which name its ledger call key, so it counts once, under a $0.25
+    budget's stop line."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=0.25, max_workers=1)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "variable": ["a", "b"],
+            LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(["sync:only"]),
+            "total_cost_usd": 0.10,
+            "prompt_tokens": 50_000,
+            "completion_tokens": 10_000,
+            "live_calls": 1,
+            "cache_hit_calls": 0,
+        }
+    ).to_csv(path, index=False)
+    upsert_spend_ledger(
+        spend_ledger_path(path),
+        [
+            {
+                "call_key": "sync:only",
+                "cache_hit": False,
+                "total_cost_usd": 0.20,
+                "prompt_tokens": 100_000,
+                "completion_tokens": 20_000,
+            }
+        ],
+    )
+
+    assert supervisor._spent() == pytest.approx(0.20)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert supervisor.budget_allows_dispatch()
+
+
+def test_worker_calls_without_response_ids_count_once(manifest, tmp_path, monkeypatch):
+    """The worker path behind round 5's P1 #3: the provider returns no
+    response ID, the worker records each call in the ledger and apportions
+    its cost across the rows, and the meter counts every call once."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    outputs = {
+        variable: {"value": float(index), "explanation": f"Reason. value = {index}"}
+        for index, variable in enumerate(
+            supervisor._expected_outputs_for_scenario(0), start=1
+        )
+    }
+
+    def provider(**_kwargs):
+        call = SimpleNamespace(
+            function=SimpleNamespace(
+                name="submit_outputs", arguments=json.dumps({"outputs": outputs})
+            )
+        )
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=None, tool_calls=[call], function_call=None
+                    ),
+                    finish_reason="stop",
+                )
+            ],
+            usage=SimpleNamespace(
+                prompt_tokens=100_000, completion_tokens=20_000, total_tokens=120_000
+            ),
+            _hidden_params={"cache_hit": False},
+        )
+
+    monkeypatch.setattr("policybench.eval_no_tools.completion", provider)
+    monkeypatch.setattr("policybench.eval_no_tools.responses", provider)
+    run_no_tools_eval(
+        scenarios=[supervisor.scenarios[0]],
+        models={supervisor.model: supervisor.litellm_id},
+        programs=PROGRAMS,
+        output_path=str(path),
+    )
+
+    rows = pd.read_csv(path)
+    ledger = read_spend_ledger(spend_ledger_path(path))
+    billed = sum(record["total_cost_usd"] for record in ledger)
+    assert billed > 0
+    assert not any(record.get("provider_response_id") for record in ledger)
+    assert rows["provider_response_id"].isna().all()
+    assert rows["total_cost_usd"].sum() == pytest.approx(billed)
+    assert supervisor._spent() == pytest.approx(billed)
+
+
+@pytest.mark.parametrize("with_ids", [False, True])
+def test_worker_chunked_request_counts_each_call_once(
+    manifest, tmp_path, monkeypatch, with_ids
+):
+    """The real worker splits a scenario's outputs into requests of three and
+    folds the six calls into one group of rows, which names every call's
+    ledger key. With or without provider response IDs, the meter counts each
+    call once: the $0.63 billed."""
+    monkeypatch.setitem(MODELS, "test-model", "gemini/gemini-3.6-flash")
+    monkeypatch.setattr(
+        "policybench.eval_no_tools._required_explanation_chunk_size",
+        lambda *args, **kwargs: 3,
+    )
+    supervisor = make_supervisor(manifest, tmp_path)
+    path = supervisor.scenario_csv(0)
+    path.parent.mkdir(parents=True)
+    outputs = {
+        variable: {"value": float(index), "explanation": f"Reason. value = {index}"}
+        for index, variable in enumerate(
+            supervisor._expected_outputs_for_scenario(0), start=1
+        )
+    }
+    calls = []
+
+    def provider(**_kwargs):
+        calls.append(None)
+        number = len(calls)
+        call = SimpleNamespace(
+            function=SimpleNamespace(
+                name="submit_outputs", arguments=json.dumps({"outputs": outputs})
+            )
+        )
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=None, tool_calls=[call], function_call=None
+                    ),
+                    finish_reason="stop",
+                )
+            ],
+            usage=SimpleNamespace(
+                prompt_tokens=10_000 * number,
+                completion_tokens=2_000 * number,
+                total_tokens=12_000 * number,
+            ),
+            _hidden_params={"cache_hit": False},
+        )
+        if with_ids:
+            response.id = f"resp-{number}"
+        return response
+
+    monkeypatch.setattr("policybench.eval_no_tools.completion", provider)
+    monkeypatch.setattr("policybench.eval_no_tools.responses", provider)
+    run_no_tools_eval(
+        scenarios=[supervisor.scenarios[0]],
+        models={supervisor.model: supervisor.litellm_id},
+        programs=PROGRAMS,
+        output_path=str(path),
+    )
+
+    ledger = read_spend_ledger(spend_ledger_path(path))
+    assert len(calls) == len(ledger) == 6
+    # Call n costs $0.03n at the override's rates: $0.03 x (1 + 2 + ... + 6).
+    billed = sum(record["total_cost_usd"] for record in ledger)
+    assert billed == pytest.approx(0.63)
+    rows = pd.read_csv(path)
+    assert (rows["live_calls"] == 6).all()
+    assert (rows["cache_hit_calls"] == 0).all()
+    response_ids = rows["provider_response_id"]
+    assert response_ids.notna().all() if with_ids else response_ids.isna().all()
+    assert rows["total_cost_usd"].sum() == pytest.approx(billed)
+    assert supervisor._spent() == pytest.approx(0.63)
 
 
 def test_recorded_replay_only_csv_cost_does_not_consume_budget(

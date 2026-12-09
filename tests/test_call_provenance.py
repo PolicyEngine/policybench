@@ -75,7 +75,12 @@ from policybench.runstore import (
     import_run_csv,
 )
 from policybench.scenarios import Person, Scenario
-from policybench.spend_ledger import read_spend_ledger, spend_ledger_path
+from policybench.spend_ledger import (
+    LEDGER_CALL_KEYS_COLUMN,
+    parse_ledger_call_keys,
+    read_spend_ledger,
+    spend_ledger_path,
+)
 
 PROVENANCE = list(NO_TOOLS_CALL_PROVENANCE_COLUMNS)
 US_VARIABLES = COUNTRY_PROGRAMS["us"]
@@ -99,6 +104,17 @@ def _scenario(scenario_id: str, income: float = 50_000.0) -> Scenario:
 def test_the_provenance_columns_close_the_row_schema_and_are_response_level():
     assert NO_TOOLS_RESULT_COLUMNS[-3:] == NO_TOOLS_CALL_PROVENANCE_COLUMNS
     assert set(NO_TOOLS_CALL_PROVENANCE_COLUMNS) <= set(_RESPONSE_COLUMNS)
+
+
+def test_the_ledger_call_keys_column_is_a_deliberate_schema_addition():
+    # The spend meter's link to the ledger sits just before the provenance
+    # columns. Frozen-snapshot readers select their columns by name and
+    # fold_board appends a column the base lacks, so neither pins it.
+    assert NO_TOOLS_RESULT_COLUMNS[-4:] == (
+        LEDGER_CALL_KEYS_COLUMN,
+        *NO_TOOLS_CALL_PROVENANCE_COLUMNS,
+    )
+    assert NO_TOOLS_RESULT_COLUMNS.count(LEDGER_CALL_KEYS_COLUMN) == 1
 
 
 def test_one_request_is_a_live_call_or_a_replay():
@@ -777,9 +793,22 @@ def test_rows_record_each_responses_provenance_and_agree_with_the_ledger(
             assert rows["cache_hit_calls"].nunique() == 1
             row_hits = int(rows["cache_hit_calls"].iloc[0])
             row_live = int(rows["live_calls"].iloc[0])
+
+            # Every row repeats the ledger call keys of the responses it
+            # counts: answered records of this group, each named once. The
+            # mock's responses carry no provider ID, so only the keys let the
+            # supervisor's meter match the group to its ledger records.
+            assert rows[LEDGER_CALL_KEYS_COLUMN].nunique() == 1
+            row_keys = parse_ledger_call_keys(rows[LEDGER_CALL_KEYS_COLUMN].iloc[0])
+            assert row_keys is not None
+            assert len(row_keys) == len(set(row_keys)) == row_live + row_hits
+            named = [record for record in answered if record["call_key"] in row_keys]
+            assert len(named) == len(row_keys)
+            assert sum(record["cache_hit"] for record in named) == row_hits
             row_live_seconds = rows["live_elapsed_seconds"].sum(min_count=1)
             row_seconds = rows["elapsed_seconds"].sum(min_count=1)
             if not failed:
+                assert set(row_keys) == {record["call_key"] for record in answered}
                 assert row_hits == hits
                 assert row_live == len(returned) - hits
                 live_seconds = sum(c.seconds for c in returned if not c.cache_hit)
@@ -1092,6 +1121,7 @@ def test_row_repair_carries_the_repair_requests_provenance(monkeypatch):
                 "error": "Missing predictions after repair: payroll_tax",
                 "elapsed_seconds": 0.02,
                 **_request_call_provenance(0.02, True),
+                LEDGER_CALL_KEYS_COLUMN: ["sync:replay"],
             },
             ValueError("provider returned malformed JSON"),
             {
@@ -1101,6 +1131,7 @@ def test_row_repair_carries_the_repair_requests_provenance(monkeypatch):
                 "error": None,
                 "elapsed_seconds": 5.5,
                 **_request_call_provenance(5.5, False),
+                LEDGER_CALL_KEYS_COLUMN: ["sync:live"],
             },
         ]
     )
@@ -1126,6 +1157,11 @@ def test_row_repair_carries_the_repair_requests_provenance(monkeypatch):
         (row["live_calls"], row["cache_hit_calls"], row["live_elapsed_seconds"])
         for row in attempts
     ] == [(0, 1, 0.0), (0, 0, None), (1, 0, 5.5)]
+    assert [row[LEDGER_CALL_KEYS_COLUMN] for row in attempts] == [
+        '["sync:replay"]',
+        "[]",
+        '["sync:live"]',
+    ]
     assert final["live_elapsed_seconds"] == 5.5
 
 
@@ -1242,6 +1278,7 @@ def test_a_repair_that_predates_the_columns_leaves_the_row_unknown(tmp_path):
             "live_calls": [1, 1],
             "cache_hit_calls": [0, 0],
             "live_elapsed_seconds": [10.0, 10.0],
+            LEDGER_CALL_KEYS_COLUMN: ['["sync:household"]'] * 2,
         }
     ).to_csv(source_path, index=False)
     pd.DataFrame(
@@ -1268,6 +1305,9 @@ def test_a_repair_that_predates_the_columns_leaves_the_row_unknown(tmp_path):
     merged = pd.read_csv(outputs["merged_predictions"]).set_index("variable")
     assert merged.loc["benefit", "elapsed_seconds"] == 2.0
     assert merged.loc["benefit", PROVENANCE].isna().all()
+    # Nor may it keep the source's ledger call keys, which name that request.
+    assert pd.isna(merged.loc["benefit", LEDGER_CALL_KEYS_COLUMN])
+    assert merged.loc["tax", LEDGER_CALL_KEYS_COLUMN] == '["sync:household"]'
     assert merged.loc["tax", "live_calls"] == 1
     assert merged.loc["tax", "live_elapsed_seconds"] == 10.0
     timed = merged["live_elapsed_seconds"].notna()

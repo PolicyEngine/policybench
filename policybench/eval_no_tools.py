@@ -52,8 +52,10 @@ from policybench.prompts import (
 from policybench.scenarios import Scenario, scenario_to_dict
 from policybench.spec import expand_programs_for_scenario, metric_type_for_output
 from policybench.spend_ledger import (
+    LEDGER_CALL_KEYS_COLUMN,
     count_budget_escalations,
     read_spend_ledger,
+    serialize_ledger_call_keys,
     spend_ledger_path,
     upsert_spend_ledger,
 )
@@ -77,6 +79,9 @@ NO_TOOLS_CALL_PROVENANCE_COLUMNS = (
 
 # Canonical columns emitted by both no-tools result writers. ``run_id`` is
 # added only by repeated runs. Keep the worker-schema parity test in sync.
+# ``ledger_call_keys`` (spend_ledger.LEDGER_CALL_KEYS_COLUMN) names the spend
+# ledger's record of each response behind the row; files written before it
+# existed lack it, and the supervisor accepts them.
 NO_TOOLS_RESULT_COLUMNS = (
     "call_id",
     "model",
@@ -104,6 +109,7 @@ NO_TOOLS_RESULT_COLUMNS = (
     "provider_response_id",
     "provider_system_fingerprint",
     "provider_resolved_model",
+    LEDGER_CALL_KEYS_COLUMN,
     *NO_TOOLS_CALL_PROVENANCE_COLUMNS,
 )
 
@@ -631,6 +637,21 @@ def _aggregate_call_provenance(results: list[dict]) -> dict:
             result.get("live_elapsed_seconds") for result in results
         ),
     }
+
+
+def _aggregate_ledger_call_keys(results: list[dict]) -> list[str] | None:
+    """Concatenate the ledger call keys of the responses a row aggregates.
+
+    Like the provenance counts, a result without keys (one built before they
+    existed) makes the whole aggregate unknown rather than incomplete.
+    """
+    call_keys: list[str] = []
+    for result in results:
+        result_keys = result.get(LEDGER_CALL_KEYS_COLUMN)
+        if result_keys is None:
+            return None
+        call_keys.extend(result_keys)
+    return call_keys
 
 
 # Anthropic reports how many of a response's output tokens went to thinking in
@@ -1842,6 +1863,7 @@ def _aggregate_request_results(results: list[dict]) -> dict:
             "provider_response_id": None,
             "provider_system_fingerprint": None,
             "provider_resolved_model": None,
+            LEDGER_CALL_KEYS_COLUMN: [],
             **_aggregate_call_provenance([]),
         }
 
@@ -1898,6 +1920,7 @@ def _aggregate_request_results(results: list[dict]) -> dict:
         "provider_resolved_model": _first_non_null(
             result.get("provider_resolved_model") for result in results
         ),
+        LEDGER_CALL_KEYS_COLUMN: _aggregate_ledger_call_keys(results),
         **_aggregate_call_provenance(results),
     }
 
@@ -2679,6 +2702,7 @@ def _request_explanations_once(
             "completion_budget": request_completion_budget,
             **usage,
             **_request_call_provenance(elapsed_seconds, cache_hit),
+            LEDGER_CALL_KEYS_COLUMN: [call_key],
             "spend_ledger": [spend_record],
         }
     except SensitivityKnobError:
@@ -2940,6 +2964,7 @@ def _request_predictions_once(
                 ),
                 **usage,
                 **_request_call_provenance(elapsed_seconds, cache_hit),
+                LEDGER_CALL_KEYS_COLUMN: [call_key],
                 "spend_ledger": spend_records,
             }
         except SensitivityKnobError:
@@ -3210,6 +3235,7 @@ def run_single_no_tools(
             "provider_resolved_model": _first_non_null(
                 result.get("provider_resolved_model") for result in chunk_results
             ),
+            LEDGER_CALL_KEYS_COLUMN: _aggregate_ledger_call_keys(chunk_results),
             **_aggregate_call_provenance(chunk_results),
             "repair_disagreements": [
                 disagreement
@@ -3978,6 +4004,7 @@ def run_no_tools_eval(
                     "total_cost_usd": None,
                     "cost_is_estimated": None,
                     "estimated_cost_usd": None,
+                    LEDGER_CALL_KEYS_COLUMN: [],
                     **_aggregate_call_provenance([]),
                     "failure_sources": {},
                     "budget_escalation_count": 0,
@@ -4084,6 +4111,9 @@ def run_no_tools_eval(
                         ),
                         "provider_resolved_model": result.get(
                             "provider_resolved_model"
+                        ),
+                        LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(
+                            result.get(LEDGER_CALL_KEYS_COLUMN)
                         ),
                         # Counts cover the household's whole request group,
                         # so every row repeats them; live time splits like
@@ -4242,6 +4272,7 @@ def run_no_tools_single_output_eval(
                         "provider_response_id": None,
                         "provider_system_fingerprint": None,
                         "provider_resolved_model": None,
+                        LEDGER_CALL_KEYS_COLUMN: [],
                         **_aggregate_call_provenance([]),
                         "failure_sources": {},
                         "budget_escalation_count": 0,
@@ -4292,6 +4323,9 @@ def run_no_tools_single_output_eval(
                         ),
                         "provider_resolved_model": result.get(
                             "provider_resolved_model"
+                        ),
+                        LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(
+                            result.get(LEDGER_CALL_KEYS_COLUMN)
                         ),
                         "live_calls": result.get("live_calls"),
                         "cache_hit_calls": result.get("cache_hit_calls"),
