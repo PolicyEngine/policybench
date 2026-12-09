@@ -10,7 +10,7 @@ asset to it.
 
 ## What is queued
 
-Twelve decisions' reasoning ends with a sentence whose last clause contrasts
+Twelve decisions' reasoning contains a sentence whose last clause contrasts
 the reference with the model:
 `the class prompt_ambiguity records that the reference, not the model, is indeterminate here`.
 The queue drops the contrast, so the clause reads
@@ -48,20 +48,21 @@ each release driver reads its base record from the base release's commit
 The tests read the live pointer, `app/src/data.artifact.json`.
 
 - While the pointer names `queued_after` (`dashboard-data-20261206`) or a release
-  listed in `deferred_by`, the old text may stay.
+  that `deferred_by` names, the old text may stay.
 - Once it names any other release, no record reasoning, case note, snapshot
-  payload cell or live asset string may hold a queued old text. The snapshot
-  payload must also be canonical `json.dumps` output, so a text search covers
-  every spelling; the app test parses the live asset and checks every string.
+  payload string or live asset string may hold a queued old text. The tests
+  parse both payloads, so every JSON escape decodes before the check, and they
+  check every string, object keys included.
 - At every release, a queued case's reasoning holds one copy of the old text,
-  one copy of the new text, or neither; its case note ends with the
-  decision's adjudication sentence; and only a queued case may hold a queued
-  old text.
+  one copy of the new text, or neither; its case note carries the decision's
+  adjudication sentence, as `verify_adjudications_applied` requires; and only
+  a queued case may hold a queued old text.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.
 - After a release applies the queue, the file stays as the record of the queue,
-  and the tests keep the old text from returning. `pending_amendments` gives a
+  and the tests keep the old text from returning at every release that
+  `deferred_by` does not name. `pending_amendments` gives a
   later driver only the items still pending in its base record, so a later
   release applies nothing twice.
 
@@ -82,7 +83,7 @@ queue before building that driver: the driver reads
    would shift it. The binding refuses any edit to the queue between export
    and finalize, a reason-only edit included. `repository_input_hashes`
    refuses a missing bound file (`finish_ergo.py` :127-128), so a later
-   driver drops the path if the queue file is ever deleted.
+   driver drops the path if a later change deletes the queue file.
 2. **Stage the pending items.** Unless the release's own tag is in
    `deferred_by`, read the base record (`base_adjudication_record`) and take
    `pending_amendments(load_queue(QUEUE), base_entries)`. Each time triage
@@ -90,15 +91,19 @@ queue before building that driver: the driver reads
    amendments followed by these items, so a rerun never stages an item twice,
    and name them in the stage list's `note`. The copied driver changes a
    recorded decision's reasoning only through listed amendments
-   (`finish_ergo.py` :2004-2008, :2034-2056). If one of the release's own
-   reasoning amendments on a re-opened queued case rewrites text that holds
-   the queued old text, fold the queued change into that amendment's new text
-   and leave the queued item out; step 5 confirms the old text is gone. Export
+   (`finish_ergo.py` :2004-2008, :2034-2056), and it replays them in order,
+   each old text exactly once in the text before it (`amend_text`, :1911-1921).
+   If one of the release's own reasoning amendments on a re-opened queued case
+   overlaps the queued old text at all, fold the queued change into that
+   amendment's new text and leave the queued item out. Before staging, replay
+   the combined list against the base reasoning and refuse on any miss; step 5
+   confirms the old text is gone. Export
    binds the stage file (`finish_ergo.py` :4311-4323), and the freeze requires
    that binding (`freeze_ergo.py` `verify_receipt`, :466-467). The freeze
    appends the stage list to `us_wording-amendments.json`
    (`committed_amendments`, :1182-1221), the same public trail every other
-   amendment has. The trail is the change's only record: `verify_record_form`
+   amendment has, and it names the release that applied the change. The
+   record itself carries no trace of it: `verify_record_form`
    (`finish_ergo.py` :1736) keeps the record's keys fixed, and each decision
    keeps its `adjudicated_on` date. If the repository has a per-release
    registry of wording amendments by then (`policybench/wording_amendments.py`,
@@ -120,7 +125,7 @@ queue before building that driver: the driver reads
    `rebuild_payload` (`freeze_ergo.py` :1044-1050).
 5. **Refuse at strict export on any queue problem.** Once strict export builds
    the payload, run `queue_problems` on the staged record's entries, the
-   staged case notes and the payload text, with the release's own tag as
+   staged case notes and the parsed payload, with the release's own tag as
    `pointer_tag`, and refuse on any problem. Skip the check in the `--early`
    and `--partial` rehearsals (`rehearsal` in export, :4255), which can export
    before triage stages anything (`finish_ergo.py` :5148-5151). A skipped or partly applied item then stops

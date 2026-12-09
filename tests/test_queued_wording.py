@@ -140,7 +140,7 @@ def _problems(entries, notes, tag, queue=None, payload=None):
         record_entries=entries,
         case_notes=notes,
         pointer_tag=tag,
-        payload_text=payload,
+        payload=payload,
     )
 
 
@@ -171,13 +171,13 @@ def test_release_20261206_holds_each_queued_text_once():
 def test_the_committed_files_follow_the_queue_rule():
     """The record, case notes and, after a release, the payload obey the queue.
 
-    The payload (a gzip of about 8 MB, 157 MB inflated) is read only once the
-    pointer names a release that may not publish the old text.
+    The test parses the payload (a gzip of about 8 MB, 157 MB inflated) only
+    once the pointer names a release that may not publish the old text.
     """
     tag = _pointer_tag()
     payload = None
     if not pending_allowed(_queue(), tag):
-        payload = gzip.decompress(PAYLOAD.read_bytes()).decode("utf-8")
+        payload = json.loads(gzip.decompress(PAYLOAD.read_bytes()))
     assert (
         _problems(_record()["adjudications"], _case_notes(), tag, payload=payload) == []
     )
@@ -241,20 +241,17 @@ def test_an_applied_record_with_an_unchanged_note_fails():
 
 
 def test_a_payload_that_still_publishes_the_old_text_fails():
-    """Checked on stand-in payloads, with the note in ASCII-escaped JSON."""
+    """Checked on stand-in payloads, parsed from ASCII-escaped JSON."""
     entries, notes = _applied_state()
-    stale = json.dumps({"caseAnnotation": "§ " + OLD})
+    stale = json.loads(json.dumps({"cells": [{"caseAnnotation": "§ " + OLD}]}))
     problems = _problems(entries, notes, LATER, payload=stale)
     assert len(problems) == 1 and "payload" in problems[0]
-    fresh = json.dumps({"caseAnnotation": "§ " + NEW})
+    fresh = json.loads(json.dumps({"cells": [{"caseAnnotation": "§ " + NEW}]}))
     assert _problems(entries, notes, LATER, payload=fresh) == []
 
 
-@pytest.mark.parametrize("ensure_ascii", [True, False])
-def test_the_payload_check_finds_a_non_ascii_old_text_either_way(ensure_ascii):
-    """json.dumps writes a non-ASCII old text two ways; the check finds both."""
-    old, new = "§ 1382 says the reference, not the model", "§ 1382 says the reference"
-    queue = {
+def _synthetic_queue(old: str, new: str) -> dict:
+    return {
         "queued_after": "dashboard-data-20261206",
         "deferred_by": [],
         "amendments": [
@@ -267,33 +264,42 @@ def test_the_payload_check_finds_a_non_ascii_old_text_either_way(ensure_ascii):
             }
         ],
     }
-    stale = json.dumps({"caseAnnotation": "a " + old}, ensure_ascii=ensure_ascii)
-    problems = _problems([], {}, LATER, queue=queue, payload=stale)
-    assert len(problems) == 1 and "1 times" in problems[0]
-    fresh = json.dumps({"caseAnnotation": "a " + new}, ensure_ascii=ensure_ascii)
-    assert _problems([], {}, LATER, queue=queue, payload=fresh) == []
 
 
 @pytest.mark.parametrize(
-    "payload",
+    "text",
     [
-        # "the" with its first letter escaped spells the old text another way.
-        '{"caseAnnotation": "\\u0074' + OLD[1:] + '"}',
-        '{"caseAnnotation": "\\u00A7 note"}',
-        '{"caseAnnotation": "\\u00a7 note \u00e9"}',
+        # Escapes json.dumps never writes still decode to the old text.
+        '{"a": "\\u0074' + OLD[1:] + '"}',
+        '{"a": "' + OLD.replace("_", "\\u005F") + '"}',
+        '{"a": "' + OLD.replace(" ", "\\u0020", 1) + '"}',
+        # A key, and a string nested in a list.
+        '{"' + OLD + '": 1}',
+        '{"a": [[1, "x ' + OLD + '"]]}',
     ],
 )
-def test_a_payload_a_text_search_cannot_vouch_for_fails(payload):
-    entries, notes = _applied_state()
-    assert json.loads(payload)
-    problems = _problems(entries, notes, LATER, payload=payload)
-    assert any("not canonical" in p for p in problems)
+def test_the_payload_check_reads_decoded_strings(text):
+    problems = _problems([], {}, LATER, payload=json.loads(text))
+    assert len(problems) == 1 and "payload" in problems[0]
 
 
-def test_canonical_escapes_and_escaped_backslashes_pass():
-    entries, notes = _applied_state()
-    payload = json.dumps({"a": '\\u0074 \x7f " § \U0001f600', "b": NEW})
-    assert _problems(entries, notes, LATER, payload=payload) == []
+@pytest.mark.parametrize("ensure_ascii", [True, False])
+def test_the_payload_check_finds_a_non_ascii_old_text_either_way(ensure_ascii):
+    old, new = "§ 1382 says the reference, not the model\x7f", "§ 1382 says it"
+    queue = _synthetic_queue(old, new)
+    stale = json.dumps({"caseAnnotation": "a " + old}, ensure_ascii=ensure_ascii)
+    problems = _problems([], {}, LATER, queue=queue, payload=json.loads(stale))
+    assert len(problems) == 1 and "1 times" in problems[0]
+    fresh = json.dumps({"caseAnnotation": "a " + new}, ensure_ascii=ensure_ascii)
+    assert _problems([], {}, LATER, queue=queue, payload=json.loads(fresh)) == []
+
+
+def test_literal_escape_text_is_not_a_hit():
+    """A string holding the six characters of an escape is not the character."""
+    queue = _synthetic_queue("§", "section")
+    payload = json.loads('{"a": "\\\\u00a7"}')
+    assert payload == {"a": "\\u00a7"}
+    assert _problems([], {}, LATER, queue=queue, payload=payload) == []
 
 
 def test_an_unqueued_case_with_the_old_text_fails():
@@ -309,6 +315,14 @@ def test_an_unqueued_case_note_with_the_old_text_fails():
     notes[other] += " " + OLD + "."
     problems = _problems(entries, notes, LATER)
     assert any("case notes hold" in p and other in p for p in problems)
+
+
+def test_a_note_amendment_after_the_adjudication_sentence_passes():
+    """A release's own case-note amendment may append text after the sentence."""
+    entries, notes = _applied_state()
+    case = sorted(CASES)[0]
+    notes[case] += " This case remains excluded."
+    assert _problems(entries, notes, LATER) == []
 
 
 def test_an_applied_note_without_its_adjudication_sentence_fails():

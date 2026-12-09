@@ -30,7 +30,7 @@ function pendingAllowed(file: QueueFile, tag: string): boolean {
   );
 }
 
-/** Every string value in `payload` that holds a queued old text. */
+/** Every string in `payload`, object keys included, that holds a queued old text. */
 function queuedTextHits(file: QueueFile, payload: unknown): string[] {
   const olds = [...new Set(file.amendments.map((item) => item.old))];
   const hits: string[] = [];
@@ -42,9 +42,12 @@ function queuedTextHits(file: QueueFile, payload: unknown): string[] {
         if (value.includes(old)) hits.push(value.slice(0, 120));
       }
     } else if (Array.isArray(value)) {
-      stack.push(...value);
+      // A loop, since spreading a long array into push can overflow the stack.
+      for (const item of value) stack.push(item);
     } else if (value !== null && typeof value === "object") {
-      stack.push(...Object.values(value));
+      for (const [key, item] of Object.entries(value)) {
+        stack.push(key, item);
+      }
     }
   }
   return hits;
@@ -64,6 +67,7 @@ describe("queued wording", () => {
       `{"cells": [{"caseAnnotation": "\\u0074${JSON.stringify(old).slice(2, -1)}"}]}`,
     );
     expect(queuedTextHits(queue, escaped)).toHaveLength(1);
+    expect(queuedTextHits(queue, { [old]: 1 })).toHaveLength(1);
     expect(queuedTextHits(queue, { cells: [{ caseAnnotation: "clean" }] })).toEqual(
       [],
     );

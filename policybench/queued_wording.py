@@ -20,7 +20,7 @@ record entry, case note or payload cell may hold a queued old text.
 from __future__ import annotations
 
 import json
-import re
+from collections.abc import Iterator
 
 from policybench.adjudications import adjudication_sentence
 
@@ -96,7 +96,7 @@ def parse_queue(payload: object) -> dict:
 
 
 def load_queue(path) -> dict:
-    """The queue file at ``path``, parsed and checked."""
+    """The queue file at ``path``, after ``parse_queue`` checks its shape."""
     with open(path, encoding="utf-8") as stream:
         return parse_queue(json.load(stream))
 
@@ -134,36 +134,22 @@ def case_id(entry: dict) -> str:
     return f"{entry['country']}__{entry['scenario_id']}__{entry['variable']}"
 
 
-def _payload_forms(text: str) -> set[str]:
-    """``text`` as a JSON string body, with and without ASCII escapes."""
-    return {json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
+def payload_strings(payload: object) -> Iterator[str]:
+    """Every string in a parsed JSON payload, object keys included.
 
-
-# A ``\uXXXX`` escape that an odd run of backslashes starts, so the backslash
-# before ``u`` is itself unescaped.
-_ESCAPE = r"(?<!\\)(?:\\\\)*\\u"
-# json.dumps writes no printable ASCII character (0x20 to 0x7e) as an escape,
-# and it writes hex digits in lower case.
-_ASCII_ESCAPE = re.compile(_ESCAPE + r"00(?:[2-6][0-9A-Fa-f]|7[0-9A-Ea-e])")
-_UPPER_ESCAPE = re.compile(_ESCAPE + r"[0-9a-f]{0,3}[A-F]")
-_NON_ASCII_ESCAPE = re.compile(_ESCAPE + r"(?:00[89a-f]|0[1-9a-f][0-9a-f]|[1-9a-f])")
-_NON_ASCII = re.compile(r"[^\x00-\x7f]")
-
-
-def _noncanonical(payload_text: str) -> str | None:
-    """Why a text search of ``payload_text`` could miss a queued text, if it could.
-
-    The search matches the two spellings json.dumps writes. A payload that
-    escapes a printable ASCII character, writes upper-case hex, or mixes
-    escaped and raw non-ASCII characters could spell a queued text another way.
+    ``json.loads`` has already decoded every escape, so a queued text matches
+    however the payload spelled it.
     """
-    if _ASCII_ESCAPE.search(payload_text):
-        return "it escapes a printable ASCII character"
-    if _UPPER_ESCAPE.search(payload_text):
-        return "it writes an escape in upper-case hex"
-    if _NON_ASCII_ESCAPE.search(payload_text) and _NON_ASCII.search(payload_text):
-        return "it holds both escaped and raw non-ASCII characters"
-    return None
+    stack = [payload]
+    while stack:
+        value = stack.pop()
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            stack.extend(value)
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
 
 
 def queue_problems(
@@ -172,20 +158,21 @@ def queue_problems(
     record_entries: list[dict],
     case_notes: dict[str, str],
     pointer_tag: str,
-    payload_text: str | None = None,
+    payload: object = None,
 ) -> list[str]:
     """Where the committed files break the queue's rule.
 
     ``record_entries`` are the adjudication record's entries, ``case_notes``
-    maps a case id to its case note, and ``payload_text`` is the snapshot
-    payload's JSON text (checked only once the pointer has moved on).
+    maps a case id to its case note, and ``payload`` is the parsed snapshot
+    payload (checked only once the pointer has moved on).
 
-    A queued case's reasoning holds the old text at most once, the new text at
-    most once, and never both. Its case note ends with the decision's
-    adjudication sentence and agrees with the record on the old text. A record
-    entry or case note that holds a queued old text belongs to a queued case.
-    Once the pointer names a release the queue does not allow as pending, no
-    record entry, case note or payload cell publishes a queued old text.
+    A queued case's reasoning holds one copy of the old text, one copy of the
+    new text, or neither. Its case note carries the decision's adjudication
+    sentence, as ``verify_adjudications_applied`` requires, and agrees with
+    the record on the old text. A record entry or case note that holds a
+    queued old text belongs to a queued case. Once the pointer names a release
+    the queue does not allow as pending, no record entry, case note or payload
+    string publishes a queued old text.
     """
     problems = []
     by_case = {case_id(entry): entry for entry in record_entries}
@@ -215,10 +202,10 @@ def queue_problems(
         if (
             entry is not None
             and note is not None
-            and not note.endswith(adjudication_sentence(entry))
+            and adjudication_sentence(entry).strip() not in note
         ):
             problems.append(
-                f"{case}: the case note does not end with the decision's "
+                f"{case}: the case note does not carry the decision's "
                 "adjudication sentence"
             )
         if note is not None and (old in note) != bool(count):
@@ -251,18 +238,15 @@ def queue_problems(
                 "the case notes hold a queued old text in unqueued cases: "
                 f"{unqueued_notes}"
             )
-        if not may_pend and payload_text is not None:
-            hits = sum(payload_text.count(form) for form in _payload_forms(old))
-            if hits:
+    if not may_pend and payload is not None:
+        hits = dict.fromkeys(queued, 0)
+        for text in payload_strings(payload):
+            for old in hits:
+                hits[old] += text.count(old)
+        for old, count in hits.items():
+            if count:
                 problems.append(
                     f"release {pointer_tag}'s payload publishes the queued old text "
-                    f"{old[:60]!r} {hits} times"
+                    f"{old[:60]!r} {count} times"
                 )
-    if not may_pend and payload_text is not None:
-        reason = _noncanonical(payload_text)
-        if reason:
-            problems.append(
-                f"release {pointer_tag}'s payload is not canonical JSON ({reason}), "
-                "so a text search cannot rule out a queued old text"
-            )
     return problems
