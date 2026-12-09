@@ -301,13 +301,31 @@ uv run policybench eval-no-tools-batch \
   --poll-seconds 30
 ```
 
-Batch ids persist under `$RUN_DIR/us/batches/`; rerunning the command
-resumes polling instead of resubmitting. Contract violations are re-requested
-in bounded repair rounds as follow-up batches. Two reporting differences,
-both deliberate: latency columns are left empty (batch round-trips include
-provider queue time, which is not model latency), and cost columns are
-reconstructed at standard synchronous rates so the leaderboard basis stays
-comparable while actual spend is roughly half.
+Batch ids and evaluation identity persist under `$RUN_DIR/us/batches/`. A rerun
+validates that identity before polling and resumes until the spend mirror,
+completion record (`by_model/<model>.batch.json`), and model CSV are published
+in that order. If a run stops after installing the mirror and marker but before
+renaming the CSV, the next matching rerun recovers the checksum-matched staged
+CSV or replays the saved rounds, whatever the repair cap, without submitting a
+new one. Replay uses a disposable copy of the spend ledger. The CSV, a missing
+or damaged mirror and a missing batch ledger are installed only when they match
+the completion record, and an existing batch ledger is never overwritten. A
+completed model is skipped when its batch provenance (including effective
+request settings) and CSV checksum match; a missing or damaged spend mirror is
+restored from the verified batch ledger while keeping the CSV intact.
+In-place `reparse_prediction_file()` updates `.batch.json` through a two-phase
+transition under the batch lock while preserving existing valid predictions. The
+command refuses mismatched inputs, legacy CSVs or legacy round state without
+recorded evaluation identity, and unverified output while keeping existing CSVs
+untouched. To redo an evaluation or run different inputs, use a new
+`--output-dir` (replaying historical rounds without recorded provenance requires
+verified migration).
+
+Contract violations are re-requested in bounded repair rounds as follow-up
+batches. Two reporting differences, both deliberate: latency columns are left
+empty (batch round-trips include provider queue time, which is not model
+latency), and cost columns are reconstructed at standard synchronous rates so
+the leaderboard basis stays comparable while actual spend is roughly half.
 The per-model `batches/<model>.spend.jsonl` ledger retains every initial and
 repair result and de-duplicates a resumed batch by its provider batch id and
 custom id. Completed runs mirror it next to the per-model CSV so the combined

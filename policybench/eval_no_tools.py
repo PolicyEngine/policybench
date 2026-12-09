@@ -2050,10 +2050,12 @@ def _coerce_prediction_value(value) -> float | None:
     if isinstance(value, dict):
         return _coerce_prediction_value(value.get("value"))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    if isinstance(value, str):
-        return extract_number(value)
-    return None
+        value = float(value)
+    elif isinstance(value, str):
+        value = extract_number(value)
+    else:
+        return None
+    return value if value is not None and math.isfinite(value) else None
 
 
 def _parse_json_object_string(value):
@@ -2206,7 +2208,7 @@ def _extract_terminal_explanation_value(explanation: str) -> float | None:
     match = EXPLANATION_VALUE_RE.search(explanation.strip())
     if not match:
         return None
-    return float(match.group(1).replace("$", "").replace(",", ""))
+    return _coerce_prediction_value(match.group(1))
 
 
 def _numeric_values_match(left: float, right: float) -> bool:

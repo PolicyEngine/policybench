@@ -593,6 +593,17 @@ def test_terminal_explanation_value_rescues_missing_structured_value():
     assert predictions["head_medicare_eligible"] == 0.0
     assert explanations["head_medicare_eligible"].endswith("value = 0")
 
+    # A decimal trailer too large for a float overflows to infinity, which is
+    # neither a usable value nor a valid explanation trailer.
+    predictions, explanations = _enforce_explanation_value_contract(
+        {"head_medicare_eligible": None},
+        {"head_medicare_eligible": f"Head is age 63. value = {'1' * 400}"},
+        ["head_medicare_eligible"],
+    )
+
+    assert predictions["head_medicare_eligible"] is None
+    assert explanations["head_medicare_eligible"] is None
+
 
 def test_no_tools_prompt_includes_nonzero_raw_inputs_across_entities(rich_scenario):
     """Prompt should expose the same raw nonzero inputs passed to PE."""
