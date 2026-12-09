@@ -307,11 +307,12 @@ completion record (`by_model/<model>.batch.json`), and model CSV are published
 in that order. If a run stops after installing the mirror and marker but before
 renaming the CSV, the next matching rerun recovers the checksum-matched staged
 CSV or replays the saved rounds, whatever the repair cap, without submitting a
-new one. Replay uses a disposable copy of the spend ledger, and the CSV and a
-missing or damaged mirror are installed only when they match the completion
-record. A completed model is skipped when its batch provenance (including
-effective request settings) and CSV checksum match; a missing or damaged spend
-mirror is restored from the verified batch ledger while keeping the CSV intact.
+new one. Replay uses a disposable copy of the spend ledger. The CSV, a missing
+or damaged mirror and a missing batch ledger are installed only when they match
+the completion record, and an existing batch ledger is never overwritten. A
+completed model is skipped when its batch provenance (including effective
+request settings) and CSV checksum match; a missing or damaged spend mirror is
+restored from the verified batch ledger while keeping the CSV intact.
 In-place `reparse_prediction_file()` updates `.batch.json` through a two-phase
 transition under the batch lock while preserving existing valid predictions. The
 command refuses mismatched inputs, legacy CSVs or legacy round state without

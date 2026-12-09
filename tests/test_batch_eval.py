@@ -4,6 +4,7 @@ import hashlib
 import itertools
 import json
 import random
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -898,13 +899,21 @@ class ScriptedAdapter(FakeAdapter):
 
 
 def _run_batch_script(
-    run_dir, scenario, programs, script, *, model_id, adapter=None, log=None
+    run_dir,
+    scenario,
+    programs,
+    script,
+    *,
+    model_id,
+    adapter=None,
+    log=None,
+    model_name=None,
 ):
     adapter = adapter or ScriptedAdapter(script)
     frame = run_batch_eval(
         scenarios=[scenario],
         programs=programs,
-        model_name=model_id,
+        model_name=model_name or model_id,
         model_id=model_id,
         run_dir=run_dir,
         adapter=adapter,
@@ -1533,11 +1542,13 @@ def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
     assert adapter.status_calls == status_calls
 
 
-def _stop_publication_before_csv_rename(tmp_path, scenario, monkeypatch, script):
+def _stop_publication_before_csv_rename(
+    tmp_path, scenario, monkeypatch, script, *, model_name=WHOLE_SCENARIO_MODEL
+):
     """Run at cap 1 until publication stops after the marker, before the CSV."""
     monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 1)
     adapter = ScriptedAdapter(script)
-    output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
+    output = tmp_path / "by_model" / f"{model_name}.csv"
     real_replace = batch_eval.os.replace
 
     def fail_on_csv_rename(src, dst):
@@ -1554,6 +1565,7 @@ def _stop_publication_before_csv_rename(tmp_path, scenario, monkeypatch, script)
             script,
             model_id=WHOLE_SCENARIO_MODEL,
             adapter=adapter,
+            model_name=model_name,
         )
     monkeypatch.setattr(batch_eval.os, "replace", real_replace)
     assert batch_eval._staged_csv_path(output).exists()
@@ -1564,6 +1576,30 @@ def _stop_publication_before_csv_rename(tmp_path, scenario, monkeypatch, script)
 
     monkeypatch.setattr(adapter, "submit", refuse_submit)
     return adapter, output
+
+
+def _record_installs(monkeypatch, *destinations):
+    """Record, in order, every ``os.replace`` onto one of ``destinations``."""
+    installs = []
+    real_replace = batch_eval.os.replace
+
+    def recording_replace(src, dst):
+        if Path(dst) in destinations:
+            installs.append(Path(dst))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(batch_eval.os, "replace", recording_replace)
+    return installs
+
+
+def _temporary_files(run_dir):
+    """Names of temporary files left in ``batches/`` and ``by_model/``."""
+    return sorted(
+        path.name
+        for folder in (run_dir / "batches", run_dir / "by_model")
+        for path in folder.iterdir()
+        if path.suffix == ".tmp"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1761,6 +1797,7 @@ def test_replay_restores_mirror_when_both_ledger_copies_are_lost(
     ledger.unlink()
     marker = output.with_suffix(".batch.json")
     recorded = marker.read_bytes()
+    installs = _record_installs(monkeypatch, ledger, mirror, staged, output)
 
     monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 2)
     submissions_before = len(adapter.submissions)
@@ -1775,9 +1812,13 @@ def test_replay_restores_mirror_when_both_ledger_copies_are_lost(
         log=messages.append,
     )
 
-    # The replayed ledger reproduces spend_mirror_sha256, so it stands in.
+    # Each copy arrives by rename: both ledger copies first, the CSV last.
+    assert installs == [ledger, mirror, staged, output]
+    # The replayed ledger reproduces spend_mirror_sha256, so it stands in for
+    # both copies.
     assert mirror.read_bytes() == mirrored
-    assert not ledger.exists()
+    assert ledger.exists()
+    assert ledger.read_bytes() == mirrored
     assert output.read_bytes() == published
     assert marker.read_bytes() == recorded
     assert len(adapter.submissions) == submissions_before
@@ -1786,6 +1827,459 @@ def test_replay_restores_mirror_when_both_ledger_copies_are_lost(
         f"[{WHOLE_SCENARIO_MODEL}] restored missing or damaged spend mirror "
         "from a replay that matched the recorded checksum"
     ) in messages
+    assert (
+        f"[{WHOLE_SCENARIO_MODEL}] recreated missing batch spend ledger from "
+        "bytes that match the recorded checksum"
+    ) in messages
+
+    # With the batch ledger back, a later loss of the mirror needs no replay.
+    mirror.unlink()
+    status_calls_before = adapter.status_calls
+    messages.clear()
+    _, cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+        log=messages.append,
+    )
+
+    assert adapter.status_calls == status_calls_before
+    assert len(adapter.submissions) == submissions_before
+    assert mirror.read_bytes() == mirrored
+    assert ledger.read_bytes() == mirrored
+    assert output.read_bytes() == published
+    assert marker.read_bytes() == recorded
+    assert cells == {"eitc": (5.0, "A. value = 5"), "snap": (None, None)}
+    assert (
+        f"[{WHOLE_SCENARIO_MODEL}] restored missing or damaged spend mirror "
+        "from verified batch ledger"
+    ) in messages
+
+
+def test_replay_never_overwrites_an_existing_batch_ledger(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    staged = batch_eval._staged_csv_path(output)
+    published = staged.read_bytes()
+    staged.unlink()
+    mirror = spend_ledger_path(output)
+    mirrored = mirror.read_bytes()
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    # The mirror verifies; the batch ledger exists but no longer matches.
+    ledger_bytes = ledger.read_bytes()
+    damaged = ledger_bytes[: len(ledger_bytes) // 2]
+    ledger.write_bytes(damaged)
+    marker = output.with_suffix(".batch.json")
+    recorded = marker.read_bytes()
+
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    _, cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+    )
+
+    assert ledger.read_bytes() == damaged
+    assert mirror.read_bytes() == mirrored
+    assert output.read_bytes() == published
+    assert marker.read_bytes() == recorded
+    assert len(adapter.submissions) == submissions_before
+    assert cells == {"eitc": (5.0, "A. value = 5"), "snap": (None, None)}
+
+
+def test_replay_recreates_a_lost_batch_ledger_from_the_verified_mirror(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    staged = batch_eval._staged_csv_path(output)
+    published = staged.read_bytes()
+    staged.unlink()
+    mirror = spend_ledger_path(output)
+    mirrored = mirror.read_bytes()
+    # The mirror survives and verifies; only the batch ledger is lost.
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger.unlink()
+    marker = output.with_suffix(".batch.json")
+    recorded = marker.read_bytes()
+    installs = _record_installs(monkeypatch, ledger, mirror, staged, output)
+
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    messages = []
+    _, cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+        log=messages.append,
+    )
+
+    # The batch ledger arrives by rename before the CSV; the mirror is kept.
+    assert installs == [ledger, staged, output]
+    assert ledger.read_bytes() == mirrored
+    assert mirror.read_bytes() == mirrored
+    assert output.read_bytes() == published
+    assert marker.read_bytes() == recorded
+    assert len(adapter.submissions) == submissions_before
+    assert cells == {"eitc": (5.0, "A. value = 5"), "snap": (None, None)}
+    assert (
+        f"[{WHOLE_SCENARIO_MODEL}] recreated missing batch spend ledger from "
+        "bytes that match the recorded checksum"
+    ) in messages
+    assert _temporary_files(tmp_path) == []
+
+
+@pytest.mark.parametrize("batch_ledger", ["kept", "lost"])
+def test_replay_refuses_csv_and_mirror_published_while_it_polls(
+    tmp_path, scenario, monkeypatch, batch_ledger
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    batch_eval._staged_csv_path(output).unlink()
+    mirror = spend_ledger_path(output)
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger_bytes = ledger.read_bytes()
+    if batch_ledger == "lost":
+        # The mirror verifies when replay starts, so recovery stages a new
+        # batch ledger from it; the refusal must discard that copy.
+        ledger.unlink()
+    marker = output.with_suffix(".batch.json")
+    recorded = marker.read_bytes()
+
+    # eval-no-tools-chunked does not take the batch lock, so it can publish
+    # the same model's CSV and mirror while replay polls the saved rounds.
+    chunked_csv = b"model,scenario_id,variable,prediction\nchunked,s1,eitc,1.0\n"
+    chunked_mirror = b'{"call_key":"chunked","status":"ok"}\n'
+    replay_results = adapter.results
+
+    def results(batch_id):
+        if not output.exists():
+            output.write_bytes(chunked_csv)
+            mirror.write_bytes(chunked_mirror)
+        yield from replay_results(batch_id)
+
+    monkeypatch.setattr(adapter, "results", results)
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"concurrent publication while replay polled "
+            rf"\({WHOLE_SCENARIO_MODEL}\.csv appeared, "
+            rf"{WHOLE_SCENARIO_MODEL}\.csv\.spend\.jsonl changed\)"
+        ),
+    ):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+
+    assert output.read_bytes() == chunked_csv
+    assert mirror.read_bytes() == chunked_mirror
+    assert sorted(path.name for path in output.parent.iterdir()) == sorted(
+        [output.name, mirror.name, marker.name]
+    )
+    assert marker.read_bytes() == recorded
+    if batch_ledger == "kept":
+        assert ledger.read_bytes() == ledger_bytes
+    else:
+        assert not ledger.exists()
+    assert _temporary_files(tmp_path) == []
+    assert len(adapter.submissions) == submissions_before
+
+
+def test_replay_refuses_a_mirror_deleted_while_it_polls(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    batch_eval._staged_csv_path(output).unlink()
+    mirror = spend_ledger_path(output)
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger_bytes = ledger.read_bytes()
+    marker = output.with_suffix(".batch.json")
+    recorded = marker.read_bytes()
+    replay_results = adapter.results
+
+    def results(batch_id):
+        mirror.unlink(missing_ok=True)
+        yield from replay_results(batch_id)
+
+    monkeypatch.setattr(adapter, "results", results)
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    refusal = None
+    try:
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+    except ValueError as error:
+        refusal = str(error)
+
+    # File state first: a re-check that missed the deletion would restore the
+    # mirror, install the CSV and return normally.
+    assert not mirror.exists()
+    assert not output.exists()
+    assert sorted(path.name for path in output.parent.iterdir()) == [marker.name]
+    assert ledger.read_bytes() == ledger_bytes
+    assert marker.read_bytes() == recorded
+    assert _temporary_files(tmp_path) == []
+    assert len(adapter.submissions) == submissions_before
+    assert refusal is not None
+    assert (
+        "concurrent publication while replay polled "
+        f"({WHOLE_SCENARIO_MODEL}.csv.spend.jsonl disappeared)"
+    ) in refusal
+
+
+def test_replay_refuses_mirror_written_while_unverifiable_replay_polls(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    batch_eval._staged_csv_path(output).unlink()
+    mirror = spend_ledger_path(output)
+    mirror.unlink()
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    # Neither ledger copy survives, and replay rebuilds the same records but
+    # cannot reproduce these noncanonical recorded bytes.
+    source = b"".join(b" " + line + b"\n" for line in ledger.read_bytes().splitlines())
+    ledger.unlink()
+    marker = output.with_suffix(".batch.json")
+    record = json.loads(marker.read_text(encoding="utf-8"))
+    record["spend_mirror_sha256"] = hashlib.sha256(source).hexdigest()
+    marker.write_text(json.dumps(record), encoding="utf-8")
+    recorded = marker.read_bytes()
+
+    # Another writer puts the recorded bytes at the mirror path while replay
+    # polls, so the mirror verifies at the output checks although recovery
+    # holds no verified bytes of its own.
+    replay_results = adapter.results
+
+    def results(batch_id):
+        if not mirror.exists():
+            mirror.write_bytes(source)
+        yield from replay_results(batch_id)
+
+    monkeypatch.setattr(adapter, "results", results)
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"concurrent publication while replay polled "
+            rf"\({WHOLE_SCENARIO_MODEL}\.csv\.spend\.jsonl appeared\)"
+        ),
+    ):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+
+    assert mirror.read_bytes() == source
+    assert not ledger.exists()
+    assert sorted(path.name for path in output.parent.iterdir()) == sorted(
+        [mirror.name, marker.name]
+    )
+    assert marker.read_bytes() == recorded
+    assert _temporary_files(tmp_path) == []
+    assert len(adapter.submissions) == submissions_before
+
+
+def test_replay_refuses_a_csv_published_before_it_starts(
+    tmp_path, scenario, monkeypatch
+):
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    batch_eval._staged_csv_path(output).unlink()
+    mirror = spend_ledger_path(output)
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger_bytes = ledger.read_bytes()
+    marker = output.with_suffix(".batch.json")
+    recorded = marker.read_bytes()
+
+    # eval-no-tools-chunked skips the batch lock, so it can publish after the
+    # completion check finds no CSV and before recovery starts.
+    chunked_csv = b"model,scenario_id,variable,prediction\nchunked,s1,eitc,1.0\n"
+    chunked_mirror = b'{"call_key":"chunked","status":"ok"}\n'
+    real_validate = batch_eval._validate_identity_if_present
+
+    def validate_then_publish(*args, **kwargs):
+        persisted = real_validate(*args, **kwargs)
+        output.write_bytes(chunked_csv)
+        mirror.write_bytes(chunked_mirror)
+        return persisted
+
+    monkeypatch.setattr(
+        batch_eval, "_validate_identity_if_present", validate_then_publish
+    )
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    status_calls_before = adapter.status_calls
+    with pytest.raises(
+        ValueError,
+        match=(
+            rf"{WHOLE_SCENARIO_MODEL}\.csv appeared after this run found it "
+            r"missing, so it was published without taking the batch lock"
+        ),
+    ):
+        _run_batch_script(
+            tmp_path,
+            scenario,
+            programs,
+            script,
+            model_id=WHOLE_SCENARIO_MODEL,
+            adapter=adapter,
+        )
+
+    assert output.read_bytes() == chunked_csv
+    assert mirror.read_bytes() == chunked_mirror
+    assert sorted(path.name for path in output.parent.iterdir()) == sorted(
+        [output.name, mirror.name, marker.name]
+    )
+    assert marker.read_bytes() == recorded
+    assert ledger.read_bytes() == ledger_bytes
+    assert _temporary_files(tmp_path) == []
+    # Refused before replay: nothing polled, nothing submitted.
+    assert adapter.status_calls == status_calls_before
+    assert len(adapter.submissions) == submissions_before
+
+
+def test_replay_runs_only_the_renames_after_the_recheck(
+    tmp_path, scenario, monkeypatch
+):
+    """After its last read of the destinations, recovery only renames."""
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script
+    )
+    staged = batch_eval._staged_csv_path(output)
+    published = staged.read_bytes()
+    staged.unlink()
+    mirror = spend_ledger_path(output)
+    mirror.unlink()
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger.unlink()
+
+    events = []
+    real_replace = batch_eval.os.replace
+    real_sha = batch_eval._sha256_or_none
+    real_staged = batch_eval._staged_batch_file
+
+    def recording_replace(src, dst):
+        events.append(("replace", Path(dst)))
+        return real_replace(src, dst)
+
+    def recording_sha(path):
+        events.append(("read", Path(path)))
+        return real_sha(path)
+
+    @contextmanager
+    def recording_staged(path, **kwargs):
+        events.append(("stage", Path(path)))
+        with real_staged(path, **kwargs) as temporary:
+            yield temporary
+
+    monkeypatch.setattr(batch_eval.os, "replace", recording_replace)
+    monkeypatch.setattr(batch_eval, "_sha256_or_none", recording_sha)
+    monkeypatch.setattr(batch_eval, "_staged_batch_file", recording_staged)
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 2)
+    _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+        log=lambda message: events.append(("log", message)),
+    )
+
+    last_read = max(i for i, event in enumerate(events) if event[0] == "read")
+    assert events[last_read + 1 : last_read + 5] == [
+        ("replace", ledger),
+        ("replace", mirror),
+        ("replace", staged),
+        ("replace", output),
+    ]
+    assert output.read_bytes() == published
+
+
+def test_replay_fits_a_220_character_model_name(tmp_path, scenario, monkeypatch):
+    # Every name recovery writes must fit a 255-byte filename limit, including
+    # the temporary suffix that each upsert adds to the disposable ledger.
+    model_name = "m" * 220
+    programs = ["eitc", "snap"]
+    script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+    adapter, output = _stop_publication_before_csv_rename(
+        tmp_path, scenario, monkeypatch, script, model_name=model_name
+    )
+    staged = batch_eval._staged_csv_path(output)
+    published = staged.read_bytes()
+    staged.unlink()
+    batches = tmp_path / "batches"
+    ledger_bytes = (batches / f"{model_name}.spend.jsonl").read_bytes()
+
+    monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    submissions_before = len(adapter.submissions)
+    _, cells, _ = _run_batch_script(
+        tmp_path,
+        scenario,
+        programs,
+        script,
+        model_id=WHOLE_SCENARIO_MODEL,
+        adapter=adapter,
+        model_name=model_name,
+    )
+
+    assert output.read_bytes() == published
+    assert (batches / f"{model_name}.spend.jsonl").read_bytes() == ledger_bytes
+    assert len(adapter.submissions) == submissions_before
+    assert cells == {"eitc": (5.0, "A. value = 5"), "snap": (None, None)}
+    assert not [path.name for path in batches.iterdir() if path.suffix == ".tmp"]
 
 
 def test_replay_refuses_unverifiable_ledger_when_both_copies_are_lost(

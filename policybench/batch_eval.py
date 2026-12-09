@@ -52,7 +52,7 @@ import json
 import os
 import tempfile
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 
 try:
     import fcntl
@@ -995,10 +995,13 @@ def _batch_output_lock(output: Path) -> Iterator[None]:
 
 
 @contextmanager
-def _staged_batch_file(path: Path) -> Iterator[Path]:
+def _staged_batch_file(path: Path, *, prefix: str | None = None) -> Iterator[Path]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
+        dir=path.parent,
+        prefix=prefix or f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
     ) as temporary:
         staged = Path(temporary.name)
     try:
@@ -1010,6 +1013,14 @@ def _staged_batch_file(path: Path) -> Iterator[Path]:
 def _file_sha256(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _sha256_or_none(path: Path) -> str | None:
+    """Return a file's sha256, or None when nothing exists at ``path``."""
+    try:
+        return _file_sha256(path)
+    except FileNotFoundError:
+        return None
 
 
 def _batch_request_settings(model_id: str, units: list[BatchUnit]) -> dict:
@@ -1464,8 +1475,21 @@ def _recover_recorded_batch_locked(
     of the spend ledger, so neither ``batches/<model>.spend.jsonl`` nor the
     ``by_model`` mirror changes during replay. The CSV and any ledger bytes for
     the mirror are checked against the completion record before anything is
-    installed, and the mirror receives the checksum-matched original bytes.
+    installed. A missing batch ledger and a missing or damaged mirror then
+    receive the checksum-matched original bytes, and the CSV goes last; an
+    existing batch ledger is never overwritten.
+
+    ``eval-no-tools-chunked`` writes the same CSV and mirror without taking the
+    batch lock. The caller found no CSV while holding the lock, so a CSV that
+    exists when recovery starts was published without it, and recovery
+    refuses. Recovery also refuses if the CSV or the mirror appeared,
+    disappeared or changed by the re-check just before the renames. Either
+    refusal installs nothing. A publication that lands between that re-check
+    and the renames is still replaced: the check narrows the race to that
+    moment but does not close it.
     """
+    mirror_path = ledger_path_for(output)
+    destinations = {path: _sha256_or_none(path) for path in (output, mirror_path)}
     provenance_path = output.with_suffix(".batch.json")
     stored = json.loads(provenance_path.read_text(encoding="utf-8"))
 
@@ -1473,6 +1497,15 @@ def _recover_recorded_batch_locked(
         return ValueError(
             f"Cannot publish replayed batch CSV {output}: {reason}. "
             "Use a new --output-dir to keep this completion record intact."
+        )
+
+    if destinations[output] is not None:
+        # The caller found no CSV under the batch lock, and every writer that
+        # takes the lock is shut out until recovery ends.
+        raise refuse(
+            f"{output.name} appeared after this run found it missing, so it was "
+            "published without taking the batch lock (eval-no-tools-chunked "
+            "writes it that way). Nothing was installed"
         )
 
     expected_mirror_sha = stored.get("spend_mirror_sha256")
@@ -1487,7 +1520,19 @@ def _recover_recorded_batch_locked(
             return None
         return data
 
-    mirror_path = ledger_path_for(output)
+    def concurrent_changes() -> list[str]:
+        changes = []
+        for path, before in destinations.items():
+            after = _sha256_or_none(path)
+            if after != before:
+                if before is None:
+                    changes.append(f"{path.name} appeared")
+                elif after is None:
+                    changes.append(f"{path.name} disappeared")
+                else:
+                    changes.append(f"{path.name} changed")
+        return changes
+
     original_ledger = verified_ledger_bytes(mirror_path)
     if original_ledger is None:
         original_ledger = verified_ledger_bytes(spend_ledger_path)
@@ -1504,7 +1549,8 @@ def _recover_recorded_batch_locked(
         seed = spend_ledger_path.read_bytes()
     else:
         seed = b""
-    with _staged_batch_file(spend_ledger_path) as replay_ledger:
+    # A short name leaves room for the temporary suffix of each upsert.
+    with _staged_batch_file(spend_ledger_path, prefix=".replay-") as replay_ledger:
         replay_ledger.write_bytes(seed)
         frame, _ = _run_batch_rounds_locked(
             spend_ledger_path=replay_ledger, log=log, replay_only=True, **round_kwargs
@@ -1515,7 +1561,8 @@ def _recover_recorded_batch_locked(
             original_ledger = verified_ledger_bytes(replay_ledger)
 
     staged_csv = _staged_csv_path(output)
-    with _staged_batch_file(output) as temp_csv:
+    with ExitStack() as staging:
+        temp_csv = staging.enter_context(_staged_batch_file(output))
         frame.to_csv(temp_csv, index=False)
         if _file_sha256(temp_csv) != stored.get("csv_sha256"):
             raise refuse("CSV sha256 differs from batch provenance")
@@ -1524,18 +1571,41 @@ def _recover_recorded_batch_locked(
         install_mirror = verified_ledger_bytes(mirror_path) is None
         if install_mirror and original_ledger is None:
             raise refuse("missing or damaged spend mirror")
-        # Every recovered artifact matches the completion record; install the
-        # mirror (if needed) and then the CSV last.
+        # Every recovered artifact matches the completion record. Stage the
+        # verified ledger bytes for a missing batch ledger and a missing or
+        # damaged mirror, then check the destinations right before the renames.
+        install_ledger = original_ledger is not None and not spend_ledger_path.exists()
+        if install_ledger:
+            temp_ledger = staging.enter_context(_staged_batch_file(spend_ledger_path))
+            temp_ledger.write_bytes(original_ledger)
         if install_mirror:
-            with _staged_batch_file(mirror_path) as staged_mirror:
-                staged_mirror.write_bytes(original_ledger)
-                os.replace(staged_mirror, mirror_path)
-            log(
-                f"[{output.stem}] restored missing or damaged spend mirror "
-                f"from {mirror_source}"
+            temp_mirror = staging.enter_context(_staged_batch_file(mirror_path))
+            temp_mirror.write_bytes(original_ledger)
+        changed = concurrent_changes()
+        if changed:
+            raise refuse(
+                f"concurrent publication while replay polled ({', '.join(changed)}); "
+                "eval-no-tools-chunked writes these paths without taking the "
+                "batch lock. Nothing was installed"
             )
+        # Install the verified ledger bytes first and the CSV last, with nothing
+        # but the renames after the re-check; log once they are done.
+        if install_ledger:
+            os.replace(temp_ledger, spend_ledger_path)
+        if install_mirror:
+            os.replace(temp_mirror, mirror_path)
         os.replace(temp_csv, staged_csv)
-    os.replace(staged_csv, output)
+        os.replace(staged_csv, output)
+    if install_ledger:
+        log(
+            f"[{output.stem}] recreated missing batch spend ledger from bytes "
+            "that match the recorded checksum"
+        )
+    if install_mirror:
+        log(
+            f"[{output.stem}] restored missing or damaged spend mirror "
+            f"from {mirror_source}"
+        )
     log(f"[{output.stem}] wrote {output} ({len(frame):,} rows)")
     return frame
 
