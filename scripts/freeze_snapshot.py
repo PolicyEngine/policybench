@@ -60,6 +60,7 @@ from policybench.adjudications import (
     load_adjudications,
     unresolved_suspect_cases,
     verify_adjudications_applied,
+    verify_annotation_csv_bytes,
 )
 from policybench.analysis import (
     refuse_reasoning_effort_override,
@@ -1461,6 +1462,9 @@ def freeze_annotations() -> dict[str, str]:
         "us_case_reference_explanations.csv",
     ):
         copy_exact(SOURCE_ANNOTATIONS / name, ANNOTATIONS_DEST / name)
+        # The checks below read the copies with pandas, which ends a field at
+        # a NUL; the freeze publishes them byte for byte.
+        verify_annotation_csv_bytes(ANNOTATIONS_DEST / name)
 
     # Every developer adjudication must already be applied upstream (the
     # bundle feeds the published payload), so the frozen copies carry the

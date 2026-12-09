@@ -230,15 +230,19 @@ def adjudication_note_problem(note: str, entry: dict | None) -> str | None:
 
     The marker (``Developer adjudication (``) may appear nowhere else in the
     note: not in the prose, not after the sentence, and not glued to the text
-    before it. Only the sentence's own reasoning and reference basis, which
-    are free text, may hold it. So a second block, a stale one with an
-    earlier date or judge attribution, and a copy of the current one fail
-    however they are separated.
+    before it. Only the current sentence itself may hold more than its own
+    header (its free-text reasoning or reference basis may quote the marker,
+    for example). So a second block, a stale one with an earlier date or
+    judge attribution, and a copy of the current one fail however they are
+    separated.
 
     Limits: the marker is literal and case-sensitive, so a block reworded
     away from it is not recognized. Text after the sentence that holds no
     marker passes as amendment prose, so the tail of an older sentence of
-    which the current one is a prefix cannot be told apart from it.
+    which the current one is a prefix cannot be told apart from it. The rule
+    sees the note it is given: pandas' default CSV reader ends a field at a
+    NUL, so a caller that reads a published file must also refuse NULs
+    (:func:`verify_annotation_csv_bytes`).
     """
     if entry is None:
         blocks = note.count(_ADJUDICATION_MARKER)
@@ -440,6 +444,23 @@ def verify_adjudications_applied(
         problem = adjudication_note_problem(note, None)
         if problem:
             raise AdjudicationError(f"case note for {list(key)} {problem}")
+
+
+def verify_annotation_csv_bytes(path: Path) -> None:
+    """Raise if an annotation CSV holds a NUL byte.
+
+    pandas' default (C) CSV reader ends a field at a NUL, so the text after
+    one, such as a stale adjudication block, never reaches the frames that
+    verify_adjudications_applied checks, while the freeze publishes the file
+    byte for byte. No annotation CSV on main has held a NUL, so any NUL is
+    refused.
+    """
+    count = path.read_bytes().count(b"\x00")
+    if count:
+        raise AdjudicationError(
+            f"{path} holds {count} NUL byte(s); pandas' CSV reader would hide "
+            "the text after each from verify_adjudications_applied"
+        )
 
 
 def _note_text(value: object) -> str:

@@ -22,6 +22,7 @@ from policybench.adjudications import (
     parse_adjudications,
     unresolved_suspect_cases,
     verify_adjudications_applied,
+    verify_annotation_csv_bytes,
 )
 from policybench.annotation_taxonomy import (
     FAILURE_SOURCE_VALUES,
@@ -929,8 +930,89 @@ def test_newlines_survive_a_csv_round_trip(keep_default_na):
     read = pd.read_csv(
         io.StringIO(out_cases.to_csv(index=False)), keep_default_na=keep_default_na
     )
+    assert read.loc[0, "case_annotation"] == out_cases.loc[0, "case_annotation"]
     assert "\r\n" in read.loc[0, "case_annotation"]
+    assert "\nDeveloper adjudication (" in read.loc[0, "case_annotation"]
     verify_adjudications_applied(out_rows, read, [entry])
+
+
+def _nul_notes(cases: pd.DataFrame, note: str) -> pd.DataFrame:
+    """The case notes with a stale block after a NUL: on the current note of
+    the decided case, and on the undecided case's note."""
+    stale = adjudication_sentence(STALE_BLOCKS["earlier_date"])
+    cases = _with_note(cases, 0, note + "\x00" + stale)
+    return _with_note(cases, 1, "note two.\x00" + stale)
+
+
+def test_a_nul_hides_a_stale_block_from_pandas_but_not_from_the_byte_check(
+    tmp_path,
+):
+    """pandas' default CSV reader ends a field at a NUL, so the frames the
+    verifier sees lose a stale block that the file still publishes; the byte
+    check refuses the file."""
+    rows, cases, note, _ = _applied()
+    path = tmp_path / "us_case_notes.csv"
+    _nul_notes(cases, note).to_csv(path, index=False)
+    read = pd.read_csv(path)
+    assert read["case_annotation"].tolist() == [note, "note two."]
+    verify_adjudications_applied(rows, read, [_entry()])
+    with pytest.raises(AdjudicationError, match="2 NUL byte"):
+        verify_annotation_csv_bytes(path)
+    cases.to_csv(path, index=False)
+    verify_annotation_csv_bytes(path)
+
+
+def _freezer():
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import freeze_snapshot
+    finally:
+        sys.path.remove(str(ROOT / "scripts"))
+    return freeze_snapshot
+
+
+ANNOTATION_CSVS = (
+    "us_audit_row_annotations.csv",
+    "us_case_notes.csv",
+    "us_case_reference_explanations.csv",
+)
+
+
+@pytest.mark.parametrize("nul_in", [None, *ANNOTATION_CSVS])
+def test_the_freeze_refuses_an_annotation_csv_with_a_nul(tmp_path, monkeypatch, nul_in):
+    """freeze_annotations, which every release's freeze runs, copies the
+    annotation CSVs byte for byte and then reads them with pandas; it refuses
+    a NUL in any of them before that read can hide the text after it."""
+    freezer = _freezer()
+    source, dest = tmp_path / "bundle", tmp_path / "annotations"
+    source.mkdir()
+    dest.mkdir()
+    (dest / freezer.ADJUDICATIONS_NAME).write_text(
+        json.dumps({"adjudications": [_entry()]})
+    )
+    rows, cases, note, _ = _applied()
+    frames = {
+        "us_audit_row_annotations.csv": rows,
+        "us_case_notes.csv": cases,
+        "us_case_reference_explanations.csv": cases[CASE_KEY],
+    }
+    for name, frame in frames.items():
+        frame.to_csv(source / name, index=False)
+    if nul_in == "us_case_notes.csv":
+        _nul_notes(cases, note).to_csv(source / nul_in, index=False)
+    elif nul_in is not None:
+        with (source / nul_in).open("a") as stream:
+            stream.write("us,scenario_009\x00,x\n")
+    monkeypatch.setattr(freezer, "SOURCE_ANNOTATIONS", source)
+    monkeypatch.setattr(freezer, "ANNOTATIONS_DEST", dest)
+    if nul_in is None:
+        files = freezer.freeze_annotations()
+        assert set(files) == {*ANNOTATION_CSVS, freezer.ADJUDICATIONS_NAME}
+    else:
+        with pytest.raises(AdjudicationError, match="NUL byte"):
+            freezer.freeze_annotations()
 
 
 def test_an_empty_note_read_as_missing_is_an_empty_note():
