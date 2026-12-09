@@ -20,10 +20,6 @@ from policybench.eval_no_tools import (
 )
 from policybench.reparse_predictions import reparse_predictions_frame
 from policybench.scenarios import load_scenarios_from_manifest
-from policybench.spend_ledger import (
-    LEDGER_CALL_KEYS_COLUMN,
-    serialize_ledger_call_keys,
-)
 
 KEY_COLUMNS = ["model", "scenario_id", "variable"]
 
@@ -218,7 +214,6 @@ def _empty_repair_row(
         "provider_response_id": None,
         "provider_system_fingerprint": None,
         "provider_resolved_model": None,
-        LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys([]),
         "live_calls": 0,
         "cache_hit_calls": 0,
         "live_elapsed_seconds": None,
@@ -280,9 +275,6 @@ def repair_prediction_row(
                     "provider_system_fingerprint"
                 ),
                 "provider_resolved_model": result.get("provider_resolved_model"),
-                LEDGER_CALL_KEYS_COLUMN: serialize_ledger_call_keys(
-                    result.get(LEDGER_CALL_KEYS_COLUMN)
-                ),
                 "live_calls": result.get("live_calls"),
                 "cache_hit_calls": result.get("cache_hit_calls"),
                 "live_elapsed_seconds": result.get("live_elapsed_seconds"),
@@ -475,13 +467,13 @@ def merge_row_repair_predictions(
         valid = pd.DataFrame(columns=repair.columns)
 
     merged = source.copy()
-    # A repair written before the call-provenance columns (or the ledger call
-    # keys) existed says nothing about its request, so the row it replaces
-    # loses the source's values: they described the replaced request, and kept
-    # beside the repair's time they could exceed it.
+    # A repair written before the call-provenance columns existed says nothing
+    # about its request, so the row it replaces loses the source's values:
+    # they described the replaced request, and kept beside the repair's time
+    # they could exceed it.
     unknown_provenance = [
         column
-        for column in (*NO_TOOLS_CALL_PROVENANCE_COLUMNS, LEDGER_CALL_KEYS_COLUMN)
+        for column in NO_TOOLS_CALL_PROVENANCE_COLUMNS
         if column in merged.columns and column not in valid.columns
     ]
     if not valid.empty:

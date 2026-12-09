@@ -1,8 +1,5 @@
 """Configuration constants for PolicyBench."""
 
-import math
-from collections.abc import Iterable
-
 from policybench.spec import (
     DEFAULT_PROGRAM_SET,
     available_spec_ids,
@@ -508,49 +505,6 @@ def override_token_cost(
         + cache_write * cache_write_rate
         + completion_tokens * output_rate
     )
-
-
-def _recorded_token_count(value) -> float | None:
-    try:
-        count = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return count if math.isfinite(count) and count >= 0 else None
-
-
-def override_cost_for_usage(
-    rows: Iterable[dict],
-    model: str,
-    rates: dict[str, float],
-    *,
-    per_request: bool = False,
-) -> float | None:
-    """Price rows that recorded both counts, keeping fractional row shares.
-
-    Only physical request records can establish the long-context tier.
-    """
-    total = None
-    for row in rows:
-        prompt = _recorded_token_count(row.get("prompt_tokens"))
-        completion = _recorded_token_count(row.get("completion_tokens"))
-        if prompt is None or completion is None:
-            continue
-        cached, cache_write = bounded_cache_tokens(
-            prompt,
-            _recorded_token_count(row.get("cached_prompt_tokens")) or 0,
-            _recorded_token_count(row.get("cache_write_prompt_tokens")) or 0,
-        )
-        cost = override_token_cost(
-            model,
-            rates,
-            prompt,
-            completion,
-            cached,
-            cache_write,
-            per_request=per_request,
-        )
-        total = (total or 0.0) + cost
-    return total
 
 
 # Current output set. The benchmark contains signed household net-income

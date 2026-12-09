@@ -56,7 +56,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.config import MODELS, get_programs, override_cost_for_usage
+from policybench.config import MODELS, get_programs
 from policybench.model_cards import (
     PROMPT_CONTRACT_VERSION,
     answer_contract_for,
@@ -70,10 +70,8 @@ from policybench.policyengine_runtime import (
     POLICYENGINE_PROVENANCE_NOT_REUSED,
 )
 from policybench.spend_ledger import (
-    LEDGER_CALL_KEYS_COLUMN,
     SPEND_LEDGER_SUFFIX,
     count_budget_escalations,
-    parse_ledger_call_keys,
     read_spend_ledger,
 )
 
@@ -135,80 +133,6 @@ class RunState:
             return None
         per = self.spent_usd / len(self.completed)
         return per * self.total
-
-
-@dataclass(frozen=True)
-class _LedgerSpend:
-    """One spend-ledger record as the disk meter prices it."""
-
-    call_key: str | None
-    response_id: str | None
-    live: bool
-    recorded: float | None
-    estimate: float | None
-
-    @property
-    def figure(self) -> float | None:
-        return self.recorded if self.recorded is not None else self.estimate
-
-
-@dataclass(frozen=True)
-class _CsvSpendGroup:
-    """The rows of one request group in a scenario CSV that the meter prices.
-
-    A live-only group, or a mixed live/replay group whose rows carry ledger
-    call keys. Rows carry apportioned shares of the group's charge and tokens,
-    so the shares are summed, never repeated.
-    """
-
-    call_keys: tuple[str, ...] | None
-    response_id: str | None
-    live_calls: int
-    cache_hit_calls: int
-    recorded: float | None
-    all_recorded: bool
-    estimate: float | None
-
-    @property
-    def figure(self) -> float | None:
-        if self.recorded is None and self.estimate is None:
-            return None
-        return (self.recorded or 0.0) + (self.estimate or 0.0)
-
-
-def _metered_group_spend(
-    group: _CsvSpendGroup, covered: list[_LedgerSpend], fully_covered: bool
-) -> float:
-    """Count a CSV group and the ledger records proven to be its calls once.
-
-    A physical call takes its ledger record's recorded cost, else the CSV's
-    recorded charge for it, else the larger token estimate. Only a CSV group
-    whose every call is proven covered gives way to the ledger. With
-    partial coverage the group counts the larger of its own charge and its
-    covered records' figures, so neither an uncovered call nor the overlap is
-    lost or doubled. A fully covered group of several calls counts that same
-    larger figure when a covered record has no recorded cost: the group's
-    charge sums only the calls that recorded one, so it cannot be split. A
-    mixed group's charge can include a replay's original cost, so the larger
-    figure can overcount by it, never undercount.
-    """
-    if not covered:
-        return group.figure or 0.0
-    if fully_covered:
-        if all(call.recorded is not None for call in covered):
-            return sum(call.recorded for call in covered)
-        if len(covered) == 1:
-            if group.all_recorded and group.recorded is not None:
-                return group.recorded
-            estimates = [
-                value
-                for value in (covered[0].estimate, group.figure)
-                if value is not None
-            ]
-            return max(estimates, default=0.0)
-        # A multi-call group's charge omits calls that recorded no cost, so it
-        # cannot price one covered call on its own: fall through to the max.
-    return max(group.figure or 0.0, sum(call.figure or 0.0 for call in covered))
 
 
 class Supervisor:
@@ -346,14 +270,10 @@ class Supervisor:
 
         # A scenario finished before the call-provenance columns existed is
         # still complete: its rows predate them and leave them empty. A file
-        # with only some of them was not written by any harness version. One
-        # finished before the ledger call keys existed is complete too.
+        # with only some of them was not written by any harness version.
         provenance = set(NO_TOOLS_CALL_PROVENANCE_COLUMNS)
         missing_columns = sorted(
-            set(NO_TOOLS_RESULT_COLUMNS)
-            - provenance
-            - {LEDGER_CALL_KEYS_COLUMN}
-            - set(frame.columns)
+            set(NO_TOOLS_RESULT_COLUMNS) - provenance - set(frame.columns)
         )
         present_provenance = provenance & set(frame.columns)
         if present_provenance and present_provenance != provenance:
@@ -650,245 +570,49 @@ class Supervisor:
             return self._credits_spent_offset + self._credits_spent
         return self._spent_from_disk()
 
-    @staticmethod
-    def _finite_float(value) -> float | None:
-        if isinstance(value, bool):
-            return None
-        try:
-            parsed = float(value)
-        except (TypeError, ValueError, OverflowError):
-            return None
-        return parsed if math.isfinite(parsed) else None
-
-    def _ledger_spend(self, record: dict, override) -> _LedgerSpend:
-        response_id = record.get("provider_response_id")
-        call_key = record.get("call_key")
-        recorded = self._finite_float(record.get("total_cost_usd"))
-        live = not record.get("cache_hit")
-        if not live and recorded is None:
-            recorded = 0.0
-        estimate = None
-        if live and recorded is None and override is not None:
-            estimate = override_cost_for_usage((record,), *override, per_request=True)
-        return _LedgerSpend(
-            call_key=call_key if isinstance(call_key, str) and call_key else None,
-            response_id=(
-                response_id
-                if isinstance(response_id, str) and response_id.strip()
-                else None
-            ),
-            live=live,
-            recorded=recorded,
-            estimate=estimate,
-        )
-
-    @staticmethod
-    def _csv_spend_groups(
-        frame: pd.DataFrame,
-        rows: pd.Index,
-        recorded: pd.Series,
-        is_recorded: pd.Series,
-        override,
-    ) -> list[_CsvSpendGroup]:
-        """Group rows by their call keys, else their response ID.
-
-        A row with neither stands alone: nothing links it to other rows.
-        """
-        if rows.empty:
-            return []
-        members: dict[tuple, list] = {}
-        for row in rows:
-            call_keys = (
-                parse_ledger_call_keys(frame.at[row, LEDGER_CALL_KEYS_COLUMN])
-                if LEDGER_CALL_KEYS_COLUMN in frame
-                else None
-            )
-            response_id = (
-                frame.at[row, "provider_response_id"]
-                if "provider_response_id" in frame
-                else None
-            )
-            if call_keys:
-                key = ("call_keys", call_keys)
-            elif isinstance(response_id, str) and response_id.strip():
-                key = ("response_id", response_id)
-            else:
-                key = ("row", row)
-            members.setdefault(key, []).append(row)
-
-        live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
-        cache_hit_calls = pd.to_numeric(frame["cache_hit_calls"], errors="coerce")
-        groups = []
-        for (kind, value), group_rows in members.items():
-            group_recorded = [row for row in group_rows if is_recorded[row]]
-            unrecorded = [row for row in group_rows if not is_recorded[row]]
-            estimate = None
-            if unrecorded and override is not None:
-                estimate = override_cost_for_usage(
-                    frame.loc[unrecorded].to_dict("records"), *override
-                )
-            groups.append(
-                _CsvSpendGroup(
-                    call_keys=value if kind == "call_keys" else None,
-                    response_id=value if kind == "response_id" else None,
-                    live_calls=int(live_calls[group_rows].max()),
-                    cache_hit_calls=int(cache_hit_calls[group_rows].max()),
-                    recorded=(
-                        float(recorded[group_recorded].sum())
-                        if group_recorded
-                        else None
-                    ),
-                    all_recorded=not unrecorded,
-                    estimate=estimate,
-                )
-            )
-        return groups
-
     def _spent_from_disk(self) -> float:
-        from policybench.eval_no_tools import _price_override_for
-
         total = 0.0
         scen_dir = self.run_dir / SCENARIO_DIR
         if not scen_dir.exists():
             return 0.0
 
-        override = _price_override_for(self.model, self.litellm_id)
-        for index in range(len(self.scenario_ids)):
-            path = self.scenario_csv(index)
-            ledger = [
-                self._ledger_spend(record, override)
-                for record in read_spend_ledger(f"{path}{SPEND_LEDGER_SUFFIX}")
-            ]
-            has_ledger_evidence = any(call.figure is not None for call in ledger)
-
-            try:
-                frame = pd.read_csv(
-                    path,
-                    dtype={"provider_response_id": str, LEDGER_CALL_KEYS_COLUMN: str},
-                )
-            except Exception:
-                total += sum(call.figure or 0.0 for call in ledger)
+        ledger_backed_csvs: set[Path] = set()
+        expected_csvs = [
+            self.scenario_csv(index) for index in range(len(self.scenario_ids))
+        ]
+        for csv_path in expected_csvs:
+            path = Path(f"{csv_path}{SPEND_LEDGER_SUFFIX}")
+            records = read_spend_ledger(path)
+            if not records:
                 continue
-
-            has_provenance = {"live_calls", "cache_hit_calls"} <= set(frame)
-            if has_provenance:
-                live_calls = pd.to_numeric(frame["live_calls"], errors="coerce")
-                cache_hit_calls = pd.to_numeric(
-                    frame["cache_hit_calls"], errors="coerce"
-                )
-                is_replay_only = live_calls.eq(0) & cache_hit_calls.gt(0)
-                is_live_only = live_calls.gt(0) & cache_hit_calls.eq(0)
-                is_mixed = live_calls.gt(0) & cache_hit_calls.gt(0)
-            else:
-                is_replay_only = pd.Series(False, index=frame.index)
-                is_live_only = pd.Series(False, index=frame.index)
-                is_mixed = pd.Series(False, index=frame.index)
-
-            col = frame.get("total_cost_usd")
-            recorded = (
-                pd.to_numeric(col, errors="coerce")
-                if col is not None
-                else pd.Series(dtype=float, index=frame.index)
-            )
-            is_recorded = recorded.notna() & recorded.map(
-                lambda value: math.isfinite(float(value))
-            )
-
-            if not has_ledger_evidence:
-                # No usable ledger evidence: fall back to non-replay-only
-                # recorded CSV charges plus override estimates on unpriced
-                # live-only CSV rows.
-                billable_recorded = is_recorded & ~is_replay_only
-                if billable_recorded.any():
-                    total += float(recorded[billable_recorded].sum())
-                if override is not None and has_provenance:
-                    unpriced_live_rows = frame[~is_recorded & is_live_only]
-                    if not unpriced_live_rows.empty:
-                        estimate = override_cost_for_usage(
-                            unpriced_live_rows.to_dict("records"), *override
-                        )
-                        if estimate is not None:
-                            total += estimate
-                continue
-
-            # Each physical call counts once. A live-only CSV group claims the
-            # live ledger records proven to be its calls: those its call keys
-            # name, else (for files written before the keys) the record with
-            # its response ID, which proves only one call. A mixed live/replay
-            # group takes part only when its rows carry call keys, and claims
-            # the live and replay records they name. Replay-only rows, and
-            # mixed rows written before the keys, never count once the ledger
-            # has evidence. Every unclaimed ledger record counts in full.
-            live_by_key: dict[str, int] = {}
-            replay_by_key: dict[str, int] = {}
-            live_by_response: dict[str, list[int]] = {}
-            for position, call in enumerate(ledger):
-                if not call.live:
-                    if call.call_key is not None:
-                        replay_by_key.setdefault(call.call_key, position)
+            ledger_total = 0.0
+            has_ledger_cost = False
+            for record in records:
+                cost = record.get("total_cost_usd")
+                if cost is None:
                     continue
-                if call.call_key is not None:
-                    live_by_key.setdefault(call.call_key, position)
-                if call.response_id is not None:
-                    live_by_response.setdefault(call.response_id, []).append(position)
-            if LEDGER_CALL_KEYS_COLUMN in frame:
-                has_call_keys = frame[LEDGER_CALL_KEYS_COLUMN].map(
-                    lambda value: bool(parse_ledger_call_keys(value))
-                )
-            else:
-                has_call_keys = pd.Series(False, index=frame.index)
-            claimed: set[int] = set()
-            for group in self._csv_spend_groups(
-                frame,
-                frame.index[is_live_only | (is_mixed & has_call_keys)],
-                recorded,
-                is_recorded,
-                override,
-            ):
-                if group.call_keys is not None:
-                    unique_keys = list(dict.fromkeys(group.call_keys))
-                    positions = [
-                        live_by_key[key]
-                        for key in unique_keys
-                        if key in live_by_key and live_by_key[key] not in claimed
-                    ]
-                    replay_positions = (
-                        [
-                            replay_by_key[key]
-                            for key in unique_keys
-                            if key in replay_by_key
-                            and replay_by_key[key] not in claimed
-                        ]
-                        if group.cache_hit_calls
-                        else []
-                    )
-                    # Every call named, once, and every name in the ledger as
-                    # the kind of call the group counted: live or replay.
-                    fully_covered = (
-                        len(group.call_keys) == group.live_calls + group.cache_hit_calls
-                        and len(positions) == group.live_calls
-                        and len(replay_positions) == group.cache_hit_calls
-                    )
-                    positions += replay_positions
-                elif group.response_id is not None:
-                    positions = [
-                        position
-                        for position in live_by_response.get(group.response_id, [])
-                        if position not in claimed
-                    ]
-                    fully_covered = group.live_calls == 1 and len(positions) == 1
-                else:
-                    positions, fully_covered = [], False
-                claimed.update(positions)
-                total += _metered_group_spend(
-                    group, [ledger[position] for position in positions], fully_covered
-                )
-            total += sum(
-                call.figure or 0.0
-                for position, call in enumerate(ledger)
-                if position not in claimed
-            )
+                try:
+                    parsed_cost = float(cost)
+                except (TypeError, ValueError):
+                    continue
+                if not math.isfinite(parsed_cost):
+                    continue
+                ledger_total += parsed_cost
+                has_ledger_cost = True
+            if has_ledger_cost:
+                ledger_backed_csvs.add(csv_path)
+                total += ledger_total
 
+        for path in expected_csvs:
+            if path in ledger_backed_csvs:
+                continue
+            try:
+                frame = pd.read_csv(path)
+            except Exception:
+                continue
+            col = frame.get("total_cost_usd")
+            if col is not None:
+                total += float(col.fillna(0).sum())
         return total
 
     def budget_allows_dispatch(self) -> bool:

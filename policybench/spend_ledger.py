@@ -12,33 +12,6 @@ logger = logging.getLogger(__name__)
 
 SPEND_LEDGER_SUFFIX = ".spend.jsonl"
 
-# Result column naming the ledger ``call_key`` of every response behind a row
-# (live calls and cache replays alike; failed attempts appear only in the
-# ledger), as a JSON list. Every row of one request group repeats it, so a
-# group's charge can be matched to the ledger records it already covers even
-# when the provider returned no response ID.
-LEDGER_CALL_KEYS_COLUMN = "ledger_call_keys"
-
-
-def serialize_ledger_call_keys(call_keys: Iterable[str] | None) -> str | None:
-    """Encode a request group's call keys as the JSON list a result row stores."""
-    return None if call_keys is None else json.dumps(list(call_keys))
-
-
-def parse_ledger_call_keys(value: object) -> tuple[str, ...] | None:
-    """Decode a row's call keys; ``None`` when the cell is empty or malformed."""
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        call_keys = json.loads(value)
-    except ValueError:
-        return None
-    if not isinstance(call_keys, list) or not all(
-        isinstance(call_key, str) and call_key for call_key in call_keys
-    ):
-        return None
-    return tuple(call_keys)
-
 
 def spend_ledger_path(output_path: str | Path) -> Path:
     """Return the provider-call ledger sidecar for an evaluation output."""
