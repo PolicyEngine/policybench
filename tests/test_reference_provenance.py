@@ -231,18 +231,24 @@ def test_freeze_cleanup_failure_leaves_active_run_and_committed_csvs_intact(
         pytest.fail("Active run was replaced before cleanup finished")
 
     monkeypatch.setattr(freeze_snapshot, "write_run_payload", unexpected_write)
+    real_rmtree = freeze_snapshot.shutil.rmtree
+    cleanup_errors = []
+
+    def recording_rmtree(path, *args, **kwargs):
+        try:
+            return real_rmtree(path, *args, **kwargs)
+        except OSError as error:
+            if Path(path) == stale_symlink:
+                cleanup_errors.append(error)
+            raise
+
+    monkeypatch.setattr(freeze_snapshot.shutil, "rmtree", recording_rmtree)
     with pytest.raises(OSError) as excinfo:
         freeze_snapshot.main()
-    # The refusal must come from the stale symlink, not another I/O error.
-    # shutil.rmtree's wording depends on its code path: the fd-based one (used
-    # on Linux and macOS) raises an OSError whose filename is the link, and the
-    # other says "Cannot call rmtree on a symbolic link". Check the type and
-    # the link rather than one message.
-    error = excinfo.value
-    assert not isinstance(error, FileNotFoundError)
-    assert "symbolic link" in str(error) or (
-        error.filename is not None and Path(error.filename) == stale_symlink
-    )
+    # The refusal must be the error cleanup's rmtree raised on the stale
+    # symlink, not an earlier I/O error that happens to name the link.
+    assert len(cleanup_errors) == 1
+    assert excinfo.value is cleanup_errors[0]
 
     assert previous.read_bytes() == b"previous snapshot payload"
     for path in committed:

@@ -42,12 +42,14 @@ Run from the repo root::
 from __future__ import annotations
 
 import csv
+import errno
 import gzip
 import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -813,19 +815,70 @@ def _run_state_prediction_evidence(
     }
 
 
+def _owned_by_another_account(path: Path) -> bool:
+    """Whether ``path`` exists and an account other than the freezer owns it."""
+    return path.exists() and path.stat().st_uid != os.geteuid()
+
+
 def copy_exact(src: Path, dst: Path) -> None:
-    """Copy a file byte-for-byte and atomically install it."""
+    """Copy a file byte-for-byte, atomically where possible, else in place.
+
+    A new destination, or one the freezer owns, is replaced atomically: the
+    copy goes to a sibling temporary file, which gets ``dst``'s group and its
+    permission bits plus owner read (so the freezer can hash what it
+    installed), is synced and is then moved over ``dst``. A failed copy on
+    this path leaves ``dst``'s bytes unchanged.
+
+    ``dst`` is rewritten in place instead, keeping its owner, group and mode,
+    when it exists and one of these holds: another user owns it; the folder
+    refuses the temporary file or the move; or the freezer cannot give the
+    temporary file ``dst``'s group, because it is not in that group, and it
+    can both read and write ``dst``. If the freezer is not in ``dst``'s group
+    and cannot both read and write ``dst``, an in-place write or the hash read
+    after it would fail, so the copy is installed atomically without ``dst``'s
+    group: it takes the group a new file in that folder gets. Only a
+    ``PermissionError`` from those steps falls back; other errors propagate.
+    The in-place write is not atomic, and it raises ``PermissionError`` if the
+    freezer cannot write ``dst``. The temporary file is always removed.
+    """
     dst.parent.mkdir(parents=True, exist_ok=True)
+    if _owned_by_another_account(dst):
+        dst.write_bytes(src.read_bytes())
+        return
     temporary_path = dst.with_name(f".freeze-{uuid4().hex}.tmp")
-    temporary = temporary_path.open("xb")
+    try:
+        temporary = temporary_path.open("xb")
+    except PermissionError:
+        if not dst.exists():
+            raise
+        dst.write_bytes(src.read_bytes())
+        return
     try:
         with temporary, src.open("rb") as source:
             if dst.exists():
-                shutil.copymode(dst, temporary_path)
+                dst_stat = dst.stat()
+                if os.fstat(temporary.fileno()).st_gid != dst_stat.st_gid:
+                    try:
+                        os.fchown(temporary.fileno(), -1, dst_stat.st_gid)
+                    except PermissionError:
+                        # The freezer is not in dst's group, so only an
+                        # in-place write keeps that group. Without read and
+                        # write access to dst that write or the hash read
+                        # would fail, so install the copy atomically instead.
+                        if os.access(dst, os.R_OK | os.W_OK):
+                            dst.write_bytes(src.read_bytes())
+                            return
+                mode = stat.S_IMODE(dst_stat.st_mode) | stat.S_IRUSR
+                temporary_path.chmod(mode)
             shutil.copyfileobj(source, temporary)
             temporary.flush()
             os.fsync(temporary.fileno())
-        os.replace(temporary_path, dst)
+        try:
+            os.replace(temporary_path, dst)
+        except PermissionError:
+            if not dst.exists():
+                raise
+            dst.write_bytes(src.read_bytes())
     finally:
         temporary_path.unlink(missing_ok=True)
 
@@ -1135,17 +1188,41 @@ def freeze_run(
     return dict(sorted(files.items()))
 
 
-def freeze_committed_artifacts() -> dict[str, str]:
-    """Copy the US committed snapshot artifacts and return their hashes."""
-    mapping = {
+def _committed_artifact_sources() -> dict[str, Path]:
+    """Map each US committed snapshot artifact to the run file it copies."""
+    return {
         "us_scenarios.csv": RUN_DEST / "scenarios.csv",
         "us_reference_outputs.csv": RUN_DEST / "reference_outputs.csv",
         "us_impact_summary_by_model.csv": RUN_DEST
         / "analysis"
         / "impact_summary_by_model.csv",
     }
+
+
+def check_committed_artifacts_writable() -> None:
+    """Refuse, before any write, a committed CSV the freeze could not rewrite.
+
+    ``copy_exact`` rewrites another account's file in place, which needs write
+    access to it. Checking those files first makes such a freeze fail before
+    the stale artifacts are removed and the active run is rebuilt. Files the
+    freezer owns are not checked, because ``copy_exact`` can replace them.
+    """
+    for committed_name in _committed_artifact_sources():
+        destination = SNAPSHOT_DIR / committed_name
+        if _owned_by_another_account(destination) and not os.access(
+            destination, os.W_OK
+        ):
+            raise PermissionError(
+                errno.EACCES,
+                "The freeze cannot rewrite another account's committed artifact",
+                str(destination),
+            )
+
+
+def freeze_committed_artifacts() -> dict[str, str]:
+    """Copy the US committed snapshot artifacts and return their hashes."""
     committed: dict[str, str] = {}
-    for committed_name, src in mapping.items():
+    for committed_name, src in _committed_artifact_sources().items():
         copy_exact(src, SNAPSHOT_DIR / committed_name)
         committed[committed_name] = sha256_file(SNAPSHOT_DIR / committed_name)
     serving_config_name = "model_serving_config.json"
@@ -2085,6 +2162,8 @@ def main() -> None:
     )
 
     validated_run = validate_run_inputs()
+    # Cleanup below is the first write; refuse an unwritable committed CSV first.
+    check_committed_artifacts_writable()
     remove_stale_artifacts()
     run_files = freeze_run(validated_run)
     committed = freeze_committed_artifacts()
