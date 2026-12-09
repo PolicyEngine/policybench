@@ -51,6 +51,12 @@ QUEUE = ROOT / "docs/queued_wording.json"
 POINTER = ROOT / "app/src/data.artifact.json"
 PAYLOAD = ROOT / "paper/snapshot/20260501/runs" / RUN_LABEL / "data.json.gz"
 LATER = "dashboard-data-29991231"
+# The annotation CSVs a release publishes; the amendment trail keeps old texts.
+ANNOTATION_CSVS = (
+    "us_case_notes.csv",
+    "us_audit_row_annotations.csv",
+    "us_case_reference_explanations.csv",
+)
 
 OLD = (
     "the class prompt_ambiguity records that the reference, not the model, "
@@ -85,18 +91,33 @@ def _record() -> dict:
     return json.loads(RECORD.read_text())
 
 
+def _read(path: Path) -> str:
+    """A committed text file, its line endings kept as the driver reads them."""
+    with open(path, encoding="utf-8", newline="") as stream:
+        return stream.read()
+
+
+def _rows(text: str) -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO(text, newline="")))
+
+
 def _notes(text: str) -> dict[str, str]:
     return {
         f"{row['country']}__{row['scenario_id']}__{row['variable']}": row[
             "case_annotation"
         ]
-        for row in csv.DictReader(io.StringIO(text))
+        for row in _rows(text)
     }
+
+
+def _fields(texts: list[str]) -> list[str]:
+    """Every field of each CSV text, so no column escapes the old-text check."""
+    return [value for text in texts for row in _rows(text) for value in row.values()]
 
 
 @cache
 def _case_notes() -> dict[str, str]:
-    return _notes((ANNOTATIONS / "us_case_notes.csv").read_text(encoding="utf-8"))
+    return _notes(_read(ANNOTATIONS / "us_case_notes.csv"))
 
 
 @cache
@@ -106,13 +127,13 @@ def _base_file(name: str) -> str:
     shown = subprocess.run(
         ["git", "-C", str(ROOT), "show", f"{RELEASE_20261206_COMMIT}:{path}"],
         capture_output=True,
-        text=True,
     )
     assert shown.returncode == 0, (
         f"{path} at {RELEASE_20261206_COMMIT[:12]} needs git history; fetch "
-        f"full history. {shown.stderr}"
+        f"full history. {shown.stderr.decode(errors='replace')}"
     )
-    return shown.stdout
+    # Decoded from bytes, so any CRLF inside a field stays as committed.
+    return shown.stdout.decode("utf-8")
 
 
 def _pointer_tag() -> str:
@@ -134,13 +155,14 @@ def _applied_state() -> tuple[list[dict], dict[str, str]]:
     return entries, {k: v.replace(OLD, NEW) for k, v in notes.items()}
 
 
-def _problems(entries, notes, tag, queue=None, payload=None):
+def _problems(entries, notes, tag, queue=None, payload=None, published=None):
     return queue_problems(
         _queue() if queue is None else queue,
         record_entries=entries,
         case_notes=notes,
         pointer_tag=tag,
         payload=payload,
+        published=published,
     )
 
 
@@ -178,9 +200,15 @@ def test_the_committed_files_follow_the_queue_rule():
     payload = None
     if not pending_allowed(_queue(), tag):
         payload = json.loads(gzip.decompress(PAYLOAD.read_bytes()))
-    assert (
-        _problems(_record()["adjudications"], _case_notes(), tag, payload=payload) == []
+    published = _fields([_read(ANNOTATIONS / name) for name in ANNOTATION_CSVS])
+    problems = _problems(
+        _record()["adjudications"],
+        _case_notes(),
+        tag,
+        payload=payload,
+        published=published,
     )
+    assert problems == []
 
 
 def test_applying_the_queue_rebuilds_the_twelve_notes_and_satisfies_the_rule():
@@ -214,7 +242,14 @@ def test_applying_the_queue_rebuilds_the_twelve_notes_and_satisfies_the_rule():
     for note in new_cases.case_annotation[queued]:
         assert NEW in note and OLD not in note
     notes = dict(zip(key, new_cases.case_annotation, strict=True))
-    assert _problems(entries, notes, LATER) == []
+    published = _fields(
+        [
+            new_cases.to_csv(index=False),
+            new_rows.to_csv(index=False),
+            _base_file("us_case_reference_explanations.csv"),
+        ]
+    )
+    assert _problems(entries, notes, LATER, published=published) == []
 
 
 def test_a_later_release_that_still_publishes_the_old_text_fails():
@@ -315,6 +350,39 @@ def test_an_unqueued_case_note_with_the_old_text_fails():
     notes[other] += " " + OLD + "."
     problems = _problems(entries, notes, LATER)
     assert any("case notes hold" in p and other in p for p in problems)
+
+
+@pytest.mark.parametrize("column", ["reference_bug_hypothesis", "case_annotation"])
+def test_an_annotation_field_with_the_old_text_fails(column):
+    """Any column of the annotation CSVs counts, not only the case note."""
+    entries, notes = _applied_state()
+    rows = _rows(_base_file("us_case_notes.csv"))
+    rows[0][column] = f"The judge wrote that {OLD}."
+    published = [value for row in rows for value in row.values()]
+    problems = _problems(entries, notes, LATER, published=published)
+    assert any("annotation files publish" in p for p in problems)
+    deferred = _problems(entries, notes, "dashboard-data-20261206", published=published)
+    assert not any("annotation files" in p for p in deferred)
+
+
+def test_a_crlf_inside_a_note_survives_the_reader(tmp_path):
+    """The tests read CSVs as the driver does, keeping a CRLF inside a field."""
+    entries, notes = _applied_state()
+    case = sorted(CASES)[0]
+    entry = next(e for e in entries if case_id(e) == case)
+    entry["reasoning"] = entry["reasoning"].replace(". ", ".\r\n", 1)
+    prose = notes[case].split(" Developer adjudication (")[0]
+    note = prose + adjudication_sentence(entry)
+    country, scenario, variable = case.split("__")
+    path = tmp_path / "notes.csv"
+    with open(path, "w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["country", "scenario_id", "variable", "case_annotation"])
+        writer.writerow([country, scenario, variable, note])
+    read = _notes(_read(path))
+    assert "\r\n" in read[case]
+    notes[case] = read[case]
+    assert _problems(entries, notes, LATER) == []
 
 
 def test_a_note_amendment_after_the_adjudication_sentence_passes():

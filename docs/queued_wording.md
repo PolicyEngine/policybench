@@ -49,8 +49,12 @@ The tests read the live pointer, `app/src/data.artifact.json`.
 
 - While the pointer names `queued_after` (`dashboard-data-20261206`) or a release
   that `deferred_by` names, the old text may stay.
-- Once it names any other release, no record reasoning, case note, snapshot
-  payload string or live asset string may hold a queued old text. The tests
+- Once it names any other release, no record reasoning, field of the
+  annotation CSVs (`us_case_notes.csv`, `us_audit_row_annotations.csv`,
+  `us_case_reference_explanations.csv`), snapshot payload string or live asset
+  string may hold a queued old text. The amendment trail
+  (`us_wording-amendments.json`) keeps each item's old text, as it does for
+  every amendment. The tests
   parse both payloads, so every JSON escape decodes before the check, and they
   check every string, object keys included.
 - At every release, a queued case's reasoning holds one copy of the old text,
@@ -132,7 +136,9 @@ queue before building that driver: the driver reads
    `rebuild_payload` (`freeze_ergo.py` :1044-1050).
 5. **Refuse at strict export on any queue problem.** Once strict export builds
    the payload, run `queue_problems` on the staged record's entries, the
-   staged case notes and the parsed payload, with the release's own tag as
+   staged case notes, the parsed payload and every field of the staged
+   annotation CSVs (read without newline translation, as `pd.read_csv` does),
+   with the release's own tag as
    `pointer_tag`, and refuse on any problem. Skip the check in the `--early`
    and `--partial` rehearsals (`rehearsal` in export, :4255), which can export
    before triage stages anything (`finish_ergo.py` :5148-5151). For an item

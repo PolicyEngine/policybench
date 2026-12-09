@@ -159,12 +159,14 @@ def queue_problems(
     case_notes: dict[str, str],
     pointer_tag: str,
     payload: object = None,
+    published: list[str] | None = None,
 ) -> list[str]:
     """Where the committed files break the queue's rule.
 
     ``record_entries`` are the adjudication record's entries, ``case_notes``
-    maps a case id to its case note, and ``payload`` is the parsed snapshot
-    payload (checked only once the pointer has moved on).
+    maps a case id to its case note, ``payload`` is the parsed snapshot
+    payload, and ``published`` holds every field of the release's annotation
+    CSVs (both checked only once the pointer has moved on).
 
     A queued case's reasoning holds one copy of the old text, one copy of the
     new text, or neither. Its case note carries the decision's adjudication
@@ -174,8 +176,8 @@ def queue_problems(
     alike.
     A record entry or case note that holds a queued old text belongs to a
     queued case. Once the pointer names a release the queue does not allow as
-    pending, no record entry, case note or payload string publishes a queued
-    old text.
+    pending, no record entry, case note, annotation CSV field or payload
+    string publishes a queued old text.
     """
     problems = []
     by_case = {case_id(entry): entry for entry in record_entries}
@@ -251,5 +253,13 @@ def queue_problems(
                 problems.append(
                     f"release {pointer_tag}'s payload publishes the queued old text "
                     f"{old[:60]!r} {count} times"
+                )
+    if not may_pend and published is not None:
+        for old in queued:
+            count = sum(text.count(old) for text in published)
+            if count:
+                problems.append(
+                    f"release {pointer_tag}'s annotation files publish the queued "
+                    f"old text {old[:60]!r} {count} times"
                 )
     return problems
