@@ -151,7 +151,7 @@ def test_the_queue_holds_the_twelve_prompt_ambiguity_amendments():
     assert {item["case_id"] for item in amendments} == CASES
     assert all(item["field"] == "reasoning" for item in amendments)
     assert {(item["old"], item["new"]) for item in amendments} == {(OLD, NEW)}
-    # The amendment trail publishes each reason, so it holds no contrast.
+    # The amendment trail publishes each reason, so no reason may hold a contrast.
     assert all(", not " not in item["reason"] for item in amendments)
 
 
@@ -323,6 +323,26 @@ def test_a_note_amendment_after_the_adjudication_sentence_passes():
     case = sorted(CASES)[0]
     notes[case] += " This case remains excluded."
     assert _problems(entries, notes, LATER) == []
+
+
+def test_a_note_with_a_second_adjudication_sentence_fails():
+    entries, notes = _applied_state()
+    case = sorted(CASES)[0]
+    sentence = (
+        " Developer adjudication (" + notes[case].split(" Developer adjudication (")[1]
+    )
+    notes[case] += sentence + " This case remains excluded."
+    assert any("sentence 2 times" in p for p in _problems(entries, notes, LATER))
+
+
+def test_a_pending_note_with_an_amended_sentence_beside_it_fails():
+    """A deferring release may keep the old text, but not beside the new one."""
+    entries, notes = _pending_state()
+    case = sorted(CASES)[0]
+    applied = notes[case].split(" Developer adjudication (")[1].replace(OLD, NEW)
+    notes[case] += " Developer adjudication (" + applied
+    problems = _problems(entries, notes, "dashboard-data-20261206")
+    assert any("disagree on the new text" in p for p in problems)
 
 
 def test_an_applied_note_without_its_adjudication_sentence_fails():

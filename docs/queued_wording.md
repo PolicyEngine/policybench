@@ -55,8 +55,8 @@ The tests read the live pointer, `app/src/data.artifact.json`.
   check every string, object keys included.
 - At every release, a queued case's reasoning holds one copy of the old text,
   one copy of the new text, or neither; its case note carries the decision's
-  adjudication sentence, as `verify_adjudications_applied` requires; and only
-  a queued case may hold a queued old text.
+  adjudication sentence once and agrees with the record on both texts; and
+  only a queued case may hold a queued old text.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.
@@ -72,8 +72,8 @@ or give it new reasoning without changing them.
 
 ## What the applying release's driver changes
 
-These steps are for a driver that copies `scripts/finish_ergo.py` and
-`scripts/freeze_ergo.py`. Line numbers are at commit `4246d121`. Merge this
+These steps assume the release's driver starts as a copy of
+`scripts/finish_ergo.py` and `scripts/freeze_ergo.py`. Line numbers are at commit `4246d121`. Merge this
 queue before building that driver: the driver reads
 `docs/queued_wording.json` from its working tree.
 
@@ -87,23 +87,23 @@ queue before building that driver: the driver reads
 2. **Stage the pending items.** Unless the release's own tag is in
    `deferred_by`, read the base record (`base_adjudication_record`) and take
    `pending_amendments(load_queue(QUEUE), base_entries)`. Each time triage
-   runs, rebuild the stage's `wording-amendments.json` from the release's own
-   amendments followed by these items, so a rerun never stages an item twice,
-   and name them in the stage list's `note`. The copied driver changes a
-   recorded decision's reasoning only through listed amendments
-   (`finish_ergo.py` :2004-2008, :2034-2056), and it replays them in order,
-   each old text exactly once in the text before it (`amend_text`, :1911-1921).
-   If one of the release's own reasoning amendments on a re-opened queued case
-   overlaps the queued old text at all, fold the queued change into that
-   amendment's new text and leave the queued item out. Before staging, replay
-   the combined list against the base reasoning and refuse on any miss; step 5
-   confirms the old text is gone. Export
+   runs, rebuild the stage's `wording-amendments.json` from these items
+   followed by the release's own amendments, so a rerun never stages an item
+   twice, and name them in the stage list's `note`. The copied driver changes
+   a recorded decision's reasoning only through listed amendments
+   (`finish_ergo.py` :2004-2008, :2034-2056), and it replays them in list
+   order, each old text exactly once in the text before it (`amend_text`,
+   :1911-1921). Write any of the release's own reasoning amendments on a
+   queued case against the reasoning after the queued change; one written
+   against the base text that overlaps the queued old text matches zero times,
+   and the replay refuses it. Keep every pending item in the list: the replay
+   and `verify_adjudication_changes` then prove each queued change. Export
    binds the stage file (`finish_ergo.py` :4311-4323), and the freeze requires
    that binding (`freeze_ergo.py` `verify_receipt`, :466-467). The freeze
    appends the stage list to `us_wording-amendments.json`
    (`committed_amendments`, :1182-1221), the same public trail every other
-   amendment has, and it names the release that applied the change. The
-   record itself carries no trace of it: `verify_record_form`
+   amendment has, with a note that names the release's tag (step 6). The
+   record stores only the revised reasoning: `verify_record_form`
    (`finish_ergo.py` :1736) keeps the record's keys fixed, and each decision
    keeps its `adjudicated_on` date. If the repository has a per-release
    registry of wording amendments by then (`policybench/wording_amendments.py`,
@@ -128,16 +128,15 @@ queue before building that driver: the driver reads
    staged case notes and the parsed payload, with the release's own tag as
    `pointer_tag`, and refuse on any problem. Skip the check in the `--early`
    and `--partial` rehearsals (`rehearsal` in export, :4255), which can export
-   before triage stages anything (`finish_ergo.py` :5148-5151). A skipped or partly applied item then stops
-   export, where the CI tests would catch it only after the pointer moves.
-   For an item the stage lists, `verify_adjudication_changes` already proves
-   the change (`finish_ergo.py` :2034-2056). An item the stage leaves out, or
-   folds into the release's own amendment (step 2), passes every existing
-   gate, so this check is what proves those cases lost the old text.
+   before triage stages anything (`finish_ergo.py` :5148-5151). For an item
+   the stage lists, the replay and `verify_adjudication_changes` already prove
+   the change (`finish_ergo.py` :1911-1921, :2034-2056). An item the driver
+   leaves out of the stage passes those gates, so this check is what catches
+   it, at export rather than in CI after the pointer moves.
 6. **Reword the trail note.** `committed_amendments` says the appended items
    "are for cases a new model re-opened" (`freeze_ergo.py` :1213-1216). Say
-   they are this release's amendments, and let the stage note name the queued
-   ones. Keep the function reading only the stage list, with no call to
+   they are release `dashboard-data-<date>`'s amendments, with the release's
+   own tag, and let the stage note name the queued ones. Keep the function reading only the stage list, with no call to
    `rejudged_cases` or the seed: the copied tests call it on a bare folder
    (`tests/test_freeze_adds1125.py` :528-551 and the `frozen` fixture), and
    :540-551 checks the note's "after the first N" phrase. The copied

@@ -168,8 +168,9 @@ def queue_problems(
 
     A queued case's reasoning holds one copy of the old text, one copy of the
     new text, or neither. Its case note carries the decision's adjudication
-    sentence, as ``verify_adjudications_applied`` requires, and agrees with
-    the record on the old text. A record entry or case note that holds a
+    sentence once (``verify_adjudications_applied`` requires at least one
+    copy, and text after it may follow), and agrees with the record on both
+    texts. A record entry or case note that holds a
     queued old text belongs to a queued case. Once the pointer names a release
     the queue does not allow as pending, no record entry, case note or payload
     string publishes a queued old text.
@@ -199,18 +200,20 @@ def queue_problems(
             problems.append(
                 f"{case}: the record decides the case but it has no case note"
             )
-        if (
-            entry is not None
-            and note is not None
-            and adjudication_sentence(entry).strip() not in note
-        ):
-            problems.append(
-                f"{case}: the case note does not carry the decision's "
-                "adjudication sentence"
-            )
+        if entry is not None and note is not None:
+            copies = note.count(adjudication_sentence(entry).strip())
+            if copies != 1:
+                problems.append(
+                    f"{case}: the case note carries the decision's adjudication "
+                    f"sentence {copies} times"
+                )
         if note is not None and (old in note) != bool(count):
             problems.append(
                 f"{case}: the case note and the record disagree on the queued text"
+            )
+        if note is not None and (new in note) != (new in reasoning):
+            problems.append(
+                f"{case}: the case note and the record disagree on the new text"
             )
         if not may_pend and (count or (note is not None and old in note)):
             problems.append(
