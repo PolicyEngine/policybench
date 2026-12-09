@@ -1331,6 +1331,7 @@ def test_completed_batch_keeps_repairs_when_rerun_with_lower_cap(
         ("scenarios", "scenario_hash"),
         ("provenance", "missing batch provenance"),
         ("csv", "CSV sha256"),
+        ("malformed_csv", "CSV sha256"),
         ("mirror", "missing or damaged spend mirror"),
     ],
 )
@@ -1353,6 +1354,8 @@ def test_batch_cli_refuses_unverified_output(
         output.with_suffix(".batch.json").unlink(missing_ok=True)
     elif change == "csv":
         output.write_bytes(output.read_bytes() + b"\n")
+    elif change == "malformed_csv":
+        output.write_bytes(b'prediction\n"unterminated\n')
     elif change == "mirror":
         spend_ledger_path(output).unlink()
         (tmp_path / "batches" / f"{CHUNKED_MODEL}.spend.jsonl").unlink()
@@ -1528,9 +1531,12 @@ def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
     assert adapter.status_calls == status_calls
 
 
-@pytest.mark.parametrize("keep_staged_csv", [True, False])
+@pytest.mark.parametrize(
+    ("keep_staged_csv", "drop_repair"),
+    [(True, False), (False, False), (False, True)],
+)
 def test_publication_interruption_before_csv_rename_keeps_repairs_at_lower_cap(
-    tmp_path, scenario, monkeypatch, keep_staged_csv
+    tmp_path, scenario, monkeypatch, keep_staged_csv, drop_repair
 ):
     programs = ["eitc", "snap"]
     script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
@@ -1554,8 +1560,12 @@ def test_publication_interruption_before_csv_rename_keeps_repairs_at_lower_cap(
             model_id=WHOLE_SCENARIO_MODEL,
             adapter=adapter,
         )
-    assert output.with_suffix(".batch.json").exists()
-    assert spend_ledger_path(output).exists()
+    marker = output.with_suffix(".batch.json")
+    recorded = marker.read_bytes()
+    mirror = spend_ledger_path(output)
+    mirrored = mirror.read_bytes()
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger_bytes = ledger.read_bytes()
     assert batch_eval._staged_csv_path(output).exists()
     assert not output.exists()
 
@@ -1566,6 +1576,27 @@ def test_publication_interruption_before_csv_rename_keeps_repairs_at_lower_cap(
     submissions_before = len(adapter.submissions)
     monkeypatch.setattr(batch_eval.os, "replace", real_replace)
     monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 0)
+    if drop_repair:
+        # On re-poll the service omits the previously returned repair.
+        script[1] = MISSING
+        with pytest.raises(ValueError, match="replayed batch CSV.*sha256 differs"):
+            _run_batch_script(
+                tmp_path,
+                scenario,
+                programs,
+                script,
+                model_id=WHOLE_SCENARIO_MODEL,
+                adapter=adapter,
+            )
+        assert marker.read_bytes() == recorded
+        assert mirror.read_bytes() == mirrored
+        assert ledger.read_bytes() == ledger_bytes
+        assert not output.exists()
+        assert not batch_eval._staged_csv_path(output).exists()
+        assert len(adapter.submissions) == submissions_before
+        assert adapter.status_calls > status_calls_before
+        return
+
     _, cells, _ = _run_batch_script(
         tmp_path,
         scenario,
@@ -1733,7 +1764,18 @@ def test_completed_batch_restores_spend_mirror_keeping_repairs(
     output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
     mirror = spend_ledger_path(output)
     published_csv = output.read_bytes()
-    published_mirror = mirror.read_bytes()
+    # Leading whitespace is valid JSONL but would be lost on reserialization.
+    published_mirror = b"".join(
+        b" " + line + b"\n" for line in mirror.read_bytes().splitlines()
+    )
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    ledger.write_bytes(published_mirror)
+    assert read_spend_ledger(ledger) == read_spend_ledger(mirror)
+    mirror.write_bytes(published_mirror)
+    provenance_path = output.with_suffix(".batch.json")
+    provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+    provenance["spend_mirror_sha256"] = hashlib.sha256(published_mirror).hexdigest()
+    provenance_path.write_text(json.dumps(provenance), encoding="utf-8")
     if damage == "missing":
         mirror.unlink()
     else:

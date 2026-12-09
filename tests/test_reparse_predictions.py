@@ -1,6 +1,7 @@
 import json
 
 import pandas as pd
+import pytest
 
 from policybench.reparse_predictions import (
     parse_serialized_response,
@@ -242,17 +243,22 @@ def test_reparse_updates_batch_provenance_so_rerun_reuses_csv(tmp_path) -> None:
 
     # Refuses to certify an already-tampered batch CSV.
     output.write_bytes(output.read_bytes() + b"\n")
-    import pytest
 
     with pytest.raises(ValueError, match="CSV sha256 differs"):
         reparse_prediction_file(output)
 
+    # A malformed replacement must be refused before the CSV parser runs.
+    output.write_bytes(b'prediction\n"unterminated\n')
+    with pytest.raises(ValueError, match="CSV sha256 differs"):
+        reparse_prediction_file(output)
 
-def test_reparse_interruption_never_strands_valid_csv(tmp_path, monkeypatch) -> None:
+
+@pytest.mark.parametrize("retry_reparse", [False, True])
+def test_reparse_interruption_never_strands_valid_csv(
+    tmp_path, monkeypatch, retry_reparse
+) -> None:
     import os
     from pathlib import Path
-
-    import pytest
 
     from policybench.batch_eval import run_batch_eval
     from policybench.reparse_predictions import reparse_prediction_file
@@ -313,7 +319,7 @@ def test_reparse_interruption_never_strands_valid_csv(tmp_path, monkeypatch) -> 
     assert reparse_prediction_file(output1) == 1
 
     # Case 2: crash on final provenance rename (Phase 3) leaves reparsed CSV on
-    # disk and verified via pending_reparse; batch rerun promotes and finalizes.
+    # disk and verified via pending_reparse; either retry can finalize it.
     dir2 = tmp_path / "phase3_crash"
     adapter2 = ScriptedAdapter(script)
     kwargs2 = dict(
@@ -346,6 +352,9 @@ def test_reparse_interruption_never_strands_valid_csv(tmp_path, monkeypatch) -> 
 
     monkeypatch.setattr(os, "replace", real_replace)
     assert "pending_reparse" in json.loads(prov2.read_text())
+    if retry_reparse:
+        assert reparse_prediction_file(output2) == 0
+        assert "pending_reparse" not in json.loads(prov2.read_text())
     calls2 = adapter2.status_calls
     reused2 = run_batch_eval(**kwargs2)
     assert adapter2.status_calls == calls2
@@ -353,7 +362,18 @@ def test_reparse_interruption_never_strands_valid_csv(tmp_path, monkeypatch) -> 
     assert "pending_reparse" not in json.loads(prov2.read_text())
 
 
-def test_reparse_preserves_batch_disagreement_value_on_rerun(tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("initial_value", "repair_value"),
+    [
+        (123.0, 999.0),
+        (float("nan"), 123.0),
+        (float("inf"), 123.0),
+        (float("-inf"), 123.0),
+    ],
+)
+def test_reparse_preserves_batch_disagreement_value_on_rerun(
+    tmp_path, initial_value, repair_value
+) -> None:
     from policybench.batch_eval import run_batch_eval
     from policybench.reparse_predictions import reparse_prediction_file
     from policybench.scenarios import Person, Scenario
@@ -367,8 +387,8 @@ def test_reparse_preserves_batch_disagreement_value_on_rerun(tmp_path) -> None:
         children=[],
     )
     script = [
-        {"eitc": {"value": 123.0, "explanation": "No terminal value."}},
-        {"eitc": {"value": 999.0, "explanation": "Recomputed. value = 999"}},
+        {"eitc": {"value": initial_value, "explanation": "No terminal value."}},
+        {"eitc": {"value": repair_value, "explanation": "Recomputed. value = 999"}},
         ERROR,
     ]
     adapter = ScriptedAdapter(script)
@@ -387,6 +407,12 @@ def test_reparse_preserves_batch_disagreement_value_on_rerun(tmp_path) -> None:
     eitc_first = first.loc[first["variable"] == "eitc"].iloc[0]
     assert eitc_first["prediction"] == 123.0
     assert eitc_first["explanation"] == "Recomputed. value = 999"
+
+    # Also reparse the cell a pre-fix runner would have saved.
+    legacy = first.copy()
+    legacy.loc[legacy["variable"] == "eitc", "prediction"] = initial_value
+    reparsed = reparse_predictions_frame(legacy, preserve_existing=True)
+    assert reparsed.loc[reparsed["variable"] == "eitc", "prediction"].iloc[0] == 123.0
 
     output = tmp_path / "by_model" / f"{WHOLE_SCENARIO_MODEL}.csv"
     before_bytes = output.read_bytes()

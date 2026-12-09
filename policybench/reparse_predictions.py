@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from policybench.eval_no_tools import (
+    _coerce_prediction_value,
     _enforce_explanation_value_contract,
     _merge_predictions,
     _missing_explanations,
@@ -233,9 +234,7 @@ def reparse_predictions_frame(
             preserve_first=preserve_existing,
         )
         combined_predictions = {
-            str(row["variable"]): (
-                None if pd.isna(row.get("prediction")) else row.get("prediction")
-            )
+            str(row["variable"]): _coerce_prediction_value(row.get("prediction"))
             for _, row in group.iterrows()
         }
         combined_explanations = {
@@ -308,6 +307,7 @@ def reparse_prediction_file(path: str | Path) -> int:
     from policybench.batch_eval import (
         _batch_output_lock,
         _file_sha256,
+        _read_csv_with_digest,
         _staged_batch_file,
         _write_json_atomic,
     )
@@ -323,9 +323,17 @@ def reparse_prediction_file(path: str | Path) -> int:
             raise ValueError(
                 f"Cannot reparse {path}: invalid batch provenance {provenance_path}"
             )
-        current_sha = _file_sha256(path)
-        original = pd.read_csv(path)
         pending = stored.get("pending_reparse")
+        current_sha, original = _read_csv_with_digest(
+            path,
+            stored.get("csv_sha256"),
+            pending.get("csv_sha256") if isinstance(pending, dict) else None,
+            allow_empty=False,
+        )
+        if original is None:
+            raise ValueError(
+                f"Cannot reparse {path}: CSV sha256 differs from batch provenance"
+            )
         matched_primary = current_sha == stored.get("csv_sha256") and len(
             original
         ) == stored.get("row_count")
@@ -335,10 +343,6 @@ def reparse_prediction_file(path: str | Path) -> int:
             and len(original) == pending.get("row_count")
         )
         if not matched_primary and not matched_pending:
-            if current_sha != stored.get("csv_sha256"):
-                raise ValueError(
-                    f"Cannot reparse {path}: CSV sha256 differs from batch provenance"
-                )
             raise ValueError(
                 f"Cannot reparse {path}: row count differs from batch provenance"
             )

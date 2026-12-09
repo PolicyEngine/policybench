@@ -1155,13 +1155,19 @@ def _verify_or_restore_spend_mirror(
             raise refuse("missing or damaged spend mirror")
 
 
-def _read_csv_with_digest(path: Path) -> tuple[str, pd.DataFrame]:
+def _read_csv_with_digest(
+    path: Path, *expected_sha256: str | None, allow_empty: bool = True
+) -> tuple[str, pd.DataFrame | None]:
     with path.open("rb") as csv:
         digest = hashlib.file_digest(csv, "sha256").hexdigest()
+        if digest not in expected_sha256:
+            return digest, None
         csv.seek(0)
         try:
             frame = pd.read_csv(csv)
         except pd.errors.EmptyDataError:
+            if not allow_empty:
+                raise
             frame = pd.DataFrame()
     return digest, frame
 
@@ -1201,12 +1207,13 @@ def _read_completed_batch(
             staged_csv = _staged_csv_path(output)
             if staged_csv.is_file():
                 try:
-                    staged_digest, staged_frame = _read_csv_with_digest(staged_csv)
+                    _, staged_frame = _read_csv_with_digest(
+                        staged_csv, stored.get("csv_sha256")
+                    )
                 except (OSError, UnicodeError, pd.errors.ParserError):
-                    staged_digest, staged_frame = None, None
+                    staged_frame = None
                 if (
-                    staged_digest is not None
-                    and staged_digest == stored.get("csv_sha256")
+                    staged_frame is not None
                     and len(staged_frame) == stored.get("row_count")
                 ):
                     _verify_or_restore_spend_mirror(
@@ -1241,12 +1248,18 @@ def _read_completed_batch(
     if changed:
         raise refuse(f"batch provenance differs for {', '.join(changed)}")
 
+    pending = stored.get("pending_reparse")
     try:
-        digest, frame = _read_csv_with_digest(output)
+        digest, frame = _read_csv_with_digest(
+            output,
+            stored.get("csv_sha256"),
+            pending.get("csv_sha256") if isinstance(pending, dict) else None,
+        )
     except (OSError, UnicodeError, pd.errors.ParserError) as exc:
         raise refuse("unreadable CSV") from exc
+    if frame is None:
+        raise refuse("CSV sha256 differs from batch provenance")
 
-    pending = stored.get("pending_reparse")
     matched_primary = stored.get("csv_sha256") == digest and stored.get(
         "row_count"
     ) == len(frame)
@@ -1256,8 +1269,6 @@ def _read_completed_batch(
         and pending.get("row_count") == len(frame)
     )
     if not matched_primary and not matched_pending:
-        if stored.get("csv_sha256") != digest:
-            raise refuse("CSV sha256 differs from batch provenance")
         raise refuse("row count differs from batch provenance")
 
     _verify_or_restore_spend_mirror(
@@ -1311,6 +1322,31 @@ def _publish_batch_output(
         provenance_path = output.with_suffix(".batch.json")
         mirror_path = ledger_path_for(output)
         staged_csv = _staged_csv_path(output)
+        if provenance_path.exists():
+            # The surviving marker was checked against this evaluation above.
+            # Replay may fill a lost CSV, but must not revise its provenance.
+            stored = json.loads(provenance_path.read_text(encoding="utf-8"))
+
+            def refuse(reason: str) -> ValueError:
+                return ValueError(
+                    f"Cannot publish replayed batch CSV {output}: {reason}. "
+                    "Use a new --output-dir to keep this completion record intact."
+                )
+
+            with _staged_batch_file(output) as temp_csv:
+                frame.to_csv(temp_csv, index=False)
+                if _file_sha256(temp_csv) != stored.get("csv_sha256"):
+                    raise refuse("CSV sha256 differs from batch provenance")
+                if len(frame) != stored.get("row_count"):
+                    raise refuse("row count differs from batch provenance")
+                _verify_or_restore_spend_mirror(
+                    output, stored, log, refuse, spend_ledger_path=spend_ledger_path
+                )
+                os.replace(temp_csv, staged_csv)
+            os.replace(staged_csv, output)
+            log(f"[{output.stem}] wrote {output} ({len(frame):,} rows)")
+            return frame
+
         marker_installed = False
         try:
             with _staged_batch_file(output) as temp_csv:
