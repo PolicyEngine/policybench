@@ -98,7 +98,9 @@ def _read(path: Path) -> str:
 
 
 def _rows(text: str) -> list[dict[str, str]]:
-    return list(csv.DictReader(io.StringIO(text, newline="")))
+    """CSV rows read as the driver reads them: pandas, every field as text."""
+    frame = pd.read_csv(io.StringIO(text, newline=""), dtype=str, keep_default_na=False)
+    return frame.to_dict("records")
 
 
 def _notes(text: str) -> dict[str, str]:
@@ -356,13 +358,29 @@ def test_an_unqueued_case_note_with_the_old_text_fails():
 def test_an_annotation_field_with_the_old_text_fails(column):
     """Any column of the annotation CSVs counts, not only the case note."""
     entries, notes = _applied_state()
-    rows = _rows(_base_file("us_case_notes.csv"))
+    rows = [
+        {key: value.replace(OLD, NEW) for key, value in row.items()}
+        for row in _rows(_base_file("us_case_notes.csv"))
+    ]
+    clean = [value for row in rows for value in row.values()]
+    assert _problems(entries, notes, LATER, published=clean) == []
     rows[0][column] = f"The judge wrote that {OLD}."
     published = [value for row in rows for value in row.values()]
     problems = _problems(entries, notes, LATER, published=published)
-    assert any("annotation files publish" in p for p in problems)
+    assert any("annotation files publish" in p and "1 times" in p for p in problems)
     deferred = _problems(entries, notes, "dashboard-data-20261206", published=published)
     assert not any("annotation files" in p for p in deferred)
+
+
+def test_the_csv_reader_keeps_a_field_longer_than_the_csv_module_limit():
+    """pd.read_csv, the driver's reader, has no 131,072-character field limit."""
+    long = "x" * 140_000 + " " + OLD
+    text = 'country,annotation\r\nus,"' + long + '"\r\n'
+    assert _fields([text]) == ["us", long]
+    assert any(
+        "annotation files publish" in p
+        for p in _problems([], {}, LATER, published=_fields([text]))
+    )
 
 
 def test_a_crlf_inside_a_note_survives_the_reader(tmp_path):
