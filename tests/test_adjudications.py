@@ -1074,12 +1074,15 @@ def test_the_committed_case_notes_keep_the_block_rule():
             (key, problem)
             for key, note in zip(
                 keys.itertuples(index=False, name=None),
-                cases["case_annotation"].astype(str),
+                cases["case_annotation"].fillna("").astype(str),
             )
             if (problem := adjudication_note_problem(note, decided.get(key)))
         ]
         assert problems == []
         assert decided.keys() <= set(keys.itertuples(index=False, name=None))
+    # pandas' reader would end a field at a NUL; the committed files hold none.
+    for name in ANNOTATION_CSVS:
+        verify_annotation_csv_bytes(ANNOTATIONS / name)
 
 
 def _ceiling_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
