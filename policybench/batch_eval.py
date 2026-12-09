@@ -1212,9 +1212,8 @@ def _read_completed_batch(
                     )
                 except (OSError, UnicodeError, pd.errors.ParserError):
                     staged_frame = None
-                if (
-                    staged_frame is not None
-                    and len(staged_frame) == stored.get("row_count")
+                if staged_frame is not None and len(staged_frame) == stored.get(
+                    "row_count"
                 ):
                     _verify_or_restore_spend_mirror(
                         output,
