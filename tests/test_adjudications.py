@@ -993,6 +993,11 @@ def test_the_freeze_refuses_an_annotation_csv_with_a_nul(tmp_path, monkeypatch, 
         json.dumps({"adjudications": [_entry()]})
     )
     rows, cases, note, _ = _applied()
+    # The case notes' production columns, in order, so the row the freezer
+    # appends (CASE_NOTE_SUPPLEMENTS) lines up with them.
+    cases.insert(6, "reference_suspect", False)
+    cases.insert(7, "reference_bug_hypothesis", "")
+    assert list(cases.columns) == list(freezer.CASE_NOTE_SUPPLEMENTS[0])
     frames = {
         "us_audit_row_annotations.csv": rows,
         "us_case_notes.csv": cases,
@@ -1010,6 +1015,18 @@ def test_the_freeze_refuses_an_annotation_csv_with_a_nul(tmp_path, monkeypatch, 
     if nul_in is None:
         files = freezer.freeze_annotations()
         assert set(files) == {*ANNOTATION_CSVS, freezer.ADJUDICATIONS_NAME}
+        # The frozen notes reread whole, the supplement included, and still
+        # keep the record.
+        frozen = pd.read_csv(dest / "us_case_notes.csv", keep_default_na=False)
+        assert list(frozen.columns) == list(cases.columns)
+        assert frozen["scenario_id"].tolist() == [
+            "scenario_001",
+            "scenario_002",
+            "scenario_048",
+        ]
+        verify_adjudications_applied(
+            pd.read_csv(dest / "us_audit_row_annotations.csv"), frozen, [_entry()]
+        )
     else:
         with pytest.raises(AdjudicationError, match="NUL byte"):
             freezer.freeze_annotations()
