@@ -169,8 +169,9 @@ def queue_problems(
     A queued case's reasoning holds one copy of the old text, one copy of the
     new text, or neither. Its case note carries the decision's adjudication
     sentence, the same containment ``verify_adjudications_applied`` checks,
-    and agrees with the record on the old text. The rest of a note's
-    adjudication structure is the driver's to check, for every case alike.
+    and agrees with the record on the old text. The queue leaves the rest of
+    a note's adjudication structure to the driver, which treats every case
+    alike.
     A record entry or case note that holds a queued old text belongs to a
     queued case. Once the pointer names a release the queue does not allow as
     pending, no record entry, case note or payload string publishes a queued

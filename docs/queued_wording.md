@@ -60,8 +60,9 @@ The tests read the live pointer, `app/src/data.artifact.json`.
   queued old text.
 - The rule covers the queued texts. The rest of a case note's adjudication
   structure, such as a second adjudication block or the note of a decision
-  that leaves the record, does not depend on them, and the release driver's
-  `verify_adjudications_applied` checks it the same way for every case.
+  that leaves the record, does not depend on them. The release driver treats
+  it the same way for every case, queued or not: `verify_adjudications_applied`
+  checks that each decided case's note carries its sentence.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.
