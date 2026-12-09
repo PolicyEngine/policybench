@@ -45,11 +45,13 @@ import csv
 import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -812,9 +814,20 @@ def _run_state_prediction_evidence(
 
 
 def copy_exact(src: Path, dst: Path) -> None:
-    """Copy a file byte-for-byte without re-serializing."""
+    """Copy a file byte-for-byte and atomically install it."""
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_bytes(src.read_bytes())
+    temporary_path = dst.with_name(f".freeze-{uuid4().hex}.tmp")
+    temporary = temporary_path.open("xb")
+    try:
+        with temporary, src.open("rb") as source:
+            if dst.exists():
+                shutil.copymode(dst, temporary_path)
+            shutil.copyfileobj(source, temporary)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(temporary_path, dst)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def gzip_deterministic(src: Path, dst: Path, *, stored_name: str) -> None:

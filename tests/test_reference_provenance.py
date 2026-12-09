@@ -231,7 +231,7 @@ def test_freeze_cleanup_failure_leaves_active_run_and_committed_csvs_intact(
         pytest.fail("Active run was replaced before cleanup finished")
 
     monkeypatch.setattr(freeze_snapshot, "write_run_payload", unexpected_write)
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="^Cannot call rmtree on a symbolic link$"):
         freeze_snapshot.main()
 
     assert previous.read_bytes() == b"previous snapshot payload"

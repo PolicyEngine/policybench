@@ -1564,6 +1564,52 @@ def test_MOCK_freeze_run_binds_the_right_reference_source(
     )
 
 
+def test_MOCK_freeze_replaces_read_only_committed_scenarios(tmp_path, monkeypatch):
+    from scripts import freeze_snapshot
+
+    source, run = _MOCK_freeze_run_setup(tmp_path, monkeypatch, upgraded=True)
+    scenarios = run.parent.parent / "us_scenarios.csv"
+    scenarios.write_bytes(b"scenario_id\nMOCK_previous\n")
+    scenarios.chmod(0o444)
+    previous_inode = scenarios.stat().st_ino
+
+    monkeypatch.setattr(
+        freeze_snapshot,
+        "freeze_serving_configuration",
+        lambda path: path.write_text("{}"),
+    )
+    freeze_snapshot.freeze_run()
+    committed = freeze_snapshot.freeze_committed_artifacts()
+
+    staged_scenarios = source / "scenarios.csv"
+    assert scenarios.read_bytes() == staged_scenarios.read_bytes()
+    assert scenarios.stat().st_ino != previous_inode
+    assert committed[scenarios.name] == sha256(staged_scenarios)
+
+
+def test_copy_exact_cleans_up_after_partial_copy(tmp_path, monkeypatch):
+    from scripts import freeze_snapshot
+
+    source = tmp_path / "scenarios.csv"
+    source.write_bytes(b"new scenarios")
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    destination = snapshot / "us_scenarios.csv"
+    destination.write_bytes(b"previous scenarios")
+
+    def fail_copy(source, target):
+        target.write(source.read(1))
+        target.flush()
+        raise OSError("injected copy failure")
+
+    monkeypatch.setattr(freeze_snapshot.shutil, "copyfileobj", fail_copy)
+    with pytest.raises(OSError, match="injected copy failure"):
+        freeze_snapshot.copy_exact(source, destination)
+
+    assert destination.read_bytes() == b"previous scenarios"
+    assert list(snapshot.iterdir()) == [destination]
+
+
 @pytest.mark.parametrize(
     ("name", "message"),
     [
