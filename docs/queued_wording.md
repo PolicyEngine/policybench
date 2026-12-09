@@ -60,35 +60,66 @@ each release driver reads its base record from the base release's commit
 ## What the applying release's driver changes
 
 These steps are for a driver copied from `scripts/finish_ergo.py` and
-`scripts/freeze_ergo.py`. Line numbers are at commit `4246d121`.
+`scripts/freeze_ergo.py`. Line numbers are at commit `4246d121`. Merge this
+queue before building that driver: the driver reads
+`docs/queued_wording.json` from its working tree.
 
-1. **Stage the pending items.** Read the base record
-   (`base_adjudication_record`) and take
+1. **Bind the queue file.** Append `Path("docs/queued_wording.json")` to the
+   end of `REPOSITORY_INPUT_FILES` (`finish_ergo.py` :106-112). Finalize reads
+   index 2 as the sweep timing file (`freeze_ergo.py` :589), so an insert
+   would shift it. The binding refuses any edit to the queue between export
+   and finalize, a reason-only edit included. `repository_input_hashes`
+   refuses a missing bound file (`finish_ergo.py` :126-127), so a later
+   driver drops the path if the queue file is ever deleted.
+2. **Stage the pending items.** Unless the release's own tag is in
+   `deferred_by`, read the base record (`base_adjudication_record`) and take
    `pending_amendments(load_queue(QUEUE), base_entries)`. Append them to the
    stage's `wording-amendments.json` after the release's own amendments, and
-   name them in the stage list's `note`. Export binds the stage file
-   (`freeze_ergo.py` `verify_receipt`, :466-467). The freeze appends it to
-   `us_wording-amendments.json` (`committed_amendments`, :1182-1221), which
-   gives the change the same public trail as every other amendment.
-2. **Let the loader accept them.** `load_amendments` (`finish_ergo.py`
-   :1866-1908) refuses a case outside `rejudged` (:1895-1898). Accept a case
-   outside `rejudged` only when the item equals a pending queue item exactly.
-   Triage (`finish_ergo.py` :3770) and the freeze (`freeze_ergo.py`
-   :1807-1808) both call it.
-3. **Exempt the twelve case notes in the payload check.**
+   name them in the stage list's `note`. If the release re-decides a queued
+   case with new reasoning, leave that case's item out; step 5 confirms the
+   old text is gone. Export binds the stage file (`freeze_ergo.py`
+   `verify_receipt`, :466-467). The freeze appends the stage list to
+   `us_wording-amendments.json` (`committed_amendments`, :1182-1221), the
+   same public trail every other amendment has. The trail is the change's only
+   record: `verify_record_form` (`finish_ergo.py` :1736) keeps the record's
+   keys fixed, and each decision keeps its `adjudicated_on` date.
+3. **Let the loader accept them.** `load_amendments` (`finish_ergo.py`
+   :1866-1908) refuses a case outside `rejudged` (:1895-1898). Accept such a
+   case only when the item equals a pending queue item exactly. Triage
+   (`finish_ergo.py` :3770) and the freeze (`freeze_ergo.py` :1807-1808) both
+   call it.
+4. **Exempt the queued case notes in the payload check.**
    `base_restoration_problems` (`finish_ergo.py` :3856-3982) holds every cell
    of a kept, undecided case to the base release, `caseAnnotation` included.
-   Exempt `caseAnnotation`, and only that field, on the queued cases the
-   release did not re-judge. The class fields that `decided` exempts stay held.
-   Pass the same set from export and from the freeze's `rebuild_payload`
-   (`freeze_ergo.py` :1048-1056).
-4. **Reword the trail note.** `committed_amendments` says the appended items
-   "are for cases a new model re-opened". Say that the last twelve apply this
-   queue whether or not the release re-judged the case.
-5. **Update the test that reads the working-tree trail.**
-   `tests/test_adjudications.py` :2689-2703 requires each reasoning amendment
-   after release 20261027's prefix to be on a case Claude Fable 5.2 re-opened.
-   Read that list from release 20261111's commit instead of the working tree.
+   Give it the set of queued case ids, and exempt `caseAnnotation`, and only
+   that field, on those cases. The class fields that `decided` exempts stay
+   held. Thread the set through `build_payload` (:4065) and
+   `_build_payload_in_scratch` (:4117) to the check (:4205-4207), and pass it
+   from export (:4255-4273) and from the freeze's `rebuild_payload`
+   (`freeze_ergo.py` :1044-1050).
+5. **Refuse at export on any queue problem.** Once export builds the payload,
+   run `queue_problems` on the staged record's entries, the staged case notes
+   and the payload text, with the release's own tag as `pointer_tag`, and
+   refuse on any problem. A skipped or partly applied item then stops export,
+   where the CI test would catch it only after the pointer moves.
+   `stage_adjudications` applies an amendment only while the staged reasoning
+   equals the base reasoning (`finish_ergo.py` :2086-2093), so this check is
+   what proves each queued case lost the old text.
+6. **Reword the trail note.** `committed_amendments` says the appended items
+   "are for cases a new model re-opened" (`freeze_ergo.py` :1213-1216). Say
+   they are this release's amendments, and let the stage note name the queued
+   ones. Keep the function reading only the stage list, with no call to
+   `rejudged_cases` or the seed: the copied tests call it on a bare folder
+   (`tests/test_freeze_adds1125.py` :528-551 and the `frozen` fixture), and
+   :540-551 checks the note's "after the first N" phrase.
+7. **Pin the release 20261111 test to its own commit.**
+   `test_the_fable52_release_restates_the_reopened_cases_and_adds_its_waves`
+   (`tests/test_adjudications.py` :2497) reads the working-tree trail
+   (:2695-2697). It requires every reasoning amendment after release
+   20261027's prefix to name a case Claude Fable 5.2 re-opened, and replays
+   them onto release 20261111's entries (:2698-2722). The queued items fail
+   both checks. Read that list with `_file_at(RELEASE_20261111_COMMIT, ...)`,
+   as the release 20261027 test reads its own (:2426-2433).
 
 The rest of the path needs no change. `stage_adjudications` applies a listed
 reasoning amendment to any recorded decision (`finish_ergo.py` :2060-2108), and
