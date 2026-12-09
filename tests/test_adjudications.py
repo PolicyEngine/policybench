@@ -1,5 +1,6 @@
 """Developer adjudications resolve non-final judge verdicts auditably."""
 
+import io
 import json
 import subprocess
 from collections import Counter
@@ -10,7 +11,11 @@ import pandas as pd
 import pytest
 
 from policybench.adjudications import (
+    CASE_KEY,
     AdjudicationError,
+    _strip_adjudication_sentence,
+    adjudication_note_problem,
+    adjudication_sentence,
     apply_adjudications,
     judge_ever_flagged,
     load_adjudications,
@@ -763,6 +768,220 @@ def test_verify_requires_agreement_with_the_complete_record():
     bad_rows.loc[1, "failure_subtype"] = "thresholds_rates"
     with pytest.raises(AdjudicationError, match="subtype other than"):
         verify_adjudications_applied(bad_rows, out_cases, [_entry()])
+
+
+# What a later note amendment may put before an adjudication block: any
+# whitespace. apply_adjudications writes a space.
+WHITESPACE = [" ", "\n", "\r\n", "\t", " "]
+# A marker glued to the text before it, or after a NUL, starts no block but is
+# still refused anywhere outside the current sentence.
+NOT_WHITESPACE = ["", "\x00"]
+# Blocks a note may not keep beside the current decision's: an earlier date,
+# an earlier judge, a competing verdict, and a copy of the current sentence.
+STALE_BLOCKS = {
+    "earlier_date": _entry(adjudicated_on="2026-08-01"),
+    "earlier_judge": _entry(judge_model="claude-opus-4"),
+    "competing_verdict": _entry(
+        adjudicated_failure_source="prompt_ambiguity",
+        reasoning="The output stays scored.",
+    ),
+    "copy": _entry(),
+}
+
+
+def _applied() -> tuple[pd.DataFrame, pd.DataFrame, str, str]:
+    """_frames with _entry applied, scenario_001's note, and the bare sentence."""
+    rows, cases = _frames()
+    rows, cases, _ = apply_adjudications(rows, cases, [_entry()])
+    sentence = adjudication_sentence(_entry()).strip()
+    assert cases.loc[0, "case_annotation"] == "note one. " + sentence
+    return rows, cases, cases.loc[0, "case_annotation"], sentence
+
+
+def _with_note(cases: pd.DataFrame, index: int, note: str) -> pd.DataFrame:
+    cases = cases.copy()
+    cases.loc[index, "case_annotation"] = note
+    return cases
+
+
+@pytest.mark.parametrize("separator", WHITESPACE + NOT_WHITESPACE)
+@pytest.mark.parametrize("stale", sorted(STALE_BLOCKS))
+def test_verify_refuses_a_second_block_after_the_current_one(separator, stale):
+    rows, cases, note, _ = _applied()
+    block = adjudication_sentence(STALE_BLOCKS[stale]).strip()
+    bad = _with_note(cases, 0, note + separator + block)
+    with pytest.raises(AdjudicationError, match="holds 2 adjudication blocks"):
+        verify_adjudications_applied(rows, bad, [_entry()])
+
+
+@pytest.mark.parametrize("separator", WHITESPACE)
+@pytest.mark.parametrize("stale", sorted(STALE_BLOCKS))
+def test_verify_refuses_a_block_before_the_current_one(separator, stale):
+    """The first block must be the current sentence, wherever the stale one
+    sits: after the prose, or at the very start of the note."""
+    rows, cases, _, sentence = _applied()
+    block = adjudication_sentence(STALE_BLOCKS[stale]).strip()
+    for note in (
+        f"note one.{separator}{block} {sentence}",
+        f"{block}{separator}note one. {sentence}",
+    ):
+        bad = _with_note(cases, 0, note)
+        if stale == "copy":
+            # An exact copy first is the current sentence; the second copy is
+            # the extra block.
+            match = "holds 2 adjudication blocks"
+        else:
+            match = "does not carry the recorded adjudication sentence"
+        with pytest.raises(AdjudicationError, match=match):
+            verify_adjudications_applied(rows, bad, [_entry()])
+
+
+@pytest.mark.parametrize("separator", NOT_WHITESPACE)
+def test_verify_refuses_a_glued_block_before_the_current_one(separator):
+    rows, cases, _, sentence = _applied()
+    block = adjudication_sentence(STALE_BLOCKS["earlier_date"]).strip()
+    bad = _with_note(cases, 0, f"note one.{separator}{block} {sentence}")
+    with pytest.raises(AdjudicationError, match="holds 2 adjudication blocks"):
+        verify_adjudications_applied(rows, bad, [_entry()])
+
+
+@pytest.mark.parametrize("stale", ["earlier_date", "earlier_judge"])
+def test_verify_refuses_a_note_whose_only_block_is_stale(stale):
+    rows, cases, _, _ = _applied()
+    block = adjudication_sentence(STALE_BLOCKS[stale])
+    bad = _with_note(cases, 0, "note one." + block)
+    with pytest.raises(
+        AdjudicationError, match="does not carry the recorded adjudication sentence"
+    ):
+        verify_adjudications_applied(rows, bad, [_entry()])
+
+
+@pytest.mark.parametrize("separator", WHITESPACE + NOT_WHITESPACE)
+def test_verify_refuses_a_block_on_a_case_the_record_does_not_decide(separator):
+    """The note of a decision that leaves the record cannot keep its block,
+    and no other case's note may carry one."""
+    rows, cases, note, sentence = _applied()
+    dropped = _with_note(cases, 0, note.replace(" Developer", separator + "Developer"))
+    with pytest.raises(AdjudicationError, match="decides no adjudication"):
+        verify_adjudications_applied(rows, dropped, [])
+    with pytest.raises(AdjudicationError, match="decides no adjudication"):
+        verify_adjudications_applied(rows, _with_note(cases, 0, sentence), [])
+    stray = _with_note(cases, 1, "note two." + separator + sentence)
+    with pytest.raises(AdjudicationError, match=r"scenario_002.*decides no"):
+        verify_adjudications_applied(rows, stray, [_entry()])
+
+
+@pytest.mark.parametrize("separator", WHITESPACE)
+def test_verify_accepts_prose_a_note_amendment_adds_after_the_sentence(separator):
+    rows, cases, note, _ = _applied()
+    amended = _with_note(cases, 0, note + separator + "This case remains excluded.")
+    verify_adjudications_applied(rows, amended, [_entry()])
+
+
+@pytest.mark.parametrize("separator", WHITESPACE)
+def test_verify_accepts_the_block_after_any_whitespace(separator):
+    rows, cases, _, sentence = _applied()
+    moved = _with_note(cases, 0, "note one." + separator + sentence)
+    verify_adjudications_applied(rows, moved, [_entry()])
+    # A note that is the block alone, at its very start, passes too.
+    verify_adjudications_applied(rows, _with_note(cases, 0, sentence), [_entry()])
+
+
+def test_apply_and_verify_a_note_with_no_prose():
+    rows, cases = _frames()
+    out_rows, out_cases, _ = apply_adjudications(
+        rows, _with_note(cases, 0, ""), [_entry()]
+    )
+    assert out_cases.loc[0, "case_annotation"] == adjudication_sentence(_entry())
+    verify_adjudications_applied(out_rows, out_cases, [_entry()])
+
+
+def test_reasoning_may_mention_the_marker():
+    """The sentence's own reasoning is free text; a marker inside it starts
+    no second block, and re-applying replaces the whole sentence."""
+    entry = _entry(
+        reasoning="As the earlier Developer adjudication (2026-08-01) found, "
+        "the prompt fixes unlisted facts to false."
+    )
+    rows, cases = _frames()
+    out_rows, out_cases, _ = apply_adjudications(rows, cases, [entry])
+    verify_adjudications_applied(out_rows, out_cases, [entry])
+    again_rows, again_cases, _ = apply_adjudications(out_rows, out_cases, [entry])
+    pd.testing.assert_frame_equal(again_cases, out_cases)
+    note = out_cases.loc[0, "case_annotation"]
+    stale = adjudication_sentence(STALE_BLOCKS["earlier_date"])
+    with pytest.raises(AdjudicationError, match="holds 2 adjudication blocks"):
+        verify_adjudications_applied(
+            out_rows, _with_note(out_cases, 0, note + stale), [entry]
+        )
+
+
+@pytest.mark.parametrize("keep_default_na", [True, False])
+def test_newlines_survive_a_csv_round_trip(keep_default_na):
+    """The drivers write case notes with to_csv and read them with read_csv,
+    with and without keep_default_na; a CRLF in the reasoning and a newline
+    before the block both survive it."""
+    entry = _entry(reasoning="The prompt fixes\r\nunlisted facts to false.")
+    rows, cases = _frames()
+    out_rows, out_cases, _ = apply_adjudications(rows, cases, [entry])
+    note = out_cases.loc[0, "case_annotation"]
+    out_cases = _with_note(out_cases, 0, note.replace(" Developer", "\nDeveloper"))
+    read = pd.read_csv(
+        io.StringIO(out_cases.to_csv(index=False)), keep_default_na=keep_default_na
+    )
+    assert "\r\n" in read.loc[0, "case_annotation"]
+    verify_adjudications_applied(out_rows, read, [entry])
+
+
+@pytest.mark.parametrize("separator", WHITESPACE)
+def test_strip_and_apply_replace_a_block_after_any_whitespace(separator):
+    stale = adjudication_sentence(STALE_BLOCKS["earlier_date"]).strip()
+    assert _strip_adjudication_sentence("note one." + separator + stale) == (
+        "note one."
+    )
+    assert _strip_adjudication_sentence(stale) == ""
+    rows, cases = _frames()
+    out_rows, out_cases, _ = apply_adjudications(
+        rows, _with_note(cases, 0, "note one." + separator + stale), [_entry()]
+    )
+    assert out_cases.loc[0, "case_annotation"] == "note one." + adjudication_sentence(
+        _entry()
+    )
+    verify_adjudications_applied(out_rows, out_cases, [_entry()])
+
+
+def test_strip_cuts_a_canonical_note_where_it_always_did():
+    """On a note apply_adjudications wrote, the cut falls on the space before
+    the block, as the space-prefixed marker search did. Text after the block
+    and any longer run of whitespace before it go too, and a note without a
+    block is unchanged."""
+    _, _, note, sentence = _applied()
+    assert _strip_adjudication_sentence(note) == "note one."
+    assert _strip_adjudication_sentence(note + " Added prose.") == "note one."
+    assert _strip_adjudication_sentence("note one.  \r\n" + sentence) == "note one."
+    assert _strip_adjudication_sentence("note one.") == "note one."
+
+
+def test_the_committed_case_notes_keep_the_block_rule():
+    """Each decided case's committed note holds its one block and every other
+    note holds none, under either reader the drivers use."""
+    record = load_adjudications(ANNOTATIONS / "us_adjudications.json")
+    decided = {tuple(str(e[c]) for c in CASE_KEY): e for e in record}
+    for keep_default_na in (True, False):
+        cases = pd.read_csv(
+            ANNOTATIONS / "us_case_notes.csv", keep_default_na=keep_default_na
+        )
+        keys = cases[CASE_KEY].astype(str)
+        problems = [
+            (key, problem)
+            for key, note in zip(
+                keys.itertuples(index=False, name=None),
+                cases["case_annotation"].astype(str),
+            )
+            if (problem := adjudication_note_problem(note, decided.get(key)))
+        ]
+        assert problems == []
+        assert decided.keys() <= set(keys.itertuples(index=False, name=None))
 
 
 def _ceiling_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
