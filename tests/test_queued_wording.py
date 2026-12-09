@@ -4,9 +4,9 @@ The committed files publish each queued amendment's old text only while the live
 pointer names the release the queue follows, or a release that deferred it with
 a reason. A board release that moves the pointer applies the queue or records
 its deferral. The negative controls start from release 20261206's committed
-record and case notes, read from git, so every test holds before and after a
-release applies the queue, and after a later release drops or re-decides a
-queued case.
+record and case notes, which the tests read from git, so every test holds
+before and after a release applies the queue, and after a later release drops
+or re-decides a queued case.
 """
 
 from __future__ import annotations
@@ -151,7 +151,7 @@ def test_the_queue_holds_the_twelve_prompt_ambiguity_amendments():
     assert {item["case_id"] for item in amendments} == CASES
     assert all(item["field"] == "reasoning" for item in amendments)
     assert {(item["old"], item["new"]) for item in amendments} == {(OLD, NEW)}
-    # The reason is published with the amendment trail; it holds no contrast.
+    # The amendment trail publishes each reason, so it holds no contrast.
     assert all(", not " not in item["reason"] for item in amendments)
 
 

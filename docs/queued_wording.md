@@ -8,7 +8,7 @@ file, `tests/test_queued_wording.py` holds the committed files and the frozen
 snapshot to it, and `app/tests/queuedWording.test.ts` holds the live dashboard
 asset to it.
 
-## What is queued
+## What the queue changes
 
 Twelve decisions' reasoning contains a sentence whose last clause contrasts
 the reference with the model:
@@ -60,19 +60,19 @@ The tests read the live pointer, `app/src/data.artifact.json`.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.
-- After a release applies the queue, the file stays as the record of the queue,
-  and the tests keep the old text from returning at every release that
+- After a release applies the queue, the repository keeps the file as the
+  queue's record, and the tests keep the old text from returning at every release that
   `deferred_by` does not name. `pending_amendments` gives a
   later driver only the items still pending in its base record, so a later
   release applies nothing twice.
 
 The tests take their pending state from release 20261206's record and case
-notes, read from git at its commit. A later release may drop a queued decision
+notes, which they read from git at that release's commit. A later release may drop a queued decision
 or give it new reasoning without changing them.
 
 ## What the applying release's driver changes
 
-These steps are for a driver copied from `scripts/finish_ergo.py` and
+These steps are for a driver that copies `scripts/finish_ergo.py` and
 `scripts/freeze_ergo.py`. Line numbers are at commit `4246d121`. Merge this
 queue before building that driver: the driver reads
 `docs/queued_wording.json` from its working tree.
@@ -130,9 +130,10 @@ queue before building that driver: the driver reads
    and `--partial` rehearsals (`rehearsal` in export, :4255), which can export
    before triage stages anything (`finish_ergo.py` :5148-5151). A skipped or partly applied item then stops
    export, where the CI tests would catch it only after the pointer moves.
-   `stage_adjudications` applies an amendment only while the staged reasoning
-   equals the base reasoning (`finish_ergo.py` :2086-2093), so this check is
-   what proves each queued case lost the old text.
+   For an item the stage lists, `verify_adjudication_changes` already proves
+   the change (`finish_ergo.py` :2034-2056). An item the stage leaves out, or
+   folds into the release's own amendment (step 2), passes every existing
+   gate, so this check is what proves those cases lost the old text.
 6. **Reword the trail note.** `committed_amendments` says the appended items
    "are for cases a new model re-opened" (`freeze_ergo.py` :1213-1216). Say
    they are this release's amendments, and let the stage note name the queued

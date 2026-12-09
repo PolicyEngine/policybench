@@ -62,7 +62,7 @@ const mayPend = pendingAllowed(queue, artifact.tag);
 describe("queued wording", () => {
   test("the check finds a queued old text in any string, however escaped", () => {
     const old = queue.amendments[0].old;
-    // JSON.parse decodes every escape, so "the" is "the".
+    // JSON.parse decodes every escape, so "\u0074he" is "the".
     const escaped = JSON.parse(
       `{"cells": [{"caseAnnotation": "\\u0074${JSON.stringify(old).slice(2, -1)}"}]}`,
     );

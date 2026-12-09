@@ -26,7 +26,7 @@ from policybench.adjudications import adjudication_sentence
 
 QUEUE_KEYS = frozenset({"note", "queued_after", "deferred_by", "amendments"})
 # A release stage's wording-amendments.json entry for the record's reasoning
-# (finish_ergo.load_amendments). The queue takes only reasoning amendments,
+# (finish_ergo.load_amendments). A queue item may amend only the reasoning,
 # because triage rebuilds the case note's adjudication sentence from the
 # reasoning.
 AMENDMENT_KEYS = frozenset({"case_id", "field", "old", "new", "reason"})
@@ -79,7 +79,7 @@ def parse_queue(payload: object) -> dict:
             )
         if item["field"] not in QUEUED_FIELDS:
             raise QueuedWordingError(
-                f"the queue takes only {sorted(QUEUED_FIELDS)} amendments: {item!r}"
+                f"a queue item may amend only {sorted(QUEUED_FIELDS)}: {item!r}"
             )
         if item["old"] in item["new"] or item["new"] in item["old"]:
             raise QueuedWordingError(
@@ -111,8 +111,8 @@ def pending_amendments(queue: dict, record_entries: list[dict]) -> list[dict]:
 
     Pass the base release's record. An amendment is pending while its case's
     reasoning holds the old text. Once a release has applied it, or the
-    decision has left the record, a later release skips it, so the queue file
-    stays in place as the record of the queue.
+    decision has left the record, a later release skips it, so the repository
+    keeps the queue file as the queue's record.
     """
     by_case = {case_id(entry): entry for entry in record_entries}
     return [
