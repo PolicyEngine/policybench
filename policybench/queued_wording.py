@@ -165,8 +165,13 @@ def queue_problems(
 
     ``record_entries`` are the adjudication record's entries, ``case_notes``
     maps a case id to its case note, ``payload`` is the parsed snapshot
-    payload, and ``published`` holds every field of the release's annotation
-    CSVs (both checked only once the pointer has moved on).
+    payload, and ``published`` holds the raw text of each annotation CSV the
+    release publishes (both checked only once the pointer has moved on). The
+    CSV check searches the raw text: CSV quoting only doubles a quote
+    character, so a field that holds a queued text puts it in the file with
+    its quotes doubled, whatever a parser would make of the field. The search
+    may also match across a field boundary; that refuses too, and no driver
+    writes such a file.
 
     A queued case's reasoning holds one copy of the old text, one copy of the
     new text, or neither. Its case note carries the decision's adjudication
@@ -256,7 +261,8 @@ def queue_problems(
                 )
     if not may_pend and published is not None:
         for old in queued:
-            count = sum(text.count(old) for text in published)
+            forms = {old, old.replace('"', '""')}
+            count = sum(text.count(form) for text in published for form in forms)
             if count:
                 problems.append(
                     f"release {pointer_tag}'s annotation files publish the queued "

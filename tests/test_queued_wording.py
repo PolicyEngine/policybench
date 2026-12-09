@@ -112,11 +112,6 @@ def _notes(text: str) -> dict[str, str]:
     }
 
 
-def _fields(texts: list[str]) -> list[str]:
-    """Every field of each CSV text, so no column escapes the old-text check."""
-    return [value for text in texts for row in _rows(text) for value in row.values()]
-
-
 @cache
 def _case_notes() -> dict[str, str]:
     return _notes(_read(ANNOTATIONS / "us_case_notes.csv"))
@@ -202,7 +197,7 @@ def test_the_committed_files_follow_the_queue_rule():
     payload = None
     if not pending_allowed(_queue(), tag):
         payload = json.loads(gzip.decompress(PAYLOAD.read_bytes()))
-    published = _fields([_read(ANNOTATIONS / name) for name in ANNOTATION_CSVS])
+    published = [_read(ANNOTATIONS / name) for name in ANNOTATION_CSVS]
     problems = _problems(
         _record()["adjudications"],
         _case_notes(),
@@ -244,13 +239,11 @@ def test_applying_the_queue_rebuilds_the_twelve_notes_and_satisfies_the_rule():
     for note in new_cases.case_annotation[queued]:
         assert NEW in note and OLD not in note
     notes = dict(zip(key, new_cases.case_annotation, strict=True))
-    published = _fields(
-        [
-            new_cases.to_csv(index=False),
-            new_rows.to_csv(index=False),
-            _base_file("us_case_reference_explanations.csv"),
-        ]
-    )
+    published = [
+        new_cases.to_csv(index=False),
+        new_rows.to_csv(index=False),
+        _base_file("us_case_reference_explanations.csv"),
+    ]
     assert _problems(entries, notes, LATER, published=published) == []
 
 
@@ -358,29 +351,44 @@ def test_an_unqueued_case_note_with_the_old_text_fails():
 def test_an_annotation_field_with_the_old_text_fails(column):
     """Any column of the annotation CSVs counts, not only the case note."""
     entries, notes = _applied_state()
-    rows = [
-        {key: value.replace(OLD, NEW) for key, value in row.items()}
-        for row in _rows(_base_file("us_case_notes.csv"))
-    ]
-    clean = [value for row in rows for value in row.values()]
-    assert _problems(entries, notes, LATER, published=clean) == []
-    rows[0][column] = f"The judge wrote that {OLD}."
-    published = [value for row in rows for value in row.values()]
+    frame = pd.read_csv(
+        io.StringIO(_base_file("us_case_notes.csv"), newline=""),
+        dtype=str,
+        keep_default_na=False,
+    ).map(lambda value: value.replace(OLD, NEW))
+    assert _problems(entries, notes, LATER, published=[frame.to_csv(index=False)]) == []
+    frame.loc[0, column] = f'The judge wrote "that {OLD}".'
+    published = [frame.to_csv(index=False)]
     problems = _problems(entries, notes, LATER, published=published)
     assert any("annotation files publish" in p and "1 times" in p for p in problems)
     deferred = _problems(entries, notes, "dashboard-data-20261206", published=published)
     assert not any("annotation files" in p for p in deferred)
 
 
-def test_the_csv_reader_keeps_a_field_longer_than_the_csv_module_limit():
-    """pd.read_csv, the driver's reader, has no 131,072-character field limit."""
-    long = "x" * 140_000 + " " + OLD
-    text = 'country,annotation\r\nus,"' + long + '"\r\n'
-    assert _fields([text]) == ["us", long]
-    assert any(
-        "annotation files publish" in p
-        for p in _problems([], {}, LATER, published=_fields([text]))
-    )
+@pytest.mark.parametrize(
+    "field",
+    [
+        # Past the csv module's 131,072-character field limit.
+        "x" * 140_000 + " " + OLD,
+        # pandas ends a field at a NUL; the raw text keeps what follows.
+        "Valid diagnosis.\x00" + OLD,
+        # A field with quotes and a line break.
+        'He said "' + OLD + '".\r\nNext line.',
+    ],
+)
+def test_the_csv_check_reads_raw_text_whatever_a_parser_does(field):
+    text = pd.DataFrame({"country": ["us"], "annotation": [field]}).to_csv(index=False)
+    problems = _problems([], {}, LATER, published=[text])
+    assert any("annotation files publish" in p and "1 times" in p for p in problems)
+
+
+def test_a_queued_text_with_a_quote_is_found_with_its_quotes_doubled():
+    old = 'the "reference" alone'
+    queue = _synthetic_queue(old, "the reference")
+    text = pd.DataFrame({"a": ["x " + old]}).to_csv(index=False)
+    assert '""reference""' in text
+    problems = _problems([], {}, LATER, queue=queue, published=[text])
+    assert any("annotation files publish" in p for p in problems)
 
 
 def test_a_crlf_inside_a_note_survives_the_reader(tmp_path):

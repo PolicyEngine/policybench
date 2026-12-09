@@ -136,9 +136,9 @@ queue before building that driver: the driver reads
    `rebuild_payload` (`freeze_ergo.py` :1044-1050).
 5. **Refuse at strict export on any queue problem.** Once strict export builds
    the payload, run `queue_problems` on the staged record's entries, the
-   staged case notes, the parsed payload and every field of the staged
-   annotation CSVs (read without newline translation, as `pd.read_csv` does),
-   with the release's own tag as
+   staged case notes, the parsed payload and the raw text of each staged
+   annotation CSV (searched as text, so no CSV parser can drop part of a
+   field), with the release's own tag as
    `pointer_tag`, and refuse on any problem. Skip the check in the `--early`
    and `--partial` rehearsals (`rehearsal` in export, :4255), which can export
    before triage stages anything (`finish_ergo.py` :5148-5151). For an item
