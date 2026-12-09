@@ -54,10 +54,14 @@ The tests read the live pointer, `app/src/data.artifact.json`.
   parse both payloads, so every JSON escape decodes before the check, and they
   check every string, object keys included.
 - At every release, a queued case's reasoning holds one copy of the old text,
-  one copy of the new text, or neither; its case note holds one adjudication
-  block, which starts with the decision's adjudication sentence, and agrees
-  with the record on the old text; and only a queued case may hold a queued
-  old text.
+  one copy of the new text, or neither; its case note carries the decision's
+  adjudication sentence, as `verify_adjudications_applied` requires, and
+  agrees with the record on the old text; and only a queued case may hold a
+  queued old text.
+- The rule covers the queued texts. The rest of a case note's adjudication
+  structure, such as a second adjudication block or the note of a decision
+  that leaves the record, does not depend on them, and the release driver's
+  `verify_adjudications_applied` checks it the same way for every case.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.
@@ -95,14 +99,11 @@ queue before building that driver: the driver reads
    (`finish_ergo.py` :2004-2008, :2034-2056), and it replays them in list
    order, each old text exactly once in the text before it (`amend_text`,
    :1911-1921). Write any of the release's own reasoning amendments on a
-   queued case against the reasoning after the queued change. One written
-   against the base text whose old text includes any of the words the queued
-   change removes (`, not the model,`) matches zero times, and the replay
-   refuses it; one that touches only the clause's other words applies after
-   the queued change. An own amendment keeps the queued change: its new text
-   never brings the contrast back. Keep every pending item in the list: the
-   replay and `verify_adjudication_changes` then prove each queued change.
-   Export
+   queued case against the reasoning after the queued change, and check that
+   its old text occurs exactly once there. An own amendment keeps the queued
+   change: its new text never brings the contrast back. Keep every pending
+   item in the list: the replay and `verify_adjudication_changes` then prove
+   each queued change. Export
    binds the stage file (`finish_ergo.py` :4311-4323), and the freeze requires
    that binding (`freeze_ergo.py` `verify_receipt`, :466-467). The freeze
    appends the stage list to `us_wording-amendments.json`

@@ -16,7 +16,6 @@ import csv
 import gzip
 import io
 import json
-import re
 import subprocess
 import sys
 from functools import cache
@@ -324,29 +323,6 @@ def test_a_note_amendment_after_the_adjudication_sentence_passes():
     case = sorted(CASES)[0]
     notes[case] += " This case remains excluded."
     assert _problems(entries, notes, LATER) == []
-
-
-@pytest.mark.parametrize("attribution", ["same", "earlier"])
-def test_a_note_with_a_second_adjudication_block_fails(attribution):
-    entries, notes = _applied_state()
-    case = sorted(CASES)[0]
-    block = (
-        " Developer adjudication (" + notes[case].split(" Developer adjudication (")[1]
-    )
-    if attribution == "earlier":
-        block = re.sub(r"\(\d{4}-\d{2}-\d{2}\)", "(2026-01-01)", block, count=1)
-    notes[case] += block + " This case remains excluded."
-    assert any("blocks (2)" in p for p in _problems(entries, notes, LATER))
-
-
-def test_a_pending_note_with_an_amended_block_beside_it_fails():
-    """A deferring release may keep the old text, but not beside the new one."""
-    entries, notes = _pending_state()
-    case = sorted(CASES)[0]
-    applied = notes[case].split(" Developer adjudication (")[1].replace(OLD, NEW)
-    notes[case] += " Developer adjudication (" + applied
-    problems = _problems(entries, notes, "dashboard-data-20261206")
-    assert any("blocks (2)" in p for p in problems)
 
 
 def test_note_prose_may_keep_the_new_wording_after_the_reasoning_moves_on():
