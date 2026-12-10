@@ -1340,6 +1340,8 @@ def freeze_at_exclusion_gate(freeze_preflight, exclusion_gate, monkeypatch):
     for name in FREEZER_ASSIGNED:
         monkeypatch.setattr(freezer, name, getattr(freezer, name))
     monkeypatch.setattr(freezer, "ANNOTATIONS_DEST", root / "annotations-dest")
+    # The driver's committed-CSV permission check reads the freezer's snapshot.
+    monkeypatch.setattr(freezer, "SNAPSHOT_DIR", snapshot)
 
     def reached_the_freezer() -> None:
         raise RuntimeError("reached freeze_snapshot.main")
@@ -1392,6 +1394,52 @@ def test_the_freeze_refuses_an_extra_or_swapped_exclusion_before_any_write(
     before = _tree(release.ROOT)
     with pytest.raises(SystemExit, match=message):
         release.main(["--stage-dir", str(stage)])
+    assert _tree(release.ROOT) == before
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0,
+    reason="needs POSIX file modes, which root bypasses",
+)
+def test_the_freeze_refuses_another_accounts_read_only_csv_before_any_write(
+    freeze_at_exclusion_gate, monkeypatch
+):
+    """freeze_adds0928.main re-pins the manifest (given a reference revision,
+    as here) and writes the live pointer, the versions file and the
+    adjudications before it calls freeze_snapshot.main, which refuses another
+    account's committed CSV that it could not rewrite. The driver runs that
+    check before its first write, so the refusal leaves the workspace as it
+    was. The stand-in for freeze_snapshot.main runs the same check, as the
+    real one does before its first write."""
+    import freeze_snapshot as freezer
+
+    release, stage, _, _, manifest = freeze_at_exclusion_gate
+    snapshot = manifest.parent
+    for name in (
+        "us_scenarios.csv",
+        "us_reference_outputs.csv",
+        "us_impact_summary_by_model.csv",
+    ):
+        (snapshot / name).write_bytes(f"MOCK previous {name}".encode())
+    read_only = snapshot / "us_reference_outputs.csv"
+    read_only.chmod(0o444)
+
+    def check_then_stop() -> None:
+        freezer.check_committed_artifacts_writable()
+        raise RuntimeError("reached freeze_snapshot.main")
+
+    monkeypatch.setattr(freezer, "main", check_then_stop)
+    before = _tree(release.ROOT)
+    # Tests cannot chown without root, so make every file look like another
+    # account's by changing the freezer's uid instead.
+    other_uid = os.geteuid() + 1
+    monkeypatch.setattr(freezer.os, "geteuid", lambda: other_uid)
+    with pytest.raises(PermissionError) as excinfo:
+        release.main(["--stage-dir", str(stage)])
+
+    assert Path(excinfo.value.filename) == read_only
+    # The manifest, the pointer, the versions file and the adjudications copy
+    # (absent before) are all as they were.
     assert _tree(release.ROOT) == before
 
 

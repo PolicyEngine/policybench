@@ -240,6 +240,11 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Validated local release inputs: {args.tag}, 45 models, {payload_hash}")
         return
 
+    # The manifest, pointer, versions and adjudications writes below all come
+    # before freeze_snapshot.main(), which refuses a committed CSV it could not
+    # rewrite. Run that check before the first of them.
+    freezer.check_committed_artifacts_writable()
+
     # A reviewed reference revision (the 2026-09-29 engine upgrade) and the
     # audit exclusions final_actions.json lists change the committed reference
     # files the manifest pins. freeze_snapshot checks the staged references

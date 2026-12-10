@@ -7,7 +7,6 @@ import os
 import re
 import stat
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pandas as pd
@@ -1696,6 +1695,47 @@ def test_copy_exact_rewrites_in_place_when_the_folder_refuses_the_move(
 
 
 @needs_file_modes
+@pytest.mark.parametrize("refusal", ["new_files", "move"])
+def test_copy_exact_refuses_a_write_only_destination_before_writing(
+    tmp_path, monkeypatch, refusal
+):
+    from scripts import freeze_snapshot
+
+    source = tmp_path / "scenarios.csv"
+    source.write_bytes(b"new scenarios")
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    destination = snapshot / "us_scenarios.csv"
+    destination.write_bytes(b"previous scenarios")
+    # The freezer can write the destination but not read it, so an in-place
+    # rewrite would land and the hash read after it would fail.
+    destination.chmod(0o200)
+    previous_inode = destination.stat().st_ino
+    if refusal == "new_files":
+        snapshot.chmod(0o555)
+    else:
+        real_replace = os.replace
+
+        def refuse_replace(source, target, *args, **kwargs):
+            if Path(target).parent == snapshot:
+                raise PermissionError("injected move refusal")
+            return real_replace(source, target, *args, **kwargs)
+
+        monkeypatch.setattr(freeze_snapshot.os, "replace", refuse_replace)
+    try:
+        with pytest.raises(PermissionError, match="cannot both read and write"):
+            freeze_snapshot.copy_exact(source, destination)
+    finally:
+        snapshot.chmod(0o755)
+
+    assert destination.stat().st_ino == previous_inode
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o200
+    destination.chmod(0o600)
+    assert destination.read_bytes() == b"previous scenarios"
+    assert list(snapshot.iterdir()) == [destination]
+
+
+@needs_file_modes
 def test_copy_exact_rewrites_another_users_file_in_place(tmp_path, monkeypatch):
     from scripts import freeze_snapshot
 
@@ -1705,30 +1745,39 @@ def test_copy_exact_rewrites_another_users_file_in_place(tmp_path, monkeypatch):
     snapshot.mkdir()
     destination = snapshot / "us_scenarios.csv"
     destination.write_bytes(b"previous scenarios")
-    # Owner write without owner read: the atomic path would add owner read and
-    # give the file a new inode, while an in-place rewrite keeps both.
-    destination.chmod(0o260)
+    # The atomic path would give the file a new inode; an in-place rewrite
+    # keeps it.
+    destination.chmod(0o664)
     previous_inode = destination.stat().st_ino
     # Tests cannot chown without root, so make every file look like another
-    # user's by changing the freezer's uid instead.
+    # user's by changing the freezer's uid instead. The freezer stays the
+    # real owner, so the owner bits give the access it has.
     other_uid = os.geteuid() + 1
     monkeypatch.setattr(freeze_snapshot.os, "geteuid", lambda: other_uid)
 
     freeze_snapshot.copy_exact(source, destination)
 
     assert destination.stat().st_ino == previous_inode
-    assert stat.S_IMODE(destination.stat().st_mode) == 0o260
-    destination.chmod(0o660)
-    assert destination.read_bytes() == b"new scenarios"
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o664
+    assert freeze_snapshot.sha256_file(destination) == sha256(source)
 
-    read_only = snapshot / "us_reference_outputs.csv"
-    read_only.write_bytes(b"previous outputs")
-    read_only.chmod(0o444)
-    with pytest.raises(PermissionError):
-        freeze_snapshot.copy_exact(source, read_only)
+    # The freezer can write the first but not read it (as with another
+    # account's 0o620 file in a group the freezer is in), and only read the
+    # second, so it refuses both before writing anything.
+    refused = {
+        snapshot / "us_impact_summary_by_model.csv": 0o200,
+        snapshot / "us_reference_outputs.csv": 0o444,
+    }
+    for path, mode in refused.items():
+        path.write_bytes(b"previous outputs")
+        path.chmod(mode)
+        with pytest.raises(PermissionError, match="cannot both read and write"):
+            freeze_snapshot.copy_exact(source, path)
+        assert stat.S_IMODE(path.stat().st_mode) == mode
+        path.chmod(0o600)
+        assert path.read_bytes() == b"previous outputs"
 
-    assert read_only.read_bytes() == b"previous outputs"
-    assert sorted(snapshot.iterdir()) == sorted([destination, read_only])
+    assert sorted(snapshot.iterdir()) == sorted([destination, *refused])
 
 
 def _give_another_group(path: Path) -> int:
@@ -1858,64 +1907,64 @@ def test_copy_exact_installs_atomically_when_dst_is_not_readable_and_writable(
 
 
 @needs_file_modes
-def test_copy_exact_handles_a_real_group_refusal():
+def test_copy_exact_handles_a_real_group_refusal(tmp_path):
     """``fchown`` really refuses a group the freezer is not in.
 
     A new file takes its folder's group on macOS, where ``/private/tmp``
-    belongs to wheel (0). In a temporary folder whose group the freezer is not
-    in, such as one under ``/private/tmp``, the freezer can own files in that
-    group. The test skips where the temporary folder's group is one of the
-    freezer's, or where new files do not take the folder's group (Linux).
+    belongs to wheel (0). When ``tmp_path``'s group is one the freezer is not
+    in, as under a ``--basetemp`` in ``/private/tmp``, the freezer can own
+    files in that group. The test skips where ``tmp_path``'s group is one of
+    the freezer's (the default macOS temporary folder), or where new files do
+    not take their folder's group (Linux).
     """
     from scripts import freeze_snapshot
 
-    with tempfile.TemporaryDirectory() as folder:
-        outside = Path(folder)
-        foreign_group = outside.stat().st_gid
-        if foreign_group in {*os.getgroups(), os.getegid()}:
-            pytest.skip("needs a temporary folder in a group the freezer is not in")
-        snapshot = outside / "snapshot"
-        snapshot.mkdir()
-        try:
-            os.chown(snapshot, -1, os.getegid())
-        except PermissionError:
-            pytest.skip("cannot give the snapshot folder the freezer's group")
-        source = snapshot / "scenarios.csv"
-        source.write_bytes(b"new scenarios")
-        try:
-            os.chown(source, -1, foreign_group)
-        except PermissionError:
-            pass
-        else:
-            pytest.skip("the freezer can use the temporary folder's group")
-        destinations = {}
-        for name, mode in [("us_scenarios.csv", 0o664), ("us_outputs.csv", 0o444)]:
-            created = outside / name
-            created.write_bytes(b"previous bytes")
-            if created.stat().st_gid != foreign_group:
-                pytest.skip("new files do not take their folder's group here")
-            destination = snapshot / name
-            created.rename(destination)
-            destination.chmod(mode)
-            destinations[destination] = destination.stat().st_ino
+    outside = tmp_path
+    foreign_group = outside.stat().st_gid
+    if foreign_group in {*os.getgroups(), os.getegid()}:
+        pytest.skip("needs tmp_path in a group the freezer is not in")
+    snapshot = outside / "snapshot"
+    snapshot.mkdir()
+    try:
+        os.chown(snapshot, -1, os.getegid())
+    except PermissionError:
+        pytest.skip("cannot give the snapshot folder the freezer's group")
+    source = snapshot / "scenarios.csv"
+    source.write_bytes(b"new scenarios")
+    try:
+        os.chown(source, -1, foreign_group)
+    except PermissionError:
+        pass
+    else:
+        pytest.skip("the freezer can use tmp_path's group")
+    destinations = {}
+    for name, mode in [("us_scenarios.csv", 0o664), ("us_outputs.csv", 0o444)]:
+        created = outside / name
+        created.write_bytes(b"previous bytes")
+        if created.stat().st_gid != foreign_group:
+            pytest.skip("new files do not take their folder's group here")
+        destination = snapshot / name
+        created.rename(destination)
+        destination.chmod(mode)
+        destinations[destination] = destination.stat().st_ino
 
-        for destination in destinations:
-            freeze_snapshot.copy_exact(source, destination)
+    for destination in destinations:
+        freeze_snapshot.copy_exact(source, destination)
 
-        writable, read_only = destinations
-        # The freezer can read and write the 0o664 file, so an in-place
-        # rewrite keeps its inode, group and mode.
-        assert writable.read_bytes() == b"new scenarios"
-        assert writable.stat().st_ino == destinations[writable]
-        assert writable.stat().st_gid == foreign_group
-        assert stat.S_IMODE(writable.stat().st_mode) == 0o664
-        # The freezer cannot write the 0o444 file, so the copy is installed
-        # atomically, in the group of the folder it was made in.
-        assert freeze_snapshot.sha256_file(read_only) == sha256(source)
-        assert read_only.stat().st_ino != destinations[read_only]
-        assert read_only.stat().st_gid == snapshot.stat().st_gid
-        assert stat.S_IMODE(read_only.stat().st_mode) == 0o444
-        assert sorted(snapshot.iterdir()) == sorted([source, *destinations])
+    writable, read_only = destinations
+    # The freezer can read and write the 0o664 file, so an in-place rewrite
+    # keeps its inode, group and mode.
+    assert writable.read_bytes() == b"new scenarios"
+    assert writable.stat().st_ino == destinations[writable]
+    assert writable.stat().st_gid == foreign_group
+    assert stat.S_IMODE(writable.stat().st_mode) == 0o664
+    # The freezer cannot write the 0o444 file, so the copy is installed
+    # atomically, in the group of the folder it was made in.
+    assert freeze_snapshot.sha256_file(read_only) == sha256(source)
+    assert read_only.stat().st_ino != destinations[read_only]
+    assert read_only.stat().st_gid == snapshot.stat().st_gid
+    assert stat.S_IMODE(read_only.stat().st_mode) == 0o444
+    assert sorted(snapshot.iterdir()) == sorted([source, *destinations])
 
 
 @needs_file_modes
@@ -1962,6 +2011,62 @@ def test_MOCK_freeze_refuses_another_accounts_read_only_csv_before_any_write(
     assert Path(excinfo.value.filename) == read_only
     # The active run, the stale run and UK CSV, the other committed CSVs and
     # the manifest are all as they were.
+    assert snapshot_tree() == before
+
+
+@needs_file_modes
+def test_MOCK_freeze_refuses_another_accounts_write_only_csv_before_any_write(
+    tmp_path, monkeypatch
+):
+    """Another account's 0o620 CSV, in a group the freezer is in, is one the
+    freezer can write but not read: it could rewrite it in place but not hash
+    it. ``main()`` refuses it before any write."""
+    from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
+    from scripts import freeze_snapshot
+
+    source, run = _MOCK_freeze_run_setup(tmp_path, monkeypatch, upgraded=True)
+    snapshot = run.parent.parent
+    stale_run = run.parent / "MOCK_stale_run"
+    stale_run.mkdir()
+    (stale_run / "data.json.gz").write_bytes(b"MOCK stale payload")
+    (snapshot / "uk_scenarios.csv").write_bytes(b"MOCK stale UK scenarios")
+    for name in (
+        "us_scenarios.csv",
+        "us_reference_outputs.csv",
+        "us_impact_summary_by_model.csv",
+    ):
+        (snapshot / name).write_bytes(f"MOCK previous {name}".encode())
+    write_only = snapshot / "us_reference_outputs.csv"
+    previous_inode = write_only.stat().st_ino
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(freeze_snapshot, "SOURCE_RUN", source.parent)
+    monkeypatch.setattr(
+        freeze_snapshot, "model_response_window", lambda *_: "MOCK window"
+    )
+
+    def snapshot_tree():
+        return {
+            path: None if path.is_dir() else path.read_bytes()
+            for path in snapshot.rglob("*")
+        }
+
+    before = snapshot_tree()
+    # Tests cannot chown without root, so make every file look like another
+    # account's by changing the freezer's uid instead. The freezer stays the
+    # real owner, so mode 0o220 gives it the access a group member has to a
+    # 0o620 file: write without read.
+    write_only.chmod(0o220)
+    other_uid = os.geteuid() + 1
+    monkeypatch.setattr(freeze_snapshot.os, "geteuid", lambda: other_uid)
+    with pytest.raises(PermissionError) as excinfo:
+        freeze_snapshot.main()
+
+    assert Path(excinfo.value.filename) == write_only
+    assert write_only.stat().st_ino == previous_inode
+    assert stat.S_IMODE(write_only.stat().st_mode) == 0o220
+    write_only.chmod(0o644)
+    # The active run, the stale run and UK CSV, the committed CSVs and the
+    # manifest are all as they were.
     assert snapshot_tree() == before
 
 
