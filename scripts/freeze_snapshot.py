@@ -42,14 +42,18 @@ Run from the repo root::
 from __future__ import annotations
 
 import csv
+import errno
 import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -67,6 +71,7 @@ from policybench.analysis import (
     score_single_prediction,
 )
 from policybench.full_run_export import reference_policyengine_bundles
+from policybench.publish_dashboard import load_dashboard_json
 from policybench.reference_exclusions import (
     ENGINE_DEFECT,
     exclusion_basis,
@@ -820,10 +825,101 @@ def _run_state_prediction_evidence(
     }
 
 
-def copy_exact(src: Path, dst: Path) -> None:
-    """Copy a file byte-for-byte without re-serializing."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
+def _owned_by_another_account(path: Path) -> bool:
+    """Whether ``path`` exists and an account other than the freezer owns it."""
+    return path.exists() and path.stat().st_uid != os.geteuid()
+
+
+def _can_rewrite_in_place(path: Path) -> bool:
+    """Whether ``copy_exact`` can rewrite ``path`` in place and then hash it.
+
+    The freeze hashes every file it installs, so an in-place rewrite needs
+    both read and write access. ``copy_exact`` checks this before every
+    in-place write, and ``check_committed_artifacts_writable`` uses it to
+    refuse another account's committed CSV, which only an in-place rewrite
+    can replace.
+    """
+    return os.access(path, os.R_OK | os.W_OK)
+
+
+def _rewrite_in_place(src: Path, dst: Path) -> None:
+    """Overwrite ``dst`` with ``src``'s bytes, keeping its inode, owner and mode.
+
+    Raises ``PermissionError`` before writing anything when the freezer could
+    not hash ``dst`` afterwards (``_can_rewrite_in_place``).
+    """
+    if not _can_rewrite_in_place(dst):
+        raise PermissionError(
+            errno.EACCES,
+            "The freeze cannot both read and write this file, so it cannot "
+            "rewrite it in place and hash it",
+            str(dst),
+        )
     dst.write_bytes(src.read_bytes())
+
+
+def copy_exact(src: Path, dst: Path) -> None:
+    """Copy a file byte-for-byte, atomically where possible, else in place.
+
+    A new destination, or one the freezer owns, is replaced atomically: the
+    copy goes to a sibling temporary file, which gets ``dst``'s group and its
+    permission bits plus owner read (so the freezer can hash what it
+    installed), is synced and is then moved over ``dst``. A failed copy on
+    this path leaves ``dst``'s bytes unchanged.
+
+    ``dst`` is rewritten in place instead, keeping its owner, group and mode,
+    when it exists and one of these holds: another user owns it; the folder
+    refuses the temporary file or the move; or the freezer cannot give the
+    temporary file ``dst``'s group, because it is not in that group. An
+    in-place rewrite needs both read and write access to ``dst``
+    (``_can_rewrite_in_place``), or the write or the hash read after it would
+    fail. Without that access, the group case installs the copy atomically
+    without ``dst``'s group (it takes the group a new file in that folder
+    gets), and the other cases raise ``PermissionError`` before writing
+    anything. Only a ``PermissionError`` from those steps falls back; other
+    errors propagate. The in-place write is not atomic. The temporary file is
+    always removed.
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if _owned_by_another_account(dst):
+        _rewrite_in_place(src, dst)
+        return
+    temporary_path = dst.with_name(f".freeze-{uuid4().hex}.tmp")
+    try:
+        temporary = temporary_path.open("xb")
+    except PermissionError:
+        if not dst.exists():
+            raise
+        _rewrite_in_place(src, dst)
+        return
+    try:
+        with temporary, src.open("rb") as source:
+            if dst.exists():
+                dst_stat = dst.stat()
+                if os.fstat(temporary.fileno()).st_gid != dst_stat.st_gid:
+                    try:
+                        os.fchown(temporary.fileno(), -1, dst_stat.st_gid)
+                    except PermissionError:
+                        # The freezer is not in dst's group, so only an
+                        # in-place write keeps that group. Without read and
+                        # write access to dst that write or the hash read
+                        # would fail, so install the copy atomically instead.
+                        if _can_rewrite_in_place(dst):
+                            _rewrite_in_place(src, dst)
+                            return
+                mode = stat.S_IMODE(dst_stat.st_mode) | stat.S_IRUSR
+                temporary_path.chmod(mode)
+            shutil.copyfileobj(source, temporary)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        try:
+            os.replace(temporary_path, dst)
+        except PermissionError:
+            if not dst.exists():
+                raise
+            _rewrite_in_place(src, dst)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def gzip_deterministic(src: Path, dst: Path, *, stored_name: str) -> None:
@@ -1026,8 +1122,8 @@ def regenerate_analysis(dest_dir: Path) -> None:
     impact.to_csv(dest_dir / "impact_summary_by_model.csv", index=False)
 
 
-def freeze_run() -> dict[str, str]:
-    """Freeze the compact run artifacts and return their file->sha256 map."""
+def validate_run_inputs() -> tuple[dict, bytes]:
+    """Validate the pinned dashboard and reference inputs before any write."""
     published_bytes = PUBLISHED_DASHBOARD_SOURCE.read_bytes()
     if len(published_bytes) != PUBLISHED_DASHBOARD_ARTIFACT["bytes"]:
         raise SystemExit(
@@ -1067,19 +1163,30 @@ def freeze_run() -> dict[str, str]:
         manifest_reference_sha256=reference_digest,
     )
 
-    if RUN_DEST.exists():
-        shutil.rmtree(RUN_DEST)
-    RUN_DEST.mkdir(parents=True, exist_ok=True)
-
     # Extract the country payload with the same default JSON serialization the
     # dashboard exporter and snapshot recombination test use.
-    dashboard = json.loads(published_bytes)
+    dashboard = load_dashboard_json(published_bytes)
     country_payload = dashboard["countries"]["us"]
     recombined = json.dumps({"countries": {"us": country_payload}}).encode("utf-8")
     if recombined != published_bytes:
         raise SystemExit(
             "Extracted country payload does not recombine to the published artifact."
         )
+    return country_payload, reference_metadata_bytes
+
+
+def freeze_run(
+    validated: tuple[dict, bytes] | None = None,
+) -> dict[str, str]:
+    """Freeze the compact run artifacts and return their file->sha256 map."""
+    if validated is None:
+        country_payload, reference_metadata_bytes = validate_run_inputs()
+    else:
+        country_payload, reference_metadata_bytes = validated
+
+    if RUN_DEST.exists():
+        shutil.rmtree(RUN_DEST)
+    RUN_DEST.mkdir(parents=True, exist_ok=True)
     write_run_payload(RUN_DEST, json.dumps(country_payload))
 
     # predictions.csv -> deterministic gzip.
@@ -1120,17 +1227,45 @@ def freeze_run() -> dict[str, str]:
     return dict(sorted(files.items()))
 
 
-def freeze_committed_artifacts() -> dict[str, str]:
-    """Copy the US committed snapshot artifacts and return their hashes."""
-    mapping = {
+def _committed_artifact_sources() -> dict[str, Path]:
+    """Map each US committed snapshot artifact to the run file it copies."""
+    return {
         "us_scenarios.csv": RUN_DEST / "scenarios.csv",
         "us_reference_outputs.csv": RUN_DEST / "reference_outputs.csv",
         "us_impact_summary_by_model.csv": RUN_DEST
         / "analysis"
         / "impact_summary_by_model.csv",
     }
+
+
+def check_committed_artifacts_writable() -> None:
+    """Refuse, before any write, a committed CSV the freeze could not rewrite.
+
+    ``copy_exact`` can replace another account's file only by rewriting it in
+    place, which needs both read and write access so the freeze can hash it
+    afterwards (``_can_rewrite_in_place``). Checking those files first makes
+    such a freeze fail before the stale artifacts are removed and the active
+    run is rebuilt. Files the freezer owns are not checked: ``copy_exact``
+    replaces them atomically, unless their folder refuses the temporary file
+    or the move, which this check does not detect.
+    """
+    for committed_name in _committed_artifact_sources():
+        destination = SNAPSHOT_DIR / committed_name
+        if _owned_by_another_account(destination) and not _can_rewrite_in_place(
+            destination
+        ):
+            raise PermissionError(
+                errno.EACCES,
+                "The freeze cannot both read and write another account's "
+                "committed artifact",
+                str(destination),
+            )
+
+
+def freeze_committed_artifacts() -> dict[str, str]:
+    """Copy the US committed snapshot artifacts and return their hashes."""
     committed: dict[str, str] = {}
-    for committed_name, src in mapping.items():
+    for committed_name, src in _committed_artifact_sources().items():
         copy_exact(src, SNAPSHOT_DIR / committed_name)
         committed[committed_name] = sha256_file(SNAPSHOT_DIR / committed_name)
     serving_config_name = "model_serving_config.json"
@@ -1525,9 +1660,6 @@ def remove_stale_artifacts() -> None:
         "uk_scenarios.csv",
         "uk_reference_outputs.csv",
         "uk_impact_summary_by_model.csv",
-        "us_scenarios.csv",
-        "us_reference_outputs.csv",
-        "us_impact_summary_by_model.csv",
     ):
         (SNAPSHOT_DIR / stale).unlink(missing_ok=True)
 
@@ -2132,8 +2264,11 @@ def main() -> None:
         SOURCE_US / "predictions.csv", MODEL_RESPONSE_START, MODEL_RESPONSE_DATE
     )
 
+    validated_run = validate_run_inputs()
+    # Cleanup below is the first write; refuse an unwritable committed CSV first.
+    check_committed_artifacts_writable()
     remove_stale_artifacts()
-    run_files = freeze_run()
+    run_files = freeze_run(validated_run)
     committed = freeze_committed_artifacts()
     annotation_files = freeze_annotations()
 
