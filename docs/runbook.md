@@ -627,15 +627,20 @@ When it reports a problem with an older tag, the run names the tag and
 fails without moving it. If the release disappears or changes between
 reads, check the release and rerun the plan.
 
-If the asset differs from the later pointer, verify the intended bytes
-against the pointer history. Moving a tag alone cannot change the asset.
-If main still names that tag and the asset is correct, use a reviewed pull
-request to update the digest. If main now names a different tag, leave
-main’s `app/src/data.artifact.json` unchanged. The check reads the pointer
-history on every run, so a manual seal cannot clear this mismatch. Stop
-and document the tag and both digests for review. If the historical record
-needs an exception, propose a narrowly scoped change to the check with a
-regression test. Do not roll back the live dashboard to clear a warning.
+If an older release asset differs from the later pointer, stop and record
+the tag and both digests. Verify the intended bytes against the pointer
+history. If main still names that tag and the asset is correct, update
+`sha256` and check `bytes` in `app/src/data.artifact.json` in a reviewed
+pull request. If the asset is wrong, its contents are uncertain or main
+names a different tag, leave the pointer unchanged and investigate. Never
+roll back the live dashboard to clear the warning.
+
+Moving a tag cannot change the asset. While the mismatch persists, every
+Seal release run and the manual command in step 6 report the tag and fail.
+The run can still move other tags and mark the live release Latest. For
+a new release, read the log for that tag, check `git ls-remote` as in
+step 6 and verify Latest on GitHub. If the historical record needs an
+exception, propose a narrow change to the check with a regression test.
 
 If someone deleted the tag, check an older clone for the commit the tag
 named with `git rev-parse <tag>^{commit}`. Restore the tag there with
