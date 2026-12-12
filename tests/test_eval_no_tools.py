@@ -249,6 +249,18 @@ class TestExtractNumber:
 
 
 class TestExtractPredictions:
+    def test_tool_call_overflow_only_drops_the_unrepresentable_answer(self):
+        outputs = {"eitc": {"value": 10**309}, "snap": {"value": 0}}
+        response = _chat_tool_response(
+            json.dumps({"outputs": outputs}), finish_reason="tool_calls"
+        )
+        predictions = extract_predictions(
+            content=None,
+            variables=["eitc", "snap"],
+            tool_calls=response.choices[0].message.tool_calls,
+        )
+        assert predictions == {"eitc": None, "snap": 0.0}
+
     def test_extract_predictions_returns_mapping(self):
         predictions = extract_predictions(
             content='{"income_tax": 4923, "federal_refundable_credits": 0}',

@@ -176,6 +176,30 @@ def test_reparse_predictions_frame_updates_missing_values_from_raw_response() ->
     assert pd.isna(reparsed["error"].iloc[0])
 
 
+@pytest.mark.parametrize("preserve_existing", [False, True])
+def test_reparse_uses_the_response_for_each_chunk(preserve_existing) -> None:
+    from tests.test_batch_eval import CHUNKED_MODEL
+
+    first = _tool_response({"outputs": {"eitc": 12, "snap": 999}})
+    second = _tool_response({"outputs": {"snap": 0, "eitc": 999}})
+    predictions = pd.DataFrame(
+        {
+            "model": CHUNKED_MODEL,
+            "scenario_id": "scenario_000",
+            "variable": ["eitc", "snap"],
+            "prediction": [None, None],
+            "raw_response": [first, second],
+        }
+    )
+
+    reparsed = reparse_predictions_frame(
+        predictions, include_explanations=False, preserve_existing=preserve_existing
+    )
+
+    assert reparsed["prediction"].tolist() == [12, 0]
+    assert reparsed["error"].isna().all()
+
+
 def test_reparse_predictions_frame_keeps_existing_values_when_raw_is_unparsed() -> None:
     predictions = pd.DataFrame(
         [

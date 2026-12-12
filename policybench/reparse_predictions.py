@@ -222,11 +222,15 @@ def reparse_predictions_frame(
     reparsed["explanation"] = reparsed["explanation"].astype("object")
     reparsed["error"] = reparsed["error"].astype("object")
 
-    for _, group in reparsed.groupby(["model", "scenario_id"], sort=False):
+    # Batch chunks for one household can carry different responses. Only the
+    # rows that saved a response may take answers from it.
+    responses = reparsed["raw_response"].map(
+        lambda raw: raw if isinstance(raw, str) and raw.strip() else None
+    )
+    for (_, _, raw_response), group in reparsed.groupby(
+        ["model", "scenario_id", responses], sort=False
+    ):
         variables = group["variable"].astype(str).tolist()
-        raw_response = group["raw_response"].iloc[0]
-        if not isinstance(raw_response, str) or not raw_response.strip():
-            continue
         parsed_predictions, parsed_explanations = parse_serialized_response(
             raw_response,
             variables,

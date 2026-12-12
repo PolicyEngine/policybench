@@ -2054,7 +2054,10 @@ def _coerce_prediction_value(value) -> float | None:
     if isinstance(value, dict):
         return _coerce_prediction_value(value.get("value"))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        value = float(value)
+        try:
+            value = float(value)
+        except OverflowError:
+            return None
     elif isinstance(value, str):
         value = extract_number(value)
     else:

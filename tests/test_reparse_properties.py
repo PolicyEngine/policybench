@@ -1,7 +1,8 @@
 """Properties of saved answers, from the response and repair contracts.
 
 * extract_number preserves signed cents in standalone plain, grouped and dollar amounts.
-* parse_serialized_response ignores empty answers, refusals and numbers in prose.
+* parse_serialized_response distinguishes missing answers and refusals from zero.
+* extract_number and parse_serialized_response ignore numbers in prose.
 * parse_serialized_response distinguishes numeric eligibility flags from JSON booleans.
 * parse_serialized_response prefers a usable structured number to any trailer and
   falls back to the terminal value when the structured field is unusable.
@@ -98,11 +99,6 @@ def test_structured_value_precedes_explanation(value, trailer):
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OverflowError,
-    reason="finding: a JSON integer beyond float range aborts prediction extraction",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(exponent=st.integers(309, 400))
 def test_unrepresentable_integer_is_missing(exponent):
@@ -185,11 +181,6 @@ def test_batch_reparse_is_idempotent(saved, incoming, missing):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: reparse reads only the first response per household and model",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(eitc=amounts, snap=amounts)
 def test_each_batch_unit_recovers_its_own_answer(eitc, snap):
