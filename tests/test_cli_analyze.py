@@ -324,6 +324,7 @@ def test_analyze_rejects_exclusion_for_coerced_csv_id(tmp_path, monkeypatch):
 
 
 def test_analyze_accepts_local_file_url_ground_truth(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     reference_path = tmp_path / "reference_outputs.csv"
     reference_path.write_text("scenario_id,variable,value\n1,snap,500\n")
     predictions_path = tmp_path / "predictions.csv"
@@ -340,8 +341,6 @@ def test_analyze_accepts_local_file_url_ground_truth(tmp_path, monkeypatch):
             f"file://localhost{reference_path.as_posix()}",
             "-p",
             str(predictions_path),
-            "--scenario-manifest",
-            str(tmp_path / "missing_scenarios.csv"),
             "-o",
             str(output_dir),
         ],
