@@ -16,6 +16,7 @@ from policybench.full_run_export import (
     PREDICTION_KEY_DTYPES,
     load_annotations,
     load_predictions,
+    validate_unique_prediction_rows,
 )
 from policybench.spec import metric_type_for_output
 
@@ -124,11 +125,11 @@ def wrong_prediction_rows(
     other callers retain the full-run loader's per-model discovery behavior.
     """
     reference = pd.read_csv(_reference_path(country_dir), dtype=PREDICTION_KEY_DTYPES)
-    predictions = (
-        load_predictions(country_dir)
-        if prediction_reader is None
-        else prediction_reader(country_dir).astype(PREDICTION_KEY_DTYPES)
-    )
+    if prediction_reader is None:
+        predictions = load_predictions(country_dir)
+    else:
+        predictions = prediction_reader(country_dir).astype(PREDICTION_KEY_DTYPES)
+        validate_unique_prediction_rows(predictions)
     merged = _expected_prediction_rows(reference, predictions)
     merged["score"] = [
         threshold_score_single_prediction(variable, truth, prediction)

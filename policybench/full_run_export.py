@@ -95,14 +95,13 @@ def load_predictions(country_dir: Path) -> pd.DataFrame:
         validate_unique_prediction_rows(predictions)
         predictions.to_csv(predictions_path, index=False)
         return predictions
-    if predictions_path.exists():
-        return pd.read_csv(
-            predictions_path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
-        )
-    if compressed_predictions_path.exists():
-        return pd.read_csv(
-            compressed_predictions_path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
-        )
+    for path in (predictions_path, compressed_predictions_path):
+        if path.exists():
+            predictions = pd.read_csv(
+                path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
+            )
+            validate_unique_prediction_rows(predictions)
+            return predictions
     raise FileNotFoundError(
         f"Expected at least one CSV in {by_model_dir}, {predictions_path}, "
         f"or {compressed_predictions_path}."
@@ -615,9 +614,9 @@ def _available_countries(run_path: Path) -> list[str]:
         country_dir = run_path / country
         if country_dir.is_dir() and (
             (country_dir / "reference_outputs.csv").exists()
-            or (country_dir / "by_model").is_dir()
             or (country_dir / "predictions.csv").exists()
             or (country_dir / "predictions.csv.gz").exists()
+            or any(path.is_file() for path in (country_dir / "by_model").glob("*.csv"))
         ):
             found.append(country)
     return found
@@ -654,7 +653,7 @@ def export_full_run(
             raise FileNotFoundError(
                 f"No country subdirectory with run artifacts found under "
                 f"{run_path}. Expected one of us/, uk/ containing "
-                "reference_outputs.csv, by_model/, or predictions.csv[.gz]."
+                "reference_outputs.csv, by_model/*.csv, or predictions.csv[.gz]."
             )
 
     country_payloads = {
