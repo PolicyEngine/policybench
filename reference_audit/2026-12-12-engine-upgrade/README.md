@@ -3,7 +3,10 @@
 Two of 1,934 scored outputs moved by more than $1 on
 `policyengine-us 2.222.7`. Both measure Wisconsin income tax before
 refundable credits. All 50 excluded outputs match the December 6 engine
-run, although 18 differ from the values in the exclusion record.
+run. Of those 50, 18 differ from their recorded values by more than $1.
+Three more differ by less than $1, all in Louisiana. They cover state
+tax before refundable credits in `scenario_051` and `scenario_077` and
+SSI in `scenario_057`.
 
 The comparison uses [dashboard-data-20261206](https://github.com/PolicyEngine/policybench/commit/4246d1217d4a58cdf409789c03567c9a30a80fdd)
 and its `policyengine-us 2.173.0` references. For amounts, a move exceeds
@@ -32,8 +35,12 @@ gives the amounts for the same bands.
   $34,000 to under $34,500 band. The single deduction falls from $12,290.61
   to $12,264, raising tax.
 
-The [freeze question](verification/fix_guard_questions.md) remains open.
-Neither row has an approval.
+The [owner ruled](verification/fix_guard_questions.md) that both outputs
+follow the engine’s Form 1 table method. The Wisconsin convention fixes
+the deduction and bracket amounts and leaves the income lookup to the
+engine. Before the July 3 cutoff, Wisconsin already directed most filers
+to the table in its [2025 Form 1 instructions](https://www.revenue.wi.gov/TaxForms2025/2025-Form1-Inst.pdf#page=15).
+Accepting the two scored changes requires a separate decision.
 
 ## Excluded outputs
 
@@ -76,8 +83,9 @@ tax in `scenario_081`. These checks leave all exclusion decisions open.
 
 [Timing and wheel verification](verification/sweep_timing.json) records
 the PyPI checks, installation and first output. The
-[Minnesota port](verification/fix_ports.md) preserves the 2025 joint
-minimum for 2026 before the historical checks run.
+[Minnesota port](verification/fix_ports.md) sets the 2026 joint minimum
+to $48,000 so the September assertion passes. The marriage credit formula
+in 2.222.7 does not use that minimum.
 
 Run from the repository root in a frozen Python 3.12 environment with
 the checkout on `PYTHONPATH`. Use an empty output directory.

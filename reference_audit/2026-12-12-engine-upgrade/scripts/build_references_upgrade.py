@@ -230,6 +230,12 @@ ACTION_KEYS = frozenset(
         "excluded_rechecked",
     }
 )
+MN_JOINT_FLOOR = {
+    "parameter": "gov.states.mn.tax.income.credits.marriage.minimum_taxable_income",
+    "period": "2026",
+    "value": 48_000,
+    "basis": "verification/fix_ports.md",
+}
 RULE = (
     "A scored reference follows from the stated facts and from law published before "
     "the 2026-07-03 reference freeze."
@@ -993,6 +999,7 @@ def upgrade_revision(
             f"{bundle.get('bundled_model_version')}"
         ),
         "fix_modules": fix_modules,
+        "parameter_holds": [MN_JOINT_FLOOR.copy()],
         "builder": (
             "reference_audit/2026-12-12-engine-upgrade/scripts/"
             "build_references_upgrade.py; households from "
@@ -1248,7 +1255,9 @@ def hold_schedule_minimum(parameters):
     # draft, after the July 3 freeze. Keep the 2025 line 7 value alongside
     # the existing cap hold. The other three Minnesota checks still apply.
     marriage = parameters.gov.states.mn.tax.income.credits.marriage
-    marriage.minimum_taxable_income.update(period="2026", value=48_000)
+    marriage.minimum_taxable_income.update(
+        period=MN_JOINT_FLOOR["period"], value=MN_JOINT_FLOOR["value"]
+    )
     return parameters
 
 

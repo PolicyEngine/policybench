@@ -16,6 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 AUDIT = ROOT / "reference_audit/2026-12-12-engine-upgrade"
 MN = "latest_c_mn_published_2026.py"
 MINIMUM = "gov.states.mn.tax.income.credits.marriage.minimum_taxable_income"
+# The original sweep and defect check used the builder at 11c6c9b4,
+# before the revision recorded the hold. Preserve both receipts as issued.
+FIRST_BUILDER_SHA256 = (
+    "ee3fad00281426a46ec7adb4b1df9e4e187dd1c9de3a432b63c4b26406b3a883"
+)
 
 
 def load(name, path):
@@ -41,6 +46,10 @@ def test_release_and_engine(base):
     assert base.meta["revisions"][-1]["engine_version"] == build.PREVIOUS_ENGINE
     assert build.LOCAL_FIXES == AUDIT / "fixes"
     assert timing.BUILDER == Path(build.__file__)
+    # Pin the revised builder separately from the first-pass receipts.
+    assert build.sha256(timing.BUILDER) == (
+        "83b6419b980940f89a90b3bcdfe7fa7151964799aceed1b786dd0460894a2bb8"
+    )
     assert len(base.reference.rows) == 1984
     assert len(base.exclusions["exclusions"]) == 50
     assert build.BASE_TRACES == (
@@ -56,11 +65,7 @@ def test_port_preserves_all_historical_pins(base):
     assert old.CARRIED_2026[MINIMUM] == 48_000
 
 
-@given(st.one_of(st.sampled_from([48_000, 49_000]), st.integers(0, 1_000_000)))
-@example(48_000)
-@example(49_000)
-def test_joint_floor_holds_only_for_2026(engine_value):
-    # Exercise the actual parameter update with synthetic engine values.
+def floor_parameters(engine_value):
     parameter = Parameter(
         MINIMUM,
         data={"values": {"2025-01-01": 48_000, "2026-01-01": engine_value}},
@@ -68,6 +73,49 @@ def test_joint_floor_holds_only_for_2026(engine_value):
     node = SimpleNamespace(minimum_taxable_income=parameter)
     for name in reversed(MINIMUM.split(".")[:-1]):
         node = SimpleNamespace(**{name: node})
+    return node, parameter
+
+
+def test_hold_precedes_original_reform(monkeypatch):
+    parameters, floor = floor_parameters(49_000)
+    seen = []
+
+    class Original:
+        def modify_parameters(self, update):
+            update(parameters)
+
+        def apply(self):
+            seen.append(floor("2026-01-01"))
+
+    original = SimpleNamespace(reform=Original)
+    monkeypatch.setattr(build, "load_module", lambda name, path: original)
+    ported = build.ported_reform(build.FIXES)
+    ported().apply()
+    assert seen == [48_000]
+
+
+def test_revision_records_joint_floor_hold():
+    actions = json.loads((AUDIT / "draft_actions.json").read_text())
+    revision = build.upgrade_revision(
+        build.Plan(), actions, bundle={}, fix_modules=[], provenance={}
+    )
+    assert revision["parameter_holds"] == [
+        {
+            "parameter": MINIMUM,
+            "period": "2026",
+            "value": 48_000,
+            "basis": "verification/fix_ports.md",
+        }
+    ]
+    assert (AUDIT / revision["parameter_holds"][0]["basis"]).is_file()
+
+
+@given(st.one_of(st.sampled_from([48_000, 49_000]), st.integers(0, 1_000_000)))
+@example(48_000)
+@example(49_000)
+def test_joint_floor_holds_only_for_2026(engine_value):
+    # Exercise the actual parameter update with synthetic engine values.
+    node, parameter = floor_parameters(engine_value)
     assert build.hold_schedule_minimum(node) is node
     assert parameter("2025-12-31") == 48_000
     assert parameter("2026-01-01") == parameter("2026-12-31") == 48_000
@@ -115,7 +163,7 @@ def test_sweep_receipt_matches_the_draft():
     assert actions["engine"] == "policyengine-us " + sweep["engine"]
     assert actions["previous_engine"] == build.PREVIOUS_ENGINE
     assert report["pypi"]["newest_at_read"] == sweep["engine"]
-    assert sweep["builder_sha256"] == build.sha256(Path(build.__file__))
+    assert sweep["builder_sha256"] == FIRST_BUILDER_SHA256
     assert sweep["first_output_sha256"] == build.sha256(
         AUDIT / "reference-build/computed.csv"
     )
@@ -147,7 +195,7 @@ def test_defect_checks_against_previous_sweep(base):
         (AUDIT / f"evidence/pe{version}_defect_check.json").read_text()
     )
     assert evidence["engine"] == engine
-    assert evidence["builder_sha256"] == build.sha256(Path(build.__file__))
+    assert evidence["builder_sha256"] == FIRST_BUILDER_SHA256
     assert evidence["generator_sha256"] == build.sha256(
         AUDIT / "scripts/check_defect_still_fixed.py"
     )
