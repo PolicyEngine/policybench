@@ -78,12 +78,24 @@ def validate_unique_prediction_rows(
         raise ValueError(f"Duplicate prediction rows for {', '.join(prediction_key)}")
 
 
+def _model_prediction_files(country_dir: Path) -> list[Path]:
+    """Ignore directories but fail before a broken shard can drop a model."""
+    files = []
+    for path in sorted((country_dir / "by_model").glob("*.csv")):
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError(f"Expected a regular prediction file at {path}")
+        files.append(path)
+    return files
+
+
 def load_predictions(
     country_dir: Path, *, allow_repeated_combined: bool = False
 ) -> pd.DataFrame:
     """Prefer per-model CSVs. Only an audit can use a combined file of repeats."""
     by_model_dir = country_dir / "by_model"
-    files = sorted(path for path in by_model_dir.glob("*.csv") if path.is_file())
+    files = _model_prediction_files(country_dir)
     predictions_path = country_dir / "predictions.csv"
     compressed_predictions_path = country_dir / "predictions.csv.gz"
     if files:
@@ -619,7 +631,7 @@ def _available_countries(run_path: Path) -> list[str]:
             (country_dir / "reference_outputs.csv").exists()
             or (country_dir / "predictions.csv").exists()
             or (country_dir / "predictions.csv.gz").exists()
-            or any(path.is_file() for path in (country_dir / "by_model").glob("*.csv"))
+            or _model_prediction_files(country_dir)
         ):
             found.append(country)
     return found

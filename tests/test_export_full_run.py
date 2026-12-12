@@ -46,6 +46,20 @@ def test_load_predictions_prefers_by_model_outputs(tmp_path: Path) -> None:
     assert sorted(written["model"]) == ["model_a", "model_b"]
 
 
+def test_load_predictions_rejects_dangling_shard_before_rewrite(tmp_path):
+    combined = tmp_path / "predictions.csv"
+    _write_predictions(combined, "original")
+    original = combined.read_bytes()
+    shards = tmp_path / "by_model"
+    _write_predictions(shards / "ok.csv", "ok")
+    (shards / "broken.csv").symlink_to(shards / "missing")
+
+    with pytest.raises(ValueError, match="broken.csv"):
+        load_predictions(tmp_path)
+
+    assert combined.read_bytes() == original
+
+
 def test_load_predictions_rejects_duplicate_keys_with_mixed_csv_inference(
     tmp_path: Path,
 ) -> None:

@@ -141,7 +141,8 @@ def build_audit_cases(
         reference_value = _format_value(
             group["value"].iloc[0], country=country, variable=variable
         )
-        # Pick the first miss in input order before sorting the models.
+        # Keep one annotation key per model by selecting its first miss
+        # in input order before sorting the models.
         deduped = group.drop_duplicates("model", keep="first").sort_values("model")
         wrong_models = tuple(
             WrongModel(
