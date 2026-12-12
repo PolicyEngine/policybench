@@ -409,6 +409,12 @@ tests, and repeated `--model` flags to restrict targets. Each round writes
 `accepted_row_repair_rows.csv.gz`, and `merged_predictions.csv.gz`; point the
 Section 6 export at the final `merged_predictions.csv.gz`.
 
+A repair folder written before fingerprint checks (no `treatment_fingerprint`
+column) reruns only if every target row was accepted
+(`rejected_row_repair_rows.csv` is empty); it then merges again without new
+requests. Otherwise start a fresh folder; the old folder's
+`merged_predictions.csv.gz` stays usable.
+
 ## 6. Merge and Export
 
 After all per-model files exist, run one final merge pass per country. This

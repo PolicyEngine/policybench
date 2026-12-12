@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -15,11 +17,15 @@ from policybench.chunked_eval import model_requires_serial_execution
 from policybench.config import MODELS
 from policybench.eval_no_tools import (
     NO_TOOLS_CALL_PROVENANCE_COLUMNS,
+    _initial_completion_budget_tokens,
+    _response_contract_metadata,
     is_infrastructure_error_text,
+    resolve_reasoning_effort_override,
     run_single_no_tools,
 )
 from policybench.reparse_predictions import reparse_predictions_frame
 from policybench.scenarios import load_scenarios_from_manifest
+from policybench.supervisor import Supervisor
 
 KEY_COLUMNS = ["model", "scenario_id", "variable"]
 
@@ -108,10 +114,10 @@ def prepare_row_repair_round(
     require_explanations: bool = True,
     models: list[str] | None = None,
     max_rows: int | None = None,
+    validate_resume: bool = False,
 ) -> RowRepairPreparation:
     """Reparse source predictions and write row-level repair targets."""
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
     source_predictions = Path(source_predictions)
     scenario_manifest = Path(scenario_manifest)
 
@@ -129,6 +135,16 @@ def prepare_row_repair_round(
     if max_rows is not None:
         targets = targets.head(max_rows).copy()
 
+    # Use this invocation's filtered targets, not a previous round's target file.
+    # Check before writing anything, then recheck at dispatch for direct callers.
+    if validate_resume and not targets.empty:
+        _completed_repair_keys(
+            output_dir / "row_repair_predictions.csv",
+            targets=targets,
+            require_explanations=require_explanations,
+        )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
     source_copy = _source_predictions_copy_path(output_dir, source_predictions)
     if source_predictions.resolve() != source_copy.resolve():
         source_copy.write_bytes(source_predictions.read_bytes())
@@ -220,6 +236,29 @@ def _empty_repair_row(
     }
 
 
+def _repair_fingerprint(model: str, variable: str, require_explanations: bool) -> dict:
+    """Use run-model's fingerprint for a single output, without a balance lookup."""
+    # Supervisor.__init__ loads a whole manifest and queries account usage.
+    # Its fingerprint method only needs these request settings.
+    request = SimpleNamespace(
+        litellm_id=MODELS[model],
+        initial_request_variables=[variable],
+        env=os.environ,
+        reasoning_effort_override=resolve_reasoning_effort_override(os.environ),
+    )
+    fingerprint = Supervisor._treatment_fingerprint(request)
+    fingerprint["response_contract"] = _response_contract_metadata()
+    # Supervised runs always ask for explanations. Row repairs can opt out.
+    fingerprint["include_explanations"] = require_explanations
+    if not require_explanations:
+        fingerprint["initial_completion_budget_tokens"] = (
+            _initial_completion_budget_tokens(
+                request.litellm_id, [variable], include_explanations=False
+            )
+        )
+    return fingerprint
+
+
 def repair_prediction_row(
     *,
     country: str,
@@ -238,6 +277,9 @@ def repair_prediction_row(
 
     attempts = []
     model_id = MODELS[model]
+    fingerprint = json.dumps(
+        _repair_fingerprint(model, variable, require_explanations), sort_keys=True
+    )
     for attempt in range(1, attempts_per_row + 1):
         try:
             result = run_single_no_tools(
@@ -288,6 +330,7 @@ def repair_prediction_row(
                 variable=variable,
                 error=f"{type(exc).__name__}: {str(exc)[:500]}",
             )
+        row["treatment_fingerprint"] = fingerprint
         attempts.append(row)
         if _repair_result_is_valid(row, require_explanations=require_explanations):
             break
@@ -301,10 +344,9 @@ def repair_prediction_row(
 def _append_rows(path: Path, rows: list[dict]) -> None:
     """Append rows under the file's header, widening it first if needed.
 
-    A repair round resumed by a newer harness can carry columns the file's
-    header lacks (the call-provenance columns, for one). Appended under the old
-    header they would shift every later cell, so the file is first rewritten
-    with the new columns at the end, each existing cell kept as its exact text.
+    Keep existing cells as text and leave new columns blank for older rows.
+    Widening the header cannot supply a missing treatment fingerprint for a
+    completed repair. Check compatibility before appending new requests.
     """
     if not rows:
         return
@@ -329,25 +371,57 @@ def _append_rows(path: Path, rows: list[dict]) -> None:
 def _completed_repair_keys(
     path: Path,
     *,
+    targets: pd.DataFrame,
     require_explanations: bool,
 ) -> set[tuple[str, str, str]]:
-    if not path.exists():
-        return set()
+    """Check all valid repairs only when another request would join them."""
     try:
         existing = pd.read_csv(path)
-    except (
-        OSError,
-        UnicodeDecodeError,
-        pd.errors.EmptyDataError,
-        pd.errors.ParserError,
-    ):
+    except (FileNotFoundError, pd.errors.EmptyDataError):
         return set()
+    except (OSError, UnicodeDecodeError, pd.errors.ParserError) as exc:
+        raise ValueError(f"Cannot read {path}. Use a fresh repair directory.") from exc
     if not set(KEY_COLUMNS).issubset(existing.columns) or "prediction" not in existing:
         return set()
     valid = existing[
         _valid_repair_mask(existing, require_explanations=require_explanations)
     ]
-    return set(map(tuple, valid[KEY_COLUMNS].astype(str).to_numpy()))
+    completed = {
+        tuple(map(str, row))
+        for row in valid[KEY_COLUMNS].itertuples(index=False, name=None)
+    }
+    target_keys = (tuple(map(str, row)) for row in targets.itertuples(index=False))
+    if all(key in completed for key in target_keys):
+        return completed
+
+    for row in valid.itertuples(index=False):
+        model, variable = str(row.model), str(row.variable)
+        key = (model, str(row.scenario_id), variable)
+        message = f"Cannot resume row repair {key}: treatment_fingerprint"
+        try:
+            stored = json.loads(getattr(row, "treatment_fingerprint", None))
+        except (TypeError, json.JSONDecodeError):
+            stored = None
+        if not isinstance(stored, dict):
+            raise ValueError(
+                f"{message} missing or invalid. Use a fresh repair directory."
+            )
+        if model not in MODELS:
+            raise ValueError(f"{message} has an unknown model. Use a fresh directory.")
+        requested = _repair_fingerprint(model, variable, require_explanations)
+        # Check both directions: removing a provider pin drops its field.
+        missing = object()
+        changed = [
+            name
+            for name in stored.keys() | requested.keys()
+            if stored.get(name, missing) != requested.get(name, missing)
+        ]
+        if changed:
+            raise ValueError(
+                f"{message} differs for {', '.join(sorted(changed))}. "
+                "Use a fresh repair directory."
+            )
+    return completed
 
 
 def run_row_repair_models(
@@ -374,6 +448,7 @@ def run_row_repair_models(
 
     completed = _completed_repair_keys(
         output_path,
+        targets=preparation.target_rows,
         require_explanations=require_explanations,
     )
     pending = [
@@ -491,7 +566,7 @@ def merge_row_repair_predictions(
             if isinstance(replacement, pd.DataFrame):
                 replacement = replacement.iloc[0]
             for column in valid.columns:
-                if column in {"country", "attempt"}:
+                if column in {"country", "attempt", "treatment_fingerprint"}:
                     continue
                 if column not in merged.columns:
                     merged[column] = pd.NA
@@ -565,6 +640,7 @@ def run_row_repair_round(
         require_explanations=require_explanations,
         models=models,
         max_rows=max_rows,
+        validate_resume=not prepare_only,
     )
     outputs = {
         "target_rows": preparation.target_rows_path,
