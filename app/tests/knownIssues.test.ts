@@ -1,8 +1,32 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
+import Methodology from "../src/components/Methodology";
+import rawData from "../src/data-summary.json";
 import { PROMPT_EXAMPLE_KNOWN_ISSUE } from "../src/lib/knownIssues";
+import type { BenchData, CountryCode, DashboardBundle } from "../src/types";
+
+const countries = (rawData as unknown as DashboardBundle).countries;
+
+// The UK view: the UK payload when the bundle carries one, otherwise the US
+// payload relabelled, since the page branches on `data.country` alone.
+const ukData = (countries.uk ?? { ...countries.us, country: "uk" }) as BenchData;
+
+function render(country: CountryCode, versionId: string): string {
+  return renderToStaticMarkup(
+    createElement(Methodology, {
+      data: country === "uk" ? ukData : (countries.us as BenchData),
+      selectedView: country,
+      versionId,
+      liveVersionId: "1.1",
+    }),
+  );
+}
+
+function occurrences(text: string): number {
+  return text.split(PROMPT_EXAMPLE_KNOWN_ISSUE).length - 1;
+}
 
 test("the prompt-example note keeps its approved wording", () => {
   expect(PROMPT_EXAMPLE_KNOWN_ISSUE).toBe(
@@ -10,14 +34,13 @@ test("the prompt-example note keeps its approved wording", () => {
   );
 });
 
-test("the methodology page shows the note on the US view only", () => {
-  const source = readFileSync(
-    join(import.meta.dir, "../src/components/Methodology.tsx"),
-    "utf8",
-  );
-  const use = source.indexOf("{PROMPT_EXAMPLE_KNOWN_ISSUE}");
-  expect(use).toBeGreaterThan(-1);
-  const branch = source.lastIndexOf('country === "us"', use);
-  expect(branch).toBeGreaterThan(-1);
-  expect(source.slice(branch, use)).not.toContain(") : null}");
+test("the methodology page shows the note once on each US board", () => {
+  expect(occurrences(render("us", "1.1"))).toBe(1);
+  expect(occurrences(render("us", "1.0"))).toBe(1);
+});
+
+test("the UK methodology page leaves the note out", () => {
+  const page = render("uk", "1.1");
+  expect(page).toContain("How the");
+  expect(occurrences(page)).toBe(0);
 });
