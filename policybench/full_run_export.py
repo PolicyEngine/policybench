@@ -78,10 +78,24 @@ def validate_unique_prediction_rows(
         raise ValueError(f"Duplicate prediction rows for {', '.join(prediction_key)}")
 
 
-def load_predictions(country_dir: Path) -> pd.DataFrame:
-    """Load a country run's predictions, preferring per-model CSVs when present."""
+def _model_prediction_files(country_dir: Path) -> list[Path]:
+    """Ignore directories but fail before a broken shard can drop a model."""
+    files = []
+    for path in sorted((country_dir / "by_model").glob("*.csv")):
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError(f"Expected a regular prediction file at {path}")
+        files.append(path)
+    return files
+
+
+def load_predictions(
+    country_dir: Path, *, allow_repeated_combined: bool = False
+) -> pd.DataFrame:
+    """Prefer per-model CSVs. Only an audit can use a combined file of repeats."""
     by_model_dir = country_dir / "by_model"
-    files = sorted(by_model_dir.glob("*.csv")) if by_model_dir.exists() else []
+    files = _model_prediction_files(country_dir)
     predictions_path = country_dir / "predictions.csv"
     compressed_predictions_path = country_dir / "predictions.csv.gz"
     if files:
@@ -95,14 +109,14 @@ def load_predictions(country_dir: Path) -> pd.DataFrame:
         validate_unique_prediction_rows(predictions)
         predictions.to_csv(predictions_path, index=False)
         return predictions
-    if predictions_path.exists():
-        return pd.read_csv(
-            predictions_path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
-        )
-    if compressed_predictions_path.exists():
-        return pd.read_csv(
-            compressed_predictions_path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
-        )
+    for path in (predictions_path, compressed_predictions_path):
+        if path.exists():
+            predictions = pd.read_csv(
+                path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
+            )
+            if not allow_repeated_combined:
+                validate_unique_prediction_rows(predictions)
+            return predictions
     raise FileNotFoundError(
         f"Expected at least one CSV in {by_model_dir}, {predictions_path}, "
         f"or {compressed_predictions_path}."
@@ -615,9 +629,9 @@ def _available_countries(run_path: Path) -> list[str]:
         country_dir = run_path / country
         if country_dir.is_dir() and (
             (country_dir / "reference_outputs.csv").exists()
-            or (country_dir / "by_model").is_dir()
             or (country_dir / "predictions.csv").exists()
             or (country_dir / "predictions.csv.gz").exists()
+            or _model_prediction_files(country_dir)
         ):
             found.append(country)
     return found
@@ -654,7 +668,7 @@ def export_full_run(
             raise FileNotFoundError(
                 f"No country subdirectory with run artifacts found under "
                 f"{run_path}. Expected one of us/, uk/ containing "
-                "reference_outputs.csv, by_model/, or predictions.csv[.gz]."
+                "reference_outputs.csv, by_model/*.csv, or predictions.csv[.gz]."
             )
 
     country_payloads = {

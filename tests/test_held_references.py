@@ -11,7 +11,6 @@ import importlib.util
 import json
 import subprocess
 import sys
-import tempfile
 from functools import cache
 from pathlib import Path
 from unittest import mock
@@ -1032,8 +1031,7 @@ def test_a_stale_record_for_a_covered_cell_is_not_said_to_be_judged(
 # --- The standing list and the 2026-10-10 evidence -------------------------------
 
 
-@cache
-def _release_file(path: str) -> Path:
+def _release_file(path: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """``path`` as RELEASE_COMMIT holds it, written to a scratch file."""
     result = subprocess.run(
         ["git", "-C", str(ROOT), "show", f"{RELEASE_COMMIT}:{path}"],
@@ -1044,14 +1042,24 @@ def _release_file(path: str) -> Path:
             f"cannot read {path} at {RELEASE_COMMIT[:12]}; fetch full history "
             f"(git fetch --unshallow): {result.stderr.decode().strip()}"
         )
-    target = Path(tempfile.mkdtemp(prefix="pb-held-")) / Path(path).name
+    target = tmp_path_factory.mktemp("pb-held") / Path(path).name
     target.write_bytes(result.stdout)
     return target
 
 
-@cache
-def _release() -> dict:
-    return load_us_payload(_release_file(PAYLOAD_PATH))
+@pytest.fixture(scope="module")
+def release_payload_path(tmp_path_factory) -> Path:
+    return _release_file(PAYLOAD_PATH, tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def release_scenarios_path(tmp_path_factory) -> Path:
+    return _release_file(f"{RUN}/scenarios.csv", tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def release(release_payload_path) -> dict:
+    return load_us_payload(release_payload_path)
 
 
 @cache
@@ -1080,25 +1088,23 @@ PARAMS_20261010 = {
 PARAMS_20261010["_min_top_2"] = PARAMS_20261010[""] | {"min_top": 2}
 
 
-def _release_report(suffix: str = "") -> dict:
+def _release_report(release: dict, suffix: str = "") -> dict:
     """The trigger on the release's payload, at one run's own parameters."""
     return consensus_report(
-        _release(),
+        release,
         ConsensusParams(**PARAMS_20261010[suffix]),
         source=PAYLOAD_PATH,
         source_sha256=RELEASE_SHA256,
     )
 
 
-def _apply(flags: list[dict], payload: dict | None = None):
-    return apply_held_references(
-        flags, list(_records().values()), _release() if payload is None else payload
-    )
+def _apply(flags: list[dict], payload: dict):
+    return apply_held_references(flags, list(_records().values()), payload)
 
 
-def test_the_release_payload_is_the_pinned_one():
-    assert file_sha256(_release_file(PAYLOAD_PATH)) == RELEASE_SHA256
-    assert len(ranked_models(_release())) == 47
+def test_the_release_payload_is_the_pinned_one(release_payload_path, release):
+    assert file_sha256(release_payload_path) == RELEASE_SHA256
+    assert len(ranked_models(release)) == 47
 
 
 def test_the_records_carry_their_write_up_dissent_and_open_decision():
@@ -1148,15 +1154,15 @@ def test_the_standing_list_is_valid_and_agrees_with_the_write_ups_it_cites():
         ]
 
 
-def test_each_record_states_the_release_prompt_reference_and_consensus():
+def test_each_record_states_the_release_prompt_reference_and_consensus(release):
     """The records against the payload they were checked on: the prompt is
     the one the payload exports, the held value is the scored reference, and
     each explained answer is the answer of exactly the models the record
     names."""
-    predictions = _release()["scenarioPredictions"]
+    predictions = release["scenarioPredictions"]
     for (scenario_id, variable), record in _records().items():
-        assert record["prompt_sha256"] == prompt_sha256(_release(), scenario_id)
-        assert record["state"] == _release()["scenarios"][scenario_id]["state"]
+        assert record["prompt_sha256"] == prompt_sha256(release, scenario_id)
+        assert record["state"] == release["scenarios"][scenario_id]["state"]
         cell = predictions[scenario_id][variable]
         assert {entry["scored"] for entry in cell.values()} == {True}
         (reference,) = {entry["groundTruth"] for entry in cell.values()}
@@ -1173,40 +1179,41 @@ def test_each_record_states_the_release_prompt_reference_and_consensus():
     # either answer contract a model may have been served.
     prompts = json.loads((AUDIT / "prompt_households.json").read_text())
     for scenario_id, household in prompts.items():
-        exported = _release()["scenarios"][scenario_id]["prompt"]
+        exported = release["scenarios"][scenario_id]["prompt"]
         assert household in exported["tool"] and household in exported["json"]
 
 
-def test_the_trigger_flags_ohio_and_not_yet_virginia_on_the_release():
+def test_the_trigger_flags_ohio_and_not_yet_virginia_on_the_release(release):
     """At the default parameters the Ohio cell is flagged and held. The
     Virginia cluster has six models and two of the top five, one short of the
     trigger, so its record waits; with --min-top 2 both are held."""
-    report = _release_report()
+    report = _release_report(release)
     assert (report["scored_cells"], report["flagged_cells"]) == (1926, 55)
     flags = {_cell(f): f for f in report["flags"]}
     assert VA_039 not in flags
     (cluster,) = flags[OH_025]["clusters"]
     assert (cluster["answer"], cluster["n_models"], cluster["n_top"]) == (1590.0, 8, 4)
-    kept, listing = _apply(report["flags"])
+    kept, listing = _apply(report["flags"], release)
     assert len(kept) == 54
     assert [_cell(r) for r in listing["held"]] == [OH_025]
     assert [_cell(r) for r in listing["not_flagged"]] == [VA_039]
     assert listing["not_applied"] == []
 
-    wider = _release_report("_min_top_2")
+    wider = _release_report(release, "_min_top_2")
     assert wider["flagged_cells"] == 71
     flags = {_cell(f): f for f in wider["flags"]}
     (cluster,) = flags[VA_039]["clusters"]
     assert (cluster["answer"], cluster["n_models"], cluster["n_top"]) == (5145.0, 6, 2)
     assert cluster["top_models"] == ["claude-opus-5.5", "claude-sonnet-5.5"]
-    kept, listing = _apply(wider["flags"])
+    kept, listing = _apply(wider["flags"], release)
     assert len(kept) == 69
     assert sorted(_cell(r) for r in listing["held"]) == sorted([VA_039, OH_025])
     assert listing["not_applied"] == [] and listing["not_flagged"] == []
 
 
-def _release_flag(cell: tuple[str, str]) -> dict:
-    (flag,) = [f for f in _release_report("_min_top_2")["flags"] if _cell(f) == cell]
+def _release_flag(release: dict, cell: tuple[str, str]) -> dict:
+    report = _release_report(release, "_min_top_2")
+    (flag,) = [f for f in report["flags"] if _cell(f) == cell]
     return copy.deepcopy(flag)
 
 
@@ -1218,15 +1225,15 @@ def _release_flag(cell: tuple[str, str]) -> dict:
         (OH_025, "reviewer_employer_premiums_paid_by_head_unsubsidized_plan"),
     ],
 )
-def test_a_consensus_on_a_reviewer_alternative_would_be_judged(cell, key):
+def test_a_consensus_on_a_reviewer_alternative_would_be_judged(cell, key, release):
     """Each record explains only the answer that was checked. If models came
     to agree on the answer a reviewer's other reading gives, the cell goes
     back to the pass: that answer is the question decision d1252 leaves open."""
     other = float(_script("hand_derivations").derivations()[cell[0]][key])
-    flag = _release_flag(cell)
-    assert [_cell(r) for r in _apply([flag])[1]["held"]] == [cell]
+    flag = _release_flag(release, cell)
+    assert [_cell(r) for r in _apply([flag], release)[1]["held"]] == [cell]
     flag["clusters"].append(_cluster(other))
-    kept, listing = _apply([flag])
+    kept, listing = _apply([flag], release)
     assert kept == [flag] and listing["held"] == []
     (stale,) = listing["not_applied"]
     assert stale["reason"] == "unexplained_consensus"
@@ -1234,11 +1241,13 @@ def test_a_consensus_on_a_reviewer_alternative_would_be_judged(cell, key):
 
 
 @pytest.mark.parametrize("cell", [VA_039, OH_025])
-def test_the_records_do_not_follow_their_scenario_ids_to_another_household(cell):
+def test_the_records_do_not_follow_their_scenario_ids_to_another_household(
+    cell, release
+):
     """The review's case: scenario_025 with the same reference and consensus
     answer, but a household in another state under another prompt."""
-    flag = _release_flag(cell)
-    scenarios = dict(_release()["scenarios"])
+    flag = _release_flag(release, cell)
+    scenarios = dict(release["scenarios"])
     prompt = scenarios[cell[0]]["prompt"]["tool"]
     here = f"- state: {flag['state']}"
     assert here in prompt
@@ -1248,15 +1257,15 @@ def test_the_records_do_not_follow_their_scenario_ids_to_another_household(cell)
     assert listing["not_applied"][0]["reason"] == "prompt_changed"
     # And a reference an engine change has moved by more than a dollar.
     flag["reference"] += 1.5
-    assert _apply([flag])[1]["not_applied"][0]["reason"] == "reference_moved"
+    assert _apply([flag], release)[1]["not_applied"][0]["reason"] == "reference_moved"
 
 
 @pytest.mark.parametrize("suffix", sorted(PARAMS_20261010))
-def test_the_committed_flags_and_listings_reproduce(suffix):
+def test_the_committed_flags_and_listings_reproduce(suffix, release):
     flags_name = f"consensus_flags_20261010{suffix}.json"
     flags_path = AUDIT / "verification" / flags_name
     assert json.loads(flags_path.read_text())["params"] == PARAMS_20261010[suffix]
-    report = _release_report(suffix)
+    report = _release_report(release, suffix)
     assert flags_path.read_text() == json.dumps(report, indent=2) + "\n"
     listing = json.loads(
         (AUDIT / "verification" / f"held_on_20261010{suffix}.json").read_text()
@@ -1267,7 +1276,7 @@ def test_the_committed_flags_and_listings_reproduce(suffix):
     )
     assert listing["flags_sha256"] == file_sha256(flags_path)
     assert listing["payload_sha256"] == RELEASE_SHA256
-    _, expected = _apply(report["flags"])
+    _, expected = _apply(report["flags"], release)
 
     def outline(rows: dict) -> dict:
         """A listing without its copies of the records, whose notes may be
@@ -1282,14 +1291,14 @@ def test_the_committed_flags_and_listings_reproduce(suffix):
     assert outline(listing) == outline(expected)
 
 
-def test_the_hand_derivations_agree_with_the_engine_and_the_models():
+def test_the_hand_derivations_agree_with_the_engine_and_the_models(release):
     """Three routes to the same numbers: the law worked by hand in exact
     decimals, the engine's reference in the payload, and the models' answers."""
     script = _script("hand_derivations")
     derived = script.derivations()
     committed = json.loads((AUDIT / "verification/hand_derivations.json").read_text())
     assert derived == committed
-    predictions = _release()["scenarioPredictions"]
+    predictions = release["scenarioPredictions"]
     consensus_key = {
         VA_039: "consensus_qualifying_surviving_spouse_from_prompt_dollars",
         OH_025: "consensus_no_base_amount_no_deduction",
@@ -1413,14 +1422,14 @@ def test_both_engines_reproduce_both_references():
         assert hashlib.sha256((main / name).read_bytes()).hexdigest() == digest
 
 
-def test_the_traced_situations_are_what_policybench_gives_the_engine():
+def test_the_traced_situations_are_what_policybench_gives_the_engine(
+    release_scenarios_path,
+):
     """The trace script builds each situation itself. PolicyBench's own
     builder, on the release's scenarios, builds the same one."""
     scenarios = {
         scenario.id: scenario
-        for scenario in load_scenarios_from_manifest(
-            _release_file(f"{RUN}/scenarios.csv")
-        )
+        for scenario in load_scenarios_from_manifest(release_scenarios_path)
     }
     assert len(scenarios) == 100
     for scenario_id in ("scenario_039", "scenario_025"):
@@ -1430,9 +1439,9 @@ def test_the_traced_situations_are_what_policybench_gives_the_engine():
             assert json.loads(traced.read_text()) == built
 
 
-def test_the_model_answers_are_the_release_payload_answers():
+def test_the_model_answers_are_the_release_payload_answers(release):
     rows = json.loads((AUDIT / "model_answers.json").read_text())
-    predictions = _release()["scenarioPredictions"]
+    predictions = release["scenarioPredictions"]
     assert len(rows) == 94
     assert {(r["scenario_id"], r["variable"]) for r in rows} == {VA_039, OH_025}
     for row in rows:
@@ -1446,7 +1455,7 @@ def test_the_model_answers_are_the_release_payload_answers():
         ).strip()
 
 
-def test_the_manifest_pins_every_evidence_file():
+def test_the_manifest_pins_every_evidence_file(release_scenarios_path):
     """Rebuilding the manifest reproduces the committed one, so an evidence
     file that changed (a reformatted script, an edited review) fails here."""
     committed = json.loads((AUDIT / "manifest.json").read_text())
@@ -1454,7 +1463,7 @@ def test_the_manifest_pins_every_evidence_file():
     assert committed["release"]["commit"] == RELEASE_COMMIT
     assert committed["release"]["inputs"][PAYLOAD_PATH] == RELEASE_SHA256
     assert committed["release"]["inputs"][f"{RUN}/scenarios.csv"] == file_sha256(
-        _release_file(f"{RUN}/scenarios.csv")
+        release_scenarios_path
     )
     assert [engine["version"] for engine in committed["engines"]] == [
         "2.38.8",

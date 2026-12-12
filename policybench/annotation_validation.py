@@ -18,6 +18,7 @@ from policybench.full_run_export import (
     load_annotations,
     load_case_annotations,
     load_predictions,
+    validate_unique_prediction_rows,
 )
 from policybench.reference_exclusions import (
     exclusion_keys,
@@ -252,6 +253,7 @@ def validate_snapshot_audit(
     predictions = pd.read_csv(
         country_dir / "predictions.csv.gz", dtype=PREDICTION_KEY_DTYPES
     )
+    validate_unique_prediction_rows(predictions)
     wrong = wrong_prediction_rows_from_frames(reference, predictions)
     annotations = _read_row_annotations(annotations_dir, country)
     case_annotations = _read_case_annotations(annotations_dir, country)

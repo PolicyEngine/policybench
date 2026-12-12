@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from policybench import annotation_validation
 from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
 from policybench.case_annotations import wrong_prediction_rows
 from policybench.full_run_export import (
@@ -36,12 +37,27 @@ def test_load_predictions_prefers_by_model_outputs(tmp_path: Path) -> None:
     _write_predictions(country_dir / "predictions.csv", "last_model_only")
     _write_predictions(country_dir / "by_model" / "model_a.csv", "model_a")
     _write_predictions(country_dir / "by_model" / "model_b.csv", "model_b")
+    (country_dir / "by_model" / "directory.csv").mkdir()
 
     predictions = load_predictions(country_dir)
 
     assert sorted(predictions["model"]) == ["model_a", "model_b"]
     written = pd.read_csv(country_dir / "predictions.csv")
     assert sorted(written["model"]) == ["model_a", "model_b"]
+
+
+def test_load_predictions_rejects_dangling_shard_before_rewrite(tmp_path):
+    combined = tmp_path / "predictions.csv"
+    _write_predictions(combined, "original")
+    original = combined.read_bytes()
+    shards = tmp_path / "by_model"
+    _write_predictions(shards / "ok.csv", "ok")
+    (shards / "broken.csv").symlink_to(shards / "missing")
+
+    with pytest.raises(ValueError, match="broken.csv"):
+        load_predictions(tmp_path)
+
+    assert combined.read_bytes() == original
 
 
 def test_load_predictions_rejects_duplicate_keys_with_mixed_csv_inference(
@@ -79,6 +95,67 @@ def test_load_predictions_reads_compressed_snapshot_predictions(
     predictions = load_predictions(country_dir)
 
     assert predictions["model"].tolist() == ["compressed"]
+
+
+def _write_duplicate_run(country_dir: Path, filename: str) -> None:
+    country_dir.mkdir(parents=True)
+    (country_dir / "reference_outputs.csv").write_text(
+        "scenario_id,variable,value\ns001,snap,100\n"
+    )
+    pd.DataFrame(
+        {
+            "model": ["model-a", "model-a"],
+            "scenario_id": ["s001", "s001"],
+            "variable": ["snap", "snap"],
+            "prediction": [0, 1],
+        }
+    ).to_csv(country_dir / filename, index=False)
+
+
+@pytest.mark.parametrize("filename", ["predictions.csv", "predictions.csv.gz"])
+@pytest.mark.parametrize(
+    "reader",
+    [
+        load_predictions,
+        wrong_prediction_rows,
+        annotation_validation.wrong_prediction_rows,
+    ],
+    ids=["loader", "case-notes", "validation"],
+)
+def test_rejects_duplicate_combined_predictions(tmp_path, filename, reader):
+    country_dir = tmp_path / "us"
+    _write_duplicate_run(country_dir, filename)
+    original = (country_dir / filename).read_bytes()
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        reader(country_dir)
+
+    assert (country_dir / filename).read_bytes() == original
+
+
+def test_case_notes_reject_duplicate_predictions_from_bound_reader(tmp_path):
+    country_dir = tmp_path / "us"
+    _write_duplicate_run(country_dir, "bound.csv")
+    _write_predictions(country_dir / "predictions.csv", "other")
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        wrong_prediction_rows(
+            country_dir, prediction_reader=lambda path: pd.read_csv(path / "bound.csv")
+        )
+
+
+def test_snapshot_audit_rejects_duplicate_compressed_predictions(tmp_path):
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"source_run_labels": {"us": "run"}})
+    )
+    country_dir = tmp_path / "runs" / "run"
+    _write_duplicate_run(country_dir, "predictions.csv.gz")
+    _write_predictions(country_dir / "predictions.csv", "other")
+
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        annotation_validation.validate_snapshot_audit(
+            snapshot_dir=tmp_path, annotations_dir=tmp_path / "notes", country="us"
+        )
 
 
 def test_load_annotations_reads_run_annotations(tmp_path: Path) -> None:
@@ -454,6 +531,33 @@ def test_available_countries_detects_only_populated_dirs(tmp_path):
     (tmp_path / "uk").mkdir()  # empty -> not a runnable country dir
 
     assert _available_countries(tmp_path) == ["us"]
+
+
+def test_country_discovery_waits_for_a_by_model_csv(tmp_path):
+    from policybench.full_run_export import _available_countries
+
+    by_model = tmp_path / "us" / "by_model"
+    by_model.mkdir(parents=True)
+    assert _available_countries(tmp_path) == []
+
+    staged = by_model / "model.csv.tmp"
+    _write_predictions(staged, "model")
+    (by_model / "directory.csv").mkdir()
+    assert _available_countries(tmp_path) == []
+
+    staged.rename(by_model / "model.csv")
+    assert _available_countries(tmp_path) == ["us"]
+
+
+@pytest.mark.parametrize(
+    "artifact", ["reference_outputs.csv", "predictions.csv", "predictions.csv.gz"]
+)
+def test_country_discovery_keeps_other_artifacts(tmp_path, artifact):
+    from policybench.full_run_export import _available_countries
+
+    (tmp_path / "uk" / "by_model").mkdir(parents=True)
+    (tmp_path / "uk" / artifact).touch()
+    assert _available_countries(tmp_path) == ["uk"]
 
 
 def test_export_full_run_errors_clearly_when_no_country_dirs(tmp_path):
