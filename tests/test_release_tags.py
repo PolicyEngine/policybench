@@ -399,12 +399,20 @@ ROOT_RELEASE = st.one_of(
 
 @settings(max_examples=25, deadline=None)
 @given(STEPS, ROOT_RELEASE)
-def test_the_fast_history_is_every_first_parent_pointer_change(steps, root_release):
+def test_the_fast_history_is_every_first_parent_pointer_change(
+    tmp_path_factory, steps, root_release
+):
     """Differential: the path-limited log lists exactly the first-parent
     commits whose pointer bytes differ from their first parent's, root commit,
     merges, rollbacks, reformats and re-additions included, and so finds the
     same board for every (tag, sha256) as reading every commit."""
-    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
+    # Hypothesis shares fixtures across examples. Give each history its own repo.
+    base = tmp_path_factory.getbasetemp()
+    with (
+        pytest.MonkeyPatch.context() as patch,
+        tempfile.TemporaryDirectory(dir=base) as tmp,
+    ):
+        assert Path(tmp).parent == base
         isolate_scratch_git(patch)
         repo = Scratch(Path(tmp) / "repo", root_release=root_release)
         for step in steps:
@@ -1006,11 +1014,10 @@ def test_latest_is_refused_when_the_release_does_not_hold_the_pointers_bytes(
     assert github.latest == []
 
 
-def test_sealing_starts_after_the_last_board_cut_before_the_workflow(
-    monkeypatch, tmp_path
-):
-    """The workflow never moves the tags of the releases in the runbook
-    table: each of their board commits is this commit or an ancestor of it."""
+@pytest.fixture
+def checkout_root(monkeypatch, tmp_path):
+    """Keep Git config for safe.directory, but isolate checkout history reads."""
+    monkeypatch.setenv("GIT_TRACE", str(tmp_path / "trace"))
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing.git"))
     monkeypatch.setenv("GIT_TRACE2_EVENT", "1")
     for key in tuple(os.environ):
@@ -1027,13 +1034,20 @@ def test_sealing_starts_after_the_last_board_cut_before_the_workflow(
     def run_with_checkout_config(*args, **kwargs):
         assert kwargs.get("env") is None
         assert "GIT_DIR" not in os.environ
+        assert "GIT_TRACE" not in os.environ
         assert os.environ["GIT_NO_LAZY_FETCH"] == "1"
         for trace_key in ("GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"):
             assert os.environ[trace_key] == "0"
         return run(*args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run_with_checkout_config)
-    root = str(ROOT)
+    return str(ROOT)
+
+
+def test_sealing_starts_after_the_last_board_cut_before_the_workflow(checkout_root):
+    """The workflow never moves the tags of the releases in the runbook
+    table: each of their board commits is this commit or an ancestor of it."""
+    root = checkout_root
     rt._git(root, "merge-base", "--is-ancestor", rt.SEALING_STARTS_AFTER, "HEAD")
     history = rt.pointer_history(rt.SEALING_STARTS_AFTER, root=root)
     live = [e for e in history if e.tag == "dashboard-data-20261027"]
@@ -1259,10 +1273,10 @@ NEVER_ON_MAIN = {
 NO_RELEASE = {"dashboard-data-20260705b"}
 
 
-def test_the_runbook_names_each_older_releases_board_commit():
+def test_the_runbook_names_each_older_releases_board_commit(checkout_root):
     rows = RUNBOOK_ROW.findall((ROOT / "docs/runbook.md").read_text(encoding="utf-8"))
     assert len(rows) == 33
-    history = rt.pointer_history(rt.SEALING_STARTS_AFTER, root=str(ROOT))
+    history = rt.pointer_history(rt.SEALING_STARTS_AFTER, root=checkout_root)
     for tag, commit, sha_prefix in rows:
         shas = {
             e.sha256
