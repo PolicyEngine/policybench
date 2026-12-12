@@ -279,8 +279,9 @@ def test_missing_responses_response_level_resume(tmp_path):
     df.loc[mask, "prediction"] = float("nan")
     store.upsert_predictions(df)
 
+    outputs = (variable for variable in ("snap", "ssi"))
     incomplete = store.missing_responses(
-        "r1", ["model-a", "model-b"], ["s0", "s1"], output_ids=["snap", "ssi"]
+        "r1", ["model-a", "model-b"], ["s0", "s1"], output_ids=outputs
     )
     incomplete_set = set(incomplete)
     assert ("model-a", "s0") not in incomplete_set  # complete
@@ -468,6 +469,16 @@ def test_import_export_roundtrip_synthetic(tmp_path):
     out = tmp_path / "export.csv"
     export_predictions_csv(db, run_id, out)
     assert out.read_bytes() == expected
+
+
+def test_import_gz_preserves_leading_zeros_in_scenario_ids(tmp_path):
+    frame = _make_predictions_frame(scenarios=("0", "00"))
+    source = tmp_path / "predictions.csv.gz"
+    frame.to_csv(source, index=False)
+    with RunStore(":memory:") as store:
+        store.import_run_csv(source, run_id="r")
+        exported = store.export_predictions_csv("r", tmp_path / "out.csv")
+        assert exported.read_bytes() == gzip.decompress(source.read_bytes())
 
 
 def test_export_gz_when_path_ends_gz(tmp_path):

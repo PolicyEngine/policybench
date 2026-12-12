@@ -141,26 +141,24 @@ def test_change_one_request_field(disk, simple_single_scenario, model, field):
         _, other = build(simple_single_scenario, ["ssi"], model)
         request[field] = other[field]
     else:
-        request[field] = "auto"
+        request[field] = "required" if request[field] == "auto" else "auto"
     assert _key(request) != original
 
 
-@pytest.mark.parametrize(
-    "order", list(permutations(["only", "allow_fallbacks", "require_parameters"]))
-)
 def test_routing_namespace_is_independent_of_preference_order(
-    disk, simple_single_scenario, order
+    disk, simple_single_scenario
 ):
     model = "openrouter/amazon/ergo-1.0"
     _, request = evaluation._chat_completion_request_kwargs(
         simple_single_scenario, ["snap"], model
     )
     routing = request["extra_body"]["provider"]
-    reordered = {field: routing[field] for field in order}
-    assert (
-        evaluation._openrouter_routing_cache_namespace(model, reordered)
-        == request["cache"]["namespace"]
-    )
+    for order in permutations(list(routing)):
+        reordered = {field: routing[field] for field in order}
+        assert (
+            evaluation._openrouter_routing_cache_namespace(model, reordered)
+            == request["cache"]["namespace"]
+        )
     # LiteLLM omits extra_body from its key. PolicyBench supplies the namespace.
     routed = _key(request)
     del request["extra_body"], request["cache"]
@@ -249,11 +247,6 @@ def test_resume_uses_only_live_cases_in_this_run(rows):
         ) == sorted({(m, s) for m, s, o in missing if o in expected[s]})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: missing_responses exhausts the output iterator on the first model",
-)
 @pytest.mark.parametrize("per_household", [False, True])
 def test_resume_accepts_one_shot_output_iterables(per_household):
     with RunStore(":memory:") as store:
@@ -342,11 +335,6 @@ def test_clean_csv_reopens_with_exact_chunk_and_prediction_text(
             assert exported.read_bytes() == source.read_bytes()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: import_run_csv collapses household IDs such as 0 and 00",
-)
 @PROPERTY
 @given(number=st.integers(min_value=0, max_value=999999))
 def test_import_keeps_distinct_household_keys(number):
@@ -355,10 +343,12 @@ def test_import_keeps_distinct_household_keys(number):
         dict(model="m", scenario_id=ids, variable="snap", prediction=[1, 2])
     )
     with TemporaryDirectory() as directory:
-        db, _ = _import_predictions(frame, directory)
+        db, source = _import_predictions(frame, directory)
         with RunStore(db) as store:
             assert store.missing_cases("r", ["m"], ids, ["snap"]) == []
             assert store.build_predictions_frame("r")["prediction"].tolist() == [
                 "1",
                 "2",
             ]
+            exported = store.export_predictions_csv("r", Path(directory) / "out.csv")
+            assert exported.read_bytes() == source.read_bytes()
