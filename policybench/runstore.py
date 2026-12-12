@@ -19,7 +19,7 @@ Design notes
 ------------
 The on-disk ``predictions.csv`` is the contract. It is emitted by pandas via
 ``DataFrame.to_csv(index=False)`` and consumed by ``pandas.read_csv`` (see
-``eval_no_tools.py`` and ``analysis.py``). To guarantee a byte-identical export
+``eval_no_tools.py`` and ``full_run_export.py``). To guarantee a byte-identical export
 on any platform, the store keeps the **exact source text of every cell** and
 emits it verbatim, so no float is ever parsed-then-reformatted on the
 round-trip. This matters because both halves of a float round-trip are
@@ -182,17 +182,8 @@ def _json_dumps(obj: Any) -> str:
 
 
 def _read_predictions_dataframe(path: str | Path) -> pd.DataFrame:
-    """Read a predictions CSV (optionally .gz) exactly as the repo does.
-
-    ``eval_no_tools`` and ``analysis`` both call ``pd.read_csv`` with default
-    options, so we do the same to inherit identical type inference.
-    """
-    path = Path(path)
-    if path.suffix == ".gz" or path.name.endswith(".csv.gz"):
-        with gzip.open(path, "rb") as handle:
-            data = handle.read()
-        return pd.read_csv(io.BytesIO(data))
-    return pd.read_csv(path)
+    """Read plain or gzipped predictions, keeping IDs like 0 and 00 distinct."""
+    return pd.read_csv(path, dtype={"scenario_id": "string"})
 
 
 def _read_predictions_raw_strings(path: str | Path) -> pd.DataFrame:
@@ -1077,20 +1068,25 @@ class RunStore:
         """
         models = list(dict.fromkeys(str(m) for m in models))
         scenario_ids = list(dict.fromkeys(str(s) for s in scenario_ids))
-        satisfied = self._satisfied_cases(run_id)
+        if not models or not scenario_ids:
+            return []
 
+        # Each iterable may be a generator. Reuse its outputs across models.
+        if output_ids_by_scenario is not None:
+            expected = {
+                s: {str(o) for o in output_ids_by_scenario.get(s, ())}
+                for s in scenario_ids
+            }
+        elif output_ids is not None:
+            expected = dict.fromkeys(scenario_ids, {str(o) for o in output_ids})
+        else:
+            raise ValueError("Provide output_ids_by_scenario or output_ids.")
+
+        satisfied = self._satisfied_cases(run_id)
         incomplete = []
         for model in models:
-            for scenario_id in scenario_ids:
-                if output_ids_by_scenario is not None:
-                    expected = output_ids_by_scenario.get(scenario_id, [])
-                elif output_ids is not None:
-                    expected = output_ids
-                else:
-                    raise ValueError("Provide output_ids_by_scenario or output_ids.")
-                expected_set = {str(o) for o in expected}
-                have = {o for (m, s, o) in satisfied if m == model and s == scenario_id}
-                if not expected_set.issubset(have):
+            for scenario_id, outputs in expected.items():
+                if any((model, scenario_id, o) not in satisfied for o in outputs):
                     incomplete.append((model, scenario_id))
         incomplete.sort()
         return incomplete
