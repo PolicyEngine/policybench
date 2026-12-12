@@ -629,13 +629,17 @@ reads, check the release and rerun the plan.
 
 If the asset differs from the later pointer, verify the intended bytes
 against the pointer history. Moving a tag alone cannot change the asset.
-If the asset is correct, use a reviewed pull request to point main at
-those bytes. Otherwise stop and investigate the discrepancy before sealing.
+If main still names that tag and the asset is correct, use a reviewed pull
+request to update the digest. If main has moved on, keep the current pointer
+in place. Stop and investigate before sealing if the tag is historical or
+the asset is wrong.
 
 If someone deleted the tag, check an older clone for the commit the tag
 named with `git rev-parse <tag>^{commit}`. Restore the tag there with
 `git push origin <commit>:refs/tags/<tag>`. If you cannot recover that
-commit, use the board commit in the table below as a fallback.
+commit, check the board commit for the current asset with
+`uv run policybench release-commit <tag>`. Compare the result with the
+table below before restoring the tag. Stop if the two disagree.
 
 The workflow can skip an older tag when the asset still matches and the
 tag already names its board commit. It can also skip a tag that still
