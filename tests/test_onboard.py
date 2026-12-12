@@ -328,6 +328,7 @@ def test_credit_errors_abort_without_card(scenario):
     [
         "NotFoundError: model gpt-5.6-sol does not exist or you do not have access",
         "PermissionDeniedError: permission denied for this organization",
+        "PermissionDeniedError: permission denied by provider routing",
         "RateLimitError: insufficient_quota; exceeded your current quota",
     ],
 )
@@ -336,6 +337,7 @@ def test_rollout_access_errors_abort_without_shaping_card(scenario, message):
         report = run_gauntlet("gpt-5.6-sol", scenario, FULL_VARS)
 
     assert len(report.probes) == 1
+    assert report.probes[0].environment_error
     assert report.card is None
     assert "environment error" in report.aborted
 
@@ -1040,7 +1042,9 @@ def test_routing_or_parameter_refusal_aborts_without_contract_or_credits_misdiag
     assert report.aborted is not None
     assert "routing or shared-parameter refusal" in report.aborted
     assert "environment error" not in report.aborted
-    assert report.probes[0].environment_error is False
+    # The raw probe sees the NotFoundError marker. The routed abort takes
+    # precedence when the provider reports that no endpoint matches.
+    assert report.probes[0].environment_error == ("NotFoundError" in error_message)
     text = format_report(report)
     assert "ABORTED" in text
     assert "NOT SCORABLE" not in text
@@ -1048,7 +1052,20 @@ def test_routing_or_parameter_refusal_aborts_without_contract_or_credits_misdiag
     assert "OpenRouter provider routing" in text
 
 
-def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(scenario):
+@pytest.mark.parametrize(
+    "model_id",
+    ["openrouter/amazon/ergo-1.0", "openrouter/amazon/ergo-1.0-20261201"],
+)
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "Unsupported parameter 'max_completion_tokens'; use 'max_tokens'",
+        "Unsupported parameters: max_completion_tokens",
+    ],
+)
+def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(
+    scenario, model_id, refusal
+):
     expected_routing = {
         "only": ["amazon-bedrock/us"],
         "allow_fallbacks": False,
@@ -1059,18 +1076,17 @@ def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(sce
     def respond(**kwargs):
         calls.append(kwargs)
         if "max_completion_tokens" in kwargs:
-            raise RuntimeError(
-                "BadRequestError: Unsupported parameter 'max_completion_tokens'; "
-                "use 'max_tokens'"
-            )
+            raise RuntimeError(f"BadRequestError: {refusal}")
         variables = _tool_variables(kwargs)
         return fake_response(variables=variables)
 
     with patch("policybench.onboard.completion", side_effect=respond):
-        report = run_gauntlet("openrouter/amazon/ergo-1.0", scenario, FULL_VARS)
+        report = run_gauntlet(model_id, scenario, FULL_VARS)
 
+    assert report.model_id == model_id
     assert report.aborted is None
     assert report.card is not None
+    assert report.card.litellm_id == "openrouter/amazon/ergo-1.0"
     assert report.card.answer_contract == "tool"
     assert report.card.openrouter_provider == "amazon-bedrock/us"
     assert report.card.completion_budget_field == "max_tokens"
@@ -1087,17 +1103,18 @@ def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(sce
         assert retried["extra_body"]["provider"] == expected_routing
     # Installing the derived card makes the board harness replay the exact
     # max_tokens request shape the probes validated.
-    with patch.dict(MODEL_CARDS, {"openrouter/amazon/ergo-1.0": report.card}):
+    suggested = _suggested_card(format_report(report))
+    assert suggested["completion_budget_field"] == "max_tokens"
+    restored = ModelCard(**suggested)
+    assert restored == report.card
+    with patch.dict(MODEL_CARDS, {restored.litellm_id: restored}):
+        assert card_for(model_id) is restored
         _, board_kwargs = harness._chat_completion_request_kwargs(
-            scenario, FULL_VARS[:3], "openrouter/amazon/ergo-1.0"
+            scenario, FULL_VARS[:3], model_id
         )
     assert board_kwargs["max_tokens"] == 16_384
     assert "max_completion_tokens" not in board_kwargs
     assert board_kwargs["extra_body"]["provider"] == expected_routing
-    # Report serialization round-trips the completion_budget_field.
-    suggested = _suggested_card(format_report(report))
-    assert suggested["completion_budget_field"] == "max_tokens"
-    assert ModelCard(**suggested) == report.card
 
 
 @pytest.mark.parametrize(
@@ -1105,8 +1122,9 @@ def test_cap_field_refusal_retries_with_max_tokens_preserving_pin_and_budget(sce
     [
         "NotFoundError: No endpoints found that can handle the requested parameters",
         "BadRequestError: Unsupported parameter 'max_tokens'",
+        "BadRequestError: Unsupported parameters: max_tokens",
     ],
-    ids=["404-no-endpoints", "400-unsupported-max-tokens"],
+    ids=["404-no-endpoints", "400-unsupported-max-tokens", "400-unsupported-list"],
 )
 def test_cap_field_retry_that_still_fails_aborts_with_provider_error(
     scenario, retry_error
