@@ -3,7 +3,7 @@
 * person_to_dict and person_from_dict preserve every JSON-safe person's facts.
 * scenario_to_dict and scenario_from_dict preserve JSON-safe US and UK households.
 * scenario_manifest and load_scenarios_from_manifest preserve nonempty lists
-  of households in order, including IDs that consist entirely of digits.
+  of households in order, including unpadded decimal IDs. Padded IDs currently fail.
 * split_scenarios partitions distinct IDs in input order, reserving the nearest
   whole count for each valid fraction independently of order and facts at fixed seed.
 * round_uk_prompt_number and round_uk_prompt_rate preserve the displayed whole
@@ -154,6 +154,15 @@ def test_protected_split(ids, fraction, seed):
     assert [h.id for h in again] == [h.id for h in reversed(private)]
 
 
+def test_changing_seed_changes_protected_membership():
+    sample = [
+        Scenario(str(i), "TX", "single", [Person("head", 30, 0.0)]) for i in range(30)
+    ]
+    _, first = sc.split_scenarios(sample.copy(), 0.5, 0)
+    _, second = sc.split_scenarios(sample.copy(), 0.5, 1)
+    assert {h.id for h in first} != {h.id for h in second}
+
+
 @PROPERTY
 @given(households(), st.floats(-10, 10))
 def test_canonical_prompt_facts(household, rate):
@@ -193,8 +202,15 @@ def _synthetic_registry(names):
     registry = SimpleNamespace(tax_benefit_system=system)
     sc.get_promptable_input_specs.cache_clear()
     try:
-        with patch.object(
-            policyengine_runtime, "make_us_microsimulation", return_value=registry
+        with (
+            patch.object(
+                policyengine_runtime, "make_us_microsimulation", return_value=registry
+            ),
+            patch.object(
+                policyengine_runtime,
+                "materialize_certified_us_dataset",
+                side_effect=AssertionError("The synthetic registry needs no dataset"),
+            ),
         ):
             yield
     finally:
