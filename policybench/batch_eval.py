@@ -47,6 +47,7 @@ xAI and DeepSeek have no batch APIs; use the sync chunked runner for them.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -63,7 +64,7 @@ try:
     import msvcrt
 except ImportError:
     msvcrt = None
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Iterable, Iterator, Protocol
@@ -983,8 +984,16 @@ def _batch_output_lock(output: Path) -> Iterator[None]:
             if lock.tell() == 0:
                 lock.write(b"0")
                 lock.flush()
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            # LK_LOCK gives up long before a polling batch releases the lock.
+            while True:
+                lock.seek(0)
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                        raise
+                    time.sleep(1)
             try:
                 yield
             finally:
@@ -1142,7 +1151,8 @@ def _verify_or_restore_spend_mirror(
     refuse,
     *,
     spend_ledger_path: Path | None = None,
-) -> None:
+) -> bool:
+    """Return whether a verified mirror exists after trying the batch ledger."""
     expected_mirror_sha = stored.get("spend_mirror_sha256")
     if not isinstance(expected_mirror_sha, str) or not expected_mirror_sha:
         raise refuse("missing spend mirror checksum in batch provenance")
@@ -1163,7 +1173,8 @@ def _verify_or_restore_spend_mirror(
                 "from verified batch ledger"
             )
         else:
-            raise refuse("missing or damaged spend mirror")
+            return False
+    return True
 
 
 def _read_csv_with_digest(
@@ -1226,13 +1237,16 @@ def _read_completed_batch(
                 if staged_frame is not None and len(staged_frame) == stored.get(
                     "row_count"
                 ):
-                    _verify_or_restore_spend_mirror(
+                    if not _verify_or_restore_spend_mirror(
                         output,
                         stored,
                         log,
                         refuse,
                         spend_ledger_path=spend_ledger_path,
-                    )
+                    ):
+                        # Leave the staged CSV in place until replay verifies
+                        # both the CSV and the reconstructed ledger.
+                        return None
                     os.replace(staged_csv, output)
                     missing = (
                         staged_frame["prediction"].isna().sum()
@@ -1281,13 +1295,14 @@ def _read_completed_batch(
     if not matched_primary and not matched_pending:
         raise refuse("row count differs from batch provenance")
 
-    _verify_or_restore_spend_mirror(
+    if not _verify_or_restore_spend_mirror(
         output,
         stored,
         log,
         refuse,
         spend_ledger_path=spend_ledger_path,
-    )
+    ):
+        raise refuse("missing or damaged spend mirror")
 
     if matched_pending:
         finalized = {
@@ -1568,17 +1583,14 @@ def _recover_recorded_batch_locked(
             raise refuse("CSV sha256 differs from batch provenance")
         if len(frame) != stored.get("row_count"):
             raise refuse("row count differs from batch provenance")
-        install_mirror = verified_ledger_bytes(mirror_path) is None
-        if install_mirror and original_ledger is None:
-            raise refuse("missing or damaged spend mirror")
-        # Every recovered artifact matches the completion record. Stage the
-        # verified ledger bytes for a missing batch ledger and a missing or
-        # damaged mirror, then check the destinations right before the renames.
+        # Base the install decision on the snapshot we re-check. A verified
+        # mirror may appear and disappear again while recovery is running.
+        install_mirror = destinations[mirror_path] != expected_mirror_sha
         install_ledger = original_ledger is not None and not spend_ledger_path.exists()
         if install_ledger:
             temp_ledger = staging.enter_context(_staged_batch_file(spend_ledger_path))
             temp_ledger.write_bytes(original_ledger)
-        if install_mirror:
+        if install_mirror and original_ledger is not None:
             temp_mirror = staging.enter_context(_staged_batch_file(mirror_path))
             temp_mirror.write_bytes(original_ledger)
         changed = concurrent_changes()
@@ -1588,6 +1600,8 @@ def _recover_recorded_batch_locked(
                 "eval-no-tools-chunked writes these paths without taking the "
                 "batch lock. Nothing was installed"
             )
+        if install_mirror and original_ledger is None:
+            raise refuse("missing or damaged spend mirror")
         # Install the verified ledger bytes first and the CSV last, with nothing
         # but the renames after the re-check; log once they are done.
         if install_ledger:
@@ -1641,13 +1655,12 @@ def _run_batch_rounds_locked(
 
     round_index = 0
     while units:
+        unit_index = {unit.custom_id: unit for unit in units}
+        manifest = {key: asdict(unit) for key, unit in unit_index.items()}
         state = BatchRunState.load(run_dir, model_name, round_index)
         if state is None:
             if replay_only or round_index > MAX_REPAIR_ROUNDS:
                 break
-            repair = round_index > 0
-            for unit in units:
-                unit.repair = repair
             requests = [
                 (
                     unit.custom_id,
@@ -1672,31 +1685,18 @@ def _run_batch_rounds_locked(
                 batch_id=batch_id,
                 provider=adapter.provider,
                 submitted_at=clock(),
-                units={
-                    unit.custom_id: {
-                        "scenario_id": unit.scenario_id,
-                        "variables": unit.variables,
-                        "chunk_index": unit.chunk_index,
-                        "repair": unit.repair,
-                    }
-                    for unit in units
-                },
+                units=manifest,
                 provenance=provenance,
             )
             state.save(run_dir)
         else:
             state.validate_resume(model_id, adapter.provider, provenance=provenance)
+            if state.units != manifest:
+                raise ValueError(
+                    f"Cannot resume batch: saved round {round_index} units differ "
+                    "from the current workload. Use a new --output-dir."
+                )
             log(f"[{model_name}] round {round_index}: resuming batch {state.batch_id}")
-
-        unit_index = {
-            custom_id: BatchUnit(
-                scenario_id=meta["scenario_id"],
-                variables=list(meta["variables"]),
-                chunk_index=meta["chunk_index"],
-                repair=meta.get("repair", False),
-            )
-            for custom_id, meta in state.units.items()
-        }
 
         def record_unreturned_units(status: str, error: str) -> None:
             records = []

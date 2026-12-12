@@ -1,5 +1,6 @@
 """Batch-mode eval: request parity, result normalization, repair, resume."""
 
+import errno
 import hashlib
 import itertools
 import json
@@ -1469,9 +1470,12 @@ def test_batch_publication_keeps_first_writer(tmp_path, monkeypatch):
     assert provenance_path.read_bytes() == marker
 
 
-def test_interrupted_batch_rejects_changed_inputs_before_polling(tmp_path, scenario):
-    programs = ["eitc"]
-    script = [{"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
+@pytest.mark.parametrize("change", ["scenario_hash", "programs", "units"])
+def test_interrupted_batch_rejects_changed_inputs_before_polling(
+    tmp_path, scenario, change
+):
+    programs = ["snap"]
+    script = [MISSING]
 
     class InterruptingAdapter(ScriptedAdapter):
         def status(self, batch_id):
@@ -1495,11 +1499,19 @@ def test_interrupted_batch_rejects_changed_inputs_before_polling(tmp_path, scena
     assert not (tmp_path / "by_model").exists()
     assert (tmp_path / "batches" / f".{WHOLE_SCENARIO_MODEL}.lock").exists()
 
-    # Change household income under the same scenario ID: resume must refuse
-    # before polling the previously submitted batch.
-    scenario.adults[0].employment_income += 5_000.0
-    second = ScriptedAdapter(script)
-    with pytest.raises(ValueError, match="scenario_hash"):
+    if change == "scenario_hash":
+        scenario.adults[0].employment_income += 5_000.0
+    elif change == "programs":
+        programs = ["person_head_start_eligible"]
+        assert build_units([scenario], programs, WHOLE_SCENARIO_MODEL) == []
+    else:
+        # The round claims the current identity but carries stale request units.
+        state = BatchRunState.load(tmp_path, WHOLE_SCENARIO_MODEL, 0)
+        (unit,) = state.units.values()
+        unit["variables"] = ["eitc"]
+        state.save(tmp_path)
+    second = InterruptingAdapter(script)
+    with pytest.raises(ValueError, match=change):
         run_batch_eval(
             scenarios=[scenario],
             programs=programs,
@@ -1512,6 +1524,7 @@ def test_interrupted_batch_rejects_changed_inputs_before_polling(tmp_path, scena
             log=lambda *_a, **_k: None,
         )
     assert second.status_calls == 0
+    assert second.submissions == []
 
 
 def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
@@ -1779,8 +1792,10 @@ def test_divergent_replay_with_lost_mirror_installs_nothing(
     assert ledger.read_bytes() == ledger_bytes
 
 
+@pytest.mark.parametrize("keep_staged_csv", [False, True])
+@pytest.mark.parametrize("transient_mirror", [False, True])
 def test_replay_restores_mirror_when_both_ledger_copies_are_lost(
-    tmp_path, scenario, monkeypatch
+    tmp_path, scenario, monkeypatch, keep_staged_csv, transient_mirror
 ):
     programs = ["eitc", "snap"]
     script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
@@ -1789,7 +1804,8 @@ def test_replay_restores_mirror_when_both_ledger_copies_are_lost(
     )
     staged = batch_eval._staged_csv_path(output)
     published = staged.read_bytes()
-    staged.unlink()
+    if not keep_staged_csv:
+        staged.unlink()
     mirror = spend_ledger_path(output)
     mirrored = mirror.read_bytes()
     mirror.unlink()
@@ -1798,6 +1814,27 @@ def test_replay_restores_mirror_when_both_ledger_copies_are_lost(
     marker = output.with_suffix(".batch.json")
     recorded = marker.read_bytes()
     installs = _record_installs(monkeypatch, ledger, mirror, staged, output)
+
+    if transient_mirror:
+        # Another writer restores a verified mirror during replay, then removes
+        # it while recovery stages the batch ledger, before the final re-check.
+        replay_results = adapter.results
+        real_staged = batch_eval._staged_batch_file
+
+        def results(batch_id):
+            mirror.write_bytes(mirrored)
+            yield from replay_results(batch_id)
+
+        @contextmanager
+        def stage(path, **kwargs):
+            with real_staged(path, **kwargs) as temporary:
+                if path == ledger and not kwargs.get("prefix"):
+                    assert mirror.read_bytes() == mirrored
+                    mirror.unlink()
+                yield temporary
+
+        monkeypatch.setattr(adapter, "results", results)
+        monkeypatch.setattr(batch_eval, "_staged_batch_file", stage)
 
     monkeypatch.setattr("policybench.batch_eval.MAX_REPAIR_ROUNDS", 2)
     submissions_before = len(adapter.submissions)
@@ -1911,11 +1948,18 @@ def test_replay_recreates_a_lost_batch_ledger_from_the_verified_mirror(
     published = staged.read_bytes()
     staged.unlink()
     mirror = spend_ledger_path(output)
-    mirrored = mirror.read_bytes()
+    # Reserializing the replay records would lose the leading whitespace.
+    mirrored = b"".join(
+        b" " + line + b"\n" for line in mirror.read_bytes().splitlines()
+    )
+    mirror.write_bytes(mirrored)
     # The mirror survives and verifies; only the batch ledger is lost.
     ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
     ledger.unlink()
     marker = output.with_suffix(".batch.json")
+    record = json.loads(marker.read_text(encoding="utf-8"))
+    record["spend_mirror_sha256"] = hashlib.sha256(mirrored).hexdigest()
+    marker.write_text(json.dumps(record), encoding="utf-8")
     recorded = marker.read_bytes()
     installs = _record_installs(monkeypatch, ledger, mirror, staged, output)
 
@@ -2209,6 +2253,11 @@ def test_replay_runs_only_the_renames_after_the_recheck(
     real_replace = batch_eval.os.replace
     real_sha = batch_eval._sha256_or_none
     real_staged = batch_eval._staged_batch_file
+    real_write = Path.write_bytes
+
+    def recording_write(path, data):
+        events.append(("write", path))
+        return real_write(path, data)
 
     def recording_replace(src, dst):
         events.append(("replace", Path(dst)))
@@ -2224,6 +2273,7 @@ def test_replay_runs_only_the_renames_after_the_recheck(
         with real_staged(path, **kwargs) as temporary:
             yield temporary
 
+    monkeypatch.setattr(Path, "write_bytes", recording_write)
     monkeypatch.setattr(batch_eval.os, "replace", recording_replace)
     monkeypatch.setattr(batch_eval, "_sha256_or_none", recording_sha)
     monkeypatch.setattr(batch_eval, "_staged_batch_file", recording_staged)
@@ -2282,15 +2332,19 @@ def test_replay_fits_a_220_character_model_name(tmp_path, scenario, monkeypatch)
     assert not [path.name for path in batches.iterdir() if path.suffix == ".tmp"]
 
 
+@pytest.mark.parametrize("keep_staged_csv", [False, True])
 def test_replay_refuses_unverifiable_ledger_when_both_copies_are_lost(
-    tmp_path, scenario, monkeypatch
+    tmp_path, scenario, monkeypatch, keep_staged_csv
 ):
     programs = ["eitc", "snap"]
     script = [MISSING, {"eitc": {"value": 5.0, "explanation": "A. value = 5"}}]
     adapter, output = _stop_publication_before_csv_rename(
         tmp_path, scenario, monkeypatch, script
     )
-    batch_eval._staged_csv_path(output).unlink()
+    staged = batch_eval._staged_csv_path(output)
+    published = staged.read_bytes()
+    if not keep_staged_csv:
+        staged.unlink()
     mirror = spend_ledger_path(output)
     mirror.unlink()
     ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
@@ -2319,7 +2373,11 @@ def test_replay_refuses_unverifiable_ledger_when_both_copies_are_lost(
 
     assert not mirror.exists()
     assert not ledger.exists()
-    assert sorted(path.name for path in output.parent.iterdir()) == [marker.name]
+    expected = {marker}
+    if keep_staged_csv:
+        expected.add(staged)
+        assert staged.read_bytes() == published
+    assert set(output.parent.iterdir()) == expected
     assert marker.read_bytes() == recorded
 
 
@@ -2465,6 +2523,37 @@ def test_identity_persisted_after_request_build_and_before_submit(
             adapter=fresh,
         )
     assert fresh.status_calls == 0
+
+
+def test_windows_batch_lock_waits_for_the_same_byte(tmp_path, monkeypatch):
+    attempts = []
+    waits = []
+
+    def locking(fd, mode, size):
+        assert batch_eval.os.lseek(fd, 0, 1) == 0
+        assert size == 1
+        attempts.append(mode)
+        if len(attempts) <= 12:
+            raise OSError(errno.EACCES, "lock held")
+
+    fake = SimpleNamespace(LK_LOCK=1, LK_NBLCK=2, LK_UNLCK=0, locking=locking)
+    monkeypatch.setattr(batch_eval, "fcntl", None)
+    monkeypatch.setattr(batch_eval, "msvcrt", fake)
+    monkeypatch.setattr(batch_eval.time, "sleep", waits.append)
+    with batch_eval._batch_output_lock(tmp_path / "model.csv"):
+        assert attempts == [fake.LK_NBLCK] * 13
+        assert waits == [1] * 12
+    assert attempts == [fake.LK_NBLCK] * 13 + [fake.LK_UNLCK]
+
+    def broken_lock(fd, mode, size):
+        if len(waits) > 12:
+            pytest.fail("retried an unexpected lock error")
+        raise OSError(errno.EBADF, "bad descriptor")
+
+    fake.locking = broken_lock
+    with pytest.raises(OSError, match="bad descriptor"):
+        with batch_eval._batch_output_lock(tmp_path / "model.csv"):
+            pytest.fail("entered without the lock")
 
 
 def test_run_batch_eval_holds_model_lock_during_rounds_and_publication(
