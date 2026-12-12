@@ -152,9 +152,10 @@ def _gpt_responses_cache_rates(prices: dict[str, float]) -> tuple[float, float]:
     """Per-token cache read and write rates of a Responses-API GPT model.
 
     The default is the GPT-5.6 line's structure: cache reads at a tenth of
-    input and cache writes at 1.25x. GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Astra
-    and GPT-6.2 Sol list cache reads at a twentieth (their
-    ``PRICE_OVERRIDES_PER_1M`` entries), so an override's own ``cache_read``
+    input and cache writes at 1.25x. GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Astra,
+    GPT-6.2 Sol and GPT-6.3 Astra list cache reads at a twentieth of input.
+    For GPT-6.3 Astra, see https://developers.openai.com/api/docs/pricing,
+    read 2026-12-11. A ``PRICE_OVERRIDES_PER_1M`` entry's own ``cache_read``
     or ``cache_write`` rate replaces the default. The caller doubles both
     above 272k prompt tokens, as it does input.
     """
@@ -168,6 +169,8 @@ def _gpt_responses_cache_rates(prices: dict[str, float]) -> tuple[float, float]:
 # 922,000" and 128,000 maximum output tokens
 # (developers.openai.com/api/docs/models/<id>; read 2026-11-20 for the
 # GPT-5.6, GPT-6 and GPT-6.1 ids and 2026-11-17 for the GPT-6.2 ids).
+# GPT-6.3 Astra lists the same limits
+# (https://developers.openai.com/api/docs/models/gpt-6.3-astra, read 2026-12-11).
 # LiteLLM's max_input_tokens is the input limit, not the context window.
 # No PolicyBench request takes its size from the value (checked against
 # litellm 1.95.0). PolicyBench sends these ids to the Responses API, through
@@ -186,6 +189,7 @@ GPT_RESPONSES_MAX_INPUT_TOKENS = {
     "gpt-6.1-terra": 922_000,
     "gpt-6.2-astra": 922_000,
     "gpt-6.2-sol": 922_000,
+    "gpt-6.3-astra": 922_000,
 }
 
 

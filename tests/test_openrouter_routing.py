@@ -334,6 +334,36 @@ def test_a_card_without_routing_sends_caches_and_fingerprints_as_before(
     assert "openrouter_provider" not in treatment
 
 
+def test_gpt_6_3_astra_keeps_the_unrouted_responses_treatment(tmp_path):
+    model_id = "gpt-6.3-astra"
+    reference_id = "gpt-6.2-astra"
+    expected = UNROUTED_CARDS[reference_id]
+    assert MODEL_CARDS[model_id].openrouter_provider is None
+    assert openrouter_routing_for(model_id) is None
+
+    harness_requests = _harness_requests(model_id)
+    requests = {**harness_requests, **_probe_requests(model_id)}
+    for request in requests.values():
+        assert request["model"] == model_id
+    assert {
+        kind: _digest({**request, "model": reference_id})
+        for kind, request in requests.items()
+    } == expected["requests"]
+
+    enable_cache(str(tmp_path / "cache"))
+    reference_key_digests = set(expected["cache keys"].values())
+    for request in harness_requests.values():
+        key = _litellm_call_kwargs(request)["cache_key"]
+        assert re.fullmatch(rf"{re.escape(BASE_NAMESPACE)}:[0-9a-f]{{64}}", key)
+        assert _digest(key) not in reference_key_digests
+
+    fingerprint = _supervisor(model_id, tmp_path).treatment_fingerprint
+    assert fingerprint == {**expected["fingerprint"], "model_id": model_id}
+    display = next(name for name, value in MODELS.items() if value == model_id)
+    treatment = _treatment_metadata({display: model_id}, True)[display]
+    assert "openrouter_provider" not in treatment
+
+
 # The six request builders: the chat and Responses answer builders (a repair
 # goes through the answer builder), the explanation-repair request on each
 # transport, and both branches of the onboarding probe. The Responses
@@ -482,7 +512,8 @@ def test_a_worker_records_the_routing_beside_its_output(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "model_id", ["gpt-6.2-astra", "claude-opus-5-5", "gemini/gemini-4-neon"]
+    "model_id",
+    ["gpt-6.2-astra", "gpt-6.3-astra", "claude-opus-5-5", "gemini/gemini-4-neon"],
 )
 def test_routing_on_an_id_openrouter_does_not_serve_fails_closed(model_id, monkeypatch):
     with pytest.raises(ValueError, match="openrouter_provider"):
@@ -543,6 +574,7 @@ def test_a_card_less_variant_of_a_routed_model_fails_closed(variant, monkeypatch
         ("openrouter/example/no-card", None),
         # Ids OpenRouter does not serve, with and without a colon.
         ("gpt-6.2-astra", None),
+        ("gpt-6.3-astra", None),
         ("claude-opus-5-5", None),
         ("example/ergo-1.0:nitro", None),
     ],

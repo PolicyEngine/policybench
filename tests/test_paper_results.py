@@ -164,6 +164,10 @@ def test_gpt_6_2_release_dates_are_the_api_release_day(model):
     assert MODEL_RELEASE_DATES[model] == "2026-11-17"
 
 
+def test_gpt_6_3_astra_release_date_is_the_api_release_day():
+    assert MODEL_RELEASE_DATES["gpt-6.3-astra"] == "2026-12-11"
+
+
 def test_app_release_dates_mirror_the_paper_registry():
     """app/src/modelMeta.ts copies MODEL_RELEASE_DATES (its comment says to
     update both together); every runnable model has a date, and the two
