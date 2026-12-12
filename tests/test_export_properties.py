@@ -2,8 +2,8 @@
 
 * For JSON objects, read_run_payload recovers legacy plain files and prefers
   write_run_payload's byte-deterministic gzip of the same text in any directory.
-* For each JSON line ending, read_run_payload_text preserves the original
-  serialization of a legacy payload.
+* read_run_payload_text should preserve the original serialization of a
+  legacy payload. CR and CRLF currently fail this check.
 * For prediction frames, validate_unique_prediction_rows accepts exactly unique
   model/scenario/variable keys, scoped to run_id for repeated runs.
 * For unique annotation keys, merge_annotations and merge_case_annotations
@@ -91,13 +91,17 @@ def test_snapshot_round_trip(tmp_path_factory, payload):
         plain.write_text('{"stale": true}', encoding="utf-8")
         first = write_run_payload(root, text)
         second = write_run_payload(root / "copy", text)
-        assert first.read_bytes() == second.read_bytes()
+        compressed = first.read_bytes()
+        assert compressed == second.read_bytes()
+        assert compressed[4:8] == bytes(4)  # The gzip header records mtime as zero.
         assert read_run_payload_text(root) == text
         assert read_run_payload(root) == payload
 
 
 NORMALIZED_NEWLINE = pytest.mark.xfail(
-    strict=True, reason="finding: plain snapshot reads normalize CR and CRLF to LF"
+    strict=True,
+    raises=AssertionError,
+    reason="finding: plain snapshot reads normalize CR and CRLF to LF",
 )
 
 
@@ -252,8 +256,8 @@ def test_country_export(tmp_path, monkeypatch, answer):
         record = predictions[scenario]["snap"]["a"]
         assert record["groundTruth"] == truth
         assert record["prediction"] == prediction
-        hits = row_hit_scores("snap", truth, prediction)
-        assert record["thresholdScore"] == 100 * hits["threshold_score"]
+        expected = 100 if scenario == "01" or answer == 100 else 0
+        assert record["thresholdScore"] == expected
 
 
 # Keep the site's required fields independent of the validator's own lists.
