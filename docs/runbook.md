@@ -625,18 +625,47 @@ release that a first-parent commit of main names after `SEALING_STARTS_AFTER`
 in `policybench/release_tags.py` (the merge of release 20261027), so a run
 GitHub cancels in favour of a newer one loses nothing. The run refuses to
 start if that commit is not on main's first-parent line. It never moves the
-tag of a release main named by then. When main points back at one of those
-releases with the bytes it named by then, and the release's tag still names a
-commit from before sealing began, the run passes over it. Otherwise someone
-reused the release's name, replaced its asset or deleted its tag: the run
-moves nothing for it and fails, naming the tag. Check the release. If someone
-deleted its tag, push the tag back at the commit it named
-(`git push origin <commit>:refs/tags/<tag>`). An older clone may still have
-that commit (`git rev-parse <tag>^{commit}`); if none does, use the release's
-board commit from the table below. If main now names other bytes under the
-name, or the tag names a commit from after sealing began, seal it by hand with
-`uv run policybench seal-release --tag <tag> --apply`. Later runs then pass
-over it. Before and after each move the run reads the release's asset digest
+tag of a release main named by then. When main later points back to an older tag, the
+workflow checks that the release asset matches a digest main named for that
+tag after the cutoff. It reads the digest again before skipping the tag.
+When it reports a problem with an older tag, the run names the tag and
+fails without moving it. If the release disappears or changes between
+reads, check the release and rerun the plan.
+
+If an older release asset differs from the later pointer, stop and record
+the tag and both digests. Verify the intended bytes against the pointer
+history. If main still names that tag and the asset is correct, update
+`sha256` and check `bytes` in `app/src/data.artifact.json` in a reviewed
+pull request. If the asset is wrong, its contents are uncertain or main
+names a different tag, leave the pointer unchanged and investigate. Never
+roll back the live dashboard to clear the warning.
+
+Moving a tag cannot change the asset. While the mismatch persists, every
+Seal release run and the manual command in step 6 report the tag and fail.
+The run can still move other tags. If main still names the mismatched
+release, the run refuses to mark it Latest. If main names a different
+release whose asset matches the live pointer, the run can mark that
+release Latest. For a new release, read the log for its tag, check
+`git ls-remote` as in step 6 and verify Latest on GitHub. If the historical
+record needs an exception, propose a narrow change to the check with a
+regression test.
+
+If someone deleted the tag, check an older clone for the commit the tag
+named with `git rev-parse <tag>^{commit}`. Restore the tag there with
+`git push origin <commit>:refs/tags/<tag>`. If you cannot recover that
+commit, check the board commit for the current asset with
+`uv run policybench release-commit <tag>`. Compare the result with the
+table below before restoring the tag. Stop if the two disagree.
+
+The workflow can skip an older tag when the asset still matches and the
+tag already names its board commit. It can also skip a tag that still
+points into the cutoff history if the later pointers use only digests
+known by the cutoff. If main reused the name for new bytes or the tag
+moved outside that history, check the planned board commit and seal the
+matching release by hand with
+`uv run policybench seal-release --tag <tag> --apply`.
+
+Before and after each move the run reads the release's asset digest
 again, and it refuses the move, or reports it, when the asset changed; the
 next run plans that tag again. A move GitHub refuses does not stop the
 others; the run fails after trying them all. It marks Latest the release main

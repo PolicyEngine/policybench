@@ -13,6 +13,8 @@ from policybench.cli import main
 from policybench.dashboard_schema import DashboardValidationError
 from policybench.publish_dashboard import (
     PublishError,
+    _release_assets,
+    _ReleaseNotFound,
     build_pointer,
     publish_dashboard,
 )
@@ -175,33 +177,39 @@ def test_missing_source_raises(tmp_path):
         publish_dashboard(tmp_path / "absent.json", "tag", pointer_output=None)
 
 
+def test_only_a_missing_release_allows_creation():
+    with patch("policybench.publish_dashboard.subprocess.run") as run:
+        run.side_effect = subprocess.CalledProcessError(
+            1, [], stderr="release not found\n"
+        )
+        assert _release_assets("example/project", "test-tag") is None
+        run.side_effect = subprocess.CalledProcessError(1, [], stderr="HTTP 403")
+        with pytest.raises(PublishError, match="403"):
+            _release_assets("example/project", "test-tag")
+        run.side_effect = None
+        run.return_value.stdout = "{}"
+        with pytest.raises(PublishError, match="Cannot read release assets"):
+            _release_assets("example/project", "test-tag")
+
+
 def test_upload_creates_release_when_absent(payload_file, tmp_path):
-    calls = []
-
-    def fake_run(args, **kwargs):
-        calls.append(args)
-        if args[:3] == ["gh", "release", "view"]:
-            raise subprocess.CalledProcessError(1, args, stderr="release not found")
-        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
-
-    with patch("policybench.publish_dashboard.subprocess.run", side_effect=fake_run):
+    with patch("policybench.publish_dashboard._run_gh") as gh:
+        gh.side_effect = [_ReleaseNotFound("release not found"), None, None]
         pointer = publish_dashboard(
             payload_file,
-            "dashboard-data-20260610",
+            "test-tag",
+            repo="example/project",
             pointer_output=tmp_path / "pointer.json",
         )
 
-    commands = [tuple(args[1:3]) for args in calls]
-    assert ("release", "view") in commands
-    assert ("release", "create") in commands
-    assert ("release", "upload") in commands
-    create_call = next(args for args in calls if args[1:3] == ["release", "create"])
+    view, create, upload = [call.args[0] for call in gh.call_args_list]
+    assert view[:2] == ["release", "view"]
+    assert create[:2] == ["release", "create"]
     # Not Latest until its PR merges and the Seal release workflow seals it.
-    assert "--latest=false" in create_call
-    upload_call = next(args for args in calls if args[1:3] == ["release", "upload"])
-    assert upload_call[3] == "dashboard-data-20260610"
-    assert upload_call[4].endswith("dashboard-data.json")
-    assert "--clobber" in upload_call
+    assert "--latest=false" in create
+    assert upload[:3] == ["release", "upload", "test-tag"]
+    assert upload[3].endswith("dashboard-data.json")
+    assert "--clobber" not in upload
     assert pointer["sha256"]
 
 
@@ -214,32 +222,101 @@ def test_upload_uses_validated_bytes_when_source_is_replaced(
     replacement.write_bytes(b"{}")
     uploaded = []
 
-    def fake_run(args, **kwargs):
-        if args[:3] == ["gh", "release", "view"]:
+    def fake_gh(args):
+        if args[:2] == ["release", "view"]:
             replacement.replace(payload_file)
-        elif args[:3] == ["gh", "release", "upload"]:
-            staged = Path(args[4])
-            assert staged.is_relative_to(tmp_path)
-            uploaded.append(staged.read_bytes())
-        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(
+                args, 0, stdout='{"assets":[{"name":"other.json"}]}'
+            )
+        assert args[:2] == ["release", "upload"]
+        assert "--clobber" not in args
+        staged = Path(args[3])
+        assert staged.is_relative_to(tmp_path)
+        uploaded.append(staged.read_bytes())
 
-    with patch("policybench.publish_dashboard.subprocess.run", side_effect=fake_run):
-        pointer = publish_dashboard(payload_file, "tag", pointer_output=None)
+    with patch("policybench.publish_dashboard._run_gh", side_effect=fake_gh):
+        pointer = publish_dashboard(
+            payload_file, "test-tag", repo="example/project", pointer_output=None
+        )
 
     assert uploaded == [raw]
     assert pointer["sha256"] == hashlib.sha256(raw).hexdigest()
     assert pointer["bytes"] == len(raw)
 
 
-def test_gh_failure_surfaces(payload_file):
-    def fake_run(args, **kwargs):
-        if args[:3] == ["gh", "release", "view"]:
-            return subprocess.CompletedProcess(args, 0, stdout="{}", stderr="")
-        raise subprocess.CalledProcessError(1, args, stderr="upload blew up")
+@pytest.mark.parametrize("same_bytes", [True, False])
+def test_existing_asset_must_match_validated_bytes(payload_file, tmp_path, same_bytes):
+    raw = payload_file.read_bytes()
+    pointer_path = tmp_path / "pointer.json"
+    pointer_path.write_text("previous pointer")
+    asset = "custom.json"
+    repo = "example/project"
+    tag = "test-tag"
 
-    with patch("policybench.publish_dashboard.subprocess.run", side_effect=fake_run):
+    def fake_gh(args):
+        if args[:2] == ["release", "view"]:
+            assert args[2:] == [tag, "--repo", repo, "--json", "assets"]
+            return subprocess.CompletedProcess(
+                args, 0, stdout=json.dumps({"assets": [{"name": asset}]})
+            )
+        assert args[:2] == ["release", "download"]
+        assert args[2:7] == [tag, "--repo", repo, "--pattern", asset]
+        assert args[7] == "--output"
+        # Even a trailing newline changes the bytes the pointer identifies.
+        Path(args[8]).write_bytes(raw if same_bytes else raw + b"\n")
+
+    options = dict(repo=repo, asset_name=asset, pointer_output=pointer_path)
+    with patch("policybench.publish_dashboard._run_gh", side_effect=fake_gh) as gh:
+        if same_bytes:
+            pointer = publish_dashboard(payload_file, tag, **options)
+            assert json.loads(pointer_path.read_text()) == pointer
+            assert pointer["sha256"] == hashlib.sha256(raw).hexdigest()
+        else:
+            with pytest.raises(PublishError, match="custom.json.*different"):
+                publish_dashboard(payload_file, tag, **options)
+            assert pointer_path.read_text() == "previous pointer"
+
+    assert [call.args[0][1] for call in gh.call_args_list] == ["view", "download"]
+    assert not Path(gh.call_args.args[0][8]).exists()
+
+
+@pytest.mark.parametrize("failure", ["view", "download"])
+def test_cannot_verify_release_leaves_pointer_alone(payload_file, tmp_path, failure):
+    pointer_path = tmp_path / "pointer.json"
+
+    def fake_gh(args):
+        if args[1] == failure:
+            raise PublishError("read failed")
+        assert args[1] == "view"
+        return subprocess.CompletedProcess(
+            args, 0, stdout='{"assets":[{"name":"dashboard-data.json"}]}'
+        )
+
+    with patch("policybench.publish_dashboard._run_gh", side_effect=fake_gh) as gh:
+        with pytest.raises(PublishError, match="read failed"):
+            publish_dashboard(
+                payload_file,
+                "test-tag",
+                repo="example/project",
+                pointer_output=pointer_path,
+            )
+    assert [call.args[0][1] for call in gh.call_args_list] == (
+        ["view"] if failure == "view" else ["view", "download"]
+    )
+    assert not pointer_path.exists()
+
+
+def test_gh_failure_surfaces(payload_file, tmp_path):
+    pointer = tmp_path / "pointer.json"
+    view = subprocess.CompletedProcess([], 0, stdout='{"assets":[]}')
+    with patch("policybench.publish_dashboard._run_gh") as gh:
+        gh.side_effect = [view, PublishError("upload blew up")]
         with pytest.raises(PublishError, match="upload blew up"):
-            publish_dashboard(payload_file, "tag", pointer_output=None)
+            publish_dashboard(
+                payload_file, "test-tag", repo="example/project", pointer_output=pointer
+            )
+    assert [call.args[0][1] for call in gh.call_args_list] == ["view", "upload"]
+    assert not pointer.exists()
 
 
 def test_build_pointer_shape():
