@@ -192,6 +192,48 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "reasoning tokens on every request."
         ),
     ),
+    # GPT-6.3 Astra follows the GPT-6.2 Astra treatment pending onboarding.
+    # - litellm_id uses OpenAI's gpt-6.3-astra API id
+    #   (https://developers.openai.com/api/docs/models/gpt-6.3-astra,
+    #   read 2026-12-11).
+    # - answer_contract "tool" selects the board's forced answer tool on
+    #   Responses. OpenAI lists function calling and both endpoints, but
+    #   does not say whether tool calling requires Responses for this model
+    #   or whether its forced tool_choice works. The onboarding probes test
+    #   the board's request (model page above and
+    #   https://developers.openai.com/api/docs/guides/function-calling,
+    #   read 2026-12-11).
+    # - explanation_chunk_size None keeps the canonical whole-scenario request.
+    # - thinking_budget True selects the thinking class. OpenAI lists low,
+    #   medium, high, xhigh and max, omits none and minimal, and states no
+    #   default effort (model page above and
+    #   https://developers.openai.com/api/docs/guides/reasoning and
+    #   https://developers.openai.com/api/docs/guides/latest-model,
+    #   read 2026-12-11). The harness sends no reasoning parameter. The board
+    #   does not use the Responses beta for persistent reasoning
+    #   (https://developers.openai.com/api/docs/guides/persistent-reasoning,
+    #   read 2026-12-11).
+    # - request_timeout_seconds and completion_token_cap stay None to use
+    #   the thinking class's default timeout and starting budget.
+    # - provider_max_completion_tokens stays None. OpenAI lists a context
+    #   window of 1,050,000 tokens and a maximum output of 128,000 tokens,
+    #   which matches the harness's escalation ceiling (model page above,
+    #   read 2026-12-11).
+    # - openrouter_provider and completion_budget_field stay None. The
+    #   harness sends max_output_tokens directly to OpenAI's Responses API.
+    # - expected_cost_per_scenario_usd stays None until onboarding measures it.
+    "gpt-6.3-astra": ModelCard(
+        litellm_id="gpt-6.3-astra",
+        answer_contract="tool",
+        thinking_budget=True,
+        notes=(
+            "Written 2026-12-11 from OpenAI's documentation, read that day. "
+            "Not yet onboarded. The board sends the forced answer tool on "
+            "a whole-scenario Responses request with no reasoning parameter. "
+            "Onboarding will test the forced tool and estimate the cost "
+            "per scenario."
+        ),
+    ),
     # GPT-6.2 Astra. Written 2026-11-17, the day OpenAI released the model,
     # from OpenAI's documentation read that day, and onboarded 2026-11-19: the
     # gauntlet and a two-household smoke ran under this card's request fields

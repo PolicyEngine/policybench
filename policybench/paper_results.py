@@ -3836,6 +3836,11 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # ChatGPT Work and Codex. Both read 2026-11-17.
     "gpt-6.2-astra": "2026-11-17",
     "gpt-6.2-sol": "2026-11-17",
+    # OpenAI's API changelog records the release of GPT-6.3 Astra on 2026-12-11
+    # (https://developers.openai.com/api/docs/changelog). See also OpenAI's
+    # launch announcement (https://openai.com/index/introducing-gpt-6-3-astra/).
+    # Both read 2026-12-11.
+    "gpt-6.3-astra": "2026-12-11",
     "gpt-6-luna": "2026-09-22",
     # piunikaweb.com 2026-04-17 SuperGrok beta (paid public tier)
     "grok-4.3": "2026-04-17",

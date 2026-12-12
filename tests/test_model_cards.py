@@ -75,6 +75,7 @@ EXPECTED = {
     "gpt-6.1-terra": ("tool", None, 300, 16_384),
     "gpt-6.2-astra": ("tool", None, 300, 16_384),
     "gpt-6.2-sol": ("tool", None, 300, 16_384),
+    "gpt-6.3-astra": ("tool", None, 300, 16_384),
     "gpt-6-luna": ("tool", None, 300, 16_384),
     "openrouter/deepseek/deepseek-v4-pro-0813": ("tool", None, 2400, 98_304),
     "openrouter/deepseek/deepseek-v4-flash-0731": ("tool", None, 2400, 98_304),
@@ -217,6 +218,26 @@ def test_gpt_6_2_cards_record_the_gauntlet_cost(
     assert reconstructed.usd == pytest.approx(assumed_usage_cost)
     assert round(reconstructed.usd, 3) == expected_cost
     assert card_for(model_id).expected_cost_per_scenario_usd == expected_cost
+
+
+def test_gpt_6_3_astra_cost_uses_explicit_usage_before_onboarding():
+    """Price synthetic usage at Standard rates before any onboarding probe.
+
+    Rates come from https://developers.openai.com/api/docs/pricing,
+    read 2026-12-11.
+    """
+    model_id = "gpt-6.3-astra"
+    reconstructed = _reconstruct_token_cost(
+        model_name=model_id,
+        model_id=model_id,
+        prompt_tokens=10_000,
+        completion_tokens=2_000,
+        cached_prompt_tokens=0,
+        cache_write_prompt_tokens=5_000,
+    )
+    assert reconstructed.is_estimated is False
+    assert reconstructed.usd == pytest.approx(0.17)
+    assert card_for(model_id).expected_cost_per_scenario_usd is None
 
 
 @pytest.mark.parametrize(
