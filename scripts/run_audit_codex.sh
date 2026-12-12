@@ -53,6 +53,14 @@ MODEL_FLAG=""
 
 [ -f "$SCHEMA" ] || { echo "missing $SCHEMA — run audit-prepare first" >&2; exit 1; }
 
+# Check once before starting workers. Login diagnostics can include key details.
+if ! login_status=$(codex login status </dev/null 2>&1) ||
+    [[ "$login_status" != "Logged in using ChatGPT" ]]; then
+  echo "Audit requires a ChatGPT login. Refusing to start Codex." >&2
+  exit 1
+fi
+unset login_status
+
 # A verdict is "done" only if it is parseable JSON carrying the required keys.
 # A substring check alone would accept a verdict.json truncated mid-write
 # (interrupted codex run), which the runner would then skip forever while the

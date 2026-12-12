@@ -130,6 +130,13 @@ def test_sidecar_counts_only_when_bound_to_the_current_verdict(tmp_path: Path):
 
 
 def _fake_cli(path: Path, body: str) -> None:
+    if path.name == "codex":
+        body = (
+            'if [ "$*" = "login status" ]; then\n'
+            '  echo "${FAKE_CODEX_LOGIN-Logged in using ChatGPT}" >&2\n'
+            '  exit "${FAKE_CODEX_LOGIN_RC-0}"\n'
+            "fi\n"
+        ) + body
     path.write_text("#!/bin/sh\n" + body)
     path.chmod(0o755)
 
@@ -248,6 +255,32 @@ def _claude_audit(tmp_path: Path, **fake) -> tuple[Path, Path, dict]:
         "AUDIT_ACCOUNT": "claude:lane@example.org",
     }
     return audit_dir, case_dir, env
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash runners")
+@pytest.mark.parametrize(
+    "login, rc",
+    [
+        ("Not logged in", 1),
+        ("Logged in using an API key", 0),
+        ("Logged in using ChatGPT", 1),
+        ("", 0),
+    ],
+)
+def test_codex_requires_chatgpt_before_judging(tmp_path: Path, login: str, rc: int):
+    audit_dir, case_dir, env = _claude_audit(tmp_path)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/run_audit_codex.sh"), str(audit_dir)],
+        capture_output=True,
+        text=True,
+        env={**env, "FAKE_CODEX_LOGIN": login, "FAKE_CODEX_LOGIN_RC": str(rc)},
+        cwd=tmp_path,
+    )
+    assert result.returncode == 1
+    assert "requires a ChatGPT login" in result.stderr
+    assert "API key" not in result.stderr
+    assert not (case_dir / "codex.log").exists()
+    assert not (case_dir / "verdict.json").exists()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="bash runners")
