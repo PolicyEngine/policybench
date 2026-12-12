@@ -1704,7 +1704,9 @@ def _run_batch_rounds_locked(
             state.validate_resume(model_id, adapter.provider, provenance=provenance)
             if not units or state.units != manifest:
                 guidance = (
-                    "The provider likely returned different earlier results on replay. "
+                    "Repair targets differ. Check for changes to the saved round, "
+                    "the parser or earlier results. Try resuming with the version "
+                    "of PolicyBench that started the run. "
                     "A new --output-dir repeats the spend for the whole run."
                     if round_index
                     else "Use a new --output-dir."

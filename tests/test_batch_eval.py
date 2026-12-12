@@ -1583,7 +1583,9 @@ def test_resume_checks_saved_repair_before_polling(
     else:
         with pytest.raises(ValueError, match="saved round 1 units differ") as exc:
             run()
-        assert "earlier results" in str(exc.value)
+        assert "saved round" in str(exc.value)
+        assert "parser or earlier results" in str(exc.value)
+        assert "of PolicyBench that started the run" in str(exc.value)
         assert "new --output-dir repeats the spend for the whole run" in str(exc.value)
         assert adapter.status_calls == 3  # Only round 0 on resume.
         assert not (tmp_path / "by_model").exists()
