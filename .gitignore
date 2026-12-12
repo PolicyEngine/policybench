@@ -22,6 +22,10 @@ data/
 paper/out/
 paper/figures/
 
+# Incomplete writes beside the generated explanation CSVs
+/annotations/**/*_case_reference_explanations.csv.pending.jsonl
+/annotations/**/tmp*/*_case_reference_explanations.csv
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
