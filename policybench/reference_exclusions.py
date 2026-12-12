@@ -171,7 +171,7 @@ def split_reference(
     reference: pd.DataFrame, exclusions: list[dict]
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return (scored reference, excluded reference rows)."""
-    if not exclusions or reference.empty:
+    if not exclusions:
         return reference.reset_index(drop=True), reference.iloc[0:0].copy()
     verify_exclusions_against_reference(reference, exclusions)
     keys = exclusion_keys(exclusions)
