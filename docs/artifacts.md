@@ -67,7 +67,8 @@ commit and marks the release Latest (`docs/runbook.md`, section 9).
 `app/src/data.json` is no longer committed (and is gitignored); builds resolve
 the pointer. A data refresh is:
 
-1. [Collect audit annotations](audit.md) with `audit-collect --output-dir <run>/annotations`.
+1. [Collect audit annotations](audit.md) for each country. For the US, run
+   `policybench audit-collect --country-dir <run>/us --audit-dir <run>/us/audit --output-dir <run>/annotations`.
    Run `policybench export-full-run --run-dir <run>`. The app uses local `app/src/data.json`
    only for the default version and loads each archive from its pinned artifact.
 2. Run `policybench publish-dashboard --tag dashboard-data-<date>`. It requires `failureSource` on every miss,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Bulk failure-audit classifier, run through the Codex CLI so the work bills to
-# a ChatGPT plan rather than a metered API key.
+# Bulk failure-audit classifier. Require a ChatGPT login and exclude inherited
+# API settings from both the login check and the Codex workers.
 #
 #   policybench audit-prepare --country-dir <dir> --audit-dir <audit>
 #   scripts/run_audit_codex.sh <audit>          # this script
@@ -53,8 +53,16 @@ MODEL_FLAG=""
 
 [ -f "$SCHEMA" ] || { echo "missing $SCHEMA — run audit-prepare first" >&2; exit 1; }
 
-# Check once before starting workers. Login diagnostics can include key details.
-if ! login_status=$(codex login status </dev/null 2>&1) ||
+# Give both calls the same CLI configuration and a minimal environment.
+# Keep the exact status check so an unfamiliar response stops the run.
+codex_env=(env -i "PATH=$PATH" "HOME=$HOME")
+for name in CODEX_HOME USER LOGNAME LANG LC_ALL LC_CTYPE TMPDIR; do
+  if [[ -n "${!name:-}" ]]; then
+    codex_env+=("$name=${!name}")
+  fi
+done
+# Login diagnostics can include key details. Never print the response.
+if ! login_status=$("${codex_env[@]}" codex login status </dev/null 2>&1) ||
     [[ "$login_status" != "Logged in using ChatGPT" ]]; then
   echo "Audit requires a ChatGPT login. Refusing to start Codex." >&2
   exit 1
@@ -101,7 +109,7 @@ classify_one() {
   cp "$prompt" "$judged" || {
     rm -f "$judged"; echo "[FAIL] $(basename "$case_dir") (cannot copy prompt.md)"
     return 0; }
-  codex exec \
+  "${codex_env[@]}" codex exec \
     --sandbox read-only \
     --skip-git-repo-check \
     --ephemeral \
