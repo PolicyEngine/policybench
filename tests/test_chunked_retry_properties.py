@@ -7,7 +7,7 @@
   have the right length and columns and no transport failure, even with model misses.
 * For any ordering of input files, merge_chunks and merge_model_outputs keep
   every unique row once and reject any overlap in model, household and variable.
-* For decimal household IDs in separate chunks, merge_chunks preserves leading zeros.
+* Known failure: merge_chunks should preserve leading zeros in decimal IDs.
 * For any mix of answers, response_retry_units selects whole model-household
   groups with missing predictions, missing required explanations or transport errors.
 * For any targeted response, merge_retry_predictions replaces all its rows or
@@ -186,17 +186,22 @@ def test_merges_preserve_keyed_rows_in_any_order(counts, size, data):
 def test_merges_reject_overlap(tmp_path, by_model):
     first, second = tmp_path / "a.csv", tmp_path / "b.csv"
     _rows([2]).to_csv(first, index=False)
-    _rows([1, 1]).to_csv(second, index=False)
+    overlapping = _rows([1, 1])
+    overlapping["prediction"] += 100
+    overlapping.to_csv(second, index=False)
     output = tmp_path / "combined.csv"
     with pytest.raises(ValueError, match="duplicate"):
         if by_model:
             merge_model_outputs(model_output_paths=[first, second], output_path=output)
         else:
             merge_chunks(model="m", chunk_paths=[first, second], output_path=output)
+    assert not output.exists()
 
 
 @pytest.mark.xfail(
-    strict=True, reason="finding: merge_chunks drops leading zeros from household IDs"
+    strict=True,
+    raises=AssertionError,
+    reason="finding: merge_chunks drops leading zeros from household IDs",
 )
 @PROPERTY
 @given(number=st.integers(0, 9999))
