@@ -1085,9 +1085,12 @@ def main():
     run_parser.add_argument("--model", required=True, help="Model key from config")
     run_parser.add_argument("--scenario-manifest", required=True)
     run_parser.add_argument("--run-dir", required=True)
+
+    from policybench.supervisor import parse_budget_usd
+
     run_parser.add_argument(
         "--budget-usd",
-        type=float,
+        type=parse_budget_usd,
         default=None,
         help="Stop dispatching at 90%% of this spend; omit for no cap",
     )
@@ -1306,6 +1309,7 @@ def main():
         print(
             f"{state.model}: {len(state.completed)}/{state.total} scenarios, "
             f"${state.spent_usd:.2f} spent"
+            + (" (stale or incomplete)" if supervisor.spent_usd_stale else "")
         )
         if supervisor.projection_warning:
             print(f"WARNING: {supervisor.projection_warning}")

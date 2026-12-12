@@ -101,6 +101,16 @@ PROVENANCE_WRITER = (
 )
 
 
+def parse_budget_usd(value: str) -> float:
+    """Parse the supervisor's optional spend cap."""
+    import argparse
+
+    amount = float(value)
+    if not math.isfinite(amount) or amount <= 0:
+        raise argparse.ArgumentTypeError("budget must be finite and positive")
+    return amount
+
+
 @dataclass
 class ScenarioResult:
     scenario_id: str
@@ -186,10 +196,17 @@ class Supervisor:
         )
         self._recent: list[ScenarioResult] = []
         self.projection_warning: str | None = None
-        self._credits_baseline = self._credits_usage()
-        self._credits_checked_at = float("-inf")
+        self._credits_baseline: float | None = None
+        self._credits_stale = False
+        self._credits_incomplete = False
+        self._credits_dispatched = False
+        self._credits_failures = 0
         self._credits_spent = 0.0
         self._credits_spent_offset = 0.0
+        self._refresh_credits()
+        # Measure against the baseline again at the start of dispatch.
+        if not self._credits_stale:
+            self._credits_checked_at = float("-inf")
         # Bundles read back from this run's provenance file; set together with
         # self.env[POLICYENGINE_PROVENANCE_ENV] by _write_policyengine_provenance.
         self._policyengine_bundles: dict | None = None
@@ -253,6 +270,7 @@ class Supervisor:
         from policybench.eval_no_tools import (
             NO_TOOLS_CALL_PROVENANCE_COLUMNS,
             NO_TOOLS_RESULT_COLUMNS,
+            is_infrastructure_error_text,
         )
 
         path = self.scenario_csv(index)
@@ -344,7 +362,8 @@ class Supervisor:
                     f"(stored={stored!r}, requested={expected!r})",
                     extra_path=metadata_path,
                 )
-        return True
+        errors = frame["error"].fillna("").astype(str)
+        return not errors.map(is_infrastructure_error_text).any()
 
     def _expected_scenario_metadata(self, index: int) -> dict:
         from policybench.eval_no_tools import _build_resume_metadata
@@ -448,7 +467,12 @@ class Supervisor:
         scenario_dir = self.run_dir / SCENARIO_DIR
         scenario_artifacts = {
             path
-            for pattern in ("scenario_*.csv", f"*{SPEND_LEDGER_SUFFIX}", "*.meta.json")
+            for pattern in (
+                "scenario_*.csv",
+                "scenario_*.csv.failed",
+                f"*{SPEND_LEDGER_SUFFIX}",
+                "*.meta.json",
+            )
             for path in scenario_dir.glob(pattern)
         }
         if not state_path.exists():
@@ -502,7 +526,7 @@ class Supervisor:
         expected_artifacts = {
             Path(f"{self.scenario_csv(index)}{suffix}")
             for index in range(len(self.scenario_ids))
-            for suffix in ("", SPEND_LEDGER_SUFFIX, ".meta.json")
+            for suffix in ("", ".failed", SPEND_LEDGER_SUFFIX, ".meta.json")
         }
         unexpected_artifacts = sorted(scenario_artifacts - expected_artifacts)
         if unexpected_artifacts:
@@ -559,6 +583,7 @@ class Supervisor:
     # OpenRouter account meter for a model served by another provider merely
     # because that credential also happens to be present in the environment.
     CREDITS_POLL_SECONDS = 20.0
+    MAX_CREDITS_FAILURES = 3
 
     def _credits_usage(self) -> float | None:
         if not self.litellm_id.startswith("openrouter/"):
@@ -570,26 +595,48 @@ class Supervisor:
             "https://openrouter.ai/api/v1/credits",
             headers={"Authorization": f"Bearer {key}"},
         )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            data = json.load(response)["data"]
+        return float(data["total_usage"])
+
+    def _refresh_credits(self) -> None:
+        self._read_credits()
+        if self._credits_stale:
+            self._credits_failures += 1
+        else:
+            self._credits_failures = 0
+
+    def _read_credits(self) -> None:
+        self._credits_checked_at = time.monotonic()
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                data = json.load(response)["data"]
-            return float(data["total_usage"])
+            usage = self._credits_usage()
         except Exception:
-            return None
+            # A failed first reading must not silently select the disk meter.
+            self._credits_stale = True
+            return
+        if usage is None:
+            # No account meter configured, or a missing reading mid-run.
+            if self._credits_baseline is not None:
+                self._credits_stale = True
+            return
+        if not math.isfinite(usage) or usage < 0:
+            self._credits_stale = True
+            return
+        if self._credits_baseline is None:
+            self._credits_baseline = usage
+        self._credits_spent = max(0.0, usage - self._credits_baseline)
+        self._credits_stale = False
+
+    @property
+    def spent_usd_stale(self) -> bool:
+        return self._credits_stale or self._credits_incomplete
 
     def _spent(self) -> float:
-        now = time.monotonic()
-        if (
-            self._credits_baseline is not None
-            and now - self._credits_checked_at >= self.CREDITS_POLL_SECONDS
-        ):
-            usage = self._credits_usage()
-            self._credits_checked_at = now
-            if usage is not None:
-                self._credits_spent = max(0.0, usage - self._credits_baseline)
-        if self._credits_baseline is not None:
-            return self._credits_spent_offset + self._credits_spent
-        return self._spent_from_disk()
+        if self._credits_baseline is None and not self._credits_stale:
+            return self._spent_from_disk()
+        if time.monotonic() - self._credits_checked_at >= self.CREDITS_POLL_SECONDS:
+            self._refresh_credits()
+        return self._credits_spent_offset + self._credits_spent
 
     def _spent_from_disk(self) -> float:
         total = 0.0
@@ -627,6 +674,8 @@ class Supervisor:
         for path in expected_csvs:
             if path in ledger_backed_csvs:
                 continue
+            if not path.exists():
+                path = path.with_suffix(".csv.failed")
             try:
                 frame = pd.read_csv(path)
             except Exception:
@@ -637,8 +686,21 @@ class Supervisor:
         return total
 
     def budget_allows_dispatch(self) -> bool:
+        if self.state.stopped_reason:
+            return False
+        if self._credits_baseline is not None or self._credits_stale:
+            was_stale = self._credits_stale
+            self.state.spent_usd = self._spent()
+            if was_stale != self._credits_stale:
+                self.write_heartbeat()
         if self.budget_usd is None:
             return True
+        if self._credits_stale:
+            if self._credits_failures >= self.MAX_CREDITS_FAILURES:
+                self.state.stopped_reason = (
+                    "stale spend: verify account usage before resuming"
+                )
+            return False
         if self.state.spent_usd >= self.budget_usd * BUDGET_STOP_FRACTION:
             self.state.stopped_reason = (
                 f"budget: spent ${self.state.spent_usd:.2f} of "
@@ -696,12 +758,18 @@ class Supervisor:
     def write_heartbeat(self) -> None:
         self.state.updated_at = time.time()
         self.state.budget_escalation_count = self._budget_escalation_count_from_disk()
+        # A restart loses the current baseline. Persist the gap while stale,
+        # even if an interruption prevents the final heartbeat. A successful
+        # poll on the original baseline can still clear this temporary gap.
+        stale_after_dispatch = self._credits_dispatched and self._credits_stale
         payload = {
             "model": self.state.model,
             "total": self.state.total,
             "completed": len(self.state.completed),
             "failed_counts": self.state.failed,
             "spent_usd": round(self.state.spent_usd, 4),
+            "spent_usd_stale": self.spent_usd_stale,
+            "spent_usd_incomplete": self._credits_incomplete or stale_after_dispatch,
             "budget_usd": self.state.budget_usd,
             "projected_total_usd": self.state.projected_total_usd(),
             "workers": self.state.workers,
@@ -853,10 +921,27 @@ class Supervisor:
         self._policyengine_bundles = bundles
         self.env[POLICYENGINE_PROVENANCE_ENV] = str(path)
 
-    def run(self, poll_seconds: float = 2.0) -> RunState:
+    def run(self, poll_seconds: float = 2.0, *, overwrite: bool = False) -> RunState:
         existing_state = self._validate_resume()
+        if existing_state and existing_state.get("spent_usd_incomplete"):
+            if self.budget_usd is not None:
+                raise ValueError(
+                    "Cannot resume with a budget because prior spend is incomplete. "
+                    "Check account usage before starting a new run."
+                )
+            self._credits_incomplete = True
+        aggregate = self.run_dir / "predictions.csv"
+        keep_existing = aggregate.exists() and not overwrite
+        if keep_existing and (existing_state is None or self.pending_indices()):
+            raise ValueError(
+                f"Refusing to overwrite {aggregate}. To resume a partial run, "
+                "move the aggregate aside and keep the scenario files and ledgers. "
+                "Otherwise use a fresh run directory."
+            )
         self._write_policyengine_provenance()
-        if self._credits_baseline is not None and existing_state is not None:
+        if existing_state is not None and (
+            self._credits_baseline is not None or self._credits_stale
+        ):
             prior_spend = existing_state.get("spent_usd")
             if isinstance(prior_spend, (int, float)) and prior_spend > 0:
                 self._credits_spent_offset = float(prior_spend)
@@ -883,24 +968,50 @@ class Supervisor:
                 break
             queue = list(pending)
             in_flight: dict[int, tuple[subprocess.Popen, float]] = {}
+            validation_error = None
             while queue or in_flight:
                 while (
                     queue
                     and len(in_flight) < self.state.workers
                     and self.budget_allows_dispatch()
                 ):
+                    if not self._credits_dispatched:
+                        self._credits_dispatched = True
+                        if self._credits_stale:
+                            # No later reading can recover a missing baseline.
+                            if self._credits_baseline is None:
+                                self._credits_incomplete = True
+                            self.write_heartbeat()
                     index = queue.pop(0)
                     rounds[index] = rounds.get(index, 0) + 1
                     in_flight[index] = (self._spawn(index), time.time())
-                if not in_flight:
-                    break  # budget stop with nothing running
+                if not in_flight and self.state.stopped_reason:
+                    break
                 time.sleep(poll_seconds)
                 for index in list(in_flight):
                     proc, started = in_flight[index]
-                    if proc.poll() is None:
+                    returncode = proc.poll()
+                    if returncode is None:
                         continue
                     del in_flight[index]
                     result = self._collect(index, started)
+                    if returncode != 0:
+                        # Keep the latest CSV for a best-effort cost estimate.
+                        # Never resume a failed worker's rows.
+                        path = self.scenario_csv(index)
+                        if path.exists():
+                            path.replace(path.with_suffix(".csv.failed"))
+                        result.ok = False
+                    elif result.ok:
+                        try:
+                            result.ok = self._scenario_complete(index)
+                        except ValueError as exc:
+                            # Stop dispatch and reap every sibling before raising.
+                            result.ok = False
+                            if validation_error is None:
+                                validation_error = exc
+                                if not self.state.stopped_reason:
+                                    self.state.stopped_reason = "invalid worker output"
                     self._record(result)
                     if result.policyengine_provenance_recomputed:
                         self.state.policyengine_provenance_recomputed += 1
@@ -910,6 +1021,8 @@ class Supervisor:
                         self.state.failed[result.scenario_id] = rounds[index]
                     self.state.spent_usd = self._spent()
                     self.write_heartbeat()
+            if validation_error is not None:
+                raise validation_error
             if self.state.stopped_reason:
                 break
         self.state.spent_usd = self._spent()
@@ -919,12 +1032,14 @@ class Supervisor:
                 f"{len(remaining)} scenarios incomplete after {self.max_rounds} rounds"
             )
         self.write_heartbeat()
-        self.combine()
+        # Leave incomplete runs resumable without replacing an aggregate.
+        if not remaining and not keep_existing:
+            self.combine(overwrite=overwrite)
         return self.state
 
     # -- output ---------------------------------------------------------------
 
-    def combine(self) -> Path | None:
+    def combine(self, *, overwrite: bool = False) -> Path | None:
         scen_dir = self.run_dir / SCENARIO_DIR
         if not scen_dir.exists():
             return None
@@ -936,5 +1051,8 @@ class Supervisor:
             return None
         combined = pd.concat(frames, ignore_index=True)
         out = self.run_dir / "predictions.csv"
-        combined.to_csv(out, index=False)
+        try:
+            combined.to_csv(out, index=False, mode="w" if overwrite else "x")
+        except FileExistsError:
+            raise ValueError(f"Refusing to overwrite {out}.") from None
         return out

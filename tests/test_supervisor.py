@@ -840,6 +840,8 @@ def test_failed_scenarios_retry_up_to_max_rounds(manifest, tmp_path, monkeypatch
     assert "scenario_004" in state.failed
     assert state.failed["scenario_004"] == 3
     assert "incomplete" in state.stopped_reason
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_incomplete"] is False
 
 
 def test_budget_governor_stops_dispatching(manifest, tmp_path, monkeypatch):
@@ -1769,3 +1771,345 @@ def test_us_workload_fingerprint_is_unchanged_by_country_awareness(manifest, tmp
         supervisor.workload["output_set_sha256"]
         == hashlib.sha256("\n".join(sorted(PROGRAMS)).encode("utf-8")).hexdigest()
     )
+
+
+@pytest.mark.parametrize(
+    "exit_code,error", [(1, None), (-9, None), (0, "RateLimitError")]
+)
+def test_bad_worker_output_stays_pending_on_resume(
+    manifest, tmp_path, monkeypatch, exit_code, error
+):
+    from unittest.mock import Mock
+
+    supervisor = make_supervisor(manifest, tmp_path, max_rounds=2)
+
+    def spawn(index):
+        path, _ = write_current_worker_output(supervisor, index)
+        if error and index == 0:
+            frame = pd.read_csv(path)
+            frame["error"] = [error] + [""] * (len(frame) - 1)
+            frame.to_csv(path, index=False)
+        return Mock(poll=lambda: exit_code if index == 0 else 0)
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert state.failed == {"scenario_000": 2}
+    assert state.completed == supervisor.scenario_ids[1:]
+    assert state.stopped_reason and "incomplete" in state.stopped_reason
+    assert not (supervisor.run_dir / "predictions.csv").exists()
+    assert state.spent_usd == pytest.approx(N_SCENARIOS * 0.1)
+
+    resumed = make_supervisor(manifest, tmp_path)
+    assert resumed.pending_indices() == [0]
+    stub_worker(resumed, monkeypatch)
+    assert resumed.run(poll_seconds=0).stopped_reason is None
+    combined = pd.read_csv(resumed.run_dir / "predictions.csv")
+    assert combined.scenario_id.nunique() == N_SCENARIOS
+    assert combined.error.isna().all()
+
+
+def test_combine_excludes_infrastructure_errors_but_keeps_model_misses(
+    manifest, tmp_path
+):
+    supervisor = make_supervisor(manifest, tmp_path)
+    for index, error in enumerate(["AuthenticationError", "invalid model answer"]):
+        path, _ = write_current_worker_output(supervisor, index)
+        frame = pd.read_csv(path)
+        frame["error"] = error
+        frame["prediction"] = None
+        frame.to_csv(path, index=False)
+    assert supervisor.pending_indices() == [0, 2, 3, 4, 5]
+    assert set(pd.read_csv(supervisor.combine()).scenario_id) == {"scenario_001"}
+
+
+@pytest.mark.parametrize("bad_poll", [OSError("offline"), None, float("nan")])
+def test_failed_credits_poll_closes_gate_until_recovery(
+    manifest, tmp_path, monkeypatch, bad_poll
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[100.0, 100.25, bad_poll, 101.0])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert supervisor.budget_allows_dispatch()
+    supervisor._credits_checked_at = float("-inf")
+    assert not supervisor.budget_allows_dispatch()
+    assert supervisor.state.stopped_reason is None
+    assert not supervisor.budget_allows_dispatch()
+    assert poll.call_count == 3
+    supervisor.write_heartbeat()
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd"] == 0.25
+    assert heartbeat["spent_usd_stale"] is True
+
+    supervisor._credits_checked_at = float("-inf")
+    assert not supervisor.budget_allows_dispatch()
+    assert supervisor.state.stopped_reason.startswith("budget")
+    assert supervisor.state.spent_usd == 1.0
+    supervisor.write_heartbeat()
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_stale"] is False
+
+
+def test_initial_poll_failure_waits_without_using_a_retry_round(
+    manifest, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[OSError("offline"), 10.0])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1.0, max_rounds=1)
+    waited = []
+
+    def wait(_seconds):
+        assert poll.call_count <= 2
+        if poll.call_count == 1:
+            assert not waited
+            heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+            waited.append(heartbeat["spent_usd_stale"])
+            supervisor._credits_checked_at = float("-inf")
+
+    def checked_spawn(index):
+        assert poll.call_count == 2
+        write_current_worker_output(supervisor, index)
+        return Mock(poll=lambda: 0)
+
+    monkeypatch.setattr("policybench.supervisor.time.sleep", wait)
+    monkeypatch.setattr(supervisor, "_spawn", checked_spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert waited == [True]
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_incomplete"] is False
+    assert len(state.completed) == N_SCENARIOS
+    assert state.stopped_reason is None
+
+
+def test_uncapped_run_reports_stale_spend_without_waiting(
+    manifest, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=OSError("offline"))
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=None)
+    stub_worker(supervisor, monkeypatch)
+    state = supervisor.run(poll_seconds=0)
+    assert len(state.completed) == N_SCENARIOS
+    assert state.stopped_reason is None
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_stale"] is True
+
+
+@pytest.mark.parametrize("recovers", [False, True])
+def test_resume_after_stale_poll(manifest, tmp_path, monkeypatch, recovers):
+    from unittest.mock import Mock
+
+    readings = [10.0, 10.0, OSError("offline")]
+    if recovers:
+        readings.append(10.5)
+    poll = Mock(side_effect=readings)
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=None, max_workers=1)
+    supervisor.CREDITS_POLL_SECONDS = 86400
+
+    def spawn(index):
+        if index == 0 or (index == 1 and recovers):
+            supervisor._credits_checked_at = float("-inf")
+        write_current_worker_output(supervisor, index)
+        return Mock(poll=lambda: 0)
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert len(state.completed) == N_SCENARIOS
+    assert poll.call_count == len(readings)
+    path = supervisor.run_dir / "run_state.json"
+    heartbeat = json.loads(path.read_text())
+    assert heartbeat["spent_usd_stale"] is not recovers
+    assert heartbeat["spent_usd_incomplete"] is not recovers
+
+    monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: 11.0)
+    capped = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    if recovers:
+        assert capped.run(poll_seconds=0).spent_usd == pytest.approx(0.5)
+    else:
+        before = path.read_bytes()
+        with pytest.raises(ValueError, match="prior spend is incomplete"):
+            capped.run(poll_seconds=0)
+        assert path.read_bytes() == before
+
+
+def test_interrupt_after_stale_dispatch_blocks_capped_resume(
+    manifest, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[10.0, 10.0, OSError("offline")])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1.0, max_workers=1)
+    supervisor.CREDITS_POLL_SECONDS = 86400
+    path = supervisor.run_dir / "run_state.json"
+
+    def spawn(index):
+        assert index == 0
+        write_current_worker_output(supervisor, index)
+        supervisor._credits_checked_at = float("-inf")
+        return Mock(poll=lambda: 0)
+
+    def interrupt(_seconds):
+        if poll.call_count == 3:
+            assert json.loads(path.read_text())["spent_usd_incomplete"] is True
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    monkeypatch.setattr("policybench.supervisor.time.sleep", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        supervisor.run(poll_seconds=0)
+    before = path.read_bytes()
+    monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: 11.0)
+    resumed = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    with pytest.raises(ValueError, match="prior spend is incomplete"):
+        resumed.run(poll_seconds=0)
+    assert path.read_bytes() == before
+
+
+def test_late_baseline_cannot_clear_missing_spend(manifest, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[OSError("offline"), 10.0])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=None, max_workers=1)
+    path = supervisor.run_dir / "run_state.json"
+
+    def spawn(index):
+        if index == 0:
+            assert poll.call_count == 1
+            assert json.loads(path.read_text())["spent_usd_incomplete"] is True
+            supervisor._credits_checked_at = float("-inf")
+        write_current_worker_output(supervisor, index)
+        return Mock(poll=lambda: 0)
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert state.stopped_reason is None
+    assert poll.call_count == 2
+    assert supervisor._credits_baseline == 10.0
+    assert supervisor.spent_usd_stale
+    assert json.loads(path.read_text())["spent_usd_stale"] is True
+
+    monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: 11.0)
+    resumed = make_supervisor(manifest, tmp_path, budget_usd=None)
+    resumed.run(poll_seconds=0)
+    assert resumed.spent_usd_stale
+    before = path.read_bytes()
+    capped = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    with pytest.raises(ValueError, match="prior spend is incomplete"):
+        capped.run(poll_seconds=0)
+    assert path.read_bytes() == before
+
+
+def test_capped_run_stops_after_repeated_failed_polls(manifest, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=OSError("offline"))
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1)
+    monkeypatch.setattr(supervisor, "_spawn", lambda _: pytest.fail("dispatched"))
+
+    def advance(_seconds):
+        assert poll.call_count < supervisor.MAX_CREDITS_FAILURES
+        supervisor._credits_checked_at = float("-inf")
+
+    monkeypatch.setattr("policybench.supervisor.time.sleep", advance)
+    state = supervisor.run(poll_seconds=0)
+    assert poll.call_count == supervisor.MAX_CREDITS_FAILURES
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_incomplete"] is False
+    assert state.stopped_reason.startswith("stale spend")
+    assert not (supervisor.run_dir / "predictions.csv").exists()
+
+
+def test_budget_stop_survives_a_stale_meter(manifest, tmp_path):
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1)
+    supervisor.state.spent_usd = 1.0
+    assert not supervisor.budget_allows_dispatch()
+    reason = supervisor.state.stopped_reason
+    assert reason.startswith("budget")
+    supervisor._credits_stale = True
+    supervisor._credits_failures = supervisor.MAX_CREDITS_FAILURES
+    assert not supervisor.budget_allows_dispatch()
+    assert supervisor.state.stopped_reason == reason
+
+
+def test_bad_sidecar_drains_workers_before_raising(manifest, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    supervisor = make_supervisor(manifest, tmp_path, max_workers=2)
+    spawned = []
+    sibling = Mock()
+    sibling.poll.side_effect = [None, 0]
+
+    def spawn(index):
+        spawned.append(index)
+        assert index in (0, 1)
+        _, metadata = write_current_worker_output(supervisor, index)
+        if index == 0:
+            metadata.write_text("{}")
+            return Mock(poll=lambda: 0)
+        return sibling
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    with pytest.raises(ValueError):
+        supervisor.run(poll_seconds=0)
+    assert spawned == [0, 1]
+    assert sibling.poll.call_count == 2
+    assert supervisor.state.stopped_reason == "invalid worker output"
+    assert not (supervisor.run_dir / "predictions.csv").exists()
+
+
+def test_aggregate_requires_explicit_overwrite(manifest, tmp_path, monkeypatch):
+    supervisor = make_supervisor(manifest, tmp_path)
+    output = supervisor.run_dir / "predictions.csv"
+    output.parent.mkdir()
+    output.write_bytes(b"finished run\n")
+    monkeypatch.setattr(
+        supervisor, "_spawn", lambda _: pytest.fail("unexpected worker")
+    )
+    with pytest.raises(ValueError, match="predictions.csv"):
+        supervisor.run(poll_seconds=0)
+    assert not (supervisor.run_dir / "run_state.json").exists()
+    write_current_worker_output(supervisor, 0)
+    with pytest.raises(ValueError, match="predictions.csv"):
+        supervisor.combine()
+    assert output.read_bytes() == b"finished run\n"
+    assert supervisor.combine(overwrite=True) == output
+    assert set(pd.read_csv(output).scenario_id) == {"scenario_000"}
+
+
+def test_supervisor_budget_parser_accepts_only_finite_positive_amounts():
+    import argparse
+
+    from hypothesis import example, given, settings
+    from hypothesis import strategies as st
+
+    from policybench.supervisor import parse_budget_usd
+
+    parser = argparse.ArgumentParser(exit_on_error=False)
+    parser.add_argument("--budget-usd", type=parse_budget_usd)
+    assert parser.parse_args([]).budget_usd is None
+
+    @settings(max_examples=50, derandomize=True)
+    @given(st.floats())
+    @example(float("nan"))
+    @example(float("inf"))
+    @example(-1.0)
+    @example(0.0)
+    def check(amount):
+        args = [f"--budget-usd={amount}"]
+        if 0 < amount < float("inf"):
+            assert parser.parse_args(args).budget_usd == amount
+        else:
+            with pytest.raises(argparse.ArgumentError):
+                parser.parse_args(args)
+
+    check()

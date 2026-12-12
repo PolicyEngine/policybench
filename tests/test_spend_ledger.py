@@ -259,6 +259,26 @@ def test_eval_persists_successful_and_repair_call_ledger(
     assert {record["model"] for record in records} == {"test-model"}
     assert {record["scenario_id"] for record in records} == {"mini"}
 
+    # A failed worker leaves its ledger and metadata but loses the live CSV.
+    output_path.replace(output_path.with_suffix(".csv.failed"))
+    mock_run_single.reset_mock()
+    mock_run_single.return_value["spend_ledger"] = [
+        _record("sync:retry", "initial", "ok", 0.3)
+    ]
+    run_no_tools_eval(
+        [scenario],
+        models={"test-model": "gpt-5.4"},
+        programs=["income_tax"],
+        output_path=str(output_path),
+        include_explanations=False,
+    )
+    mock_run_single.assert_called_once()
+    assert output_path.exists()
+    retried = read_spend_ledger(spend_ledger_path(output_path))
+    assert retried[:-1] == records
+    assert retried[-1]["call_key"] == "sync:retry"
+    assert retried[-1]["total_cost_usd"] == pytest.approx(0.3)
+
 
 @patch("policybench.eval_no_tools.run_single_no_tools")
 def test_eval_persists_failed_provider_call_ledger(mock_run_single, scenario, tmp_path):
@@ -327,3 +347,35 @@ def test_eval_refuses_orphan_ledger_without_resume_metadata(
         )
 
     mock_run_single.assert_not_called()
+
+
+@pytest.mark.parametrize("bad_line", [b'{"call_key":', b"null", b"[]", b"\xff"])
+def test_rewrite_refuses_corruption_before_the_last_line(tmp_path, bad_line):
+    from policybench.spend_ledger import replace_spend_ledger
+
+    path = tmp_path / "calls.spend.jsonl"
+    original = b'{"call_key":"a"}\n' + bad_line + b'\n{"call_key":"b"}\n'
+    path.write_bytes(original)
+    for write in (upsert_spend_ledger, replace_spend_ledger):
+        with pytest.raises(ValueError, match="line 2"):
+            write(path, [{"call_key": "c"}])
+        assert path.read_bytes() == original
+
+
+def test_upsert_preserves_complete_records_before_torn_tail(tmp_path):
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    path = tmp_path / "calls.spend.jsonl"
+    prior = _record("a", "initial", "ok", 0.25)
+    new = _record("b", "initial", "ok", 0.5)
+    tail = json.dumps({"call_key": "c", "msg": "café"}, ensure_ascii=False).encode()
+
+    @settings(derandomize=True, deadline=None)
+    @given(st.integers(1, len(tail) - 1))
+    def check(cut):
+        path.write_bytes(json.dumps(prior).encode() + b"\n" + tail[:cut])
+        upsert_spend_ledger(path, [new])
+        assert read_spend_ledger(path) == [prior, new]
+
+    check()
