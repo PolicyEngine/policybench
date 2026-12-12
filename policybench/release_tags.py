@@ -379,6 +379,12 @@ def plan_landed(
                     plans.append(plan)
                     continue
                 why = None if matches else "its asset differs from the later pointer"
+                if not matches:
+                    fix = (
+                        "verify the asset against the later pointer and resolve the "
+                        "digest mismatch before sealing. Moving the tag alone cannot "
+                        "change the asset"
+                    )
             elif current:
                 why = "its tag now names a commit outside the cutoff's history"
             else:
@@ -388,7 +394,12 @@ def plan_landed(
             release = fetch_release(repo, tag)
             if release and release.sha256 == plan.sha256:
                 continue
-            why = "its release asset changed during planning"
+            why = (
+                "its release asset changed during planning"
+                if release
+                else "its release disappeared during planning"
+            )
+            fix = "verify the release and its asset digest, then rerun the plan"
         plans.append(
             TagPlan(
                 tag,

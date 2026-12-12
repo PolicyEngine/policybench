@@ -736,6 +736,8 @@ def test_another_pre_cutoff_digest_does_not_match_the_later_pointer(scratch, git
     (plan,) = rt.plan_landed(start, **where(scratch))
     assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
     assert "differs from the later pointer" in plan.reason
+    assert "Moving the tag alone cannot change the asset" in plan.reason
+    assert "seal it by hand" not in plan.reason
     assert github.writes == []
 
 
@@ -760,6 +762,7 @@ def test_older_asset_changed_between_planning_and_skip(
     (plan,) = rt.plan_landed(start, **where(scratch))
     assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
     assert "changed during planning" in plan.reason
+    assert "rerun the plan" in plan.reason
     assert github.writes == []
 
 
