@@ -828,6 +828,36 @@ def test_export_preserves_combined_predictions_when_by_model_rows_repeat(
     assert combined.read_bytes() == original
 
 
+def test_sample_refusal_preserves_country_analysis(tmp_path, monkeypatch):
+    import hashlib
+
+    from policybench.full_run_export import export_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    reference.write_text("scenario_id,variable,value\ns001,snap,100\n")
+    pin = hashlib.sha256(reference.read_bytes()).hexdigest()
+    (country_dir / "scenarios.csv").write_text(
+        "scenario_id,state,num_adults,num_children,total_income\ns001,CA,1,0,10000\n"
+    )
+    (country_dir / "predictions.csv").write_text(
+        "model,scenario_id,variable,prediction\nmodel-a,s001,snap,100\n"
+    )
+    analysis = country_dir / "analysis"
+    analysis.mkdir()
+    report = analysis / "report.md"
+    report.write_bytes(b"previous report")
+    dashboard = country_dir / "data.json"
+    dashboard.write_bytes(b'{"previous":true}')
+
+    with pytest.raises(ValueError, match="sample-weight"):
+        export_country(country_dir, reference_digest=pin)
+
+    assert list(analysis.iterdir()) == [report]
+    assert report.read_bytes() == b"previous report"
+    assert dashboard.read_bytes() == b'{"previous":true}'
+
+
 def test_export_country_joins_numeric_scenario_ids(tmp_path, monkeypatch):
     import hashlib
 

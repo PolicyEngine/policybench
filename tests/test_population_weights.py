@@ -1,10 +1,14 @@
 """Tests for full-population scoring weights."""
 
+import json
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
+from policybench import population_weights
 from policybench.population_weights import (
     _clear_formula_owned_output_inputs,
     _weights_from_contributions,
@@ -123,10 +127,9 @@ def test_population_weight_artifact_covers_current_headline_spec():
 
     The headline ranking pulls variable weights from this artifact. If a spec
     rename (e.g. from a model/microdata bump) left an output group uncovered,
-    ``bounded_global_variable_weights`` would silently fall back to benchmark-row
-    weights instead of the population weights. This guards the id and tax-year
-    contract — both stable across data refreshes — and deliberately does not pin
-    the weight values or household counts, which the microdata refresh changes.
+    ``bounded_global_variable_weights`` would refuse to score the board.
+    Check ids and tax years without pinning the weight values or household
+    counts, which change with each microdata refresh.
     """
     from policybench.config import TAX_YEAR
     from policybench.population_weights import matching_population_weight_series
@@ -151,3 +154,87 @@ def test_population_weight_artifact_covers_current_headline_spec():
                 f"{country}/{kind} population weights do not cover the current "
                 "headline output groups; regenerate population_weights.json."
             )
+
+
+@pytest.mark.parametrize("kind", ["household", "aggregate", "equal"])
+def test_required_weights_report_missing_groups(tmp_path, monkeypatch, kind):
+    path = tmp_path / "weights.json"
+    monkeypatch.setattr(
+        population_weights,
+        "load_population_weight_payload",
+        lambda: load_population_weight_payload(path),
+    )
+    groups = ["snap", "ssi", "tanf"]
+    with pytest.raises(ValueError, match=f"us.*{kind}.*snap.*ssi.*tanf"):
+        population_weights.required_population_weight_series("us", kind, groups)
+
+    country = {"weights": {kind: {"snap": 0.4, "tanf": 0.6}}}
+    path.write_text(json.dumps({"countries": {"us": country}}))
+    with pytest.raises(ValueError, match=f"us.*{kind}.*ssi") as exc:
+        population_weights.required_population_weight_series("us", kind, groups)
+    assert "snap" not in str(exc.value)
+
+
+@pytest.mark.parametrize("invalid", [None, -0.1, float("nan"), float("inf"), True, "1"])
+def test_invalid_population_weight_is_not_zero_or_sample(monkeypatch, invalid):
+    weights = {"household": {"snap": 1, "ssi": invalid}}
+    monkeypatch.setattr(
+        population_weights,
+        "load_population_weight_payload",
+        lambda: {"countries": {"us": {"weights": weights}}},
+    )
+    with pytest.raises(ValueError, match="ssi"):
+        population_weights.required_population_weight_series(
+            "us", "household", ["snap", "ssi"]
+        )
+
+
+@given(st.lists(st.integers(0, 100), min_size=1, max_size=8))
+def test_required_weights_match_probe_for_covered_groups(values):
+    groups = [f"group_{i}" for i in range(len(values))]
+    weights = dict(zip(groups, values))
+    country = {"weights": {"household": weights}}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            population_weights,
+            "load_population_weight_payload",
+            lambda path=None: {"countries": {"us": country}},
+        )
+        request = [*reversed(groups), groups[0]]
+        pd.testing.assert_series_equal(
+            population_weights.required_population_weight_series(
+                "us", "household", request
+            ),
+            population_weights.matching_population_weight_series(
+                "us", "household", request
+            ),
+            check_exact=True,
+        )
+
+
+@pytest.mark.parametrize("selected,other", [("us", "uk"), ("uk", "us")])
+def test_partial_regeneration_preserves_other_country(
+    tmp_path, monkeypatch, selected, other
+):
+    path = tmp_path / "weights.json"
+    original = {"metadata": {"tax_year": 2026}, "weights": {"household": {"a": 1}}}
+    prior = {
+        "metadata": {"tax_year": 2026},
+        "countries": {other: original, selected: {}},
+    }
+    path.write_text(json.dumps(prior))
+
+    def regenerate(countries, *, year):
+        assert countries == [selected]
+        return {"metadata": {"tax_year": year}, "countries": {selected: {"new": True}}}
+
+    monkeypatch.setattr(
+        population_weights, "generate_population_weight_payload", regenerate
+    )
+    population_weights.write_population_weight_payload(path, [selected], year=2026)
+    updated = load_population_weight_payload(path)
+    assert updated["countries"] == {selected: {"new": True}, other: original}
+
+    with pytest.raises(ValueError, match="tax year"):
+        population_weights.write_population_weight_payload(path, [selected], year=2027)
+    assert load_population_weight_payload(path) == updated
