@@ -14,8 +14,8 @@ from policybench.config import (
 )
 from policybench.dashboard_schema import dump_dashboard_payload
 from policybench.population_weights import (
-    matching_population_weight_series,
     normalize_weights,
+    required_population_weight_series,
 )
 from policybench.prompts import make_no_tools_batch_prompt
 from policybench.reference_exclusions import exclusion_basis
@@ -389,29 +389,32 @@ def bounded_global_variable_weights(
     ground_truth: pd.DataFrame,
     market_income_by_scenario: dict[str, float] | pd.Series,
     country: str | None = None,
+    *,
+    method: str | None = None,
 ) -> pd.Series:
     """Bounded global variable weights.
 
-    When a country is supplied and a population-weight artifact covers all
-    requested output groups, weights come from the full source microsimulation
-    population: the certified PolicyEngine US Microcosm dataset for the US and
-    full enhanced FRS for the UK.
-    Otherwise, this falls back to computing the same formula on the supplied
-    benchmark rows.
+    Country analyses require complete household population weights by default.
+    Use ``method="sample"`` for an ad hoc calculation on the supplied rows.
+    Countryless analyses default to that sample method.
 
     The ``max(...)`` denominator caps per-household shares at 1 (in the
     cancellation case where taxes and benefits sum to more than net income)
     and dwarfs tiny programs in high-earning households (so a $1 benefit
     to a $200k household gets share ≈ 5e-6, not 100%).
     """
-    output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "household",
-        output_groups,
-    )
-    if population_weights is not None:
-        return population_weights
+    if country is not None and not country.strip():
+        raise ValueError("Expected a nonempty country.")
+    if method is None:
+        method = "population" if country is not None else "sample"
+    if method == "population":
+        if country is None:
+            raise ValueError("Population weights require a country.")
+        return required_population_weight_series(
+            country, "household", _output_groups_for_ground_truth(ground_truth)
+        )
+    if method != "sample":
+        raise ValueError("Weight method must be 'population' or 'sample'.")
 
     df = _signed_contributions(ground_truth)
     df["output_group"] = _output_group_series(df["variable"])
@@ -879,12 +882,10 @@ def equal_weight_scores_by_model(
     if ground_truth.empty or predictions.empty:
         return pd.DataFrame(columns=["model", "equal_score"])
     output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "equal",
-        output_groups,
-    )
-    if population_weights is not None:
+    if country is not None:
+        population_weights = required_population_weight_series(
+            country, "equal", output_groups
+        )
         out = _weighted_household_scores(ground_truth, predictions, population_weights)
         return out.rename(columns={"score": "equal_score"})
     if not output_groups:
@@ -907,13 +908,8 @@ def aggregate_global_variable_weights(
     if ground_truth.empty:
         return pd.Series(dtype=float)
     output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "aggregate",
-        output_groups,
-    )
-    if population_weights is not None:
-        return population_weights
+    if country is not None:
+        return required_population_weight_series(country, "aggregate", output_groups)
     gt = ground_truth.copy()
     gt["output_group"] = _output_group_series(gt["variable"])
     if "impact_weight" in gt.columns:
@@ -933,13 +929,8 @@ def equal_global_variable_weights(
     if ground_truth.empty:
         return pd.Series(dtype=float)
     output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "equal",
-        output_groups,
-    )
-    if population_weights is not None:
-        return population_weights
+    if country is not None:
+        return required_population_weight_series(country, "equal", output_groups)
     if not output_groups:
         return pd.Series(dtype=float)
     return pd.Series(1.0 / len(output_groups), index=output_groups)

@@ -8,6 +8,7 @@ import pytest
 
 from policybench.analysis import (
     accuracy,
+    aggregate_global_variable_weights,
     aggregate_weight_scores_by_model,
     amount_accuracy_by_model,
     analyze_no_tools,
@@ -19,6 +20,7 @@ from policybench.analysis import (
     build_scenario_prompt_map,
     compute_metrics,
     continuous_row_score,
+    equal_global_variable_weights,
     equal_weight_scores_by_model,
     exact_amount_match,
     export_analysis,
@@ -48,6 +50,19 @@ from policybench.prompts import make_no_tools_batch_prompt
 from policybench.scenarios import Person, Scenario, scenario_manifest
 
 TEST_POLICYENGINE_BUNDLES = {"us": {"model_version": "test"}}
+
+
+@pytest.fixture
+def toy_dashboard_weights(monkeypatch):
+    """Supply the dashboard examples' synthetic US output groups."""
+    weights = {
+        kind: {"income_tax": 0.5, "person_medicaid_eligible": 0.5}
+        for kind in ("household", "aggregate", "equal")
+    }
+    monkeypatch.setattr(
+        "policybench.population_weights.load_population_weight_payload",
+        lambda: {"countries": {"us": {"weights": weights}}},
+    )
 
 
 class TestBasicMetrics:
@@ -709,6 +724,7 @@ class TestSummaries:
                 pd.DataFrame(),
             )
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_build_dashboard_payload_matches_frontend_shape(self):
         ground_truth_df = pd.DataFrame(
             {
@@ -842,6 +858,7 @@ class TestSummaries:
             == "thresholds_rates"
         )
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_build_dashboard_payload_keeps_missing_predictions_as_misses(self):
         ground_truth_df = pd.DataFrame(
             {
@@ -938,6 +955,7 @@ class TestSummaries:
         assert row["run_count"] == 2
         assert analysis["run_model_summary"]["run_id"].nunique() == 2
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_build_dashboard_payload_includes_prompt_map(self):
         ground_truth_df = pd.DataFrame(
             {
@@ -1051,6 +1069,7 @@ class TestSummaries:
             },
         }
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_dashboard_payload_keeps_households_without_applicable_outputs(self):
         childless = Scenario("childless", "CA", "single", [Person("head", 35, 50_000)])
         with_child = Scenario(
@@ -1137,6 +1156,7 @@ class TestSummaries:
             "child1_wic_eligible" not in prompt_map["s1"]["head_wic_eligible"]["json"]
         )
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_export_dashboard_data_writes_json(self, tmp_path):
         ground_truth_df = pd.DataFrame(
             {
@@ -1329,6 +1349,53 @@ class TestBoundedGlobalVariableWeights:
         # Sanity: shares sum to 1 after renormalization.
         assert weights["snap"] == pytest.approx(1.0)
 
+    def test_country_requires_population_unless_sample_requested(self, monkeypatch):
+        gt = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s1"],
+                "variable": ["snap", "ssi"],
+                "value": [10.0, 30.0],
+            }
+        )
+        monkeypatch.setattr(
+            "policybench.population_weights.load_population_weight_payload",
+            lambda: {"countries": {}},
+        )
+        with pytest.raises(ValueError, match="us.*household.*snap.*ssi"):
+            bounded_global_variable_weights(gt, {}, country="us")
+        sample = bounded_global_variable_weights(gt, {}, country="us", method="sample")
+        assert sample.to_dict() == pytest.approx({"snap": 0.25, "ssi": 0.75})
+        pd.testing.assert_series_equal(sample, bounded_global_variable_weights(gt, {}))
+        with pytest.raises(ValueError, match="method"):
+            bounded_global_variable_weights(gt, {}, country="us", method="typo")
+        with pytest.raises(ValueError, match="country"):
+            bounded_global_variable_weights(gt, {}, method="population")
+        with pytest.raises(ValueError, match="country"):
+            bounded_global_variable_weights(gt, {}, country="")
+
+    def test_country_views_reject_one_uncovered_group(self, monkeypatch):
+        gt = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s1"],
+                "variable": ["snap", "ssi"],
+                "value": [10.0, 30.0],
+            }
+        )
+        weights = {kind: {"snap": 1} for kind in ("household", "aggregate", "equal")}
+        monkeypatch.setattr(
+            "policybench.population_weights.load_population_weight_payload",
+            lambda: {"countries": {"us": {"weights": weights}}},
+        )
+        with pytest.raises(ValueError, match="household.*ssi"):
+            bounded_global_variable_weights(gt, {}, country="us")
+        with pytest.raises(ValueError, match="aggregate.*ssi"):
+            aggregate_global_variable_weights(gt, country="us")
+        with pytest.raises(ValueError, match="equal.*ssi"):
+            equal_global_variable_weights(gt, country="us")
+        predictions = gt.rename(columns={"value": "prediction"}).assign(model="toy")
+        with pytest.raises(ValueError, match="equal.*ssi"):
+            equal_weight_scores_by_model(gt, predictions, country="us")
+
     def test_country_population_weights_can_weight_zero_sample_output(
         self,
         monkeypatch,
@@ -1349,7 +1416,7 @@ class TestBoundedGlobalVariableWeights:
             return pd.Series({"income_tax": 0.8, "pip": 0.2})
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1428,7 +1495,7 @@ class TestBoundedHouseholdScores:
             )
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1478,7 +1545,7 @@ class TestBoundedHouseholdScores:
             )
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1539,7 +1606,7 @@ class TestZeroWeightHouseholds:
             return pd.Series({"income_tax": 0.0, "snap": 1.0})
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1655,7 +1722,7 @@ class TestZeroWeightHouseholds:
             return None
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
         out = equal_weight_scores_by_model(
@@ -1675,7 +1742,7 @@ class TestZeroWeightHouseholds:
             return None
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
         out = aggregate_weight_scores_by_model(
@@ -1919,6 +1986,7 @@ class TestBootstrapHeadlineCIs:
         assert cis.loc[cis["model"] == "good", "point"].iloc[0] == pytest.approx(1.0)
 
 
+@pytest.mark.usefixtures("toy_dashboard_weights")
 def test_dashboard_model_stats_are_sorted_by_headline_exact():
     scenario_ids = ["s1", "s2", "s3"]
     ground_truth = pd.DataFrame(

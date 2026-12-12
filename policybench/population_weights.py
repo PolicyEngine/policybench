@@ -10,6 +10,7 @@ microsimulation dataset.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -64,12 +65,7 @@ def matching_population_weight_series(
     kind: str,
     output_groups: list[str],
 ) -> pd.Series | None:
-    """Return population weights if they fully cover the requested output groups.
-
-    Tests and ad hoc analyses often use toy variable names that are not part of
-    the canonical benchmark. In that case callers should fall back to weights
-    computed from the supplied DataFrame.
-    """
+    """Probe coverage without selecting a scoring method."""
     if not country:
         return None
     weights = population_weight_series(country, kind)
@@ -79,6 +75,38 @@ def matching_population_weight_series(
     if not set(unique_groups).issubset(set(weights.index)):
         return None
     return normalize_weights(weights.reindex(unique_groups).fillna(0.0))
+
+
+def required_population_weight_series(
+    country: str,
+    kind: str,
+    output_groups: list[str],
+) -> pd.Series:
+    """Require usable population weights for every requested output group."""
+    if not country.strip():
+        raise ValueError("Population weights require a nonempty country.")
+    groups = list(dict.fromkeys(output_groups))
+    weights = load_population_weight_payload()
+    for key in ("countries", country, "weights", kind):
+        weights = weights.get(key, {}) if isinstance(weights, dict) else {}
+    if not isinstance(weights, dict):
+        weights = {}
+    invalid = [
+        group
+        for group in dict.fromkeys([*groups, *weights])
+        if not isinstance(weights.get(group), (int, float))
+        or isinstance(weights[group], bool)
+        or not math.isfinite(weights[group])
+        or weights[group] < 0
+    ]
+    if invalid:
+        raise ValueError(
+            f"{country} {kind} population weights missing or invalid for output "
+            f"groups: {', '.join(invalid)}"
+        )
+    # Preserve both normalization steps, including their rounding, on exports.
+    series = normalize_weights(pd.Series(weights, dtype=float))
+    return normalize_weights(series.reindex(groups))
 
 
 def _weighted_mean_by_household(
@@ -456,9 +484,28 @@ def write_population_weight_payload(
     *,
     year: int = TAX_YEAR,
 ) -> Path:
-    """Regenerate and write the population-weight artifact."""
+    """Update selected countries without mixing tax years or dropping others."""
     output_path = Path(path)
+    retained = {}
+    if countries and set(countries) != {"us", "uk"}:
+        existing = load_population_weight_payload(output_path)
+        retained = {
+            code: data
+            for code, data in existing["countries"].items()
+            if code not in countries
+        }
+        for code, data in retained.items():
+            prior_year = data.get("metadata", {}).get(
+                "tax_year", existing.get("metadata", {}).get("tax_year")
+            )
+            if prior_year != year:
+                raise ValueError(
+                    f"Cannot retain {code} weights for tax year {prior_year} "
+                    f"when generating {year}. Regenerate both countries or "
+                    "choose a different --output."
+                )
     payload = generate_population_weight_payload(countries=countries, year=year)
+    payload["countries"].update(retained)
     output_path.write_text(
         json.dumps(payload, indent=2, sort_keys=True),
         encoding="utf-8",
