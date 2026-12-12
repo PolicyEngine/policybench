@@ -459,6 +459,57 @@ def test_chunked_cli_requires_model_before_evaluation(monkeypatch, capsys):
     assert "--model" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "contents",
+    [
+        None,
+        "",
+        'not json\n{"call_key":"second"}\n',
+        '{"model":"other","call_key":"first"}\n',
+        '{"model":"m"}\n',
+    ],
+)
+def test_bad_cohort_ledger_preserves_predictions_and_spend(tmp_path, contents):
+    source = tmp_path / "m.csv"
+    source.write_text("model,scenario_id,variable,prediction\nm,s,x,1\n")
+    if contents is not None:
+        spend_ledger_path(source).write_text(contents)
+    output = tmp_path / "predictions.csv"
+    output.write_bytes(b"old rows")
+    ledger = spend_ledger_path(output)
+    ledger.write_bytes(b'{"call_key":"prior"}\n')
+    with pytest.raises(ValueError):
+        merge_model_outputs(
+            model_output_paths=[source], expected_models=["m"], output_path=output
+        )
+    assert output.read_bytes() == b"old rows"
+    assert ledger.read_bytes() == b'{"call_key":"prior"}\n'
+
+
+def test_cohort_rolls_back_spend_on_csv_rename_failure(tmp_path, monkeypatch):
+    source = tmp_path / "m.csv"
+    source.write_text("model,scenario_id,variable,prediction\nm,s,x,1\n")
+    upsert_spend_ledger(spend_ledger_path(source), [{"call_key": "new"}])
+    output = tmp_path / "predictions.csv"
+    output.write_bytes(b"old rows")
+    ledger = spend_ledger_path(output)
+    ledger.write_bytes(b'{"call_key":"prior"}\n')
+    replace = Path.replace
+
+    def fail_csv(self, target):
+        if target == output:
+            raise OSError("cannot replace CSV")
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_csv)
+    with pytest.raises(OSError, match="cannot replace CSV"):
+        merge_model_outputs(
+            model_output_paths=[source], expected_models=["m"], output_path=output
+        )
+    assert output.read_bytes() == b"old rows"
+    assert ledger.read_bytes() == b'{"call_key":"prior"}\n'
+
+
 def test_explicit_merge_after_separate_calls_never_runs_models(monkeypatch, tmp_path):
     from policybench import cli
 
@@ -526,6 +577,9 @@ def test_explicit_merge_after_separate_calls_never_runs_models(monkeypatch, tmp_
         "sidecar",
         "missing",
         "single_output",
+        "partial",
+        "ledger_only",
+        "wrong_after_dispatch",
         None,
     ],
 )
@@ -576,10 +630,22 @@ def test_resume_checks_workload_before_dispatch_or_merge(
         metadata["scenario_hash"] = "different"
     if change != "missing":
         eval_no_tools._write_resume_metadata(str(path), metadata)
-    monkeypatch.setattr(
-        "policybench.chunked_eval.run_chunk_with_retries",
-        lambda **kw: pytest.fail("unexpected worker"),
-    )
+    dispatches = []
+    if change in {"partial", "wrong_after_dispatch"}:
+        frame.iloc[:1].to_csv(path, index=False)
+    elif change == "ledger_only":
+        path.unlink()
+        upsert_spend_ledger(spend_ledger_path(path), [{"call_key": "first"}])
+
+    def worker(**kwargs):
+        assert change in {"partial", "ledger_only", "wrong_after_dispatch"}
+        assert kwargs["output"] == path
+        dispatches.append(path)
+        if change == "wrong_after_dispatch":
+            frame.loc[0, "variable"] = "unexpected"
+        frame.to_csv(path, index=False)
+
+    monkeypatch.setattr("policybench.chunked_eval.run_chunk_with_retries", worker)
     kwargs = dict(
         scenario_manifest=manifest,
         output_dir=tmp_path,
@@ -588,13 +654,15 @@ def test_resume_checks_workload_before_dispatch_or_merge(
         parallel=1,
         single_output=change == "single_output",
     )
-    if change is None:
+    if change in {None, "partial", "ledger_only"}:
         assert (
             pd.read_csv(run_model_chunks(**kwargs)).variable.tolist() == programs[::-1]
         )
+        assert dispatches == ([] if change is None else [path])
     else:
         with pytest.raises(ValueError, match="row keys|metadata|scenario_hash|task"):
             run_model_chunks(**kwargs)
+        assert dispatches == ([path] if change == "wrong_after_dispatch" else [])
         assert not (tmp_path / "by_model").exists()
 
 

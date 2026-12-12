@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
@@ -290,6 +293,56 @@ def _merge_spend_ledgers(input_paths: list[Path], output_path: Path) -> None:
     replace_spend_ledger(spend_ledger_path(output_path), records)
 
 
+def _cohort_records(paths: list[Path], models: list[str]) -> list[dict]:
+    """Read the sync or batch mirror beside each explicitly named CSV."""
+    records = []
+    owners = {}
+    for path, model in zip(paths, models, strict=True):
+        ledger = spend_ledger_path(path)
+        if not ledger.is_file():
+            raise ValueError(f"Missing spend ledger for {model}: {ledger}")
+        start = len(records)
+        with ledger.open(encoding="utf-8") as source:
+            for number, line in enumerate(source, 1):
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"Invalid spend ledger {ledger}:{number}") from exc
+                if not isinstance(record, dict) or record.get("model", model) != model:
+                    raise ValueError(f"Expected spend records for {model} in {ledger}")
+                key = record.get("call_key")
+                if not isinstance(key, str) or not key:
+                    raise ValueError(f"Missing call_key in {ledger}:{number}")
+                if owners.setdefault(key, model) != model:
+                    raise ValueError("A call_key belongs to more than one model.")
+                records.append(record)
+        if len(records) == start:
+            raise ValueError(f"Empty spend ledger for {model}: {ledger}")
+    return records
+
+
+def _write_cohort(merged: pd.DataFrame, records: list[dict], output_path: Path) -> None:
+    """Keep the old CSV on ledger failure and roll back a failed CSV rename."""
+    ledger = spend_ledger_path(output_path)
+    with TemporaryDirectory(dir=output_path.parent) as staging:
+        pending = Path(staging) / "predictions.csv"
+        backup = Path(staging) / "previous.jsonl"
+        merged.to_csv(pending, index=False)
+        if ledger.exists():
+            shutil.copy2(ledger, backup)
+        replace_spend_ledger(ledger, records)
+        try:
+            pending.replace(output_path)
+        except OSError:
+            if backup.exists():
+                backup.replace(ledger)
+            else:
+                ledger.unlink(missing_ok=True)
+            raise
+
+
 def merge_model_outputs(
     *,
     model_output_paths: list[Path],
@@ -319,8 +372,12 @@ def merge_model_outputs(
     if duplicate_count:
         raise ValueError(f"Combined output has {duplicate_count} duplicate rows.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    merged.to_csv(output_path, index=False)
-    _merge_spend_ledgers(model_output_paths, output_path)
+    if expected_models is None:
+        merged.to_csv(output_path, index=False)
+        _merge_spend_ledgers(model_output_paths, output_path)
+    else:
+        records = _cohort_records(model_output_paths, expected_models)
+        _write_cohort(merged, records, output_path)
     print(f"Wrote {output_path} ({len(merged):,} rows)")
     return output_path
 
@@ -501,8 +558,8 @@ def run_chunked_eval(
                 output_by_model[model] = future.result()
         model_outputs = [output_by_model[model] for model in models]
 
-    # Provider groups can finish concurrently. Only the explicit merge owns
-    # predictions.csv and its ledger, which retries consume together.
+    # Provider groups can finish concurrently. Leave the pre-retry
+    # predictions.csv and its ledger to the explicit cohort merge.
     if len(model_outputs) == 1:
         return model_outputs[0]
 

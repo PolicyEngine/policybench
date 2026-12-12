@@ -189,8 +189,9 @@ xAI to `--parallel 1 --model-parallel 1`.
 Wait for all provider groups to finish, including any batches from Section 4b.
 Run this once per country **before Section 5**. List every model you ran for
 that country. The command reads only the named per-model CSVs and their call
-ledgers. It makes no model requests. If a file is missing, check the group
-that produced it and resolve the gap before retrying.
+ledgers. It makes no model requests. Each named CSV needs a nonempty
+`.csv.spend.jsonl` sidecar. If a file is missing or a ledger is invalid,
+check the group that produced it and resolve the gap before retrying.
 
 ```bash
 for country in us uk; do
@@ -429,7 +430,10 @@ requests. Otherwise start a fresh folder; the old folder's
 ## 6. Export
 
 Merge the original per-model files in Section 4 before starting retries.
-Do not repeat that merge here.
+Do not repeat that merge here. When `by_model/*.csv` files exist,
+`export-full-run` rebuilds `predictions.csv` from all of them and leaves
+the spend ledger alone. The ledger covers the pre-retry cohort. Check the
+export inputs separately.
 
 ```bash
 uv run python -m policybench.cli export-full-run --run-dir "$RUN_DIR"
