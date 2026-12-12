@@ -840,6 +840,8 @@ def test_failed_scenarios_retry_up_to_max_rounds(manifest, tmp_path, monkeypatch
     assert "scenario_004" in state.failed
     assert state.failed["scenario_004"] == 3
     assert "incomplete" in state.stopped_reason
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_incomplete"] is False
 
 
 def test_budget_governor_stops_dispatching(manifest, tmp_path, monkeypatch):
@@ -1877,6 +1879,8 @@ def test_initial_poll_failure_waits_without_using_a_retry_round(
     monkeypatch.setattr(supervisor, "_spawn", checked_spawn)
     state = supervisor.run(poll_seconds=0)
     assert waited == [True]
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_incomplete"] is False
     assert len(state.completed) == N_SCENARIOS
     assert state.stopped_reason is None
 
@@ -1895,6 +1899,44 @@ def test_uncapped_run_reports_stale_spend_without_waiting(
     assert state.stopped_reason is None
     heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
     assert heartbeat["spent_usd_stale"] is True
+
+
+@pytest.mark.parametrize("recovers", [False, True])
+def test_resume_after_stale_poll(manifest, tmp_path, monkeypatch, recovers):
+    from unittest.mock import Mock
+
+    readings = [10.0, 10.0, OSError("offline")]
+    if recovers:
+        readings.append(10.5)
+    poll = Mock(side_effect=readings)
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=None, max_workers=1)
+    supervisor.CREDITS_POLL_SECONDS = 86400
+
+    def spawn(index):
+        if index == 0 or (index == 1 and recovers):
+            supervisor._credits_checked_at = float("-inf")
+        write_current_worker_output(supervisor, index)
+        return Mock(poll=lambda: 0)
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert len(state.completed) == N_SCENARIOS
+    assert poll.call_count == len(readings)
+    path = supervisor.run_dir / "run_state.json"
+    heartbeat = json.loads(path.read_text())
+    assert heartbeat["spent_usd_stale"] is not recovers
+    assert heartbeat["spent_usd_incomplete"] is not recovers
+
+    monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: 11.0)
+    capped = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    if recovers:
+        assert capped.run(poll_seconds=0).spent_usd == pytest.approx(0.5)
+    else:
+        before = path.read_bytes()
+        with pytest.raises(ValueError, match="prior spend is incomplete"):
+            capped.run(poll_seconds=0)
+        assert path.read_bytes() == before
 
 
 def test_late_baseline_cannot_clear_missing_spend(manifest, tmp_path, monkeypatch):
@@ -1947,6 +1989,8 @@ def test_capped_run_stops_after_repeated_failed_polls(manifest, tmp_path, monkey
     monkeypatch.setattr("policybench.supervisor.time.sleep", advance)
     state = supervisor.run(poll_seconds=0)
     assert poll.call_count == supervisor.MAX_CREDITS_FAILURES
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_incomplete"] is False
     assert state.stopped_reason.startswith("stale spend")
     assert not (supervisor.run_dir / "predictions.csv").exists()
 

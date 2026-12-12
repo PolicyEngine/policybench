@@ -1019,10 +1019,17 @@ class Supervisor:
                     self.state.spent_usd = self._spent()
                     self.write_heartbeat()
             if validation_error is not None:
+                if self._credits_stale:
+                    self._credits_incomplete = True
+                    self.write_heartbeat()
                 raise validation_error
             if self.state.stopped_reason:
                 break
         self.state.spent_usd = self._spent()
+        # A recovery in this process can use the original baseline. A new
+        # process cannot recover the gap after the last successful reading.
+        if rounds and self._credits_stale:
+            self._credits_incomplete = True
         remaining = self.pending_indices()
         if remaining and not self.state.stopped_reason:
             self.state.stopped_reason = (
