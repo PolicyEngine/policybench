@@ -1512,11 +1512,29 @@ def model_cost_latency(
     return out
 
 
+def validate_dashboard_weights(
+    ground_truth: pd.DataFrame, scenarios: pd.DataFrame
+) -> str:
+    """Check every view before the CLI writes any analysis files."""
+    country = _country_from_scenarios(scenarios)
+    if not country or scenarios["country"].isna().any():
+        raise ValueError(
+            "Dashboard export requires one country on every scenario. "
+            "Use --sample-weights for analysis without a dashboard."
+        )
+    groups = _output_groups_for_ground_truth(ground_truth)
+    for kind in ("household", "aggregate", "equal"):
+        required_population_weight_series(country, kind, groups)
+    return country
+
+
 def analyze_no_tools(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
     scenarios: pd.DataFrame | None = None,
     repeated_predictions: pd.DataFrame | None = None,
+    *,
+    sample_weights: bool = False,
 ) -> dict[str, pd.DataFrame]:
     """Build the standard no-tools analysis tables.
 
@@ -1528,6 +1546,8 @@ def analyze_no_tools(
             market income defaults to $0 (which collapses the bounded
             formulation to the simple shares-sum-to-1 version).
         repeated_predictions: optional batch of repeat runs for stability metrics.
+        sample_weights: explicitly use the countryless weighting path for a
+            local analysis, retaining the manifest's household incomes.
     """
     metrics = compute_metrics(ground_truth, predictions)
     model_summary = summary_by_model(metrics)
@@ -1548,7 +1568,7 @@ def analyze_no_tools(
                 pd.to_numeric(scenarios["total_income"], errors="coerce").fillna(0.0),
             )
         )
-    country = _country_from_scenarios(scenarios)
+    country = None if sample_weights else _country_from_scenarios(scenarios)
 
     bounded_scores = bounded_household_scores(
         ground_truth,
@@ -1621,6 +1641,8 @@ def analyze_no_tools(
         "bounded_score" if "bounded_score" in model_summary.columns else "mean_score"
     )
     model_summary = model_summary.sort_values(sort_column, ascending=False)
+    if sample_weights:
+        model_summary["weight_method"] = "sample"
     variable_summary = summary_by_variable(metrics).sort_values("variable")
     usage_summary = usage_summary_by_model(predictions).sort_values("model")
     return {
@@ -1645,6 +1667,15 @@ def _format_seconds(value: float) -> str:
     if pd.isna(value):
         return "n/a"
     return f"{value / 60:.1f} min"
+
+
+def _uses_sample_weights(analysis: dict[str, pd.DataFrame]) -> bool:
+    summary = analysis.get("model_summary")
+    return (
+        summary is not None
+        and "weight_method" in summary
+        and summary["weight_method"].eq("sample").any()
+    )
 
 
 def render_markdown_report(
@@ -1863,7 +1894,11 @@ def render_markdown_report(
     if isinstance(bounded_summary, pd.DataFrame) and not bounded_summary.empty:
         lines.extend(
             [
-                "## Population household-impact weights (headline)",
+                (
+                    "## Sample household-impact weights (local analysis)"
+                    if _uses_sample_weights(analysis)
+                    else "## Population household-impact weights (headline)"
+                ),
                 "",
                 "Households receive equal weight. The score is a weighted "
                 "average of row scores: relative-error partial credit for "
@@ -2246,6 +2281,8 @@ def build_dashboard_payload(
     it explicitly so exports cannot accidentally describe the exporting
     process's installed runtime instead.
     """
+    if _uses_sample_weights(analysis):
+        raise ValueError("Cannot export a sample-weight analysis to the dashboard.")
     excluded_keys: dict[tuple[str, str], dict] = {}
     if reference_exclusions:
         excluded_keys = {

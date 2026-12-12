@@ -119,6 +119,49 @@ def _set_analyze_args(root: Path, monkeypatch, *extra_args: str) -> Path:
     return dashboard
 
 
+@pytest.mark.parametrize("country", [None, ["us", "uk"], ["us", None]])
+def test_analyze_validates_country_before_export(tmp_path, monkeypatch, country):
+    _write_inputs(tmp_path)
+    manifest = tmp_path / "scenarios.csv"
+    scenarios = pd.read_csv(manifest).drop(columns="country")
+    if country is not None:
+        scenarios["country"] = country
+    scenarios.to_csv(manifest, index=False)
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="one country"):
+        main()
+    assert not (tmp_path / "analysis").exists()
+    assert not dashboard.exists()
+
+
+def test_sample_weights_require_explicit_local_analysis(tmp_path, monkeypatch):
+    _write_inputs(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "policybench.population_weights.load_population_weight_payload",
+        lambda: {"countries": {}},
+    )
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="household.*snap"):
+        main()
+    assert not (tmp_path / "analysis").exists()
+    assert not dashboard.exists()
+
+    _set_analyze_args(tmp_path, monkeypatch, "--sample-weights")
+    with pytest.raises(SystemExit) as conflict:
+        main()
+    assert conflict.value.code == 2
+    assert not (tmp_path / "analysis").exists()
+
+    args = sys.argv[: sys.argv.index("--app-data-output")]
+    monkeypatch.setattr("sys.argv", [*args, "--sample-weights"])
+    main()
+    summary = pd.read_csv(tmp_path / "analysis" / "summary_by_model.csv")
+    assert set(summary["weight_method"]) == {"sample"}
+    assert not dashboard.exists()
+    assert not (tmp_path / "app" / "src" / "data.json").exists()
+
+
 def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
     tmp_path, monkeypatch, capsys
 ):

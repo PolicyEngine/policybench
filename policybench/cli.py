@@ -904,7 +904,13 @@ def main():
         default="results/local/analysis",
         help="Directory for exported local analysis artifacts",
     )
-    analyze_parser.add_argument(
+    analysis_output = analyze_parser.add_mutually_exclusive_group()
+    analysis_output.add_argument(
+        "--sample-weights",
+        action="store_true",
+        help="Use sample weights for local analysis and skip dashboard export.",
+    )
+    analysis_output.add_argument(
         "--app-data-output",
         default="app/src/data.json",
         help="Frontend dashboard payload path",
@@ -1856,6 +1862,7 @@ def main():
             build_scenario_prompt_map,
             export_analysis,
             export_dashboard_data,
+            validate_dashboard_weights,
         )
         from policybench.full_run_export import (
             PREDICTION_KEY_DTYPES,
@@ -1908,6 +1915,8 @@ def main():
                 and not scenarios["country"].dropna().empty
                 else "us"
             )
+            if not args.sample_weights:
+                country = validate_dashboard_weights(gt, scenarios)
             try:
                 policyengine_bundles = reference_policyengine_bundles(
                     Path(args.ground_truth),
@@ -1925,8 +1934,8 @@ def main():
             no_tools,
             scenarios=scenarios,
             repeated_predictions=repeated_predictions,
+            sample_weights=args.sample_weights,
         )
-        exported = export_analysis(analysis, args.output_dir)
         if scenarios is not None:
             manifest_ids = set(scenarios["scenario_id"])
             gt_ids = set(gt["scenario_id"])
@@ -1943,6 +1952,10 @@ def main():
                     "Prediction file contains scenario ids not present in the "
                     f"scenario manifest: {missing}"
                 )
+        exported = export_analysis(analysis, args.output_dir)
+        if args.sample_weights:
+            print("Using sample weights for local analysis. Dashboard export skipped.")
+        elif scenarios is not None:
             scenario_prompts = build_scenario_prompt_map(
                 scenarios,
                 reference_variables,

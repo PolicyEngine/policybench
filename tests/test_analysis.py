@@ -1373,6 +1373,38 @@ class TestBoundedGlobalVariableWeights:
         with pytest.raises(ValueError, match="country"):
             bounded_global_variable_weights(gt, {}, country="")
 
+    def test_local_sample_analysis_keeps_income_and_blocks_dashboard(self, monkeypatch):
+        gt = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s2"],
+                "variable": ["snap", "premium_tax_credit"],
+                "value": [20.0, 30.0],
+            }
+        )
+        predictions = gt.rename(columns={"value": "prediction"}).assign(model="toy")
+        scenarios = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s2"],
+                "country": ["us", "us"],
+                "total_income": [200.0, 50.0],
+            }
+        )
+        monkeypatch.setattr(
+            "policybench.population_weights.load_population_weight_payload",
+            lambda: {"countries": {}},
+        )
+        with pytest.raises(ValueError, match="household.*premium_tax_credit"):
+            analyze_no_tools(gt, predictions, scenarios)
+        sample = analyze_no_tools(gt, predictions, scenarios, sample_weights=True)
+        expected = analyze_no_tools(gt, predictions, scenarios.drop(columns="country"))
+        for table in ("bounded_summary", "global_weights"):
+            pd.testing.assert_frame_equal(sample[table], expected[table])
+        assert "Sample household-impact weights" in render_markdown_report(sample)
+        with pytest.raises(ValueError, match="sample-weight"):
+            build_dashboard_payload(
+                gt, predictions, sample, scenarios, policyengine_bundles={}
+            )
+
     def test_country_views_reject_one_uncovered_group(self, monkeypatch):
         gt = pd.DataFrame(
             {
