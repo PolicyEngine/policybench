@@ -3249,6 +3249,8 @@ def run_single_no_tools(
             except SensitivityKnobError:
                 raise
             except Exception as error:
+                if getattr(error, "_policybench_spend_persistence_failure", False):
+                    raise
                 if _is_model_fatal_error(error):
                     _attach_spend_records(
                         error,
@@ -3377,6 +3379,10 @@ def run_single_no_tools(
     except SensitivityKnobError:
         raise
     except Exception as error:
+        if getattr(
+            error, "_policybench_spend_persistence_failure", False
+        ) or _is_model_fatal_error(error):
+            raise
         partial_round = getattr(error, "_policybench_partial_budget_round", None)
         has_valid_partial = partial_round and any(
             value is not None for value in partial_round["predictions"].values()
@@ -3424,6 +3430,11 @@ def run_single_no_tools(
         except SensitivityKnobError:
             raise
         except Exception as error:
+            if getattr(
+                error, "_policybench_spend_persistence_failure", False
+            ) or _is_model_fatal_error(error):
+                _attach_spend_records(error, spend_records)
+                raise
             spend_records.extend(_spend_records(error))
             request_failed = True
             partial_round = getattr(
@@ -3498,6 +3509,11 @@ def run_single_no_tools(
             except SensitivityKnobError:
                 raise
             except Exception as error:
+                if getattr(
+                    error, "_policybench_spend_persistence_failure", False
+                ) or _is_model_fatal_error(error):
+                    _attach_spend_records(error, spend_records)
+                    raise
                 spend_records.extend(_spend_records(error))
                 partial_round = getattr(
                     error,
@@ -3827,10 +3843,15 @@ def _write_resume_metadata(output_path: str | None, metadata: dict) -> None:
         read_spend_ledger(spend_ledger_path(output_path))
     )
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_path.write_text(
-        json.dumps(runtime_metadata, indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
+    temporary = metadata_path.with_name(f".{metadata_path.name}.{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(runtime_metadata, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        temporary.replace(metadata_path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _validate_resume_metadata(
@@ -3851,9 +3872,9 @@ def _validate_resume_metadata(
         return
     if not metadata_path.exists():
         raise ValueError(
-            f"Existing output or spend ledger at {path} is missing its resume "
-            "metadata sidecar "
-            f"at {metadata_path}. Delete the stale output or use a fresh path."
+            f"Existing run is missing its resume metadata sidecar at {metadata_path}. "
+            f"Keep both the output ({path}) and the spend ledger ({ledger_path}) "
+            "if present. Restore the matching sidecar or use a fresh output path."
         )
 
     existing = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -4049,8 +4070,8 @@ def run_no_tools_eval(
         for model_name, scenario_id in completed
     )
 
+    fatal_models = []
     for model_name, model_id in models.items():
-        model_fatal = False
         for scenario, scenario_programs in applicable_scenarios:
             key = (model_name, scenario.id)
             if key in completed:
@@ -4069,31 +4090,11 @@ def run_no_tools_eval(
                         run_id=run_id,
                     ),
                 )
-                _persist_spend_records(
-                    output_path,
-                    result,
-                    model_name=model_name,
-                    model_id=model_id,
-                    scenario_id=scenario.id,
-                    run_id=run_id,
-                )
-                error = result.get("error")
-                if _is_fatal_error_text(error):
-                    model_fatal = True
-                    print(
-                        f"  Stopping {model_name} due to fatal error; "
-                        "unattempted rows will be retried on resume."
-                    )
-                    if output_path:
-                        _save_checkpoint(output_path, all_rows, resume_metadata)
-                    break
-                if is_retryable_provider_error_text(error):
-                    if output_path:
-                        _save_checkpoint(output_path, all_rows, resume_metadata)
-                    raise RuntimeError(error)
             except SensitivityKnobError:
                 raise
             except Exception as e:
+                if getattr(e, "_policybench_spend_persistence_failure", False):
+                    raise
                 _persist_spend_records(
                     output_path,
                     e,
@@ -4105,7 +4106,7 @@ def run_no_tools_eval(
                 error = _format_error(e)
                 print(f"  ERROR [{model_name}] {scenario.id}: {error}")
                 if _is_model_fatal_error(e):
-                    model_fatal = True
+                    fatal_models.append(model_name)
                     print(
                         f"  Stopping {model_name} due to fatal error; "
                         "unattempted rows will be retried on resume."
@@ -4138,6 +4139,29 @@ def run_no_tools_eval(
                     "failure_sources": {},
                     "budget_escalation_count": 0,
                 }
+            else:
+                _persist_spend_records(
+                    output_path,
+                    result,
+                    model_name=model_name,
+                    model_id=model_id,
+                    scenario_id=scenario.id,
+                    run_id=run_id,
+                )
+                error = result.get("error")
+                if is_retryable_provider_error_text(error):
+                    if output_path:
+                        _save_checkpoint(output_path, all_rows, resume_metadata)
+                    raise RuntimeError(error)
+                if is_infrastructure_error_text(error):
+                    fatal_models.append(model_name)
+                    print(
+                        f"  Stopping {model_name} due to fatal error; "
+                        "unattempted rows will be retried on resume."
+                    )
+                    if output_path:
+                        _save_checkpoint(output_path, all_rows, resume_metadata)
+                    break
 
             batch_size = len(scenario_programs)
             call_id = ":".join(
@@ -4260,10 +4284,10 @@ def run_no_tools_eval(
                 print(f"  Progress: {done}/{total} ({done * 100 // total}%)")
                 if output_path:
                     _save_checkpoint(output_path, all_rows, resume_metadata)
-            if model_fatal:
-                break
 
     df = pd.DataFrame(all_rows)
+    if fatal_models:
+        df.attrs["fatal_models"] = fatal_models
     if output_path:
         _save_checkpoint(output_path, all_rows, resume_metadata)
     if total and done == total:
@@ -4311,8 +4335,8 @@ def run_no_tools_single_output_eval(
     )
     done = len(completed)
 
+    fatal_models = []
     for model_name, model_id in models.items():
-        model_fatal = False
         for scenario in scenarios:
             for variable in scenario_programs_by_id[scenario.id]:
                 key = (model_name, scenario.id, variable)
@@ -4332,31 +4356,11 @@ def run_no_tools_single_output_eval(
                             run_id=run_id,
                         ),
                     )
-                    _persist_spend_records(
-                        output_path,
-                        result,
-                        model_name=model_name,
-                        model_id=model_id,
-                        scenario_id=scenario.id,
-                        run_id=run_id,
-                    )
-                    error = result.get("error")
-                    if _is_fatal_error_text(error):
-                        model_fatal = True
-                        print(
-                            f"  Stopping {model_name} due to fatal error; "
-                            "unattempted rows will be retried on resume."
-                        )
-                        if output_path:
-                            _save_checkpoint(output_path, all_rows, resume_metadata)
-                        break
-                    if is_retryable_provider_error_text(error):
-                        if output_path:
-                            _save_checkpoint(output_path, all_rows, resume_metadata)
-                        raise RuntimeError(error)
                 except SensitivityKnobError:
                     raise
                 except Exception as e:
+                    if getattr(e, "_policybench_spend_persistence_failure", False):
+                        raise
                     _persist_spend_records(
                         output_path,
                         e,
@@ -4368,7 +4372,7 @@ def run_no_tools_single_output_eval(
                     error = _format_error(e)
                     print(f"  ERROR [{model_name}] {scenario.id} {variable}: {error}")
                     if _is_model_fatal_error(e):
-                        model_fatal = True
+                        fatal_models.append(model_name)
                         print(
                             f"  Stopping {model_name} due to fatal error; "
                             "unattempted rows will be retried on resume."
@@ -4404,6 +4408,29 @@ def run_no_tools_single_output_eval(
                         "failure_sources": {},
                         "budget_escalation_count": 0,
                     }
+                else:
+                    _persist_spend_records(
+                        output_path,
+                        result,
+                        model_name=model_name,
+                        model_id=model_id,
+                        scenario_id=scenario.id,
+                        run_id=run_id,
+                    )
+                    error = result.get("error")
+                    if is_retryable_provider_error_text(error):
+                        if output_path:
+                            _save_checkpoint(output_path, all_rows, resume_metadata)
+                        raise RuntimeError(error)
+                    if is_infrastructure_error_text(error):
+                        fatal_models.append(model_name)
+                        print(
+                            f"  Stopping {model_name} due to fatal error; "
+                            "unattempted rows will be retried on resume."
+                        )
+                        if output_path:
+                            _save_checkpoint(output_path, all_rows, resume_metadata)
+                        break
 
                 call_id = ":".join(
                     [
@@ -4464,12 +4491,12 @@ def run_no_tools_single_output_eval(
                     if output_path:
                         _save_checkpoint(output_path, all_rows, resume_metadata)
 
-            if model_fatal:
+            if model_name in fatal_models:
                 break
-        if model_fatal:
-            continue
 
     df = pd.DataFrame(all_rows)
+    if fatal_models:
+        df.attrs["fatal_models"] = fatal_models
     if output_path:
         _save_checkpoint(output_path, all_rows, resume_metadata)
     return df
