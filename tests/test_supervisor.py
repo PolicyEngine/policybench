@@ -1939,6 +1939,40 @@ def test_resume_after_stale_poll(manifest, tmp_path, monkeypatch, recovers):
         assert path.read_bytes() == before
 
 
+def test_interrupt_after_stale_dispatch_blocks_capped_resume(
+    manifest, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[10.0, 10.0, OSError("offline")])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1.0, max_workers=1)
+    supervisor.CREDITS_POLL_SECONDS = 86400
+    path = supervisor.run_dir / "run_state.json"
+
+    def spawn(index):
+        assert index == 0
+        write_current_worker_output(supervisor, index)
+        supervisor._credits_checked_at = float("-inf")
+        return Mock(poll=lambda: 0)
+
+    def interrupt(_seconds):
+        if poll.call_count == 3:
+            assert json.loads(path.read_text())["spent_usd_incomplete"] is True
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    monkeypatch.setattr("policybench.supervisor.time.sleep", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        supervisor.run(poll_seconds=0)
+    before = path.read_bytes()
+    monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: 11.0)
+    resumed = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    with pytest.raises(ValueError, match="prior spend is incomplete"):
+        resumed.run(poll_seconds=0)
+    assert path.read_bytes() == before
+
+
 def test_late_baseline_cannot_clear_missing_spend(manifest, tmp_path, monkeypatch):
     from unittest.mock import Mock
 

@@ -199,6 +199,7 @@ class Supervisor:
         self._credits_baseline: float | None = None
         self._credits_stale = False
         self._credits_incomplete = False
+        self._credits_dispatched = False
         self._credits_failures = 0
         self._credits_spent = 0.0
         self._credits_spent_offset = 0.0
@@ -757,6 +758,10 @@ class Supervisor:
     def write_heartbeat(self) -> None:
         self.state.updated_at = time.time()
         self.state.budget_escalation_count = self._budget_escalation_count_from_disk()
+        # A restart loses the current baseline. Persist the gap while stale,
+        # even if an interruption prevents the final heartbeat. A successful
+        # poll on the original baseline can still clear this temporary gap.
+        stale_after_dispatch = self._credits_dispatched and self._credits_stale
         payload = {
             "model": self.state.model,
             "total": self.state.total,
@@ -764,7 +769,7 @@ class Supervisor:
             "failed_counts": self.state.failed,
             "spent_usd": round(self.state.spent_usd, 4),
             "spent_usd_stale": self.spent_usd_stale,
-            "spent_usd_incomplete": self._credits_incomplete,
+            "spent_usd_incomplete": self._credits_incomplete or stale_after_dispatch,
             "budget_usd": self.state.budget_usd,
             "projected_total_usd": self.state.projected_total_usd(),
             "workers": self.state.workers,
@@ -970,15 +975,13 @@ class Supervisor:
                     and len(in_flight) < self.state.workers
                     and self.budget_allows_dispatch()
                 ):
-                    if (
-                        self._credits_stale
-                        and self._credits_baseline is None
-                        and not self._credits_incomplete
-                    ):
-                        # Persist the gap before dispatch. A later baseline can
-                        # only measure spending after that reading.
-                        self._credits_incomplete = True
-                        self.write_heartbeat()
+                    if not self._credits_dispatched:
+                        self._credits_dispatched = True
+                        if self._credits_stale:
+                            # No later reading can recover a missing baseline.
+                            if self._credits_baseline is None:
+                                self._credits_incomplete = True
+                            self.write_heartbeat()
                     index = queue.pop(0)
                     rounds[index] = rounds.get(index, 0) + 1
                     in_flight[index] = (self._spawn(index), time.time())
@@ -1019,17 +1022,10 @@ class Supervisor:
                     self.state.spent_usd = self._spent()
                     self.write_heartbeat()
             if validation_error is not None:
-                if self._credits_stale:
-                    self._credits_incomplete = True
-                    self.write_heartbeat()
                 raise validation_error
             if self.state.stopped_reason:
                 break
         self.state.spent_usd = self._spent()
-        # A recovery in this process can use the original baseline. A new
-        # process cannot recover the gap after the last successful reading.
-        if rounds and self._credits_stale:
-            self._credits_incomplete = True
         remaining = self.pending_indices()
         if remaining and not self.state.stopped_reason:
             self.state.stopped_reason = (
