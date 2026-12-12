@@ -30,10 +30,13 @@ the September 28 snapshot date.
 `completed == total > 0`, `stopped_reason is None`, and predictions present.
 The production fold additionally requires complete reference-key coverage,
 known model metadata, costs and treatment provenance. Copies of inputs and all
-subsequent outputs stay under `--stage-dir`. `fold_board` combines predictions;
-the official exporter scores against the copied, unchanged references and
-exclusions. All 42 incumbent `modelStats` must stay identical. Fable 5's historical
-batch usage must survive export, as must zero-cost Ox Alpha usage.
+subsequent outputs stay under `--stage-dir`. `fold_board` combines predictions.
+Without a reference revision, the full export must reproduce all 42 incumbent
+`modelStats` exactly. With a revision, `finish_adds0928.py` enforces that match
+on a replay with the September 22c references and exclusions. It records
+changes from the reviewed revision and additional audit exclusions in
+`incumbent-drift.json`. The export must retain Fable 5's original usage
+and Ox Alpha's zero cost.
 
 `--early` skips judging and cannot produce a release-ready receipt. Normal
 `--early` refuses partial runs. The explicit `--early --partial` rehearsal uses

@@ -2,9 +2,11 @@
 
 This audit explains every household in the frozen US run whose recorded latency
 sums to about zero, and every model whose latency is missing. It then says how
-the published figures treat them. The run is
+the published figures treat them. The October analysis covered 50 models and
+100 households each in
 `paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace`
-as of release dashboard-data-20261014, with 50 models and 100 households each.
+at release `dashboard-data-20261014`. The table also covers Amazon Ergo 1.0,
+which joined the board in [the December 6 release](ergo/spec.json).
 The household-level evidence is `latency_replay_audit/households.csv`, written by
 `scripts/audit_latency_replays.py`.
 

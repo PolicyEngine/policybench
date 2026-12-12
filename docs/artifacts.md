@@ -67,13 +67,14 @@ commit and marks the release Latest (`docs/runbook.md`, section 9).
 `app/src/data.json` is no longer committed (and is gitignored); builds resolve
 the pointer. A data refresh is:
 
-1. Export the run locally (`policybench export-full-run` writes
-   `app/src/data.json` in your working tree).
-2. `policybench publish-dashboard --tag dashboard-data-<date>` — validates,
-   uploads the release asset, rewrites the pointer.
-3. Commit the pointer plus a snapshot-manifest update pinning the new
-   artifact's sha256 (tests enforce pointer == manifest pin == the combined
-   committed run exports).
+1. [Collect audit annotations](audit.md) for each country. For the US, run
+   `policybench audit-collect --country-dir <run>/us --audit-dir <run>/us/audit --output-dir <run>/annotations`.
+   Run `policybench export-full-run --run-dir <run>`. The app uses local `app/src/data.json`
+   only for the default version and loads each archive from its pinned artifact.
+2. Run `policybench publish-dashboard --tag dashboard-data-<date>`. It requires `failureSource` on every miss,
+   checks scenario IDs (the app's shape guard skips this), uploads the asset and writes the pointer.
+3. Commit the pointer and updated manifest. Tests check the pointer against `live_dashboard_artifact`
+   and the combined frozen exports' SHA-256 against `published_dashboard_artifact.sha256`.
 4. Merge the PR. The Seal release workflow then moves the tag to the merge
    commit, so `git checkout dashboard-data-<date>` gives the release's tree.
    `policybench release-commit dashboard-data-<date>` prints that commit.

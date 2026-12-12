@@ -8,9 +8,9 @@ PolicyEngine/data bugs** (a wrong *reference*, not a wrong model). It replaces
 the earlier ad-hoc, session-orchestrated audit with a committed, resumable
 pipeline.
 
-The LLM step runs through the **Codex CLI**, so classification bills to a
-ChatGPT plan rather than a metered API key. Everything else is deterministic
-Python (`policybench/audit.py`).
+Before starting workers, `scripts/run_audit_codex.sh` checks that the Codex CLI
+reports a ChatGPT login. It stops if the check fails or reports an API key.
+Python handles preparation and collection (`policybench/audit.py`).
 
 ## Pipeline
 
@@ -41,12 +41,13 @@ serialized).
 
 ## What the classifier sees
 
-Per case: the output variable, the PolicyEngine reference value, how
-PolicyEngine derived it (from `case_reference_explanations`), the exact question
-the models were asked, and each selected model's answer and explanation side by
-side. It is told to default to `llm_error` and flag `reference_suspect` only
-with concrete evidence — the same conservatism as the deterministic inferrer,
-but with actual tax/benefit reasoning instead of keyword matching.
+The judge sees the output variable, the PolicyEngine reference value and each
+selected model's answer, with its explanation if available. `audit-prepare`
+includes the derivation from `case_reference_explanations` and any supplied
+engine facts when available. Where the scenario data allows, it rebuilds the
+canonical tool prompt from the sorted set of variables with misses across the
+run. This can differ from the question an individual model saw. The judge
+flags `reference_suspect` only with concrete evidence.
 
 ## Judge template versions
 
@@ -168,9 +169,10 @@ adversary confirmed four more (`reference_audit/2026-10-05-reference-adversary/`
 
 Cases with `reference_suspect=true` are candidate PolicyEngine or data bugs.
 Verify each, fix upstream, file an issue, and re-run `reference-outputs` so the
-frozen snapshot never scores models against a value the audit doubts. Only
-genuine model errors (`llm_error`) should survive to a scored snapshot —
-`policybench.annotation_validation` enforces this.
+frozen snapshot never scores models against a value the audit doubts.
+`policybench.annotation_validation` accepts `llm_error`,
+`parse_contract_failure` and `budget_exhausted_at_ceiling` as final row
+classifications for a scored snapshot.
 
 ## Tuning
 
@@ -201,7 +203,8 @@ reference. Its verdicts never change a score.
 
 ```bash
 # 1. Consensus trigger: scored cells where a cluster of models shares a wrong
-#    answer (>= 15 of the models, or >= 3 of the top 5).
+#    answer (at least 15 models or 3 of the top 5 by default).
+#    A zero answer still needs 15 models even if 3 of the top 5 agree.
 uv run policybench consensus-flags \
   --payload paper/snapshot/20260501/runs/<run>/data.json.gz \
   --output <dir>/consensus_flags.json

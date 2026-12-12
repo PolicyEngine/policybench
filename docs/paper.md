@@ -12,10 +12,10 @@ It builds against:
   scenarios, reference outputs, impact summaries, frozen run-level dashboard
   exports under `runs/`, the rendered PDF/web manuscript hashes, and the
   `manifest.json` provenance index.
-- `app/src/data.artifact.json` — the committed pointer to the published
-  live-site payload (a GitHub release asset). The manifest pins its sha256,
-  which must equal the combined source-run dashboard exports under `runs/`
-  (machine-checked by tests/test_snapshot_artifacts.py).
+- `app/src/data.artifact.json` — the pointer to the live GitHub release asset.
+  `tests/test_snapshot_artifacts.py` checks it against the manifest's
+  `live_dashboard_artifact`. Separately, it combines the frozen exports under
+  `runs/` and checks their SHA-256 against `published_dashboard_artifact.sha256`.
 
 ## Rendered outputs
 
@@ -45,9 +45,9 @@ The manifest at `paper/snapshot/20260501/manifest.json` lists:
   source-run dashboard exports, snapshot CSV hashes, and per-run compact
   artefacts (`runs/<run_label>/`) including
   `predictions.csv.gz` with raw provider responses wherever the transport
-  exposed them (blank for Claude Fable 5's batch-served rows, 78 GLM-5.3 rows
-  and 64 Kimi K3 parse failures; the paper's reproducibility note computes the
-  tally from the frozen predictions)
+  exposed them. The board rebuild omitted raw responses from Claude Fable 5's
+  [synchronous run](latency_replay_audit.md). The paper's reproducibility note
+  lists the other gaps, including 78 GLM-5.3 rows and 64 Kimi K3 rows.
 - `published_dashboard_artifact` and `live_dashboard_artifact`, with the
   pinned release URL, byte count, and sha256 for each dashboard payload
 - `rendered_paper_artifacts`, with the rendered PDF and web bundle hashes
