@@ -41,12 +41,22 @@ function ProgramCard({
   program: ProgramFailure;
   country: BenchData["country"];
 }) {
+  const [targetLabel, positiveLabel, zeroLabel] = !program.isBinary
+    ? ["Amount target", "Positive-amount cases", "Zero-amount cases"]
+    : program.variable.startsWith("person_")
+      ? ["Eligibility flag", "Positive cases", "Negative cases"]
+      : [
+          "Household eligibility flag",
+          "Positive households",
+          "Negative households",
+        ];
+
   return (
     <div className="card px-5 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-            {program.isBinary ? "Household boolean" : "Dollar target"}
+            {targetLabel}
           </div>
           <div className="mt-1 text-text text-base font-medium">
             {getVariableLabel(program.variable, country)}
@@ -58,14 +68,8 @@ function ProgramCard({
       </div>
 
       <div className="mt-4 space-y-2.5">
-        <StatLine
-          label={program.isBinary ? "Positive households" : "Positive-amount cases"}
-          value={program.positiveCasePct}
-        />
-        <StatLine
-          label={program.isBinary ? "Negative households" : "Zero-amount cases"}
-          value={program.zeroCasePct}
-        />
+        <StatLine label={positiveLabel} value={program.positiveCasePct} />
+        <StatLine label={zeroLabel} value={program.zeroCasePct} />
         <StatLine label="With children" value={program.withChildrenPct} />
         <StatLine label="Low income" value={program.lowIncomePct} />
         <StatLine label="High income" value={program.highIncomePct} />
@@ -175,6 +179,7 @@ export function ErrorReadPatterns({
 
 export default function FailureModes({ data }: { data: BenchData }) {
   const country = data.country;
+  const tolerance = country === "uk" ? "£1" : "$1";
   const failureModes: FailureModesPayload = data.failureModes;
   const hardestPrograms = [...failureModes.programs].slice(0, 10);
   const errorReadVariables = hardestPrograms
@@ -208,13 +213,13 @@ export default function FailureModes({ data }: { data: BenchData }) {
           How to read these cards
         </div>
         <p className="mt-3 text-sm leading-relaxed text-text-secondary">
-          These cards are intentionally stricter than the aggregate leaderboard but
-          still use <span className="text-text">within-10% accuracy</span> for
-          dollar-valued programs so positive cases stay interpretable.
-          <span className="text-text"> Positive-amount cases</span> is the
-          harder and more informative number for benefits and refundable
-          credits. For binary coverage flags, the cards compare positive and
-          negative class accuracy.
+          On these cards, we accept answers{" "}
+          <span className="text-text">within 10% of a nonzero reference amount</span>.
+          For a reference of zero, we allow an error of up to {tolerance}.
+          For eligibility flags, we require an exact match and show accuracy
+          separately for positive and negative cases.
+          On the leaderboard, we accept answers within {tolerance} of any
+          reference amount by default.
         </p>
       </div>
 
