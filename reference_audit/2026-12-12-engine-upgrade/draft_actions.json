@@ -1,0 +1,10 @@
+{
+  "engine": "policyengine-us 2.222.7",
+  "previous_engine": "policyengine-us 2.173.0",
+  "date": "2026-12-12",
+  "draft": true,
+  "approved": [],
+  "regenerated_exclusions": [],
+  "new_exclusions": [],
+  "excluded_rechecked": []
+}

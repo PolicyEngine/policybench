@@ -2363,7 +2363,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.0" },
     { name = "policyengine", specifier = "==6.1.2" },
     { name = "policyengine-uk", specifier = "==2.126.7" },
-    { name = "policyengine-us", specifier = "==2.173.0" },
+    { name = "policyengine-us", specifier = "==2.222.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2434,7 +2434,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-us"
-version = "2.173.0"
+version = "2.222.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microdf-python" },
@@ -2444,9 +2444,9 @@ dependencies = [
     { name = "tables" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/78/9c/2dd03ca1ea2ddb11f3a339d424aa71e12943a6072769b30c6ccc5ea0dfed/policyengine_us-2.173.0.tar.gz", hash = "sha256:b9ed1a12b83250d85be4a158c33a8efddf07422c7123376bdaf5d2fc10ae1a75", size = 21453324, upload-time = "2026-12-06T21:21:09.867Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/07/0a/725d267e137df18662f275f130731b300d5a7dcc5288a013ea0e4acfc9db/policyengine_us-2.222.7.tar.gz", hash = "sha256:43a1956c99d95f0b600e72fbf2e3c42a19d579998029d92ca4cab2c88e2031ff", size = 23655794, upload-time = "2026-12-12T04:38:26.764Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b1/ef/9a7d68edaa6f1c4df706e0c2bbf5d388daca7a7122a5ad75abf0d345e45e/policyengine_us-2.173.0-py3-none-any.whl", hash = "sha256:6cefd4ac488a180aab84d6935699de6b4852c3fdb49cab0e47c8f8cfaa938ba7", size = 26510345, upload-time = "2026-12-06T21:21:06.133Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/b8/395112fb2289bd03fba89f1d79868a8a7adf1605279b945cd92728c0ae37/policyengine_us-2.222.7-py3-none-any.whl", hash = "sha256:dbbdbe2384ed721178f768c84a16a0a3b8adcef6cfa0e8945d32a3e81feef2dc", size = 18714355, upload-time = "2026-12-12T04:38:22.259Z" },
 ]
 
 [[package]]
