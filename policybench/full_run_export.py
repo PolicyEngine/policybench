@@ -495,7 +495,6 @@ def export_country(
     # scored for no model; they stay in the payload marked scored=false.
     ground_truth, excluded_reference = split_reference(ground_truth, exclusions)
     analysis = analyze_no_tools(ground_truth, predictions, scenarios=scenarios)
-    export_analysis(analysis, country_dir / "analysis")
 
     scenario_prompts = build_scenario_prompt_map(
         scenarios,
@@ -513,6 +512,7 @@ def export_country(
         excluded_reference=excluded_reference,
         reference_exclusions=exclusions,
     )
+    export_analysis(analysis, country_dir / "analysis")
     (country_dir / "data.json").write_text(
         dump_country_payload(payload, country=country, source=str(country_dir)),
         encoding="utf-8",
