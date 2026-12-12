@@ -220,11 +220,14 @@ def test_gpt_6_2_cards_record_the_gauntlet_cost(
     assert card_for(model_id).expected_cost_per_scenario_usd == expected_cost
 
 
-def test_gpt_6_3_astra_cost_uses_explicit_usage_before_onboarding():
-    """Price synthetic usage at Standard rates before any onboarding probe.
+def test_gpt_6_3_astra_card_records_the_gauntlet_cost():
+    """The 2026-12-12 onboarding record gives $0.053 from the whole-scenario
+    probe at list rates. The report records completion tokens as its only
+    usage count.
 
-    Rates come from https://developers.openai.com/api/docs/pricing,
-    read 2026-12-11.
+    The synthetic pricing example assumes 10,000 prompt tokens, 2,000 completion
+    tokens, 5,000 cache writes and zero cache reads. It uses Standard rates
+    from https://developers.openai.com/api/docs/pricing, read 2026-12-11.
     """
     model_id = "gpt-6.3-astra"
     reconstructed = _reconstruct_token_cost(
@@ -237,7 +240,7 @@ def test_gpt_6_3_astra_cost_uses_explicit_usage_before_onboarding():
     )
     assert reconstructed.is_estimated is False
     assert reconstructed.usd == pytest.approx(0.17)
-    assert card_for(model_id).expected_cost_per_scenario_usd is None
+    assert card_for(model_id).expected_cost_per_scenario_usd == 0.053
 
 
 @pytest.mark.parametrize(

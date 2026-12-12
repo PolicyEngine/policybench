@@ -192,46 +192,62 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "reasoning tokens on every request."
         ),
     ),
-    # GPT-6.3 Astra follows the GPT-6.2 Astra treatment pending onboarding.
+    # GPT-6.3 Astra. Written 2026-12-11 from OpenAI's documentation read that
+    # day and onboarded 2026-12-12. The gauntlet and a two-household smoke ran
+    # under this card's request fields.
+    # Field by field:
     # - litellm_id uses OpenAI's gpt-6.3-astra API id
-    #   (https://developers.openai.com/api/docs/models/gpt-6.3-astra,
-    #   read 2026-12-11).
+    #   (https://developers.openai.com/api/docs/models/gpt-6.3-astra).
     # - answer_contract "tool" selects the board's forced answer tool on
-    #   Responses. OpenAI lists function calling and both endpoints, but
-    #   does not say whether tool calling requires Responses for this model
-    #   or whether its forced tool_choice works. The onboarding probes test
-    #   the board's request (model page above and
-    #   https://developers.openai.com/api/docs/guides/function-calling,
-    #   read 2026-12-11).
-    # - explanation_chunk_size None keeps the canonical whole-scenario request.
+    #   the Responses API. OpenAI lists function calling and both endpoints
+    #   and leaves the endpoint requirement and forced tool_choice support
+    #   unspecified for this model (model page above and
+    #   https://developers.openai.com/api/docs/guides/function-calling).
+    #   The gauntlet's forced-tool probes passed 3/3 (403 completion tokens)
+    #   and 16/16 whole-scenario (828 completion tokens). Both finished with
+    #   status completed, and the smoke parsed 36/36 outputs.
+    # - explanation_chunk_size None keeps the canonical whole-scenario
+    #   request, which passed 16/16.
     # - thinking_budget True selects the thinking class. OpenAI lists low,
     #   medium, high, xhigh and max, omits none and minimal, and states no
     #   default effort (model page above and
     #   https://developers.openai.com/api/docs/guides/reasoning and
-    #   https://developers.openai.com/api/docs/guides/latest-model,
-    #   read 2026-12-11). The harness sends no reasoning parameter. The board
-    #   does not use the Responses beta for persistent reasoning
-    #   (https://developers.openai.com/api/docs/guides/persistent-reasoning,
-    #   read 2026-12-11).
-    # - request_timeout_seconds and completion_token_cap stay None to use
-    #   the thinking class's default timeout and starting budget.
-    # - provider_max_completion_tokens stays None. OpenAI lists a context
+    #   https://developers.openai.com/api/docs/guides/latest-model). The
+    #   harness sends no reasoning parameter and leaves the Responses beta
+    #   for persistent reasoning unused
+    #   (https://developers.openai.com/api/docs/guides/persistent-reasoning).
+    #   The smoke used 221 and 43 reasoning tokens on its two requests and
+    #   at most 857 tokens of the 16,384-token starting budget (5%), with no
+    #   budget escalation.
+    # - request_timeout_seconds and completion_token_cap are None, so the
+    #   thinking class gives the probes 300s and 16,384 starting tokens.
+    #   The gauntlet probes took 9s and 13s.
+    # - provider_max_completion_tokens is None. OpenAI lists a context
     #   window of 1,050,000 tokens and a maximum output of 128,000 tokens,
-    #   which matches the harness's escalation ceiling (model page above,
-    #   read 2026-12-11).
-    # - openrouter_provider and completion_budget_field stay None. The
+    #   which matches the harness's escalation ceiling (model page above).
+    # - openrouter_provider and completion_budget_field are None. The
     #   harness sends max_output_tokens directly to OpenAI's Responses API.
-    # - expected_cost_per_scenario_usd stays None until onboarding measures it.
+    # - expected_cost_per_scenario_usd is 0.053. `policybench onboard` derived
+    #   this estimate from the whole-scenario probe at OpenAI's list rates.
+    #   The two-household smoke cost $0.0944.
+    # Both smoke cache entries name gpt-6.3-astra with no dated snapshot.
     "gpt-6.3-astra": ModelCard(
         litellm_id="gpt-6.3-astra",
         answer_contract="tool",
         thinking_budget=True,
+        expected_cost_per_scenario_usd=0.053,
         notes=(
-            "Written 2026-12-11 from OpenAI's documentation, read that day. "
-            "Not yet onboarded. The board sends the forced answer tool on "
-            "a whole-scenario Responses request with no reasoning parameter. "
-            "Onboarding will test the forced tool and estimate the cost "
-            "per scenario."
+            "Onboarded 2026-12-12. Written 2026-12-11 from OpenAI's "
+            "documentation. The forced answer tool passed 3/3 (403 completion "
+            "tokens) and 16/16 whole-scenario (828 completion tokens) on the "
+            "Responses API. Both probes finished with status completed. "
+            "Onboarding estimated $0.053 per scenario at OpenAI's list rates. "
+            "OpenAI states no default reasoning effort, and the harness sends "
+            "no reasoning parameter. A two-household smoke parsed 36/36 "
+            "outputs for $0.0944 with no budget escalation. Its two requests "
+            "used 221 and 43 reasoning tokens and at most 857 of the 16,384 "
+            "starting tokens (5%). Both smoke cache entries name "
+            "gpt-6.3-astra with no dated snapshot."
         ),
     ),
     # GPT-6.2 Astra. Written 2026-11-17, the day OpenAI released the model,
