@@ -1285,6 +1285,10 @@ def main():
         print(text)
         if args.report_output:
             Path(args.report_output).write_text(text)
+        if report.aborted:
+            if args.report_output:
+                print(f"Onboarding aborted. Report saved to {args.report_output}")
+            raise SystemExit(1)
 
     elif args.command == "fold-board":
         from policybench.fold_board import fold_board
@@ -1339,6 +1343,14 @@ def main():
             )
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
+        if stopped := df.attrs.get("fatal_models"):
+            print(f"Fatal provider stop for {', '.join(stopped)}.")
+            if not df.empty:
+                print(f"Partial predictions saved to {args.output}")
+            else:
+                print("No predictions saved.")
+            print(f"Resume metadata saved to {args.output}.meta.json")
+            raise SystemExit(1)
         df.to_csv(args.output, index=False)
         print(f"No-tools predictions saved to {args.output}")
 
