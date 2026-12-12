@@ -56,6 +56,17 @@ uv run python -m policybench.cli reference-outputs \
 
 ## 3. Run Claude Separately
 
+Choose the models for each country before starting. The examples in Sections 3
+and 4 use the same cohort for both countries. Adjust the commands and the
+merge list together. Each chunked call requires at least one `--model` and
+writes `by_model/<model>.csv` for each model. Calls with multiple models also
+write a group CSV under `cohorts/`. Only the merge step in Section 4 writes
+the combined `predictions.csv` for retries.
+
+On resume, the runner checks each chunk's `.meta.json` against the current
+workload and checks the model, scenario and variable keys in the CSV. Use a
+fresh output directory if the settings or keys conflict.
+
 Run Claude models serially. Claude calls need the main-thread wall timeout, and
 the explained-output contract currently chunks Claude to one output per provider
 request for reliability.
@@ -82,7 +93,7 @@ implementation has been made thread-safe and tested.
 
 ## 4. Run Non-Claude Models by Provider
 
-Run the remaining default models in provider groups. This is the preferred
+Run the remaining models in provider groups. This is the preferred
 parallelism boundary: it keeps provider-specific rate limits and failures
 separate, while still allowing independent provider groups to run at the same
 time.
@@ -128,7 +139,7 @@ for country in us uk; do
     --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
     --output-dir "$RUN_DIR/$country" \
     --model gemini-3.1-pro-preview \
-    --model gemini-3.5-flash \
+    --model gemini-3.6-flash \
     --model gemini-3-flash-preview \
     --model gemini-3.1-flash-lite-preview \
     --chunk-size 5 \
@@ -143,8 +154,7 @@ for country in us uk; do
     --country "$country" \
     --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
     --output-dir "$RUN_DIR/$country" \
-    --model deepseek-v4-pro \
-    --model deepseek-v4-flash \
+    --model deepseek-v4.1-flash \
     --chunk-size 5 \
     --parallel 2 \
     --model-parallel 2 \
@@ -157,6 +167,7 @@ for country in us uk; do
     --country "$country" \
     --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
     --output-dir "$RUN_DIR/$country" \
+    --model deepseek-v4-pro-0813 \
     --model kimi-k2.6 \
     --model glm-5.2 \
     --model minimax-m3 \
@@ -173,28 +184,28 @@ If a provider begins rate-limiting or producing transport errors, reduce only
 that provider group. For example, keep OpenAI and Gemini running while lowering
 xAI to `--parallel 1 --model-parallel 1`.
 
-The current default non-Claude model set is:
+**Merge the cohort before retries**
+
+Wait for all provider groups to finish, including any batches from Section 4b.
+Run this once per country **before Section 5**. List every model you ran for
+that country. The command reads only the named per-model CSVs and their call
+ledgers. It makes no model requests. If a file is missing, check the group
+that produced it and resolve the gap before retrying.
 
 ```bash
-grok-4.3
-grok-4.5
-grok-build-0.1
-gpt-5.6-sol
-gpt-5.6-terra
-gpt-5.6-luna
-gpt-5.5
-gpt-5.4-mini
-gpt-5.4-nano
-gemini-3.1-pro-preview
-gemini-3.5-flash
-gemini-3-flash-preview
-gemini-3.1-flash-lite-preview
-deepseek-v4-pro
-deepseek-v4-flash
-kimi-k2.6
-glm-5.2
-minimax-m3
-qwen-3.7-max
+for country in us uk; do
+  LITELLM_LOCAL_MODEL_COST_MAP=True uv run policybench merge-model-outputs \
+    --output-dir "$RUN_DIR/$country" \
+    --model claude-fable-5 --model claude-opus-4.8 --model claude-opus-4.7 \
+    --model claude-sonnet-5 --model claude-sonnet-4.6 --model claude-haiku-4.5 \
+    --model grok-4.3 --model grok-build-0.1 \
+    --model gpt-5.6-sol --model gpt-5.6-terra --model gpt-5.6-luna \
+    --model gpt-5.5 --model gpt-5.4-mini --model gpt-5.4-nano \
+    --model gemini-3.1-pro-preview --model gemini-3.6-flash \
+    --model gemini-3-flash-preview --model gemini-3.1-flash-lite-preview \
+    --model deepseek-v4.1-flash --model deepseek-v4-pro-0813 \
+    --model kimi-k2.6 --model glm-5.2 --model minimax-m3 --model qwen-3.7-max
+done
 ```
 
 DeepSeek retired V4 Flash on 2026-09-10, when it released V4.1 Flash
@@ -415,23 +426,12 @@ column) reruns only if every target row was accepted
 requests. Otherwise start a fresh folder; the old folder's
 `merged_predictions.csv.gz` stays usable.
 
-## 6. Merge and Export
+## 6. Export
 
-After all per-model files exist, run one final merge pass per country. This
-should skip all completed chunks and write the combined `predictions.csv`.
+Merge the original per-model files in Section 4 before starting retries.
+Do not repeat that merge here.
 
 ```bash
-for country in us uk; do
-  uv run python -m policybench.cli eval-no-tools-chunked \
-    --country "$country" \
-    --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
-    --output-dir "$RUN_DIR/$country" \
-    --chunk-size 5 \
-    --parallel 1 \
-    --model-parallel 1 \
-    --chunk-attempts 1
-done
-
 uv run python -m policybench.cli export-full-run --run-dir "$RUN_DIR"
 ```
 

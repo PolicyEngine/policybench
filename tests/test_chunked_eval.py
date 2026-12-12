@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from policybench.chunked_eval import (
     chunk_is_complete,
@@ -391,7 +393,8 @@ def test_run_chunked_eval_runs_requested_models_and_merges(monkeypatch, tmp_path
     )
 
     assert [call["model"] for call in calls] == ["gpt-5.5", "grok-4.3"]
-    assert output == tmp_path / "predictions" / "predictions.csv"
+    assert output.parent == tmp_path / "predictions" / "cohorts"
+    assert not (tmp_path / "predictions" / "predictions.csv").exists()
     assert pd.read_csv(output)["model"].tolist() == ["gpt-5.5", "grok-4.3"]
 
 
@@ -436,7 +439,191 @@ def test_run_chunked_eval_can_parallelize_models(monkeypatch, tmp_path):
         "grok-4.3",
     ]
     assert {call["chunk_attempts"] for call in calls} == {3}
-    assert output == tmp_path / "predictions" / "predictions.csv"
+    assert output.parent == tmp_path / "predictions" / "cohorts"
+    assert not (tmp_path / "predictions" / "predictions.csv").exists()
+
+
+def test_chunked_cli_requires_model_before_evaluation(monkeypatch, capsys):
+    from policybench import cli
+
+    monkeypatch.setattr(
+        "policybench.chunked_eval.run_chunked_eval",
+        lambda **kw: pytest.fail("unexpected evaluation"),
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["policybench", "eval-no-tools-chunked", "--country", "us"]
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert "--model" in capsys.readouterr().err
+
+
+def test_explicit_merge_after_separate_calls_never_runs_models(monkeypatch, tmp_path):
+    from policybench import cli
+
+    def fake_run(*, model, **kwargs):
+        path = tmp_path / "by_model" / f"{model}.csv"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"model,scenario_id,variable,prediction\n{model},001,tax,1\n")
+        upsert_spend_ledger(spend_ledger_path(path), [{"call_key": model}])
+        return path
+
+    monkeypatch.setattr("policybench.chunked_eval.run_model_chunks", fake_run)
+    combined = tmp_path / "predictions.csv"
+    combined.write_text("previous merge")
+    models = ["gpt-5.5", "grok-4.3"]
+    for model in models:
+        output = run_chunked_eval(
+            scenario_manifest=tmp_path / "unused.csv",
+            output_dir=tmp_path,
+            country="us",
+            models=[model],
+        )
+        assert output == tmp_path / "by_model" / f"{model}.csv"
+        assert combined.read_text() == "previous merge"
+
+    def forbidden(**kwargs):
+        pytest.fail("merge attempted provider work")
+
+    monkeypatch.setattr("policybench.chunked_eval.run_model_chunks", forbidden)
+    monkeypatch.setattr("policybench.chunked_eval.run_chunked_eval", forbidden)
+    args = [
+        "policybench",
+        "merge-model-outputs",
+        "-o",
+        str(tmp_path),
+        "--model",
+        models[0],
+        "--model",
+        models[1],
+    ]
+    monkeypatch.setattr("sys.argv", args + ["--model", "gpt-5.4-mini"])
+    with pytest.raises(SystemExit, match="gpt-5.4-mini"):
+        cli.main()
+    assert combined.read_text() == "previous merge"
+    other = fake_run(model="gpt-5.4-mini")
+    other.write_text(other.read_text().replace("001", "002"))
+    with pytest.raises(SystemExit, match="different scenario"):
+        cli.main()
+    assert combined.read_text() == "previous merge"
+    monkeypatch.setattr("sys.argv", args)
+    cli.main()
+    rows = pd.read_csv(combined, dtype=str)
+    assert rows.model.tolist() == models
+    assert rows.scenario_id.tolist() == ["001", "001"]
+    ledger = read_spend_ledger(spend_ledger_path(combined))
+    assert {call["call_key"] for call in ledger} == set(models)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "scenario",
+        "variable",
+        "model",
+        "duplicate",
+        "sidecar",
+        "missing",
+        "single_output",
+        None,
+    ],
+)
+def test_resume_checks_workload_before_dispatch_or_merge(
+    monkeypatch, tmp_path, simple_single_scenario, change
+):
+    from policybench import eval_no_tools
+    from policybench.scenarios import scenario_manifest
+
+    model = "gpt-5.5"
+    scenarios = [simple_single_scenario]
+    programs = ["income_tax", "federal_refundable_credits"]
+    manifest = tmp_path / "manifest.csv"
+    scenario_manifest(scenarios).to_csv(manifest, index=False)
+    monkeypatch.setattr("policybench.chunked_eval.get_programs", lambda *_: programs)
+    monkeypatch.setattr(
+        eval_no_tools, "resolve_policyengine_bundles", lambda *_a, **_k: {}
+    )
+    path = tmp_path / "chunks" / model / "s0000_0001.csv"
+    path.parent.mkdir(parents=True)
+    frame = pd.DataFrame(
+        {
+            "model": model,
+            "scenario_id": simple_single_scenario.id,
+            "variable": programs[::-1],
+            "prediction": [1, 2],
+            "explanation": "synthetic",
+        }
+    )
+    if change == "scenario":
+        frame.loc[0, "scenario_id"] = "stale"
+    elif change == "variable":
+        frame.loc[0, "variable"] = "stale"
+    elif change == "model":
+        frame.loc[0, "model"] = "other"
+    elif change == "duplicate":
+        frame.loc[0, "variable"] = frame.loc[1, "variable"]
+    frame.to_csv(path, index=False)
+    metadata = eval_no_tools._build_resume_metadata(
+        task="eval_no_tools_batch",
+        scenarios=scenarios,
+        models={model: eval_no_tools.MODELS[model]},
+        programs=programs,
+        run_id=None,
+        include_explanations=True,
+    )
+    if change == "sidecar":
+        metadata["scenario_hash"] = "different"
+    if change != "missing":
+        eval_no_tools._write_resume_metadata(str(path), metadata)
+    monkeypatch.setattr(
+        "policybench.chunked_eval.run_chunk_with_retries",
+        lambda **kw: pytest.fail("unexpected worker"),
+    )
+    kwargs = dict(
+        scenario_manifest=manifest,
+        output_dir=tmp_path,
+        country="us",
+        model=model,
+        parallel=1,
+        single_output=change == "single_output",
+    )
+    if change is None:
+        assert (
+            pd.read_csv(run_model_chunks(**kwargs)).variable.tolist() == programs[::-1]
+        )
+    else:
+        with pytest.raises(ValueError, match="row keys|metadata|scenario_hash|task"):
+            run_model_chunks(**kwargs)
+        assert not (tmp_path / "by_model").exists()
+
+
+@given(st.permutations(["001", "1", "NA"]), st.sampled_from(["001", "1", "NA"]))
+def test_exact_keys_preserve_literal_ids_and_reject_substitution(order, replace):
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "chunk.csv"
+        frame = pd.DataFrame(
+            {
+                "model": "m",
+                "scenario_id": order,
+                "variable": "tax",
+                "prediction": 1,
+                "explanation": "ok",
+            }
+        )
+        expected = {("m", key, "tax") for key in order}
+        frame.to_csv(path, index=False)
+        assert chunk_is_complete(
+            path, scenario_program_counts=[1] * 3, expected_keys=expected
+        )
+        frame.loc[frame.scenario_id == replace, "scenario_id"] = "other"
+        frame.to_csv(path, index=False)
+        with pytest.raises(ValueError, match="row keys"):
+            chunk_is_complete(
+                path, scenario_program_counts=[1] * 3, expected_keys=expected
+            )
 
 
 def test_run_model_chunks_rejects_parallel_claude(tmp_path):
