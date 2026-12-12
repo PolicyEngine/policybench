@@ -395,6 +395,19 @@ def main():
     )
 
     # Chunked eval no tools
+    merge_parser = subparsers.add_parser(
+        "merge-model-outputs",
+        help="Combine existing by_model CSVs and call ledgers without running models",
+    )
+    merge_parser.add_argument("-o", "--output-dir", required=True)
+    merge_parser.add_argument(
+        "--model",
+        action="append",
+        dest="models",
+        required=True,
+        help="Repeat for every model in the combined predictions.csv",
+    )
+
     chunked_parser = subparsers.add_parser(
         "eval-no-tools-chunked",
         help="Run resumable chunked AI-alone evaluation against a saved manifest",
@@ -421,7 +434,8 @@ def main():
         "--model",
         action="append",
         dest="models",
-        help="Restrict evaluation to one or more configured model names",
+        required=True,
+        help="Model to evaluate. Repeat for each model in this group.",
     )
     chunked_parser.add_argument(
         "--program-set",
@@ -1401,6 +1415,22 @@ def main():
             raise SystemExit(str(exc)) from exc
         print(f"Repeated no-tools predictions saved to {args.output_dir}")
         print(f"Total rows: {len(df)}")
+
+    elif args.command == "merge-model-outputs":
+        from policybench.chunked_eval import merge_model_outputs
+
+        directory = Path(args.output_dir)
+        models = list(_parse_models(args.models))
+        try:
+            merge_model_outputs(
+                model_output_paths=[
+                    directory / "by_model" / f"{m}.csv" for m in models
+                ],
+                output_path=directory / "predictions.csv",
+                expected_models=models,
+            )
+        except (OSError, ValueError) as exc:
+            raise SystemExit(str(exc)) from exc
 
     elif args.command == "eval-no-tools-chunked":
         from policybench.chunked_eval import run_chunked_eval

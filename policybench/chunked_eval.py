@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
 from policybench.config import DEFAULT_PROGRAM_SET, MODELS, get_programs
 from policybench.eval_no_tools import is_infrastructure_error_text
-from policybench.scenarios import load_scenarios_from_manifest
+from policybench.scenarios import Scenario, load_scenarios_from_manifest
 from policybench.spec import expand_programs_for_scenario
 from policybench.spend_ledger import (
     read_spend_ledger,
@@ -44,6 +48,7 @@ def chunk_is_complete(
     *,
     scenario_program_counts: list[int],
     require_explanations: bool = True,
+    expected_keys: set[tuple[str, str, str]] | None = None,
 ) -> bool:
     """Return whether a chunk wrote the expected rows.
 
@@ -54,7 +59,7 @@ def chunk_is_complete(
     if not path.exists():
         return False
     try:
-        frame = pd.read_csv(path)
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
     except (
         OSError,
         UnicodeDecodeError,
@@ -62,6 +67,17 @@ def chunk_is_complete(
         pd.errors.ParserError,
     ):
         return False
+    if expected_keys is not None:
+        columns = ["model", "scenario_id", "variable"]
+        if not set(columns).issubset(frame.columns):
+            raise ValueError(f"Missing row keys in {path}. Use a fresh output path.")
+        keys = set(frame[columns].itertuples(index=False, name=None))
+        # A valid partial checkpoint can resume. Never hand extraneous or
+        # duplicate rows to the worker, which could retain them on resume.
+        if len(keys) != len(frame) or not keys <= expected_keys:
+            raise ValueError(f"Unexpected row keys in {path}. Use a fresh output path.")
+        if keys != expected_keys:
+            return False
     if len(frame) != expected_rows(scenario_program_counts=scenario_program_counts):
         return False
     required_columns = {"model", "scenario_id", "variable", "prediction"}
@@ -190,21 +206,65 @@ def run_chunk_with_retries(
         raise last_error
 
 
+@dataclass(frozen=True)
+class _ChunkWorkload:
+    model: str
+    scenarios: list[Scenario]
+    programs: list[str]
+    single_output: bool
+
+    def validate(
+        self, chunk: ScenarioChunk, require_explanations: bool
+    ) -> set[tuple[str, str, str]]:
+        """Check the worker sidecar and return the exact keys for this slice."""
+        from policybench.eval_no_tools import (
+            _build_resume_metadata,
+            _validate_resume_metadata,
+        )
+
+        batch = self.scenarios[chunk.start : chunk.end]
+        metadata = _build_resume_metadata(
+            task="eval_no_tools_single_output"
+            if self.single_output
+            else "eval_no_tools_batch",
+            scenarios=batch,
+            models={self.model: MODELS[self.model]},
+            programs=self.programs,
+            run_id=None,
+            include_explanations=require_explanations,
+        )
+        _validate_resume_metadata(str(chunk.path), metadata, batch)
+        return {
+            (self.model, scenario.id, variable)
+            for scenario in batch
+            for variable in expand_programs_for_scenario(self.programs, scenario)
+        }
+
+
 def incomplete_chunks(
     *,
     chunks: list[ScenarioChunk],
     scenario_program_counts: list[int],
     require_explanations: bool,
+    workload: _ChunkWorkload | None = None,
 ) -> list[ScenarioChunk]:
-    return [
-        chunk
-        for chunk in chunks
+    """Check structural completeness, plus identity when considering reuse."""
+    pending = []
+    for chunk in chunks:
+        if not chunk.path.exists() and not spend_ledger_path(chunk.path).exists():
+            pending.append(chunk)
+            continue
+        expected_keys = (
+            workload.validate(chunk, require_explanations) if workload else None
+        )
         if not chunk_is_complete(
             chunk.path,
             scenario_program_counts=scenario_program_counts[chunk.start : chunk.end],
             require_explanations=require_explanations,
-        )
-    ]
+            expected_keys=expected_keys,
+        ):
+            pending.append(chunk)
+    return pending
 
 
 def merge_chunks(
@@ -233,15 +293,91 @@ def _merge_spend_ledgers(input_paths: list[Path], output_path: Path) -> None:
     replace_spend_ledger(spend_ledger_path(output_path), records)
 
 
-def merge_model_outputs(*, model_output_paths: list[Path], output_path: Path) -> Path:
-    frames = [pd.read_csv(path) for path in model_output_paths]
+def _cohort_records(paths: list[Path], models: list[str]) -> list[dict]:
+    """Read the sync or batch mirror beside each explicitly named CSV."""
+    records = []
+    owners = {}
+    for path, model in zip(paths, models, strict=True):
+        ledger = spend_ledger_path(path)
+        if not ledger.is_file():
+            raise ValueError(f"Missing spend ledger for {model}: {ledger}")
+        start = len(records)
+        with ledger.open(encoding="utf-8") as source:
+            for number, line in enumerate(source, 1):
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"Invalid spend ledger {ledger}:{number}") from exc
+                if not isinstance(record, dict) or record.get("model", model) != model:
+                    raise ValueError(f"Expected spend records for {model} in {ledger}")
+                key = record.get("call_key")
+                if not isinstance(key, str) or not key:
+                    raise ValueError(f"Missing call_key in {ledger}:{number}")
+                if owners.setdefault(key, model) != model:
+                    raise ValueError("A call_key belongs to more than one model.")
+                records.append(record)
+        if len(records) == start:
+            raise ValueError(f"Empty spend ledger for {model}: {ledger}")
+    return records
+
+
+def _write_cohort(merged: pd.DataFrame, records: list[dict], output_path: Path) -> None:
+    """Keep the old CSV on ledger failure and roll back a failed CSV rename."""
+    ledger = spend_ledger_path(output_path)
+    with TemporaryDirectory(dir=output_path.parent) as staging:
+        pending = Path(staging) / "predictions.csv"
+        backup = Path(staging) / "previous.jsonl"
+        merged.to_csv(pending, index=False)
+        if ledger.exists():
+            shutil.copy2(ledger, backup)
+        replace_spend_ledger(ledger, records)
+        try:
+            pending.replace(output_path)
+        except OSError:
+            if backup.exists():
+                backup.replace(ledger)
+            else:
+                ledger.unlink(missing_ok=True)
+            raise
+
+
+def merge_model_outputs(
+    *,
+    model_output_paths: list[Path],
+    output_path: Path,
+    expected_models: list[str] | None = None,
+) -> Path:
+    """Combine existing CSVs and ledgers without scheduling any model work."""
+    frames = [
+        pd.read_csv(path, dtype=str, keep_default_na=False)
+        for path in model_output_paths
+    ]
+    if expected_models is not None:
+        # A full cohort shares a workload. Retry subsets can differ by model.
+        reference = None
+        for model, frame in zip(expected_models, frames, strict=True):
+            required = {"model", "scenario_id", "variable", "prediction"}
+            if frame.empty or not required.issubset(frame.columns):
+                raise ValueError(f"Missing prediction rows or columns for {model}.")
+            if set(frame["model"]) != {model}:
+                raise ValueError(f"Expected predictions for {model} only.")
+            keys = set(zip(frame["scenario_id"], frame["variable"]))
+            if reference is not None and keys != reference:
+                raise ValueError(f"{model} has different scenario or variable keys.")
+            reference = keys
     merged = pd.concat(frames, ignore_index=True)
     duplicate_count = merged.duplicated(["model", "scenario_id", "variable"]).sum()
     if duplicate_count:
         raise ValueError(f"Combined output has {duplicate_count} duplicate rows.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    merged.to_csv(output_path, index=False)
-    _merge_spend_ledgers(model_output_paths, output_path)
+    if expected_models is None:
+        merged.to_csv(output_path, index=False)
+        _merge_spend_ledgers(model_output_paths, output_path)
+    else:
+        records = _cohort_records(model_output_paths, expected_models)
+        _write_cohort(merged, records, output_path)
     print(f"Wrote {output_path} ({len(merged):,} rows)")
     return output_path
 
@@ -292,8 +428,10 @@ def run_model_chunks(
         chunk_size=chunk_size,
         chunk_dir=chunk_dir,
     )
+    workload = _ChunkWorkload(model, scenarios, programs, single_output)
     pending = incomplete_chunks(
         chunks=chunks,
+        workload=workload,
         scenario_program_counts=scenario_program_counts,
         require_explanations=include_explanations,
     )
@@ -348,6 +486,7 @@ def run_model_chunks(
 
     incomplete = incomplete_chunks(
         chunks=chunks,
+        workload=workload,
         scenario_program_counts=scenario_program_counts,
         require_explanations=include_explanations,
     )
@@ -380,6 +519,8 @@ def run_chunked_eval(
     include_explanations: bool = True,
     single_output: bool = False,
 ) -> Path:
+    if not models:
+        raise ValueError("Specify at least one model to evaluate.")
     if model_parallel <= 0:
         raise ValueError("model_parallel must be positive.")
     serial_models = [
@@ -417,7 +558,13 @@ def run_chunked_eval(
                 output_by_model[model] = future.result()
         model_outputs = [output_by_model[model] for model in models]
 
+    # Provider groups can finish concurrently. Leave the pre-retry
+    # predictions.csv and its ledger to the explicit cohort merge.
+    if len(model_outputs) == 1:
+        return model_outputs[0]
+
+    cohort = sha256("\n".join(models).encode()).hexdigest()
     return merge_model_outputs(
         model_output_paths=model_outputs,
-        output_path=Path(output_dir) / "predictions.csv",
+        output_path=Path(output_dir) / "cohorts" / f"{cohort}.csv",
     )
