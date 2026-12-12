@@ -737,6 +737,8 @@ def test_another_pre_cutoff_digest_does_not_match_the_later_pointer(scratch, git
     assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
     assert "differs from the later pointer" in plan.reason
     assert "Moving the tag alone cannot change the asset" in plan.reason
+    assert "leave main unchanged" in plan.reason
+    assert "Sealing cannot clear a digest mismatch" in plan.reason
     assert "seal it by hand" not in plan.reason
     assert github.writes == []
 

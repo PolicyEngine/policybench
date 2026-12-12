@@ -381,9 +381,11 @@ def plan_landed(
                 why = None if matches else "its asset differs from the later pointer"
                 if not matches:
                     fix = (
-                        "verify the asset against the later pointer and resolve the "
-                        "digest mismatch before sealing. Moving the tag alone cannot "
-                        "change the asset"
+                        "verify the asset against the later pointer. Moving the tag "
+                        "alone cannot change the asset. If main still names the tag "
+                        "and the asset is correct, update the digest by reviewed PR. "
+                        "Otherwise leave main unchanged and investigate. Sealing "
+                        "cannot clear a digest mismatch"
                     )
             elif current:
                 why = "its tag now names a commit outside the cutoff's history"

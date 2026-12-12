@@ -630,9 +630,12 @@ reads, check the release and rerun the plan.
 If the asset differs from the later pointer, verify the intended bytes
 against the pointer history. Moving a tag alone cannot change the asset.
 If main still names that tag and the asset is correct, use a reviewed pull
-request to update the digest. If main has moved on, keep the current pointer
-in place. Stop and investigate before sealing if the tag is historical or
-the asset is wrong.
+request to update the digest. If main now names a different tag, leave
+main’s `app/src/data.artifact.json` unchanged. The check reads the pointer
+history on every run, so a manual seal cannot clear this mismatch. Stop
+and document the tag and both digests for review. If the historical record
+needs an exception, propose a narrowly scoped change to the check with a
+regression test. Do not roll back the live dashboard to clear a warning.
 
 If someone deleted the tag, check an older clone for the commit the tag
 named with `git rev-parse <tag>^{commit}`. Restore the tag there with
