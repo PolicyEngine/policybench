@@ -327,3 +327,35 @@ def test_eval_refuses_orphan_ledger_without_resume_metadata(
         )
 
     mock_run_single.assert_not_called()
+
+
+@pytest.mark.parametrize("bad_line", [b'{"call_key":', b"null", b"[]", b"\xff"])
+def test_rewrite_refuses_corruption_before_the_last_line(tmp_path, bad_line):
+    from policybench.spend_ledger import replace_spend_ledger
+
+    path = tmp_path / "calls.spend.jsonl"
+    original = b'{"call_key":"a"}\n' + bad_line + b'\n{"call_key":"b"}\n'
+    path.write_bytes(original)
+    for write in (upsert_spend_ledger, replace_spend_ledger):
+        with pytest.raises(ValueError, match="line 2"):
+            write(path, [{"call_key": "c"}])
+        assert path.read_bytes() == original
+
+
+def test_upsert_preserves_complete_records_before_torn_tail(tmp_path):
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    path = tmp_path / "calls.spend.jsonl"
+    prior = _record("a", "initial", "ok", 0.25)
+    new = _record("b", "initial", "ok", 0.5)
+    tail = json.dumps({"call_key": "c", "msg": "café"}, ensure_ascii=False).encode()
+
+    @settings(derandomize=True, deadline=None)
+    @given(st.integers(1, len(tail) - 1))
+    def check(cut):
+        path.write_bytes(json.dumps(prior).encode() + b"\n" + tail[:cut])
+        upsert_spend_ledger(path, [new])
+        assert read_spend_ledger(path) == [prior, new]
+
+    check()

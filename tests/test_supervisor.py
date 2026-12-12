@@ -1769,3 +1769,161 @@ def test_us_workload_fingerprint_is_unchanged_by_country_awareness(manifest, tmp
         supervisor.workload["output_set_sha256"]
         == hashlib.sha256("\n".join(sorted(PROGRAMS)).encode("utf-8")).hexdigest()
     )
+
+
+@pytest.mark.parametrize(
+    "exit_code,error", [(1, None), (-9, None), (0, "RateLimitError")]
+)
+def test_bad_worker_output_stays_pending_on_resume(
+    manifest, tmp_path, monkeypatch, exit_code, error
+):
+    from unittest.mock import Mock
+
+    supervisor = make_supervisor(manifest, tmp_path, max_rounds=2)
+
+    def spawn(index):
+        path, _ = write_current_worker_output(supervisor, index)
+        if error and index == 0:
+            frame = pd.read_csv(path)
+            frame["error"] = [error] + [""] * (len(frame) - 1)
+            frame.to_csv(path, index=False)
+        return Mock(poll=lambda: exit_code if index == 0 else 0)
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert state.failed == {"scenario_000": 2}
+    assert state.completed == supervisor.scenario_ids[1:]
+    assert state.stopped_reason and "incomplete" in state.stopped_reason
+    assert not (supervisor.run_dir / "predictions.csv").exists()
+    assert state.spent_usd == pytest.approx(N_SCENARIOS * 0.1)
+
+    resumed = make_supervisor(manifest, tmp_path)
+    assert resumed.pending_indices() == [0]
+    stub_worker(resumed, monkeypatch)
+    assert resumed.run(poll_seconds=0).stopped_reason is None
+    combined = pd.read_csv(resumed.run_dir / "predictions.csv")
+    assert combined.scenario_id.nunique() == N_SCENARIOS
+    assert combined.error.isna().all()
+
+
+def test_combine_excludes_infrastructure_errors_but_keeps_model_misses(
+    manifest, tmp_path
+):
+    supervisor = make_supervisor(manifest, tmp_path)
+    for index, error in enumerate(["AuthenticationError", "invalid model answer"]):
+        path, _ = write_current_worker_output(supervisor, index)
+        frame = pd.read_csv(path)
+        frame["error"] = error
+        frame["prediction"] = None
+        frame.to_csv(path, index=False)
+    assert supervisor.pending_indices() == [0, 2, 3, 4, 5]
+    assert set(pd.read_csv(supervisor.combine()).scenario_id) == {"scenario_001"}
+
+
+@pytest.mark.parametrize("bad_poll", [OSError("offline"), None, float("nan")])
+def test_failed_credits_poll_closes_gate_until_recovery(
+    manifest, tmp_path, monkeypatch, bad_poll
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[100.0, 100.25, bad_poll, 101.0])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    supervisor.state.spent_usd = supervisor._spent()
+    assert supervisor.budget_allows_dispatch()
+    supervisor._credits_checked_at = float("-inf")
+    assert not supervisor.budget_allows_dispatch()
+    assert supervisor.state.stopped_reason is None
+    assert not supervisor.budget_allows_dispatch()
+    assert poll.call_count == 3
+    supervisor.write_heartbeat()
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd"] == 0.25
+    assert heartbeat["spent_usd_stale"] is True
+
+    supervisor._credits_checked_at = float("-inf")
+    assert not supervisor.budget_allows_dispatch()
+    assert supervisor.state.stopped_reason.startswith("budget")
+    assert supervisor.state.spent_usd == 1.0
+    supervisor.write_heartbeat()
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_stale"] is False
+
+
+def test_initial_poll_failure_waits_without_using_a_retry_round(
+    manifest, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[OSError("offline"), 10.0])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1.0, max_rounds=1)
+    waited = []
+
+    def wait(_seconds):
+        assert poll.call_count <= 2
+        if poll.call_count == 1:
+            assert not waited
+            heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+            waited.append(heartbeat["spent_usd_stale"])
+            supervisor._credits_checked_at = float("-inf")
+
+    def checked_spawn(index):
+        assert poll.call_count == 2
+        write_current_worker_output(supervisor, index)
+        return Mock(poll=lambda: 0)
+
+    monkeypatch.setattr("policybench.supervisor.time.sleep", wait)
+    monkeypatch.setattr(supervisor, "_spawn", checked_spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert waited == [True]
+    assert len(state.completed) == N_SCENARIOS
+    assert state.stopped_reason is None
+
+
+def test_aggregate_requires_explicit_overwrite(manifest, tmp_path, monkeypatch):
+    supervisor = make_supervisor(manifest, tmp_path)
+    output = supervisor.run_dir / "predictions.csv"
+    output.parent.mkdir()
+    output.write_bytes(b"finished run\n")
+    monkeypatch.setattr(
+        supervisor, "_spawn", lambda _: pytest.fail("unexpected worker")
+    )
+    with pytest.raises(ValueError, match="predictions.csv"):
+        supervisor.run(poll_seconds=0)
+    assert not (supervisor.run_dir / "run_state.json").exists()
+    write_current_worker_output(supervisor, 0)
+    with pytest.raises(ValueError, match="predictions.csv"):
+        supervisor.combine()
+    assert output.read_bytes() == b"finished run\n"
+    assert supervisor.combine(overwrite=True) == output
+    assert set(pd.read_csv(output).scenario_id) == {"scenario_000"}
+
+
+def test_supervisor_budget_parser_accepts_only_finite_positive_amounts():
+    import argparse
+
+    from hypothesis import example, given, settings
+    from hypothesis import strategies as st
+
+    from policybench.supervisor import parse_budget_usd
+
+    parser = argparse.ArgumentParser(exit_on_error=False)
+    parser.add_argument("--budget-usd", type=parse_budget_usd)
+    assert parser.parse_args([]).budget_usd is None
+
+    @settings(max_examples=50, derandomize=True)
+    @given(st.floats())
+    @example(float("nan"))
+    @example(float("inf"))
+    @example(-1.0)
+    @example(0.0)
+    def check(amount):
+        args = [f"--budget-usd={amount}"]
+        if 0 < amount < float("inf"):
+            assert parser.parse_args(args).budget_usd == amount
+        else:
+            with pytest.raises(argparse.ArgumentError):
+                parser.parse_args(args)
+
+    check()

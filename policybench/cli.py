@@ -1042,9 +1042,12 @@ def main():
     run_parser.add_argument("--model", required=True, help="Model key from config")
     run_parser.add_argument("--scenario-manifest", required=True)
     run_parser.add_argument("--run-dir", required=True)
+
+    from policybench.supervisor import parse_budget_usd
+
     run_parser.add_argument(
         "--budget-usd",
-        type=float,
+        type=parse_budget_usd,
         default=None,
         help="Stop dispatching at 90%% of this spend; omit for no cap",
     )
