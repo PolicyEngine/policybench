@@ -40,6 +40,7 @@ from policybench.completion_budget import (
     with_completion_budget,
 )
 from policybench.retry_eval import merge_retry_predictions, response_retry_units
+from policybench.spend_ledger import spend_ledger_path
 from tests.test_retry_eval import _source_predictions
 
 PROPERTY = settings(max_examples=200, deadline=None, derandomize=True)
@@ -183,11 +184,12 @@ def test_merges_preserve_keyed_rows_in_any_order(counts, size, data):
 
 
 @pytest.mark.parametrize("by_model", [False, True])
-def test_merges_reject_overlap(tmp_path, by_model):
+@pytest.mark.parametrize("offset", [0, 100])
+def test_merges_reject_overlap(tmp_path, by_model, offset):
     first, second = tmp_path / "a.csv", tmp_path / "b.csv"
     _rows([2]).to_csv(first, index=False)
     overlapping = _rows([1, 1])
-    overlapping["prediction"] += 100
+    overlapping["prediction"] += offset
     overlapping.to_csv(second, index=False)
     output = tmp_path / "combined.csv"
     with pytest.raises(ValueError, match="duplicate"):
@@ -196,6 +198,7 @@ def test_merges_reject_overlap(tmp_path, by_model):
         else:
             merge_chunks(model="m", chunk_paths=[first, second], output_path=output)
     assert not output.exists()
+    assert not spend_ledger_path(output).exists()
 
 
 @pytest.mark.xfail(
