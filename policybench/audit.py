@@ -115,7 +115,11 @@ def build_audit_cases(
     ``prediction_reader`` lets release callers read only their bound CSV.
     """
     country = country_dir.name
-    wrong = wrong_prediction_rows(country_dir, prediction_reader=prediction_reader)
+    wrong = wrong_prediction_rows(
+        country_dir,
+        prediction_reader=prediction_reader,
+        allow_repeated_combined=prediction_reader is None,
+    )
     if wrong.empty:
         return []
 
@@ -137,10 +141,8 @@ def build_audit_cases(
         reference_value = _format_value(
             group["value"].iloc[0], country=country, variable=variable
         )
-        # A model can appear more than once per cell across repeated runs; keep
-        # one row per model so wrong_models (and wrong_model_count) stay unique
-        # and the collected annotations don't trip the duplicate-key guard.
-        deduped = group.sort_values("model").drop_duplicates("model", keep="first")
+        # Pick the first miss in input order before sorting the models.
+        deduped = group.drop_duplicates("model", keep="first").sort_values("model")
         wrong_models = tuple(
             WrongModel(
                 model=str(r["model"]),

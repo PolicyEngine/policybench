@@ -118,15 +118,18 @@ def wrong_prediction_rows(
     country_dir: Path,
     *,
     prediction_reader: Callable[[Path], pd.DataFrame] | None = None,
+    allow_repeated_combined: bool = False,
 ) -> pd.DataFrame:
-    """Return all wrong prediction rows with row-level audit annotations.
+    """Return wrong rows for annotation or audit.
 
-    Release consumers can supply a reader for their bound prediction file;
-    other callers retain the full-run loader's per-model discovery behavior.
+    An audit of repeated runs needs all misses before it picks one per model.
+    Bound readers and per-model files always require unique prediction keys.
     """
     reference = pd.read_csv(_reference_path(country_dir), dtype=PREDICTION_KEY_DTYPES)
     if prediction_reader is None:
-        predictions = load_predictions(country_dir)
+        predictions = load_predictions(
+            country_dir, allow_repeated_combined=allow_repeated_combined
+        )
     else:
         predictions = prediction_reader(country_dir).astype(PREDICTION_KEY_DTYPES)
         validate_unique_prediction_rows(predictions)

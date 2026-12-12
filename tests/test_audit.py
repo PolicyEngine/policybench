@@ -334,8 +334,9 @@ def test_collect_defaults_missing_model_to_case_source(
     assert m2["failure_subtype"] == "other"
 
 
-def test_duplicate_model_rows_are_deduped(tmp_path: Path):
-    """Repeated runs can yield two prediction rows for one cell; keep one."""
+@pytest.mark.parametrize("filename", ["predictions.csv", "predictions.csv.gz"])
+def test_duplicate_model_rows_are_deduped(tmp_path: Path, filename: str):
+    """Keep the first miss even when the first answer was correct."""
     d = tmp_path / "us"
     d.mkdir()
     pd.DataFrame([{"scenario_id": "s0", "variable": "snap", "value": 0.0}]).to_csv(
@@ -343,6 +344,14 @@ def test_duplicate_model_rows_are_deduped(tmp_path: Path):
     )
     pd.DataFrame(
         [
+            {
+                "model": "m1",
+                "scenario_id": "s0",
+                "variable": "snap",
+                "prediction": 0.0,
+                "explanation": "correct",
+                "error": None,
+            },
             {
                 "model": "m1",
                 "scenario_id": "s0",
@@ -360,9 +369,28 @@ def test_duplicate_model_rows_are_deduped(tmp_path: Path):
                 "error": None,
             },
         ]
-    ).to_csv(d / "predictions.csv", index=False)
+    ).to_csv(d / filename, index=False)
+    original = (d / filename).read_bytes()
     case = build_audit_cases(d)[0]
-    assert [m.model for m in case.wrong_models] == ["m1"]
+    assert [(m.model, m.explanation) for m in case.wrong_models] == [("m1", "run a")]
+    assert (d / filename).read_bytes() == original
+
+    # A release pins a single input. Its rows must be unique.
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        build_audit_cases(
+            d, prediction_reader=lambda path: pd.read_csv(path / filename)
+        )
+
+
+def test_duplicate_model_shards_still_fail_audit(country_dir: Path):
+    shards = country_dir / "by_model"
+    shards.mkdir()
+    original = (country_dir / "predictions.csv").read_bytes()
+    for name in ["first.csv", "second.csv"]:
+        (shards / name).write_bytes(original)
+    with pytest.raises(ValueError, match="Duplicate prediction rows"):
+        build_audit_cases(country_dir)
+    assert (country_dir / "predictions.csv").read_bytes() == original
 
 
 def test_collect_empty_wrong_set_keeps_header(tmp_path: Path):

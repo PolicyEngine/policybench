@@ -37,6 +37,7 @@ def test_load_predictions_prefers_by_model_outputs(tmp_path: Path) -> None:
     _write_predictions(country_dir / "predictions.csv", "last_model_only")
     _write_predictions(country_dir / "by_model" / "model_a.csv", "model_a")
     _write_predictions(country_dir / "by_model" / "model_b.csv", "model_b")
+    (country_dir / "by_model" / "directory.csv").mkdir()
 
     predictions = load_predictions(country_dir)
 

@@ -78,10 +78,12 @@ def validate_unique_prediction_rows(
         raise ValueError(f"Duplicate prediction rows for {', '.join(prediction_key)}")
 
 
-def load_predictions(country_dir: Path) -> pd.DataFrame:
-    """Load a country run's predictions, preferring per-model CSVs when present."""
+def load_predictions(
+    country_dir: Path, *, allow_repeated_combined: bool = False
+) -> pd.DataFrame:
+    """Prefer per-model CSVs. Only an audit can use a combined file of repeats."""
     by_model_dir = country_dir / "by_model"
-    files = sorted(by_model_dir.glob("*.csv")) if by_model_dir.exists() else []
+    files = sorted(path for path in by_model_dir.glob("*.csv") if path.is_file())
     predictions_path = country_dir / "predictions.csv"
     compressed_predictions_path = country_dir / "predictions.csv.gz"
     if files:
@@ -100,7 +102,8 @@ def load_predictions(country_dir: Path) -> pd.DataFrame:
             predictions = pd.read_csv(
                 path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
             )
-            validate_unique_prediction_rows(predictions)
+            if not allow_repeated_combined:
+                validate_unique_prediction_rows(predictions)
             return predictions
     raise FileNotFoundError(
         f"Expected at least one CSV in {by_model_dir}, {predictions_path}, "
