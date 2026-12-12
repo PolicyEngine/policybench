@@ -262,6 +262,9 @@ def test_eval_persists_successful_and_repair_call_ledger(
     # A failed worker leaves its ledger and metadata but loses the live CSV.
     output_path.replace(output_path.with_suffix(".csv.failed"))
     mock_run_single.reset_mock()
+    mock_run_single.return_value["spend_ledger"] = [
+        _record("sync:retry", "initial", "ok", 0.3)
+    ]
     run_no_tools_eval(
         [scenario],
         models={"test-model": "gpt-5.4"},
@@ -271,7 +274,10 @@ def test_eval_persists_successful_and_repair_call_ledger(
     )
     mock_run_single.assert_called_once()
     assert output_path.exists()
-    assert read_spend_ledger(spend_ledger_path(output_path)) == records
+    retried = read_spend_ledger(spend_ledger_path(output_path))
+    assert retried[:-1] == records
+    assert retried[-1]["call_key"] == "sync:retry"
+    assert retried[-1]["total_cost_usd"] == pytest.approx(0.3)
 
 
 @patch("policybench.eval_no_tools.run_single_no_tools")

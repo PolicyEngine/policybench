@@ -1897,6 +1897,41 @@ def test_uncapped_run_reports_stale_spend_without_waiting(
     assert heartbeat["spent_usd_stale"] is True
 
 
+def test_late_baseline_cannot_clear_missing_spend(manifest, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=[OSError("offline"), 10.0])
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=None, max_workers=1)
+    path = supervisor.run_dir / "run_state.json"
+
+    def spawn(index):
+        if index == 0:
+            assert poll.call_count == 1
+            assert json.loads(path.read_text())["spent_usd_incomplete"] is True
+            supervisor._credits_checked_at = float("-inf")
+        write_current_worker_output(supervisor, index)
+        return Mock(poll=lambda: 0)
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    state = supervisor.run(poll_seconds=0)
+    assert state.stopped_reason is None
+    assert poll.call_count == 2
+    assert supervisor._credits_baseline == 10.0
+    assert supervisor.spent_usd_stale
+    assert json.loads(path.read_text())["spent_usd_stale"] is True
+
+    monkeypatch.setattr(Supervisor, "_credits_usage", lambda self: 11.0)
+    resumed = make_supervisor(manifest, tmp_path, budget_usd=None)
+    resumed.run(poll_seconds=0)
+    assert resumed.spent_usd_stale
+    before = path.read_bytes()
+    capped = make_supervisor(manifest, tmp_path, budget_usd=1.0)
+    with pytest.raises(ValueError, match="prior spend is incomplete"):
+        capped.run(poll_seconds=0)
+    assert path.read_bytes() == before
+
+
 def test_capped_run_stops_after_repeated_failed_polls(manifest, tmp_path, monkeypatch):
     from unittest.mock import Mock
 

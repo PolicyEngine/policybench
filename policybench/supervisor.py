@@ -198,6 +198,7 @@ class Supervisor:
         self.projection_warning: str | None = None
         self._credits_baseline: float | None = None
         self._credits_stale = False
+        self._credits_incomplete = False
         self._credits_failures = 0
         self._credits_spent = 0.0
         self._credits_spent_offset = 0.0
@@ -625,6 +626,10 @@ class Supervisor:
         self._credits_spent = max(0.0, usage - self._credits_baseline)
         self._credits_stale = False
 
+    @property
+    def spent_usd_stale(self) -> bool:
+        return self._credits_stale or self._credits_incomplete
+
     def _spent(self) -> float:
         if self._credits_baseline is None and not self._credits_stale:
             return self._spent_from_disk()
@@ -758,7 +763,8 @@ class Supervisor:
             "completed": len(self.state.completed),
             "failed_counts": self.state.failed,
             "spent_usd": round(self.state.spent_usd, 4),
-            "spent_usd_stale": self._credits_stale,
+            "spent_usd_stale": self.spent_usd_stale,
+            "spent_usd_incomplete": self._credits_incomplete,
             "budget_usd": self.state.budget_usd,
             "projected_total_usd": self.state.projected_total_usd(),
             "workers": self.state.workers,
@@ -912,6 +918,13 @@ class Supervisor:
 
     def run(self, poll_seconds: float = 2.0, *, overwrite: bool = False) -> RunState:
         existing_state = self._validate_resume()
+        if existing_state and existing_state.get("spent_usd_incomplete"):
+            if self.budget_usd is not None:
+                raise ValueError(
+                    "Cannot resume with a budget because prior spend is incomplete. "
+                    "Check account usage before starting a new run."
+                )
+            self._credits_incomplete = True
         aggregate = self.run_dir / "predictions.csv"
         keep_existing = aggregate.exists() and not overwrite
         if keep_existing and (existing_state is None or self.pending_indices()):
@@ -957,6 +970,15 @@ class Supervisor:
                     and len(in_flight) < self.state.workers
                     and self.budget_allows_dispatch()
                 ):
+                    if (
+                        self._credits_stale
+                        and self._credits_baseline is None
+                        and not self._credits_incomplete
+                    ):
+                        # Persist the gap before dispatch. A later baseline can
+                        # only measure spending after that reading.
+                        self._credits_incomplete = True
+                        self.write_heartbeat()
                     index = queue.pop(0)
                     rounds[index] = rounds.get(index, 0) + 1
                     in_flight[index] = (self._spawn(index), time.time())

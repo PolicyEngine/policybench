@@ -1266,6 +1266,7 @@ def main():
         print(
             f"{state.model}: {len(state.completed)}/{state.total} scenarios, "
             f"${state.spent_usd:.2f} spent"
+            + (" (stale or incomplete)" if supervisor.spent_usd_stale else "")
         )
         if supervisor.projection_warning:
             print(f"WARNING: {supervisor.projection_warning}")
