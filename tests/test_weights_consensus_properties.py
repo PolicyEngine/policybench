@@ -14,7 +14,7 @@
 * consensus_flags counts only remaining supporters when a model answers
   correctly or abstains, using the fixed ranking for the top-five trigger.
 * consensus_flags applies the extra minimum to every zero cluster, even when
-  enough top models agree on zero to trigger a nonzero answer.
+  enough top models agree on zero to meet ``min_top``.
 * consensus_flags flags unanimous binary answers at the default membership
   threshold only for a mismatch in mismatch mode.
 * consensus_flags treats cent amounts exactly at any cent tolerance as exact.
@@ -95,8 +95,7 @@ _household = st.tuples(_amount, _amount, _amount, st.integers(1, 100))
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(st.lists(_household, min_size=1, max_size=10), st.data())
 def test_population_impacts_match_per_household_accounting(rows, data):
-    # Independent scalar calculation of the bounded shares in
-    # analysis.bounded_global_variable_weights and the budget view.
+    # Recompute the household and aggregate shares in _weights_from_contributions.
     columns = ["snap", "payroll_tax"]
     frame = pd.DataFrame(rows, columns=[*columns, "income", "mass"])
     household = dict.fromkeys(columns, 0.0)
@@ -184,11 +183,6 @@ def test_unanimous_eligibility_at_default_threshold(mode, reference, answer):
         assert flag["clusters"][0]["answer"] == answer
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: consensus flags 4 cents against 3 at a 1-cent tolerance",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @example(reference_cents=3, tolerance_cents=1)
 @given(reference_cents=st.integers(0, 100_000), tolerance_cents=st.integers(1, 1000))

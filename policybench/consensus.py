@@ -215,11 +215,37 @@ def _is_binary(variable: str) -> bool:
     return metric_type_for_output(variable) == "binary"
 
 
-def _misses(answer: float, reference: float, binary: bool, tolerance: float) -> bool:
-    """Whether an answer (or a cluster's key) misses the reference."""
+def _misses(
+    answer: float,
+    reference: float,
+    binary: bool,
+    tolerance: float,
+    *,
+    relative: bool = False,
+) -> bool:
+    """Compare amounts as written in decimal, including both endpoints."""
     if binary:
         return answer != reference
-    return abs(answer - reference) > tolerance
+    if not math.isfinite(answer) or not math.isfinite(reference):
+        return True
+
+    # As in canonicalScore.ts's withinCutoff, only use floats when rounding
+    # the inputs and the arithmetic cannot affect which side we're on.
+    error = abs(answer - reference)
+    limit = abs(reference) * tolerance if relative else tolerance
+    scale = max(abs(answer), abs(reference), limit)
+    if abs(error - limit) > 4 * math.ulp(scale):
+        return error > limit
+
+    # Compare the shortest decimal representations exactly. The guard above
+    # selects the slow path, never an extra allowance on the cutoff.
+    from fractions import Fraction
+
+    truth = Fraction(str(reference))
+    width = Fraction(str(tolerance))
+    if relative:
+        width *= abs(truth)
+    return abs(Fraction(str(answer)) - truth) > width
 
 
 def _cell_reference(

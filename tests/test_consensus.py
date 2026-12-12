@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from dataclasses import fields, replace
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
@@ -203,6 +204,12 @@ def _binary(variable: str, params: ConsensusParams) -> bool:
     )
 
 
+def _outside_band(answer: float, reference: float, tolerance: float) -> bool:
+    return abs(Fraction(str(answer)) - Fraction(str(reference))) > Fraction(
+        str(tolerance)
+    )
+
+
 def _oracle(payload: dict, params: ConsensusParams) -> set[tuple[str, str, float]]:
     """Brute-force (scenario, variable, answer) of every triggering cluster."""
     top = [row["model"] for row in payload["modelStats"]][: params.top_k]
@@ -224,14 +231,16 @@ def _oracle(payload: dict, params: ConsensusParams) -> set[tuple[str, str, float
             for key in set(keyed.values()):
                 if binary and key == reference:
                     continue
-                if not binary and abs(key - reference) <= params.tolerance:
+                if not binary and not _outside_band(key, reference, params.tolerance):
                     continue
                 # An amount answer within the tolerance is exact, whatever its key.
                 members = [
                     model
                     for model, other in keyed.items()
                     if other == key
-                    and (binary or abs(raw[model] - reference) > params.tolerance)
+                    and (
+                        binary or _outside_band(raw[model], reference, params.tolerance)
+                    )
                 ]
                 if not members:
                     continue
@@ -283,12 +292,16 @@ def check_flag_invariants(
             if _binary(flag["variable"], params):
                 assert cluster["answer"] != flag["reference"]
             else:
-                assert abs(cluster["answer"] - flag["reference"]) > params.tolerance
+                assert _outside_band(
+                    cluster["answer"], flag["reference"], params.tolerance
+                )
             for model, prediction in cluster["predictions"].items():
                 assert prediction == cell[model]["prediction"]
                 # No member of a wrong cluster also counts as exact.
                 if not _binary(flag["variable"], params):
-                    assert abs(prediction - flag["reference"]) > params.tolerance
+                    assert _outside_band(
+                        prediction, flag["reference"], params.tolerance
+                    )
                 assert (
                     _oracle_key(prediction, params.answer_rounding)
                     == (cluster["answer"])
@@ -529,6 +542,19 @@ def test_rounding_decides_whether_close_answers_merge(rounding, flagged):
         assert cluster["predictions"] == {"a": 13387.65, "b": 13388.0}
         assert flags[0]["trigger"] == ["min_models"]
         assert flags[0]["models_exact"] == 1
+
+
+def test_default_dollar_boundary_excludes_raw_answer_from_wrong_cluster():
+    params = ConsensusParams(min_models=1)
+    answers = {"edge": 2.7}
+    cells = {("s", "snap"): (1.7, True, answers)}
+    assert consensus_flags(make_payload(list(answers), cells), params) == []
+
+    # Both round to 3, but only the second answer misses by more than $1.
+    answers["outside"] = math.nextafter(2.7, math.inf)
+    (flag,) = consensus_flags(make_payload(list(answers), cells), params)
+    assert flag["models_exact"] == 1
+    assert flag["clusters"][0]["models"] == ["outside"]
 
 
 def test_an_exact_answer_never_counts_toward_a_wrong_cluster():

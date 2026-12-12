@@ -86,11 +86,38 @@ export function metricValue(
       : 0;
   }
   const absErr = Math.abs(prediction - truth);
-  const exact = absErr <= 1 ? 1 : 0;
-  if (field === "exact") return exact;
-  if (field === "within1pct") {
-    return truth === 0 ? exact : absErr / Math.abs(truth) <= 0.01 ? 1 : 0;
-  }
+  // Mirror policybench.consensus._misses. Near the cutoff, compare the
+  // shortest decimal forms exactly so even the next float outside misses.
+  const withinCutoff = (relative: boolean): boolean => {
+    if (!Number.isFinite(truth) || !Number.isFinite(prediction)) return false;
+    const percent = 100;
+    const limit = relative ? Math.abs(truth) / percent : 1;
+    const scale = Math.max(Math.abs(truth), Math.abs(prediction), limit);
+    const roundoff = 4 * Math.max(Number.MIN_VALUE, Number.EPSILON * scale);
+    if (Math.abs(absErr - limit) > roundoff) {
+      return absErr <= limit;
+    }
+
+    // Align both amounts and one dollar to a common power of ten.
+    const decimal = (value: number) => {
+      const [mantissa, exponent] = value.toExponential().split("e");
+      const places = mantissa.split(".")[1]?.length ?? 0;
+      return { digits: mantissa.replace(".", ""), power: Number(exponent) - places };
+    };
+    const answer = decimal(prediction);
+    const target = decimal(truth);
+    const power = Math.min(0, answer.power, target.power);
+    const units = (amount: ReturnType<typeof decimal>) =>
+      BigInt(amount.digits + "0".repeat(amount.power - power));
+    const reference = units(target);
+    const delta = units(answer) - reference;
+    const abs = (n: bigint) => (n < 0 ? -n : n);
+    return relative
+      ? abs(delta) * BigInt(percent) <= abs(reference)
+      : abs(delta) <= units(decimal(1));
+  };
+  if (field === "exact") return Number(withinCutoff(false));
+  if (field === "within1pct") return Number(withinCutoff(truth !== 0));
   return truth === 0
     ? prediction === 0
       ? 1

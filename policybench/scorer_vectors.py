@@ -685,6 +685,35 @@ def build_vectors(seed: int = 20260610) -> dict[str, Any]:
             )
         )
 
+    # 8. Decimal boundaries. The app exposes exact and 1% hit rates.
+    # The 5% and 10% answers also exercise misses in the narrower 1% band.
+    for name, field, truth, answers in [
+        ("dollar", "exact", 1.39, [2.39, 0.39, 2.3901]),
+        ("percent", "within1pct", 1.0, [1.01, 1.05, 1.10]),
+        ("zero", "within1pct", 0.0, [1.0, -1.0, 1.0001]),
+    ]:
+        vectors.append(
+            _vector(
+                name=f"boundary_{name}",
+                description="Decimal amount predictions on and beyond the cutoff.",
+                ground_truth=pd.DataFrame(
+                    [{"scenario_id": "s0", "variable": "snap", "value": truth}]
+                ),
+                predictions=pd.DataFrame(
+                    {
+                        "scenario_id": "s0",
+                        "variable": "snap",
+                        "model": _MODELS,
+                        "prediction": answers,
+                    }
+                ),
+                weights_by_group={"snap": 1.0},
+                active_groups={"snap"},
+                reference_filter="all",
+                field=field,
+            )
+        )
+
     return {
         "version": FIXTURE_VERSION,
         "seed": seed,

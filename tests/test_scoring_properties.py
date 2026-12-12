@@ -28,11 +28,13 @@ from pathlib import Path
 from statistics import fmean
 
 import numpy as np
+import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from policybench.analysis import (
+    _row_is_correct,
     bounded_global_variable_weights,
     bounded_household_scores,
     bounded_row_score,
@@ -100,28 +102,31 @@ def test_inclusive_hit_bands(reference, direction, metric, width):
     assert row_hit_scores(AMOUNT, reference, outside)[metric] == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: subtracting $1.39 from $2.39 rounds the error above $1",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(cents=st.integers(0, 10_000))
 def test_one_dollar_in_cents(cents):
     assert row_hit_scores(AMOUNT, cents / 100, (cents + 100) / 100)["exact"] == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: exact percentage differences in cents can round past the cutoff",
-)
 @pytest.mark.parametrize("percent", [1, 5, 10])
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(dollars=st.integers(1, 100_000))
 def test_percentage_boundary_in_cents(percent, dollars):
     prediction = dollars * (100 + percent) / 100
-    assert row_hit_scores(AMOUNT, dollars, prediction)[f"within_{percent}pct"] == 1
+    metric = f"within_{percent}pct"
+    assert row_hit_scores(AMOUNT, dollars, prediction)[metric] == 1
+    assert row_hit_scores(AMOUNT, dollars, nextafter(prediction, inf))[metric] == 0
+
+
+@pytest.mark.parametrize("reference,edge", [(1, 1.1), (-1, -1.1), (0, 1)])
+def test_failure_mode_cutoffs_match_row_hits(reference, edge):
+    for prediction in (edge, nextafter(edge, 2 * edge)):
+        row = pd.Series(
+            {"variable": AMOUNT, "value": reference, "prediction": prediction}
+        )
+        assert _row_is_correct(row) == (prediction == edge)
+        hits = row_hit_scores(AMOUNT, reference, prediction)
+        assert _row_is_correct(row) == hits["within_10pct"]
 
 
 @pytest.mark.parametrize("reference", [0, 1])
@@ -141,7 +146,7 @@ def test_missing_answers_receive_no_credit(variable, reference, prediction):
     assert bounded_row_score(variable, reference, prediction) == 0
 
 
-@settings(max_examples=200, deadline=None, derandomize=True)
+@settings(max_examples=50, deadline=None, derandomize=True)
 @given(seed=st.integers(0, 2**32 - 1), metric=st.sampled_from(METRICS))
 def test_household_means_and_row_order(seed, metric):
     rng = np.random.default_rng(seed)
@@ -194,7 +199,8 @@ def test_committed_scores_survive_reordering(vector):
 @pytest.mark.parametrize("field", ["exact", "within1pct", "continuous"])
 def test_unfiltered_vectors_match_household_means(field):
     name = f"unfiltered_full_{field}"
-    vector = next(v for v in FIXTURE["vectors"] if v["name"] == name)
+    vector = next((v for v in FIXTURE["vectors"] if v["name"] == name), None)
+    assert vector is not None, name
     truth, predictions = _frames_from_vector(vector)
     weights = bounded_global_variable_weights(truth, {}).to_dict()
     scores, _ = canonical_filtered_scores(

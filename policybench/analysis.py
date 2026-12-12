@@ -91,7 +91,13 @@ def exact_amount_match(
     absolute_tolerance: float = 1.0,
 ) -> float:
     """Fraction of amount predictions within an absolute tolerance."""
-    return float(np.mean(np.abs(y_true - y_pred) <= absolute_tolerance))
+    from policybench.consensus import _misses
+
+    hits = [
+        not _misses(pred, truth, False, absolute_tolerance)
+        for truth, pred in np.broadcast(y_true, y_pred)
+    ]
+    return float(np.mean(hits))
 
 
 def within_tolerance(
@@ -101,25 +107,17 @@ def within_tolerance(
 ) -> float:
     """Fraction of predictions within tolerance of reference values.
 
-    For values where the reference value is 0, checks if prediction is also 0.
+    Zero references use the same $1 band as exact amount matches.
     """
-    mask_nonzero = y_true != 0
-    mask_zero = ~mask_nonzero
+    from policybench.consensus import _misses
 
-    correct = np.zeros(len(y_true), dtype=bool)
-
-    # For nonzero reference values: within relative tolerance
-    if mask_nonzero.any():
-        rel_error = np.abs(
-            (y_true[mask_nonzero] - y_pred[mask_nonzero]) / y_true[mask_nonzero]
+    hits = [
+        not _misses(
+            pred, truth, False, tolerance if truth else 1.0, relative=truth != 0
         )
-        correct[mask_nonzero] = rel_error <= tolerance
-
-    # For zero reference values: prediction must be within absolute tolerance
-    if mask_zero.any():
-        correct[mask_zero] = np.abs(y_pred[mask_zero]) <= 1.0  # $1 tolerance
-
-    return float(np.mean(correct))
+        for truth, pred in np.broadcast(y_true, y_pred)
+    ]
+    return float(np.mean(hits))
 
 
 def summarize_runs_by_model(
@@ -2081,9 +2079,11 @@ def _row_is_correct(row: pd.Series) -> bool:
         return bool(
             pred_flag is not None and ref_flag is not None and pred_flag == ref_flag
         )
-    if row["value"] == 0:
-        return bool(abs(row["prediction"]) <= 1.0)
-    return bool(abs(row["prediction"] - row["value"]) / abs(row["value"]) <= 0.10)
+    return bool(
+        within_tolerance(
+            np.array([row["value"]]), np.array([row["prediction"]]), tolerance=0.10
+        )
+    )
 
 
 def build_failure_modes_payload(

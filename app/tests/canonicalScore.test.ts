@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   canonicalScoreByModel,
+  metricValue,
   type ReferenceFilter,
   type ScoreField,
 } from "../src/lib/canonicalScore";
@@ -79,6 +80,19 @@ function assertScoresMatch(
     );
   }
 }
+
+test("decimal cutoffs include the edge and exclude the next larger float", () => {
+  for (const [field, truth, edge, outside] of [
+    ["exact", 1.39, 2.39, 2.3900000000000006],
+    ["within1pct", 1, 1.01, 1.0100000000000002],
+    ["within1pct", 0, 1, 1.0000000000000002],
+  ] as const) {
+    for (const sign of [-1, 1]) {
+      expect(metricValue("snap", "us", sign * truth, sign * edge, field)).toBe(1);
+      expect(metricValue("snap", "us", sign * truth, sign * outside, field)).toBe(0);
+    }
+  }
+});
 
 describe("canonical scorer parity (TypeScript vs Python fixture)", () => {
   test("fixture loads with the expected shape", () => {
