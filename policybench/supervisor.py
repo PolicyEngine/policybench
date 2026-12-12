@@ -198,6 +198,7 @@ class Supervisor:
         self.projection_warning: str | None = None
         self._credits_baseline: float | None = None
         self._credits_stale = False
+        self._credits_failures = 0
         self._credits_spent = 0.0
         self._credits_spent_offset = 0.0
         self._refresh_credits()
@@ -580,6 +581,7 @@ class Supervisor:
     # OpenRouter account meter for a model served by another provider merely
     # because that credential also happens to be present in the environment.
     CREDITS_POLL_SECONDS = 20.0
+    MAX_CREDITS_FAILURES = 3
 
     def _credits_usage(self) -> float | None:
         if not self.litellm_id.startswith("openrouter/"):
@@ -596,6 +598,13 @@ class Supervisor:
         return float(data["total_usage"])
 
     def _refresh_credits(self) -> None:
+        self._read_credits()
+        if self._credits_stale:
+            self._credits_failures += 1
+        else:
+            self._credits_failures = 0
+
+    def _read_credits(self) -> None:
         self._credits_checked_at = time.monotonic()
         try:
             usage = self._credits_usage()
@@ -671,15 +680,21 @@ class Supervisor:
         return total
 
     def budget_allows_dispatch(self) -> bool:
+        if self.state.stopped_reason:
+            return False
         if self._credits_baseline is not None or self._credits_stale:
             was_stale = self._credits_stale
             self.state.spent_usd = self._spent()
             if was_stale != self._credits_stale:
                 self.write_heartbeat()
-            if self._credits_stale:
-                return False
         if self.budget_usd is None:
             return True
+        if self._credits_stale:
+            if self._credits_failures >= self.MAX_CREDITS_FAILURES:
+                self.state.stopped_reason = (
+                    "stale spend: verify account usage before resuming"
+                )
+            return False
         if self.state.spent_usd >= self.budget_usd * BUDGET_STOP_FRACTION:
             self.state.stopped_reason = (
                 f"budget: spent ${self.state.spent_usd:.2f} of "
@@ -901,7 +916,9 @@ class Supervisor:
         keep_existing = aggregate.exists() and not overwrite
         if keep_existing and (existing_state is None or self.pending_indices()):
             raise ValueError(
-                f"Refusing to overwrite {aggregate}. Use a fresh run directory."
+                f"Refusing to overwrite {aggregate}. To resume a partial run, "
+                "move the aggregate aside and keep the scenario files and ledgers. "
+                "Otherwise use a fresh run directory."
             )
         self._write_policyengine_provenance()
         if existing_state is not None and (
@@ -933,6 +950,7 @@ class Supervisor:
                 break
             queue = list(pending)
             in_flight: dict[int, tuple[subprocess.Popen, float]] = {}
+            validation_error = None
             while queue or in_flight:
                 while (
                     queue
@@ -942,8 +960,8 @@ class Supervisor:
                     index = queue.pop(0)
                     rounds[index] = rounds.get(index, 0) + 1
                     in_flight[index] = (self._spawn(index), time.time())
-                if not in_flight and not self._credits_stale:
-                    break  # budget stop with nothing running
+                if not in_flight and self.state.stopped_reason:
+                    break
                 time.sleep(poll_seconds)
                 for index in list(in_flight):
                     proc, started = in_flight[index]
@@ -953,14 +971,22 @@ class Supervisor:
                     del in_flight[index]
                     result = self._collect(index, started)
                     if returncode != 0:
-                        # Keep the cost fallback, but prevent both the worker
-                        # and supervisor from resuming a failed worker's rows.
+                        # Keep the latest CSV for a best-effort cost estimate.
+                        # Never resume a failed worker's rows.
                         path = self.scenario_csv(index)
                         if path.exists():
                             path.replace(path.with_suffix(".csv.failed"))
                         result.ok = False
                     elif result.ok:
-                        result.ok = self._scenario_complete(index)
+                        try:
+                            result.ok = self._scenario_complete(index)
+                        except ValueError as exc:
+                            # Stop dispatch and reap every sibling before raising.
+                            result.ok = False
+                            if validation_error is None:
+                                validation_error = exc
+                                if not self.state.stopped_reason:
+                                    self.state.stopped_reason = "invalid worker output"
                     self._record(result)
                     if result.policyengine_provenance_recomputed:
                         self.state.policyengine_provenance_recomputed += 1
@@ -970,6 +996,8 @@ class Supervisor:
                         self.state.failed[result.scenario_id] = rounds[index]
                     self.state.spent_usd = self._spent()
                     self.write_heartbeat()
+            if validation_error is not None:
+                raise validation_error
             if self.state.stopped_reason:
                 break
         self.state.spent_usd = self._spent()

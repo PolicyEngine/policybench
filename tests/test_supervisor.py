@@ -1881,6 +1881,79 @@ def test_initial_poll_failure_waits_without_using_a_retry_round(
     assert state.stopped_reason is None
 
 
+def test_uncapped_run_reports_stale_spend_without_waiting(
+    manifest, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=OSError("offline"))
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=None)
+    stub_worker(supervisor, monkeypatch)
+    state = supervisor.run(poll_seconds=0)
+    assert len(state.completed) == N_SCENARIOS
+    assert state.stopped_reason is None
+    heartbeat = json.loads((supervisor.run_dir / "run_state.json").read_text())
+    assert heartbeat["spent_usd_stale"] is True
+
+
+def test_capped_run_stops_after_repeated_failed_polls(manifest, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    poll = Mock(side_effect=OSError("offline"))
+    monkeypatch.setattr(Supervisor, "_credits_usage", poll)
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1)
+    monkeypatch.setattr(supervisor, "_spawn", lambda _: pytest.fail("dispatched"))
+
+    def advance(_seconds):
+        assert poll.call_count < supervisor.MAX_CREDITS_FAILURES
+        supervisor._credits_checked_at = float("-inf")
+
+    monkeypatch.setattr("policybench.supervisor.time.sleep", advance)
+    state = supervisor.run(poll_seconds=0)
+    assert poll.call_count == supervisor.MAX_CREDITS_FAILURES
+    assert state.stopped_reason.startswith("stale spend")
+    assert not (supervisor.run_dir / "predictions.csv").exists()
+
+
+def test_budget_stop_survives_a_stale_meter(manifest, tmp_path):
+    supervisor = make_supervisor(manifest, tmp_path, budget_usd=1)
+    supervisor.state.spent_usd = 1.0
+    assert not supervisor.budget_allows_dispatch()
+    reason = supervisor.state.stopped_reason
+    assert reason.startswith("budget")
+    supervisor._credits_stale = True
+    supervisor._credits_failures = supervisor.MAX_CREDITS_FAILURES
+    assert not supervisor.budget_allows_dispatch()
+    assert supervisor.state.stopped_reason == reason
+
+
+def test_bad_sidecar_drains_workers_before_raising(manifest, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    supervisor = make_supervisor(manifest, tmp_path, max_workers=2)
+    spawned = []
+    sibling = Mock()
+    sibling.poll.side_effect = [None, 0]
+
+    def spawn(index):
+        spawned.append(index)
+        assert index in (0, 1)
+        _, metadata = write_current_worker_output(supervisor, index)
+        if index == 0:
+            metadata.write_text("{}")
+            return Mock(poll=lambda: 0)
+        return sibling
+
+    monkeypatch.setattr(supervisor, "_spawn", spawn)
+    with pytest.raises(ValueError):
+        supervisor.run(poll_seconds=0)
+    assert spawned == [0, 1]
+    assert sibling.poll.call_count == 2
+    assert supervisor.state.stopped_reason == "invalid worker output"
+    assert not (supervisor.run_dir / "predictions.csv").exists()
+
+
 def test_aggregate_requires_explicit_overwrite(manifest, tmp_path, monkeypatch):
     supervisor = make_supervisor(manifest, tmp_path)
     output = supervisor.run_dir / "predictions.csv"

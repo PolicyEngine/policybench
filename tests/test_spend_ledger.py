@@ -259,6 +259,20 @@ def test_eval_persists_successful_and_repair_call_ledger(
     assert {record["model"] for record in records} == {"test-model"}
     assert {record["scenario_id"] for record in records} == {"mini"}
 
+    # A failed worker leaves its ledger and metadata but loses the live CSV.
+    output_path.replace(output_path.with_suffix(".csv.failed"))
+    mock_run_single.reset_mock()
+    run_no_tools_eval(
+        [scenario],
+        models={"test-model": "gpt-5.4"},
+        programs=["income_tax"],
+        output_path=str(output_path),
+        include_explanations=False,
+    )
+    mock_run_single.assert_called_once()
+    assert output_path.exists()
+    assert read_spend_ledger(spend_ledger_path(output_path)) == records
+
 
 @patch("policybench.eval_no_tools.run_single_no_tools")
 def test_eval_persists_failed_provider_call_ledger(mock_run_single, scenario, tmp_path):
