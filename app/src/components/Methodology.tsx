@@ -14,6 +14,7 @@ import {
   summarizeAuditUniverse,
 } from "../lib/auditUniverse";
 import { excludedOutputEngineSentence } from "../lib/referenceEngine";
+import { PROMPT_EXAMPLE_KNOWN_ISSUE } from "../lib/knownIssues";
 import {
   capitalizeFirst,
   chunkedServingModels,
@@ -194,6 +195,7 @@ export default function Methodology({
           forced answer-schema tool call, or a JSON object where the model card
           or its family default selects JSON, for most such rows because the
           provider rejects a forced tool call.{" "}
+          {country === "us" ? <>{PROMPT_EXAMPLE_KNOWN_ISSUE} </> : null}
           {currentBoard ? (
             <>
               {chunkedRowsPhrase}{" "}
