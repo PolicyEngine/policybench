@@ -763,7 +763,8 @@ class TestSummaries:
                 "total_income": [50_000.0, 75_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
 
         payload = build_dashboard_payload(
             ground_truth_df,
@@ -886,7 +887,8 @@ class TestSummaries:
                 "total_income": [50_000.0, 60_000.0, 70_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
 
         payload = build_dashboard_payload(
             ground_truth_df,
@@ -982,7 +984,8 @@ class TestSummaries:
                 "total_income": [50_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
         prompt_map = {
             "s1": {
                 "income_tax": {
@@ -1101,7 +1104,7 @@ class TestSummaries:
         payload = build_dashboard_payload(
             ground_truth_df,
             predictions_df,
-            analyze_no_tools(ground_truth_df, predictions_df),
+            analyze_no_tools(ground_truth_df, predictions_df, scenarios_df),
             scenarios_df,
             policyengine_bundles=TEST_POLICYENGINE_BUNDLES,
             scenario_prompts=prompt_map,
@@ -1183,7 +1186,8 @@ class TestSummaries:
                 "total_income": [50_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
 
         output_path = tmp_path / "data.json"
         exported = export_dashboard_data(
@@ -1399,10 +1403,20 @@ class TestBoundedGlobalVariableWeights:
         expected = analyze_no_tools(gt, predictions, scenarios.drop(columns="country"))
         for table in ("bounded_summary", "global_weights"):
             pd.testing.assert_frame_equal(sample[table], expected[table])
-        assert "Sample household-impact weights" in render_markdown_report(sample)
+        for result in (sample, expected):
+            assert result["model_summary"]["weight_method"].eq("sample").all()
+            report = render_markdown_report(result)
+            assert "Sample household-impact weights" in report
+            assert "supplied benchmark households" in report
+            assert "full weighting population" not in report
+            with pytest.raises(ValueError, match="sample-weight"):
+                build_dashboard_payload(
+                    gt, predictions, result, scenarios, policyengine_bundles={}
+                )
+        empty = {**sample, "model_summary": sample["model_summary"].iloc[:0]}
         with pytest.raises(ValueError, match="sample-weight"):
             build_dashboard_payload(
-                gt, predictions, sample, scenarios, policyengine_bundles={}
+                gt, predictions, empty, scenarios, policyengine_bundles={}
             )
 
     def test_country_views_reject_one_uncovered_group(self, monkeypatch):
@@ -2048,6 +2062,7 @@ def test_dashboard_model_stats_are_sorted_by_headline_exact():
         }
     )
 
+    scenarios["country"] = "us"
     payload = build_dashboard_payload(
         ground_truth,
         predictions,

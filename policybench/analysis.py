@@ -1641,7 +1641,7 @@ def analyze_no_tools(
         "bounded_score" if "bounded_score" in model_summary.columns else "mean_score"
     )
     model_summary = model_summary.sort_values(sort_column, ascending=False)
-    if sample_weights:
+    if country is None:
         model_summary["weight_method"] = "sample"
     variable_summary = summary_by_variable(metrics).sort_values("variable")
     usage_summary = usage_summary_by_model(predictions).sort_values("model")
@@ -1671,11 +1671,9 @@ def _format_seconds(value: float) -> str:
 
 def _uses_sample_weights(analysis: dict[str, pd.DataFrame]) -> bool:
     summary = analysis.get("model_summary")
-    return (
-        summary is not None
-        and "weight_method" in summary
-        and summary["weight_method"].eq("sample").any()
-    )
+    if summary is None or "weight_method" not in summary:
+        return False
+    return summary.empty or summary["weight_method"].eq("sample").any()
 
 
 def render_markdown_report(
@@ -1892,14 +1890,20 @@ def render_markdown_report(
 
     bounded_summary = analysis.get("bounded_summary")
     if isinstance(bounded_summary, pd.DataFrame) and not bounded_summary.empty:
-        lines.extend(
-            [
-                (
-                    "## Sample household-impact weights (local analysis)"
-                    if _uses_sample_weights(analysis)
-                    else "## Population household-impact weights (headline)"
-                ),
-                "",
+        if _uses_sample_weights(analysis):
+            title = "## Sample household-impact weights (local analysis)"
+            method = (
+                "Weights come from the supplied benchmark households. For each "
+                "household, divide each absolute contribution by the larger of "
+                "absolute net income and the sum of absolute contributions. "
+                "A zero denominator gives a share of zero. Sum shares within "
+                "each output group and average over all households, counting "
+                "absent groups as zero. Normalize the resulting weights when "
+                "their sum is positive."
+            )
+        else:
+            title = "## Population household-impact weights (headline)"
+            method = (
                 "Households receive equal weight. The score is a weighted "
                 "average of row scores: relative-error partial credit for "
                 "amount outputs and exact 0/1 matching for binary outputs. "
@@ -1913,7 +1917,13 @@ def render_markdown_report(
                 "in the full weighting population, renormalized so weights "
                 "sum to 1. This weighting source is separate from the UK "
                 "benchmark scenario source, which remains the public calibrated "
-                "transfer dataset.",
+                "transfer dataset."
+            )
+        lines.extend(
+            [
+                title,
+                "",
+                method,
                 "",
                 "| model | bounded_score | amount_accuracy | participation_accuracy |",
                 "| --- | ---: | ---: | ---: |",
