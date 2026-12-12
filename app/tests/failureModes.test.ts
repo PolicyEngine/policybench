@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import FailureModes, { ErrorReadPatterns } from "../src/components/FailureModes";
-import type { BenchData } from "../src/types";
+import { isBinaryVariable, type BenchData } from "../src/types";
 import { getVariableExplainer } from "../src/variableExplainers";
 
 function usData(variables: string[]): BenchData {
@@ -13,7 +13,7 @@ function usData(variables: string[]): BenchData {
     failureModes: {
       programs: variables.map((variable) => ({
         variable,
-        isBinary: false,
+        isBinary: isBinaryVariable(variable, "us"),
         overallCorrectPct: 50,
       })),
       households: [],
@@ -26,6 +26,58 @@ function renderNotes(variables: string[]): string {
     createElement(ErrorReadPatterns, { data: usData(variables), variables }),
   );
 }
+
+function renderCard(variable: string): string {
+  return renderToStaticMarkup(
+    createElement(FailureModes, { data: usData([variable]) }),
+  ).replace(/<[^>]+>/g, "");
+}
+
+test("the card guide distinguishes the two amount tolerances", () => {
+  const text = renderCard("snap");
+  expect(text).toContain("within 10% of a nonzero reference amount");
+  expect(text).toContain(
+    "For a reference of zero, we allow an error of up to $1",
+  );
+  expect(text).toContain(
+    "On the leaderboard, we accept answers within $1 of any reference amount by default",
+  );
+  expect(text).not.toContain("stricter");
+  expect(text).toContain("Dollar target");
+  expect(text).toContain("Positive-amount cases");
+  expect(text).toContain("Zero-amount cases");
+});
+
+test("person-level eligibility cards report cases", () => {
+  for (const variable of [
+    "person_wic_eligible",
+    "person_medicaid_eligible",
+    "person_chip_eligible",
+    "person_medicare_eligible",
+    "person_head_start_eligible",
+    "person_early_head_start_eligible",
+  ]) {
+    const text = renderCard(variable);
+    expect(text).toContain("Eligibility flag");
+    expect(text).toContain("Positive cases");
+    expect(text).toContain("Negative cases");
+    expect(text).not.toContain("Household boolean");
+    expect(text).not.toContain("Positive households");
+    expect(text).not.toContain("Negative households");
+  }
+});
+
+test("school meal cards still report households", () => {
+  for (const variable of [
+    "free_school_meals_eligible",
+    "reduced_price_school_meals_eligible",
+  ]) {
+    const text = renderCard(variable);
+    expect(text).toContain("Household boolean");
+    expect(text).toContain("Positive households");
+    expect(text).toContain("Negative households");
+  }
+});
 
 test("only program notes with bullets render as disclosures", () => {
   const html = renderNotes([
