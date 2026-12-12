@@ -112,7 +112,7 @@ ROUTING_REFUSAL_MARKERS = (
 # parameters: max_completion_tokens, tools"). Strip them before matching the
 # rejected completion-cap field so a contract refusal is not misclassified.
 _SUPPORTED_LIST_TAIL_RE = re.compile(
-    r"(?:supported|allowed|valid)\s+parameters?\s*:.*$",
+    r"\b(?:supported|allowed|valid)\s+parameters?\s*:.*$",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -175,8 +175,6 @@ class ProbeResult:
         if not self.error:
             return False
         lowered = self.error.lower()
-        if any(marker in lowered for marker in ROUTING_REFUSAL_MARKERS):
-            return False
         return any(
             marker in lowered for marker in ENVIRONMENT_ERROR_MARKERS
         ) or harness.is_retryable_provider_error_text(self.error)
@@ -239,7 +237,7 @@ def provisional_probe_card(model_id: str) -> ModelCard:
     refuse_unrouted_variant(model_id)
     own = card_for(model_id)
     return ModelCard(
-        litellm_id=model_id,
+        litellm_id=own.litellm_id if own is not None else model_id,
         thinking_budget=True,
         openrouter_provider=own.openrouter_provider if own is not None else None,
         completion_budget_field=(
