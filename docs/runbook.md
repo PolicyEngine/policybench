@@ -623,14 +623,19 @@ start if that commit is not on main's first-parent line. It never moves the
 tag of a release main named by then. When main later points back to an older tag, the
 workflow checks that the release asset matches a digest main named for that
 tag after the cutoff. It reads the digest again before skipping the tag.
-If the release disappears or changes between reads, check the release and
-rerun the plan.
+When it reports a problem with an older tag, the run names the tag and
+fails without moving it. If the release disappears or changes between
+reads, check the release and rerun the plan.
 
 If the asset differs from the later pointer, verify the intended bytes
-against the pointer history. Resolve the digest mismatch through the release
-review process before sealing. Moving a tag alone cannot change the asset.
-If someone deleted the tag, recover the commit it named from an older clone
-or the table below. Restore the tag at that commit.
+against the pointer history. Moving a tag alone cannot change the asset.
+If the asset is correct, use a reviewed pull request to point main at
+those bytes. Otherwise stop and investigate the discrepancy before sealing.
+
+If someone deleted the tag, check an older clone for the commit the tag
+named with `git rev-parse <tag>^{commit}`. Restore the tag there with
+`git push origin <commit>:refs/tags/<tag>`. If you cannot recover that
+commit, use the board commit in the table below as a fallback.
 
 The workflow can skip an older tag when the asset still matches and the
 tag already names its board commit. It can also skip a tag that still
