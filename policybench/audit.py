@@ -622,11 +622,12 @@ def is_hedged(text: object) -> bool:
 def _load_manifest(audit_dir: Path) -> dict[str, dict]:
     rows: dict[str, dict] = {}
     manifest = audit_dir / "cases.jsonl"
-    if manifest.exists():
-        for line in manifest.read_text().splitlines():
-            if line.strip():
-                row = json.loads(line)
-                rows[row["case_id"]] = row
+    if not manifest.is_file():
+        raise FileNotFoundError(f"no cases.jsonl in {audit_dir}. Run audit-prepare.")
+    for line in manifest.read_text().splitlines():
+        if line.strip():
+            row = json.loads(line)
+            rows[row["case_id"]] = row
     return rows
 
 
