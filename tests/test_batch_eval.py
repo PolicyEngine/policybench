@@ -1502,6 +1502,8 @@ def test_interrupted_batch_rejects_changed_inputs_before_polling(
     if change == "scenario_hash":
         scenario.adults[0].employment_income += 5_000.0
     elif change == "programs":
+        # This childless scenario produces no units. The identity check
+        # rejects the program change before the round manifest check.
         programs = ["person_head_start_eligible"]
         assert build_units([scenario], programs, WHOLE_SCENARIO_MODEL) == []
     else:
@@ -1525,6 +1527,71 @@ def test_interrupted_batch_rejects_changed_inputs_before_polling(
         )
     assert second.status_calls == 0
     assert second.submissions == []
+
+
+@pytest.mark.parametrize("change", ["none", "dropped", "complete", "edited"])
+def test_resume_checks_saved_repair_before_polling(
+    tmp_path, scenario, second_scenario, monkeypatch, change
+):
+    # Round 0 initially answers only the second scenario. On replay, losing
+    # that answer makes the saved repair a strict subset of the new targets.
+    answer = {"snap": {"value": 5.0, "explanation": "A. value = 5"}}
+    adapter = ScriptedAdapter([answer, answer])
+    results = adapter.results
+    resuming = False
+
+    def replay(batch_id):
+        if batch_id == "batch_1":
+            first, second = results(batch_id)
+            if change == "complete" and resuming:
+                yield first
+            if change != "dropped" or not resuming:
+                yield second
+        elif not resuming:
+            raise RuntimeError("interrupted repair")
+        else:
+            yield from results(batch_id)
+
+    monkeypatch.setattr(adapter, "results", replay)
+    monkeypatch.setattr(batch_eval, "MAX_REPAIR_ROUNDS", 1)
+
+    def run():
+        return run_batch_eval(
+            scenarios=[scenario, second_scenario],
+            programs=["snap"],
+            model_name=WHOLE_SCENARIO_MODEL,
+            model_id=WHOLE_SCENARIO_MODEL,
+            run_dir=tmp_path,
+            adapter=adapter,
+        )
+
+    with pytest.raises(RuntimeError, match="interrupted repair"):
+        run()
+    resuming = True
+    state = BatchRunState.load(tmp_path, WHOLE_SCENARIO_MODEL, 1)
+    (unit,) = state.units.values()
+    assert unit["scenario_id"] == scenario.id
+    if change == "edited":
+        unit["variables"] = ["eitc"]
+        state.save(tmp_path)
+
+    ledger = tmp_path / "batches" / f"{WHOLE_SCENARIO_MODEL}.spend.jsonl"
+    before = read_spend_ledger(ledger)
+    if change == "none":
+        assert run()["prediction"].tolist() == [5.0, 5.0]
+        assert adapter.status_calls == 4
+    else:
+        with pytest.raises(ValueError, match="saved round 1 units differ") as exc:
+            run()
+        assert "earlier results" in str(exc.value)
+        assert "new --output-dir repeats the spend for the whole run" in str(exc.value)
+        assert adapter.status_calls == 3  # Only round 0 on resume.
+        assert not (tmp_path / "by_model").exists()
+        assert read_spend_ledger(ledger)[-1] == before[-1]
+    assert len(adapter.submissions) == 2
+    after = read_spend_ledger(ledger)
+    assert len(before) == 3
+    assert [r["call_key"] for r in after] == [r["call_key"] for r in before]
 
 
 def test_surviving_marker_blocks_csv_removal_replay_on_changed_inputs(
@@ -2525,7 +2592,29 @@ def test_identity_persisted_after_request_build_and_before_submit(
     assert fresh.status_calls == 0
 
 
-def test_windows_batch_lock_waits_for_the_same_byte(tmp_path, monkeypatch):
+def test_fcntl_batch_lock_reports_contention_once(tmp_path, monkeypatch, capsys):
+    fcntl = pytest.importorskip("fcntl")
+    output = tmp_path / "model.csv"
+    flock = fcntl.flock
+    with batch_eval.batch_lock_path(output).open("a+b") as holder:
+        flock(holder, fcntl.LOCK_EX)
+
+        def release_before_blocking(lock, mode):
+            if mode == fcntl.LOCK_EX:
+                assert capsys.readouterr().err == "[model] waiting for the batch lock\n"
+                flock(holder, fcntl.LOCK_UN)
+            return flock(lock, mode)
+
+        monkeypatch.setattr(fcntl, "flock", release_before_blocking)
+        with batch_eval._batch_output_lock(output):
+            with pytest.raises(BlockingIOError):
+                flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with batch_eval._batch_output_lock(output):
+        pass
+    assert capsys.readouterr().err == ""
+
+
+def test_windows_batch_lock_waits_for_the_same_byte(tmp_path, monkeypatch, capsys):
     attempts = []
     waits = []
 
@@ -2544,6 +2633,7 @@ def test_windows_batch_lock_waits_for_the_same_byte(tmp_path, monkeypatch):
         assert attempts == [fake.LK_NBLCK] * 13
         assert waits == [1] * 12
     assert attempts == [fake.LK_NBLCK] * 13 + [fake.LK_UNLCK]
+    assert capsys.readouterr().err == "[model] waiting for the batch lock\n"
 
     def broken_lock(fd, mode, size):
         if len(waits) > 12:
@@ -2554,6 +2644,7 @@ def test_windows_batch_lock_waits_for_the_same_byte(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="bad descriptor"):
         with batch_eval._batch_output_lock(tmp_path / "model.csv"):
             pytest.fail("entered without the lock")
+    assert capsys.readouterr().err == ""
 
 
 def test_run_batch_eval_holds_model_lock_during_rounds_and_publication(
