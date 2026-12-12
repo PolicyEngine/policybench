@@ -9,6 +9,7 @@ import {
   type CanonicalScoreInput,
 } from "../src/lib/canonicalScore";
 import { rankWithRecomputedScores } from "../src/lib/leaderboardRows";
+import { leaderboardScores } from "../src/lib/leaderboardScores";
 import { zeroBaseline } from "../src/lib/zeroBaseline";
 import type { BenchData, GlobalWeightsByView } from "../src/types";
 
@@ -41,6 +42,43 @@ const input: CanonicalScoreInput = {
   field: "exact",
   referenceFilter: "all",
 };
+
+describe("leaderboard scores", () => {
+  const data = {
+    country: input.country,
+    globalWeights: weights,
+    scenarioPredictions: {
+      ...input.scenarioPredictions,
+      // A partial match separates continuous credit from the two hit rates.
+      c: { snap: output(25) },
+    },
+  };
+
+  test("uses the same controls for models and the zero baseline", () => {
+    for (const effectiveView of ["household", "aggregate", "equal"] as const) {
+      for (const referenceFilter of ["all", "positives", "zeros"] as const) {
+        for (const scoringMode of ["exact", "within1pct", "continuous"] as const) {
+          const slice = {
+            ...input,
+            scenarioPredictions: data.scenarioPredictions,
+            weights: weights[effectiveView],
+            field: scoringMode,
+            referenceFilter,
+          };
+          const result = leaderboardScores({
+            data,
+            effectiveView,
+            activeProgramIds: input.activeProgramIds,
+            referenceFilter,
+            scoringMode,
+          });
+          expect(result?.baseline).toEqual(zeroBaseline(slice));
+          expect(result?.scores).toEqual(canonicalScoreByModel(slice));
+        }
+      }
+    }
+  });
+});
 
 describe("zero baseline", () => {
   test("matches a zero-answer model across views, filters and metrics", () => {
@@ -202,11 +240,38 @@ describe("leaderboard reference line", () => {
     expect(fallback).not.toContain("scored outputs in this view");
   });
 
+  test("exposes the explanation in the row header and the precise score on hover", () => {
+    const html = render(board);
+    const explanation =
+      "What a system would score by answering zero or “not eligible” for every output in this view. Most references on the board are zero, so this line shows how much a system earns by answering zero alone.";
+    const header = html.slice(
+      html.indexOf('role="rowheader"'),
+      html.indexOf('role="cell"'),
+    );
+    expect(html).toContain(`title="${explanation}"`);
+    expect(header).toContain(`<span class="sr-only">${explanation}</span>`);
+    expect(html.slice(html.indexOf('role="cell"'))).toContain('title="100.00%"');
+    expect(html).toContain(
+      'title="Restrict to cases where the PolicyEngine reference is nonzero (the household receives the benefit or owes the tax). Most references are zero, so this filter keeps only the amounts a model has to compute."',
+    );
+  });
+
+  test("formats both counts without a second live region", () => {
+    const scenarioPredictions = Object.fromEntries(
+      Array.from({ length: 1001 }, (_, i) => [i, { snap: output(i) }]),
+    );
+    const html = render({ ...board, scenarioPredictions });
+    expect(html).toContain(
+      "1,000 of 1,001 scored outputs in this view have a nonzero reference.",
+    );
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1);
+  });
+
   test("uses the selected currency and omits an undefined score", () => {
     expect(render({ ...board, country: "uk" })).toContain("£0 or not eligible");
     const empty = render({ ...board, scenarioPredictions: {} });
     expect(empty).toContain("No weighted outputs match this filter.");
     expect(empty).not.toContain("Always answers zero");
-    expect(empty).toContain("0 of 0 scored outputs in this view");
+    expect(empty).not.toContain("scored outputs in this view");
   });
 });

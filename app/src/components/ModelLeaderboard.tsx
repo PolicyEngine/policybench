@@ -16,8 +16,7 @@ import {
 import ProviderMark from "./ProviderMark";
 import { ProgramFilterPanel } from "./ProgramFilterDropdown";
 import { programIsActive, type ProgramOption } from "../lib/programFilters";
-import { canonicalScoreByModel } from "../lib/canonicalScore";
-import { zeroBaseline } from "../lib/zeroBaseline";
+import { leaderboardScores } from "../lib/leaderboardScores";
 import { wouldRank } from "../lib/wouldRank";
 import { isCurrentBoard, modelPageHref } from "../lib/boardScope";
 
@@ -87,6 +86,9 @@ function fmtCost(usd: number | undefined, symbol: string): string {
   if (usd == null || !Number.isFinite(usd)) return "—";
   return `${symbol}${usd.toFixed(3)}`;
 }
+
+const zeroBaselineExplanation =
+  "What a system would score by answering zero or “not eligible” for every output in this view. Most references on the board are zero, so this line shows how much a system earns by answering zero alone.";
 
 export default function ModelLeaderboard({
   data,
@@ -166,31 +168,17 @@ export default function ModelLeaderboard({
   // app/tests/canonicalScore.test.ts). It mirrors Python's scorer: split
   // output-group weights across concrete rows in each household, renormalize
   // within the household, then average households equally.
-  const activeWeights = data.globalWeights?.[effectiveView];
-  const canRecomputeScores = Boolean(activeWeights);
-  const recomputed = useMemo(() => {
-    if (!canRecomputeScores) return null;
-    const input = {
-      scenarioPredictions: data.scenarioPredictions,
-      weights: activeWeights,
-      country: data.country,
-      activeProgramIds,
-      referenceFilter,
-      field: scoringMode,
-    };
-    return {
-      scores: canonicalScoreByModel(input),
-      baseline: zeroBaseline(input),
-    };
-  }, [
-    canRecomputeScores,
-    activeWeights,
-    data.scenarioPredictions,
-    data.country,
-    activeProgramIds,
-    referenceFilter,
-    scoringMode,
-  ]);
+  const recomputed = useMemo(
+    () =>
+      leaderboardScores({
+        data,
+        effectiveView,
+        activeProgramIds,
+        referenceFilter,
+        scoringMode,
+      }),
+    [data, effectiveView, activeProgramIds, referenceFilter, scoringMode],
+  );
   const baseline = recomputed?.baseline;
 
   const noTools = useMemo<ModelStat[]>(() => {
@@ -218,7 +206,7 @@ export default function ModelLeaderboard({
     scoringMode,
   ]);
   const noWeightedOutputs =
-    canRecomputeScores && baseNoTools.length > 0 && noTools.length === 0;
+    recomputed !== null && baseNoTools.length > 0 && noTools.length === 0;
 
   const activeView = SENSITIVITY_VIEWS.find((v) => v.id === sensitivityView)!;
   // The serving-sensitivity markers describe the live US board's rows. Their
@@ -515,7 +503,7 @@ export default function ModelLeaderboard({
         {baseline?.score !== undefined && !noWeightedOutputs && (
           <div
             role="row"
-            title="What a system would score by answering zero, or not eligible, for every output in this view. Most references are zero, so this line shows how much of a score that alone earns."
+            title={zeroBaselineExplanation}
             className="flex items-center justify-between gap-3 border-t border-dashed border-border px-4 py-4 md:grid md:grid-cols-12"
           >
             <div
@@ -528,9 +516,13 @@ export default function ModelLeaderboard({
               <div className="mt-1 text-xs text-text-secondary">
                 {`Reference line, not a model: ${currencySymbol}0 or not eligible for every output`}
               </div>
+              <span className="sr-only">{zeroBaselineExplanation}</span>
             </div>
             <div role="cell" className="shrink-0 text-right md:col-span-2">
-              <Badge variant={accColor(baseline.score)}>
+              <Badge
+                variant={accColor(baseline.score)}
+                title={`${baseline.score.toFixed(2)}%`}
+              >
                 {baseline.score.toFixed(1)}%
               </Badge>
             </div>
@@ -665,7 +657,7 @@ export default function ModelLeaderboard({
                   [
                     "positives",
                     "Positives only",
-                    "Restrict to cases where the PolicyEngine reference is nonzero (the household receives the benefit or owes the tax). Most references are zero, so this view separates amounts from correct zeros.",
+                    "Restrict to cases where the PolicyEngine reference is nonzero (the household receives the benefit or owes the tax). Most references are zero, so this filter keeps only the amounts a model has to compute.",
                   ],
                   [
                     "zeros",
@@ -767,9 +759,9 @@ export default function ModelLeaderboard({
           )}
         </div>
       </details>
-      {baseline && (
-        <p className="mt-2 px-4 text-xs text-text-secondary" aria-live="polite">
-          {`${baseline.nonzero} of ${baseline.total} scored outputs in this view have a nonzero reference.`}
+      {baseline && baseline.total > 0 && (
+        <p className="mt-2 px-4 text-xs text-text-secondary">
+          {`${baseline.nonzero.toLocaleString("en-US")} of ${baseline.total.toLocaleString("en-US")} scored outputs in this view have a nonzero reference.`}
         </p>
       )}
 
