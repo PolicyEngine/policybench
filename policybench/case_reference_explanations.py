@@ -12,9 +12,11 @@ The narrative is keyed by ``(country, scenario_id, variable)`` and is the
 from __future__ import annotations
 
 import asyncio
+import csv
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Sequence
 
 import litellm
@@ -353,18 +355,38 @@ def _scenario_summary(row: pd.Series) -> str:
     return ", ".join(parts)
 
 
-def _existing_keys(cache_path: Path) -> set[CaseKey]:
-    if not cache_path.exists():
-        return set()
-    df = pd.read_csv(cache_path)
-    return {
-        CaseKey(
-            country=row["country"],
-            scenario_id=row["scenario_id"],
-            variable=row["variable"],
-        )
-        for _, row in df.iterrows()
-    }
+def _complete(row: dict) -> bool:
+    return not row.get("error") and bool((row.get("explanation") or "").strip())
+
+
+def _load_cache(output_path: Path, journal: Path) -> dict[CaseKey, dict]:
+    """Replay interrupted work before deciding which cases still need a writer."""
+    rows: dict[CaseKey, dict] = {}
+
+    def remember(row: dict) -> None:
+        key = CaseKey(row["country"], row["scenario_id"], row["variable"])
+        # A retry replaces a failure. A later failure cannot erase a success.
+        if key not in rows or not _complete(rows[key]):
+            rows[key] = row
+
+    if output_path.exists():
+        with output_path.open(encoding="utf-8", newline="") as stream:
+            for row in csv.DictReader(stream):
+                remember(row)
+    if journal.exists():
+        with journal.open("rb") as stream:
+            for line in stream:
+                # Only the final append can be incomplete, even mid-character.
+                if line.endswith(b"\n"):
+                    remember(json.loads(line))
+        if rows:
+            with TemporaryDirectory(dir=output_path.parent) as staging:
+                staged = Path(staging) / output_path.name
+                pd.DataFrame(rows.values()).to_csv(staged, index=False)
+                staged.replace(output_path)
+        # Replaying after a crash between replace and unlink is idempotent.
+        journal.unlink()
+    return rows
 
 
 async def _generate_one(
@@ -378,7 +400,22 @@ async def _generate_one(
     year: int,
     trace_text: str,
     grounding: str = "",
-) -> dict | None:
+) -> dict:
+    trace = (trace_text or "").strip()
+    row = {
+        "country": country,
+        "scenario_id": scenario_id,
+        "variable": variable,
+        "reference_value": reference_value,
+        "trace_lines": len(trace.splitlines()),
+        "explanation": "",
+        "error": "",
+    }
+    if not trace or trace.startswith("[trace unavailable"):
+        row["trace_lines"] = 0
+        row["error"] = trace or "[trace unavailable]"
+        return row
+
     async with semaphore:
         prompt = _prompt(
             country,
@@ -397,31 +434,19 @@ async def _generate_one(
                 temperature=TEMPERATURE,
                 max_tokens=MAX_TOKENS,
             )
+            content = response.choices[0].message.content
+            if not isinstance(content, str):
+                raise ValueError("Missing explanation content")
+            # Drop a stray leading markdown header before checking for text.
+            explanation = content.strip()
+            if explanation.startswith("#"):
+                explanation = explanation.partition("\n")[2].strip()
+            if not explanation:
+                raise ValueError("Empty explanation")
+            row["explanation"] = explanation
         except Exception as exc:
-            return {
-                "country": country,
-                "scenario_id": scenario_id,
-                "variable": variable,
-                "reference_value": reference_value,
-                "trace_lines": len(trace_text.splitlines()),
-                "explanation": "",
-                "error": f"{type(exc).__name__}: {exc}",
-            }
-        explanation = response.choices[0].message.content.strip()
-        # Haiku sometimes prepends a markdown header despite the prompt asking
-        # for plain prose; drop a stray leading "# ..." line.
-        lines = explanation.split("\n")
-        if lines and lines[0].lstrip().startswith("#"):
-            explanation = "\n".join(lines[1:]).strip()
-        return {
-            "country": country,
-            "scenario_id": scenario_id,
-            "variable": variable,
-            "reference_value": reference_value,
-            "trace_lines": len(trace_text.splitlines()),
-            "explanation": explanation,
-            "error": "",
-        }
+            row["error"] = f"{type(exc).__name__}: {exc}"
+        return row
 
 
 def _build_trace(country: str, scenario_json: str, variable: str, year: int) -> str:
@@ -452,7 +477,8 @@ async def _run_batch(
     cases: Sequence[tuple[CaseKey, dict]],
     concurrency: int,
     year: int,
-) -> list[dict]:
+    journal: Path,
+) -> int:
     semaphore = asyncio.Semaphore(concurrency)
     tasks = []
     for key, payload in cases:
@@ -470,12 +496,15 @@ async def _run_batch(
                 grounding=payload.get("grounding", ""),
             )
         )
-    results = []
-    for fut in asyncio.as_completed(tasks):
-        result = await fut
-        if result is not None:
-            results.append(result)
-    return results
+    errors = 0
+    with journal.open("a", encoding="utf-8") as stream:
+        for fut in asyncio.as_completed(tasks):
+            result = await fut
+            stream.write(json.dumps(result) + "\n")
+            stream.flush()
+            if result["error"]:
+                errors += 1
+    return errors
 
 
 def generate_country_explanations(
@@ -491,12 +520,13 @@ def generate_country_explanations(
 ) -> Path:
     """Generate reference explanations for a country's cases.
 
-    Writes incrementally so an interruption doesn't lose work. Re-runs skip
-    cases that already have an explanation in ``output_path``.
+    Append each result to a journal beside the CSV. On completion or restart,
+    fold the journal into the CSV and retry only cases without a clean narrative.
     """
     country_dir = run_dir / country
-    scenarios_df = pd.read_csv(country_dir / "scenarios.csv")
-    ground_truth = pd.read_csv(country_dir / "reference_outputs.csv")
+    key_types = {"scenario_id": str, "variable": str}
+    scenarios_df = pd.read_csv(country_dir / "scenarios.csv", dtype=key_types)
+    ground_truth = pd.read_csv(country_dir / "reference_outputs.csv", dtype=key_types)
 
     wrong_cases: set[tuple[str, str]] | None = None
     if only_wrong:
@@ -507,10 +537,14 @@ def generate_country_explanations(
             raise FileNotFoundError(
                 f"No annotation files for {country!r} under {annotations_dir}"
             )
-        ann = pd.concat([pd.read_csv(f) for f in ann_files], ignore_index=True)
+        ann = pd.concat(
+            [pd.read_csv(f, dtype=key_types) for f in ann_files], ignore_index=True
+        )
         wrong_cases = set(zip(ann["scenario_id"], ann["variable"]))
 
-    existing = _existing_keys(output_path)
+    journal = output_path.with_suffix(output_path.suffix + ".pending.jsonl")
+    cache = _load_cache(output_path, journal)
+    existing = {key for key, row in cache.items() if _complete(row)}
     scenarios_by_id = {row["scenario_id"]: row for _, row in scenarios_df.iterrows()}
 
     # Group cases by scenario so we only build one ``Simulation`` per
@@ -605,19 +639,12 @@ def generate_country_explanations(
     if not todo:
         return output_path
 
-    results = asyncio.run(_run_batch(todo, concurrency=concurrency, year=year))
-    new_df = pd.DataFrame(results)
-    if output_path.exists():
-        existing_df = pd.read_csv(output_path)
-        out = pd.concat([existing_df, new_df], ignore_index=True)
-    else:
-        out = new_df
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    out.to_csv(output_path, index=False)
-    errors = sum(1 for r in results if r.get("error"))
+    errors = asyncio.run(_run_batch(todo, concurrency, year, journal))
+    _load_cache(output_path, journal)
     print(
-        f"{country}: wrote {len(results)} new explanations "
-        f"({errors} errors) to {output_path}"
+        f"{country}: wrote {len(todo) - errors} new explanations "
+        f"({errors} pending) to {output_path}"
     )
     return output_path
 
