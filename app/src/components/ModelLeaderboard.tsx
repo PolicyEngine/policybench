@@ -17,6 +17,7 @@ import ProviderMark from "./ProviderMark";
 import { ProgramFilterPanel } from "./ProgramFilterDropdown";
 import { programIsActive, type ProgramOption } from "../lib/programFilters";
 import { canonicalScoreByModel } from "../lib/canonicalScore";
+import { zeroBaseline } from "../lib/zeroBaseline";
 import { wouldRank } from "../lib/wouldRank";
 import { isCurrentBoard, modelPageHref } from "../lib/boardScope";
 
@@ -114,16 +115,9 @@ export default function ModelLeaderboard({
 }) {
   const [sensitivityView, setSensitivityView] =
     useState<SensitivityViewId>("household");
-  // Headline scoring: defaults to "exact" — the deployability bar. A
-  // prediction counts only if it matches the PolicyEngine reference to the
-  // dollar (for amounts) or to the eligibility flag (for booleans), which is
-  // the bar a tax filer, benefit estimator, or caseworker actually has to
-  // clear. Because this leaderboard is household-impact-weighted, the
-  // weighting down-weights the zero-reference outputs that a hedge-to-zero
-  // model gets for free, so weighted exact is NOT compressed near the
-  // unweighted zero share and discriminates between models about as well as
-  // within-1%. Within-1% (near-miss tolerance) and Continuous (partial
-  // credit) are a click away.
+  // Headline scoring defaults to "exact": within one currency unit for
+  // amounts or a matching eligibility flag. Within-1% (near-miss tolerance)
+  // and Continuous (partial credit) are a click away.
   const [scoringMode, setScoringMode] = useState<
     "exact" | "within1pct" | "continuous"
   >("exact");
@@ -172,55 +166,44 @@ export default function ModelLeaderboard({
   // app/tests/canonicalScore.test.ts). It mirrors Python's scorer: split
   // output-group weights across concrete rows in each household, renormalize
   // within the household, then average households equally.
-  const hitRateByModel = (field: "exact" | "within1pct" | "continuous") =>
-    canonicalScoreByModel({
+  const activeWeights = data.globalWeights?.[effectiveView];
+  const canRecomputeScores = Boolean(activeWeights);
+  const recomputed = useMemo(() => {
+    if (!canRecomputeScores) return null;
+    const input = {
       scenarioPredictions: data.scenarioPredictions,
-      weights: data.globalWeights?.[effectiveView],
+      weights: activeWeights,
       country: data.country,
       activeProgramIds,
       referenceFilter,
-      field,
-    });
-
-  const exactScoreByModel = useMemo(
-    () => hitRateByModel("exact"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, effectiveView, referenceFilter, activeProgramIds],
-  );
-  const within1pctScoreByModel = useMemo(
-    () => hitRateByModel("within1pct"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, effectiveView, referenceFilter, activeProgramIds],
-  );
-  const filteredContinuousByModel = useMemo(
-    () => hitRateByModel("continuous"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, effectiveView, referenceFilter, activeProgramIds],
-  );
-  const canRecomputeScores = Boolean(data.globalWeights?.[effectiveView]);
+      field: scoringMode,
+    };
+    return {
+      scores: canonicalScoreByModel(input),
+      baseline: zeroBaseline(input),
+    };
+  }, [
+    canRecomputeScores,
+    activeWeights,
+    data.scenarioPredictions,
+    data.country,
+    activeProgramIds,
+    referenceFilter,
+    scoringMode,
+  ]);
+  const baseline = recomputed?.baseline;
 
   const noTools = useMemo<ModelStat[]>(() => {
+    if (recomputed) {
+      return rankWithRecomputedScores(baseNoTools, recomputed.scores);
+    }
     if (scoringMode === "exact" || scoringMode === "within1pct") {
-      // Exact: percent of predictions that match the reference to the dollar
-      // (or to the boolean for eligibility flags). Within-1%: the analyst
-      // bar — rounding and tiny rate drift are OK, but not material misses.
-      // Weighted by the active variable weighting and recomputed from
-      // scenario rows so program filters renormalize the active set.
-      const weighted =
-        scoringMode === "exact" ? exactScoreByModel : within1pctScoreByModel;
-      if (canRecomputeScores) {
-        return rankWithRecomputedScores(baseNoTools, weighted);
-      }
       return rankWithFallbackScore(baseNoTools, (m) =>
         scoringMode === "exact" ? (m.exact ?? 0) : (m.within1pct ?? 0),
       );
     }
 
-    // Continuous mode. Use the recomputed weighted score for country views so
-    // program filters renormalize the active program weights.
-    if (canRecomputeScores) {
-      return rankWithRecomputedScores(baseNoTools, filteredContinuousByModel);
-    }
+    // Continuous mode without scenario weights.
     if (effectiveView === "household") {
       return rankWithFallbackScore(baseNoTools, (m) => m.score);
     }
@@ -231,11 +214,8 @@ export default function ModelLeaderboard({
     baseNoTools,
     effectiveView,
     sensitivityScoreByModel,
-    filteredContinuousByModel,
-    exactScoreByModel,
-    within1pctScoreByModel,
+    recomputed,
     scoringMode,
-    canRecomputeScores,
   ]);
   const noWeightedOutputs =
     canRecomputeScores && baseNoTools.length > 0 && noTools.length === 0;
@@ -532,6 +512,30 @@ export default function ModelLeaderboard({
             </div>
           ))
         )}
+        {baseline?.score !== undefined && !noWeightedOutputs && (
+          <div
+            role="row"
+            title="What a system would score by answering zero, or not eligible, for every output in this view. Most references are zero, so this line shows how much of a score that alone earns."
+            className="flex items-center justify-between gap-3 border-t border-dashed border-border px-4 py-4 md:grid md:grid-cols-12"
+          >
+            <div
+              role="rowheader"
+              className="min-w-0 md:col-span-9 md:col-start-2"
+            >
+              <div className="text-sm font-medium text-text">
+                Always answers zero
+              </div>
+              <div className="mt-1 text-xs text-text-secondary">
+                {`Reference line, not a model: ${currencySymbol}0 or not eligible for every output`}
+              </div>
+            </div>
+            <div role="cell" className="shrink-0 text-right md:col-span-2">
+              <Badge variant={accColor(baseline.score)}>
+                {baseline.score.toFixed(1)}%
+              </Badge>
+            </div>
+          </div>
+        )}
       </div>
 
       <details
@@ -597,7 +601,7 @@ export default function ModelLeaderboard({
                   [
                     "exact",
                     "Exact",
-                    `Percent of predictions that match the PolicyEngine reference within one ${currencyUnit} (eligibility flags match the boolean). Real-world policy decisions need this — close-but-not-right isn't deployable.`,
+                    `Percent of predictions that match the PolicyEngine reference within one ${currencyUnit} (eligibility flags match the boolean).`,
                   ],
                   [
                     "within1pct",
@@ -661,7 +665,7 @@ export default function ModelLeaderboard({
                   [
                     "positives",
                     "Positives only",
-                    "Restrict to cases where the PolicyEngine reference is non-zero (e.g., the household actually receives the benefit or owes the tax). Reveals competence on cases that matter, especially on zero-heavy slices like UK.",
+                    "Restrict to cases where the PolicyEngine reference is nonzero (the household receives the benefit or owes the tax). Most references are zero, so this view separates amounts from correct zeros.",
                   ],
                   [
                     "zeros",
@@ -763,6 +767,11 @@ export default function ModelLeaderboard({
           )}
         </div>
       </details>
+      {baseline && (
+        <p className="mt-2 px-4 text-xs text-text-secondary" aria-live="polite">
+          {`${baseline.nonzero} of ${baseline.total} scored outputs in this view have a nonzero reference.`}
+        </p>
+      )}
 
       {weights && weightedVariables.length > 0 && weightsCountry && (
         <details

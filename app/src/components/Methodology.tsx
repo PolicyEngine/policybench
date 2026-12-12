@@ -270,7 +270,7 @@ export default function Methodology({
             : " Person-level eligibility flags carry weight through PolicyEngine's paired per-capita value, so the LLM is graded only on the boolean call itself."}{" "}
           Missing or unparseable answers count as misses through the coverage
           multiplier. The leaderboard reports the exact-match rate as the
-          headline deployability bar, with within-1% as a near-miss-tolerant
+          headline, with within-1% as a near-miss-tolerant
           companion and bounded score, amount accuracy, and participation
           accuracy as further diagnostics. Equal-weight and budget-weighted
           variants are reported alongside for transparency. The leaderboard is a
