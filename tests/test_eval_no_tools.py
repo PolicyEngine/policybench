@@ -3692,10 +3692,10 @@ def test_gpt_6_2_and_6_3_requests_force_the_answer_tool_and_set_no_reasoning(
     default effort, which OpenAI's pages do not state. It also leaves out
     temperature, top_p, logprobs and top_logprobs, which OpenAI's
     latest-model guide says to omit for these models. The GPT-6.3 Astra
-    card, written 2026-12-11 before onboarding, sends the same request;
-    OpenAI's pages for it state neither a default effort nor whether tool
-    calling requires the Responses API, so its onboarding probes test this
-    request."""
+    card, written 2026-12-11 before onboarding, sends the same request.
+    The OpenAI model page and guides we checked for it state neither a
+    default effort nor whether tool calling requires the Responses API, so
+    its onboarding probes test this request."""
     from policybench.eval_no_tools import (
         ANSWER_FUNCTION_NAME,
         _answer_contract_for_model,

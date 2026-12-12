@@ -209,10 +209,11 @@ MODEL_CARDS: dict[str, ModelCard] = {
     # - explanation_chunk_size None keeps the canonical whole-scenario
     #   request, which passed 16/16.
     # - thinking_budget True selects the thinking class. OpenAI lists low,
-    #   medium, high, xhigh and max, omits none and minimal, and states no
-    #   default effort (model page above and
+    #   medium, high, xhigh and max and omits none and minimal. The model
+    #   page above and the guides at
     #   https://developers.openai.com/api/docs/guides/reasoning and
-    #   https://developers.openai.com/api/docs/guides/latest-model). The
+    #   https://developers.openai.com/api/docs/guides/latest-model state no
+    #   default effort for this model. The
     #   harness sends no reasoning parameter and leaves the Responses beta
     #   for persistent reasoning unused
     #   (https://developers.openai.com/api/docs/guides/persistent-reasoning).
@@ -229,7 +230,8 @@ MODEL_CARDS: dict[str, ModelCard] = {
     #   harness sends max_output_tokens directly to OpenAI's Responses API.
     # - expected_cost_per_scenario_usd is 0.053. `policybench onboard` derived
     #   this estimate from the whole-scenario probe at OpenAI's list rates.
-    #   The two-household smoke cost $0.0944.
+    #   The harness reconstructed the two-household smoke's cost as $0.0944
+    #   at OpenAI's Standard rates.
     # Both smoke cache entries name gpt-6.3-astra with no dated snapshot.
     "gpt-6.3-astra": ModelCard(
         litellm_id="gpt-6.3-astra",
@@ -242,9 +244,11 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "tokens) and 16/16 whole-scenario (828 completion tokens) on the "
             "Responses API. Both probes finished with status completed. "
             "Onboarding estimated $0.053 per scenario at OpenAI's list rates. "
-            "OpenAI states no default reasoning effort, and the harness sends "
-            "no reasoning parameter. A two-household smoke parsed 36/36 "
-            "outputs for $0.0944 with no budget escalation. Its two requests "
+            "The OpenAI model page and guides we checked state no default "
+            "reasoning effort for it, and the harness sends no reasoning "
+            "parameter. A two-household smoke parsed 36/36 outputs with no "
+            "budget escalation; the harness reconstructed its cost as $0.0944 "
+            "at Standard rates. Its two requests "
             "used 221 and 43 reasoning tokens and at most 857 of the 16,384 "
             "starting tokens (5%). Both smoke cache entries name "
             "gpt-6.3-astra with no dated snapshot."
