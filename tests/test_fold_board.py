@@ -1,9 +1,12 @@
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from policybench.fold_board import FoldError, fold_board
 
@@ -94,6 +97,68 @@ def test_excludes_short_run(board, tmp_path):
     assert result["models"] == 2
 
 
+@pytest.mark.parametrize("export", [False, True])
+def test_rejects_wrong_grid_with_matching_count(board, tmp_path, export):
+    base_path, scoring = board
+    add = tmp_path / "new.csv"
+    frame = predictions("model-c", 3)
+    frame.loc[[0, 4], "variable"] = "var_extra"
+    frame.iloc[::-1].to_csv(add, index=False)
+
+    with pytest.raises(FoldError) as error:
+        fold_board(base_path, [add], scoring, tmp_path / "out", export=export)
+
+    assert "model-c" in str(error.value)
+    assert "missing ('scenario_000', 'var_0')" in str(error.value)
+    assert "extra ('scenario_000', 'var_extra')" in str(error.value)
+    assert not (tmp_path / "out").exists()
+
+
+def test_rejects_incomplete_keys(board, tmp_path):
+    base_path, scoring = board
+    add = tmp_path / "new.csv"
+    frame = predictions("model-c", 3)
+    frame.loc[0, "variable"] = ""
+    frame.to_csv(add, index=False)
+    with pytest.raises(FoldError, match="missing.*variable"):
+        fold_board(base_path, [add], scoring, tmp_path / "out", export=False)
+
+
+def test_rejects_inconsistent_base_grids(board, tmp_path):
+    base_path, scoring = board
+    base = pd.read_csv(base_path)
+    base.loc[base.index[-1], "scenario_id"] = "other"
+    base.to_csv(base_path, index=False)
+
+    with pytest.raises(FoldError, match="model-b.*missing.*extra"):
+        fold_board(base_path, [], scoring, tmp_path / "out", export=False)
+
+
+@settings(max_examples=20, deadline=None)
+@given(
+    st.lists(st.tuples(st.integers(0, 9), st.integers(0, 9)), min_size=1, unique=True)
+)
+def test_fold_requires_the_same_pairs_in_any_order(pairs):
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        base, add = root / "base.csv", root / "new.csv"
+        frame = pd.DataFrame(pairs, columns=["scenario_id", "variable"])
+        frame.assign(model="base").to_csv(base, index=False)
+        new = frame.iloc[::-1].assign(model="new")
+        new.to_csv(add, index=False)
+        scoring = root / "scoring"
+        scoring.mkdir()
+        result = fold_board(base, [add], scoring, root / "out", export=False)
+        assert result["folded"] == ["new"]
+
+        # A leading zero changes the identifier, even in an all-numeric column.
+        new["scenario_id"] = new["scenario_id"].astype(str)
+        new.loc[0, "scenario_id"] = "0" + new.loc[0, "scenario_id"]
+        new.to_csv(add, index=False)
+        with pytest.raises(FoldError, match="missing.*extra"):
+            fold_board(base, [add], scoring, root / "out", export=False)
+
+
 def test_rejects_duplicate_rows(board, tmp_path):
     base_path, scoring = board
     dupes = predictions("model-c", 3)
@@ -140,6 +205,51 @@ def test_unbalanced_base_raises(board, tmp_path):
     frame.to_csv(base_path, index=False)
     with pytest.raises(FoldError, match="unequal per-model row counts"):
         fold_board(base_path, [], scoring, tmp_path / "out", export=False)
+
+
+@pytest.mark.parametrize("export", [False, True])
+@pytest.mark.parametrize("alias", ["direct", "directory", "source_file", "hardlink"])
+def test_overlap_refuses_before_staging(board, tmp_path, export, alias):
+    base_path, scoring = board
+    out = tmp_path / "out"
+    out.mkdir()
+    us = out / "us"
+    if alias == "direct":
+        scoring = scoring.rename(us)
+    elif alias == "directory":
+        us.symlink_to(scoring, target_is_directory=True)
+    else:
+        us.mkdir()
+        (us / "reference_outputs.csv").write_text("stale")
+        if alias == "source_file":
+            source = scoring / "scenarios.csv.meta.json"
+            source.symlink_to(us / "reference_outputs.csv")
+        else:
+            (us / "scenarios.csv").hardlink_to(scoring / "scenarios.csv")
+
+    before = {p: p.read_bytes() for p in [*scoring.iterdir(), *us.iterdir()]}
+    with pytest.raises(FoldError, match="overlap"):
+        fold_board(base_path, [], scoring, out, export=export)
+
+    assert {p: p.read_bytes() for p in before} == before
+    assert not (us / "predictions.csv").exists()
+    assert not (out / "by_model").exists()
+
+
+def test_prediction_output_cannot_overwrite_an_input(board, tmp_path):
+    base_path, scoring = board
+    add = tmp_path / "new.csv"
+    predictions("model-c", 3).to_csv(add, index=False)
+    out = tmp_path / "out"
+    (out / "us").mkdir(parents=True)
+    (out / "us" / "predictions.csv").symlink_to(add)
+    original = add.read_bytes()
+
+    with pytest.raises(FoldError, match="overlap"):
+        fold_board(base_path, [add], scoring, out, export=False)
+
+    assert add.read_bytes() == original
+    assert not (out / "by_model").exists()
 
 
 def test_fold_copies_the_reference_sidecar(board, tmp_path):
