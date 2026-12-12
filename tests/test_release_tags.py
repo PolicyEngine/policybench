@@ -710,6 +710,59 @@ def test_an_older_release_main_points_back_at_is_left_alone(scratch, github):
     assert github.writes == [] and github.tags[T1] == root
 
 
+@pytest.mark.parametrize("digest", [SHAS["c"], None])
+def test_reachable_older_tag_does_not_hide_an_unverified_asset(scratch, github, digest):
+    root = git(scratch.root, "rev-parse", "HEAD")
+    scratch.release(T1, SHAS["a"])
+    start = scratch.release(T2, SHAS["b"])
+    scratch.release(T1, SHAS["a"])
+    github.tags[T1] = root
+    github.release(T1, digest)
+
+    (plan,) = rt.plan_landed(start, **where(scratch))
+    assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
+    assert ("no sha256" if digest is None else "no commit on main") in plan.reason
+    assert github.writes == []
+
+
+def test_another_pre_cutoff_digest_does_not_match_the_later_pointer(scratch, github):
+    scratch.release(T1, SHAS["a"])
+    previous = scratch.release(T1, SHAS["c"])
+    start = scratch.release(T2, SHAS["b"])
+    scratch.release(T1, SHAS["a"])
+    github.tags[T1] = previous
+    github.release(T1, SHAS["c"])
+
+    (plan,) = rt.plan_landed(start, **where(scratch))
+    assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
+    assert "differs from the later pointer" in plan.reason
+    assert github.writes == []
+
+
+@pytest.mark.parametrize("sealed", [False, True])
+def test_older_asset_changed_between_planning_and_skip(
+    scratch, github, monkeypatch, sealed
+):
+    root = git(scratch.root, "rev-parse", "HEAD")
+    board = scratch.release(T1, SHAS["a"])
+    start = scratch.release(T2, SHAS["b"])
+    scratch.release(T1, SHAS["a"])
+    github.tags[T1] = board if sealed else root
+    github.release(T1, SHAS["a"])
+    fetch = rt.fetch_release
+
+    def replace_after_read(repo, tag):
+        release = fetch(repo, tag)
+        github.release(tag, SHAS["c"])
+        return release
+
+    monkeypatch.setattr(rt, "fetch_release", replace_after_read)
+    (plan,) = rt.plan_landed(start, **where(scratch))
+    assert (plan.tag, plan.action, plan.board) == (T1, "leave", None)
+    assert "changed during planning" in plan.reason
+    assert github.writes == []
+
+
 def test_an_older_release_tagged_on_a_merged_side_branch_is_left_alone(scratch, github):
     # T1's tag names a commit from a side branch merged before sealing began:
     # in the start's history, though not on main's first-parent line.
