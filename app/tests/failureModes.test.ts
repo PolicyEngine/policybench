@@ -6,19 +6,26 @@ import FailureModes, { ErrorReadPatterns } from "../src/components/FailureModes"
 import { isBinaryVariable, type BenchData } from "../src/types";
 import { getVariableExplainer } from "../src/variableExplainers";
 
-function usData(variables: string[]): BenchData {
+function countryData(
+  country: BenchData["country"],
+  variables: string[],
+): BenchData {
   return {
-    country: "us",
+    country,
     heatmap: [],
     failureModes: {
       programs: variables.map((variable) => ({
         variable,
-        isBinary: isBinaryVariable(variable, "us"),
+        isBinary: isBinaryVariable(variable, country),
         overallCorrectPct: 50,
       })),
       households: [],
     },
   } as unknown as BenchData;
+}
+
+function usData(variables: string[]): BenchData {
+  return countryData("us", variables);
 }
 
 function renderNotes(variables: string[]): string {
@@ -27,9 +34,12 @@ function renderNotes(variables: string[]): string {
   );
 }
 
-function renderCard(variable: string): string {
+function renderCard(
+  variable: string,
+  country: BenchData["country"] = "us",
+): string {
   return renderToStaticMarkup(
-    createElement(FailureModes, { data: usData([variable]) }),
+    createElement(FailureModes, { data: countryData(country, [variable]) }),
   ).replace(/<[^>]+>/g, "");
 }
 
@@ -43,9 +53,28 @@ test("the card guide distinguishes the two amount tolerances", () => {
     "On the leaderboard, we accept answers within $1 of any reference amount by default",
   );
   expect(text).not.toContain("stricter");
-  expect(text).toContain("Dollar target");
+  expect(text).toContain("Amount target");
+  expect(text).not.toContain("Dollar target");
   expect(text).toContain("Positive-amount cases");
   expect(text).toContain("Zero-amount cases");
+});
+
+test("the UK card guide uses pounds", () => {
+  const text = renderCard("universal_credit", "uk");
+  expect(text).toContain("For a reference of zero, we allow an error of up to £1");
+  expect(text).toContain(
+    "On the leaderboard, we accept answers within £1 of any reference amount by default",
+  );
+  expect(text).not.toContain("$1");
+  expect(text).toContain("Amount target");
+  expect(text).not.toContain("Dollar target");
+});
+
+test("the card guide ends with the leaderboard rule", () => {
+  const text = renderCard("snap");
+  expect(text.indexOf("For eligibility flags")).toBeLessThan(
+    text.indexOf("On the leaderboard"),
+  );
 });
 
 test("person-level eligibility cards report cases", () => {
@@ -61,7 +90,7 @@ test("person-level eligibility cards report cases", () => {
     expect(text).toContain("Eligibility flag");
     expect(text).toContain("Positive cases");
     expect(text).toContain("Negative cases");
-    expect(text).not.toContain("Household boolean");
+    expect(text).not.toContain("Household eligibility flag");
     expect(text).not.toContain("Positive households");
     expect(text).not.toContain("Negative households");
   }
@@ -73,7 +102,8 @@ test("school meal cards still report households", () => {
     "reduced_price_school_meals_eligible",
   ]) {
     const text = renderCard(variable);
-    expect(text).toContain("Household boolean");
+    expect(text).toContain("Household eligibility flag");
+    expect(text).not.toContain("Household boolean");
     expect(text).toContain("Positive households");
     expect(text).toContain("Negative households");
   }

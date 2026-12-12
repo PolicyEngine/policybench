@@ -42,10 +42,14 @@ function ProgramCard({
   country: BenchData["country"];
 }) {
   const [targetLabel, positiveLabel, zeroLabel] = !program.isBinary
-    ? ["Dollar target", "Positive-amount cases", "Zero-amount cases"]
+    ? ["Amount target", "Positive-amount cases", "Zero-amount cases"]
     : program.variable.startsWith("person_")
       ? ["Eligibility flag", "Positive cases", "Negative cases"]
-      : ["Household boolean", "Positive households", "Negative households"];
+      : [
+          "Household eligibility flag",
+          "Positive households",
+          "Negative households",
+        ];
 
   return (
     <div className="card px-5 py-5">
@@ -212,10 +216,10 @@ export default function FailureModes({ data }: { data: BenchData }) {
           On these cards, we accept answers{" "}
           <span className="text-text">within 10% of a nonzero reference amount</span>.
           For a reference of zero, we allow an error of up to {tolerance}.
-          On the leaderboard, we accept answers within {tolerance} of any
-          reference amount by default.
           For eligibility flags, we require an exact match and show accuracy
           separately for positive and negative cases.
+          On the leaderboard, we accept answers within {tolerance} of any
+          reference amount by default.
         </p>
       </div>
 
