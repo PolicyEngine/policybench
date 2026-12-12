@@ -24,7 +24,7 @@ def test_load_reference_scenarios_reuses_existing_manifest(tmp_path):
             country="us",
             exclude_scenario_manifest=None,
             num_scenarios=999,
-            seed=1,
+            seed=None,
         )
     )
 
@@ -51,6 +51,6 @@ def test_load_reference_scenarios_rejects_country_mismatch(tmp_path):
                 country="us",
                 exclude_scenario_manifest=None,
                 num_scenarios=100,
-                seed=42,
+                seed=None,
             )
         )

@@ -13,6 +13,7 @@ from policybench.config import (
     DEFAULT_PROGRAM_SET,
     MODELS,
     PROGRAMS,
+    SEED,
     get_programs,
 )
 from policybench.judge_template import (
@@ -75,6 +76,14 @@ def _slice_scenarios(scenarios: list, start: int, end: int | None) -> list:
     return scenarios[start:end]
 
 
+def _check_manifest_country(scenarios: list, country: str) -> None:
+    if any(scenario.country != country for scenario in scenarios):
+        raise SystemExit(
+            "Scenario manifest country does not match the requested "
+            f"`--country={country}`."
+        )
+
+
 def _load_eval_scenarios(args) -> list:
     from policybench.scenarios import generate_scenarios, load_scenarios_from_manifest
 
@@ -88,11 +97,15 @@ def _load_eval_scenarios(args) -> list:
             )
         return generate_scenarios(
             n=args.num_scenarios,
-            seed=args.seed,
+            seed=SEED if args.seed is None else args.seed,
             excluded_household_ids=excluded_household_ids,
             country=args.country,
         )
 
+    if args.seed is not None or args.exclude_scenario_manifest is not None:
+        raise SystemExit(
+            "--seed and --exclude-scenario-manifest require --regenerate-scenarios."
+        )
     manifest_path = Path(args.scenario_manifest)
     if not manifest_path.exists():
         raise SystemExit(
@@ -108,11 +121,7 @@ def _load_eval_scenarios(args) -> list:
             f"`--num-scenarios` is {args.num_scenarios}. Use the manifest size "
             "or regenerate scenarios explicitly."
         )
-    if any(scenario.country != args.country for scenario in scenarios):
-        raise SystemExit(
-            "Scenario manifest country does not match the requested "
-            f"`--country={args.country}`."
-        )
+    _check_manifest_country(scenarios, args.country)
     return scenarios
 
 
@@ -120,14 +129,18 @@ def _load_reference_scenarios(args) -> tuple[list, str | None]:
     from policybench.scenarios import generate_scenarios, load_scenarios_from_manifest
 
     if args.scenario_manifest:
-        scenarios = load_scenarios_from_manifest(args.scenario_manifest)
-        if any(scenario.country != args.country for scenario in scenarios):
+        if args.seed is not None or args.exclude_scenario_manifest is not None:
             raise SystemExit(
-                "Scenario manifest country does not match the requested "
-                f"`--country={args.country}`."
+                "Cannot use --seed or --exclude-scenario-manifest with "
+                "--scenario-manifest. Omit the manifest to sample households."
             )
+        scenarios = load_scenarios_from_manifest(args.scenario_manifest)
+        _check_manifest_country(scenarios, args.country)
         return scenarios, args.scenario_manifest
 
+    # Keep the seed in the reference metadata in sync with the sample.
+    if args.seed is None:
+        args.seed = SEED
     excluded_household_ids = None
     if args.exclude_scenario_manifest:
         from policybench.scenarios import load_excluded_household_ids
@@ -157,7 +170,7 @@ def main():
         "-o", "--output", default="results/local/reference_outputs.csv"
     )
     gt_parser.add_argument("-n", "--num-scenarios", type=int, default=100)
-    gt_parser.add_argument("--seed", type=int, default=42)
+    gt_parser.add_argument("--seed", type=int)
     gt_parser.add_argument(
         "--country",
         choices=sorted(COUNTRY_PROGRAMS),
@@ -221,7 +234,7 @@ def main():
         default="results/local/no_tools/predictions.csv",
     )
     nt_parser.add_argument("-n", "--num-scenarios", type=int, default=100)
-    nt_parser.add_argument("--seed", type=int, default=42)
+    nt_parser.add_argument("--seed", type=int)
     nt_parser.add_argument(
         "--country",
         choices=sorted(COUNTRY_PROGRAMS),
@@ -304,7 +317,7 @@ def main():
         help="Directory for per-run prediction CSVs",
     )
     ntr_parser.add_argument("-n", "--num-scenarios", type=int, default=100)
-    ntr_parser.add_argument("--seed", type=int, default=42)
+    ntr_parser.add_argument("--seed", type=int)
     ntr_parser.add_argument(
         "--country",
         choices=sorted(COUNTRY_PROGRAMS),
@@ -623,7 +636,7 @@ def main():
         "--prototype",
         action="store_true",
         help="Use the 2026-10-05 prototype's parameters (answers truncated to "
-        "whole dollars, eligibility outputs never flagged); explicit flags "
+        "whole dollars, dollar tolerance for eligibility outputs); explicit flags "
         "still override",
     )
     consensus_parser.add_argument("--min-models", type=int, default=None)
@@ -640,8 +653,9 @@ def main():
         "--binary-outputs",
         choices=["mismatch", "skip"],
         default=None,
-        help="Eligibility outputs: wrong when the flag differs (mismatch, the "
-        "default) or judged by the dollar tolerance and so never flagged (skip)",
+        help="For eligibility outputs, mismatch (default) checks exact equality. "
+        "With skip, the trigger applies the dollar tolerance to eligibility "
+        "outputs too. A 0/1 difference exceeds any tolerance under $1.",
     )
 
     adversary_prepare_parser = subparsers.add_parser(
@@ -895,8 +909,8 @@ def main():
     analyze_parser.add_argument(
         "-s",
         "--scenario-manifest",
-        default="results/local/scenarios.csv",
-        help="CSV file with scenario metadata for dashboard export",
+        help="CSV file with scenario metadata for dashboard export. "
+        "If omitted, use results/local/scenarios.csv when available.",
     )
     analyze_parser.add_argument(
         "-o",
@@ -1393,6 +1407,7 @@ def main():
         from policybench.scenarios import load_scenarios_from_manifest
 
         scenarios = load_scenarios_from_manifest(args.scenario_manifest)
+        _check_manifest_country(scenarios, args.country)
         programs = get_programs(args.country, args.program_set)
         models = _parse_models(args.models)
         run_dir = Path(args.output_dir)
@@ -1474,7 +1489,10 @@ def main():
         from policybench.audit import collect_audit
 
         country_dir = Path(args.country_dir)
-        out = collect_audit(country_dir, Path(args.audit_dir))
+        try:
+            out = collect_audit(country_dir, Path(args.audit_dir))
+        except FileNotFoundError as exc:
+            raise SystemExit(str(exc)) from exc
         template, prompt_hash = out["template"], out["prompt_hash"]
         if not (template.empty and prompt_hash.empty):
             # A verdict judged on other words than its prompt.md's is not
@@ -1563,6 +1581,8 @@ def main():
     elif args.command == "adversary-prepare":
         from policybench.consensus import load_payload
         from policybench.reference_adversary import (
+            STAGE1_PROMPT,
+            _case_id,
             build_adversary_cases,
             load_derivations,
             prepare_adversary,
@@ -1581,6 +1601,7 @@ def main():
         # Held references first, so "not flagged" means not flagged at all.
         unheld = flags
         held_report = None
+        protected_ids = {_case_id(args.country, sid, var) for sid, var in skipped}
         if args.held_references:
             from policybench.consensus import (
                 ConsensusParams,
@@ -1591,7 +1612,6 @@ def main():
                 apply_held_references,
                 load_held_references,
             )
-            from policybench.reference_adversary import STAGE1_PROMPT
 
             # A hold is checked against the payload it is applied with, so the
             # flags must be that payload's: flags from an older payload would
@@ -1629,26 +1649,7 @@ def main():
             held_cases = build_adversary_cases(
                 payload, [flag for flag in flags if id(flag) not in unheld_ids]
             )
-            # Preparing removes the directory of a case no longer listed.
-            # Preparation itself writes only the stage-1 prompt there, so
-            # anything else is a runner's: a verdict, or what an interrupted
-            # run left behind.
-            runner_files = [
-                case.case_id
-                for case in held_cases
-                if (adversary_dir / "cases" / case.case_id).is_dir()
-                and any(
-                    child.name != STAGE1_PROMPT
-                    for child in (adversary_dir / "cases" / case.case_id).iterdir()
-                )
-            ]
-            if runner_files:
-                raise SystemExit(
-                    f"adversary-prepare: {adversary_dir} holds a runner's files "
-                    f"for cells now listed as held ({', '.join(runner_files)}), and "
-                    "preparing would delete them; prepare into a new directory "
-                    "or move those case directories aside"
-                )
+            protected_ids.update(case.case_id for case in held_cases)
             for row in held_report["not_applied"]:
                 # A record that no longer applies leaves its cell to the pass,
                 # which judges it unless another audit covers it.
@@ -1662,6 +1663,21 @@ def main():
                 "payload_sha256": payload_sha256,
                 **held_report,
             }
+        # Preparation removes unlisted cases. Only the stage-1 prompt belongs
+        # to preparation itself. A runner may have left other files mid-run.
+        runner_files = []
+        for case_id in sorted(protected_ids):
+            case_dir = adversary_dir / "cases" / case_id
+            if case_dir.is_dir() and any(
+                child.name != STAGE1_PROMPT for child in case_dir.iterdir()
+            ):
+                runner_files.append(case_id)
+        if runner_files:
+            raise SystemExit(
+                f"adversary-prepare: {adversary_dir} holds a runner's files for "
+                f"cells now listed as held or skipped ({', '.join(runner_files)}). "
+                "Prepare into a new directory or move those case directories aside."
+            )
         kept = [f for f in unheld if (f["scenario_id"], f["variable"]) not in skipped]
         derivations = (
             load_derivations(Path(args.annotations_dir), args.country)
@@ -1849,6 +1865,11 @@ def main():
             print(f"{name}: {path}")
 
     elif args.command == "analyze":
+        if args.scenario_manifest is None:
+            args.scenario_manifest = "results/local/scenarios.csv"
+        elif not Path(args.scenario_manifest).is_file():
+            raise SystemExit(f"Scenario manifest not found at {args.scenario_manifest}")
+
         import pandas as pd
 
         from policybench.analysis import (
