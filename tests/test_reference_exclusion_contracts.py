@@ -1,9 +1,12 @@
 """Validation and scoring contracts for reference exclusions."""
 
 import json
+from io import StringIO
 
 import pandas as pd
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from policybench.reference_exclusions import (
     FILENAME,
@@ -212,6 +215,18 @@ def test_no_exclusions_returns_empty_slice():
     pd.testing.assert_frame_equal(reference, original, check_exact=True)
     pd.testing.assert_frame_equal(scored, expected_scored)
     pd.testing.assert_frame_equal(excluded, expected_excluded)
+
+
+@given(scenario_id=st.one_of(st.integers(), st.text(min_size=1)))
+@example(scenario_id="scenario_001")
+def test_split_rejects_exclusion_for_header_only_reference(scenario_id):
+    reference = pd.read_csv(StringIO("scenario_id,variable,value\n"))
+    exclusions = [_entry(scenario_id=scenario_id)]
+
+    with pytest.raises(ReferenceExclusionError, match="not a reference"):
+        verify_exclusions_against_reference(reference, exclusions)
+    with pytest.raises(ReferenceExclusionError, match="not a reference"):
+        split_reference(reference, exclusions)
 
 
 def test_split_refuses_a_mismatched_frozen_value():
