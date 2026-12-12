@@ -72,6 +72,9 @@ test("the UK card guide uses pounds", () => {
 
 test("the card guide ends with the leaderboard rule", () => {
   const text = renderCard("snap");
+  expect(text).toContain(
+    "For eligibility flags, we require an exact match and show accuracy separately for positive and negative cases",
+  );
   expect(text.indexOf("For eligibility flags")).toBeLessThan(
     text.indexOf("On the leaderboard"),
   );
