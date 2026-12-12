@@ -734,8 +734,7 @@ def test_sample_refusal_preserves_country_analysis(tmp_path, monkeypatch):
     reference.write_text("scenario_id,variable,value\ns001,snap,100\n")
     pin = hashlib.sha256(reference.read_bytes()).hexdigest()
     (country_dir / "scenarios.csv").write_text(
-        "scenario_id,state,num_adults,num_children,total_income\n"
-        "s001,CA,1,0,10000\n"
+        "scenario_id,state,num_adults,num_children,total_income\ns001,CA,1,0,10000\n"
     )
     (country_dir / "predictions.csv").write_text(
         "model,scenario_id,variable,prediction\nmodel-a,s001,snap,100\n"
