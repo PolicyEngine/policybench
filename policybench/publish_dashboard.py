@@ -9,6 +9,7 @@ hash) when ``app/src/data.json`` is not present in the working tree.
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import subprocess
@@ -24,6 +25,10 @@ POINTER_VERSION = 1
 
 
 class PublishError(RuntimeError):
+    pass
+
+
+class _ReleaseNotFound(PublishError):
     pass
 
 
@@ -63,15 +68,45 @@ def _run_gh(args: list[str]) -> subprocess.CompletedProcess:
         ) from exc
     except subprocess.CalledProcessError as exc:
         detail = exc.stderr.strip() or exc.stdout.strip()
+        if args[:2] == ["release", "view"] and detail == "release not found":
+            raise _ReleaseNotFound(detail) from exc
         raise PublishError(f"gh {' '.join(args[:3])} failed: {detail}") from exc
 
 
-def _release_exists(repo: str, tag: str) -> bool:
+def _release_assets(repo: str, tag: str) -> set[str] | None:
+    """Return the asset names, or None only when the release does not exist."""
     try:
-        _run_gh(["release", "view", tag, "--repo", repo, "--json", "tagName"])
-        return True
-    except PublishError:
-        return False
+        result = _run_gh(["release", "view", tag, "--repo", repo, "--json", "assets"])
+    except _ReleaseNotFound:
+        return None
+    try:
+        return {item["name"] for item in json.loads(result.stdout)["assets"]}
+    except (ValueError, TypeError, KeyError) as exc:
+        raise PublishError(f"Cannot read release assets for {tag}") from exc
+
+
+def _verify_asset(repo: str, tag: str, asset: str, digest: str) -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        downloaded = Path(directory) / "asset"
+        _run_gh(
+            [
+                "release",
+                "download",
+                tag,
+                "--repo",
+                repo,
+                "--pattern",
+                glob.escape(asset),
+                "--output",
+                str(downloaded),
+            ]
+        )
+        with downloaded.open("rb") as handle:
+            actual = hashlib.file_digest(handle, "sha256").hexdigest()
+        if actual != digest:
+            raise PublishError(
+                f"{tag}/{asset} already exists with different bytes. Use a new tag."
+            )
 
 
 def build_pointer(
@@ -97,7 +132,7 @@ def publish_dashboard(
     pointer_output: str | Path | None = DEFAULT_POINTER_PATH,
     dry_run: bool = False,
 ) -> dict:
-    """Validate, upload, and write the artifact pointer. Returns the pointer."""
+    """Validate, upload or verify the asset, and write and return its pointer."""
     if (
         asset_name in {"", ".", ".."}
         or "\0" in asset_name
@@ -125,7 +160,8 @@ def publish_dashboard(
     )
 
     if not dry_run:
-        if not _release_exists(repo, tag):
+        assets = _release_assets(repo, tag)
+        if assets is None:
             # The release must exist before its PR merges, because CI and
             # Vercel download the asset the PR's pointer names. GitHub puts the
             # new tag on main as it stands now; the Seal release workflow moves
@@ -145,22 +181,15 @@ def publish_dashboard(
                     f"Dashboard data artifact.\n\nsha256: {digest}",
                 ]
             )
-        # gh names assets after the uploaded file, so stage a copy with the
-        # canonical asset name.
-        with tempfile.TemporaryDirectory() as staging:
-            staged = Path(staging) / asset_name
-            staged.write_bytes(raw)
-            _run_gh(
-                [
-                    "release",
-                    "upload",
-                    tag,
-                    str(staged),
-                    "--repo",
-                    repo,
-                    "--clobber",
-                ]
-            )
+        if assets and asset_name in assets:
+            _verify_asset(repo, tag, asset_name, digest)
+        else:
+            # Stage the validated bytes under their canonical name. If another
+            # publisher wins the race, let gh refuse the duplicate upload.
+            with tempfile.TemporaryDirectory() as staging:
+                staged = Path(staging) / asset_name
+                staged.write_bytes(raw)
+                _run_gh(["release", "upload", tag, str(staged), "--repo", repo])
 
     if pointer_output is not None:
         pointer_path = Path(pointer_output)

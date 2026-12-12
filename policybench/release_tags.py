@@ -328,13 +328,13 @@ def plan_landed(
     first-parent commit after ``after`` names it. A tag that ``after``'s own
     history names belongs to an earlier release, and its tag is re-pointed by
     hand. It is passed over when commits after ``after`` only name it with bytes
-    already named at or before ``after`` and the tag still names a commit in
-    ``after``'s history. Otherwise someone reused the release's name, replaced
-    its asset or deleted its tag. Unless the tag already names the board for
-    the release's current bytes, the plan then has no board, and its reason
-    says what clears it: push a deleted tag back, and seal the tag by hand when
-    a later commit names other bytes under it or the tag names a commit outside
-    ``after``'s history.
+    already named at or before ``after``, the release still holds those bytes,
+    and the tag names a commit in ``after``'s history. Otherwise someone reused
+    the release's name, replaced its asset or deleted its tag. A hand seal
+    clears the warning when the tag names the board for the bytes a later
+    commit names. Otherwise the plan has no board. Push a deleted tag back
+    and seal the tag by hand when a later commit names other bytes under it
+    or the tag names a commit outside ``after``'s history.
     The caller reports the tag instead of moving it. Any other plan with no board
     also stays in, for the caller to report.
     """
@@ -359,10 +359,13 @@ def plan_landed(
         if tag not in earlier_tags:
             plans.append(plan)
             continue
-        if plan.action == "sealed":
-            continue
+        # A tag can have named more than one digest before the cutoff.
+        # Only a digest a later pointer names can justify skipping this tag.
+        matches = (tag, plan.sha256) in named
         fix = "check the release and seal it by hand with seal-release --tag"
-        if any(pair[0] == tag and pair not in earlier_pairs for pair in named):
+        if plan.action == "sealed" and matches:
+            why = None
+        elif any(pair[0] == tag and pair not in earlier_pairs for pair in named):
             why = f"a commit on {ref} after the cutoff named other bytes under it"
             if not current:
                 why += " and its tag no longer exists"
@@ -371,12 +374,32 @@ def plan_landed(
             if reachable_from_start is None:
                 reachable_from_start = set(_git(root, "rev-list", start).split())
             if current in reachable_from_start:
-                continue
-            if current:
+                # Reachability alone says nothing about the release's bytes.
+                if plan.board is None:
+                    plans.append(plan)
+                    continue
+                why = None if matches else "its asset differs from the later pointer"
+                if not matches:
+                    fix = (
+                        "verify the asset against the later pointer and resolve the "
+                        "digest mismatch before sealing. Moving the tag alone cannot "
+                        "change the asset"
+                    )
+            elif current:
                 why = "its tag now names a commit outside the cutoff's history"
             else:
                 why = "its tag no longer exists"
                 fix = "push it back at the commit it named"
+        if why is None:
+            release = fetch_release(repo, tag)
+            if release and release.sha256 == plan.sha256:
+                continue
+            why = (
+                "its release asset changed during planning"
+                if release
+                else "its release disappeared during planning"
+            )
+            fix = "verify the release and its asset digest, then rerun the plan"
         plans.append(
             TagPlan(
                 tag,
