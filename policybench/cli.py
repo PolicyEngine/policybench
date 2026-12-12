@@ -938,7 +938,7 @@ def main():
     )
     runstore_sub = runstore_parser.add_subparsers(dest="runstore_command")
     runstore_import_parser = runstore_sub.add_parser(
-        "import", help="Import a run directory's predictions.csv into a SQLite db."
+        "import", help="Import one run. Identical imports preserve later repairs."
     )
     runstore_import_parser.add_argument(
         "--run-dir",
@@ -953,10 +953,14 @@ def main():
     runstore_import_parser.add_argument(
         "--run-id",
         default=None,
-        help="Run id to assign (default: inferred from CSV or run-dir name).",
+        help=(
+            "Override the CSV or directory ID. Export uses this ID if the CSV "
+            "has a run_id column. Import rejects mixed IDs even with an override."
+        ),
     )
     runstore_export_parser = runstore_sub.add_parser(
-        "export", help="Export a run's predictions back to CSV (byte-identical)."
+        "export",
+        help="Write current predictions to CSV. Output bytes can differ from input.",
     )
     runstore_export_parser.add_argument("--db", required=True, help="SQLite db path.")
     runstore_export_parser.add_argument(
@@ -966,7 +970,12 @@ def main():
         "-o", "--output", required=True, help="Destination CSV (.gz to compress)."
     )
     runstore_status_parser = runstore_sub.add_parser(
-        "status", help="Show counts by model/status and the missing-case count."
+        "status",
+        help=(
+            "Count gaps using observed models, scenarios and outputs only. "
+            "SQL resume counts null predictions as missing even when CSV resume "
+            "accepts them."
+        ),
     )
     runstore_status_parser.add_argument("--db", required=True, help="SQLite db path.")
     runstore_status_parser.add_argument(

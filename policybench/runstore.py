@@ -1,51 +1,14 @@
-"""Additive SQLite run store for PolicyBench benchmark artifacts.
+"""SQLite run store for PolicyBench benchmark artifacts.
 
-Today a benchmark run persists as ``predictions.csv`` (plus ``.meta.json``
-sidecars) with hand-rolled chunked resume, whole-response retries, and row
-repairs scattered across :mod:`policybench.eval_no_tools`,
-:mod:`policybench.retry_eval`, and :mod:`policybench.row_repair`. This module is
-a *purely additive* alternative store: it does not replace any of that yet. It
-gives a single ``run.db`` SQLite database per run directory that can:
+Import one predictions CSV per run ID. Repeating the same source leaves
+repairs intact. Export reconstructs the current rows in CSV order, using
+the stored ID for any run_id column. Original prediction, explanation and
+response text helps preserve numeric formatting, but neither CSV formatting
+nor compressed bytes have a general byte-equality guarantee.
 
-* import an existing ``predictions.csv`` / ``predictions.csv.gz`` losslessly,
-* export it back **byte-for-byte identically** for a clean run,
-* answer the resume question (which model x scenario x output cases are still
-  missing) directly from SQL, and
-* record/replace LLM responses with the same accepted-retry semantics the
-  existing retry pipeline uses (a later ``ok`` attempt marks the prior attempt's
-  rows ``replaced`` and supersedes the parsed predictions).
-
-Design notes
-------------
-The on-disk ``predictions.csv`` is the contract. It is emitted by pandas via
-``DataFrame.to_csv(index=False)`` and consumed by ``pandas.read_csv`` (see
-``eval_no_tools.py`` and ``full_run_export.py``). To guarantee a byte-identical export
-on any platform, the store keeps the **exact source text of every cell** and
-emits it verbatim, so no float is ever parsed-then-reformatted on the
-round-trip. This matters because both halves of a float round-trip are
-platform-dependent: pandas' default CSV parser (``xstrtod``) is fast but lossy
-and lands on different doubles on different builds, and sqlite renders
-REAL->TEXT with a version-dependent precision. (An earlier float-based approach
-passed on macOS but produced ``2297.333333333333`` instead of
-``2297.3333333333335`` on the Linux CI for exactly this reason.)
-
-Concretely: response-level columns are stashed as their exact strings under
-``responses.usage_json["_csv"]``; prediction/explanation source text is stashed
-under ``predictions.extra_json`` as ``_raw_*``. The typed columns
-(``prediction`` REAL, ``responses.cost_usd``/``latency_s``, ``usage_json``
-tokens) remain for querying. Export prefers the verbatim strings and emits those
-columns as ``object`` dtype so ``to_csv`` writes them as-is. Remaining typed
-columns are rebuilt to the recorded pandas emit-dtype (an all-empty column reads
-back as ``float64`` and must emit as empty strings), and the original column
-order and row order are restored from per-run metadata.
-
-To stay faithful while still offering a useful semantic schema, every known
-prediction column is mapped onto typed store columns and anything left over for
-a given run is stashed verbatim in ``predictions.extra_json``. Export reassembles
-the original column order from the stored CSV schema, so unknown/long-tail
-columns survive a round-trip.
-
-Stdlib ``sqlite3`` only; no new dependencies.
+The store retains response attempts and one prediction per output key.
+SQL resume requires a non-null value even when CSV resume accepts a row
+with no value. The status report infers coverage from observed outputs.
 """
 
 from __future__ import annotations
@@ -181,33 +144,29 @@ def _json_dumps(obj: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _read_predictions_dataframe(path: str | Path) -> pd.DataFrame:
-    """Read plain or gzipped predictions, keeping IDs like 0 and 00 distinct."""
-    return pd.read_csv(path, dtype={"scenario_id": "string"})
-
-
-def _read_predictions_raw_strings(path: str | Path) -> pd.DataFrame:
-    """Read a predictions CSV preserving every cell as its exact source text.
-
-    ``dtype=str, keep_default_na=False, na_filter=False`` means no value is ever
-    parsed into a float, so no float-to-text conversion (by sqlite, json, numpy,
-    or pandas, whose formatting can differ by version/platform) can corrupt the
-    byte-identical export. These exact strings are stashed per response and
-    emitted verbatim on export; see ``_response_record_from_csv``.
-    """
-    path = Path(path)
-    read_kwargs = dict(dtype=str, keep_default_na=False, na_filter=False)
-    if path.suffix == ".gz" or path.name.endswith(".csv.gz"):
-        with gzip.open(path, "rb") as handle:
-            data = handle.read()
-        return pd.read_csv(io.BytesIO(data), **read_kwargs)
-    return pd.read_csv(path, **read_kwargs)
+def _read_predictions(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, str]:
+    """Parse both views and hash the same source bytes, including gzip headers."""
+    source = path.read_bytes()
+    digest = hashlib.sha256(source).hexdigest()
+    data = io.BytesIO(gzip.decompress(source) if path.suffix == ".gz" else source)
+    frame = pd.read_csv(data, dtype={"scenario_id": "string"})
+    data.seek(0)
+    raw = pd.read_csv(data, dtype=str, na_filter=False)
+    # Preserve literal keys (including leading zeros and NA-like strings)
+    # before testing identity or uniqueness and recording export dtypes.
+    for col in _KEY_COLUMNS:
+        if col not in raw or raw[col].str.strip().eq("").any():
+            raise ValueError(f"Missing prediction key: {col}")
+        frame[col] = raw[col]
+    if _RUN_ID_COLUMN in raw:
+        frame[_RUN_ID_COLUMN] = raw[_RUN_ID_COLUMN]
+    return frame, raw, digest
 
 
 def _emit_dtype(series: pd.Series) -> str:
     """Return a stable token describing how to rebuild this column on export.
 
-    The token captures the distinctions that matter for byte-identical
+    The token captures the distinctions that matter for consistent
     ``to_csv`` output: float vs int vs bool vs object/string. All-empty columns
     arrive as ``float64`` and must be rebuilt as ``float64`` (so they emit as
     empty strings, not the literal ``nan``/``None``).
@@ -231,7 +190,7 @@ def _csv_schema(frame: pd.DataFrame) -> dict[str, Any]:
 
 
 def _coerce_column(values: pd.Series, emit_dtype: str) -> pd.Series:
-    """Rebuild a column to its recorded emit-dtype for byte-identical export."""
+    """Rebuild a column to its recorded emit-dtype."""
     if emit_dtype == "bool":
         return values.astype(bool)
     if emit_dtype == "int64":
@@ -413,6 +372,31 @@ class RunStore:
         the resume query, or richer structures (e.g. the CSV schema for
         ``output_set``). They are stored as JSON verbatim.
         """
+        with self._conn:
+            self._write_run(
+                run_id,
+                country=country,
+                condition=condition,
+                scenario_manifest_sha256=scenario_manifest_sha256,
+                model_set=model_set,
+                output_set=output_set,
+                meta=meta,
+                created_at=created_at,
+            )
+        return run_id
+
+    def _write_run(
+        self,
+        run_id: str,
+        *,
+        country: str | None = None,
+        condition: str | None = None,
+        scenario_manifest_sha256: str | None = None,
+        model_set: Sequence[str] | dict[str, str] | None = None,
+        output_set: Sequence[str] | dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
+        created_at: str | None = None,
+    ) -> None:
         self._conn.execute(
             """
             INSERT INTO runs (
@@ -439,8 +423,6 @@ class RunStore:
                 _json_dumps(meta) if meta is not None else None,
             ),
         )
-        self._conn.commit()
-        return run_id
 
     def get_run(self, run_id: str) -> dict[str, Any] | None:
         row = self._conn.execute(
@@ -484,8 +466,44 @@ class RunStore:
         """
         if status not in STATUS_VALUES:
             raise ValueError(f"status must be one of {STATUS_VALUES!r}, got {status!r}")
-        if call_id is None:
-            call_id = f"{model}:{scenario_id}"
+        with self._conn:
+            self._write_response(
+                run_id,
+                model,
+                scenario_id,
+                attempt=attempt,
+                status=status,
+                raw_response=raw_response,
+                error=error,
+                usage=usage,
+                cost_usd=cost_usd,
+                latency_s=latency_s,
+                call_id=call_id,
+                provider_response_id=provider_response_id,
+                provider_system_fingerprint=provider_system_fingerprint,
+                provider_resolved_model=provider_resolved_model,
+                created_at=created_at,
+            )
+
+    def _write_response(
+        self,
+        run_id: str,
+        model: str,
+        scenario_id: str,
+        *,
+        attempt: int = 0,
+        status: str,
+        raw_response: str | None = None,
+        error: str | None = None,
+        usage: dict[str, Any] | None = None,
+        cost_usd: float | None = None,
+        latency_s: float | None = None,
+        call_id: str | None = None,
+        provider_response_id: str | None = None,
+        provider_system_fingerprint: str | None = None,
+        provider_resolved_model: str | None = None,
+        created_at: str | None = None,
+    ) -> None:
         self._conn.execute(
             """
             INSERT INTO responses (
@@ -513,7 +531,7 @@ class RunStore:
                 scenario_id,
                 int(attempt),
                 status,
-                call_id,
+                call_id if call_id is not None else f"{model}:{scenario_id}",
                 raw_response,
                 error,
                 _json_dumps(usage) if usage is not None else None,
@@ -525,7 +543,6 @@ class RunStore:
                 created_at or _utcnow(),
             ),
         )
-        self._conn.commit()
 
     def replace_response(
         self,
@@ -545,24 +562,15 @@ class RunStore:
         provider_system_fingerprint: str | None = None,
         provider_resolved_model: str | None = None,
     ) -> int:
-        """Record a retry attempt that supersedes the prior response.
+        """Record a new attempt for one run, model and scenario atomically.
 
-        Mirrors the accepted-retry semantics in
-        :func:`policybench.retry_eval.merge_retry_predictions`: a retry is a
-        whole-response unit keyed by ``(model, scenario_id)``. When the new
-        attempt's ``status`` is ``ok`` we:
-
-        * mark every prior attempt row for this response ``replaced``,
-        * mark the prior parsed prediction rows ``replaced`` (kept for audit),
-          and
-        * upsert the new attempt's predictions, which supersede the old ones via
-          the predictions primary key.
-
-        If ``status`` is not ``ok`` (the retry itself failed), the prior rows are
-        left intact and only the new failed attempt is recorded, matching the
-        existing pipeline's behaviour of only applying *accepted* retries.
-
-        Returns the integer attempt number assigned to the new response.
+        For an accepted retry, supply nonempty prediction rows with unique
+        outputs. Any supplied run, model, scenario and source attempt must
+        match this response. Pass response metadata as keyword arguments.
+        RunStore overwrites matching prediction keys and retires omitted
+        outputs. Earlier response attempts remain in the database.
+        A failed retry records only its response, ignoring any predictions.
+        Return the new attempt number.
         """
         if status not in STATUS_VALUES or status == "replaced":
             raise ValueError(
@@ -570,55 +578,59 @@ class RunStore:
                 f"{('ok', 'parse_error', 'llm_error')!r}, got {status!r}"
             )
 
-        next_attempt = (
-            attempt
-            if attempt is not None
-            else self._next_attempt(run_id, model, scenario_id)
-        )
+        with self._conn:
+            # Reserve the writer before allocating an attempt across connections.
+            self._conn.execute("BEGIN IMMEDIATE")
+            minimum = self._next_attempt(run_id, model, scenario_id)
+            if attempt is None:
+                attempt = minimum
+            elif not isinstance(attempt, int) or attempt < minimum:
+                raise ValueError(f"Expected a new attempt >= {minimum}")
 
-        if status == "ok":
-            # Supersede prior attempts and their parsed rows.
-            self._conn.execute(
-                """
-                UPDATE responses SET status = 'replaced'
-                WHERE run_id = ? AND model = ? AND scenario_id = ?
-                  AND attempt < ? AND status != 'replaced'
-                """,
-                (run_id, model, scenario_id, next_attempt),
+            frame = None
+            if status == "ok":
+                if predictions is None:
+                    raise ValueError("An accepted retry needs predictions")
+                frame = self._predictions_to_frame(
+                    predictions, run_id, model, scenario_id, attempt
+                )
+                key = (run_id, model, scenario_id)
+                self._conn.execute(
+                    """
+                    UPDATE responses SET status = 'replaced'
+                    WHERE run_id = ? AND model = ? AND scenario_id = ?
+                    """,
+                    key,
+                )
+                self._conn.execute(
+                    """
+                    UPDATE predictions SET parse_status = 'replaced'
+                    WHERE run_id = ? AND model = ? AND scenario_id = ?
+                    """,
+                    key,
+                )
+
+            self._write_response(
+                run_id,
+                model,
+                scenario_id,
+                attempt=attempt,
+                status=status,
+                raw_response=raw_response,
+                error=error,
+                usage=usage,
+                cost_usd=cost_usd,
+                latency_s=latency_s,
+                provider_response_id=provider_response_id,
+                provider_system_fingerprint=provider_system_fingerprint,
+                provider_resolved_model=provider_resolved_model,
             )
-            self._conn.execute(
-                """
-                UPDATE predictions SET parse_status = 'replaced'
-                WHERE run_id = ? AND model = ? AND scenario_id = ?
-                  AND source_attempt < ?
-                """,
-                (run_id, model, scenario_id, next_attempt),
-            )
-
-        self.record_response(
-            run_id,
-            model,
-            scenario_id,
-            attempt=next_attempt,
-            status=status,
-            raw_response=raw_response,
-            error=error,
-            usage=usage,
-            cost_usd=cost_usd,
-            latency_s=latency_s,
-            provider_response_id=provider_response_id,
-            provider_system_fingerprint=provider_system_fingerprint,
-            provider_resolved_model=provider_resolved_model,
-        )
-
-        if status == "ok" and predictions is not None:
-            frame = self._predictions_to_frame(
-                predictions, run_id, model, scenario_id, next_attempt
-            )
-            self.upsert_predictions(frame)
-
-        self._conn.commit()
-        return next_attempt
+            if frame is not None:
+                if "output_id" in frame:
+                    self._upsert_store_predictions(frame)
+                else:
+                    self._upsert_csv_predictions(frame, write_responses=False)
+        return attempt
 
     def _next_attempt(self, run_id: str, model: str, scenario_id: str) -> int:
         row = self._conn.execute(
@@ -643,11 +655,28 @@ class RunStore:
             frame = predictions.copy()
         else:
             frame = pd.DataFrame(list(predictions))
-        frame["run_id"] = run_id
-        frame["model"] = model
-        frame["scenario_id"] = scenario_id
-        if "source_attempt" not in frame.columns:
-            frame["source_attempt"] = attempt
+        keys = {"variable", "output_id"}.intersection(frame.columns)
+        if frame.empty or len(keys) != 1 or not frame.columns.is_unique:
+            raise ValueError("Expected replacement rows with variable or output_id")
+        outputs = frame[keys.pop()]
+        if outputs.isna().any() or outputs.astype(str).str.strip().eq("").any():
+            raise ValueError("Missing replacement output ID")
+        if outputs.astype(str).duplicated().any():
+            raise ValueError("Duplicate replacement output ID")
+        if "prediction" not in frame:
+            raise ValueError("Missing replacement prediction column")
+
+        for column, expected in (
+            ("run_id", run_id),
+            ("model", model),
+            ("scenario_id", scenario_id),
+            ("source_attempt", attempt),
+        ):
+            if column in frame:
+                values = frame[column]
+                if values.isna().any() or values.astype(str).ne(str(expected)).any():
+                    raise ValueError(f"Replacement {column} does not match response")
+            frame[column] = expected
         return frame
 
     # -- predictions -------------------------------------------------------
@@ -669,7 +698,7 @@ class RunStore:
         unknown columns are preserved in ``extra_json``.
 
         ``raw_strings``, when given, is the same CSV read with every cell kept as
-        its exact source text (see :func:`_read_predictions_raw_strings`). It must
+        its original text (see :func:`_read_predictions`). It must
         align row-for-row with ``df``. The exact response-column strings are
         stashed so export reproduces them verbatim, immune to platform-dependent
         float-to-text formatting.
@@ -683,10 +712,10 @@ class RunStore:
         if run_id is not None:
             frame[_RUN_ID_COLUMN] = run_id
 
-        is_store_shape = "output_id" in frame.columns
-        if is_store_shape:
-            return self._upsert_store_predictions(frame)
-        return self._upsert_csv_predictions(frame, raw_strings=raw_strings)
+        with self._conn:
+            if "output_id" in frame:
+                return self._upsert_store_predictions(frame)
+            return self._upsert_csv_predictions(frame, raw_strings=raw_strings)
 
     def _resolve_run_id(self, frame: pd.DataFrame) -> str:
         if _RUN_ID_COLUMN in frame.columns:
@@ -738,7 +767,11 @@ class RunStore:
         return len(rows)
 
     def _upsert_csv_predictions(
-        self, frame: pd.DataFrame, *, raw_strings: pd.DataFrame | None = None
+        self,
+        frame: pd.DataFrame,
+        *,
+        raw_strings: pd.DataFrame | None = None,
+        write_responses: bool = True,
     ) -> int:
         run_id = self._resolve_run_id(frame)
         condition = self._condition_for(run_id)
@@ -763,7 +796,7 @@ class RunStore:
         # group rows by their response-level column values *within* each
         # (model, scenario_id) and assign attempt = first-seen chunk index. The
         # response columns repeat verbatim on every prediction row in the CSV, so
-        # this reconstructs the file exactly on export. A whole-response retry
+        # export can reuse their original text. A whole-response retry
         # (see replace_response) occupies higher attempt numbers.
         response_signature_cols = [
             col for col in _RESPONSE_COLUMNS if col in present_columns
@@ -791,14 +824,14 @@ class RunStore:
 
             raw_record = raw_records[position] if raw_records is not None else None
             key = (model, scenario_id, attempt)
-            if key not in response_rows:
+            if write_responses and key not in response_rows:
                 response_rows[key] = self._response_record_from_csv(
                     record, model, scenario_id, attempt, raw_record=raw_record
                 )
 
             extra = {col: _store_scalar(record.get(col)) for col in extra_columns}
             # Preserve the exact source text of prediction/explanation so export
-            # is byte-identical without re-parsing a float. pandas' default CSV
+            # avoids re-parsing a float. pandas' default CSV
             # float parser is lossy and platform-dependent (it parsed the same
             # token to different doubles on the Linux CI), so the typed REAL value
             # alone cannot guarantee a byte-identical round-trip. The REAL column
@@ -822,7 +855,8 @@ class RunStore:
                 )
             )
 
-        self._executemany_responses(run_id, response_rows.values())
+        if write_responses:
+            self._executemany_responses(run_id, response_rows.values())
         self._executemany_predictions(prediction_rows)
         return len(prediction_rows)
 
@@ -842,7 +876,7 @@ class RunStore:
         }
         usage = {k: v for k, v in usage.items() if v is not None}
         # The stash carries the exact per-variable response-column text for a
-        # byte-identical export. When the original source strings are available
+        # consistent export. When the original source strings are available
         # (CSV import) we store those verbatim, so no float ever round-trips
         # through a platform-dependent float-to-text formatter (sqlite REAL->TEXT,
         # numpy/pandas object formatting). Without source strings (programmatic
@@ -972,7 +1006,6 @@ class RunStore:
             """,
             rows,
         )
-        self._conn.commit()
 
     def _executemany_predictions(self, rows: Sequence[tuple]) -> None:
         if not rows:
@@ -993,7 +1026,6 @@ class RunStore:
             """,
             rows,
         )
-        self._conn.commit()
 
     def _condition_for(self, run_id: str) -> str | None:
         run = self.get_run(run_id)
@@ -1017,9 +1049,8 @@ class RunStore:
         the caller can re-run exactly those cases. Result is sorted for
         determinism.
 
-        The expected sets are passed explicitly (per the resume contract). To
-        build them from the run's stored manifest, see
-        :meth:`expected_cases_from_manifest`.
+        Pass all expected sets explicitly. The best-effort helper
+        :meth:`expected_cases_from_manifest` only sees scenarios with rows.
         """
         models = list(dict.fromkeys(str(m) for m in models))
         scenario_ids = list(dict.fromkeys(str(s) for s in scenario_ids))
@@ -1059,10 +1090,9 @@ class RunStore:
     ) -> list[tuple[str, str]]:
         """Return incomplete ``(model, scenario_id)`` responses.
 
-        Mirrors the response-level resume in
-        :func:`policybench.eval_no_tools._load_existing_rows`: a response is
-        complete when it has a live parsed prediction for every expected output
-        id for that scenario. Supply ``output_ids_by_scenario`` for the precise,
+        SQL resume requires a live, non-null value for every expected
+        output. CSV resume in eval_no_tools._load_existing_rows can accept
+        a row with a null prediction. Supply output_ids_by_scenario for
         scenario-dependent expansion (some outputs expand per person), or a flat
         ``output_ids`` set applied to every scenario.
         """
@@ -1129,11 +1159,7 @@ class RunStore:
     def observed_outputs_by_scenario(self, run_id: str) -> dict[str, set[str]]:
         """Map each scenario to the output ids any model produced for it.
 
-        This is the de-facto expected output set per scenario, accounting for
-        person-level outputs that expand differently across scenarios (e.g. a
-        two-child scenario has ``child2_*`` outputs that a childless one does
-        not). Used by :meth:`missing_cases_observed` and the status report so the
-        missing count is not inflated by structurally-impossible combinations.
+        Include null and retired rows. This measures observed coverage only.
         """
         mapping: dict[str, set[str]] = {}
         for r in self._conn.execute(
@@ -1148,8 +1174,8 @@ class RunStore:
 
         Equivalent to :meth:`missing_cases` but the expected outputs for each
         scenario are those observed across all models for that scenario, and the
-        models are those seen in the run. Use this when you do not have the
-        original manifest's scenario-dependent output expansion on hand.
+        models come from predictions. This cannot detect models, scenarios
+        or outputs missing across the entire run.
         """
         models = [
             r["model"]
@@ -1230,32 +1256,24 @@ class RunStore:
         condition: str | None = None,
         scenario_manifest_sha256: str | None = None,
     ) -> str:
-        """Import a ``predictions.csv`` / ``.csv.gz`` into the store.
+        """Import one predictions CSV or gzip file in a single transaction.
 
-        The CSV schema (ordered columns + emit-dtypes) and the distinct output
-        ids are recorded on the run so :meth:`export_predictions_csv` can
-        reproduce the original bytes for a clean run. ``meta`` is merged into
-        ``runs.meta_json``. Returns the resolved ``run_id``.
+        Reject mixed run IDs before applying any override. For a given ID,
+        identical source bytes leave repairs intact and different bytes or
+        missing provenance raise ValueError. Return the selected run ID.
         """
         path = Path(path)
-        frame = _read_predictions_dataframe(path)
-        # Exact source-text view, row-aligned with ``frame``, so response columns
-        # export verbatim (immune to platform-dependent float-to-text formatting).
-        raw_strings = _read_predictions_raw_strings(path)
-
-        resolved_run_id = run_id
-        if resolved_run_id is None and _RUN_ID_COLUMN in frame.columns:
-            unique = sorted(
-                {
-                    str(_store_scalar(v))
-                    for v in frame[_RUN_ID_COLUMN]
-                    if not _is_missing(v)
-                }
-            )
-            if len(unique) == 1:
-                resolved_run_id = unique[0]
-        if resolved_run_id is None:
-            resolved_run_id = path.parent.name or path.stem
+        frame, raw_strings, digest = _read_predictions(path)
+        source_ids = frame["run_id"].unique() if "run_id" in frame else []
+        if len(source_ids) > 1:
+            raise ValueError("Predictions CSV mixes multiple run_id values")
+        if run_id is None:
+            source_id = source_ids[0] if len(source_ids) else None
+            run_id = source_id or path.parent.name or path.stem
+        if not run_id.strip():
+            raise ValueError("Expected a non-empty run_id")
+        if frame.duplicated(subset=list(_KEY_COLUMNS)).any():
+            raise ValueError("Duplicate (model, scenario_id, variable) prediction key")
 
         schema = _csv_schema(frame)
         outputs = sorted(frame["variable"].astype(str).unique().tolist())
@@ -1264,10 +1282,8 @@ class RunStore:
         run_meta = dict(meta or {})
         run_meta["csv_schema"] = schema
         run_meta["source_csv"] = str(path)
-        run_meta["source_csv_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-        # Capture the exact original row order so export reproduces the file
-        # byte-for-byte. The (model, scenario_id, variable) tuple is the
-        # predictions primary key and is unique across the file.
+        run_meta["source_csv_sha256"] = digest
+        # Use the same text keys for ordering and insertion.
         run_meta["row_order"] = [
             [str(m), str(s), str(v)]
             for m, s, v in zip(frame["model"], frame["scenario_id"], frame["variable"])
@@ -1275,28 +1291,49 @@ class RunStore:
 
         output_set = {"schema": schema, "outputs": outputs}
 
-        self.create_run(
-            resolved_run_id,
-            country=country,
-            condition=condition,
-            scenario_manifest_sha256=scenario_manifest_sha256,
-            model_set=models,
-            output_set=output_set,
-            meta=run_meta,
-        )
-        self.upsert_predictions(frame, run_id=resolved_run_id, raw_strings=raw_strings)
-        return resolved_run_id
+        with self._conn:
+            # Serialize the identity check and first write across importers.
+            self._conn.execute("BEGIN IMMEDIATE")
+            existing = self.get_run(run_id)
+            if existing is not None:
+                prior = json.loads(existing["meta_json"] or "{}")
+                if isinstance(prior, dict) and prior.get("source_csv_sha256") == digest:
+                    return run_id
+                raise ValueError(f"Missing or different source digest for {run_id!r}")
+
+            # Lower-level writers can also populate a run without metadata.
+            orphan = self._conn.execute(
+                """
+                SELECT 1 FROM responses WHERE run_id = ?
+                UNION ALL SELECT 1 FROM predictions WHERE run_id = ?
+                LIMIT 1
+                """,
+                (run_id, run_id),
+            ).fetchone()
+            if orphan is not None:
+                raise ValueError(f"Existing rows lack a source digest for {run_id!r}")
+
+            self._write_run(
+                run_id,
+                country=country,
+                condition=condition,
+                scenario_manifest_sha256=scenario_manifest_sha256,
+                model_set=models,
+                output_set=output_set,
+                meta=run_meta,
+            )
+            if not frame.empty:
+                frame["run_id"] = run_id
+                self._upsert_csv_predictions(frame, raw_strings=raw_strings)
+        return run_id
 
     def export_predictions_csv(
         self, run_id: str, path: str | Path, *, compress: bool | None = None
     ) -> Path:
-        """Export a run's predictions as a CSV that re-imports byte-identically.
+        """Export current predictions in the original CSV column order.
 
-        For a clean run (imported via :meth:`import_run_csv`, no partial retries)
-        the bytes equal the original ``to_csv(index=False)`` output. We rebuild
-        the DataFrame by joining live predictions back to their response columns,
-        restore the recorded column order and emit-dtypes, and emit with the same
-        pandas call the repo uses.
+        Write the stored run ID if the source included that column. Even
+        without repairs, formatting and gzip compression can change bytes.
         """
         path = Path(path)
         frame = self.build_predictions_frame(run_id)
