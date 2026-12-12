@@ -51,6 +51,7 @@ import errno
 import hashlib
 import json
 import os
+import sys
 import tempfile
 import time
 from contextlib import ExitStack, contextmanager, nullcontext
@@ -975,9 +976,14 @@ def batch_lock_path(output: Path) -> Path:
 def _batch_output_lock(output: Path) -> Iterator[None]:
     lock_path = batch_lock_path(output)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
+    waiting = f"[{output.stem}] waiting for the batch lock"
     with lock_path.open("a+b") as lock:
         if fcntl is not None:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print(waiting, file=sys.stderr, flush=True)
+                fcntl.flock(lock, fcntl.LOCK_EX)
             yield
         elif msvcrt is not None:  # pragma: no cover - Windows
             lock.seek(0, os.SEEK_END)
@@ -985,6 +991,7 @@ def _batch_output_lock(output: Path) -> Iterator[None]:
                 lock.write(b"0")
                 lock.flush()
             # LK_LOCK gives up long before a polling batch releases the lock.
+            announced = False
             while True:
                 lock.seek(0)
                 try:
@@ -993,6 +1000,9 @@ def _batch_output_lock(output: Path) -> Iterator[None]:
                 except OSError as exc:
                     if exc.errno not in (errno.EACCES, errno.EAGAIN):
                         raise
+                    if not announced:
+                        print(waiting, file=sys.stderr, flush=True)
+                        announced = True
                     time.sleep(1)
             try:
                 yield
@@ -1211,9 +1221,8 @@ def _read_completed_batch(
         )
 
     if not output.exists():
-        # A surviving marker (after CSV removal or a stop right before CSV
-        # rename) must still match the current evaluation identity, and can
-        # recover a checksum-matched staged CSV without re-polling.
+        # A surviving marker must match the evaluation identity. Even with a
+        # matching staged CSV, replay must re-poll if neither ledger verifies.
         if provenance_path.exists():
             try:
                 stored = json.loads(provenance_path.read_text(encoding="utf-8"))
@@ -1654,10 +1663,12 @@ def _run_batch_rounds_locked(
     repair_disagreements: list[dict] = []
 
     round_index = 0
-    while units:
+    state = BatchRunState.load(run_dir, model_name, round_index)
+    # A changed earlier result can eliminate every target of a saved repair.
+    # Still validate that round before publishing or accounting for its calls.
+    while units or state is not None:
         unit_index = {unit.custom_id: unit for unit in units}
         manifest = {key: asdict(unit) for key, unit in unit_index.items()}
-        state = BatchRunState.load(run_dir, model_name, round_index)
         if state is None:
             if replay_only or round_index > MAX_REPAIR_ROUNDS:
                 break
@@ -1691,10 +1702,18 @@ def _run_batch_rounds_locked(
             state.save(run_dir)
         else:
             state.validate_resume(model_id, adapter.provider, provenance=provenance)
-            if state.units != manifest:
+            if not units or state.units != manifest:
+                guidance = (
+                    "Repair targets differ. Check for changes to the saved round, "
+                    "the parser or earlier results. Try resuming with the version "
+                    "of PolicyBench that started the run. "
+                    "A new --output-dir repeats the spend for the whole run."
+                    if round_index
+                    else "Use a new --output-dir."
+                )
                 raise ValueError(
                     f"Cannot resume batch: saved round {round_index} units differ "
-                    "from the current workload. Use a new --output-dir."
+                    f"from the current workload. {guidance}"
                 )
             log(f"[{model_name}] round {round_index}: resuming batch {state.batch_id}")
 
@@ -1834,9 +1853,9 @@ def _run_batch_rounds_locked(
 
         units = _repair_targets(scenario_by_id, programs, model_id, rows_by_key)
         next_round = round_index + 1
+        state = BatchRunState.load(run_dir, model_name, next_round)
         if units and (
-            (not replay_only and next_round <= MAX_REPAIR_ROUNDS)
-            or BatchRunState.load(run_dir, model_name, next_round) is not None
+            (not replay_only and next_round <= MAX_REPAIR_ROUNDS) or state is not None
         ):
             log(
                 f"[{model_name}] round {round_index}: {len(units)} units "

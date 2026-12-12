@@ -319,7 +319,8 @@ command refuses mismatched inputs, legacy CSVs or legacy round state without
 recorded evaluation identity, and unverified output while keeping existing CSVs
 untouched. To redo an evaluation or run different inputs, use a new
 `--output-dir` (replaying historical rounds without recorded provenance requires
-verified migration).
+verified migration). The batch runner also refuses to resume rounds that older
+versions saved without the `repair` flag on each request.
 
 Contract violations are re-requested in bounded repair rounds as follow-up
 batches. Two reporting differences, both deliberate: latency columns are left
