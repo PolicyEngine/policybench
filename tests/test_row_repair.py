@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from policybench import row_repair
+from policybench import eval_no_tools, row_repair
 from policybench.model_cards import MODEL_CARDS, ModelCard
 from policybench.row_repair import (
     merge_row_repair_predictions,
@@ -251,14 +251,30 @@ def test_resume_rejects_changed_treatment_before_requests(
     assert calls == []
 
 
-def test_resume_rejects_changed_explanation_mode(partial_repair):
+def test_resume_rejects_changed_prompt_template(partial_repair, monkeypatch):
     options, _, calls = partial_repair
-    with pytest.raises(ValueError, match="include_explanations"):
-        run_row_repair_round(**options, require_explanations=False)
+    file_hash = eval_no_tools._package_file_sha256
+    monkeypatch.setattr(
+        eval_no_tools,
+        "_package_file_sha256",
+        lambda name: "0" * 64 if name == "prompts.py" else file_hash(name),
+    )
+    with pytest.raises(ValueError, match="response_contract"):
+        run_row_repair_round(**options)
     assert calls == []
 
 
-@pytest.mark.parametrize("stored", [None, "bad JSON", "null", "{}"])
+def test_resume_rejects_changed_explanation_mode_before_writing(partial_repair):
+    options, _, calls = partial_repair
+    metadata = options["output_dir"] / "row_repair_metadata.json"
+    before = metadata.read_bytes()
+    with pytest.raises(ValueError, match="include_explanations"):
+        run_row_repair_round(**options, require_explanations=False)
+    assert metadata.read_bytes() == before
+    assert calls == []
+
+
+@pytest.mark.parametrize("stored", [None, "bad JSON", "[]", "{}"])
 def test_resume_requires_a_complete_fingerprint(partial_repair, stored):
     options, _, calls = partial_repair
     path = options["output_dir"] / "row_repair_predictions.csv"
@@ -273,7 +289,31 @@ def test_resume_requires_a_complete_fingerprint(partial_repair, stored):
     assert calls == []
 
 
-def test_resume_checks_every_row_even_with_no_pending_work(partial_repair):
+def test_finished_legacy_round_merges_again_without_requests(partial_repair):
+    options, _, calls = partial_repair
+    outputs = run_row_repair_round(**options)
+    expected = pd.read_csv(outputs["merged_predictions"])
+    outputs["merged_predictions"].unlink()
+    path = outputs["row_repair_predictions"]
+    pd.read_csv(path).drop(columns="treatment_fingerprint").to_csv(path, index=False)
+    calls.clear()
+
+    resumed = run_row_repair_round(**options)
+    assert calls == []
+    pd.testing.assert_frame_equal(pd.read_csv(resumed["merged_predictions"]), expected)
+
+
+@pytest.mark.parametrize("contents", [b"\xff", b'key,value\n"unterminated'])
+def test_resume_explains_unreadable_repairs(partial_repair, contents):
+    options, _, calls = partial_repair
+    path = options["output_dir"] / "row_repair_predictions.csv"
+    path.write_bytes(contents)
+    with pytest.raises(ValueError, match="Use a fresh repair directory"):
+        run_row_repair_round(**options)
+    assert calls == []
+
+
+def test_resume_checks_every_completed_row_before_new_work(partial_repair):
     options, _, calls = partial_repair
     path = run_row_repair_round(**options)["row_repair_predictions"]
     rows = pd.read_csv(path)
@@ -281,6 +321,10 @@ def test_resume_checks_every_row_even_with_no_pending_work(partial_repair):
     del fingerprint["openrouter_provider"]
     rows.loc[1, "treatment_fingerprint"] = json.dumps(fingerprint)
     rows.to_csv(path, index=False)
+
+    source = pd.read_csv(options["source_predictions"])
+    extra = source.iloc[[0]].assign(variable="income")
+    pd.concat([source, extra]).to_csv(options["source_predictions"], index=False)
     with pytest.raises(ValueError, match="openrouter_provider"):
         run_row_repair_round(**options)
     assert calls == ["tax"]
