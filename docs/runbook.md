@@ -637,10 +637,13 @@ roll back the live dashboard to clear the warning.
 
 Moving a tag cannot change the asset. While the mismatch persists, every
 Seal release run and the manual command in step 6 report the tag and fail.
-The run can still move other tags and mark the live release Latest. For
-a new release, read the log for that tag, check `git ls-remote` as in
-step 6 and verify Latest on GitHub. If the historical record needs an
-exception, propose a narrow change to the check with a regression test.
+The run can still move other tags. If main still names the mismatched
+release, the run refuses to mark it Latest. If main names a different
+release whose asset matches the live pointer, the run can mark that
+release Latest. For a new release, read the log for its tag, check
+`git ls-remote` as in step 6 and verify Latest on GitHub. If the historical
+record needs an exception, propose a narrow change to the check with a
+regression test.
 
 If someone deleted the tag, check an older clone for the commit the tag
 named with `git rev-parse <tag>^{commit}`. Restore the tag there with
