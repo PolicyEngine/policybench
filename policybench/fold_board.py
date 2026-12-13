@@ -2,7 +2,7 @@
 
 Generalizes the one-off fold scripts used for the v1.x releases: takes the
 current board's combined predictions plus one predictions CSV per new model,
-enforces the row-count/duplicate gates that kept partial runs off the board,
+requires every model to cover the same scenario and variable pairs,
 writes a scoring directory, and runs the standard country export so the
 staged ``summary_by_model.csv`` is ready to review.
 """
@@ -13,23 +13,70 @@ from pathlib import Path
 
 import pandas as pd
 
+from policybench.full_run_export import (
+    PREDICTION_KEY_DTYPES,
+    export_country,
+    reference_policyengine_bundles,
+)
+
 
 class FoldError(ValueError):
     pass
 
 
-def _rows_per_model(base: pd.DataFrame) -> int:
-    duplicate_rows = int(base.duplicated(["model", "scenario_id", "variable"]).sum())
+def _read_predictions(path: Path) -> pd.DataFrame:
+    # Match the exporter's treatment of identifiers such as "001".
+    frame = pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
+    for key in PREDICTION_KEY_DTYPES:
+        if key not in frame or frame[key].isna().any():
+            raise FoldError(f"{path}: missing {key} in predictions")
+    return frame
+
+
+def _grid(frame: pd.DataFrame) -> set[tuple[str, str]]:
+    return set(zip(frame["scenario_id"], frame["variable"]))
+
+
+def _check_grid(name: str, frame: pd.DataFrame, expected: set[tuple[str, str]]) -> None:
+    actual = _grid(frame)
+    if actual != expected:
+        # Equal row counts and unique pairs guarantee a difference on both sides.
+        raise FoldError(
+            f"{name}: wrong prediction grid, missing {min(expected - actual)!r}, "
+            f"extra {min(actual - expected)!r}"
+        )
+
+
+def _base_grid(base: pd.DataFrame) -> set[tuple[str, str]]:
+    duplicate_rows = int(base.duplicated(list(PREDICTION_KEY_DTYPES)).sum())
     if duplicate_rows:
         raise FoldError(
             f"base board has {duplicate_rows} duplicate model/scenario/variable rows"
         )
-    counts = base.groupby("model").size()
+    groups = base.groupby("model", sort=False)
+    counts = groups.size()
     if counts.nunique() != 1:
         raise FoldError(
             f"base board has unequal per-model row counts: {counts.to_dict()}"
         )
-    return int(counts.iloc[0])
+    models = iter(groups)
+    _, first = next(models)
+    expected = _grid(first)
+    for name, frame in models:
+        _check_grid(name, frame, expected)
+    return expected
+
+
+def _check_staging_paths(sources: list[Path], destinations: list[Path]) -> None:
+    # Check all pairs up front: one source may link to another file's destination.
+    inputs = {Path(source).resolve() for source in sources}
+    existing = [source for source in inputs if source.exists()]
+    for destination in destinations:
+        if destination.resolve() in inputs or (
+            destination.exists()
+            and any(destination.samefile(source) for source in existing)
+        ):
+            raise FoldError(f"staging destination overlaps an input: {destination}")
 
 
 def fold_board(
@@ -46,15 +93,16 @@ def fold_board(
     sidecar predates ``reference_csv_sha256`` (the frozen v1.1 references):
     pass the committed snapshot's digest for those.
     """
-    base = pd.read_csv(base_predictions, low_memory=False)
-    expected_rows = _rows_per_model(base)
+    base = _read_predictions(base_predictions)
+    expected = _base_grid(base)
+    expected_rows = len(expected)
 
     base_models = set(base["model"])
     seen_additions = set()
     accepted: list[tuple[str, pd.DataFrame]] = []
     excluded: dict[str, str] = {}
     for path in additions:
-        frame = pd.read_csv(path, low_memory=False)
+        frame = _read_predictions(path)
         models = frame["model"].unique()
         if len(models) != 1:
             raise FoldError(f"{path}: expected one model, found {list(models)}")
@@ -70,16 +118,33 @@ def fold_board(
         if len(frame) != expected_rows:
             excluded[name] = f"{len(frame)} rows (need {expected_rows})"
             continue
+        _check_grid(name, frame, expected)
         accepted.append((name, frame))
 
     out_dir = Path(out_dir)
     by_model_dir = out_dir / "by_model"
+    us_dir = out_dir / "us"
+    reference_files = (
+        "reference_outputs.csv",
+        "reference_outputs.csv.meta.json",
+        "reference_exclusions.json",
+        "scenarios.csv",
+        "scenarios.csv.meta.json",
+    )
+    scoring_source = Path(scoring_source)
+    references = {scoring_source / name: us_dir / name for name in reference_files}
+    model_paths = {name: by_model_dir / f"{name}.csv" for name, _ in accepted}
+    combined_path = us_dir / "predictions.csv"
+    _check_staging_paths(
+        [base_predictions, *additions, *references],
+        [combined_path, *references.values(), *model_paths.values()],
+    )
     by_model_dir.mkdir(parents=True, exist_ok=True)
 
     frames = [base]
     folded: list[str] = []
     for name, frame in accepted:
-        frame.to_csv(by_model_dir / f"{name}.csv", index=False)
+        frame.to_csv(model_paths[name], index=False)
         # Keep additive schema improvements (for example newly captured usage
         # metadata) instead of silently truncating each addition to the older
         # base artifact's columns. pandas preserves the base column order and
@@ -88,35 +153,20 @@ def fold_board(
         folded.append(name)
 
     combined = pd.concat(frames, ignore_index=True)
-    us_dir = out_dir / "us"
     us_dir.mkdir(parents=True, exist_ok=True)
-    combined.to_csv(us_dir / "predictions.csv", index=False)
+    combined.to_csv(combined_path, index=False)
     # The reference sidecar records which policyengine-us generated the
     # references; the exporter reads it for the payload's provenance. The
     # exclusion record travels with the reference too: without it the export
     # would silently score every output instead of the scored 1,973.
-    reference_files = (
-        "reference_outputs.csv",
-        "reference_outputs.csv.meta.json",
-        "reference_exclusions.json",
-        "scenarios.csv",
-        "scenarios.csv.meta.json",
-    )
-    for name in reference_files:
-        (us_dir / name).unlink(missing_ok=True)
-    for name in reference_files:
-        source = Path(scoring_source) / name
-        destination = us_dir / name
+    for destination in references.values():
+        destination.unlink(missing_ok=True)
+    for source, destination in references.items():
         if source.exists():
             destination.write_bytes(source.read_bytes())
 
     summary = None
     if export:
-        from policybench.full_run_export import (
-            export_country,
-            reference_policyengine_bundles,
-        )
-
         reference_policyengine_bundles(
             us_dir / "reference_outputs.csv",
             "us",
