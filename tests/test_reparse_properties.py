@@ -1,7 +1,8 @@
 """Properties of saved answers, from the response and repair contracts.
 
 * extract_number preserves signed cents in standalone plain, grouped and dollar amounts.
-* parse_serialized_response ignores empty answers, refusals and numbers in prose.
+* parse_serialized_response distinguishes missing answers and refusals from zero.
+* extract_number and parse_serialized_response ignore numbers in prose.
 * parse_serialized_response distinguishes numeric eligibility flags from JSON booleans.
 * parse_serialized_response prefers a usable structured number to any trailer and
   falls back to the terminal value when the structured field is unusable.
@@ -29,6 +30,7 @@ from policybench.eval_no_tools import (
     _combine_raw_responses,
     _serialize_response_payload,
     extract_number,
+    extract_predictions,
 )
 from policybench.reparse_predictions import (
     parse_serialized_response,
@@ -98,11 +100,16 @@ def test_structured_value_precedes_explanation(value, trailer):
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OverflowError,
-    reason="finding: a JSON integer beyond float range aborts prediction extraction",
-)
+def test_tool_call_overflow_keeps_other_answers():
+    outputs = {"eitc": {"value": 10**309}, "snap": {"value": 0}}
+    predictions = extract_predictions(
+        content=None,
+        variables=["eitc", "snap"],
+        tool_calls=[_answer_tool_call(outputs)],
+    )
+    assert predictions == {"eitc": None, "snap": 0.0}
+
+
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(exponent=st.integers(309, 400))
 def test_unrepresentable_integer_is_missing(exponent):
@@ -185,11 +192,6 @@ def test_batch_reparse_is_idempotent(saved, incoming, missing):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: reparse reads only the first response per household and model",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(eitc=amounts, snap=amounts)
 def test_each_batch_unit_recovers_its_own_answer(eitc, snap):
@@ -197,6 +199,26 @@ def test_each_batch_unit_recovers_its_own_answer(eitc, snap):
     rows += _batch_rows(1, {"snap": {"value": snap}}, {})
     repaired = reparse_predictions_frame(pd.DataFrame(rows), preserve_existing=True)
     assert repaired["prediction"].tolist() == [eitc, snap]
+
+
+@pytest.mark.parametrize("preserve_existing", [False, True])
+def test_batch_reparse_ignores_answers_for_other_units(preserve_existing):
+    first = _answer({"eitc": 12, "snap": 999, "income_tax": 999})
+    second = _answer({"snap": 0, "eitc": 999})
+    frame = pd.DataFrame(
+        {
+            "model": CHUNKED_MODEL,
+            "scenario_id": "scenario_000",
+            "variable": ["eitc", "snap", "income_tax"],
+            "prediction": [None, None, 42],
+            "raw_response": [first, second, None],
+        }
+    )
+    repaired = reparse_predictions_frame(
+        frame, include_explanations=False, preserve_existing=preserve_existing
+    )
+    assert repaired["prediction"].tolist() == [12, 0, 42]
+    assert repaired["error"].isna().all()
 
 
 @settings(max_examples=200, deadline=None, derandomize=True)
