@@ -280,11 +280,12 @@ export default async function ModelPage({
                     </span>
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                    Bar length is the unweighted exact-match rate on that
-                    program&apos;s outputs; the right column is the
-                    program&apos;s share of the headline weight, which follows
-                    household dollars, so the bars do not average to the
-                    headline.
+                    Each bar is the unweighted exact-match rate on one
+                    program&apos;s outputs. The right column is the program&apos;s
+                    share of the population weights. The headline score rescales
+                    those weights in each household to the programs scored there:
+                    Head Start, for example, has no weight in a household without
+                    children. So the bars do not average to the headline.
                   </p>
                   <ProgramBars bars={bars} country={summary.country} />
                   <details className="mt-4">

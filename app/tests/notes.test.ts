@@ -798,7 +798,10 @@ describe("notes", () => {
     const markup = renderToStaticMarkup(
       createElement(NoteArticle, { note: note!, titleLevel: "h1" }),
     );
-    // Its numbers stay release dashboard-data-20260930's.
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/releases/tag/dashboard-data-20260930" title="Data release linked to this note"',
+    );
+    expect(markup).not.toContain("The numbers in this note come from");
     expect(markup).toContain("GPT-5.6 Sol and GPT-6 Luna, #3 and #4 on PolicyBench");
     expect(markup).toContain(
       "A later release, dashboard-data-20261006, stops scoring eight tax outputs and changes no SNAP reference or answer. On it, GPT-6 Luna is #5 on PolicyBench, below Claude Sonnet 5.5, and every other figure in this note stays the same.",

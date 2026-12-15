@@ -230,7 +230,7 @@ function NoteMeta({ note }: { note: PolicyBenchNote }) {
       <MetaDot />
       <a
         href={releaseHref(note.release)}
-        title="The numbers in this note come from this data release"
+        title="Data release linked to this note"
         className="underline decoration-border underline-offset-[3px] transition-colors hover:text-primary-strong hover:decoration-primary-strong"
       >
         release {note.release}

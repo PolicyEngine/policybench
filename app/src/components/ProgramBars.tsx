@@ -5,10 +5,12 @@ function formatPct(value: number | null): string {
   return value == null || Number.isNaN(value) ? "—" : `${value.toFixed(1)}%`;
 }
 
+const WEIGHT_BASIS = "population weights before rescaling for each household";
+
 /**
- * A model's exact-match rate on every output group, one thin bar per program
- * in descending order, with the program's share of the headline weight beside
- * it. Plain HTML: the list is the accessible structure, each row's title
+ * A model's unweighted exact-match rate on every output group, one thin bar
+ * per program in descending order, with its population weight share beside
+ * it. The list is the accessible structure, each row's title
  * carries the companion numbers, and the table below the chart is the
  * tabular twin.
  *
@@ -35,16 +37,16 @@ export default function ProgramBars({
   return (
     <ol
       className="mt-3 space-y-2.5 sm:space-y-1.5"
-      aria-label="Exact-match rate by program"
+      aria-label="Unweighted exact-match rate by program"
     >
       {bars.map((bar) => {
         const rate = bar.exact ?? 0;
         const share = formatShare(bar.weightShare);
         const tooltip = [
-          `${getVariableLabel(bar.variable, country)}: ${formatPct(bar.exact)} exact`,
+          `${getVariableLabel(bar.variable, country)}: ${formatPct(bar.exact)} exact (unweighted)`,
           `${formatPct(bar.within1pct)} within 1%`,
           `${bar.n.toLocaleString("en-US")} outputs`,
-          share ? `${share} of the headline weight` : "",
+          share ? `${share} of ${WEIGHT_BASIS}` : "",
         ]
           .filter(Boolean)
           .join(" · ");
@@ -68,7 +70,7 @@ export default function ProgramBars({
             </span>
             <span
               className="text-right font-[family-name:var(--font-mono)] text-[10px] text-text-muted"
-              title={share ? "Share of the headline weight" : undefined}
+              title={share ? `Share of ${WEIGHT_BASIS}` : undefined}
             >
               {share}
             </span>
