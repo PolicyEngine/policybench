@@ -107,7 +107,8 @@ export default function ProgramHeatmap({
         style={{ animationDelay: "160ms" }}
       >
         {activeMetric.label} by program and model (AI alone).{" "}
-        {activeMetric.description} Each cell shows the model&apos;s unweighted
+        {activeMetric.description}{" "}
+        Each cell shows the model&apos;s unweighted
         rate on the program&apos;s outputs. The leaderboard weights outputs by
         household impact, so a model&apos;s cells do not average to its headline
         score.
