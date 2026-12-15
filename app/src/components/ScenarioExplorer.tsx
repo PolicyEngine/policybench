@@ -14,13 +14,13 @@ import {
   frontierModelsFor,
   shortModelLabel,
   getProviderForModel,
-  getPredictionTextColor,
   orderModels,
   type ProviderKey,
 } from "../modelMeta";
 import { binaryFlag } from "../lib/scoring";
 import {
   describeExcludedAuditNote,
+  describeExclusionReason,
   findReferenceExclusion,
   isExcludedOutput,
   predictionStatus,
@@ -51,6 +51,16 @@ type ServingConfiguration = {
 };
 
 const servingModels = (frozenServingConfig as ServingConfiguration).models;
+
+const ANSWER_STATUS = {
+  correct: { label: "Correct", color: "text-success-text" },
+  off: { label: "Off", color: "text-danger-text" },
+  excluded: { label: "Excluded", color: "text-text-secondary" },
+  unparsed: { label: "Unparsed", color: "text-text-secondary" },
+  absent: { label: "No data", color: "text-text-muted" },
+};
+
+const UNKNOWN_EXCLUSION = "Excluded from scoring. No reason was provided.";
 
 function formatBoolean(value: 0 | 1 | null): string {
   if (value === null) return "Invalid";
@@ -668,18 +678,32 @@ export default function ScenarioExplorer({
               const varData = predictions[v] || {};
               const truth = Object.values(varData)[0]?.groundTruth ?? 0;
               const isBinary = isBinaryVariable(v, country);
+              const variableLabel = getVariableLabel(v, country);
               // Exclusion is a property of the output, not of one model's
               // answer: every row in an excluded output carries scored: false.
-              const excludedOutput = Object.values(varData).some(isExcludedOutput);
+              const excludedOutput =
+                Object.values(varData).find(isExcludedOutput);
+              const exclusion = excludedOutput
+                ? findReferenceExclusion(
+                    data.referenceExclusions,
+                    resolvedScenarioId,
+                    v,
+                  )
+                : undefined;
+              const reasonCode =
+                exclusion?.reasonCode ?? excludedOutput?.excludedReason;
+              const exclusionTitle = reasonCode
+                ? `Excluded from scoring because ${describeExclusionReason(reasonCode)}.`
+                : UNKNOWN_EXCLUSION;
 
               return (
                 <tr key={v} className="border-t border-border-subtle">
                   <td className="sticky left-0 z-10 bg-bg py-2.5 pl-3 pr-4 text-sm text-text-secondary border-r border-border-subtle">
-                    {getVariableLabel(v, country)}
+                    {variableLabel}
                     {excludedOutput ? (
                       <span
                         className="mt-0.5 block text-[10px] uppercase tracking-wider text-text-muted"
-                        title="Scored for no model: the reference depends on an input the household facts never listed"
+                        title={exclusionTitle}
                       >
                         Excluded from scoring
                       </span>
@@ -700,36 +724,16 @@ export default function ScenarioExplorer({
                     const isSelected =
                       selectedCell?.variable === v &&
                       selectedCell?.model === m;
-                    if (!pred || pred.prediction === null) {
-                      return (
-                        <td
-                          key={m}
-                          className={`py-2.5 px-3 text-right text-text-muted text-sm align-top`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedCell({ variable: v, model: m })
-                            }
-                            aria-pressed={isSelected}
-                            className={`w-full rounded-md border px-2 py-1 text-right font-[family-name:var(--font-mono)] shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong/40 ${
-                              isSelected
-                                ? "border-primary-strong/50 bg-primary-soft text-primary-strong"
-                                : "border-border-subtle bg-card/60 hover:border-primary-strong/40 hover:bg-surface-soft hover:text-text"
-                            }`}
-                          >
-                            --
-                          </button>
-                        </td>
-                      );
-                    }
-
-                    const displayPred = isBinary
-                      ? formatBoolean(binaryFlag(pred.prediction))
-                      : formatCurrency(pred.prediction, currencySymbol);
-                    const predictionError = pred.error ?? pred.prediction - truth;
-                    const status = predictionStatus(pred, truth, isBinary);
-                    const excluded = status === "excluded";
+                    const status = pred
+                      ? predictionStatus(pred, pred.groundTruth, isBinary)
+                      : "absent";
+                    const { label, color } = ANSWER_STATUS[status];
+                    const displayPred =
+                      !pred || pred.prediction === null
+                        ? null
+                        : isBinary
+                          ? formatBoolean(binaryFlag(pred.prediction))
+                          : formatCurrency(pred.prediction, currencySymbol);
 
                     return (
                       <td
@@ -742,29 +746,27 @@ export default function ScenarioExplorer({
                             setSelectedCell({ variable: v, model: m })
                           }
                           aria-pressed={isSelected}
-                          title={excluded ? "Excluded from scoring" : undefined}
+                          aria-label={[
+                            MODEL_LABELS[m] ?? m,
+                            variableLabel,
+                            displayPred,
+                            label,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                          title={
+                            status === "excluded" ? exclusionTitle : undefined
+                          }
                           className={`w-full rounded-md border px-2 py-1 text-right font-[family-name:var(--font-mono)] shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong/40 ${
                             isSelected
                               ? "border-primary-strong/50 bg-primary-soft ring-1 ring-primary-strong/40"
                               : "border-border-subtle bg-card/60 hover:border-primary-strong/40 hover:bg-surface-soft"
-                          } ${excluded ? "border-dashed text-text-muted" : ""}`}
-                          // Excluded outputs are neither right nor wrong, so
-                          // they take no correctness color.
-                          style={
-                            excluded
-                              ? undefined
-                              : {
-                                  color:
-                                    status === "correct"
-                                      ? getPredictionTextColor(0, 1)
-                                      : getPredictionTextColor(
-                                          predictionError,
-                                          truth,
-                                        ),
-                                }
-                          }
+                          } ${color} ${status === "excluded" ? "border-dashed" : ""}`}
                         >
-                          {displayPred}
+                          {displayPred ?? "--"}
+                          <span className="block text-[11px] font-medium">
+                            {label}
+                          </span>
                         </button>
                       </td>
                     );
@@ -788,10 +790,8 @@ export default function ScenarioExplorer({
             <p className="mt-2 text-sm text-text-secondary leading-relaxed">
               {explanationRows} of {totalPredictionRows} model-output rows for
               this household include explanation text returned by the model.{" "}
-              {annotationRows} rows include developer audit notes for incorrect
-              predictions, and {caseAnnotationRows} incorrect rows include
-              case-level notes comparing wrong models on the same
-              household-output target.
+              Audit notes appear on {annotationRows} of these rows and case
+              notes on {caseAnnotationRows}.
             </p>
           ) : explanationsStatus === "error" ? (
             <p className="mt-2 text-sm text-text-secondary leading-relaxed">
@@ -862,6 +862,7 @@ export default function ScenarioExplorer({
               <button
                 type="button"
                 onClick={() => setPromptFormat("tool")}
+                aria-pressed={promptFormat === "tool"}
                 className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
                   promptFormat === "tool"
                     ? "border-primary bg-primary-soft text-primary"
@@ -873,6 +874,7 @@ export default function ScenarioExplorer({
               <button
                 type="button"
                 onClick={() => setPromptFormat("json")}
+                aria-pressed={promptFormat === "json"}
                 className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
                   promptFormat === "json"
                     ? "border-primary bg-primary-soft text-primary"
@@ -1076,7 +1078,9 @@ export function DetailContent({
   const isBinary = isBinaryVariable(variable, country);
   const truth = pred.groundTruth;
   const status = predictionStatus(pred, truth, isBinary);
+  const { label, color } = ANSWER_STATUS[status];
   const excluded = status === "excluded";
+  const reasonCode = exclusion?.reasonCode ?? pred.excludedReason;
   const correct = status === "correct";
   const displayTruth = isBinary
     ? formatBoolean(binaryFlag(truth))
@@ -1127,15 +1131,15 @@ export function DetailContent({
           </div>
         </div>
         <span
-          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider ${
-            excluded
-              ? "border-border bg-surface text-text-secondary"
-              : correct
-                ? "border-success/30 bg-success-soft text-success-text"
-                : "border-danger/30 bg-danger-soft text-danger-text"
+          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider ${color} ${
+            correct
+              ? "border-success/30 bg-success-soft"
+              : status === "off"
+                ? "border-danger/30 bg-danger-soft"
+                : "border-border bg-surface"
           }`}
         >
-          {excluded ? "Excluded" : correct ? "Correct" : "Off"}
+          {label}
         </span>
       </div>
 
@@ -1185,23 +1189,32 @@ export function DetailContent({
       </div>
 
       {excluded ? (
-        <ExclusionNote
-          pred={pred}
-          exclusion={exclusion}
-          isBinary={isBinary}
-          currencySymbol={currencySymbol}
-        />
+        reasonCode ? (
+          <ExclusionNote
+            pred={pred}
+            exclusion={exclusion}
+            isBinary={isBinary}
+            currencySymbol={currencySymbol}
+          />
+        ) : (
+          <p className="mt-4 text-sm text-text-secondary">{UNKNOWN_EXCLUSION}</p>
+        )
       ) : null}
 
       <div className="mt-5 grid gap-5 md:grid-cols-2">
         <section>
           <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-            PolicyEngine derivation
+            Reference explanation
           </div>
           {pred.referenceExplanation ? (
-            <p className="mt-2 text-sm text-text-secondary leading-relaxed whitespace-pre-wrap">
-              {pred.referenceExplanation}
-            </p>
+            <>
+              <p className="mt-1 text-xs text-text-muted">
+                A language model wrote this from PolicyEngine&apos;s calculation trace.
+              </p>
+              <p className="mt-2 text-sm text-text-secondary leading-relaxed whitespace-pre-wrap">
+                {pred.referenceExplanation}
+              </p>
+            </>
           ) : explanationsStatus !== "ready" ? (
             <PendingExplanationNote status={explanationsStatus} />
           ) : (
@@ -1239,9 +1252,9 @@ export function DetailContent({
               className="mt-2 text-xs text-text-muted leading-relaxed"
               data-testid="excluded-audit-caveat"
             >
-              {describeExcludedAuditNote(
-                exclusion?.reasonCode ?? pred.excludedReason,
-              )}
+              {reasonCode
+                ? describeExcludedAuditNote(reasonCode)
+                : "This audit note compares the answer with the frozen reference."}
             </p>
           ) : null}
           {pred.annotation ? (
