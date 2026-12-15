@@ -347,8 +347,8 @@ export default function ModelLeaderboard({
             {numberWord(forcedToolClaude.length - thinkingOff.length)}{" "}
             are older models that don&apos;t think by default.{" "}
             {forcedToolRejectingClaudeLabels}{" "}
-            reject forced calls, so they answer as a JSON object and still
-            think.
+            reject forced calls, so PolicyBench selects JSON answers for them, and
+            they still think.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
             We re-ran {numberWord(reruns)} Claude rows with{" "}
