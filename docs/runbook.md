@@ -422,6 +422,11 @@ tests, and repeated `--model` flags to restrict targets. Each round writes
 `accepted_row_repair_rows.csv.gz`, and `merged_predictions.csv.gz`; point the
 Section 6 export at the final `merged_predictions.csv.gz`.
 
+A repair folder belongs to one source file and one scenario manifest. If either
+changes, or a saved repair file cannot be read, the command stops before any
+request; start a fresh folder. A rerun with a narrower `--model` or `--max-rows`
+merges only the rows it selects and keeps the other saved repairs.
+
 A repair folder written before fingerprint checks (no `treatment_fingerprint`
 column) reruns only if every target row was accepted
 (`rejected_row_repair_rows.csv` is empty); it then merges again without new
