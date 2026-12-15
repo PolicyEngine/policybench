@@ -63,21 +63,7 @@ def _program_sets():
             if name == "headline":
                 yield sid, country, name, None
 
-        qualified = f"{sid}_{name}"
-        if qualified == "uk_audit_headline":
-            yield pytest.param(
-                sid,
-                country,
-                name,
-                qualified,
-                marks=pytest.mark.xfail(
-                    strict=True,
-                    raises=ValueError,
-                    reason="finding: parser lists uk_audit_headline but rejects it",
-                ),
-            )
-        else:
-            yield sid, country, name, qualified
+        yield sid, country, name, f"{sid}_{name}"
 
 
 @pytest.mark.parametrize("spec_id,country,name,alias", list(_program_sets()))
@@ -97,14 +83,23 @@ def test_unknown_program_set(name):
 
 
 @pytest.mark.parametrize("name", ["policybench_", "policybench_x"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="finding: the parser accepts undeclared sets after the policybench_ prefix",
-)
 def test_unknown_qualified_program_set(name):
     with pytest.raises(ValueError, match="Unknown program set"):
         spec.parse_program_set(name)
+
+
+def test_program_set_error_lists_exactly_the_resolvable_names():
+    with pytest.raises(ValueError) as error:
+        spec.parse_program_set("x")
+
+    prefix = "Unknown program set 'x'. Valid program sets: "
+    names = str(error.value).removeprefix(prefix).removesuffix(".").split(", ")
+    expected = {
+        alias: (sid, name)
+        for sid, _, name, alias in _program_sets()
+        if alias is not None
+    }
+    assert {name: spec.parse_program_set(name) for name in names} == expected
 
 
 @pytest.mark.parametrize("country", sorted(CATALOG["specs"][DEFAULT]["countries"]))

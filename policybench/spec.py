@@ -209,28 +209,28 @@ def available_spec_ids() -> list[str]:
 
 def parse_program_set(program_set: str | None) -> tuple[str, str]:
     """Parse a public program-set name into (spec_id, output_set)."""
-    if not program_set:
-        return parse_program_set(DEFAULT_PROGRAM_SET)
-    if program_set in available_spec_ids():
+    program_set = program_set or DEFAULT_PROGRAM_SET
+    spec_ids = available_spec_ids()
+    if program_set in spec_ids:
         return program_set, "headline"
     default_output_sets = {
         output.output_set for output in get_benchmark_spec(DEFAULT_SPEC_ID).outputs
     }
     if program_set in default_output_sets:
         return DEFAULT_SPEC_ID, program_set
-    if "_" in program_set:
-        spec_id, output_set = program_set.split("_", 1)
-        if spec_id in available_spec_ids():
-            return spec_id, output_set
     valid = []
-    for spec_id in available_spec_ids():
+    for spec_id in spec_ids:
         valid.append(spec_id)
         output_sets = sorted(
             {output.output_set for output in get_benchmark_spec(spec_id).outputs}
         )
         if spec_id == DEFAULT_SPEC_ID:
             valid.extend(output_sets)
-        valid.extend(f"{spec_id}_{output_set}" for output_set in output_sets)
+        for output_set in output_sets:
+            qualified = f"{spec_id}_{output_set}"
+            if program_set == qualified:
+                return spec_id, output_set
+            valid.append(qualified)
     raise ValueError(
         f"Unknown program set '{program_set}'. Valid program sets: {', '.join(valid)}."
     )
