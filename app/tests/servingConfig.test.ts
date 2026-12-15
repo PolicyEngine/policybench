@@ -214,7 +214,9 @@ describe("leaderboard serving copy", () => {
     expect(labels).toBe(
       "Claude Fable 5.1, Claude Fable 5.2, Claude Opus 5.5 and Claude Sonnet 5.5",
     );
-    expect(html).toContain(`${labels} reject forced calls, so they answer as a JSON`);
+    expect(html).toContain(
+      `${labels} reject forced calls, so PolicyBench selects JSON answers for them, and they still think.`,
+    );
     expect(archive).not.toContain("reject forced calls");
   });
 
