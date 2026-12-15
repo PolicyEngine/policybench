@@ -45,6 +45,21 @@ export function jsonContractClaudeModels(
     .map(([model]) => model);
 }
 
+/** Claude models whose rows answer through a forced tool call, in the
+ * configuration's order. */
+export function forcedToolClaudeModels(
+  config: ServingConfiguration = SERVING_CONFIG,
+): string[] {
+  return Object.entries(config.models)
+    .filter(
+      ([model, row]) =>
+        model.startsWith("claude-") &&
+        row.answer_contract === "tool" &&
+        row.tool_choice === "forced",
+    )
+    .map(([model]) => model);
+}
+
 const NUMBER_WORDS = [
   "zero",
   "one",
