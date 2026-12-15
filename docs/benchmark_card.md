@@ -57,13 +57,28 @@ K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of Dee
 select JSON without recording a rejection, and the older Gemini rows answer as
 JSON by the Gemini family default. The per-model transport is in the
 snapshot's `model_serving_config.json`.
-This is an output format and adds no capability: nothing executes, no result is
-returned to the model, and each response is a single round trip. The benchmark
-remains no-tool in every response transport.
+The transport only formats the answer: it runs no tool and returns no calculated
+result, so the benchmark is no-tool in every transport.
 
-The headline score uses the numeric answers only. Explanations are retained for
-auditing, scenario exploration, and qualitative error analysis; they should not
-be described as faithful reasoning traces.
+One household can take several requests. A model that answers in subsets starts
+with one request per subset. When a response leaves out an answer or an
+explanation, PolicyBench asks again for that output, in up to two rounds by
+default, without repeating the model's earlier answers. A synchronous run can also
+resend a request cut off by its length limit, with a higher limit. If every answer
+is then in but some explanations are still missing, it asks for those
+explanations alone and repeats the model's own numbers. None of these follow-ups
+replaces a valid earlier answer, and no request contains a reference output.
+
+PolicyBench scores one number for each output: the one in the answer field, when
+that field holds a finite number, even if the explanation ends with a different
+one. Each explanation must end with `value = X`. If the answer field is missing or
+unreadable, PolicyBench scores that X instead. It drops an explanation that does
+not end with a readable `value = X`, and keeps the answer. When it asked for the
+explanation alone, it also drops one whose X differs from the saved answer.
+
+Other explanations are kept for auditing, scenario exploration, and
+qualitative error analysis; they should not be described as faithful reasoning
+traces.
 
 ## Reference outputs
 
@@ -414,8 +429,27 @@ default to `headline`.
 - expands person-native coverage outputs to the people shown in the prompt and
   aggregates other lower-entity outputs to the household before scoring
 - scores coverage eligibility as binary outputs in the main ranking
-- uses PolicyEngine dollar-value proxies for coverage outputs only in the
-  secondary household-equal impact score
+- weights each coverage output by a PolicyEngine dollar value for the coverage
+  (`impact_weight_variable` in `benchmark_specs.json`), counted for the people or
+  households in the source population whose flag is positive
+
+By default the leaderboard ranks models by household-impact-weighted Exact. An
+amount is Exact when it is within one currency unit of the reference, and a flag
+when it matches.
+
+Each output has one weight, even when it is asked for several people in a
+household. For the default weights, PolicyBench takes the absolute size of each
+output in a source household and divides it by the household's absolute net
+income, or by the total size of its benchmark outputs where that is larger. It
+then averages these shares over the source population, using each household's
+population weight. The Aggregate view weights outputs by their total size in that
+population, and the Equal view gives every output the same weight. Coverage values
+count in the first two. All three sets of weights are in
+`policybench/population_weights.json`.
+
+Within a benchmark household, an output's weight is split evenly among the people
+it is asked for, and the weights of the outputs scored there are rescaled to sum
+to one. Each household then counts equally in a model's score.
 
 Each output spec records the benchmark id, PolicyEngine variable, prompt text,
 metric type, aggregation rule, role, output set, and sign in household net
@@ -458,11 +492,16 @@ order.
 
 Discipline for private files:
 
-- Never commit them, publish them, or pass them to dashboard exports. Only
+- Never commit or publish them, or any dashboard payload made from them. Only
   aggregate scores from the private split may be released.
 - Run evaluations on the private split by passing the private manifest
-  explicitly (`--scenario-manifest .../scenarios-private.csv`); the eval and
-  analyze commands need no other changes.
+  (`--scenario-manifest .../scenarios-private.csv`), its size (`-n`) and a
+  separate predictions path (`-o`).
+- Give `analyze` the private references (`-g`), predictions (`-p`) and manifest
+  (`-s`), and a separate output folder (`-o`). It also writes a dashboard payload
+  holding the private households, by default to `app/src/data.json`, so send that
+  to a private path with `--app-data-output`. `--sample-weights` writes no payload,
+  but its scores use different weights from the leaderboard's.
 - Activation is a snapshot decision: the current 2026-12-06 snapshot scores
   100 public households whose scenario manifest was generated on 2026-06-12
   from a 125-household request split with seed 1042. It does not report
