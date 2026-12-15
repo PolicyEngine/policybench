@@ -3,6 +3,7 @@
 import importlib
 import os
 
+import pandas as pd
 import pytest
 from dotenv.main import DotEnv
 
@@ -28,6 +29,21 @@ def _import_litellm_with_local_model_map():
 _import_litellm_with_local_model_map()
 
 from policybench.scenarios import Person, Scenario  # noqa: E402
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _restore_pandas_string_inference():
+    """Give every test file pandas' own string setting.
+
+    The freeze and finish scripts turn off future.infer_string and leave it off.
+    Without this, files that run later on the same worker read None, not NaN.
+    """
+    future = getattr(pd.options, "future", None)
+    if not hasattr(future, "infer_string"):
+        yield
+        return
+    with pd.option_context("future.infer_string", future.infer_string):
+        yield
 
 
 @pytest.fixture
