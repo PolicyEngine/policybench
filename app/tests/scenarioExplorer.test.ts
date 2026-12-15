@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -41,12 +41,21 @@ describe("RequestShapeNotice", () => {
   });
 });
 
-import { DetailContent } from "../src/components/ScenarioExplorer";
+import ScenarioExplorer, {
+  DetailContent,
+} from "../src/components/ScenarioExplorer";
 import {
+  describeExclusionReason,
   findReferenceExclusion,
   predictionStatus,
 } from "../src/lib/predictionStatus";
-import type { ReferenceExclusion, ScenarioPrediction } from "../src/types";
+import * as explanationHooks from "../src/lib/useExplanations";
+import type {
+  BenchData,
+  ReferenceExclusion,
+  ScenarioPrediction,
+  ScenarioPredictionsByVariable,
+} from "../src/types";
 
 const SSI_EXCLUSION: ReferenceExclusion = {
   scenarioId: "scenario_064",
@@ -79,16 +88,20 @@ function excludedRow(overrides: Partial<ScenarioPrediction> = {}): ScenarioPredi
 }
 
 function renderDetail(
-  pred: ScenarioPrediction,
-  { exclusion }: { exclusion?: ReferenceExclusion } = {
+  pred: ScenarioPrediction | undefined,
+  {
+    exclusion,
+    variable = "ssi",
+    model = "gpt-5.6-sol",
+  }: { exclusion?: ReferenceExclusion; variable?: string; model?: string } = {
     exclusion: SSI_EXCLUSION,
   },
 ): string {
   return renderToStaticMarkup(
     createElement(DetailContent, {
-      selectedCell: { variable: "ssi", model: "gpt-5.6-sol" },
+      selectedCell: { variable, model },
       exclusion,
-      predictions: { ssi: { "gpt-5.6-sol": pred } },
+      predictions: { [variable]: pred ? { [model]: pred } : {} },
       country: "us",
       currencySymbol: "$",
       explanationsStatus: "ready",
@@ -98,6 +111,222 @@ function renderDetail(
     }),
   );
 }
+
+function renderExplorer(
+  predictions: ScenarioPredictionsByVariable,
+  referenceExclusions?: ReferenceExclusion[],
+): string {
+  const data: BenchData = {
+    country: "us",
+    scenarios: {
+      sample: {
+        country: "us",
+        state: "CA",
+        numAdults: 1,
+        numChildren: 0,
+        totalIncome: 1000,
+        prompt: { tool: "Structured prompt", json: "JSON prompt" },
+      },
+    },
+    scenarioPredictions: { sample: predictions },
+    referenceExclusions,
+    modelStats: [],
+    programStats: [],
+    heatmap: [],
+    failureModes: { programs: [], households: [] },
+  };
+  return renderToStaticMarkup(
+    createElement(ScenarioExplorer, {
+      data,
+      versionId: "1.1",
+      liveVersionId: "1.1",
+    }),
+  );
+}
+
+function firstAnswer(html: string): string {
+  const button = html.split("<tbody>")[1].match(/<button\b.*?<\/button>/s);
+  if (!button) throw new Error("Missing answer button");
+  return button[0];
+}
+
+describe("scenario answer grid", () => {
+  const model = "gpt-fixture";
+  const hit: ScenarioPrediction = {
+    prediction: 100,
+    groundTruth: 100,
+    error: 0,
+    exact: 100,
+  };
+
+  for (const { name, variable, pred, label, value } of [
+    {
+      name: "a miss within 10%",
+      variable: "ssi",
+      pred: { prediction: 105, groundTruth: 100, error: 5, exact: 0 },
+      label: "SSI",
+      value: "$105",
+    },
+    {
+      name: "a yes flag against no",
+      variable: "free_school_meals_eligible",
+      pred: { prediction: 1, groundTruth: 0, error: 1, exact: 0 },
+      label: "Free school meals eligibility",
+      value: "Yes",
+    },
+  ]) {
+    test(`${name} looks and reads as Off in the grid and detail`, () => {
+      const html = renderExplorer({ [variable]: { [model]: pred } });
+      const button = firstAnswer(html);
+      expect(button).toContain(">Off<");
+      expect(button).toContain(`aria-label="${model}, ${label}, ${value}, Off"`);
+      expect(button).toContain("text-danger-text");
+      expect(button).not.toContain("color:var(--color-teal");
+      expect(renderDetail(pred, { variable, model })).toContain(">Off<");
+    });
+  }
+
+  test("an exact hit can have both audit and case notes", () => {
+    const pred = { ...hit, thresholdScore: 90 };
+    const notes = { annotation: "Audit", caseAnnotation: "Case" };
+    const hook = spyOn(explanationHooks, "useExplanations").mockReturnValue({
+      status: "ready",
+      explanations: {
+        country: "us",
+        scenarios: {
+          sample: {
+            ssi: { models: { [model]: notes } },
+            tanf: { models: { [model]: { annotation: "Another audit" } } },
+          },
+        },
+      },
+      retry: () => {},
+    });
+    try {
+      const html = renderExplorer({
+        ssi: { [model]: pred },
+        tanf: { [model]: hit },
+      });
+      const button = firstAnswer(html);
+      expect(button).toContain(">Correct<");
+      expect(button).toContain(`aria-label="${model}, SSI, $100, Correct"`);
+      expect(button).toContain("text-success-text");
+      expect(renderDetail({ ...pred, ...notes }, { model })).toContain(">Correct<");
+      expect(html).toContain(
+        "Audit notes appear on 2 of these rows and case notes on 1.",
+      );
+      expect(html).not.toMatch(/developer audit|incorrect|wrong models/i);
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
+  test("an unparsed answer and an absent row have distinct labels", () => {
+    const pred = { prediction: null, groundTruth: 100, error: null };
+    const unparsed = firstAnswer(renderExplorer({ ssi: { [model]: pred } }));
+    expect(unparsed).toContain(">Unparsed<");
+    expect(unparsed).toContain(`aria-label="${model}, SSI, Unparsed"`);
+    const detail = renderDetail(pred, { model });
+    expect(detail).toContain(">Unparsed<");
+    expect(detail).toContain("no parseable prediction");
+    expect(detail).not.toContain(">Off<");
+
+    const absent = firstAnswer(
+      renderExplorer({ ssi: {}, tanf: { [model]: hit } }),
+    );
+    expect(absent).toContain(">No data<");
+    expect(absent).toContain(`aria-label="${model}, SSI, No data"`);
+    expect(renderDetail(undefined, { model })).toContain(
+      `No data for ${model} on SSI`,
+    );
+  });
+
+  for (const reasonCode of [
+    "reference_depends_on_unlisted_input",
+    "reference_engine_defect",
+    "reference_law_published_after_freeze",
+  ]) {
+    test(`an excluded hit stays neutral and uses the matching ${reasonCode} record`, () => {
+      const exclusion: ReferenceExclusion = {
+        scenarioId: "sample",
+        variable: "ssi",
+        reasonCode,
+        alternativeReading: "Alternative",
+        frozenValue: 100,
+        alternativeValue: 120,
+        engineVersion: "fixture",
+        decidedOn: "2026-01-01",
+        note: "",
+      };
+      const pred = { ...hit, scored: false, excludedReason: "row_reason" };
+      const html = renderExplorer({ ssi: { [model]: pred } }, [
+        { ...exclusion, scenarioId: "other", reasonCode: "wrong_household" },
+        { ...exclusion, variable: "tanf", reasonCode: "wrong_variable" },
+        exclusion,
+      ]);
+      const button = firstAnswer(html);
+      expect(button).toContain(">Excluded<");
+      expect(button).toContain(`aria-label="${model}, SSI, $100, Excluded"`);
+      expect(button).not.toMatch(/text-success|text-danger|color:var/);
+      const reason = describeExclusionReason(reasonCode);
+      expect(button).toContain(reason);
+      expect(html).not.toMatch(/wrong household|wrong variable|row reason/);
+      const detail = renderDetail(pred, { model, exclusion });
+      expect(detail).toContain(">Excluded<");
+      expect(detail).toContain(reason);
+    });
+  }
+
+  test("exclusion takes priority over a null answer and uses the row reason", () => {
+    const pred = {
+      prediction: null,
+      groundTruth: 100,
+      error: null,
+      scored: false,
+      excludedReason: "reference_engine_defect",
+    };
+    const html = renderExplorer({ ssi: { [model]: pred } });
+    expect(firstAnswer(html)).toContain(">Excluded<");
+    expect(html).toContain(describeExclusionReason(pred.excludedReason));
+    expect(renderDetail(pred, { model })).toContain(">Excluded<");
+  });
+
+  test("missing exclusion metadata never implies an unlisted input", () => {
+    const pred = { ...hit, scored: false, annotation: "Audit" };
+    const html = renderExplorer({ ssi: { [model]: pred } });
+    const detail = renderDetail(pred, { model });
+    for (const view of [html, detail]) {
+      expect(view).toContain("Excluded from scoring");
+      expect(view).toContain("No reason was provided");
+      expect(view).not.toMatch(/never listed|unlisted input/);
+    }
+    expect(detail).toContain("compares the answer with the frozen reference");
+  });
+
+  test("both prompt format buttons expose the selected format", () => {
+    const html = renderExplorer({ ssi: { [model]: hit } });
+    expect(html).toMatch(
+      /<button[^>]*aria-pressed="true"[^>]*>Structured schema<\/button>/,
+    );
+    expect(html).toMatch(
+      /<button[^>]*aria-pressed="false"[^>]*>JSON schema<\/button>/,
+    );
+    expect(html).toContain(">Structured prompt</pre>");
+  });
+
+  test("the detail identifies generated reference text only when present", () => {
+    const html = renderDetail(
+      { ...hit, referenceExplanation: "Sample narrative." },
+      { model },
+    );
+    expect(html).toContain(
+      "A language model wrote this from PolicyEngine&#x27;s calculation trace.",
+    );
+    expect(html).toContain("Sample narrative.");
+    expect(html).not.toContain("PolicyEngine derivation");
+    expect(renderDetail(hit, { model })).not.toContain("language model wrote");
+  });
+});
 
 describe("prediction detail for excluded outputs", () => {
   test("labels an excluded miss Excluded, not Off, and shows the exclusion record", () => {
