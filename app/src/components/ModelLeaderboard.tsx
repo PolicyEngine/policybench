@@ -270,6 +270,9 @@ export default function ModelLeaderboard({
   // default (sensitivity/claude-thinking-2026-08.md).
   const claudeLabels = (models: string[]) =>
     joinWithAnd(models.map((model) => MODEL_LABELS[model] ?? model));
+  const forcedToolRejectingClaudeLabels = claudeLabels(
+    jsonContractClaudeModels(),
+  );
   const forcedToolClaude = forcedToolClaudeModels();
   const thinkingOff = forcedToolClaude.filter(
     (model) => servingSensitivityFor(model)?.thinkingSuppressedOnBoard,
@@ -341,10 +344,11 @@ export default function ModelLeaderboard({
             on this board answer through a forced tool call. That turns off
             extended thinking in the {numberWord(thinkingOff.length)} that think
             by default: {claudeLabels(thinkingOff)}. The other{" "}
-            {numberWord(forcedToolClaude.length - thinkingOff.length)} are older
-            models that don&apos;t think by default.{" "}
-            {claudeLabels(jsonContractClaudeModels())} reject forced calls, so
-            they answer as a JSON object and still think.
+            {numberWord(forcedToolClaude.length - thinkingOff.length)}{" "}
+            are older models that don&apos;t think by default.{" "}
+            {forcedToolRejectingClaudeLabels}{" "}
+            reject forced calls, so they answer as a JSON object and still
+            think.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
             We re-ran {numberWord(reruns)} Claude rows with{" "}
