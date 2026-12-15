@@ -11,7 +11,7 @@ Run a local single-country benchmark and analysis workflow:
 ```bash
 # Defaults to the headline output scope.
 policybench reference-outputs -n 100 --seed 42
-policybench eval-no-tools -n 100 --seed 42
+policybench eval-no-tools -n 100
 policybench analyze --output-dir results/local/analysis
 ```
 
@@ -33,21 +33,26 @@ The `analyze` command writes local artifacts:
 5. `results/local/analysis/report.md`
 
 With `--runs-dir`, it also writes `run_model_summary.csv` and
-`run_stability_by_model.csv`. When it finds the scenario manifest, it writes the
-dashboard payload to `app/src/data.json`, or to the path in `--app-data-output`;
-`--sample-weights` skips that file.
+`run_stability_by_model.csv`, unless the run files are empty. When it finds the
+scenario manifest, it writes the dashboard payload to `app/src/data.json`, or to
+the path in `--app-data-output`. `--sample-weights` skips that file, and cannot
+be combined with `--app-data-output`.
 
 ## What to read
 
 - `summary_by_model.csv` has one row per model. `weighted_exact` is the
-  leaderboard's default score, household-impact-weighted Exact, and
-  `weighted_within_1pct` is the same score at the 1% tolerance. `bounded_score`
-  gives partial credit under the same weights, and the rows are sorted by it. The
-  `mean_` columns weight every output group equally.
+  leaderboard's default score, household-impact-weighted Exact, unless you pass
+  `--sample-weights`. `weighted_within_1pct` uses the same weights but accepts an
+  amount within 1% of the reference, or within one currency unit of a zero
+  reference. `bounded_score`, also under those weights, gives partial credit for
+  nonzero amounts, and the rows are sorted by it. Each `mean_` column gives equal
+  weight to the outputs that have its metric: `mean_accuracy` covers only flags,
+  and `mean_mape` only amounts with nonzero references.
 - `summary_by_variable.csv` shows which policy variables are easiest and hardest.
 - `metrics.csv` has one row per model and output group, so it supports
   amount-only and binary-only summaries. It does not separate zero from positive
-  references; that split needs the reference and prediction files.
+  references. For that split, use the reference and prediction files, or the
+  answers in the dashboard payload.
 - `report.md` is a compact Markdown summary suitable for publishing or review.
 
 ## Interpretation
@@ -58,15 +63,18 @@ Several patterns matter most when reading these outputs:
 2. The headline scope focuses on signed household net-income components and excludes intermediate tax bases.
 3. Amount variables are scored with exact and tolerance hit rates. Coverage variables are scored as booleans. PolicyEngine dollar values for the coverage set their weights in the default household-weighted score and in the Aggregate view.
 4. Paper claims should include sensitivity checks for amount-only, binary-only,
-   positive-reference cases, zero-reference cases, country-only rankings, and
-   alternative weighting views (bounded, equal, and budget weighting).
-5. Each country is exported and scored on its own. No score combines countries.
+   positive-reference cases, zero-reference cases, country-only rankings, the
+   Aggregate and Equal weights, and bounded partial-credit scoring.
+5. Each country is exported and scored on its own. No published score combines
+   countries.
 6. Public leaderboard results are open-set because the scenario explorer
    exposes prompts and reference outputs.
 
 ## Reproducibility
 
-Reference outputs and predictions should always be generated from the same sampled scenarios by using the same `--seed` and `-n/--num-scenarios` values. The exported analysis artifacts are deterministic functions of the code, its committed specs and weights, and these files:
+Reference outputs and predictions must cover the same households. `reference-outputs` samples them, using `--seed`, and saves them in the scenario manifest. The eval commands read that manifest, so give them the same `-n/--num-scenarios` value and no `--seed`, which they refuse unless you also pass `--regenerate-scenarios`.
+
+To reproduce the analysis artifacts, keep the code and its dependency versions, its committed specs and weights, the `analyze` options you used, and these files:
 
 - `results/local/reference_outputs.csv`, with its sidecar
   `reference_outputs.csv.meta.json`, which records the PolicyEngine version and
@@ -76,7 +84,10 @@ Reference outputs and predictions should always be generated from the same sampl
 - `results/local/no_tools/predictions.csv`
 - `results/local/scenarios.csv`, the scenario manifest: its country selects the
   committed population weights, and its household facts go into the dashboard
-  payload. Without it, or with `--sample-weights`, `analyze` derives weights from
-  the sampled households instead, using the manifest's `total_income` when it has
-  that column
+  payload. `analyze` also checks `reference_outputs.csv` against the digest in its
+  sidecar, or the one in `--reference-digest` for an older sidecar without one.
+  If this default file is missing, `analyze` skips that check and the dashboard
+  payload. In that case, or with `--sample-weights`, it derives weights from the
+  sampled households instead, using the manifest's `total_income` when it has that
+  column. A manifest you name with `--scenario-manifest` must exist
 - the repeated-run files in `--runs-dir`, when given
