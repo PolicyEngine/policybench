@@ -32,12 +32,22 @@ The `analyze` command writes local artifacts:
 4. `results/local/analysis/usage_summary.csv`
 5. `results/local/analysis/report.md`
 
+With `--runs-dir`, it also writes `run_model_summary.csv` and
+`run_stability_by_model.csv`. When it finds the scenario manifest, it writes the
+dashboard payload to `app/src/data.json`, or to the path in `--app-data-output`;
+`--sample-weights` skips that file.
+
 ## What to read
 
-- `summary_by_model.csv` carries the headline within-1% rate alongside the equal-output summary for the no-tools benchmark.
+- `summary_by_model.csv` has one row per model. `weighted_exact` is the
+  leaderboard's default score, household-impact-weighted Exact, and
+  `weighted_within_1pct` is the same score at the 1% tolerance. `bounded_score`
+  gives partial credit under the same weights, and the rows are sorted by it. The
+  `mean_` columns weight every output group equally.
 - `summary_by_variable.csv` shows which policy variables are easiest and hardest.
-- `metrics.csv` supports sensitivity checks such as amount-only, binary-only,
-  zero-case, and positive-case summaries.
+- `metrics.csv` has one row per model and output group, so it supports
+  amount-only and binary-only summaries. It does not separate zero from positive
+  references; that split needs the reference and prediction files.
 - `report.md` is a compact Markdown summary suitable for publishing or review.
 
 ## Interpretation
@@ -46,18 +56,27 @@ Several patterns matter most when reading these outputs:
 
 1. The benchmark is intentionally about unaided capability. Strong results here mean a model can estimate selected household-level policy outputs from parametric knowledge alone under the benchmark contract.
 2. The headline scope focuses on signed household net-income components and excludes intermediate tax bases.
-3. Amount variables are scored with exact and tolerance hit rates. Coverage variables are scored as booleans and weighted by PolicyEngine value proxies in the secondary weighted views.
+3. Amount variables are scored with exact and tolerance hit rates. Coverage variables are scored as booleans. PolicyEngine dollar values for the coverage set their weights in the default household-weighted score and in the Aggregate view.
 4. Paper claims should include sensitivity checks for amount-only, binary-only,
    positive-reference cases, zero-reference cases, country-only rankings, and
    alternative weighting views (bounded, equal, and budget weighting).
-5. Global scores are equal-country summaries for models run in both countries,
-   not universal model-quality rankings.
+5. Each country is exported and scored on its own. No score combines countries.
 6. Public leaderboard results are open-set because the scenario explorer
    exposes prompts and reference outputs.
 
 ## Reproducibility
 
-Reference outputs and predictions should always be generated from the same sampled scenarios by using the same `--seed` and `-n/--num-scenarios` values. The exported analysis artifacts are deterministic functions of those two input files:
+Reference outputs and predictions should always be generated from the same sampled scenarios by using the same `--seed` and `-n/--num-scenarios` values. The exported analysis artifacts are deterministic functions of the code, its committed specs and weights, and these files:
 
-- `results/local/reference_outputs.csv`
+- `results/local/reference_outputs.csv`, with its sidecar
+  `reference_outputs.csv.meta.json`, which records the PolicyEngine version and
+  the file's digest
+- `reference_exclusions.json` beside it, when there is one: the outputs it lists
+  are left out of scoring
 - `results/local/no_tools/predictions.csv`
+- `results/local/scenarios.csv`, the scenario manifest: its country selects the
+  committed population weights, and its household facts go into the dashboard
+  payload. Without it, or with `--sample-weights`, `analyze` derives weights from
+  the sampled households instead, using the manifest's `total_income` when it has
+  that column
+- the repeated-run files in `--runs-dir`, when given

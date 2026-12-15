@@ -57,13 +57,27 @@ K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of Dee
 select JSON without recording a rejection, and the older Gemini rows answer as
 JSON by the Gemini family default. The per-model transport is in the
 snapshot's `model_serving_config.json`.
-This is an output format and adds no capability: nothing executes, no result is
-returned to the model, and each response is a single round trip. The benchmark
-remains no-tool in every response transport.
+The transport only formats the answer: it runs no tool and returns no calculated
+result, so the benchmark is no-tool in every transport.
 
-The headline score uses the numeric answers only. Explanations are retained for
-auditing, scenario exploration, and qualitative error analysis; they should not
-be described as faithful reasoning traces.
+One household can take several requests. A model that answers in subsets gets one
+request per subset. When a response leaves out an answer or an explanation,
+PolicyBench asks again for that output, in up to two rounds by default, without
+repeating the model's earlier answers. If every answer is then in but some
+explanations are still missing, a synchronous run sends one last request that
+repeats the model's own numbers and asks only for the explanations. Within a
+run, a follow-up answer never replaces a valid earlier one. No request contains
+a reference output.
+
+PolicyBench scores one number for each output: the number in the answer field,
+when it is valid, even if the explanation ends with a different one. Each
+explanation must end with a line of the form `value = X`. If the answer field is
+missing or unreadable, PolicyBench scores that X instead. It drops an explanation
+without a readable `value = X`, and keeps the answer beside it.
+
+Explanations are otherwise kept for auditing, scenario exploration, and
+qualitative error analysis; they should not be described as faithful reasoning
+traces.
 
 ## Reference outputs
 
@@ -414,8 +428,19 @@ default to `headline`.
 - expands person-native coverage outputs to the people shown in the prompt and
   aggregates other lower-entity outputs to the household before scoring
 - scores coverage eligibility as binary outputs in the main ranking
-- uses PolicyEngine dollar-value proxies for coverage outputs only in the
-  secondary household-equal impact score
+- weights each coverage output by a PolicyEngine dollar value for the coverage
+  (`impact_weight_variable` in `benchmark_specs.json`), counted for the people or
+  households in the source population whose flag is positive
+
+By default the leaderboard ranks models by household-impact-weighted Exact. An
+amount is Exact when it is within one currency unit of the reference, and a flag
+when it matches. To weight an output, PolicyBench takes its size as a share of
+each household's net income, or of the household's total benchmark outputs where
+that total is larger, and averages the share over the source population. Coverage
+values count in both. The Aggregate view weights outputs by their population
+dollar totals, coverage values included, and the Equal view gives every output
+the same weight. All three sets of weights are in
+`policybench/population_weights.json`.
 
 Each output spec records the benchmark id, PolicyEngine variable, prompt text,
 metric type, aggregation rule, role, output set, and sign in household net
