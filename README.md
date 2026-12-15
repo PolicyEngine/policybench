@@ -53,6 +53,11 @@ pip install policybench
 policybench --help
 ```
 
+Export provider credentials in the process environment before running
+PolicyBench. LiteLLM will ignore local `.env` files. For authenticated
+access to the certified US dataset, set `HUGGING_FACE_TOKEN`. Without it,
+PolicyBench requests an anonymous download, even if the Hub has a saved login.
+
 For repository development, clone the full Git repository before running tests:
 
 ```bash

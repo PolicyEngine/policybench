@@ -831,7 +831,9 @@ def test_path_diskcache_would_expand_again_is_refused_before_creating_it(
         secure_cache_dir(str(tmp_path / "$POLICYBENCH_TEST_OUTER"))
 
     assert not isinstance(refused.value, UnsafeCacheDirError)
-    assert str(tmp_path / "elsewhere") in str(refused.value)
+    # The second expansion could be any environment value, even one with
+    # no recognizable key prefix.
+    assert "elsewhere" not in str(refused.value)
     assert os.listdir(tmp_path) == []
 
 

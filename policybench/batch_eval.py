@@ -94,6 +94,7 @@ from policybench.eval_no_tools import (
     extract_predictions,
 )
 from policybench.model_cards import PROMPT_CONTRACT_VERSION
+from policybench.redaction import redact
 from policybench.scenarios import Scenario
 from policybench.spec import expand_programs_for_scenario
 from policybench.spend_ledger import (
@@ -302,7 +303,7 @@ def _normalize_anthropic_entry(entry) -> NormalizedResult:
         detail = getattr(error, "message", None) or getattr(error, "type", None)
         return NormalizedResult(
             custom_id=entry.custom_id,
-            error=f"batch_{result.type}: {detail or 'no detail'}",
+            error=f"batch_{result.type}: {redact(detail) or 'no detail'}",
         )
     message = result.message
     text_parts: list[str] = []
@@ -444,7 +445,8 @@ def _normalize_openai_entry(entry: dict) -> NormalizedResult:
     if entry.get("error") or response.get("status_code", 200) >= 400:
         detail = entry.get("error") or response.get("body")
         return NormalizedResult(
-            custom_id=custom_id, error=f"batch_errored: {json.dumps(detail)[:200]}"
+            custom_id=custom_id,
+            error=f"batch_errored: {json.dumps(redact(detail))[:200]}",
         )
     body = response.get("body") or {}
     text_parts: list[str] = []
@@ -548,7 +550,7 @@ class GeminiBatchAdapter:
             if getattr(inline, "error", None):
                 yield NormalizedResult(
                     custom_id=custom_id,
-                    error=f"batch_errored: {inline.error}",
+                    error=f"batch_errored: {redact(str(inline.error))}",
                 )
                 continue
             response = inline.response

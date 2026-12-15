@@ -60,6 +60,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from policybench.config import TAX_YEAR
+from policybench.redaction import redact
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -2042,7 +2043,7 @@ def finalize(args: argparse.Namespace) -> int:
     if stage == 2:
         sidecar["stage1_sha256"] = stage1_sha
         sidecar["stage1_judge_runner"] = stage1_runner
-    Path(args.meta).write_text(json.dumps(sidecar, indent=2, sort_keys=True))
+    Path(args.meta).write_text(json.dumps(redact(sidecar), indent=2, sort_keys=True))
     return 0
 
 

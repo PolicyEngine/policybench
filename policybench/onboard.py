@@ -48,6 +48,7 @@ from policybench.model_cards import (
     provisional_card,
     refuse_unrouted_variant,
 )
+from policybench.redaction import redact
 
 PROBE_FULL_VARIABLE_COUNT = 16
 PROBE_TIMEOUT_SECONDS = 240
@@ -364,7 +365,7 @@ def _run_probe_detailed(
                 ok=False,
                 seconds=time.time() - started,
                 requested=len(variables),
-                error=full_error[:300],
+                error=redact(full_error)[:300],
                 completion_budget=budget,
                 timeout_seconds=timeout,
             ),

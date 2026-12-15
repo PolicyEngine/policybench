@@ -648,6 +648,24 @@ def test_charged_failure_and_success_keep_distinct_calls(repair_inputs, monkeypa
     assert pd.read_csv(outputs["row_repair_predictions"]).attempt.item() == 2
 
 
+def test_repair_attempt_error_masks_credentials(repair_inputs, monkeypatch):
+    options, _, _ = repair_inputs
+    key = "sk-" + "a1B2" * 12
+
+    def answer(scenario, variable, model, **kwargs):
+        # The key crosses the 500-character limit, so masking must come first.
+        raise RuntimeError("x" * 470 + f" rejected {key}")
+
+    monkeypatch.setattr(row_repair, "run_single_no_tools", answer)
+    run_row_repair_round(**options, max_rows=1)
+    attempts = pd.read_csv(options["output_dir"] / "row_repair_attempts.csv")
+    assert len(attempts) > 0
+    assert attempts.error.str.contains("[REDACTED]", regex=False).all()
+    for path in options["output_dir"].rglob("*"):
+        if path.is_file():
+            assert "sk-a1B2" not in path.read_text(errors="replace"), path
+
+
 def test_spend_write_failure_stops_retries(repair_inputs, monkeypatch):
     options, _, calls = repair_inputs
     writes = []

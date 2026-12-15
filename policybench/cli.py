@@ -1178,11 +1178,12 @@ def main():
         and args.use_cache
     ):
         from policybench.cache import CacheDirError, enable_cache
+        from policybench.redaction import redact
 
         try:
             enable_cache()
         except CacheDirError as exc:
-            raise SystemExit(str(exc)) from exc
+            raise SystemExit(redact(str(exc))) from exc
 
     if args.command == "uk-audit-sample":
         from policybench.uk_audit import UK_AUDIT_SEED, write_uk_audit_sample

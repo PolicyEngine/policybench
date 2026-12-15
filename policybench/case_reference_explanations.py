@@ -26,6 +26,7 @@ from policybench.ground_truth import (
     _pe_variable_for_output,
     get_us_situation_simulation_class,
 )
+from policybench.redaction import redact
 from policybench.scenarios import scenario_from_dict
 
 REFERENCE_MODEL = "claude-haiku-4-5"
@@ -413,7 +414,7 @@ async def _generate_one(
     }
     if not trace or trace.startswith("[trace unavailable"):
         row["trace_lines"] = 0
-        row["error"] = trace or "[trace unavailable]"
+        row["error"] = redact(trace) or "[trace unavailable]"
         return row
 
     async with semaphore:
@@ -445,7 +446,7 @@ async def _generate_one(
                 raise ValueError("Empty explanation")
             row["explanation"] = explanation
         except Exception as exc:
-            row["error"] = f"{type(exc).__name__}: {exc}"
+            row["error"] = redact(f"{type(exc).__name__}: {exc}")
         return row
 
 

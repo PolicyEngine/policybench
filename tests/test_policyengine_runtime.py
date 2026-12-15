@@ -509,6 +509,81 @@ def test_raw_manifest_reads_the_policyengine_6_bundle_layout(monkeypatch, tmp_pa
     assert runtime._load_raw_policyengine_manifest("uk") is None
 
 
+def test_provenance_redacts_install_metadata_in_both_copies(monkeypatch, tmp_path):
+    original = metadata.distribution
+    install = {
+        "url": "https://operator:private-value@host.test/repo",
+        "vcs_info": {"vcs": "git", "commit_id": "abc123"},
+        "mirrors": ["https://host.test/repo?token=private-value"],
+    }
+
+    class ModelDistribution:
+        version = metadata.version(runtime.MODEL_PACKAGES["us"])
+
+        def read_text(self, name):
+            if name == "direct_url.json":
+                return json.dumps(install)
+            return None
+
+    monkeypatch.setattr(
+        metadata,
+        "distribution",
+        lambda name: (
+            ModelDistribution()
+            if name == runtime.MODEL_PACKAGES["us"]
+            else original(name)
+        ),
+    )
+    path = tmp_path / "provenance.json"
+    assert runtime.write_policyengine_provenance(path, {"us"})
+    assert "private-value" not in path.read_text()
+    payload = json.loads(path.read_text())
+    model = payload["inputs"]["distributions"][runtime.MODEL_PACKAGES["us"]]
+    url = payload["policyengine_bundles"]["us"]["model_direct_url"]
+    assert model["direct_url"] == url
+    assert url["url"] == "https://[REDACTED]@host.test/repo"
+    assert url["vcs_info"] == install["vcs_info"]
+
+
+def test_invalid_direct_url_json_cannot_bypass_redaction(monkeypatch):
+    class BrokenDistribution:
+        def read_text(self, name):
+            return "malformed https://operator:private-value@host.test/repo"
+
+    monkeypatch.setattr(metadata, "distribution", lambda name: BrokenDistribution())
+    assert "private-value" not in runtime._package_direct_url_or_none("pkg")["raw"]
+
+
+@pytest.mark.parametrize("explicit", [None, "", "synthetic-explicit"])
+def test_certified_dataset_uses_only_explicit_token(monkeypatch, explicit):
+    import huggingface_hub.errors
+
+    monkeypatch.setenv("HF_TOKEN", "synthetic-ambient")
+    if explicit is None:
+        monkeypatch.delenv("HUGGING_FACE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("HUGGING_FACE_TOKEN", explicit)
+    monkeypatch.setattr(
+        runtime,
+        "policyengine_release_bundle",
+        lambda country: {"default_dataset_uri": "hf://org/repo/file@revision"},
+    )
+    calls = []
+
+    def download(**kwargs):
+        calls.append(kwargs)
+        if kwargs.get("repo_type") == "dataset":
+            raise FileNotFoundError("try the legacy repository")
+        return "file"
+
+    monkeypatch.setattr(
+        huggingface_hub.errors, "RepositoryNotFoundError", FileNotFoundError
+    )
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    assert runtime.materialize_certified_us_dataset.__wrapped__() == "file"
+    assert [call["token"] for call in calls] == [explicit or False] * 2
+
+
 def test_installed_policyengine_yields_a_complete_reference_bundle():
     """The pinned policyengine.py gives every field the reference sidecar needs."""
     from policybench.full_run_export import _REQUIRED_REFERENCE_BUNDLE_FIELDS

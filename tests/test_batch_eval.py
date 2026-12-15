@@ -296,6 +296,38 @@ def test_normalize_anthropic_entry_success_and_error():
     )
 
 
+@pytest.mark.parametrize("provider", ["anthropic", "openai", "openai-body", "gemini"])
+def test_batch_errors_mask_credentials(provider):
+    key = "sk-" + "a1B2" * 12
+    # Put the key across each truncation point, so masking must come first.
+    message = "x" * 150 + f" rejected {key} for this project"
+    if provider == "anthropic":
+        error = SimpleNamespace(type="authentication_error", message=message)
+        entry = SimpleNamespace(
+            custom_id="u0", result=SimpleNamespace(type="errored", error=error)
+        )
+        result = _normalize_anthropic_entry(entry)
+    elif provider == "gemini":
+        inline = SimpleNamespace(metadata={"custom_id": "u0"}, error=message)
+        job = SimpleNamespace(dest=SimpleNamespace(inlined_responses=[inline]))
+        client = SimpleNamespace(batches=SimpleNamespace(get=lambda *, name: job))
+        adapter = batch_eval.GeminiBatchAdapter(client)
+        (result,) = adapter.results("batch")
+    else:
+        detail = {"message": message}
+        entry = {"custom_id": "u0", "error": detail}
+        if provider == "openai-body":
+            entry = {
+                "custom_id": "u0",
+                "response": {"status_code": 401, "body": detail},
+            }
+        result = _normalize_openai_entry(entry)
+    assert result.custom_id == "u0"
+    assert result.error.startswith("batch_errored: ")
+    assert "sk-" not in result.error
+    assert "[REDACTED]" in result.error
+
+
 def test_normalize_openai_entry_responses_shape():
     entry = {
         "custom_id": "scenario_000__u000",
