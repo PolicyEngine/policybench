@@ -92,14 +92,14 @@ export default function ExpandPage() {
           Families already ask AI about the questions that decide their month:
           Do I qualify for SNAP? How much is my credit? Will this job cost me
           Medicaid? <FrontierCoverageCopy modelCount={modelCount} />{" "}
-          The best model, {leaderLabel}, computes {leader.exact.toFixed(1)}% of
-          requested outputs exactly, household-impact weighted (amounts within
-          $1, eligibility flags exact).
+          The best model on the US board, {leaderLabel}, gets{" "}
+          {leader.exact.toFixed(1)}% of scored outputs exactly right, weighted
+          by household impact (amounts within $1, eligibility flags matching).
           On Medicaid eligibility, the median model misclassifies{" "}
-          {misclassificationFrequency(medicaidAccuracy.median)}; the weakest,{" "}
-          {misclassificationFrequency(medicaidAccuracy.weakest)}. A family
-          told &ldquo;$0&rdquo; does not apply. Those are national numbers;
-          nobody measures this for your region.
+          {misclassificationFrequency(medicaidAccuracy.median)} in our sample;
+          the weakest, {misclassificationFrequency(medicaidAccuracy.weakest)}.
+          That sample covers the whole country, so it can&apos;t show how models
+          do in your region.
         </p>
 
         <p className="mt-4 text-base leading-relaxed text-text-secondary">

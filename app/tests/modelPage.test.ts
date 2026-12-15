@@ -136,6 +136,18 @@ describe("modelCountrySummaries", () => {
 });
 
 describe("programRows", () => {
+  test("the model page distinguishes population shares from household weights", async () => {
+    const source = await Bun.file(
+      new URL("../src/app/model/[id]/page.tsx", import.meta.url),
+    ).text();
+    const copy = source.replace(/\s+/g, " ");
+    expect(copy).toContain("unweighted exact-match rate");
+    expect(copy).toContain("share of the population weights");
+    expect(copy).toContain("rescales those weights in each household to the programs scored there");
+    expect(copy).toContain("Head Start, for example, has no weight in a household without children");
+    expect(copy).not.toContain("share of the headline weight");
+  });
+
   test("sorts hardest program first", () => {
     const rows = programRows(makeBench(), "model-a");
     expect(rows.map((row) => row.variable)).toEqual(["snap", "ssi"]);

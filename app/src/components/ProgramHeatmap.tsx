@@ -106,11 +106,11 @@ export default function ProgramHeatmap({
         className="text-text-secondary mt-3 max-w-xl leading-relaxed animate-fade-up"
         style={{ animationDelay: "160ms" }}
       >
-        {activeMetric.label} by program and model (AI alone):{" "}
-        {activeMetric.description}. Each cell is that model&apos;s unweighted
-        rate on the program&apos;s outputs; the leaderboard weights programs
-        by their share of household dollars, so a model&apos;s cells do not
-        average to its headline score.
+        {activeMetric.label} by program and model (AI alone).{" "}
+        {activeMetric.description} Each cell shows the model&apos;s unweighted
+        rate on the program&apos;s outputs. The leaderboard weights outputs by
+        household impact, so a model&apos;s cells do not average to its headline
+        score.
       </p>
 
       <div
@@ -173,14 +173,14 @@ export default function ProgramHeatmap({
           </thead>
           <tbody>
             {variables.map((v, vi) => {
-              const avg = averageScores[v];
+              const avg = Math.round(averageScores[v]);
               return (
                 <tr key={v} className="border-t border-border-subtle">
                   <td className="sticky left-0 z-10 bg-bg py-2.5 pl-3 pr-4 text-sm text-text-secondary border-r border-border-subtle">
                     {getVariableLabel(v, country)}
                   </td>
                   {models.map((m, mi) => {
-                    const pct = grid[`${m}|${v}`] ?? 0;
+                    const pct = Math.round(grid[`${m}|${v}`] ?? 0);
                     return (
                       <td key={m} className="py-2.5 px-2 text-center">
                         <div
@@ -191,7 +191,7 @@ export default function ProgramHeatmap({
                             animationDelay: `${240 + vi * 40 + mi * 20}ms`,
                           }}
                         >
-                          {pct.toFixed(0)}%
+                          {pct}%
                         </div>
                       </td>
                     );
@@ -201,7 +201,7 @@ export default function ProgramHeatmap({
                       className="font-[family-name:var(--font-mono)] text-xs"
                       style={{ color: textColor(avg) }}
                     >
-                      {avg.toFixed(0)}%
+                      {avg}%
                     </span>
                   </td>
                 </tr>

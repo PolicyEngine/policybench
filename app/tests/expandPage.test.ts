@@ -65,7 +65,6 @@ test("expand page copy renders the bundled live model count", async () => {
 test("expand page derives its exact-score headline from the live summary", async () => {
   const dashboard = rawData as DashboardBundle;
   const leader = headlineExactLeader(dashboard);
-  const expectedCopy = `${MODEL_LABELS[leader.model] ?? leader.model} computes ${leader.exact.toFixed(1)}% of requested outputs exactly`;
   const pageSource = await Bun.file(
     new URL("../src/app/expand/page.tsx", import.meta.url),
   ).text();
@@ -76,15 +75,16 @@ test("expand page derives its exact-score headline from the live summary", async
   expect(pageSource).toContain(
     "const leaderLabel = MODEL_LABELS[leader.model] ?? leader.model;",
   );
-  expect(pageSource).toContain("The best model, {leaderLabel}, computes");
-  expect(pageSource).toContain("{leader.exact.toFixed(1)}% of");
+  expect(pageSource.replace(/\s+/g, " ")).toContain(
+    'The best model on the US board, {leaderLabel}, gets{" "} {leader.exact.toFixed(1)}% of scored outputs exactly right, weighted by household impact',
+  );
+  expect(pageSource).not.toContain("requested outputs");
   expect(pageSource).not.toContain("95.2%");
   expect(pageSource).not.toContain("95.6%");
   expect(pageSource).not.toContain("96.5%");
   expect(pageSource).not.toContain("95.0%");
-  expect(expectedCopy).toBe(
-    "Gemini 4 Hydrogen computes 95.3% of requested outputs exactly",
-  );
+  expect(MODEL_LABELS[leader.model] ?? leader.model).toBe("Gemini 4 Hydrogen");
+  expect(leader.exact.toFixed(1)).toBe("95.3");
 });
 
 test("expand page derives Medicaid error frequencies from the bundled rows", async () => {
@@ -97,6 +97,10 @@ test("expand page derives Medicaid error frequencies from the bundled rows", asy
   ).text();
   expect(pageSource).toContain("misclassificationFrequency(medicaidAccuracy.median)");
   expect(pageSource).toContain("misclassificationFrequency(medicaidAccuracy.weakest)");
+  const copy = pageSource.replace(/\s+/g, " ");
+  expect(copy).toContain("the median model misclassifies");
+  expect(copy).toContain("in our sample; the weakest,");
+  expect(copy).not.toContain("national numbers");
   expect(pageSource).not.toContain("1 person in");
 });
 
