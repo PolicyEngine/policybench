@@ -25,7 +25,7 @@ export const SENSITIVITY_VIEWS: SensitivityView[] = [
     id: "equal",
     label: "Equal",
     description:
-      "Equal weighting — each variable in a household contributes the same to that household's score (1/K within each household). One output = one output, regardless of dollar magnitude.",
+      "Every output group gets the same share of a household's score, split evenly among that group's scored outputs. In a household with two groups, a group's only output counts 50%, and each of another group's two outputs counts 25%.",
   },
 ];
 

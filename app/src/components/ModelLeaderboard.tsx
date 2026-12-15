@@ -33,6 +33,7 @@ import {
 } from "../lib/leaderboardRows";
 import {
   capitalizeFirst,
+  forcedToolClaudeModels,
   joinWithAnd,
   jsonContractClaudeModels,
   numberWord,
@@ -79,12 +80,63 @@ function accColor(pct: number): "success" | "primary" | "warning" | "danger" {
   return "danger";
 }
 
-// Per-household cost, always to the tenth of a cent so every model reads with
-// the same precision. Values span ~$0.002 to ~$0.29, so two decimals would
-// round the cheapest models to $0.00; three keeps them consistent and legible.
-function fmtCost(usd: number | undefined, symbol: string): string {
-  if (usd == null || !Number.isFinite(usd)) return "—";
-  return `${symbol}${usd.toFixed(3)}`;
+const releaseHelp =
+  "Released is the day a model first became publicly available. Paid tiers count; trusted-tester previews do not.";
+const costHelp =
+  "Costs are estimates in US dollars, for all of one household's outputs and in total for the run. Batch runs are priced at standard synchronous rates.";
+
+type ScoringMode = "exact" | "within1pct" | "continuous";
+
+/** The rule behind each scoring button, in the board's currency. */
+export function scoringHelp(mode: ScoringMode, currencySymbol: string): string {
+  const flags = "Eligibility flags must match.";
+  if (mode === "exact") {
+    return `An amount counts when it is within ${currencySymbol}1 of the PolicyEngine reference. ${flags}`;
+  }
+  if (mode === "within1pct") {
+    return `An amount counts when it is within 1% of the PolicyEngine reference, or within ${currencySymbol}1 when the reference is zero. Below ${currencySymbol}100 this is stricter than Exact: an answer of 13 against 12.78 passes Exact and misses here. ${flags}`;
+  }
+  return `An amount earns partial credit by its relative error. When the reference is zero, only an answer of zero counts. ${flags}`;
+}
+
+function fmtCost(usd: number | null | undefined, digits: number) {
+  if (usd == null || !Number.isFinite(usd)) return null;
+  return `$${usd.toFixed(digits)}`;
+}
+
+/** A row's costs as text, or null where the run recorded none. */
+function runCosts(stat: ModelStat) {
+  return {
+    // A tenth of a cent keeps the cheapest models above $0.00.
+    perHousehold: fmtCost(stat.costPerHousehold, 3),
+    total: fmtCost(stat.costUsd, 2),
+  };
+}
+
+/** Costs and release date on one line, for the narrow layout. */
+function mobileFacts(stat: ModelStat): string {
+  const { perHousehold, total } = runCosts(stat);
+  const released = MODEL_RELEASE_DATES[stat.model];
+  return [
+    perHousehold && `${perHousehold} per household`,
+    total && `${total} total`,
+    !perHousehold && !total && "cost not recorded",
+    released && `released ${released}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function DesktopCost({ stat }: { stat: ModelStat }) {
+  const { perHousehold, total } = runCosts(stat);
+  return (
+    <>
+      {perHousehold ?? (total ? "—" : "Not recorded")}
+      {total && (
+        <div className="text-[11px] text-text-muted">{total} total</div>
+      )}
+    </>
+  );
 }
 
 const zeroBaselineExplanation =
@@ -118,11 +170,9 @@ export default function ModelLeaderboard({
   const [sensitivityView, setSensitivityView] =
     useState<SensitivityViewId>("household");
   // Headline scoring defaults to "exact": within one currency unit for
-  // amounts or a matching eligibility flag. Within-1% (near-miss tolerance)
+  // amounts or a matching eligibility flag. Within-1% (relative tolerance)
   // and Continuous (partial credit) are a click away.
-  const [scoringMode, setScoringMode] = useState<
-    "exact" | "within1pct" | "continuous"
-  >("exact");
+  const [scoringMode, setScoringMode] = useState<ScoringMode>("exact");
   // Reference cases: All by default, but Positives is the right view when
   // (e.g.) UK references are 71% £0 and Exact mode mostly measures
   // "did you say £0?". Zeros surfaces the inverse — eligibility hedging.
@@ -215,25 +265,26 @@ export default function ModelLeaderboard({
   // metric, weighting or program filter the reader has selected.
   const showSensitivity =
     selectedView === "us" && isCurrentBoard(versionId, liveVersionId);
-  // The Claude rows the live board serves as JSON, from the frozen serving
-  // configuration: each one's API rejects a forced tool call.
-  const forcedToolRejectingClaudeLabels = joinWithAnd(
-    jsonContractClaudeModels().map((model) => MODEL_LABELS[model] ?? model),
+  // How the live board serves its Claude rows, from the frozen serving
+  // configuration. The re-runs cover every forced-tool model that thinks by
+  // default (sensitivity/claude-thinking-2026-08.md).
+  const claudeLabels = (models: string[]) =>
+    joinWithAnd(models.map((model) => MODEL_LABELS[model] ?? model));
+  const forcedToolRejectingClaudeLabels = claudeLabels(
+    jsonContractClaudeModels(),
   );
-  // The auto re-runs, and the board rows among them that ran without
-  // extended thinking (src/lib/servingSensitivity.ts).
-  const sensitivityCounts = servingSensitivityCounts();
+  const forcedToolClaude = forcedToolClaudeModels();
+  const thinkingOff = forcedToolClaude.filter(
+    (model) => servingSensitivityFor(model)?.thinkingSuppressedOnBoard,
+  );
+  const { reruns } = servingSensitivityCounts();
   const unfilteredExact = (model: string): number => {
     const row = baseNoTools.find((entry) => entry.model === model);
     return row?.exact ?? row?.score ?? 0;
   };
 
-  // "Exact" means "within one currency unit," and that unit is country-
-  // specific. Surface the right word in tooltips, captions, and the Options
-  // summary so the UK leaderboard doesn't read "to the dollar".
-  const isUK = selectedView === "uk";
-  const currencyUnit = isUK ? "pound" : "dollar";
-  const currencySymbol = isUK ? "£" : "$";
+  // Amounts are scored in the board's own currency; costs are always in USD.
+  const currencySymbol = selectedView === "uk" ? "£" : "$";
   const scoringLabel =
     scoringMode === "exact"
       ? "exact"
@@ -289,22 +340,25 @@ export default function ModelLeaderboard({
             Serving sensitivity · August 2026
           </div>
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-            {capitalizeFirst(numberWord(sensitivityCounts.thinkingSuppressed))}{" "}
-            Claude rows ran without extended thinking: this board forces
-            the answer tool call for every row whose model card selects the
-            tool contract, which switches Claude&apos;s thinking off.{" "}
+            {capitalizeFirst(numberWord(forcedToolClaude.length))} Claude rows
+            on this board answer through a forced tool call. That turns off
+            extended thinking in the {numberWord(thinkingOff.length)} that think
+            by default: {claudeLabels(thinkingOff)}. The other{" "}
+            {numberWord(forcedToolClaude.length - thinkingOff.length)}{" "}
+            are older models that don&apos;t think by default.{" "}
             {forcedToolRejectingClaudeLabels}{" "}
-            reject forced calls, so their rows select JSON, answer as a JSON object and reason either way;
-            Fable 5.1&apos;s marker compares transports.
-            The{" "}
-            <code>tool_choice: auto</code> re-runs are marked on the{" "}
-            {numberWord(sensitivityCounts.reruns)} rows
-            (open a marker for the score and why); the board itself is
-            unchanged. The{" "}
+            reject forced calls, so PolicyBench selects JSON answers for them, and
+            they still think.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-text-secondary">
+            We re-ran {numberWord(reruns)} Claude rows with{" "}
+            <code>tool_choice: auto</code>, which leaves the tool call to the
+            model. Each has a marker that shows its re-run score and what
+            changed. The board&apos;s scores stay as they are. The{" "}
             <a href={SENSITIVITY_DOC_HREF} className="text-primary hover:underline">
               sensitivity note
             </a>{" "}
-            has all {numberWord(sensitivityCounts.reruns)} runs, and the{" "}
+            has all {numberWord(reruns)} runs, and the{" "}
             <a href={NEXT_BOARD_HREF} className="text-primary hover:underline">
               next board version
             </a>{" "}
@@ -345,16 +399,16 @@ export default function ModelLeaderboard({
           <div
             role="columnheader"
             className="col-span-2 text-right"
-            title="First public availability (paid tiers count; trusted-tester previews do not)"
+            title={releaseHelp}
           >
             Released
           </div>
           <div
             role="columnheader"
             className="col-span-2 text-right"
-            title="Estimated cost to run one household's full set of outputs, no tools (batch runs priced at standard synchronous rates)"
+            title={costHelp}
           >
-            Cost / household
+            Cost / household (USD)
           </div>
           <div role="columnheader" className="col-span-2 text-right">
             {scoringMode === "exact"
@@ -423,11 +477,7 @@ export default function ModelLeaderboard({
                       ) : null}
                     </div>
                     <div className="mt-1.5 pl-[26px] font-[family-name:var(--font-mono)] text-[11px] text-text-muted">
-                      {fmtCost(m.costPerHousehold, currencySymbol)} per
-                      household
-                      {MODEL_RELEASE_DATES[m.model]
-                        ? ` · released ${MODEL_RELEASE_DATES[m.model]}`
-                        : ""}
+                      {mobileFacts(m)}
                     </div>
                   </div>
 
@@ -477,15 +527,8 @@ export default function ModelLeaderboard({
                   {MODEL_RELEASE_DATES[m.model] ?? "—"}
                 </div>
 
-                <div
-                  className="col-span-2 text-right font-[family-name:var(--font-mono)] text-sm text-text-secondary"
-                  title={
-                    m.costUsd != null
-                      ? `${currencySymbol}${m.costUsd.toFixed(2)} total · ${fmtCost(m.costPerHousehold, currencySymbol)} per household`
-                      : "Cost not recorded for this model"
-                  }
-                >
-                  {fmtCost(m.costPerHousehold, currencySymbol)}
+                <div className="col-span-2 text-right font-[family-name:var(--font-mono)] text-sm text-text-secondary">
+                  <DesktopCost stat={m} />
                 </div>
 
                 <div className="col-span-2 text-right">
@@ -529,6 +572,9 @@ export default function ModelLeaderboard({
           </div>
         )}
       </div>
+      <p className="mt-4 px-4 text-xs leading-relaxed text-text-muted">
+        {releaseHelp} {costHelp}
+      </p>
 
       <details
         className="mt-8 group rounded-2xl border border-border bg-card/40 animate-fade-up"
@@ -590,15 +636,11 @@ export default function ModelLeaderboard({
             >
               {(
                 [
-                  [
-                    "exact",
-                    "Exact",
-                    `Percent of predictions that match the PolicyEngine reference within one ${currencyUnit} (eligibility flags match the boolean).`,
-                  ],
+                  ["exact", "Exact", scoringHelp("exact", currencySymbol)],
                   [
                     "within1pct",
                     "Within 1%",
-                    "Percent of predictions within 1% of the reference. The analyst bar — rounding and small rate/parameter drift are tolerated, but material misses are not.",
+                    scoringHelp("within1pct", currencySymbol),
                   ],
                   [
                     "continuous",
@@ -627,11 +669,7 @@ export default function ModelLeaderboard({
               })}
             </div>
             <span className="text-[11px] text-text-muted">
-              {scoringMode === "exact"
-                ? `Percent matching within ${currencySymbol}1.`
-                : scoringMode === "within1pct"
-                  ? "Percent within 1% of reference."
-                  : "Bounded score: relative-error partial credit for amounts; exact 0/1 matching for booleans."}
+              {scoringHelp(scoringMode, currencySymbol)}
             </span>
           </div>
 
