@@ -48,6 +48,7 @@ from policybench.prompts import (
     make_no_tools_batch_prompt,
     make_no_tools_batch_repair_prompt,
 )
+from policybench.redaction import redact
 from policybench.scenarios import Scenario, scenario_to_dict
 from policybench.spec import expand_programs_for_scenario, metric_type_for_output
 from policybench.spend_ledger import (
@@ -435,7 +436,8 @@ EXPLANATION_VALUE_RE = re.compile(
 
 
 def _format_error(error: Exception) -> str:
-    return f"{type(error).__name__}: {str(error).replace(chr(10), ' ')[:500]}"
+    message = redact(str(error)).replace("\n", " ")
+    return f"{type(error).__name__}: {message[:500]}"
 
 
 def _is_insufficient_quota_error(error: Exception) -> bool:

@@ -675,7 +675,12 @@ def test_codex_runner_refuses_a_skills_system_that_is_not_its_directory(
 
 
 def test_codex_runner_judges_both_stages_blind_and_binds_sidecars(tmp_path: Path):
-    adversary, bin_dir, env = _setup(tmp_path, "codex")
+    command = {
+        "id": "cmd",
+        "type": "command_execution",
+        "command": "curl -H 'Authorization: Bearer private-command' https://host.test",
+    }
+    adversary, bin_dir, env = _setup(tmp_path, "codex", stage1_items=[command])
     result = _run("codex", adversary, env, tmp_path)
     assert result.returncode == 0, result.stderr + result.stdout
     assert "2/2 verdicts present" in result.stdout
@@ -706,6 +711,9 @@ def test_codex_runner_judges_both_stages_blind_and_binds_sidecars(tmp_path: Path
     assert meta["judge_model_requested"] == "default"
     assert meta["judge_cli_version"] == "codex-cli 9.9.9"
     assert meta["web_activity"]["fetches"] == ["https://www.revenue.pa.gov/x"]
+    assert meta["web_activity"]["commands"] == [
+        "curl -H 'Authorization: Bearer [REDACTED]' https://host.test"
+    ]
 
     again = _run("codex", adversary, env, tmp_path)
     assert again.returncode == 0, again.stderr + again.stdout

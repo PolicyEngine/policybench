@@ -15,6 +15,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from policybench.redaction import redact
+
 MODEL_PACKAGES = {
     "us": "policyengine-us",
     "uk": "policyengine-uk",
@@ -201,9 +203,9 @@ def _package_direct_url_or_none(package_name: str) -> dict[str, Any] | None:
     if not direct_url:
         return None
     try:
-        return json.loads(direct_url)
+        return redact(json.loads(direct_url))
     except json.JSONDecodeError:
-        return {"raw": direct_url}
+        return {"raw": redact(direct_url)}
 
 
 def _policyengine_package_file(relative_path: str) -> Path | None:
@@ -497,7 +499,8 @@ def materialize_certified_us_dataset() -> str:
         "repo_id": f"{org}/{repo}",
         "filename": filename,
         "revision": revision or None,
-        "token": os.environ.get("HUGGING_FACE_TOKEN") or None,
+        # None lets the Hub discover a login from its cache or other variables.
+        "token": os.environ.get("HUGGING_FACE_TOKEN") or False,
     }
     try:
         # Microcosm lives in a dataset-type repo; older artifacts were

@@ -6,6 +6,16 @@ archive, not superseded local files.
 
 ## 1. Pick a Run Directory
 
+Supply provider credentials through the process environment. PolicyBench
+disables LiteLLM's automatic `.env` loading, including hot reload. For the
+certified US dataset download, export `HUGGING_FACE_TOKEN` if access requires
+authentication. An unset or empty value selects anonymous access for both
+repository types. The downloader ignores `HF_TOKEN` and cached Hub logins.
+
+PolicyBench masks common credentials in new error messages, install metadata
+and judge sidecars. Review artifacts before sharing them. Raw transcripts,
+judge answers and existing files can still contain sensitive text.
+
 Use a dated, descriptive run directory and keep US and UK artifacts under it.
 
 ```bash

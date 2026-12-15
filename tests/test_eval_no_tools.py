@@ -26,6 +26,7 @@ from policybench.eval_no_tools import (
     _combined_cost_is_estimated,
     _completion_controls,
     _enforce_explanation_value_contract,
+    _format_error,
     _gpt_responses_cache_rates,
     _reconstruct_token_cost,
     _request_explanations_once,
@@ -4339,6 +4340,55 @@ def test_xai_models_use_longer_timeout():
     assert _request_timeout_seconds("xai/grok-4.3") == 420
     assert _request_timeout_seconds("xai/grok-4.20") == 420
     assert _request_timeout_seconds("xai/grok-4.1-fast") == 420
+
+
+def test_format_error_redacts_before_truncation():
+    # The userinfo delimiter would fall outside the stored 500 characters.
+    error = RuntimeError(
+        "RateLimitError\nhttps://user:" + "private" * 80 + "@host.test/path"
+    )
+    formatted = _format_error(error)
+    assert formatted == "RuntimeError: RateLimitError https://[REDACTED]@host.test/path"
+    assert is_retryable_provider_error_text(formatted)
+    assert _format_error(ValueError("a" * 501)) == "ValueError: " + "a" * 500
+
+
+def test_onboarding_redacts_probe_error_before_shortening():
+    from policybench import onboard
+
+    error = RuntimeError("authentication failed: Bearer " + "private" * 60)
+    with patch.object(onboard, "_probe_request", side_effect=error):
+        probe = onboard._run_probe("test", None, ["x"], "test", "tool")
+    assert probe.environment_error
+    assert probe.error == "RuntimeError: authentication failed: Bearer [REDACTED]"
+
+
+def test_explanation_journal_redacts_provider_and_trace_errors(tmp_path):
+    import asyncio
+
+    from policybench import case_reference_explanations as explanations
+
+    journal = tmp_path / "journal.jsonl"
+    cases = [
+        (
+            explanations.CaseKey("us", "s", "snap"),
+            {
+                "scenario_summary": "household",
+                "pe_variable": "snap",
+                "reference_value": 1,
+                "trace_text": trace,
+            },
+        )
+        for trace in ("trace", "[trace unavailable: Bearer private-trace]")
+    ]
+    error = ValueError("Bearer private-key")
+    with patch.object(litellm, "acompletion", side_effect=error):
+        assert asyncio.run(explanations._run_batch(cases, 1, 2026, journal)) == 2
+    errors = [json.loads(line)["error"] for line in journal.read_text().splitlines()]
+    assert sorted(errors) == [
+        "ValueError: Bearer [REDACTED]",
+        "[trace unavailable: Bearer [REDACTED]]",
+    ]
 
 
 def test_provider_error_text_classification():

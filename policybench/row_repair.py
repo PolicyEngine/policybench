@@ -30,6 +30,7 @@ from policybench.eval_no_tools import (
     resolve_reasoning_effort_override,
     run_single_no_tools,
 )
+from policybench.redaction import redact
 from policybench.reparse_predictions import reparse_predictions_frame
 from policybench.scenarios import load_scenarios_from_manifest
 from policybench.spend_ledger import _deduplicate_records, spend_ledger_path
@@ -335,7 +336,7 @@ def repair_prediction_row(
             if getattr(exc, "_policybench_spend_persistence_failure", False):
                 raise
             result = {
-                "error": f"{type(exc).__name__}: {str(exc)[:500]}",
+                "error": f"{type(exc).__name__}: {redact(str(exc))[:500]}",
                 "spend_ledger": _spend_records(exc),
             }
 
