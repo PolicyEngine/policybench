@@ -7,6 +7,7 @@ same facts, so the prose is checked against it rather than trusted.
 
 import csv
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -123,6 +124,8 @@ def _assert_no_false_paper_claims(path: Path, text: str) -> None:
 
 def _pdf_text() -> str:
     pdftotext = shutil.which("pdftotext")
+    if pdftotext is None and os.environ.get("GITHUB_ACTIONS") == "true":
+        pytest.fail("pdftotext is missing; the CI test job installs poppler-utils")
     if pdftotext is not None:
         result = subprocess.run(
             [pdftotext, str(PAPER_PDF), "-"],
@@ -638,7 +641,7 @@ def _paper_engine_times() -> tuple[str, str]:
 
 # The HTML and PDF halves of each paper claim are separate tests: the HTML is
 # checked everywhere, and only the PDF half skips where neither pdftotext nor
-# pypdf is available (as in CI).
+# pypdf is available. CI installs pdftotext, and fails these tests without it.
 
 
 def _html_text() -> str:

@@ -49,6 +49,11 @@ jobs:
           python-version: "3.12"
       - run: pip install uv
       - run: uv sync --locked --extra dev
+      # The paper PDF tests read app/public/paper/policybench.pdf with
+      # poppler's pdftotext and pdfimages and with qpdf. Without them those
+      # tests skip, and CI read none of the PDF before this step.
+      - name: Install PDF tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
       # One worker per logical CPU (-n auto would count physical cores, since
       # psutil is installed); the "created: N/N workers" line gives the count.
       # --dist loadfile keeps each test file on one worker; on a 4-vCPU VM it
