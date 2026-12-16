@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,18 @@ DESIGN_SYSTEM_TOKEN_CANDIDATES = (
     / "tokens.css",
     PAPER_DIR / "pe-tokens.css",
 )
+# KOMA-Script before 3.49.3 (scrartcl 2026/10/19) sets no hyperref anchor for
+# four unnumbered headings: the table of contents, Abstract, Appendix A and
+# Competing interests. In a PDF built with it, the bookmarks and
+# table-of-contents links for the last three point one page early. TinyTeX
+# 2026.10 ships 3.49.2 (PR #209).
+KOMA_SCRIPT_MINIMUM = (3, 49, 3)
+# scrartcl.cls declares its date and version on the lines after
+# \ProvidesClass{\KOMAClassName}[%, e.g. "2026/10/19 v3.49.3 KOMA-Script". The
+# LaTeX log prints the same words after "Document Class: scrartcl".
+_KOMA_SCRIPT_CLASS_VERSION = re.compile(
+    r"\\ProvidesClass\{[^}]*\}\[%?\s*\d{4}/\d{2}/\d{2}\s+v(\d+)\.(\d+)(?:\.(\d+))?"
+)
 
 
 def find_executable(name: str, fallbacks: list[Path]) -> str | None:
@@ -32,6 +46,113 @@ def find_executable(name: str, fallbacks: list[Path]) -> str | None:
         if candidate.exists():
             return str(candidate)
     return None
+
+
+def koma_script_version(class_text: str) -> tuple[int, int, int] | None:
+    """Read KOMA-Script's version from the text of scrartcl.cls.
+
+    A version with two parts, such as v3.49, reads as v3.49.0. Returns None
+    when the file declares no dated version.
+    """
+    match = _KOMA_SCRIPT_CLASS_VERSION.search(class_text)
+    if match is None:
+        return None
+    major, minor, patch = match.groups()
+    return int(major), int(minor), int(patch or 0)
+
+
+def koma_script_refusal(class_text: str, class_file: str) -> str | None:
+    """Say why the render must not use this scrartcl.cls, or return None."""
+    version = koma_script_version(class_text)
+    if version is None:
+        return f"Could not read KOMA-Script's version from {class_file}."
+    if version < KOMA_SCRIPT_MINIMUM:
+        found = ".".join(str(part) for part in version)
+        return (
+            f"{class_file} is KOMA-Script {found}, older than 3.49.3. Before "
+            "3.49.3, KOMA-Script sets no hyperref anchor for the table of "
+            "contents, Abstract, Appendix A or Competing interests, so the "
+            "PDF's bookmarks and table-of-contents links for the last three "
+            "point one page early."
+        )
+    return None
+
+
+def quarto_tinytex_bin_dir() -> Path | None:
+    """Return the TinyTeX bin directory Quarto renders PDFs with, if any.
+
+    Quarto 1.9 runs LaTeX from a TinyTeX in its default location whenever
+    that directory holds tlmgr, ahead of any TeX on PATH, unless the format
+    sets latex-tinytex to false (tinyTexBinDir, hasTinyTex and texLiveCmd in
+    quarto.js). The paper leaves latex-tinytex unset. So on a Mac with both
+    MacTeX and TinyTeX, Quarto renders with TinyTeX, though main() puts
+    /Library/TeX/texbin first on PATH.
+    """
+    if sys.platform == "darwin":
+        bin_dir = Path.home() / "Library" / "TinyTeX" / "bin" / "universal-darwin"
+    elif sys.platform.startswith("linux"):
+        bin_dir = Path.home() / ".TinyTeX" / "bin" / f"{platform.machine()}-linux"
+    elif sys.platform == "win32":
+        app_dir = os.environ.get("APPDATA", "")
+        if not re.fullmatch(r"[!-~]+", app_dir):
+            app_dir = os.environ.get("ProgramData", "")
+        bin_root = Path(app_dir) / "TinyTeX" / "bin"
+        bin_dir = bin_root / "win32"
+        if not bin_dir.exists():
+            bin_dir = bin_root / "windows"
+    else:
+        return None
+    if shutil.which("tlmgr", path=str(bin_dir)) is None:
+        return None
+    return bin_dir
+
+
+def find_kpsewhich(env: dict[str, str]) -> str | None:
+    """Find kpsewhich in the TeX installation Quarto renders PDFs with."""
+    tinytex = quarto_tinytex_bin_dir()
+    if tinytex is not None:
+        return shutil.which("kpsewhich", path=str(tinytex))
+    return shutil.which("kpsewhich", path=env.get("PATH"))
+
+
+def check_koma_script(env: dict[str, str]) -> None:
+    """Refuse to render when Quarto's TeX has KOMA-Script older than 3.49.3."""
+    kpsewhich = find_kpsewhich(env)
+    tlmgr = "tlmgr"
+    install = "update"
+    if kpsewhich is None:
+        problem = (
+            "Found no kpsewhich in the TeX installation Quarto would use. "
+            "Install TinyTeX with `quarto install tinytex`."
+        )
+    else:
+        tlmgr = shutil.which("tlmgr", path=str(Path(kpsewhich).parent)) or tlmgr
+        found = subprocess.run(
+            [kpsewhich, "scrartcl.cls"],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        class_file = found.stdout.strip()
+        if found.returncode != 0 or not class_file:
+            problem = f"{kpsewhich} found no scrartcl.cls."
+            install = "install"
+        else:
+            problem = koma_script_refusal(
+                Path(class_file).read_text(encoding="utf-8", errors="replace"),
+                class_file,
+            )
+    if problem is None:
+        return
+    raise SystemExit(
+        f"{problem}\n"
+        "The PDF needs KOMA-Script 3.49.3 or later. Run\n\n"
+        f"    {tlmgr} update --self\n"
+        f"    {tlmgr} {install} koma-script\n\n"
+        "then rerun `uv run python paper/render_paper.py`. paper/README.md "
+        "lists the TeX setup."
+    )
 
 
 def copy_if_exists(source: Path, destination: Path) -> None:
@@ -239,6 +360,7 @@ def main() -> None:
     # hermetic.
     env["QUARTO_PYTHON"] = sys.executable
     env["JUPYTER_PREFER_ENV_PATH"] = "1"
+    check_koma_script(env)
 
     snapshot_runs = ROOT / "paper" / "snapshot" / "20260501" / "runs"
     if not snapshot_runs.exists():

@@ -15,7 +15,23 @@ Suggested workflow:
    cd app && bun install --frozen-lockfile && cd ..
    ```
 
-2. Install the render environment and render the manuscript:
+2. Install TeX for the PDF. The PDF needs KOMA-Script 3.49.3 or later, and
+   TinyTeX 2026.10 ships 3.49.2, so update KOMA-Script after you install
+   TinyTeX:
+
+   ```bash
+   quarto install tinytex
+   tlmgr update --self
+   tlmgr update koma-script
+   ```
+
+   Run TinyTeX's own `tlmgr`, from `~/Library/TinyTeX/bin/universal-darwin`
+   on macOS or `~/.TinyTeX/bin/x86_64-linux` on x86-64 Linux, when another
+   TeX installation such as MacTeX comes first on PATH. PR #209 rebuilt the
+   PDF this way, and its LaTeX log read `LaTeX2e <2026-06-01>`,
+   `scrartcl 2026/10/19 v3.49.3` and `hyperref 2026-06-17 v7.01r`.
+
+3. Install the render environment and render the manuscript:
 
    ```bash
    uv sync --extra docs
@@ -35,6 +51,16 @@ Notes:
   engine drives. It does not include jupyter-book, which builds only the
   separate `docs/` site; see "Paper and documentation site" in the top-level
   README.
+- `render_paper.py` checks KOMA-Script before it runs Quarto, and refuses to
+  render below 3.49.3. KOMA-Script 3.49.2 sets no hyperref anchor for the
+  table of contents, Abstract, Appendix A or Competing interests, so the PDF's
+  bookmarks and table-of-contents links for the last three point one page
+  early. The check asks the TeX installation Quarto renders with: TinyTeX in
+  Quarto's default location when that directory holds `tlmgr`, and otherwise
+  the TeX on PATH, with `/Library/TeX/texbin` first. A refusal prints the two
+  `tlmgr` commands with that installation's `tlmgr`.
+  `tests/test_render_paper.py` also requires the committed PDF to carry
+  3.49.3's anchors for those headings.
 - The manuscript tables and figures read from the frozen source run exports
   under `paper/snapshot/20260501/runs/`.
 - `app/src/data.json` is the live site export. For this snapshot it must match
