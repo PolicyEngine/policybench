@@ -23,11 +23,30 @@ export type NoteDataLink = {
   href: string;
 };
 
+export type NoteTableRow = {
+  cells: string[];
+  strong?: boolean;
+};
+
+export type NoteTable = {
+  kind: "table";
+  caption: string;
+  columns: string[];
+  rows: NoteTableRow[];
+  footnote?: string;
+};
+
+export type NoteBlock =
+  | { kind: "heading"; text: string }
+  | { kind: "paragraph"; lead?: string; text: string }
+  | NoteTable;
+
 export type PolicyBenchNote = {
   slug: string;
   date: string;
   title: string;
   paragraphs: string[];
+  blocks?: NoteBlock[];
   facts: Record<string, NoteFact>;
   mentionRegexes?: Record<string, string>;
   data: NoteDataLink[];
