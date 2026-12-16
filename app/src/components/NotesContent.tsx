@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
-import { notes, type NoteFact, type PolicyBenchNote } from "../notes";
+import { notes, type NoteFact, type NoteTable, type PolicyBenchNote } from "../notes";
 
 // A fact placeholder: `{key}`, or `{key:words}` to spell out a whole number
 // under ten in running prose ("four households", not "4 households").
@@ -137,18 +137,12 @@ function factNode(
   return factText(key, fact, format);
 }
 
-function NoteParagraph({
-  note,
-  paragraph,
-}: {
-  note: PolicyBenchNote;
-  paragraph: string;
-}) {
+function renderNoteText(note: PolicyBenchNote, text: string) {
   const content: ReactNode[] = [];
   let cursor = 0;
-  for (const match of paragraph.matchAll(PLACEHOLDER)) {
+  for (const match of text.matchAll(PLACEHOLDER)) {
     const index = match.index;
-    if (index > cursor) content.push(paragraph.slice(cursor, index));
+    if (index > cursor) content.push(text.slice(cursor, index));
     const key = match[1];
     const format = match[2] as FactFormat;
     const fact = note.facts[key];
@@ -160,11 +154,103 @@ function NoteParagraph({
     );
     cursor = index + match[0].length;
   }
-  if (cursor < paragraph.length) content.push(paragraph.slice(cursor));
+  if (cursor < text.length) content.push(text.slice(cursor));
+  return content;
+}
+
+function NoteParagraph({
+  note,
+  paragraph,
+  lead,
+}: {
+  note: PolicyBenchNote;
+  paragraph: string;
+  lead?: string;
+}) {
   return (
     <p className="text-base leading-7 text-text">
-      {content}
+      {lead ? (
+        <>
+          <strong>{renderNoteText(note, lead)}</strong>{" "}
+        </>
+      ) : null}
+      {renderNoteText(note, paragraph)}
     </p>
+  );
+}
+
+function NoteTableBlock({
+  note,
+  table,
+}: {
+  note: PolicyBenchNote;
+  table: NoteTable;
+}) {
+  const caption = interpolateNoteText(note, table.caption);
+  return (
+    <div>
+      <div
+        className="overflow-x-auto rounded-2xl border border-border bg-card"
+        tabIndex={0}
+        role="region"
+        aria-label={caption}
+      >
+        <table className="w-full border-collapse text-sm">
+          <caption className="px-4 pt-3 text-left font-medium text-text">
+            {renderNoteText(note, table.caption)}
+          </caption>
+          <thead>
+            <tr className="border-b border-border-subtle">
+              {table.columns.map((column, index) => (
+                <th
+                  key={index}
+                  scope="col"
+                  className={`px-4 py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-text-muted ${index === 0 ? "text-left" : "text-right tabular-nums"}`}
+                >
+                  {renderNoteText(note, column)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-subtle">
+            {table.rows.map((row, rowIndex) => {
+              if (row.cells.length !== table.columns.length) {
+                throw new Error(
+                  `${note.slug}: table "${caption}" row ${rowIndex + 1} has ${row.cells.length} cells for ${table.columns.length} columns`,
+                );
+              }
+              return (
+                <tr key={rowIndex} className={row.strong ? "font-semibold" : undefined}>
+                  {row.cells.map((cell, index) =>
+                    index === 0 ? (
+                      <th
+                        key={index}
+                        scope="row"
+                        className="px-4 py-2 text-left text-text-secondary [font-weight:inherit]"
+                      >
+                        {renderNoteText(note, cell)}
+                      </th>
+                    ) : (
+                      <td
+                        key={index}
+                        className="px-4 py-2 text-right font-[family-name:var(--font-mono)] tabular-nums text-text"
+                      >
+                        {renderNoteText(note, cell)}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {table.footnote ? (
+        <p className="mt-2 text-xs leading-relaxed text-text-muted">
+          {renderNoteText(note, table.footnote)}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -259,7 +345,7 @@ export function NoteArticle({
     note.title
   );
   const annualReference = note.facts.referenceAnnual;
-  const DataTitle = titleLevel === "h1" ? "h2" : "h3";
+  const SectionTitle = titleLevel === "h1" ? "h2" : "h3";
 
   return (
     <article id={note.slug} className="scroll-mt-8">
@@ -276,6 +362,30 @@ export function NoteArticle({
             paragraph={paragraph}
           />
         ))}
+        {note.blocks?.map((block, index) => {
+          switch (block.kind) {
+            case "heading":
+              return (
+                <SectionTitle
+                  key={index}
+                  className="pt-4 font-[family-name:var(--font-display)] text-xl leading-snug tracking-tight text-text sm:text-[22px]"
+                >
+                  {renderNoteText(note, block.text)}
+                </SectionTitle>
+              );
+            case "paragraph":
+              return (
+                <NoteParagraph
+                  key={index}
+                  note={note}
+                  paragraph={block.text}
+                  lead={block.lead}
+                />
+              );
+            case "table":
+              return <NoteTableBlock key={index} note={note} table={block} />;
+          }
+        })}
       </div>
 
       {typeof annualReference === "number" ? (
@@ -291,12 +401,12 @@ export function NoteArticle({
         aria-labelledby={`${note.slug}-data`}
         className="card mt-10 px-5 py-5 sm:px-6"
       >
-        <DataTitle
+        <SectionTitle
           id={`${note.slug}-data`}
           className="text-[10px] font-medium uppercase tracking-[0.14em] text-text-muted"
         >
           Data
-        </DataTitle>
+        </SectionTitle>
         <ul className="mt-3 divide-y divide-border-subtle">
           {note.data.map((entry) => {
             const external = !entry.href.startsWith("/");
