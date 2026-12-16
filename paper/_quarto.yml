@@ -13,11 +13,21 @@ format:
   pdf:
     toc: true
     number-sections: true
+    # The contents print the page numbers that the previous LuaLaTeX pass
+    # wrote. After two passes, those come from a pass with no contents to
+    # make room for, one page low; a third pass prints the final pages.
+    latex-min-runs: 3
     header-includes:
       - \usepackage{tgpagella}
       - \usepackage[scaled=0.94]{helvet}
       - \usepackage[scaled=0.9]{inconsolata}
       - \exhyphenpenalty=5000
+      # Under LuaLaTeX these three packages name fonts that exist only in T1
+      # encoding (qpl, phv, zi4), so LaTeX substitutes Latin Modern Roman for
+      # text and inline code alike, and Latin Modern Roman has no "≤". Set the
+      # sign from the math font instead.
+      - \usepackage{newunicodechar}
+      - \newunicodechar{≤}{\ensuremath{\leq}}
 
 execute:
   echo: false
