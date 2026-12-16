@@ -30,12 +30,21 @@ DESIGN_SYSTEM_TOKEN_CANDIDATES = (
 # table-of-contents links for the last three point one page early. TinyTeX
 # 2026.10 ships 3.49.2 (PR #209).
 KOMA_SCRIPT_MINIMUM = (3, 49, 3)
-# scrartcl.cls declares its date and version on the lines after
-# \ProvidesClass{\KOMAClassName}[%, e.g. "2026/10/19 v3.49.3 KOMA-Script". The
-# LaTeX log prints the same words after "Document Class: scrartcl".
-_KOMA_SCRIPT_CLASS_VERSION = re.compile(
-    r"\\ProvidesClass\{[^}]*\}\[%?\s*\d{4}/\d{2}/\d{2}\s+v(\d+)\.(\d+)(?:\.(\d+))?"
+# The engine Quarto 1.9 runs when the format names no pdf-engine (its default
+# pandoc options in quarto.js). The paper names none.
+QUARTO_PDF_ENGINE = "lualatex"
+# scrartcl.cls declares itself with \ProvidesClass{\KOMAClassName}[% and, on
+# the next line, its date and version, e.g. "2026/10/19 v3.49.3 KOMA-Script".
+# The LaTeX log prints the same words after "Document Class: scrartcl". A
+# release names "KOMA-Script" right after the version, which may end in one
+# letter (v3.26b); a beta puts "BETA" between them (scrkernel-version.dtx).
+_SCRARTCL_DECLARATION = re.compile(
+    r"\\ProvidesClass\s*\{\s*(?:\\KOMAClassName|scrartcl)\s*\}"
 )
+_KOMA_SCRIPT_RELEASE = re.compile(
+    r"\s*\[\s*\d{4}/\d{2}/\d{2}\s+v(\d+)\.(\d+)(?:\.(\d+))?[a-z]?\s+KOMA-Script\b"
+)
+_TEX_COMMENT = re.compile(r"(?<!\\)%.*")
 
 
 def find_executable(name: str, fallbacks: list[Path]) -> str | None:
@@ -49,15 +58,21 @@ def find_executable(name: str, fallbacks: list[Path]) -> str | None:
 
 
 def koma_script_version(class_text: str) -> tuple[int, int, int] | None:
-    """Read KOMA-Script's version from the text of scrartcl.cls.
+    """Read the KOMA-Script release that scrartcl.cls declares.
 
-    A version with two parts, such as v3.49, reads as v3.49.0. Returns None
-    when the file declares no dated version.
+    Only the first \\ProvidesClass for scrartcl outside a TeX comment counts.
+    A version with two parts, such as v3.49, reads as v3.49.0, and a final
+    letter (v3.26b) is dropped. Returns None when that declaration names no
+    dated release, as for a beta.
     """
-    match = _KOMA_SCRIPT_CLASS_VERSION.search(class_text)
-    if match is None:
+    active = _TEX_COMMENT.sub("", class_text)
+    declaration = _SCRARTCL_DECLARATION.search(active)
+    if declaration is None:
         return None
-    major, minor, patch = match.groups()
+    release = _KOMA_SCRIPT_RELEASE.match(active, declaration.end())
+    if release is None:
+        return None
+    major, minor, patch = release.groups()
     return int(major), int(minor), int(patch or 0)
 
 
@@ -65,7 +80,7 @@ def koma_script_refusal(class_text: str, class_file: str) -> str | None:
     """Say why the render must not use this scrartcl.cls, or return None."""
     version = koma_script_version(class_text)
     if version is None:
-        return f"Could not read KOMA-Script's version from {class_file}."
+        return f"Could not read a KOMA-Script release version from {class_file}."
     if version < KOMA_SCRIPT_MINIMUM:
         found = ".".join(str(part) for part in version)
         return (
@@ -78,78 +93,115 @@ def koma_script_refusal(class_text: str, class_file: str) -> str | None:
     return None
 
 
-def quarto_tinytex_bin_dir() -> Path | None:
-    """Return the TinyTeX bin directory Quarto renders PDFs with, if any.
+def tinytex_bin_dir() -> Path | None:
+    """Return where Quarto 1.9 looks for TinyTeX's binaries on this platform.
 
-    Quarto 1.9 runs LaTeX from a TinyTeX in its default location whenever
-    that directory holds tlmgr, ahead of any TeX on PATH, unless the format
-    sets latex-tinytex to false (tinyTexBinDir, hasTinyTex and texLiveCmd in
-    quarto.js). The paper leaves latex-tinytex unset. So on a Mac with both
-    MacTeX and TinyTeX, Quarto renders with TinyTeX, though main() puts
-    /Library/TeX/texbin first on PATH.
+    This is tinyTexBinDir in quarto.js: ~/Library/TinyTeX/bin/universal-darwin
+    on macOS, ~/.TinyTeX/bin/<arch>-linux on Linux, and TinyTeX/bin/win32 or
+    TinyTeX/bin/windows under APPDATA (or ProgramData) on Windows. `quarto
+    install tinytex` installs there.
     """
     if sys.platform == "darwin":
-        bin_dir = Path.home() / "Library" / "TinyTeX" / "bin" / "universal-darwin"
-    elif sys.platform.startswith("linux"):
-        bin_dir = Path.home() / ".TinyTeX" / "bin" / f"{platform.machine()}-linux"
-    elif sys.platform == "win32":
+        return Path.home() / "Library" / "TinyTeX" / "bin" / "universal-darwin"
+    if sys.platform.startswith("linux"):
+        return Path.home() / ".TinyTeX" / "bin" / f"{platform.machine()}-linux"
+    if sys.platform == "win32":
         app_dir = os.environ.get("APPDATA", "")
         if not re.fullmatch(r"[!-~]+", app_dir):
             app_dir = os.environ.get("ProgramData", "")
         bin_root = Path(app_dir) / "TinyTeX" / "bin"
-        bin_dir = bin_root / "win32"
-        if not bin_dir.exists():
-            bin_dir = bin_root / "windows"
-    else:
-        return None
-    if shutil.which("tlmgr", path=str(bin_dir)) is None:
-        return None
-    return bin_dir
+        if (bin_root / "win32").exists():
+            return bin_root / "win32"
+        return bin_root / "windows"
+    return None
 
 
-def find_kpsewhich(env: dict[str, str]) -> str | None:
-    """Find kpsewhich in the TeX installation Quarto renders PDFs with."""
+def quarto_tinytex_bin_dir() -> Path | None:
+    """Return TinyTeX's bin directory when Quarto would render with it.
+
+    Quarto 1.9 runs LaTeX from TinyTeX whenever tlmgr (tlmgr.bat on Windows)
+    exists in tinytex_bin_dir(), ahead of any TeX on PATH, unless the format
+    sets latex-tinytex to false (hasTinyTex and texLiveCmd in quarto.js). The
+    paper leaves latex-tinytex unset. So on a Mac with both MacTeX and
+    TinyTeX, Quarto renders with TinyTeX, though main() puts
+    /Library/TeX/texbin first on PATH.
+    """
+    bin_dir = tinytex_bin_dir()
+    if bin_dir is None:
+        return None
+    tlmgr = "tlmgr.bat" if sys.platform == "win32" else "tlmgr"
+    return bin_dir if (bin_dir / tlmgr).exists() else None
+
+
+def quarto_tex_bin_dir(env: dict[str, str]) -> Path | None:
+    """Return the directory of the LaTeX engine Quarto runs for the PDF.
+
+    That is TinyTeX's bin directory when Quarto prefers TinyTeX, and
+    otherwise the directory of the first lualatex on the PATH that main()
+    hands Quarto. None means Quarto would find no engine.
+    """
     tinytex = quarto_tinytex_bin_dir()
     if tinytex is not None:
-        return shutil.which("kpsewhich", path=str(tinytex))
-    return shutil.which("kpsewhich", path=env.get("PATH"))
+        return tinytex
+    engine = shutil.which(QUARTO_PDF_ENGINE, path=env.get("PATH"))
+    return None if engine is None else Path(engine).parent
+
+
+def koma_script_problem(bin_dir: Path, env: dict[str, str]) -> tuple[str | None, str]:
+    """Check the scrartcl.cls that the engine in bin_dir would load.
+
+    Returns why the render must stop (None when it may go ahead) and the
+    tlmgr action that repairs it. kpsewhich runs beside the engine, under the
+    engine's name and in paper/, where Quarto runs LaTeX on index.tex, so it
+    resolves scrartcl.cls as LaTeX does, a copy in paper/ included.
+    """
+    kpsewhich = shutil.which("kpsewhich", path=str(bin_dir))
+    if kpsewhich is None:
+        return f"Found no kpsewhich in {bin_dir}, where Quarto runs LaTeX.", "update"
+    try:
+        found = subprocess.run(
+            [kpsewhich, f"-progname={QUARTO_PDF_ENGINE}", "scrartcl.cls"],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=PAPER_DIR,
+            check=False,
+        )
+    except OSError as error:
+        return f"Could not run {kpsewhich}: {error}", "update"
+    located = found.stdout.strip()
+    if found.returncode != 0 or not located:
+        return f"{kpsewhich} found no scrartcl.cls.", "install"
+    class_file = PAPER_DIR / located
+    try:
+        class_text = class_file.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        return f"Could not read {class_file}: {error}", "update"
+    return koma_script_refusal(class_text, str(class_file)), "update"
 
 
 def check_koma_script(env: dict[str, str]) -> None:
     """Refuse to render when Quarto's TeX has KOMA-Script older than 3.49.3."""
-    kpsewhich = find_kpsewhich(env)
-    tlmgr = "tlmgr"
-    install = "update"
-    if kpsewhich is None:
+    bin_dir = quarto_tex_bin_dir(env)
+    if bin_dir is None:
         problem = (
-            "Found no kpsewhich in the TeX installation Quarto would use. "
-            "Install TinyTeX with `quarto install tinytex`."
+            f"Found no {QUARTO_PDF_ENGINE} for Quarto's PDF render. Install "
+            "TinyTeX with `quarto install tinytex`."
         )
+        action = "update"
+        bin_dir = tinytex_bin_dir()
     else:
-        tlmgr = shutil.which("tlmgr", path=str(Path(kpsewhich).parent)) or tlmgr
-        found = subprocess.run(
-            [kpsewhich, "scrartcl.cls"],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-        class_file = found.stdout.strip()
-        if found.returncode != 0 or not class_file:
-            problem = f"{kpsewhich} found no scrartcl.cls."
-            install = "install"
-        else:
-            problem = koma_script_refusal(
-                Path(class_file).read_text(encoding="utf-8", errors="replace"),
-                class_file,
-            )
+        problem, action = koma_script_problem(bin_dir, env)
     if problem is None:
         return
+    tlmgr = "tlmgr"
+    if bin_dir is not None:
+        tlmgr = shutil.which("tlmgr", path=str(bin_dir)) or str(bin_dir / "tlmgr")
     raise SystemExit(
         f"{problem}\n"
         "The PDF needs KOMA-Script 3.49.3 or later. Run\n\n"
         f"    {tlmgr} update --self\n"
-        f"    {tlmgr} {install} koma-script\n\n"
+        f"    {tlmgr} {action} koma-script\n\n"
         "then rerun `uv run python paper/render_paper.py`. paper/README.md "
         "lists the TeX setup."
     )

@@ -16,20 +16,21 @@ Suggested workflow:
    ```
 
 2. Install TeX for the PDF. The PDF needs KOMA-Script 3.49.3 or later, and
-   TinyTeX 2026.10 ships 3.49.2, so update KOMA-Script after you install
-   TinyTeX:
+   TinyTeX 2026.10 ships 3.49.2, so update KOMA-Script with TinyTeX's own
+   `tlmgr` after you install TinyTeX. `quarto install tinytex` doesn't put
+   TinyTeX on PATH unless you pass `--update-path`, and a bare `tlmgr` may
+   belong to another TeX installation such as MacTeX. On macOS:
 
    ```bash
    quarto install tinytex
-   tlmgr update --self
-   tlmgr update koma-script
+   ~/Library/TinyTeX/bin/universal-darwin/tlmgr update --self
+   ~/Library/TinyTeX/bin/universal-darwin/tlmgr update koma-script
    ```
 
-   Run TinyTeX's own `tlmgr`, from `~/Library/TinyTeX/bin/universal-darwin`
-   on macOS or `~/.TinyTeX/bin/x86_64-linux` on x86-64 Linux, when another
-   TeX installation such as MacTeX comes first on PATH. PR #209 rebuilt the
-   PDF this way, and its LaTeX log read `LaTeX2e <2026-06-01>`,
-   `scrartcl 2026/10/19 v3.49.3` and `hyperref 2026-06-17 v7.01r`.
+   On x86-64 Linux, the `tlmgr` is `~/.TinyTeX/bin/x86_64-linux/tlmgr`. PR
+   #209 rebuilt the PDF this way, and its LaTeX log read
+   `LaTeX2e <2026-06-01>`, `scrartcl 2026/10/19 v3.49.3` and
+   `hyperref 2026-06-17 v7.01r`.
 
 3. Install the render environment and render the manuscript:
 
@@ -57,7 +58,9 @@ Notes:
   bookmarks and table-of-contents links for the last three point one page
   early. The check asks the TeX installation Quarto renders with: TinyTeX in
   Quarto's default location when that directory holds `tlmgr`, and otherwise
-  the TeX on PATH, with `/Library/TeX/texbin` first. A refusal prints the two
+  the installation of the first `lualatex` on PATH, with `/Library/TeX/texbin`
+  first. It runs that installation's `kpsewhich` as `lualatex` from `paper/`,
+  so it finds the `scrartcl.cls` that LaTeX loads. A refusal prints the two
   `tlmgr` commands with that installation's `tlmgr`.
   `tests/test_render_paper.py` also requires the committed PDF to carry
   3.49.3's anchors for those headings.

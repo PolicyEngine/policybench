@@ -3,8 +3,8 @@
 KOMA-Script 3.49.2, which TinyTeX 2026.10 ships, sets no hyperref anchor for
 the table of contents, Abstract, Appendix A or Competing interests, so the PDF's
 bookmarks and table-of-contents links for the last three point one page early
-(PR #209). The tests fake kpsewhich and tlmgr with shell scripts, so they need
-no TeX installation.
+(PR #209). The tests fake lualatex, kpsewhich and tlmgr with shell scripts, so
+they need no TeX installation.
 """
 
 from __future__ import annotations
@@ -59,20 +59,35 @@ def _class_text(version: str, date: str = "2026/10/19") -> str:
     )
 
 
-def _script(path: Path, body: str) -> Path:
+_EXECUTE = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+
+
+def _script(path: Path, body: str, executable: bool = True) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"#!/bin/sh\n{body}\n")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    mode = path.stat().st_mode
+    path.chmod(mode | _EXECUTE if executable else mode & ~_EXECUTE)
     return path
 
 
-def _fake_tex(bin_dir: Path, class_text: str | None) -> Path:
-    """A bin directory whose kpsewhich finds a scrartcl.cls with class_text.
+def _fake_tex(
+    bin_dir: Path,
+    class_text: str | None,
+    *,
+    engine: bool = True,
+    kpsewhich: bool = True,
+) -> Path:
+    """A TeX bin directory whose kpsewhich finds a scrartcl.cls with class_text.
 
-    With class_text None, kpsewhich finds no scrartcl.cls, as kpsewhich does:
-    it prints nothing and exits 1.
+    Like kpsewhich, the fake prefers ./scrartcl.cls in its working directory
+    and answers only `-progname=lualatex scrartcl.cls`. With class_text None,
+    it finds no scrartcl.cls: it prints nothing and exits 1.
     """
     _script(bin_dir / "tlmgr", "exit 0")
+    if engine:
+        _script(bin_dir / "lualatex", "exit 0")
+    if not kpsewhich:
+        return bin_dir
     if class_text is None:
         _script(bin_dir / "kpsewhich", "exit 1")
         return bin_dir
@@ -81,18 +96,29 @@ def _fake_tex(bin_dir: Path, class_text: str | None) -> Path:
     class_file.write_text(class_text)
     _script(
         bin_dir / "kpsewhich",
-        f'[ "$1" = scrartcl.cls ] || exit 2\nprintf "%s\\n" "{class_file}"',
+        '[ "$1" = -progname=lualatex ] && [ "$2" = scrartcl.cls ] || exit 2\n'
+        "if [ -f ./scrartcl.cls ]; then echo ./scrartcl.cls; exit 0; fi\n"
+        f'printf "%s\\n" "{class_file}"',
     )
     return bin_dir
 
 
 @pytest.fixture
-def no_tinytex(tmp_path, monkeypatch):
-    """Point HOME at an empty directory, so Quarto would find no TinyTeX."""
+def isolated(tmp_path, monkeypatch):
+    """An empty HOME, so Quarto would find no TinyTeX, and an empty paper/."""
     home = tmp_path / "home"
     home.mkdir()
+    paper = tmp_path / "paper"
+    paper.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    return home
+    monkeypatch.setattr(render_paper, "PAPER_DIR", paper)
+    return SimpleNamespace(home=home, paper=paper)
+
+
+def _refusal(env: dict[str, str]) -> str:
+    with pytest.raises(SystemExit) as refused:
+        render_paper.check_koma_script(env)
+    return str(refused.value)
 
 
 @pytest.mark.parametrize(
@@ -101,10 +127,49 @@ def no_tinytex(tmp_path, monkeypatch):
         ("3.49.2", "2026/02/02", (3, 49, 2)),
         ("3.49.3", "2026/10/19", (3, 49, 3)),
         ("3.49", "2025/08/15", (3, 49, 0)),
+        ("3.26b", "2019/02/15", (3, 26, 0)),
+        ("3.49.3a", "2026/11/01", (3, 49, 3)),
     ],
 )
 def test_reads_the_version_scrartcl_declares(version, date, expected):
     assert render_paper.koma_script_version(_class_text(version, date)) == expected
+
+
+@pytest.mark.parametrize(
+    ("class_text", "expected"),
+    [
+        # A commented-out declaration doesn't count.
+        (
+            "% \\ProvidesClass{\\KOMAClassName}[2026/10/19 v3.49.3 KOMA-Script]\n"
+            + _class_text("3.49.2", "2026/02/02"),
+            (3, 49, 2),
+        ),
+        # Only the first declaration for scrartcl counts.
+        (_class_text("3.49.2") + _class_text("3.49.3"), (3, 49, 2)),
+        # Another class's declaration doesn't count, even when it comes first.
+        (
+            "\\ProvidesClass{other}[2026/10/19 v3.49.3 KOMA-Script]\n"
+            + _class_text("3.49.2", "2026/02/02"),
+            (3, 49, 2),
+        ),
+        # The literal class name counts as \KOMAClassName does.
+        ("\\ProvidesClass{scrartcl}[2026/10/19 v3.49.3 KOMA-Script]\n", (3, 49, 3)),
+        # A beta of 3.49.3 isn't a release.
+        (
+            "\\ProvidesClass{\\KOMAClassName}[%\n"
+            "  2026/10/07 v3.49.3 BETA KOMA-Script\n]\n",
+            None,
+        ),
+        # An undated declaration, followed by another class's dated one.
+        (
+            "\\ProvidesClass{\\KOMAClassName}[\\KOMAScriptVersion\\space class]\n"
+            "\\ProvidesClass{other}[2026/10/19 v3.49.3 KOMA-Script]\n",
+            None,
+        ),
+    ],
+)
+def test_reads_only_the_first_active_scrartcl_release(class_text, expected):
+    assert render_paper.koma_script_version(class_text) == expected
 
 
 @pytest.mark.parametrize(
@@ -119,7 +184,9 @@ def test_reads_the_version_scrartcl_declares(version, date, expected):
 def test_refuses_a_class_whose_version_it_cannot_read(class_text):
     assert render_paper.koma_script_version(class_text) is None
     refusal = render_paper.koma_script_refusal(class_text, "/tex/scrartcl.cls")
-    assert refusal == "Could not read KOMA-Script's version from /tex/scrartcl.cls."
+    assert refusal == (
+        "Could not read a KOMA-Script release version from /tex/scrartcl.cls."
+    )
 
 
 def _older_than_3_49_3(major: int, minor: int, patch: int) -> bool:
@@ -133,22 +200,24 @@ def _older_than_3_49_3(major: int, minor: int, patch: int) -> bool:
 _major = st.one_of(st.integers(0, 20), st.sampled_from([2, 3, 4]))
 _minor = st.one_of(st.integers(0, 120), st.sampled_from([48, 49, 50]))
 _patch = st.one_of(st.none(), st.integers(0, 120), st.sampled_from([2, 3, 4]))
+_letter = st.sampled_from(["", "a", "b", "z"])
 _date = st.dates(datetime.date(2000, 1, 1), datetime.date(2099, 12, 31))
 
 
 @settings(max_examples=300, deadline=None, derandomize=True)
-@given(major=_major, minor=_minor, patch=_patch, day=_date)
-@example(major=3, minor=49, patch=2, day=datetime.date(2026, 2, 2))
-@example(major=3, minor=49, patch=3, day=datetime.date(2026, 10, 19))
-@example(major=3, minor=49, patch=None, day=datetime.date(2025, 8, 15))
-@example(major=3, minor=48, patch=99, day=datetime.date(2025, 1, 1))
-@example(major=3, minor=50, patch=0, day=datetime.date(2027, 1, 1))
-@example(major=3, minor=50, patch=None, day=datetime.date(2027, 1, 1))
-@example(major=2, minor=99, patch=99, day=datetime.date(2020, 1, 1))
-@example(major=4, minor=0, patch=0, day=datetime.date(2030, 1, 1))
-def test_refuses_iff_the_version_is_older_than_3_49_3(major, minor, patch, day):
+@given(major=_major, minor=_minor, patch=_patch, letter=_letter, day=_date)
+@example(major=3, minor=49, patch=2, letter="", day=datetime.date(2026, 2, 2))
+@example(major=3, minor=49, patch=3, letter="", day=datetime.date(2026, 10, 19))
+@example(major=3, minor=49, patch=None, letter="", day=datetime.date(2025, 8, 15))
+@example(major=3, minor=49, patch=2, letter="z", day=datetime.date(2026, 3, 1))
+@example(major=3, minor=48, patch=99, letter="", day=datetime.date(2025, 1, 1))
+@example(major=3, minor=50, patch=0, letter="", day=datetime.date(2027, 1, 1))
+@example(major=3, minor=50, patch=None, letter="", day=datetime.date(2027, 1, 1))
+@example(major=2, minor=99, patch=99, letter="", day=datetime.date(2020, 1, 1))
+@example(major=4, minor=0, patch=0, letter="", day=datetime.date(2030, 1, 1))
+def test_refuses_iff_the_version_is_older_than_3_49_3(major, minor, patch, letter, day):
     version = f"{major}.{minor}" if patch is None else f"{major}.{minor}.{patch}"
-    class_text = _class_text(version, day.strftime("%Y/%m/%d"))
+    class_text = _class_text(version + letter, day.strftime("%Y/%m/%d"))
     read = (major, minor, patch or 0)
     assert render_paper.koma_script_version(class_text) == read
 
@@ -160,48 +229,103 @@ def test_refuses_iff_the_version_is_older_than_3_49_3(major, minor, patch, day):
         assert refusal is None
 
 
-def test_refuses_3_49_2_and_names_both_tlmgr_commands(tmp_path, no_tinytex):
+def test_refuses_3_49_2_and_names_both_tlmgr_commands(tmp_path, isolated):
     bin_dir = _fake_tex(tmp_path / "tex" / "bin", _class_text("3.49.2", "2026/02/02"))
 
-    with pytest.raises(SystemExit) as refused:
-        render_paper.check_koma_script({"PATH": str(bin_dir)})
+    message = _refusal({"PATH": str(bin_dir)})
 
-    message = str(refused.value)
     assert "is KOMA-Script 3.49.2, older than 3.49.3" in message
     assert "Abstract, Appendix A or Competing interests" in message
     assert f"{bin_dir / 'tlmgr'} update --self\n" in message
     assert f"{bin_dir / 'tlmgr'} update koma-script\n" in message
 
 
-def test_renders_with_3_49_3(tmp_path, no_tinytex):
+def test_renders_with_3_49_3(tmp_path, isolated):
     bin_dir = _fake_tex(tmp_path / "tex" / "bin", _class_text("3.49.3"))
 
     assert render_paper.check_koma_script({"PATH": str(bin_dir)}) is None
 
 
-def test_refuses_when_kpsewhich_finds_no_scrartcl(tmp_path, no_tinytex):
+@pytest.mark.parametrize(
+    ("installed", "in_paper", "refused"),
+    [("3.49.3", "3.49.2", True), ("3.49.2", "3.49.3", False)],
+)
+def test_reads_a_scrartcl_in_paper_as_latex_would(
+    tmp_path, isolated, installed, in_paper, refused
+):
+    """LaTeX runs in paper/, so a scrartcl.cls there wins over the installed one."""
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", _class_text(installed))
+    (isolated.paper / "scrartcl.cls").write_text(_class_text(in_paper))
+    env = {"PATH": str(bin_dir)}
+
+    if not refused:
+        assert render_paper.check_koma_script(env) is None
+        return
+    message = _refusal(env)
+    assert f"{isolated.paper / 'scrartcl.cls'} is KOMA-Script 3.49.2" in message
+
+
+@pytest.mark.parametrize(
+    ("kpsewhich_only", "with_engine", "refused"),
+    [("3.49.3", "3.49.2", True), ("3.49.2", "3.49.3", False)],
+)
+def test_reads_the_tex_of_the_first_lualatex_on_path(
+    tmp_path, isolated, kpsewhich_only, with_engine, refused
+):
+    """Quarto runs the first lualatex on PATH, so its kpsewhich is the one to ask,
+    not an earlier kpsewhich from an installation without lualatex."""
+    partial = _fake_tex(
+        tmp_path / "partial" / "bin", _class_text(kpsewhich_only), engine=False
+    )
+    full = _fake_tex(tmp_path / "full" / "bin", _class_text(with_engine))
+    env = {"PATH": f"{partial}:{full}"}
+
+    assert render_paper.quarto_tex_bin_dir(env) == full
+    if not refused:
+        assert render_paper.check_koma_script(env) is None
+        return
+    assert f"{full / 'tlmgr'} update koma-script\n" in _refusal(env)
+
+
+def test_refuses_when_kpsewhich_finds_no_scrartcl(tmp_path, isolated):
     bin_dir = _fake_tex(tmp_path / "tex" / "bin", None)
 
-    with pytest.raises(SystemExit) as refused:
-        render_paper.check_koma_script({"PATH": str(bin_dir)})
+    message = _refusal({"PATH": str(bin_dir)})
 
-    message = str(refused.value)
     assert f"{bin_dir / 'kpsewhich'} found no scrartcl.cls." in message
     assert f"{bin_dir / 'tlmgr'} update --self\n" in message
     assert f"{bin_dir / 'tlmgr'} install koma-script\n" in message
 
 
-def test_refuses_without_a_tex_installation(tmp_path, no_tinytex):
-    empty = tmp_path / "empty"
-    empty.mkdir()
+def test_refuses_when_the_class_kpsewhich_names_is_gone(tmp_path, isolated):
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", None)
+    gone = tmp_path / "gone" / "scrartcl.cls"
+    _script(bin_dir / "kpsewhich", f'printf "%s\\n" "{gone}"')
 
-    with pytest.raises(SystemExit) as refused:
-        render_paper.check_koma_script({"PATH": str(empty)})
+    message = _refusal({"PATH": str(bin_dir)})
 
-    message = str(refused.value)
-    assert "quarto install tinytex" in message
-    assert "    tlmgr update --self\n" in message
-    assert "    tlmgr update koma-script\n" in message
+    assert message.startswith(f"Could not read {gone}: ")
+    assert f"{bin_dir / 'tlmgr'} update koma-script\n" in message
+
+
+def test_refuses_when_kpsewhich_cannot_run(tmp_path, isolated):
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", None)
+    kpsewhich = bin_dir / "kpsewhich"
+    kpsewhich.write_bytes(b"\x7fELF not a program\n")
+
+    message = _refusal({"PATH": str(bin_dir)})
+
+    assert message.startswith(f"Could not run {kpsewhich}: ")
+    assert f"{bin_dir / 'tlmgr'} update koma-script\n" in message
+
+
+def test_refuses_when_the_engine_has_no_kpsewhich(tmp_path, isolated):
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", None, kpsewhich=False)
+
+    message = _refusal({"PATH": str(bin_dir)})
+
+    assert f"Found no kpsewhich in {bin_dir}, where Quarto runs LaTeX." in message
+    assert f"{bin_dir / 'tlmgr'} update koma-script\n" in message
 
 
 # Where Quarto 1.9 looks for its TinyTeX (tinyTexBinDir in quarto.js).
@@ -219,6 +343,20 @@ def quarto_platform(request, monkeypatch):
     return request.param
 
 
+def test_refuses_without_a_tex_installation(tmp_path, isolated, quarto_platform):
+    """With no engine at all, the message points at TinyTeX's future tlmgr."""
+    empty = tmp_path / "empty"
+    empty.mkdir()
+
+    message = _refusal({"PATH": str(empty)})
+
+    tlmgr = isolated.home / TINYTEX_BIN[quarto_platform] / "tlmgr"
+    assert "Found no lualatex for Quarto's PDF render." in message
+    assert "quarto install tinytex" in message
+    assert f"    {tlmgr} update --self\n" in message
+    assert f"    {tlmgr} update koma-script\n" in message
+
+
 @pytest.mark.parametrize(
     ("tinytex", "on_path", "refused"),
     [
@@ -229,53 +367,90 @@ def quarto_platform(request, monkeypatch):
     ],
 )
 def test_checks_the_tinytex_quarto_prefers_over_path(
-    tmp_path, no_tinytex, quarto_platform, tinytex, on_path, refused
+    tmp_path, isolated, quarto_platform, tinytex, on_path, refused
 ):
     tinytex_bin = _fake_tex(
-        no_tinytex / TINYTEX_BIN[quarto_platform], _class_text(tinytex)
+        isolated.home / TINYTEX_BIN[quarto_platform], _class_text(tinytex)
     )
     path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text(on_path))
     env = {"PATH": str(path_bin)}
 
     assert render_paper.quarto_tinytex_bin_dir() == tinytex_bin
-    assert render_paper.find_kpsewhich(env) == str(tinytex_bin / "kpsewhich")
+    assert render_paper.quarto_tex_bin_dir(env) == tinytex_bin
     if not refused:
         assert render_paper.check_koma_script(env) is None
         return
-    with pytest.raises(SystemExit) as refusal:
-        render_paper.check_koma_script(env)
-    assert f"{tinytex_bin / 'tlmgr'} update koma-script\n" in str(refusal.value)
+    assert f"{tinytex_bin / 'tlmgr'} update koma-script\n" in _refusal(env)
 
 
-def test_ignores_a_tinytex_without_tlmgr(tmp_path, no_tinytex, quarto_platform):
+def test_counts_a_tinytex_whose_tlmgr_exists_but_cannot_run(
+    tmp_path, isolated, quarto_platform
+):
+    """Quarto's hasTinyTex checks only that tlmgr exists."""
+    tinytex_bin = _fake_tex(
+        isolated.home / TINYTEX_BIN[quarto_platform], _class_text("3.49.2")
+    )
+    _script(tinytex_bin / "tlmgr", "exit 0", executable=False)
+    path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text("3.49.3"))
+    env = {"PATH": str(path_bin)}
+
+    assert render_paper.quarto_tex_bin_dir(env) == tinytex_bin
+    assert "is KOMA-Script 3.49.2" in _refusal(env)
+
+
+def test_ignores_a_tinytex_without_tlmgr(tmp_path, isolated, quarto_platform):
     """Quarto counts a TinyTeX only when its bin directory holds tlmgr."""
     tinytex_bin = _fake_tex(
-        no_tinytex / TINYTEX_BIN[quarto_platform], _class_text("3.49.2")
+        isolated.home / TINYTEX_BIN[quarto_platform], _class_text("3.49.2")
     )
     (tinytex_bin / "tlmgr").unlink()
     path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text("3.49.3"))
     env = {"PATH": str(path_bin)}
 
     assert render_paper.quarto_tinytex_bin_dir() is None
-    assert render_paper.find_kpsewhich(env) == str(path_bin / "kpsewhich")
+    assert render_paper.quarto_tex_bin_dir(env) == path_bin
     assert render_paper.check_koma_script(env) is None
+
+
+def test_names_tinytex_tlmgr_when_tinytex_lacks_kpsewhich(
+    tmp_path, isolated, quarto_platform
+):
+    """A partial TinyTeX still picks the tlmgr the message names."""
+    tinytex_bin = _fake_tex(
+        isolated.home / TINYTEX_BIN[quarto_platform], None, kpsewhich=False
+    )
+    path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text("3.49.3"))
+
+    message = _refusal({"PATH": str(path_bin)})
+
+    assert f"Found no kpsewhich in {tinytex_bin}" in message
+    assert f"    {tinytex_bin / 'tlmgr'} update --self\n" in message
 
 
 @pytest.mark.parametrize(
     ("appdata", "made", "expected"),
     [
-        ("Roaming", ["Roaming/TinyTeX/bin/windows"], "Roaming/TinyTeX/bin/windows"),
         (
             "Roaming",
-            ["Roaming/TinyTeX/bin/win32", "Roaming/TinyTeX/bin/windows"],
+            ["Roaming/TinyTeX/bin/windows/tlmgr.bat"],
+            "Roaming/TinyTeX/bin/windows",
+        ),
+        (
+            "Roaming",
+            [
+                "Roaming/TinyTeX/bin/win32/tlmgr.bat",
+                "Roaming/TinyTeX/bin/windows/tlmgr.bat",
+            ],
             "Roaming/TinyTeX/bin/win32",
         ),
         # Quarto skips an APPDATA outside printable ASCII or with a space.
         (
             "App Data",
-            ["ProgramData/TinyTeX/bin/windows"],
+            ["ProgramData/TinyTeX/bin/windows/tlmgr.bat"],
             "ProgramData/TinyTeX/bin/windows",
         ),
+        # On Windows, Quarto looks for tlmgr.bat, not tlmgr.
+        ("Roaming", ["Roaming/TinyTeX/bin/windows/tlmgr"], None),
     ],
 )
 def test_finds_tinytex_where_quarto_does_on_windows(
@@ -284,18 +459,45 @@ def test_finds_tinytex_where_quarto_does_on_windows(
     monkeypatch.setattr(render_paper, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setenv("APPDATA", str(tmp_path / appdata))
     monkeypatch.setenv("ProgramData", str(tmp_path / "ProgramData"))
-    for bin_dir in made:
-        _script(tmp_path / bin_dir / "tlmgr", "exit 0")
+    for tlmgr in made:
+        _script(tmp_path / tlmgr, "exit 0")
 
-    assert render_paper.quarto_tinytex_bin_dir() == tmp_path / expected
+    found = render_paper.quarto_tinytex_bin_dir()
+
+    assert found == (None if expected is None else tmp_path / expected)
 
 
-def test_main_checks_koma_script_before_it_runs_anything(monkeypatch):
-    checked = []
+class _FirstSubprocess(Exception):
+    pass
+
+
+def test_main_checks_koma_script_with_quartos_environment_first(monkeypatch):
+    """main() checks before its first subprocess, with the env dict it passes on."""
+    events = []
+
+    def check(env):
+        events.append(("check", env))
+
+    def run(args, **kwargs):
+        events.append(("run", kwargs["env"]))
+        raise _FirstSubprocess
+
+    monkeypatch.setattr(render_paper, "find_executable", lambda *_: "/bin/quarto")
+    monkeypatch.setattr(render_paper, "check_koma_script", check)
+    monkeypatch.setattr(render_paper.subprocess, "run", run)
+
+    with pytest.raises(_FirstSubprocess):
+        render_paper.main()
+
+    assert [kind for kind, _ in events] == ["check", "run"]
+    assert events[1][1] is events[0][1]
+    assert events[0][1]["QUARTO_PYTHON"] == sys.executable
+
+
+def test_main_runs_nothing_when_the_check_refuses(monkeypatch):
     ran = []
 
     def refuse(env):
-        checked.append(env)
         raise SystemExit("KOMA-Script check")
 
     monkeypatch.setattr(render_paper, "find_executable", lambda *_: "/bin/quarto")
@@ -308,9 +510,6 @@ def test_main_checks_koma_script_before_it_runs_anything(monkeypatch):
         render_paper.main()
 
     assert ran == []
-    # The check reads the environment main() hands Quarto.
-    assert checked[0]["QUARTO_PYTHON"] == sys.executable
-    assert checked[0]["JUPYTER_PREFER_ENV_PATH"] == "1"
 
 
 def test_paper_leaves_quarto_tex_selection_at_its_defaults():
@@ -318,20 +517,20 @@ def test_paper_leaves_quarto_tex_selection_at_its_defaults():
 
     With latex-tinytex set to false, Quarto ignores its TinyTeX. With
     latex-auto-mk set to false, it hands LaTeX to pandoc, which runs the engine
-    from PATH. Either would leave quarto_tinytex_bin_dir reading the wrong TeX.
+    from PATH. Another pdf-engine changes the engine, and latex-input-paths
+    changes TEXINPUTS. Each would leave the check reading the wrong file.
     """
     for source in (PAPER_DIR / "_quarto.yml", PAPER_DIR / "index.qmd"):
         text = source.read_text(encoding="utf-8")
-        assert "latex-tinytex" not in text, source.name
-        assert "latex-auto-mk" not in text, source.name
+        for option in ("latex-tinytex", "latex-auto-mk", "pdf-engine"):
+            assert option not in text, (source.name, option)
+        assert "latex-input-paths" not in text, source.name
 
 
-def _pdf_name_tree_keys(pdf: bytes) -> set[str]:
-    """Keys in the leaves of the PDF's name trees, read with zlib alone.
+def _pdf_texts(pdf: bytes) -> list[bytes]:
+    """The PDF's bytes, then each of its streams inflated with zlib.
 
-    LuaTeX writes the /Dests name tree into Flate-compressed object streams,
-    so every stream is inflated and searched for /Names [(key) n 0 R ...]
-    arrays. The paper's catalog holds no name tree but /Dests.
+    LuaTeX writes the /Dests name tree into Flate-compressed object streams.
     """
     texts = [pdf]
     view = memoryview(pdf)
@@ -340,6 +539,21 @@ def _pdf_name_tree_keys(pdf: bytes) -> set[str]:
             texts.append(zlib.decompressobj().decompress(view[start.end() :]))
         except zlib.error:
             continue
+    return texts
+
+
+def _dests_keys(pdf: bytes) -> set[str]:
+    """Keys in the leaves of the PDF's /Dests name tree.
+
+    The search takes every /Names [(key) n 0 R ...] array, so it first
+    requires /Dests to be the PDF's only name tree, and the file to carry no
+    incremental update that could leave an old tree behind.
+    """
+    assert pdf.count(b"%%EOF") == 1
+    texts = _pdf_texts(pdf)
+    blob = b"\n".join(texts)
+    assert len(re.findall(rb"/Dests\b", blob)) == 1
+    assert len(re.findall(rb"<<\s*/Dests\s+\d+\s+\d+\s+R\s*>>", blob)) == 1
     keys = set()
     for text in texts:
         for leaf in re.finditer(rb"/Names\s*\[(.*?)\]", text, re.S):
@@ -349,7 +563,7 @@ def _pdf_name_tree_keys(pdf: bytes) -> set[str]:
 
 
 def test_committed_pdf_has_the_koma_script_3_49_3_anchors():
-    keys = _pdf_name_tree_keys(PAPER_PDF.read_bytes())
+    keys = _dests_keys(PAPER_PDF.read_bytes())
 
     assert "Doc-Start" in keys
     assert KOMA_SCRIPT_3_49_3_ANCHORS <= keys, sorted(KOMA_SCRIPT_3_49_3_ANCHORS - keys)
