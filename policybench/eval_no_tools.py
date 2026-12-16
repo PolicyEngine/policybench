@@ -3579,6 +3579,14 @@ def run_single_no_tools(
     }
 
 
+def expected_output_counts(outputs_by_scenario: Iterable[list[str]]) -> list[int]:
+    """Keep manifest offsets for workers and reject runs with no rows to merge."""
+    counts = [len(outputs) for outputs in outputs_by_scenario]
+    if not any(counts):
+        raise ValueError("No applicable outputs for any scenario in the manifest.")
+    return counts
+
+
 def _load_existing_rows(
     output_path: str | None,
     scenarios: list[Scenario],

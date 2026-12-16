@@ -1,5 +1,6 @@
 """Tests for chunked no-tools evaluation orchestration."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +18,7 @@ from policybench.chunked_eval import (
     run_chunked_eval,
     run_model_chunks,
 )
+from policybench.scenarios import scenario_manifest
 from policybench.spend_ledger import (
     read_spend_ledger,
     spend_ledger_path,
@@ -567,6 +569,81 @@ def test_explicit_merge_after_separate_calls_never_runs_models(monkeypatch, tmp_
     assert {call["call_key"] for call in ledger} == set(models)
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_skip_empty_chunks_and_keep_mixed_ranges(
+    monkeypatch, tmp_path, simple_single_scenario, family_scenario, existing
+):
+    from policybench import eval_no_tools
+
+    model = "gpt-5.5"
+    programs = ["person_head_start_eligible"]
+    scenarios = [
+        replace(simple_single_scenario, id=f"single_{i}") for i in range(3)
+    ] + [family_scenario]
+    manifest = tmp_path / "manifest.csv"
+    scenario_manifest(scenarios).to_csv(manifest, index=False)
+    monkeypatch.setattr("policybench.chunked_eval.get_programs", lambda *_: programs)
+    empty = tmp_path / "chunks" / model / "s0000_0002.csv"
+    if existing:
+        empty.parent.mkdir(parents=True)
+        empty.write_text("\n")
+        upsert_spend_ledger(spend_ledger_path(empty), [{"call_key": "stale"}])
+
+    dispatched = []
+
+    def worker(*, start, end, output, **kwargs):
+        dispatched.append((start, end))
+        output.parent.mkdir(parents=True, exist_ok=True)
+        eval_no_tools.run_no_tools_eval(
+            scenarios[start:end],
+            models={model: eval_no_tools.MODELS[model]},
+            programs=programs,
+            output_path=str(output),
+        )
+
+    def response(_scenario, variables, _model, **kwargs):
+        return {"predictions": dict.fromkeys(variables, 1.0), "raw_response": None}
+
+    monkeypatch.setattr(eval_no_tools, "run_single_no_tools", response)
+    monkeypatch.setattr("policybench.chunked_eval.run_chunk", worker)
+    options = dict(
+        scenario_manifest=manifest,
+        output_dir=tmp_path,
+        country="us",
+        model=model,
+        chunk_size=2,
+        parallel=1,
+    )
+    output = run_model_chunks(**options)
+    assert pd.read_csv(output).scenario_id.tolist() == [family_scenario.id] * 2
+    assert not read_spend_ledger(spend_ledger_path(output))
+    assert run_model_chunks(**options) == output
+    assert dispatched == [(2, 4)]
+    assert empty.exists() == existing
+
+
+def test_reject_empty_chunk_workload_before_dispatch(
+    monkeypatch, tmp_path, simple_single_scenario
+):
+    manifest = tmp_path / "manifest.csv"
+    scenario_manifest([simple_single_scenario]).to_csv(manifest, index=False)
+    monkeypatch.setattr(
+        "policybench.chunked_eval.get_programs",
+        lambda *_: ["person_head_start_eligible"],
+    )
+    monkeypatch.setattr(
+        "policybench.chunked_eval.run_chunk", lambda **_: pytest.fail("dispatched")
+    )
+    with pytest.raises(ValueError, match="No applicable outputs"):
+        run_model_chunks(
+            scenario_manifest=manifest,
+            output_dir=tmp_path,
+            country="us",
+            model="gpt-5.5",
+            parallel=1,
+        )
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -587,7 +664,6 @@ def test_resume_checks_workload_before_dispatch_or_merge(
     monkeypatch, tmp_path, simple_single_scenario, change
 ):
     from policybench import eval_no_tools
-    from policybench.scenarios import scenario_manifest
 
     model = "gpt-5.5"
     scenarios = [simple_single_scenario]
