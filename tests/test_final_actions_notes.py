@@ -10,7 +10,9 @@ KNOWN_ERRATA holds the one exception, the 2026-10-09 audit, whose note predates
 CA scenario_099's move to the rechecks. The frozen sidecars pin that file's
 sha256 (tests/test_reference_upgrade.py), so PolicyBench leaves the note as
 written and states the right counts in the folder's README erratum. The test
-accepts the exception only while that erratum names both pairs of counts.
+accepts the exception only while the text under that README's "## Erratum"
+heading states, for each mismatched list, both the note's count and the list's
+length.
 """
 
 from __future__ import annotations
@@ -36,7 +38,8 @@ COUNT = re.compile(r"(?<![\w#./-])(\d+)\s+(regeneration|recheck)s?\b")
 
 # The 2026-10-09 reviewer wrote the note before CA scenario_099's state income
 # tax moved from the regenerations to the rechecks. Each entry is (list, the
-# note's count, the list's length). Add one only with a README erratum.
+# note's count, the list's length). Add one only with a README erratum that
+# states both counts.
 KNOWN_ERRATA = {
     "2026-10-09-engine-upgrade": {
         ("regenerated_exclusions", 19, 18),
@@ -59,12 +62,15 @@ NOTE_COUNTS = {
 }
 
 
+def counts_in(text: str) -> set[tuple[str, int]]:
+    """The (list, count) pairs a text states in digits."""
+    return {(COUNTED_LISTS[word], int(number)) for number, word in COUNT.findall(text)}
+
+
 def note_counts(actions: dict) -> set[tuple[str, int]]:
     """The (list, count) pairs the top-level note states in digits."""
     note = actions.get("note")
-    if not isinstance(note, str):
-        return set()
-    return {(COUNTED_LISTS[word], int(number)) for number, word in COUNT.findall(note)}
+    return counts_in(note) if isinstance(note, str) else set()
 
 
 def note_count_mismatches(actions: dict) -> set[tuple[str, int, int]]:
@@ -74,6 +80,20 @@ def note_count_mismatches(actions: dict) -> set[tuple[str, int, int]]:
         for name, count in note_counts(actions)
         if count != len(actions.get(name, []))
     }
+
+
+def erratum_section(readme: str) -> str | None:
+    """The text under a README's "## Erratum" heading, up to the next heading."""
+    match = re.search(r"^## Erratum[ \t]*\n(.*?)(?=^#{1,2} |\Z)", readme, re.M | re.S)
+    return match.group(1) if match else None
+
+
+def erratum_gaps(readme: str, mismatches) -> set[tuple[str, int]]:
+    """Each (list, count) from the mismatches that the erratum does not state."""
+    section = erratum_section(readme)
+    stated = counts_in(section) if section is not None else set()
+    needed = {(name, n) for name, count, length in mismatches for n in (count, length)}
+    return needed - stated
 
 
 def _folder(path: Path) -> str:
@@ -87,16 +107,8 @@ def test_the_note_counts_what_the_lists_hold(path):
     expected = KNOWN_ERRATA.get(folder, set())
     assert note_count_mismatches(actions) == expected
     if expected:
-        # The erratum names both the note's counts and the lists' counts.
-        readme = " ".join((path.parent / "README.md").read_text().split())
-        assert "## Erratum" in readme
-        stale = dict((name, count) for name, count, _ in expected)
-        held = dict((name, length) for name, _, length in expected)
-        for counts in (stale, held):
-            assert (
-                f"{counts['regenerated_exclusions']} regenerations and "
-                f"{counts['excluded_rechecked']} rechecks"
-            ) in readme
+        readme = (path.parent / "README.md").read_text()
+        assert erratum_gaps(readme, expected) == set()
 
 
 def test_the_property_reads_every_audit_and_each_note_with_counts():
@@ -121,6 +133,23 @@ def test_the_checker_flags_a_count_the_lists_do_not_hold():
     assert note_count_mismatches(actions) == {("excluded_rechecked", 1, 3)}
     actions["note"] = "2 regenerations and 3 rechecks."
     assert note_count_mismatches(actions) == set()
+
+
+def test_the_erratum_states_each_mismatched_count_under_its_own_heading():
+    mismatches = {("excluded_rechecked", 16, 17)}
+    stated = (
+        "# Audit\n\n## Erratum\n\n"
+        "The note says 16 rechecks; the list holds 17\nrechecks.\n"
+    )
+    assert erratum_gaps(stated, mismatches) == set()
+    both = {("excluded_rechecked", 16), ("excluded_rechecked", 17)}
+    above = "# Audit\n\nThe note says 16 rechecks and 17 rechecks.\n\n## Erratum\n"
+    assert erratum_gaps(above, mismatches) == both
+    below = (
+        "## Erratum\n\nSee the notes.\n\n## Notes\n\n16 rechecks, then 17 rechecks.\n"
+    )
+    assert erratum_gaps(below, mismatches) == both
+    assert erratum_gaps("16 rechecks, then 17 rechecks.\n", mismatches) == both
 
 
 def test_the_checker_counts_a_missing_list_as_empty_and_skips_no_note():
