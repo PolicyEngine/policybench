@@ -2091,24 +2091,36 @@ _OUTCOMES = {
     "reference_engine_defect": (("engine_defect",), True),
     "reference_later_law": (("later_law",), True),
 }
+# Distinct cases drawn from two values in each key column, so the cases of
+# one example often differ in a single column (country, scenario or variable)
+# and an adjudication must stay inside its own case.
+_CASE_KEYS = st.lists(
+    st.tuples(
+        st.sampled_from(("us", "uk")),
+        st.sampled_from(("scenario_000", "scenario_001")),
+        st.sampled_from(("ssi", "snap")),
+    ),
+    min_size=1,
+    max_size=3,
+    unique=True,
+)
 
 
 @st.composite
 def _adjudicated_annotations(draw):
-    """Row annotations and case notes for one to three cases of one to four
-    rows, each row of any class, subtype and reference-suspect flag, and a
-    valid adjudication of any judge verdict, to any adjudicated class with
-    any reference verdict that class admits, for some of the cases."""
+    """Row annotations and case notes for one to three distinct cases of one
+    to four rows, each row of any class, subtype and reference-suspect flag,
+    and a valid adjudication of any judge verdict, to any adjudicated class
+    with any reference verdict that class admits, for some of the cases."""
     rows, cases, entries = [], [], []
-    for n in range(draw(st.integers(1, 3))):
-        scenario = f"scenario_{n:03d}"
+    for n, (country, scenario, variable) in enumerate(draw(_CASE_KEYS)):
         count = draw(st.integers(1, 4))
         for m in range(count):
             rows.append(
                 (
-                    "us",
+                    country,
                     scenario,
-                    "ssi",
+                    variable,
                     f"m{m}",
                     draw(_ROW_SOURCES),
                     draw(_SUBTYPES),
@@ -2117,9 +2129,9 @@ def _adjudicated_annotations(draw):
             )
         cases.append(
             (
-                "us",
+                country,
                 scenario,
-                "ssi",
+                variable,
                 count,
                 draw(_ROW_SOURCES),
                 draw(_SUBTYPES),
@@ -2131,7 +2143,9 @@ def _adjudicated_annotations(draw):
             adjudicated = draw(st.sampled_from(sorted(_OUTCOMES)))
             verdicts, excluded = _OUTCOMES[adjudicated]
             entry = _entry(
+                country=country,
                 scenario_id=scenario,
+                variable=variable,
                 judge_failure_source=draw(st.sampled_from(FAILURE_SOURCE_VALUES)),
                 judge_failure_subtype=draw(_SUBTYPES),
                 adjudicated_failure_source=adjudicated,
@@ -2174,27 +2188,34 @@ def _adjudicated_annotations(draw):
     return row_frame, case_frame, parse_adjudications({"adjudications": entries}, "")
 
 
+def _case_key(item) -> tuple[str, str, str]:
+    """The case of a row, case note or entry, spelled out like _SKIPPED."""
+    return (item["country"], item["scenario_id"], item["variable"])
+
+
 def _check_adjudication(
     rows: pd.DataFrame, cases: pd.DataFrame, entries: list[dict]
 ) -> None:
-    """The oracle the property and the outcome-by-outcome test share:
+    """The oracle the property and the outcome-by-outcome test share. A case
+    is its country, scenario and variable together:
     - a parse-failure or ceiling-exhaustion row keeps its class and subtype,
       and a row of a case no entry decides is untouched;
     - every other row of a decided case takes the adjudicated class;
     - a reference verdict clears the flag on every row of its case, skipped
       rows included, and on its case note, and touches no other row's or
       note's flag;
+    - the case note of a case no entry decides is untouched in every column;
     - the report counts exactly the rows whose class or subtype changed;
     - the verifier accepts what apply builds, and a second apply changes
       nothing.
     """
     out_rows, out_cases, report = apply_adjudications(rows, cases, entries)
 
-    decided = {e["scenario_id"]: e for e in entries}
+    decided = {_case_key(e): e for e in entries}
     classes = ["failure_source", "failure_subtype"]
     expected = rows.copy()
     for index, row in rows.iterrows():
-        entry = decided.get(row["scenario_id"])
+        entry = decided.get(_case_key(row))
         if entry and row["failure_source"] not in _SKIPPED:
             expected.loc[index, classes] = [
                 entry["adjudicated_failure_source"],
@@ -2205,13 +2226,16 @@ def _check_adjudication(
     pd.testing.assert_frame_equal(out_rows, expected)
     expected_flags = cases["reference_suspect"].copy()
     for index, case in cases.iterrows():
-        entry = decided.get(case["scenario_id"])
+        entry = decided.get(_case_key(case))
         if entry and entry.get("reference_verdict"):
             expected_flags.loc[index] = False
     pd.testing.assert_series_equal(out_cases["reference_suspect"], expected_flags)
+    undecided = [_case_key(case) not in decided for _, case in cases.iterrows()]
+    pd.testing.assert_frame_equal(out_cases.loc[undecided], cases.loc[undecided])
     changed = (rows[classes] != out_rows[classes]).any(axis=1)
+    row_keys = [_case_key(row) for _, row in rows.iterrows()]
     assert [item["rows_rewritten"] for item in report] == [
-        int(changed[rows["scenario_id"] == e["scenario_id"]].sum()) for e in entries
+        int(changed[[key == _case_key(e) for key in row_keys]].sum()) for e in entries
     ]
 
     verify_adjudications_applied(out_rows, out_cases, entries)
@@ -2229,6 +2253,13 @@ def test_adjudication_skips_non_substantive_rows_properties(data):
 
 
 @pytest.mark.parametrize(
+    ("judge_source", "judge_subtype"),
+    [
+        ("budget_exhausted_at_ceiling", "missing_output"),
+        ("needs_review", "other"),
+    ],
+)
+@pytest.mark.parametrize(
     ("adjudicated", "verdict"),
     [
         (adjudicated, verdict)
@@ -2236,29 +2267,39 @@ def test_adjudication_skips_non_substantive_rows_properties(data):
         for verdict in verdicts
     ],
 )
-def test_every_outcome_and_verdict_leaves_skipped_rows_alone(adjudicated, verdict):
+def test_every_outcome_and_verdict_leaves_skipped_rows_alone(
+    adjudicated, verdict, judge_source, judge_subtype
+):
     """Each adjudicated class with each reference verdict it admits, on a
     decided case holding a ceiling row, a parse row and a substantive row,
-    all flagged, beside an undecided case with the same rows. The judge chose
-    ceiling exhaustion, so the verifier must not take the recorded ceiling
-    row for its stray verdict."""
+    all flagged. Beside it sit three undecided cases with the same rows: one
+    in another scenario, one that differs from the decided case only in
+    country and one that differs only in variable. Each pair runs under two
+    judge verdicts. When the judge chose ceiling exhaustion, the verifier must
+    not take the recorded ceiling row for its stray verdict. When it chose the
+    substantive row's class, apply must still leave the ceiling row alone."""
     rows, cases = [], []
-    for scenario in ("scenario_000", "scenario_001"):
+    for country, scenario, variable in (
+        ("us", "scenario_000", "ssi"),
+        ("us", "scenario_001", "ssi"),
+        ("uk", "scenario_000", "ssi"),
+        ("us", "scenario_000", "snap"),
+    ):
         for model, source, subtype in (
             ("m0", "budget_exhausted_at_ceiling", "missing_output"),
             ("m1", "parse_contract_failure", "missing_output"),
             ("m2", "needs_review", "other"),
         ):
-            rows.append(("us", scenario, "ssi", model, source, subtype, True))
+            rows.append((country, scenario, variable, model, source, subtype, True))
         cases.append(
             (
-                "us",
+                country,
                 scenario,
-                "ssi",
+                variable,
                 3,
                 "needs_review",
                 "other",
-                f"note {scenario}.",
+                f"note {country} {scenario} {variable}.",
                 True,
             )
         )
@@ -2290,9 +2331,11 @@ def test_every_outcome_and_verdict_leaves_skipped_rows_alone(adjudicated, verdic
     )
     _, excluded = _OUTCOMES[adjudicated]
     entry = _entry(
+        country="us",
         scenario_id="scenario_000",
-        judge_failure_source="budget_exhausted_at_ceiling",
-        judge_failure_subtype="missing_output",
+        variable="ssi",
+        judge_failure_source=judge_source,
+        judge_failure_subtype=judge_subtype,
         adjudicated_failure_source=adjudicated,
         adjudicated_failure_subtype="age_disability",
     )
