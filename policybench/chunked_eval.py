@@ -15,7 +15,10 @@ from tempfile import TemporaryDirectory
 import pandas as pd
 
 from policybench.config import DEFAULT_PROGRAM_SET, MODELS, get_programs
-from policybench.eval_no_tools import is_infrastructure_error_text
+from policybench.eval_no_tools import (
+    expected_output_counts,
+    is_infrastructure_error_text,
+)
 from policybench.scenarios import Scenario, load_scenarios_from_manifest
 from policybench.spec import expand_programs_for_scenario
 from policybench.spend_ledger import (
@@ -419,15 +422,21 @@ def run_model_chunks(
     scenarios = load_scenarios_from_manifest(manifest)
     scenario_count = len(scenarios)
     programs = get_programs(country, program_set)
-    scenario_program_counts = [
-        len(expand_programs_for_scenario(programs, scenario)) for scenario in scenarios
-    ]
+    scenario_program_counts = expected_output_counts(
+        expand_programs_for_scenario(programs, scenario) for scenario in scenarios
+    )
     chunk_dir = output_dir / "chunks" / model
     chunks = chunk_scenario_ranges(
         scenario_count=scenario_count,
         chunk_size=chunk_size,
         chunk_dir=chunk_dir,
     )
+    # A worker with no applicable outputs leaves no CSV to validate or merge.
+    chunks = [
+        chunk
+        for chunk in chunks
+        if any(scenario_program_counts[chunk.start : chunk.end])
+    ]
     workload = _ChunkWorkload(model, scenarios, programs, single_output)
     pending = incomplete_chunks(
         chunks=chunks,

@@ -178,19 +178,28 @@ class Supervisor:
         self.env = {**os.environ, **(env or {})}
         # Only a provenance file this supervisor wrote may reach its workers.
         self.env.pop(POLICYENGINE_PROVENANCE_ENV, None)
-        from policybench.eval_no_tools import resolve_reasoning_effort_override
+        from policybench.eval_no_tools import (
+            expected_output_counts,
+            resolve_reasoning_effort_override,
+        )
 
         # Resolved once, from the environment every worker receives: the run
         # fingerprint records this value and the workers send it.
         self.reasoning_effort_override = resolve_reasoning_effort_override(self.env)
         self.scenarios = self._load_scenarios()
         self.scenario_ids = [scenario.id for scenario in self.scenarios]
-        self.initial_request_variables = self._load_initial_request_variables()
+        # Keep the full manifest for fingerprints and worker offsets. Only
+        # scenarios with outputs contribute to progress and projected spend.
+        counts = expected_output_counts(
+            self._expected_outputs_for_scenario(i) for i in range(len(self.scenarios))
+        )
+        self._applicable_indices = [i for i, count in enumerate(counts) if count]
+        self.initial_request_variables = self._expected_outputs_for_scenario(0)
         self.treatment_fingerprint = self._treatment_fingerprint()
         self.workload = self._workload()
         self.state = RunState(
             model=model,
-            total=len(self.scenario_ids),
+            total=len(self._applicable_indices),
             budget_usd=budget_usd,
             workers=min(max_workers, DEFAULT_MAX_WORKERS),
         )
@@ -203,10 +212,7 @@ class Supervisor:
         self._credits_failures = 0
         self._credits_spent = 0.0
         self._credits_spent_offset = 0.0
-        self._refresh_credits()
-        # Measure against the baseline again at the start of dispatch.
-        if not self._credits_stale:
-            self._credits_checked_at = float("-inf")
+        self._credits_checked_at = float("-inf")
         # Bundles read back from this run's provenance file; set together with
         # self.env[POLICYENGINE_PROVENANCE_ENV] by _write_policyengine_provenance.
         self._policyengine_bundles: dict | None = None
@@ -229,12 +235,6 @@ class Supervisor:
         if self.program_set is None:
             return get_programs(country)
         return get_programs(country, self.program_set)
-
-    def _load_initial_request_variables(self) -> list[str]:
-        """Expand the first manifest row exactly as the worker CLI will."""
-        from policybench.spec import expand_programs_for_scenario
-
-        return expand_programs_for_scenario(self._programs_for(0), self.scenarios[0])
 
     @staticmethod
     def _joined_sha256(values: list[str]) -> str:
@@ -401,9 +401,7 @@ class Supervisor:
         )
 
     def pending_indices(self) -> list[int]:
-        return [
-            i for i in range(len(self.scenario_ids)) if not self._scenario_complete(i)
-        ]
+        return [i for i in self._applicable_indices if not self._scenario_complete(i)]
 
     def _treatment_fingerprint(self) -> dict:
         from policybench.eval_no_tools import (
@@ -645,9 +643,7 @@ class Supervisor:
             return 0.0
 
         ledger_backed_csvs: set[Path] = set()
-        expected_csvs = [
-            self.scenario_csv(index) for index in range(len(self.scenario_ids))
-        ]
+        expected_csvs = [self.scenario_csv(index) for index in self._applicable_indices]
         for csv_path in expected_csvs:
             path = Path(f"{csv_path}{SPEND_LEDGER_SUFFIX}")
             records = read_spend_ledger(path)
@@ -752,7 +748,7 @@ class Supervisor:
             count_budget_escalations(
                 read_spend_ledger(f"{self.scenario_csv(index)}{SPEND_LEDGER_SUFFIX}")
             )
-            for index in range(len(self.scenario_ids))
+            for index in self._applicable_indices
         )
 
     def write_heartbeat(self) -> None:
@@ -939,6 +935,13 @@ class Supervisor:
                 "Otherwise use a fresh run directory."
             )
         self._write_policyengine_provenance()
+        self.state.completed = [
+            self.scenario_ids[index]
+            for index in self._applicable_indices
+            if self._scenario_complete(index)
+        ]
+        # Validate saved worker outputs before contacting the account meter.
+        self._refresh_credits()
         if existing_state is not None and (
             self._credits_baseline is not None or self._credits_stale
         ):
@@ -953,11 +956,6 @@ class Supervisor:
             if isinstance(existing_started_at, (int, float)) and existing_started_at > 0
             else time.time()
         )
-        self.state.completed = [
-            scenario_id
-            for index, scenario_id in enumerate(self.scenario_ids)
-            if self._scenario_complete(index)
-        ]
         self.state.spent_usd = self._spent()
         self.write_heartbeat()
         queue: list[int] = []
@@ -1044,7 +1042,7 @@ class Supervisor:
         if not scen_dir.exists():
             return None
         frames = []
-        for index in range(len(self.scenario_ids)):
+        for index in self._applicable_indices:
             if self._scenario_complete(index):
                 frames.append(pd.read_csv(self.scenario_csv(index)))
         if not frames:
