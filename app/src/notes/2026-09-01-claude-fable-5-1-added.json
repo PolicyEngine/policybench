@@ -4,9 +4,9 @@
   "title": "Claude Fable 5.1 added",
   "paragraphs": [
     "Anthropic released Claude Fable 5.1 on 2026-09-01, and PolicyBench added it to the board the same day and parsed {parsed} of the model's {answers} answers. Claude Fable 5.1 gets {exactRate}% of answers right and ranks #{rank} of {nModels}. PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches. It weights each answer by household impact.",
-    "The model's API rejects forced tool calls, which is how the board collects most models' answers, so its row answers as a JSON object and reasons at the provider default. The serving-configuration table in the paper records the transport for every row.",
-    "Sensitivity: with the answer tool declared under tool_choice auto, Fable 5.1 scores {autoRate}% (would rank #{autoRank}). Under the same request Claude Fable 5 scores {fable5AutoRate}%. Fable 5's board row ({fable5BoardRate}%) ran chunked under a forced tool call, which switches off its thinking, so the {boardGap}-point gap between the two board rows is mostly request shape.",
-    "The next board version moves every model to tool_choice auto so each provider's default reasoning engages under the recorded request shape (policybench#139)."
+    "Claude Fable 5.1's API rejects the forced tool call through which PolicyBench collects most models' answers, so the model answers as a JSON object and reasons at the provider default. The serving-configuration table in the paper records the transport for every row.",
+    "In a sensitivity run, PolicyBench declares the answer tool under tool_choice auto; Claude Fable 5.1 then scores {autoRate}% and would rank #{autoRank}. Under the same request, Claude Fable 5 scores {fable5AutoRate}%. Claude Fable 5 scores {fable5BoardRate}% on the board, where PolicyBench ran it in chunks under a forced tool call, which switches off the model's thinking. Request shape accounts for most of the {boardGap}-point gap between the two models' board scores.",
+    "In its next board version, PolicyBench moves every model to tool_choice auto, so each model reasons at its provider's default under a request shape PolicyBench records (policybench#139)."
   ],
   "facts": {
     "exactRate": 86.3,

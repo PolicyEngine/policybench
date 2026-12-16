@@ -913,4 +913,26 @@ describe("notes", () => {
       "2026-09-03-six-snap-households",
     ]);
   });
+
+  // A voice pass rewrote these sentences; each one renders whole, as written.
+  test("each sentence the voice pass rewrote renders whole", () => {
+    const pins: Record<string, string[]> = {
+      "2026-09-01-claude-fable-5-1-added": [
+        "Claude Fable 5.1&#x27;s API rejects the forced tool call through which PolicyBench collects most models&#x27; answers, so the model answers as a JSON object and reasons at the provider default.",
+        "In a sensitivity run, PolicyBench declares the answer tool under tool_choice auto; Claude Fable 5.1 then scores 87.5% and would rank #2.",
+        "Under the same request, Claude Fable 5 scores 86.9%.",
+        "Claude Fable 5 scores 79.9% on the board, where PolicyBench ran it in chunks under a forced tool call, which switches off the model&#x27;s thinking.",
+        "Request shape accounts for most of the 6.4-point gap between the two models&#x27; board scores.",
+        "In its next board version, PolicyBench moves every model to tool_choice auto, so each model reasons at its provider&#x27;s default under a request shape PolicyBench records (policybench#139).",
+      ],
+    };
+    for (const [slug, sentences] of Object.entries(pins)) {
+      const note = notes.find((entry) => entry.slug === slug);
+      expect(note).toBeDefined();
+      const markup = renderToStaticMarkup(
+        createElement(NoteArticle, { note: note!, titleLevel: "h1" }),
+      );
+      for (const sentence of sentences) expect(markup).toContain(sentence);
+    }
+  });
 });
