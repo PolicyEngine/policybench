@@ -25,10 +25,13 @@ from hypothesis import strategies as st
 ROOT = Path(__file__).resolve().parents[1]
 PAPER_DIR = ROOT / "paper"
 PAPER_PDF = ROOT / "app" / "public" / "paper" / "policybench.pdf"
-# KOMA-Script 3.49.3's destination names for its unnumbered headings in the
-# committed paper, as the review at
-# https://github.com/PolicyEngine/policybench/pull/209#issuecomment-6599969598
-# lists them. A PDF built with 3.49.2 has only section*.2 and section*.3.
+# The committed paper's section* destinations under KOMA-Script 3.49.3, as the
+# hand-off at
+# https://github.com/PolicyEngine/policybench/pull/209#issuecomment-6598733406
+# lists them: .1, .2, .5 and .6 are the new anchors for the table of contents,
+# Abstract, Appendix A and Competing interests, and .4 and .7 are the
+# \phantomsection anchors for open-weight-lag and refs, which 3.49.2 numbered
+# .2 and .3. A PDF built with 3.49.2 has only section*.2 and section*.3.
 KOMA_SCRIPT_3_49_3_ANCHORS = {f"section*.{n}" for n in (1, 2, 4, 5, 6, 7)}
 
 
@@ -81,9 +84,11 @@ def _fake_tex(
 
     Like kpsewhich, the fake prefers ./scrartcl.cls in its working directory
     and answers only `-progname=lualatex scrartcl.cls`. With class_text None,
-    it finds no scrartcl.cls: it prints nothing and exits 1.
+    it finds no scrartcl.cls: it prints nothing and exits 1. Returns the
+    directory with symlinks resolved, as the check names it.
     """
     _script(bin_dir / "tlmgr", "exit 0")
+    bin_dir = bin_dir.resolve()
     if engine:
         _script(bin_dir / "lualatex", "exit 0")
     if not kpsewhich:
@@ -108,8 +113,10 @@ def isolated(tmp_path, monkeypatch):
     """An empty HOME, so Quarto would find no TinyTeX, and an empty paper/."""
     home = tmp_path / "home"
     home.mkdir()
+    home = home.resolve()
     paper = tmp_path / "paper"
     paper.mkdir()
+    paper = paper.resolve()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(render_paper, "PAPER_DIR", paper)
     return SimpleNamespace(home=home, paper=paper)
@@ -144,31 +151,53 @@ def test_reads_the_version_scrartcl_declares(version, date, expected):
             + _class_text("3.49.2", "2026/02/02"),
             (3, 49, 2),
         ),
-        # Only the first declaration for scrartcl counts.
-        (_class_text("3.49.2") + _class_text("3.49.3"), (3, 49, 2)),
-        # Another class's declaration doesn't count, even when it comes first.
+        # \\% is a control symbol and then a comment, so this one doesn't
+        # count either.
+        (
+            "\\let\\savedcr\\\\% \\ProvidesClass{scrartcl}"
+            "[2026/10/19 v3.49.3 KOMA-Script]\n" + _class_text("3.49.2", "2026/02/02"),
+            (3, 49, 2),
+        ),
+        # \% and \\\% are escaped percent signs, so a declaration after them
+        # counts.
+        (
+            "\\typeout{100\\%} \\ProvidesClass{scrartcl}"
+            "[2026/10/19 v3.49.3 KOMA-Script]\n",
+            (3, 49, 3),
+        ),
+        (
+            "\\typeout{a\\\\\\%} \\ProvidesClass{scrartcl}"
+            "[2026/10/19 v3.49.3 KOMA-Script]\n",
+            (3, 49, 3),
+        ),
+        # Two active declarations are ambiguous, whichever comes first.
+        (_class_text("3.49.2") + _class_text("3.49.3"), None),
+        (_class_text("3.49.3") + _class_text("3.49.2"), None),
         (
             "\\ProvidesClass{other}[2026/10/19 v3.49.3 KOMA-Script]\n"
             + _class_text("3.49.2", "2026/02/02"),
-            (3, 49, 2),
+            None,
         ),
+        # Another class's declaration doesn't count.
+        ("\\ProvidesClass{other}[2026/10/19 v3.49.3 KOMA-Script]\n", None),
         # The literal class name counts as \KOMAClassName does.
         ("\\ProvidesClass{scrartcl}[2026/10/19 v3.49.3 KOMA-Script]\n", (3, 49, 3)),
+        # The optional argument must close.
+        ("\\ProvidesClass{scrartcl}[2026/10/19 v3.49.3 KOMA-Script\n", None),
         # A beta of 3.49.3 isn't a release.
         (
             "\\ProvidesClass{\\KOMAClassName}[%\n"
             "  2026/10/07 v3.49.3 BETA KOMA-Script\n]\n",
             None,
         ),
-        # An undated declaration, followed by another class's dated one.
+        # An undated declaration isn't a release.
         (
-            "\\ProvidesClass{\\KOMAClassName}[\\KOMAScriptVersion\\space class]\n"
-            "\\ProvidesClass{other}[2026/10/19 v3.49.3 KOMA-Script]\n",
+            "\\ProvidesClass{\\KOMAClassName}[\\KOMAScriptVersion\\space class]\n",
             None,
         ),
     ],
 )
-def test_reads_only_the_first_active_scrartcl_release(class_text, expected):
+def test_reads_the_one_active_scrartcl_release(class_text, expected):
     assert render_paper.koma_script_version(class_text) == expected
 
 
@@ -263,6 +292,110 @@ def test_reads_a_scrartcl_in_paper_as_latex_would(
         return
     message = _refusal(env)
     assert f"{isolated.paper / 'scrartcl.cls'} is KOMA-Script 3.49.2" in message
+    assert "this copy in paper/ ahead of the installed class" in message
+    assert "remove or update it" in message
+    assert f"{bin_dir / 'tlmgr'} update koma-script\n" in message
+
+
+def test_names_only_a_copy_in_paper_as_a_copy_to_remove(tmp_path, isolated):
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", _class_text("3.49.2"))
+
+    assert "remove or update it" not in _refusal({"PATH": str(bin_dir)})
+
+
+@pytest.mark.parametrize(
+    ("in_paper", "in_cwd", "refused"),
+    [("3.49.2", "3.49.3", True), ("3.49.3", "3.49.2", False)],
+)
+@pytest.mark.parametrize("entry", ["tex/bin", ""])
+def test_reads_relative_path_entries_from_paper(
+    tmp_path, isolated, monkeypatch, entry, in_paper, in_cwd, refused
+):
+    """Quarto runs LaTeX in paper/, so a relative or empty PATH entry names a
+    directory there, wherever render_paper.py itself was started."""
+    elsewhere = tmp_path / "caller" / "elsewhere"
+    in_paper_bin = _fake_tex(isolated.paper / entry, _class_text(in_paper))
+    _fake_tex(elsewhere / entry, _class_text(in_cwd))
+    monkeypatch.chdir(elsewhere)
+    env = {"PATH": entry}
+
+    assert render_paper.quarto_tex_bin_dir(env) == in_paper_bin
+    if not refused:
+        assert render_paper.check_koma_script(env) is None
+        return
+    assert f"{in_paper_bin / 'tlmgr'} update koma-script\n" in _refusal(env)
+
+
+@pytest.mark.parametrize(
+    ("engine_version", "linked_kpsewhich_version", "refused"),
+    [("3.49.2", "3.49.3", True), ("3.49.3", "3.49.2", False)],
+)
+def test_reads_the_installation_a_linked_lualatex_belongs_to(
+    tmp_path, isolated, engine_version, linked_kpsewhich_version, refused
+):
+    """A bin directory of symlinks can mix installations. Kpathsea finds its
+    files from where lualatex really lives, so that installation decides."""
+    engine_tex = _fake_tex(tmp_path / "a" / "bin", _class_text(engine_version))
+    other_tex = _fake_tex(tmp_path / "b" / "bin", _class_text(linked_kpsewhich_version))
+    shared = tmp_path / "shared" / "bin"
+    shared.mkdir(parents=True)
+    (shared / "lualatex").symlink_to(engine_tex / "lualatex")
+    (shared / "kpsewhich").symlink_to(other_tex / "kpsewhich")
+    (shared / "tlmgr").symlink_to(other_tex / "tlmgr")
+    env = {"PATH": str(shared)}
+
+    assert render_paper.quarto_tex_bin_dir(env) == engine_tex
+    if not refused:
+        assert render_paper.check_koma_script(env) is None
+        return
+    assert f"{engine_tex / 'tlmgr'} update koma-script\n" in _refusal(env)
+
+
+def test_quotes_a_tlmgr_path_with_a_space(tmp_path, isolated):
+    bin_dir = _fake_tex(tmp_path / "Te X" / "bin", _class_text("3.49.2"))
+
+    message = _refusal({"PATH": str(bin_dir)})
+
+    assert f"    '{bin_dir / 'tlmgr'}' update --self\n" in message
+
+
+@pytest.mark.parametrize(
+    ("output", "status", "expected"),
+    [
+        (b"\\377\\376 not UTF-8", 1, "found no scrartcl.cls."),
+        (b"/tex/\\377\\376/scrartcl.cls", 0, "Could not read /tex/"),
+    ],
+)
+def test_refuses_on_kpsewhich_output_that_is_not_utf8(
+    tmp_path, isolated, output, status, expected
+):
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", None)
+    _script(
+        bin_dir / "kpsewhich",
+        f"printf '{output.decode('ascii')}\\n'; printf '\\377\\n' >&2; exit {status}",
+    )
+
+    message = _refusal({"PATH": str(bin_dir)})
+
+    assert expected in message
+    assert f"{bin_dir / 'tlmgr'} update --self\n" in message
+
+
+def test_refuses_when_looking_fails(tmp_path, isolated, monkeypatch):
+    """An error while looking refuses, rather than ending in a traceback."""
+
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(render_paper.Path, "home", staticmethod(no_home))
+
+    message = _refusal({"PATH": str(tmp_path)})
+
+    assert message.startswith(
+        "Could not check the KOMA-Script that Quarto would use: "
+        "Could not determine home directory.\n"
+    )
+    assert "    tlmgr update --self\n" in message
 
 
 @pytest.mark.parametrize(
@@ -398,6 +531,29 @@ def test_counts_a_tinytex_whose_tlmgr_exists_but_cannot_run(
     assert "is KOMA-Script 3.49.2" in _refusal(env)
 
 
+def test_treats_a_tinytex_it_cannot_look_at_as_absent(
+    tmp_path, isolated, quarto_platform, monkeypatch
+):
+    """Quarto's safeExistsSync counts an error as absence, as when a parent
+    directory can't be read, so the TeX on PATH decides."""
+    tinytex_bin = _fake_tex(
+        isolated.home / TINYTEX_BIN[quarto_platform], _class_text("3.49.2")
+    )
+    path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text("3.49.3"))
+    exists = Path.exists
+
+    def unreadable(path, *args, **kwargs):
+        if path.is_relative_to(tinytex_bin.parent):
+            raise PermissionError(13, "Permission denied", str(path))
+        return exists(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", unreadable)
+    env = {"PATH": str(path_bin)}
+
+    assert render_paper.quarto_tinytex_bin_dir() is None
+    assert render_paper.check_koma_script(env) is None
+
+
 def test_ignores_a_tinytex_without_tlmgr(tmp_path, isolated, quarto_platform):
     """Quarto counts a TinyTeX only when its bin directory holds tlmgr."""
     tinytex_bin = _fake_tex(
@@ -495,21 +651,24 @@ def test_main_checks_koma_script_with_quartos_environment_first(monkeypatch):
 
 
 def test_main_runs_nothing_when_the_check_refuses(monkeypatch):
-    ran = []
+    """A refusal stops main() before its first subprocess.
+
+    The fake subprocess raises, so main() stops there even without the check
+    and never reaches the steps that delete or rewrite files in the checkout.
+    """
 
     def refuse(env):
         raise SystemExit("KOMA-Script check")
 
+    def run(*args, **kwargs):
+        raise _FirstSubprocess
+
     monkeypatch.setattr(render_paper, "find_executable", lambda *_: "/bin/quarto")
     monkeypatch.setattr(render_paper, "check_koma_script", refuse)
-    monkeypatch.setattr(
-        render_paper.subprocess, "run", lambda *args, **kw: ran.append(args)
-    )
+    monkeypatch.setattr(render_paper.subprocess, "run", run)
 
     with pytest.raises(SystemExit, match="KOMA-Script check"):
         render_paper.main()
-
-    assert ran == []
 
 
 def test_paper_leaves_quarto_tex_selection_at_its_defaults():

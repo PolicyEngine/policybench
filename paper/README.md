@@ -58,12 +58,15 @@ Notes:
   bookmarks and table-of-contents links for the last three point one page
   early. The check asks the TeX installation Quarto renders with: TinyTeX in
   Quarto's default location when that directory holds `tlmgr`, and otherwise
-  the installation of the first `lualatex` on PATH, with `/Library/TeX/texbin`
-  first. It runs that installation's `kpsewhich` as `lualatex` from `paper/`,
-  so it finds the `scrartcl.cls` that LaTeX loads. A refusal prints the two
-  `tlmgr` commands with that installation's `tlmgr`.
-  `tests/test_render_paper.py` also requires the committed PDF to carry
-  3.49.3's anchors for those headings.
+  the installation where the first `lualatex` on PATH really lives (through
+  any symlink), with `/Library/TeX/texbin` first. It runs that installation's
+  `kpsewhich` as `lualatex` from `paper/`, so it finds the `scrartcl.cls` that
+  LaTeX loads. A refusal prints the two `tlmgr` commands with that
+  installation's `tlmgr`; if the old class is a copy in `paper/`, remove or
+  update it. The check targets macOS and Linux. `tests/test_render_paper.py`
+  also requires the committed PDF's destinations to carry 3.49.3's numbering:
+  `section*.1`, `.2`, `.5` and `.6` for the four headings, and `.4` and `.7`
+  for the two `\phantomsection` anchors that 3.49.2 numbered `.2` and `.3`.
 - The manuscript tables and figures read from the frozen source run exports
   under `paper/snapshot/20260501/runs/`.
 - `app/src/data.json` is the live site export. For this snapshot it must match

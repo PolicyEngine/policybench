@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -33,18 +34,23 @@ KOMA_SCRIPT_MINIMUM = (3, 49, 3)
 # The engine Quarto 1.9 runs when the format names no pdf-engine (its default
 # pandoc options in quarto.js). The paper names none.
 QUARTO_PDF_ENGINE = "lualatex"
-# scrartcl.cls declares itself with \ProvidesClass{\KOMAClassName}[% and, on
-# the next line, its date and version, e.g. "2026/10/19 v3.49.3 KOMA-Script".
+# scrartcl.cls declares itself once, with \ProvidesClass{\KOMAClassName}[% and,
+# on the next line, its date and version, e.g. "2026/10/19 v3.49.3 KOMA-Script".
 # The LaTeX log prints the same words after "Document Class: scrartcl". A
 # release names "KOMA-Script" right after the version, which may end in one
 # letter (v3.26b); a beta puts "BETA" between them (scrkernel-version.dtx).
+_PROVIDES_CLASS = re.compile(r"\\ProvidesClass(?![A-Za-z@])")
 _SCRARTCL_DECLARATION = re.compile(
     r"\\ProvidesClass\s*\{\s*(?:\\KOMAClassName|scrartcl)\s*\}"
 )
 _KOMA_SCRIPT_RELEASE = re.compile(
     r"\s*\[\s*\d{4}/\d{2}/\d{2}\s+v(\d+)\.(\d+)(?:\.(\d+))?[a-z]?\s+KOMA-Script\b"
+    r"[^\]]*\]"
 )
-_TEX_COMMENT = re.compile(r"(?<!\\)%.*")
+# A % starts a comment unless a backslash escapes it. Reading each line from
+# its start, pair every backslash with the character after it, so \% stays
+# text and \\% (a control symbol, then a comment) doesn't.
+_TEX_COMMENT = re.compile(r"^((?:[^\\%\n]|\\.)*)%.*$", re.MULTILINE)
 
 
 def find_executable(name: str, fallbacks: list[Path]) -> str | None:
@@ -60,13 +66,21 @@ def find_executable(name: str, fallbacks: list[Path]) -> str | None:
 def koma_script_version(class_text: str) -> tuple[int, int, int] | None:
     """Read the KOMA-Script release that scrartcl.cls declares.
 
-    Only the first \\ProvidesClass for scrartcl outside a TeX comment counts.
-    A version with two parts, such as v3.49, reads as v3.49.0, and a final
-    letter (v3.26b) is dropped. Returns None when that declaration names no
-    dated release, as for a beta.
+    Outside TeX comments, the file must hold exactly one \\ProvidesClass, for
+    scrartcl, with a dated release in a closed optional argument. A version
+    with two parts, such as v3.49, reads as v3.49.0, and a final letter
+    (v3.26b) is dropped. Returns None for anything else, a beta included.
+
+    It reads the file as docstrip writes it and doesn't run TeX: it drops
+    comments, but it doesn't expand macros or follow conditionals. The file
+    is the one kpsewhich finds for scrartcl.cls in a TeX installation, not
+    input written to mislead the check.
     """
-    active = _TEX_COMMENT.sub("", class_text)
-    declaration = _SCRARTCL_DECLARATION.search(active)
+    active = _TEX_COMMENT.sub(r"\1", class_text)
+    declarations = list(_PROVIDES_CLASS.finditer(active))
+    if len(declarations) != 1:
+        return None
+    declaration = _SCRARTCL_DECLARATION.match(active, declarations[0].start())
     if declaration is None:
         return None
     release = _KOMA_SCRIPT_RELEASE.match(active, declaration.end())
@@ -93,13 +107,26 @@ def koma_script_refusal(class_text: str, class_file: str) -> str | None:
     return None
 
 
+def _exists(path: Path) -> bool:
+    """Path.exists, but False when the check itself fails, as in Quarto.
+
+    Quarto's safeExistsSync returns false where Path.exists raises, for one
+    when a parent directory can't be read.
+    """
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def tinytex_bin_dir() -> Path | None:
     """Return where Quarto 1.9 looks for TinyTeX's binaries on this platform.
 
     This is tinyTexBinDir in quarto.js: ~/Library/TinyTeX/bin/universal-darwin
     on macOS, ~/.TinyTeX/bin/<arch>-linux on Linux, and TinyTeX/bin/win32 or
     TinyTeX/bin/windows under APPDATA (or ProgramData) on Windows. `quarto
-    install tinytex` installs there.
+    install tinytex` installs there. The check targets macOS and Linux. On
+    Windows it follows Quarto's lookup but has not been run.
     """
     if sys.platform == "darwin":
         return Path.home() / "Library" / "TinyTeX" / "bin" / "universal-darwin"
@@ -110,7 +137,7 @@ def tinytex_bin_dir() -> Path | None:
         if not re.fullmatch(r"[!-~]+", app_dir):
             app_dir = os.environ.get("ProgramData", "")
         bin_root = Path(app_dir) / "TinyTeX" / "bin"
-        if (bin_root / "win32").exists():
+        if _exists(bin_root / "win32"):
             return bin_root / "win32"
         return bin_root / "windows"
     return None
@@ -130,21 +157,28 @@ def quarto_tinytex_bin_dir() -> Path | None:
     if bin_dir is None:
         return None
     tlmgr = "tlmgr.bat" if sys.platform == "win32" else "tlmgr"
-    return bin_dir if (bin_dir / tlmgr).exists() else None
+    return bin_dir if _exists(bin_dir / tlmgr) else None
 
 
 def quarto_tex_bin_dir(env: dict[str, str]) -> Path | None:
     """Return the directory of the LaTeX engine Quarto runs for the PDF.
 
     That is TinyTeX's bin directory when Quarto prefers TinyTeX, and
-    otherwise the directory of the first lualatex on the PATH that main()
-    hands Quarto. None means Quarto would find no engine.
+    otherwise the directory where the first lualatex on the PATH that main()
+    hands Quarto really lives. Quarto and LaTeX run in paper/, so a relative
+    or empty PATH entry names a directory there. Kpathsea finds its files
+    from the engine's own location, through any symlink, so a shared bin
+    directory of links doesn't decide the installation. None means Quarto
+    would find no engine.
     """
     tinytex = quarto_tinytex_bin_dir()
     if tinytex is not None:
         return tinytex
-    engine = shutil.which(QUARTO_PDF_ENGINE, path=env.get("PATH"))
-    return None if engine is None else Path(engine).parent
+    search = os.pathsep.join(
+        str(PAPER_DIR / entry) for entry in env.get("PATH", "").split(os.pathsep)
+    )
+    engine = shutil.which(QUARTO_PDF_ENGINE, path=search)
+    return None if engine is None else Path(engine).resolve().parent
 
 
 def koma_script_problem(bin_dir: Path, env: dict[str, str]) -> tuple[str | None, str]:
@@ -163,6 +197,7 @@ def koma_script_problem(bin_dir: Path, env: dict[str, str]) -> tuple[str | None,
             [kpsewhich, f"-progname={QUARTO_PDF_ENGINE}", "scrartcl.cls"],
             capture_output=True,
             text=True,
+            errors="replace",
             env=env,
             cwd=PAPER_DIR,
             check=False,
@@ -177,26 +212,42 @@ def koma_script_problem(bin_dir: Path, env: dict[str, str]) -> tuple[str | None,
         class_text = class_file.read_text(encoding="utf-8", errors="replace")
     except OSError as error:
         return f"Could not read {class_file}: {error}", "update"
-    return koma_script_refusal(class_text, str(class_file)), "update"
+    refusal = koma_script_refusal(class_text, str(class_file))
+    if refusal is not None and PAPER_DIR.resolve() in class_file.resolve().parents:
+        refusal += (
+            " LaTeX loads this copy in paper/ ahead of the installed class, "
+            "so remove or update it; updating TeX alone leaves it in place."
+        )
+    return refusal, "update"
 
 
 def check_koma_script(env: dict[str, str]) -> None:
-    """Refuse to render when Quarto's TeX has KOMA-Script older than 3.49.3."""
-    bin_dir = quarto_tex_bin_dir(env)
-    if bin_dir is None:
-        problem = (
-            f"Found no {QUARTO_PDF_ENGINE} for Quarto's PDF render. Install "
-            "TinyTeX with `quarto install tinytex`."
-        )
+    """Refuse to render when Quarto's TeX has KOMA-Script older than 3.49.3.
+
+    A failure to look, such as an error from the file system, refuses too.
+    """
+    bin_dir = None
+    try:
+        bin_dir = quarto_tex_bin_dir(env)
+        if bin_dir is None:
+            bin_dir = tinytex_bin_dir()
+            problem = (
+                f"Found no {QUARTO_PDF_ENGINE} for Quarto's PDF render. Install "
+                "TinyTeX with `quarto install tinytex`."
+            )
+            action = "update"
+        else:
+            problem, action = koma_script_problem(bin_dir, env)
+    except (OSError, RuntimeError, UnicodeError) as error:
+        problem = f"Could not check the KOMA-Script that Quarto would use: {error}"
         action = "update"
-        bin_dir = tinytex_bin_dir()
-    else:
-        problem, action = koma_script_problem(bin_dir, env)
     if problem is None:
         return
     tlmgr = "tlmgr"
     if bin_dir is not None:
-        tlmgr = shutil.which("tlmgr", path=str(bin_dir)) or str(bin_dir / "tlmgr")
+        tlmgr = shlex.quote(
+            shutil.which("tlmgr", path=str(bin_dir)) or str(bin_dir / "tlmgr")
+        )
     raise SystemExit(
         f"{problem}\n"
         "The PDF needs KOMA-Script 3.49.3 or later. Run\n\n"
