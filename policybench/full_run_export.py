@@ -15,6 +15,7 @@ from policybench.analysis import (
     build_dashboard_payload,
     build_scenario_prompt_map,
     export_analysis,
+    reference_prompt_variables,
     refuse_reasoning_effort_override,
 )
 from policybench.annotation_taxonomy import (
@@ -507,15 +508,11 @@ def export_country(
 
     # Outputs whose reference depends on an input the data never carried are
     # scored for no model; they stay in the payload marked scored=false.
+    reference_variables = reference_prompt_variables(ground_truth)
     ground_truth, excluded_reference = split_reference(ground_truth, exclusions)
     analysis = analyze_no_tools(ground_truth, predictions, scenarios=scenarios)
 
-    scenario_prompts = build_scenario_prompt_map(
-        scenarios,
-        pd.concat([ground_truth["variable"], excluded_reference["variable"]])
-        .drop_duplicates()
-        .tolist(),
-    )
+    scenario_prompts = build_scenario_prompt_map(scenarios, reference_variables)
     payload = build_dashboard_payload(
         ground_truth,
         predictions,

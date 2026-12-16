@@ -14,6 +14,7 @@ from policybench.reference_exclusions import (
     exclusion_basis,
     exclusion_keys,
     load_reference_exclusions,
+    read_reference_csv,
     scored_reference_for,
     split_reference,
     verify_exclusions_against_reference,
@@ -100,6 +101,30 @@ def test_scored_reference_rejects_nonfinite_exclusion_amount(tmp_path, field, va
 
     with pytest.raises(ReferenceExclusionError, match="non-finite values"):
         scored_reference_for(reference_path)
+
+
+def test_scored_reference_decodes_local_file_url_once(tmp_path):
+    root = tmp_path / "reference %20"
+    root.mkdir()
+    reference_path = root / "reference_outputs.csv"
+    _reference().to_csv(reference_path, index=False)
+    (root / FILENAME).write_text(json.dumps({"exclusions": [_entry()]}))
+
+    scored, exclusions = scored_reference_for(reference_path.as_uri())
+
+    assert exclusions == [_entry()]
+    assert len(scored) == 2
+
+
+def test_read_reference_csv_checks_exclusion_keys_for_file_url(tmp_path):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\n001,ssi,0\n")
+    (tmp_path / FILENAME).write_text(
+        json.dumps({"exclusions": [_entry(scenario_id="001")]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        read_reference_csv(reference_path.as_uri())
 
 
 def test_scored_reference_rejects_nonfinite_excluded_csv_value(tmp_path):

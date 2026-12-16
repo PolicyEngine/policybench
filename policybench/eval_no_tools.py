@@ -4564,9 +4564,16 @@ def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
 
     frames = []
     for path in files:
-        frame = pd.read_csv(path, dtype={**PREDICTION_KEY_DTYPES, "run_id": "string"})
+        # A label such as "NA" must match NA.csv. Only run_id bypasses
+        # pandas' usual missing-value parsing.
+        frame = pd.read_csv(
+            path, dtype=PREDICTION_KEY_DTYPES, converters={"run_id": str}
+        )
         if "run_id" not in frame.columns:
-            frame["run_id"] = pd.Series(path.stem, index=frame.index, dtype="string")
+            frame["run_id"] = path.stem
+        frame["run_id"] = frame["run_id"].astype("string")
+        if frame["run_id"].fillna("").str.strip().eq("").any():
+            raise ValueError(f"{path}: blank or missing run_id")
         frames.append(frame)
 
     return pd.concat(frames, ignore_index=True)

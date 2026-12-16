@@ -42,6 +42,8 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pandas as pd
 
@@ -74,9 +76,21 @@ class ReferenceExclusionError(ValueError):
     """The exclusion record is malformed or disagrees with the references."""
 
 
-def exclusions_path_for(reference_path: Path) -> Path:
+def resolve_reference_path(source: str | Path) -> str | Path:
+    """Decode local file URLs, leaving plain paths and other URLs unchanged."""
+    if not isinstance(source, str) or not source.lower().startswith("file://"):
+        return source
+    url = urlsplit(source)
+    if url.netloc.lower() not in ("", "localhost"):
+        raise ValueError(
+            f"Unsupported file URL host {url.netloc!r}. Use localhost or omit the host."
+        )
+    return Path(url2pathname(url.path))
+
+
+def exclusions_path_for(reference_path: str | Path) -> Path:
     """The exclusion record that accompanies a reference CSV."""
-    return Path(reference_path).with_name(FILENAME)
+    return Path(resolve_reference_path(reference_path)).with_name(FILENAME)
 
 
 def load_reference_exclusions(path: Path) -> list[dict]:
@@ -195,10 +209,9 @@ def read_reference_csv(
     dtype: dict | None = None,
 ) -> pd.DataFrame:
     """Read a reference CSV while guarding exclusion keys against CSV coercion."""
+    reference_path = resolve_reference_path(reference_path)
     if exclusions is None:
-        exclusions = load_reference_exclusions(
-            exclusions_path_for(Path(reference_path))
-        )
+        exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
     reference = pd.read_csv(reference_path, dtype=dtype)
     if exclusions and not reference.empty:
         # Guard the raw CSV spelling of each exclusion key even when inferred
@@ -223,18 +236,19 @@ def read_reference_csv(
 
 
 def split_reference_csv(
-    reference_path: Path,
+    reference_path: str | Path,
     *,
     dtype: dict | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
     """Split a reference CSV using its adjacent exclusion record."""
+    reference_path = resolve_reference_path(reference_path)
     exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
     reference = read_reference_csv(reference_path, exclusions, dtype=dtype)
     scored, excluded = split_reference(reference, exclusions)
     return scored, excluded, exclusions
 
 
-def scored_reference_for(reference_path: Path) -> tuple[pd.DataFrame, list[dict]]:
+def scored_reference_for(reference_path: str | Path) -> tuple[pd.DataFrame, list[dict]]:
     """Read a reference CSV and drop its excluded outputs."""
     scored, _, exclusions = split_reference_csv(reference_path)
     return scored, exclusions

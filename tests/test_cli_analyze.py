@@ -96,7 +96,9 @@ def _write_inputs(root: Path) -> None:
     ).to_csv(root / "scenarios.csv", index=False)
 
 
-def _set_analyze_args(root: Path, monkeypatch, *extra_args: str) -> Path:
+def _set_analyze_args(
+    root: Path, monkeypatch, *extra_args: str, ground_truth: str | None = None
+) -> Path:
     dashboard = root / "data.json"
     monkeypatch.setattr(
         "sys.argv",
@@ -104,7 +106,7 @@ def _set_analyze_args(root: Path, monkeypatch, *extra_args: str) -> Path:
             "policybench",
             "analyze",
             "-g",
-            str(root / "reference_outputs.csv"),
+            ground_truth or str(root / "reference_outputs.csv"),
             "-p",
             str(root / "predictions.csv"),
             "-s",
@@ -162,11 +164,13 @@ def test_sample_weights_require_explicit_local_analysis(tmp_path, monkeypatch):
     assert not (tmp_path / "app" / "src" / "data.json").exists()
 
 
+@pytest.mark.parametrize("file_url", [False, True])
 def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, file_url
 ):
     _write_inputs(tmp_path)
-    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+    url = (tmp_path / "reference_outputs.csv").as_uri() if file_url else None
+    dashboard = _set_analyze_args(tmp_path, monkeypatch, ground_truth=url)
 
     main()
 
@@ -193,12 +197,17 @@ def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
     assert row_count == 6
 
 
+def _fail_on_scoring(monkeypatch):
+    scorer = Mock(side_effect=AssertionError("Scoring ran before duplicate validation"))
+    monkeypatch.setattr("policybench.analysis.analyze_no_tools", scorer)
+    return scorer
+
+
 def test_analyze_rejects_duplicate_prediction_rows(tmp_path, monkeypatch):
     repeat_module = ModuleType("policybench.eval_no_tools")
     repeat_module.load_repeated_predictions = Mock()
     monkeypatch.setitem(sys.modules, repeat_module.__name__, repeat_module)
-    scorer = Mock(side_effect=AssertionError("Scoring ran before duplicate validation"))
-    monkeypatch.setattr("policybench.analysis.analyze_no_tools", scorer)
+    scorer = _fail_on_scoring(monkeypatch)
     _write_inputs(tmp_path)
     predictions_path = tmp_path / "predictions.csv"
     predictions = pd.read_csv(predictions_path)
@@ -241,10 +250,17 @@ def test_analyze_keeps_distinct_textual_scenario_ids(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "second_run_id", [None, "1", "2"], ids=["same-file", "same-run", "distinct-runs"]
+    ("first_run_id", "second_run_id"),
+    [
+        pytest.param("1", None, id="same-file"),
+        pytest.param("1", "1", id="same-run"),
+        pytest.param("NA", "NA", id="same-literal-na"),
+        pytest.param("1", "2", id="distinct-runs"),
+        pytest.param("1", "NA", id="distinct-literal-na"),
+    ],
 )
 def test_analyze_validates_prediction_keys_per_repeat_run(
-    tmp_path, monkeypatch, second_run_id
+    tmp_path, monkeypatch, first_run_id, second_run_id
 ):
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     monkeypatch.delenv("LITELLM_DEV_ENV_HOT_RELOAD", raising=False)
@@ -270,7 +286,7 @@ def test_analyze_validates_prediction_keys_per_repeat_run(
     runs_dir = tmp_path / "runs"
     runs_dir.mkdir()
     first_run = predictions + (hit if second_run_id is None else "")
-    (runs_dir / "1.csv").write_text(first_run)
+    (runs_dir / f"{first_run_id}.csv").write_text(first_run)
     if second_run_id is not None:
         (runs_dir / "second.csv").write_text(
             "run_id,model,scenario_id,variable,prediction\n"
@@ -280,18 +296,26 @@ def test_analyze_validates_prediction_keys_per_repeat_run(
     dashboard = _set_analyze_args(tmp_path, monkeypatch, "--runs-dir", str(runs_dir))
     output_dir = tmp_path / "analysis"
 
-    if second_run_id in (None, "1"):
+    if second_run_id in (None, first_run_id):
+        scorer = _fail_on_scoring(monkeypatch)
         with pytest.raises(
             ValueError,
             match="Duplicate prediction rows for run_id, model, scenario_id, variable",
         ):
             main()
+        scorer.assert_not_called()
         assert not output_dir.exists()
         assert not dashboard.exists()
         return
 
     main()
 
+    runs = pd.read_csv(
+        output_dir / "run_model_summary.csv",
+        dtype={"run_id": str},
+        keep_default_na=False,
+    )
+    assert set(runs["run_id"]) == {first_run_id, second_run_id}
     stability = pd.read_csv(output_dir / "run_stability_by_model.csv").iloc[0]
     assert stability["run_count"] == 2
     assert stability["within10pct_run_mean"] == pytest.approx(0.75)
@@ -366,13 +390,32 @@ def test_analyze_rejects_exclusion_for_coerced_csv_id(tmp_path, monkeypatch):
         main()
 
 
-def test_analyze_accepts_local_file_url_ground_truth(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("directory", "with_exclusions"),
+    [("plain", False), ("with space", True), ("literal%20escape", True)],
+)
+def test_analyze_accepts_local_file_url_ground_truth(
+    tmp_path, monkeypatch, directory, with_exclusions
+):
     monkeypatch.chdir(tmp_path)
-    reference_path = tmp_path / "reference_outputs.csv"
-    reference_path.write_text("scenario_id,variable,value\n1,snap,500\n")
+    monkeypatch.setattr("socket.gethostbyname", lambda host: "127.0.0.1")
+    root = tmp_path / directory
+    root.mkdir()
+    _write_reference(
+        root, [("scenario_001", "ssi", 0.0), ("scenario_001", "snap", 500)]
+    )
+    if not with_exclusions:
+        (root / "reference_exclusions.json").unlink()
+    url = (
+        (root / "reference_outputs.csv")
+        .as_uri()
+        .replace("file://", "file://localhost", 1)
+    )
     predictions_path = tmp_path / "predictions.csv"
     predictions_path.write_text(
-        "model,scenario_id,variable,prediction\nmodel-a,1,snap,500\n"
+        "model,scenario_id,variable,prediction\n"
+        "model-a,scenario_001,ssi,11928\n"
+        "model-a,scenario_001,snap,500\n"
     )
     output_dir = tmp_path / "analysis"
     monkeypatch.setattr(
@@ -381,7 +424,7 @@ def test_analyze_accepts_local_file_url_ground_truth(tmp_path, monkeypatch):
             "policybench",
             "analyze",
             "-g",
-            f"file://localhost{reference_path.as_posix()}",
+            url,
             "-p",
             str(predictions_path),
             "-o",
@@ -392,4 +435,13 @@ def test_analyze_accepts_local_file_url_ground_truth(tmp_path, monkeypatch):
     main()
     summary = pd.read_csv(output_dir / "summary_by_model.csv")
     assert summary.loc[0, "model"] == "model-a"
-    assert summary.loc[0, "mean_exact"] == 1.0
+    assert summary.loc[0, "mean_exact"] == (1.0 if with_exclusions else 0.5)
+
+
+def test_analyze_rejects_nonlocal_file_url_before_reading(monkeypatch):
+    monkeypatch.setattr(
+        sys, "argv", ["policybench", "analyze", "-g", "file://remote.example/ref.csv"]
+    )
+    monkeypatch.setattr(pd, "read_csv", Mock(side_effect=AssertionError("Read CSV")))
+    with pytest.raises(ValueError, match=r"remote\.example"):
+        main()
