@@ -9,9 +9,26 @@ import {
   interpolateNoteText,
 } from "../src/components/NotesContent";
 import { MODEL_RELEASE_DATES } from "../src/modelMeta";
-import { notes } from "../src/notes";
+import { notes, type NoteBlock, type PolicyBenchNote } from "../src/notes";
 import artifact from "../src/data.artifact.json";
 import paperSnapshot from "../src/paperSnapshot.json";
+import fixture from "./fixtures/note-blocks.json";
+
+function blockText(block: NoteBlock): string[] {
+  switch (block.kind) {
+    case "heading":
+      return [block.text];
+    case "paragraph":
+      return [block.lead ? `${block.lead} ${block.text}` : block.text];
+    case "table":
+      return [
+        block.caption,
+        ...block.columns,
+        ...block.rows.flatMap((row) => row.cells),
+        ...(block.footnote ? [block.footnote] : []),
+      ];
+  }
+}
 
 describe("notes", () => {
   // The score definition and the weighting close each release note's opening.
@@ -42,14 +59,14 @@ describe("notes", () => {
     }
   });
 
-  test("every paragraph placeholder resolves", () => {
-    for (const note of notes) {
-      const resolved = note.paragraphs.map((paragraph) =>
-        interpolateNoteText(note, paragraph),
-      );
-      expect(resolved.join(" ")).not.toMatch(
-        /\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/,
-      );
+  test("every paragraph and block placeholder resolves", () => {
+    for (const note of [...notes, fixture as PolicyBenchNote]) {
+      const blocks = (note.blocks ?? []).flatMap(blockText);
+      for (const text of [...note.paragraphs, ...blocks]) {
+        expect(interpolateNoteText(note, text), note.slug).not.toMatch(
+          /\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/,
+        );
+      }
     }
   });
 

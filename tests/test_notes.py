@@ -315,6 +315,42 @@ def _sensitivity_row(markdown: str, label: str) -> tuple[float, float]:
     return float(match.group(1)), float(match.group(2))
 
 
+def _note_body_text(note: dict) -> list[str]:
+    """Return the prose in reading order, keeping each table field separate."""
+    parts = list(note["paragraphs"])
+    for block in note.get("blocks", []):
+        kind = block.get("kind")
+        if kind == "heading":
+            extra = block.keys() - {"kind", "text"}
+            parts.append(block["text"])
+        elif kind == "paragraph":
+            extra = block.keys() - {"kind", "lead", "text"}
+            lead = block.get("lead")
+            parts.append(f"{lead} {block['text']}" if lead else block["text"])
+        elif kind == "table":
+            extra = block.keys() - {"kind", "caption", "columns", "rows", "footnote"}
+            parts.append(block["caption"])
+            parts.extend(block["columns"])
+            for row in block["rows"]:
+                row_extra = row.keys() - {"cells", "strong"}
+                assert not row_extra, (note["slug"], "unknown row keys", row_extra)
+                parts.extend(row["cells"])
+            if "footnote" in block:
+                parts.append(block["footnote"])
+        else:
+            raise AssertionError((note["slug"], "unknown block kind", kind))
+        assert not extra, (note["slug"], kind, "unknown block keys", extra)
+    return parts
+
+
+def _assert_note_placeholders(note: dict) -> None:
+    placeholders = {
+        key for part in _note_body_text(note) for key in PLACEHOLDER.findall(part)
+    }
+    facts = set(note["facts"])
+    assert placeholders == facts, (note["slug"], placeholders ^ facts)
+
+
 @pytest.mark.parametrize("path", sorted(NOTES_DIR.glob("*.json")))
 def test_note_schema_and_placeholders(path: Path) -> None:
     note = _load_json(path)
@@ -327,13 +363,7 @@ def test_note_schema_and_placeholders(path: Path) -> None:
     assert note["boardSnapshot"] <= note["date"] or note["release"] != _frozen_release()
     assert note["paragraphs"]
     assert note["data"]
-
-    placeholders = {
-        key
-        for paragraph in note["paragraphs"]
-        for key in PLACEHOLDER.findall(paragraph)
-    }
-    assert placeholders == set(note["facts"])
+    _assert_note_placeholders(note)
 
 
 def _recompute_against_frozen_snapshot(note: dict) -> bool:
@@ -8139,6 +8169,38 @@ def _assert_score_definition() -> None:
     assert row_hit_scores("person_medicaid_eligible", 1.0, 0.0)["exact"] == 0.0
 
 
+def _assert_note_wording(note: dict, path: Path) -> None:
+    parts = [note["title"], *_note_body_text(note)]
+    text = " ".join(parts)
+    for phrase in (
+        "answers within $1",
+        "of answers within",
+        "weighted by household impact",
+    ):
+        assert phrase not in text.lower(), (path.name, phrase)
+    # A percentage or share within $1 covers dollar amounts only, so the
+    # title or sentence that gives one names them.
+    for part in parts:
+        for sentence in re.split(r'(?<=[.!?])\s+|(?<=[.!?]["\u201d\u2019)])\s+', part):
+            if re.search(
+                r"(?:\{\w+(?::\w+)?\}|\b\d+(?:\.\d+)?)%|(?i:\bshares?\b)", sentence
+            ) and re.search(r"[Ww]ithin (?:a |one )?(?:\$1\b|dollar\b)", sentence):
+                assert re.search(r"\bamounts\b", sentence), (path.name, sentence)
+    # A note that gives a score as answers right also says, in the same
+    # words as every other note, what PolicyBench counts as right, and
+    # says how it weights the answers.
+    if "of answers right" in text:
+        assert SCORE_DEFINITION in text, path.name
+    if SCORE_DEFINITION in text:
+        assert "weights each answer by household impact" in text, path.name
+    # Paragraph 0 doubles as the page description and the list blurb, so
+    # the news leads, and the definition and the weighting close it, after
+    # every sentence that leans on an earlier one.
+    opening = note["paragraphs"][0]
+    if SCORE_DEFINITION in opening:
+        assert opening.endswith(f"{SCORE_DEFINITION} {SCORE_WEIGHTING}"), path.name
+
+
 def test_no_note_gives_the_score_as_answers_within_one_dollar():
     """PolicyBench scores eligibility flags by exact match, not within $1. So no
     note gives an all-outputs score as answers within $1. A title or sentence
@@ -8147,35 +8209,112 @@ def test_no_note_gives_the_score_as_answers_within_one_dollar():
     right defines it and says how PolicyBench weights the answers."""
     _assert_score_definition()
     for path in sorted(NOTES_DIR.glob("*.json")):
-        note = _load_json(path)
-        text = " ".join([note["title"], *note["paragraphs"]])
-        for phrase in (
-            "answers within $1",
-            "of answers within",
-            "weighted by household impact",
-        ):
-            assert phrase not in text.lower(), (path.name, phrase)
-        # A percentage or share within $1 covers dollar amounts only, so the
-        # title or sentence that gives one names them.
-        for part in (note["title"], *note["paragraphs"]):
-            for sentence in re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"”’)])\s+", part):
-                if re.search(
-                    r"(?:\{\w+(?::\w+)?\}|\b\d+(?:\.\d+)?)%|(?i:\bshares?\b)", sentence
-                ) and re.search(r"[Ww]ithin (?:a |one )?(?:\$1\b|dollar\b)", sentence):
-                    assert re.search(r"\bamounts\b", sentence), (path.name, sentence)
-        # A note that gives a score as answers right also says, in the same
-        # words as every other note, what PolicyBench counts as right, and
-        # says how it weights the answers.
-        if "of answers right" in text:
-            assert SCORE_DEFINITION in text, path.name
-        if SCORE_DEFINITION in text:
-            assert "weights each answer by household impact" in text, path.name
-        # Paragraph 0 doubles as the page description and the list blurb, so
-        # the news leads, and the definition and the weighting close it, after
-        # every sentence that leans on an earlier one.
-        opening = note["paragraphs"][0]
-        if SCORE_DEFINITION in opening:
-            assert opening.endswith(f"{SCORE_DEFINITION} {SCORE_WEIGHTING}"), path.name
+        _assert_note_wording(_load_json(path), path)
+
+
+BLOCK_NOTE_PATH = ROOT / "app/tests/fixtures/note-blocks.json"
+
+
+@pytest.fixture
+def block_note() -> dict:
+    return _load_json(BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_pass_both_checks(block_note: dict) -> None:
+    _assert_note_placeholders(block_note)
+    _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_reject_unused_fact(block_note: dict) -> None:
+    block_note["facts"]["unused"] = 1
+    with pytest.raises(AssertionError, match="unused"):
+        _assert_note_placeholders(block_note)
+
+
+def _append_block_text(note: dict, field: str, text: str) -> None:
+    # Keep the fixture's placeholders so every original fact is still used.
+    heading, paragraph, table, _ = note["blocks"]
+    target, key = {
+        "heading": (heading, "text"),
+        "lead": (paragraph, "lead"),
+        "text": (paragraph, "text"),
+        "caption": (table, "caption"),
+        "column": (table["columns"], 0),
+        "cell": (table["rows"][0]["cells"], 0),
+        "footnote": (table, "footnote"),
+    }[field]
+    target[key] += f" {text}"
+
+
+@pytest.mark.parametrize(
+    "field", ["heading", "lead", "text", "caption", "column", "cell", "footnote"]
+)
+def test_note_blocks_reject_unknown_placeholder(block_note: dict, field: str) -> None:
+    _append_block_text(block_note, field, "{missing}")
+    with pytest.raises(AssertionError, match="missing"):
+        _assert_note_placeholders(block_note)
+
+
+@pytest.mark.parametrize("field", ["caption", "heading", "cell"])
+def test_note_blocks_require_amounts_within_one_dollar(
+    block_note: dict, field: str
+) -> None:
+    _append_block_text(block_note, field, "37% within $1")
+    with pytest.raises(AssertionError, match=r"37% within \$1"):
+        _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_reject_banned_phrase_in_cell(block_note: dict) -> None:
+    _append_block_text(block_note, "cell", "answers within $1")
+    with pytest.raises(AssertionError, match=r"answers within \$1"):
+        _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_read_lead_and_text_together(block_note: dict) -> None:
+    paragraph = block_note["blocks"][1]
+    paragraph["lead"] = "37% fall"
+    paragraph["text"] = "within $1."
+    with pytest.raises(AssertionError, match=r"37% fall within \$1"):
+        _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_check_table_fields_separately(block_note: dict) -> None:
+    table = block_note["blocks"][2]
+    table["columns"][1] = "Within $1"
+    del table["footnote"]
+    _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_require_score_definition_and_weighting(block_note: dict) -> None:
+    _append_block_text(block_note, "cell", "37% of answers right")
+    with pytest.raises(AssertionError, match=BLOCK_NOTE_PATH.name):
+        _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+    table = block_note["blocks"][2]
+    table["footnote"] = SCORE_DEFINITION
+    with pytest.raises(AssertionError, match=BLOCK_NOTE_PATH.name):
+        _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+    table["footnote"] += f" {SCORE_WEIGHTING}"
+    _assert_note_wording(block_note, BLOCK_NOTE_PATH)
+
+
+def test_note_blocks_reject_unknown_kind(block_note: dict) -> None:
+    block_note["blocks"].append({"kind": "sidebar"})
+    with pytest.raises(AssertionError, match="sidebar"):
+        _assert_note_placeholders(block_note)
+
+
+@pytest.mark.parametrize("field", ["heading", "paragraph", "table", "row"])
+def test_note_blocks_reject_unknown_key(block_note: dict, field: str) -> None:
+    heading, paragraph, table, _ = block_note["blocks"]
+    target = {
+        "heading": heading,
+        "paragraph": paragraph,
+        "table": table,
+        "row": table["rows"][0],
+    }[field]
+    target["subtitle"] = "More puzzles"
+    with pytest.raises(AssertionError, match="subtitle"):
+        _assert_note_placeholders(block_note)
 
 
 # Wording that commits PolicyBench to a later decision on the open questions,
