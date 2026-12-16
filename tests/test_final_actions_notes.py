@@ -10,9 +10,8 @@ KNOWN_ERRATA holds the one exception, the 2026-10-09 audit, whose note predates
 CA scenario_099's move to the rechecks. The frozen sidecars pin that file's
 sha256 (tests/test_reference_upgrade.py), so PolicyBench leaves the note as
 written and states the right counts in the folder's README erratum. The test
-accepts the exception only while the text under that README's "## Erratum"
-heading states, for each mismatched list, both the note's count and the list's
-length.
+accepts the exception only while that README's "## Erratum" section names,
+for each mismatched list, both the note's count and the list's length.
 """
 
 from __future__ import annotations
@@ -83,7 +82,7 @@ def note_count_mismatches(actions: dict) -> set[tuple[str, int, int]]:
 
 
 def erratum_section(readme: str) -> str | None:
-    """The text under a README's "## Erratum" heading, up to the next heading."""
+    """The text under "## Erratum", up to the next heading of level 1 or 2."""
     match = re.search(r"^## Erratum[ \t]*\n(.*?)(?=^#{1,2} |\Z)", readme, re.M | re.S)
     return match.group(1) if match else None
 
@@ -142,6 +141,8 @@ def test_the_erratum_states_each_mismatched_count_under_its_own_heading():
         "The note says 16 rechecks; the list holds 17\nrechecks.\n"
     )
     assert erratum_gaps(stated, mismatches) == set()
+    nested = "## Erratum\n\n### Rechecks\n\n16 rechecks, then 17 rechecks.\n"
+    assert erratum_gaps(nested, mismatches) == set()
     both = {("excluded_rechecked", 16), ("excluded_rechecked", 17)}
     above = "# Audit\n\nThe note says 16 rechecks and 17 rechecks.\n\n## Erratum\n"
     assert erratum_gaps(above, mismatches) == both
