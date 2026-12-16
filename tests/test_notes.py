@@ -2853,13 +2853,14 @@ def test_september_22_notes_point_to_the_later_release() -> None:
     }
     assert sol["paragraphs"][-1] == (
         opening + " PolicyEngine had subtracted that child support from the "
-        "worker's gross income; with its fix (policyengine-us #9586) the worker "
-        "does not qualify, and the reference is $0 instead of $288. The later "
-        "release scores the same outputs, regenerates the same references and "
-        "excludes the same outputs as this one. On it, GPT-6 Sol scores "
-        "{laterSolExact}% and Claude Opus 5.5 {laterOpusExact}%, and Claude Opus "
-        "5's tool_choice auto re-run scores {laterOpus5AutoExact}%. The note's "
-        "other scores, gaps, ranks and costs stay the same. " + interim
+        "worker's gross income; with its fix (policyengine-us #9586), the worker "
+        "does not qualify, and the reference falls from $288 to $0. On the later "
+        "release, PolicyBench scores the same outputs, regenerates the same "
+        "references and excludes the same outputs as on this one. On that "
+        "release, GPT-6 Sol scores {laterSolExact}% and Claude Opus 5.5 "
+        "{laterOpusExact}%, and Claude Opus 5 scores {laterOpus5AutoExact}% in "
+        "its tool_choice auto re-run. The note's other scores, gaps, ranks and "
+        "costs stay the same. " + interim
     )
 
 
@@ -3527,17 +3528,18 @@ def test_release_20260929_note() -> None:
     assert "api-docs.deepseek.com/news/news260910" in registry
     assert "live on the API as deepseek-flash" in registry
     pin(
-        "Claude Sonnet 5.5's API rejects forced tool calls, as Claude Opus 5.5's "
-        "and Claude Fable 5.1's do, so its row answers as a JSON object and "
+        "Claude Sonnet 5.5's API rejects forced tool calls, as Claude Opus 5.5's and "
+        "Claude Fable 5.1's do, so Claude Sonnet 5.5 answers as a JSON object and "
         "reasons with adaptive thinking, the provider default.",
-        "Grok 4.7 answers through the forced tool call with a "
-        "{grokTimeoutSeconds}-second request timeout, because its whole-household "
-        "onboarding probe ran past a {grokOnboardingTimeoutSeconds}-second timeout.",
+        "Grok 4.7 answers through the forced tool call, and PolicyBench gives it a "
+        "{grokTimeoutSeconds}-second request timeout, because the model ran past a "
+        "{grokOnboardingTimeoutSeconds}-second timeout on PolicyBench's "
+        "whole-household onboarding probe.",
         "DeepSeek serves V4.1 Flash under the alias deepseek-flash, and all "
         "{flashAnswers} of the row's answers report that alias and one system "
         "fingerprint; none reports a version.",
-        "PolicyBench labels the row from DeepSeek's September 10 release note, "
-        "which put V4.1 Flash on that alias.",
+        "PolicyBench labels the row from DeepSeek's September 10 release note, in "
+        "which DeepSeek put V4.1 Flash on that alias.",
     )
 
     # The engine move, as the upgrade record states it, with each release's
@@ -3583,16 +3585,17 @@ def test_release_20260929_note() -> None:
         final_module
     )
     pin(
-        "The release also moves PolicyBench's scored references from "
-        "policyengine-us {previousEngine} to {engineVersion}, the newest release "
-        "when PolicyBench began sweeping the references on 2026-09-29 (uploaded "
-        "at {engineUploadedUtc} UTC).",
+        "In this release, PolicyBench also moves its scored references from "
+        "policyengine-us {previousEngine} to {engineVersion}, the newest release when "
+        "PolicyBench began sweeping the references on 2026-09-29 (PolicyEngine "
+        "uploaded that version at {engineUploadedUtc} UTC).",
         "The newer version includes the {upstreamFixed:words} upstream fixes that "
         "PolicyBench applied as sandbox fixes for the September 22 references, and "
         "it encodes law the older version lacked.",
-        "PolicyBench still builds each scored reference from the stated facts and "
-        "law published before it froze the references on 2026-07-03, so it ported "
-        "its {conventions:words} publication conventions to the new version.",
+        "PolicyBench still builds each scored reference from the stated facts and from "
+        "law that governments published before it froze the references on 2026-07-03, "
+        "so it ported its {conventions:words} publication conventions to the new "
+        "version.",
         "With those conventions and an adapter that keeps Maryland county tax out "
         "of state income tax, policyengine-us {checkEngine}, the newest release "
         f"when PolicyBench checked PyPI on {PYPI_READ_AT_UTC[:10]} at "
@@ -3627,19 +3630,21 @@ def test_release_20260929_note() -> None:
     assert "Empire State child credit phase-out rounding" in changes["NY"]["basis"]
     assert "policyengine-us#9425" in changes["NY"]["basis"]
     pin(
-        "The move changes {scoredChanges:words} scored references.",
-        "New Jersey's child tax credit schedule for 2026 to 2028, which the state "
-        "approved on June 30, raises one household's state refundable credits from "
-        "${njBefore} to ${njAfter}.",
-        "Arizona raised the income limit for its broad-based categorical "
-        "eligibility from {azLimitBefore}% to {azLimitAfter}% of the poverty "
-        "guideline effective March, and the new limit gives an Arizona household "
-        "${azAfter} of SNAP where the reference was ${azBefore}.",
-        "policyengine-us now counts child support received as school-meal income, "
-        "which ends a Pennsylvania household's eligibility for reduced-price meals.",
-        "A fix to the rounding in New York's Empire State child credit phase-out "
-        "(policyengine-us #9425) raises a New York household's state refundable "
-        "credits from ${nyBefore} to ${nyAfter}.",
+        "The new version changes {scoredChanges:words} scored references and moves "
+        "another {withinTolerance:words} by less than $1.",
+        "Under the child tax credit schedule for 2026 to 2028 that New Jersey approved "
+        "on June 30, one household's state refundable credits rise from ${njBefore} to "
+        "${njAfter}.",
+        "Arizona raised the income limit for its broad-based categorical eligibility "
+        "from {azLimitBefore}% to {azLimitAfter}% of the poverty guideline effective "
+        "March, so an Arizona household's SNAP reference rises from ${azBefore} to "
+        "${azAfter}.",
+        "policyengine-us now counts the child support a household receives as "
+        "school-meal income, so a Pennsylvania household no longer qualifies for "
+        "reduced-price meals.",
+        "With PolicyEngine's fix to the rounding in New York's Empire State child "
+        "credit phase-out (policyengine-us #9425), a New York household's state "
+        "refundable credits rise from ${nyBefore} to ${nyAfter}.",
     )
 
     # The new exclusions: federal income tax, the SALT refund reading. The
@@ -3717,25 +3722,26 @@ def test_release_20260929_note() -> None:
         "PolicyBench stops scoring {newExclusions:words} federal income tax outputs.",
         "policyengine-us {engineVersion} counts the whole of a listed state and "
         "local tax refund as income.",
-        "Federal law counts the refund only to the extent the refunded tax lowered "
-        "the household's federal tax in the year the household paid it, and the "
-        "prompts do not say whether it did.",
+        "Under federal law, a household counts the refund as income only to the extent "
+        "that the refunded tax lowered the household's federal tax in the year the "
+        "household paid the refunded tax, and the prompts do not say whether the "
+        "refunded tax did.",
         "PolicyBench also stops scoring one California household head's Medicaid "
-        "eligibility, which its re-review of the household's excluded SNAP output "
-        "flagged.",
+        "eligibility, which it flagged when it re-reviewed the household's excluded "
+        "SNAP output.",
         "On disability, the prompt says only that the head is disabled.",
-        "The head's income, {medicaidIncomePercent}% of the poverty guideline, is "
-        "above the {expansionLimitPercent}% limit for the adult expansion group, so "
-        "only a disability pathway leads to Medi-Cal, California's Medicaid program.",
-        "Medi-Cal's Working Disabled Program requires SSI's definition of "
-        "disability, which the prompt does not state, and "
-        "policyengine-us {engineVersion} tests the general disability flag instead.",
-        "The same unstated fact already keeps the household's SNAP out of scoring.",
+        "The head's income, {medicaidIncomePercent}% of the poverty guideline, exceeds "
+        "the {expansionLimitPercent}% limit for the adult expansion group, so the head "
+        "can qualify for Medi-Cal, California's Medicaid program, only through a "
+        "disability pathway.",
+        "For Medi-Cal's Working Disabled Program, California requires SSI's definition "
+        "of disability, which the prompt does not state, and policyengine-us "
+        "{engineVersion} tests the general disability flag instead.",
+        "PolicyBench already excludes the household's SNAP for the same unstated fact.",
         "PolicyBench now scores every model on {scoredOutputs} of its "
         "{totalOutputs} requested outputs and excludes {excluded}.",
-        "Another {withinTolerance:words} references move by less than $1, and "
-        "PolicyBench re-reviewed the {rechecked} excluded outputs whose values "
-        "moved; all stay excluded.",
+        "PolicyBench re-reviewed the {rechecked} excluded outputs whose values moved "
+        "and keeps all of them excluded.",
     )
 
     # The incumbents' drift: every score rises, no one matched the federal
@@ -3783,8 +3789,8 @@ def test_release_20260929_note() -> None:
         "Together, the new references and the Medicaid exclusion lift every one "
         "of the {incumbents} earlier models, by {driftMin} to {driftMax} points.",
         "None of the {incumbents} matched any of the {newExclusions:words} federal "
-        "outputs now excluded, and all {incumbents} had matched the Arizona "
-        "household's old ${azBefore} SNAP reference, which none matches now.",
+        "outputs PolicyBench now excludes, and all {incumbents} had matched the "
+        "Arizona household's old ${azBefore} SNAP reference, which none matches now.",
         "On the Medicaid output, {medicaidMatched} of the {incumbents} had matched "
         "the reference and {medicaidMissed} had not.",
         "Among the {incumbents}, {riserCount:words} models move up in the order: "
@@ -3837,15 +3843,15 @@ def test_release_20260929_note() -> None:
         answered = {(row["model"], row["scenario_id"]) for row in _read_csv(path)}
         assert {(m, s) for m in by_model for s in households} <= answered
     pin(
-        "The Arizona household's income keeps it from qualifying for SNAP under "
-        "the program's ordinary tests, so it qualifies only through broad-based "
+        "The Arizona household has too much income to qualify for SNAP under the "
+        "program's ordinary tests, so it qualifies only through broad-based "
         "categorical eligibility, and all {nModels} models answer $0 for it.",
-        "PolicyBench's October 5 note on such households counts it among five "
-        "held back by income, with {bbceIncomeHeldCount:words} in "
-        "{bbceIncomeHeldStates}.",
-        "That note's data list every model's answer for those five households "
-        "and for the {bbceAssetHeldCount:words} held back by savings, including "
-        "the three models this release adds.",
+        "PolicyBench's October 5 note on such households counts the Arizona household "
+        "among five with too much income for the ordinary tests, the other "
+        "{bbceIncomeHeldCount:words} in {bbceIncomeHeldStates}.",
+        "That note's data list the answers of every model, including the three "
+        "PolicyBench adds in this release, for those five households and for the "
+        "{bbceAssetHeldCount:words} whose savings exceed the ordinary asset limit.",
     )
 
     # The models the prose names, and no sentence left unpinned.
