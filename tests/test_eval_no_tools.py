@@ -5325,6 +5325,36 @@ def test_load_repeated_predictions_adds_run_id_from_filename(tmp_path):
     assert set(df["run_id"]) == {"run_000", "already_set"}
 
 
+def test_load_repeated_predictions_keeps_only_run_ids_literal(tmp_path):
+    (tmp_path / "runs.csv").write_text(
+        "run_id,model,scenario_id,variable,prediction,notes\n"
+        "NA,a,s1,snap,NA,NULL\n"
+        "NULL,a,s1,snap,,ok\n"
+        "001,a,s1,snap,100,\n"
+    )
+
+    frame = load_repeated_predictions(str(tmp_path))
+
+    assert frame["run_id"].tolist() == ["NA", "NULL", "001"]
+    assert frame["prediction"].isna().tolist() == [True, True, False]
+    assert frame.loc[2, "prediction"] == 100
+    assert frame["notes"].isna().tolist() == [True, False, True]
+
+
+@pytest.mark.parametrize(
+    "suffix", [",", ",   ", ""], ids=["empty", "spaces", "missing"]
+)
+def test_load_repeated_predictions_rejects_blank_run_id(tmp_path, suffix):
+    (tmp_path / "broken.csv").write_text(
+        "model,scenario_id,variable,prediction,run_id\n"
+        "a,s1,snap,100,valid\n"
+        f"a,s2,snap,100{suffix}\n"
+    )
+
+    with pytest.raises(ValueError, match=r"broken\.csv.*run_id"):
+        load_repeated_predictions(str(tmp_path))
+
+
 def test_tool_choice_env_override_flips_to_auto(mini_scenario, monkeypatch):
     """POLICYBENCH_TOOL_CHOICE=auto is the sensitivity-run escape hatch:
     Anthropic models skip thinking under a forced tool, so sensitivity runs

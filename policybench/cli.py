@@ -1939,6 +1939,7 @@ def main():
             build_scenario_prompt_map,
             export_analysis,
             export_dashboard_data,
+            reference_prompt_variables,
             validate_dashboard_weights,
         )
         from policybench.full_run_export import (
@@ -1952,20 +1953,22 @@ def main():
             exclusions_path_for,
             load_reference_exclusions,
             read_reference_csv,
+            resolve_reference_path,
             split_reference,
         )
 
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
+        reference_path = resolve_reference_path(args.ground_truth)
         reference_exclusions = load_reference_exclusions(
-            exclusions_path_for(Path(args.ground_truth))
+            exclusions_path_for(reference_path)
         )
         gt = read_reference_csv(
-            args.ground_truth,
+            reference_path,
             reference_exclusions,
             dtype=PREDICTION_KEY_DTYPES,
         )
-        reference_variables = gt["variable"].drop_duplicates().tolist()
+        reference_variables = reference_prompt_variables(gt)
         gt, excluded_reference = split_reference(gt, reference_exclusions)
         if not excluded_reference.empty:
             print(
@@ -1996,7 +1999,7 @@ def main():
                 country = validate_dashboard_weights(gt, scenarios)
             try:
                 policyengine_bundles = reference_policyengine_bundles(
-                    Path(args.ground_truth),
+                    Path(reference_path),
                     country,
                     require_digest=True,
                     manifest_reference_sha256=resolve_reference_digest(

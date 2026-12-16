@@ -2704,6 +2704,11 @@ def export_dashboard_data(
     return dashboard_path
 
 
+def reference_prompt_variables(reference: pd.DataFrame) -> list[str]:
+    """Keep the original output order, including variables excluded from scoring."""
+    return reference["variable"].drop_duplicates().tolist()
+
+
 def build_scenario_prompt_map(
     scenarios: pd.DataFrame,
     variables: list[str],

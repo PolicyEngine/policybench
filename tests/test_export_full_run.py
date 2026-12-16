@@ -884,32 +884,15 @@ def test_export_country_joins_numeric_scenario_ids(tmp_path, monkeypatch):
     assert row["groundTruth"] == row["prediction"] == row["thresholdScore"] == 100
 
 
-def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
-    import hashlib
+def _write_ssi_exclusion(country_dir, scenario_id):
+    from policybench.reference_exclusions import FILENAME, UNLISTED_INPUT
 
-    from policybench.full_run_export import export_country
-    from policybench.reference_exclusions import (
-        FILENAME,
-        UNLISTED_INPUT,
-        ReferenceExclusionError,
-    )
-
-    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
-    _, country_dir, reference = _legacy_reference_run(tmp_path)
-    reference.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
-    (country_dir / "scenarios.csv").write_text(
-        "scenario_id,country,state,num_adults,num_children,total_income\n"
-        "NA,us,CA,1,0,0\n43,us,CA,1,0,10000\n"
-    )
-    (country_dir / "predictions.csv").write_text(
-        "model,scenario_id,variable,prediction\nmodel-a,NA,ssi,0\nmodel-a,43,snap,500\n"
-    )
     (country_dir / FILENAME).write_text(
         json.dumps(
             {
                 "exclusions": [
                     {
-                        "scenario_id": "<NA>",
+                        "scenario_id": scenario_id,
                         "variable": "ssi",
                         "reason_code": UNLISTED_INPUT,
                         "unlisted_input": "disability",
@@ -925,10 +908,80 @@ def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
             }
         )
     )
+
+
+def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
+    import hashlib
+
+    from policybench.full_run_export import export_country
+    from policybench.reference_exclusions import ReferenceExclusionError
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    reference.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
+    (country_dir / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        "NA,us,CA,1,0,0\n43,us,CA,1,0,10000\n"
+    )
+    (country_dir / "predictions.csv").write_text(
+        "model,scenario_id,variable,prediction\nmodel-a,NA,ssi,0\nmodel-a,43,snap,500\n"
+    )
+    _write_ssi_exclusion(country_dir, "<NA>")
     pin = hashlib.sha256(reference.read_bytes()).hexdigest()
 
     with pytest.raises(ReferenceExclusionError, match="was parsed as"):
         export_country(country_dir, reference_digest=pin)
+
+
+def test_export_country_matches_analyze_prompt_with_fully_excluded_output(
+    tmp_path, monkeypatch, simple_single_scenario
+):
+    import hashlib
+
+    from policybench.cli import main
+    from policybench.full_run_export import export_country
+    from policybench.scenarios import scenario_manifest
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _, country_dir, reference = _legacy_reference_run(tmp_path)
+    sid = simple_single_scenario.id
+    scenarios = country_dir / "scenarios.csv"
+    scenario_manifest([simple_single_scenario]).to_csv(scenarios, index=False)
+    reference.write_text(f"scenario_id,variable,value\n{sid},ssi,0\n{sid},snap,500\n")
+    _write_ssi_exclusion(country_dir, sid)
+    predictions = country_dir / "predictions.csv"
+    predictions.write_text(
+        f"model,scenario_id,variable,prediction\na,{sid},ssi,1000\na,{sid},snap,500\n"
+    )
+    pin = hashlib.sha256(reference.read_bytes()).hexdigest()
+    dashboard = tmp_path / "dashboard.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "policybench",
+            "analyze",
+            "-g",
+            str(reference),
+            "-p",
+            str(predictions),
+            "-s",
+            str(scenarios),
+            "-o",
+            str(tmp_path / "analysis"),
+            "--reference-digest",
+            pin,
+            "--app-data-output",
+            str(dashboard),
+        ],
+    )
+    main()
+    analyzed = json.loads(dashboard.read_text())["countries"]["us"]
+    exported = export_country(country_dir, reference_digest=pin)
+
+    assert exported["scenarioPredictions"][sid]["ssi"]["a"]["scored"] is False
+    assert exported["scenarioPredictions"][sid]["snap"]["a"]["scored"] is True
+    assert exported["scenarios"][sid]["prompt"] == analyzed["scenarios"][sid]["prompt"]
 
 
 def test_export_full_run_cli_requires_a_digest_for_legacy_sidecars(
