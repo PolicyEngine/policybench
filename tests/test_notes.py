@@ -2854,13 +2854,13 @@ def test_september_22_notes_point_to_the_later_release() -> None:
     assert sol["paragraphs"][-1] == (
         opening + " PolicyEngine had subtracted that child support from the "
         "worker's gross income; with its fix (policyengine-us #9586), the worker "
-        "does not qualify, and the reference falls from $288 to $0. On the later "
-        "release, PolicyBench scores the same outputs, regenerates the same "
-        "references and excludes the same outputs as on this one. On that "
-        "release, GPT-6 Sol scores {laterSolExact}% and Claude Opus 5.5 "
-        "{laterOpusExact}%, and Claude Opus 5 scores {laterOpus5AutoExact}% in "
-        "its tool_choice auto re-run. The note's other scores, gaps, ranks and "
-        "costs stay the same. " + interim
+        "does not qualify, and the reference falls from $288 to $0. PolicyBench "
+        "scores the same outputs on the later release as on this one, "
+        "regenerates the same references and excludes the same outputs. On the "
+        "later release, GPT-6 Sol scores {laterSolExact}%, Claude Opus 5.5 "
+        "scores {laterOpusExact}% and Claude Opus 5 scores "
+        "{laterOpus5AutoExact}% in its tool_choice auto re-run. The note's "
+        "other scores, gaps, ranks and costs stay the same. " + interim
     )
 
 
@@ -3734,8 +3734,9 @@ def test_release_20260929_note() -> None:
         "can qualify for Medi-Cal, California's Medicaid program, only through a "
         "disability pathway.",
         "To qualify through Medi-Cal's Working Disabled Program, the head must meet "
-        "SSI's definition of disability, which the prompt does not state, and "
-        "policyengine-us {engineVersion} tests the general disability flag instead.",
+        "SSI's definition of disability; the prompt does not say whether the head "
+        "does, and policyengine-us {engineVersion} tests the general disability flag "
+        "instead.",
         "PolicyBench already excludes the household's SNAP for the same unstated fact.",
         "PolicyBench now scores every model on {scoredOutputs} of its "
         "{totalOutputs} requested outputs and excludes {excluded}.",
@@ -3788,8 +3789,8 @@ def test_release_20260929_note() -> None:
         "Together, the new references and the Medicaid exclusion lift every one "
         "of the {incumbents} earlier models, by {driftMin} to {driftMax} points.",
         "None of the {incumbents} matched any of the {newExclusions:words} federal "
-        "outputs PolicyBench now excludes, and all {incumbents} had matched the "
-        "Arizona household's old ${azBefore} SNAP reference, which none matches now.",
+        "outputs PolicyBench now excludes. All {incumbents} had matched the Arizona "
+        "household's old ${azBefore} SNAP reference, and none matches the new one.",
         "On the Medicaid output, {medicaidMatched} of the {incumbents} had matched "
         "the reference and {medicaidMissed} had not.",
         "Among the {incumbents}, {riserCount:words} models move up in the order: "
@@ -3848,9 +3849,10 @@ def test_release_20260929_note() -> None:
         "PolicyBench's October 5 note on such households counts the Arizona household "
         "among five with too much income for the ordinary tests, the other "
         "{bbceIncomeHeldCount:words} in {bbceIncomeHeldStates}.",
-        "That note's data list the answers of every model, including the three "
-        "PolicyBench adds in this release, for those five households and for the "
-        "{bbceAssetHeldCount:words} whose savings exceed the ordinary asset limit.",
+        "That note's data list every model's answers for those five households and for "
+        "the {bbceAssetHeldCount:words} that pass SNAP's income tests but hold savings "
+        "above its asset limit. The data include the answers of the three models "
+        "PolicyBench adds in this release.",
     )
 
     # The models the prose names, and no sentence left unpinned.
@@ -4352,10 +4354,10 @@ def test_release_20261006_note() -> None:
         "counts the standard Part B premium, ${partBPremium} for 2026, as a "
         "medical expense.",
         "The household itemizes, and Virginia starts its itemized deductions from the "
-        "federal ones, so the premium lowers the household's Virginia income tax: "
-        "without the premium, that output comes to ${va114Alt} rather than the "
-        "reference's ${va114Ref}.",
-        "The premium lowers the household's federal income tax too, and that "
+        "federal ones, so the household owes less Virginia income tax with the "
+        "premium: without the premium, that output comes to ${va114Alt} rather than "
+        "the reference's ${va114Ref}.",
+        "The household also owes less federal income tax with the premium, and that "
         "output's exclusion record names both unstated facts.",
     )
 
@@ -4430,14 +4432,15 @@ def test_release_20261006_note() -> None:
     assert unscored == ["scenario_008"]
     assert now["scenarios"]["scenario_008"]["state"] == "NJ"
     pin(
-        "The {payrollOutputs:words} payroll outputs count an employee share of a "
+        "The {payrollOutputs:words} payroll outputs include an employee share of a "
         "state paid-leave or disability premium: {optionalPrograms}.",
         "Each of these states puts the premium on the employer, which may deduct up to "
         "a set share of it from wages but need not, so the state requires no amount of "
         "the employee.",
         "The prompts ask for mandatory employee state payroll taxes. The references "
-        "count the largest share each state lets the employer deduct at the 2026 rates "
-        "it published, though the prompts do not say whether the employer does.",
+        "include the largest share each state lets the employer deduct at that state's "
+        "published 2026 rates, though the prompts do not say whether the employer "
+        "does.",
         "Without that share, the outputs come to ${mnAlt} in Minnesota, ${coAlt} in "
         "Colorado, ${maAlt} in Massachusetts, and ${nyAlt} in New York, against "
         "references of ${mnRef}, ${coRef}, ${maRef}, and ${nyRef}.",
@@ -5450,9 +5453,9 @@ def test_release_20261013_note_claims() -> None:
             for entry in entries.values()
         )
     assert facts["scoredOutputs"] == facts["totalOutputs"] - facts["excluded"]
-    # "In the new version, PolicyEngine also fixed the defect behind a SNAP
-    # output ... but PolicyBench keeps that output excluded because the stated
-    # facts do not decide it": one
+    # "In the new version, PolicyEngine also fixed the heat-and-eat utility
+    # allowance defect ... but PolicyBench keeps that output excluded because
+    # the household's SNAP amount does not follow from the stated facts": one
     # SNAP record lands on its corrected value and its recheck finds it
     # indeterminate on the stated facts; it is still excluded.
     from policybench.paper_results import INDETERMINATE
@@ -5643,9 +5646,9 @@ def test_release_20261014_note_claims() -> None:
     assert "OpenRouter lists one endpoint, Meta's own" in spark.notes
     assert "Meta rejects forced tool choices" in spark.notes
     assert "reasons at the provider default" in spark.notes
-    # "Nothing else on the board moves": the references and exclusions are
-    # release 20261013's, and every earlier model keeps its exact rate and
-    # bounded score.
+    # "PolicyBench keeps the same exclusions", and the sentences after it: the
+    # references and exclusions are release 20261013's, and every earlier
+    # model keeps its exact rate and bounded score.
     assert _read_csv(_in(root, REFERENCES_PATH)) == _read_csv(
         _in(then_root, REFERENCES_PATH)
     )
@@ -5990,9 +5993,9 @@ def _tool_pilot():
 def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
-    remaining misses, costs, and the prompt labels that match the household
-    input's name letter for letter, apart from case and with spaces where the
-    name has underscores."""
+    remaining misses, costs, and the prompt labels that differ from the
+    household input's name only in case and in spaces where the name has
+    underscores."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
     assert note["release"] == RELEASE_20261014
@@ -6043,7 +6046,7 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert facts[f"{short}BoardExact"] == _display_one_decimal(
             by_model[model]["exact"]
         )
-        # The title's "above 99%", and "The tool costs more".
+        # The title's "above 99%", and "All three models cost more with the tool".
         assert facts[f"{short}ToolExact"] > 99
         assert float(facts[f"{short}ToolCost"]) > float(facts[f"{short}BoardCost"])
     rows = tool._read(tool.ROWS_PATH)
@@ -6057,11 +6060,11 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert wrong == {
             (r["scenario_id"], r["variable"]) for r in misses if r["model"] == model
         }
-        # "With the tool, the models mostly fix answers on nonzero dollar amounts."
+        # "Most of the answers the models fix with the tool concern nonzero
+        # dollar amounts."
         fixed, fixed_nonzero = tool.fixes(payload, model)
         assert fixed_nonzero > fixed / 2
-    # "GPT-6 Sol also turned two right answers wrong, and no other model turned
-    # any".
+    # "Only GPT-6 Sol turned right answers wrong, two of them."
     assert tool.right_to_wrong("gpt-6-sol") == note["facts"]["solFlips"] > 0
     assert tool.right_to_wrong("claude-opus-5.5") == 0
     assert tool.right_to_wrong("gemini-4-argon") == 0
