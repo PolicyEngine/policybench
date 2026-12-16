@@ -3723,9 +3723,8 @@ def test_release_20260929_note() -> None:
         "policyengine-us {engineVersion} counts the whole of a listed state and "
         "local tax refund as income.",
         "Under federal law, a household counts the refund as income only to the extent "
-        "that the refunded tax lowered the household's federal tax in the year the "
-        "household paid the refunded tax, and the prompts do not say whether the "
-        "refunded tax did.",
+        "that the refunded tax lowered its federal tax in the year it paid that tax, "
+        "and the prompts do not say whether the refunded tax did.",
         "PolicyBench also stops scoring one California household head's Medicaid "
         "eligibility, which it flagged when it re-reviewed the household's excluded "
         "SNAP output.",
@@ -3740,8 +3739,8 @@ def test_release_20260929_note() -> None:
         "PolicyBench already excludes the household's SNAP for the same unstated fact.",
         "PolicyBench now scores every model on {scoredOutputs} of its "
         "{totalOutputs} requested outputs and excludes {excluded}.",
-        "PolicyBench re-reviewed the {rechecked} excluded outputs whose values moved "
-        "and keeps all of them excluded.",
+        "It re-reviewed the {rechecked} excluded outputs whose values moved and keeps "
+        "all of them excluded.",
     )
 
     # The incumbents' drift: every score rises, no one matched the federal

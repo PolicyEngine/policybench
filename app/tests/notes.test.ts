@@ -671,7 +671,7 @@ describe("notes", () => {
     );
     expect(markup).toContain("from policyengine-us 2.38.6 to 2.41.0");
     expect(markup).toContain(
-      "PolicyBench now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
+      "It now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
     );
     // Falls are not board rates, so they keep their two decimals; counts
     // under ten are words.
@@ -960,12 +960,12 @@ describe("notes", () => {
         "Arizona raised the income limit for its broad-based categorical eligibility from 185% to 200% of the poverty guideline effective March, so an Arizona household&#x27;s SNAP reference rises from $0 to $240.",
         "policyengine-us now counts the child support a household receives as school-meal income, so a Pennsylvania household no longer qualifies for reduced-price meals.",
         "With PolicyEngine&#x27;s fix to the rounding in New York&#x27;s Empire State child credit phase-out (policyengine-us #9425), a New York household&#x27;s state refundable credits rise from $650.50 to $667.",
-        "Under federal law, a household counts the refund as income only to the extent that the refunded tax lowered the household&#x27;s federal tax in the year the household paid the refunded tax, and the prompts do not say whether the refunded tax did.",
+        "Under federal law, a household counts the refund as income only to the extent that the refunded tax lowered its federal tax in the year it paid that tax, and the prompts do not say whether the refunded tax did.",
         "PolicyBench also stops scoring one California household head&#x27;s Medicaid eligibility, which it flagged when it re-reviewed the household&#x27;s excluded SNAP output.",
         "The head&#x27;s income, 141% of the poverty guideline, exceeds the 138% limit for the adult expansion group, so the head can qualify for Medi-Cal, California&#x27;s Medicaid program, only through a disability pathway.",
         "For Medi-Cal&#x27;s Working Disabled Program, California requires SSI&#x27;s definition of disability, which the prompt does not state, and policyengine-us 2.15.17 tests the general disability flag instead.",
         "PolicyBench already excludes the household&#x27;s SNAP for the same unstated fact.",
-        "PolicyBench re-reviewed the 19 excluded outputs whose values moved and keeps all of them excluded.",
+        "It re-reviewed the 19 excluded outputs whose values moved and keeps all of them excluded.",
         "PolicyBench now scores every model on 1,928 of its 1,984 requested outputs and excludes 56.",
         "None of the 42 matched any of the three federal outputs PolicyBench now excludes, and all 42 had matched the Arizona household&#x27;s old $0 SNAP reference, which none matches now.",
         "The Arizona household has too much income to qualify for SNAP under the program&#x27;s ordinary tests, so it qualifies only through broad-based categorical eligibility, and all 45 models answer $0 for it.",
@@ -1002,7 +1002,7 @@ describe("notes", () => {
         "PolicyBench had excluded 14 of them in the previous release, and it scores them again at the new version&#x27;s values.",
         "The other four come from the engine defects behind the October 6 rulings below, and PolicyBench keeps scoring them at the new version&#x27;s values.",
         "Each of the 18 lands within $1 of the corrected value PolicyBench computed for it in its audits.",
-        "The upstream fixes behind them cover the IRA deduction&#x27;s compensation limit and a dependent&#x27;s contributions (policyengine-us #10032, #9801; three outputs), the IRA deduction&#x27;s active-participant phase-out and California&#x27;s itemized deduction conformity (policyengine-us #10032, #10034), New Jersey&#x27;s worker unemployment and workforce contributions (policyengine-us #10031), Arizona&#x27;s standard deduction indexing (policyengine-us #9928), California&#x27;s itemized deduction conformity (policyengine-us #10034), Ohio&#x27;s medical deduction for health insurance premiums (policyengine-us #10020), estate income in gross income (policyengine-us #10027, #9633; two outputs), Colorado&#x27;s 2026 sales tax refund (policyengine-us #9946), the IRA deduction&#x27;s active-participant phase-out (policyengine-us #10032; four outputs), New York&#x27;s 2026 child and dependent care credit (policyengine-us #9948) and the IRA deduction&#x27;s active-participant phase-out and estate income in gross income (policyengine-us #10032, #10027; two outputs).",
+        "The upstream fixes behind the 18 cover the IRA deduction&#x27;s compensation limit and a dependent&#x27;s contributions (policyengine-us #10032, #9801; three outputs), the IRA deduction&#x27;s active-participant phase-out and California&#x27;s itemized deduction conformity (policyengine-us #10032, #10034), New Jersey&#x27;s worker unemployment and workforce contributions (policyengine-us #10031), Arizona&#x27;s standard deduction indexing (policyengine-us #9928), California&#x27;s itemized deduction conformity (policyengine-us #10034), Ohio&#x27;s medical deduction for health insurance premiums (policyengine-us #10020), estate income in gross income (policyengine-us #10027, #9633; two outputs), Colorado&#x27;s 2026 sales tax refund (policyengine-us #9946), the IRA deduction&#x27;s active-participant phase-out (policyengine-us #10032; four outputs), New York&#x27;s 2026 child and dependent care credit (policyengine-us #9948) and the IRA deduction&#x27;s active-participant phase-out and estate income in gross income (policyengine-us #10032, #10027; two outputs).",
         "PolicyBench still builds each reference from the stated facts and from law that governments published before it froze the references on 2026-07-03, under the same publication conventions.",
         "PolicyBench also applies two rulings of October 6.",
         "On the judge&#x27;s findings, PolicyBench ruled to exclude eight outputs.",
@@ -1021,11 +1021,11 @@ describe("notes", () => {
         "PolicyBench reaches Muse Wonder through OpenRouter, which lists one endpoint for the model, Meta&#x27;s own API.",
         "That API accepts only an automatic tool choice and rejects a forced tool call, so Muse Wonder answers as a JSON object, as Claude Opus 5.5 and Claude Sonnet 5.5 do, and reasons at Meta&#x27;s default setting.",
         "In this release, PolicyBench also moves its references from policyengine-us 2.38.6 to 2.41.0, the first version with every fix PolicyBench was waiting for in the previous release.",
-        "PolicyBench again scores nine of the outputs it excluded in the previous release, at the new version&#x27;s values; each lands within $1 of the corrected value PolicyBench computed for it in its audits.",
+        "PolicyBench again scores nine of the outputs it excluded in the previous release, at the new version&#x27;s values; each lands within $1 of the corrected value it computed for that output in its audits.",
         "The upstream fixes behind the nine cover Idaho&#x27;s subtraction for health insurance premiums (policyengine-us #10023; two outputs), Wisconsin&#x27;s retirement income exclusion before refundable credits and Wisconsin&#x27;s capital gain subtraction for distributions (policyengine-us #10026; two outputs), the IRA deduction&#x27;s active-participant phase-out, California&#x27;s itemized deduction conformity and California&#x27;s educator expense addback (policyengine-us #10032, #10034, #10052) and elective deferrals in the earned income behind the EITC and the refundable child tax credit (policyengine-us #10030; four outputs).",
         "In the new version, PolicyEngine also fixed the defect behind a SNAP output, the heat-and-eat utility allowance, but PolicyBench keeps that output excluded because the stated facts do not decide it.",
         "No reference PolicyBench already scored changes, and PolicyBench excludes no new output.",
-        "PolicyBench now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
+        "It now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
         "The earlier models fall because few models get the nine restored outputs right.",
         "On half of them, at most one of the 48 models comes within $1 of the reference, and on four, none does.",
       ],
