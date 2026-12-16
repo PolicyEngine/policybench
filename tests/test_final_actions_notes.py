@@ -1,11 +1,16 @@
 """Each reference audit's final_actions.json note counts what its lists hold.
 
-The note is the reviewer's free-text summary; the lists are what the build ran
-on. Wherever a note gives a count of regenerations or rechecks in digits, that
-count must equal the length of the list it describes. The one known exception,
-the 2026-10-09 audit, is recorded in that folder's README erratum and stays as
-written, because the frozen sidecars pin the file's sha256
-(tests/test_reference_upgrade.py).
+The reviewer writes the note as a free-text summary; the builder runs on the
+lists and ignores the note. The checker reads every number written in digits
+before "regeneration(s)" or "recheck(s)" as that list's total, so a note gives
+any subset count in words ("the four r24 outputs"). Each total must equal the
+length of regenerated_exclusions or excluded_rechecked.
+
+KNOWN_ERRATA holds the one exception, the 2026-10-09 audit, whose note predates
+CA scenario_099's move to the rechecks. The frozen sidecars pin that file's
+sha256 (tests/test_reference_upgrade.py), so PolicyBench leaves the note as
+written and states the right counts in the folder's README erratum. The test
+accepts the exception only while that erratum names both pairs of counts.
 """
 
 from __future__ import annotations
@@ -25,13 +30,13 @@ COUNTED_LISTS = {
     "regeneration": "regenerated_exclusions",
     "recheck": "excluded_rechecked",
 }
-# A number joined to a date, version or pull request ("the 2026-09-29 recheck")
-# is not a count.
-COUNT = re.compile(r"(?<![\w#./-])(\d+) (regeneration|recheck)s?\b")
+# The checker skips a number joined to a date, version or pull request number
+# ("the 2026-09-29 recheck").
+COUNT = re.compile(r"(?<![\w#./-])(\d+)\s+(regeneration|recheck)s?\b")
 
-# 2026-10-09's note was written before CA scenario_099's state income tax moved
-# from the regenerations to the rechecks. Each entry is (list, the note's
-# count, the list's length).
+# The 2026-10-09 reviewer wrote the note before CA scenario_099's state income
+# tax moved from the regenerations to the rechecks. Each entry is (list, the
+# note's count, the list's length). Add one only with a README erratum.
 KNOWN_ERRATA = {
     "2026-10-09-engine-upgrade": {
         ("regenerated_exclusions", 19, 18),
@@ -112,7 +117,7 @@ def test_the_checker_flags_a_count_the_lists_do_not_hold():
         "note": "2 regenerations of engine-defect records; 4 rechecks.",
     }
     assert note_count_mismatches(actions) == {("excluded_rechecked", 4, 3)}
-    actions["note"] = "2 regenerations; of the 3 rechecks, 1 recheck moves."
+    actions["note"] = "2 regenerations and 1 recheck."
     assert note_count_mismatches(actions) == {("excluded_rechecked", 1, 3)}
     actions["note"] = "2 regenerations and 3 rechecks."
     assert note_count_mismatches(actions) == set()
@@ -124,6 +129,14 @@ def test_the_checker_counts_a_missing_list_as_empty_and_skips_no_note():
     }
     assert note_count_mismatches({"excluded_rechecked": [{}]}) == set()
     assert note_count_mismatches({"note": "No exclusion is regenerated."}) == set()
+
+
+def test_the_checker_reads_a_count_across_extra_spaces_and_line_breaks():
+    note = "12  rechecks;\t9\nregenerations"
+    assert note_counts({"note": note}) == {
+        ("excluded_rechecked", 12),
+        ("regenerated_exclusions", 9),
+    }
 
 
 def test_the_checker_skips_numbers_joined_to_dates_versions_and_pull_requests():
