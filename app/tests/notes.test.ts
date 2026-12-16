@@ -844,14 +844,14 @@ describe("notes", () => {
       "PolicyBench stops scoring eight tax outputs, in six households, whose references turn on facts the prompts never state.",
     );
     expect(description).toEndWith(
-      "Every model is now scored on 1,920 of its 1,984 requested outputs, down from 1,928, and PolicyBench excludes 64.",
+      "PolicyBench now scores every model on 1,920 of its 1,984 requested outputs, down from 1,928, and excludes 64.",
     );
     const markup = renderToStaticMarkup(
       createElement(NoteArticle, { note: note!, titleLevel: "h1" }),
     );
     // Cents stay as written.
     expect(markup).toContain(
-      "the outputs are $11,895.23 in California, $26,991.31 in Massachusetts, and $11,137.31 in Virginia, against references of $11,113.57, $26,932.27, and $10,729.61.",
+      "the outputs come to $11,895.23 in California, $26,991.31 in Massachusetts, and $11,137.31 in Virginia, against references of $11,113.57, $26,932.27, and $10,729.61.",
     );
     expect(markup).toContain("the standard Part B premium, $2,434.80 for 2026");
     expect(markup).toContain(
@@ -971,6 +971,27 @@ describe("notes", () => {
         "The Arizona household has too much income to qualify for SNAP under the program&#x27;s ordinary tests, so it qualifies only through broad-based categorical eligibility, and all 45 models answer $0 for it.",
         "PolicyBench&#x27;s October 5 note on such households counts the Arizona household among five with too much income for the ordinary tests, the other four in Connecticut, Texas, Michigan and Wisconsin.",
         "That note&#x27;s data list the answers of every model, including the three PolicyBench adds in this release, for those five households and for the four whose savings exceed the ordinary asset limit.",
+      ],
+      "2026-10-06-policybench-stops-scoring-eight-tax-outputs": [
+        "The eight cover federal income tax for households in California, Massachusetts, and Virginia; the Virginia household&#x27;s state income tax; and payroll tax for the Massachusetts household and households in Minnesota, Colorado, and New York.",
+        "PolicyBench now scores every model on 1,920 of its 1,984 requested outputs, down from 1,928, and excludes 64.",
+        "The three federal outputs depend on the state income tax each household paid during 2026, which a household counts toward the federal deduction for state and local taxes and no prompt lists.",
+        "policyengine-us 2.15.17, the version behind the references, fills that amount with its own estimate of state income tax withholding, a formula on federal adjusted gross income.",
+        "If each household paid its 2026 state income tax as the engine computes it, the outputs come to $11,895.23 in California, $26,991.31 in Massachusetts, and $11,137.31 in Virginia, against references of $11,113.57, $26,932.27, and $10,729.61.",
+        "The prompt for the Virginia household gives the head&#x27;s age as 69 and lists no Medicare enrollment or premium.",
+        "The household itemizes, and Virginia starts its itemized deductions from the federal ones, so the premium lowers the household&#x27;s Virginia income tax: without the premium, that output comes to $3,654.15 rather than the reference&#x27;s $3,514.15.",
+        "Each of these states charges the premium to the employer, which may deduct up to a set share of it from wages but need not, so the state requires no amount of the employee.",
+        "The prompts ask for mandatory employee state payroll taxes.",
+        "The references count the largest share each state lets the employer deduct at the 2026 rates it published, though the prompts do not say whether the employer does.",
+        "Without that share, the outputs come to $2,218.50 in Minnesota, $312.74 in Colorado, $13,387.65 in Massachusetts, and $7,664.92 in New York, against references of $2,346.10, $330.73, $14,192.66, and $8,108.03.",
+        "PolicyBench still scores the payroll outputs of seven households in California, Connecticut, and Pennsylvania, where each state puts the contribution on the worker and requires the employer to withhold it.",
+        "No model comes within $1 of the reference on any of the four income tax outputs.",
+        "PolicyBench has drafted its next prompt contract but not activated it (PolicyEngine/policybench#173).",
+        "The draft states the state income tax each tax unit paid or a named convention for estimating withholding; each person&#x27;s Medicare Part B enrollment and annual net premium; and whether each person&#x27;s employer withholds the employee share of state paid-leave or disability premiums.",
+        "PolicyBench can score these outputs in a later run, after it validates the draft&#x27;s conventions with that run&#x27;s reference builder and a fresh input sweep.",
+        "In this release, PolicyBench corrects two statements without moving any score.",
+        "PolicyBench now reports that it collected model responses from June 12 to September 29, 2026, ending on the UTC date of the last answer; for release dashboard-data-20260930, it gave September 30, the date of that release.",
+        "The audit text for a California household head&#x27;s Medicaid eligibility now explains the head&#x27;s income test as the engine applies it: with California&#x27;s $230 monthly income disregard in place of SSI&#x27;s $20 general income exclusion, countable income falls under the limit.",
       ],
     };
     for (const [slug, sentences] of Object.entries(pins)) {

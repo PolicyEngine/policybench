@@ -4228,14 +4228,14 @@ def test_release_20261006_note() -> None:
         "PolicyBench stops scoring {newExclusions:words} tax outputs, in "
         "{newHouseholds:words} households, whose references turn on facts the "
         "prompts never state.",
-        "The {newExclusions:words} are federal income tax for households in "
+        "The {newExclusions:words} cover federal income tax for households in "
         f"{_list_with_and([names[s] for s in federal_ids])}; the "
         f"{names['scenario_114']} household's state income tax; and payroll tax "
         f"for the {names[shared[0]]} household and households in "
         f"{_list_with_and(payroll_others)}.",
-        "Every model is now scored on {scoredOutputs} of its {totalOutputs} "
-        "requested outputs, down from {previousScoredOutputs}, and PolicyBench "
-        "excludes {excluded}.",
+        "PolicyBench now scores every model on {scoredOutputs} of its {totalOutputs} "
+        "requested outputs, down from {previousScoredOutputs}, and excludes "
+        "{excluded}.",
     )
     assert facts["scoredOutputs"] + facts["excluded"] == facts["totalOutputs"]
     assert facts["previousScoredOutputs"] - facts["scoredOutputs"] == len(new)
@@ -4276,14 +4276,14 @@ def test_release_20261006_note() -> None:
                 r"withh|income tax", _household_block(prompt), re.IGNORECASE
             )
     pin(
-        "The {federalOutputs:words} federal outputs depend on the state income "
-        "tax each household paid during 2026, which the federal deduction for "
-        "state and local taxes counts and no prompt lists.",
-        "policyengine-us {engineVersion}, which built the references, fills that "
-        "amount with its own estimate of state income tax withheld, a formula on "
-        "federal adjusted gross income.",
-        "If each household paid its 2026 state income tax as the engine computes "
-        "it, the outputs are ${fed022Alt} in California, ${fed081Alt} in "
+        "The {federalOutputs:words} federal outputs depend on the state income tax "
+        "each household paid during 2026, which a household counts toward the federal "
+        "deduction for state and local taxes and no prompt lists.",
+        "policyengine-us {engineVersion}, the version behind the references, fills "
+        "that amount with its own estimate of state income tax withholding, a formula "
+        "on federal adjusted gross income.",
+        "If each household paid its 2026 state income tax as the engine computes it, "
+        "the outputs come to ${fed022Alt} in California, ${fed081Alt} in "
         "Massachusetts, and ${fed114Alt} in Virginia, against references of "
         "${fed022Ref}, ${fed081Ref}, and ${fed114Ref}.",
     )
@@ -4347,14 +4347,15 @@ def test_release_20261006_note() -> None:
             r"medicare|part b|premium", _household_block(prompt), re.IGNORECASE
         )
     pin(
-        "The Virginia household's head is {va114Age}, and the prompt lists no "
-        "Medicare enrollment or premium.",
+        "The prompt for the Virginia household gives the head's age as {va114Age} and "
+        "lists no Medicare enrollment or premium.",
         "policyengine-us treats everyone eligible for Medicare as enrolled and "
         "counts the standard Part B premium, ${partBPremium} for 2026, as a "
         "medical expense.",
-        "The household itemizes, and Virginia's itemized deductions start from "
-        "the federal ones, so the premium lowers its Virginia income tax: without "
-        "it, that output is ${va114Alt} rather than the reference's ${va114Ref}.",
+        "The household itemizes, and Virginia starts its itemized deductions from the "
+        "federal ones, so the premium lowers the household's Virginia income tax: "
+        "without the premium, that output comes to ${va114Alt} rather than the "
+        "reference's ${va114Ref}.",
         "The premium lowers the household's federal income tax too, and that "
         "output's exclusion record names both unstated facts.",
     )
@@ -4432,17 +4433,17 @@ def test_release_20261006_note() -> None:
     pin(
         "The {payrollOutputs:words} payroll outputs count an employee share of a "
         "state paid-leave or disability premium: {optionalPrograms}.",
-        "In each of these states the premium is the employer's, and the employer "
-        "may deduct up to a set share of it from wages but need not, so the law "
-        "requires no amount of the employee.",
-        "The prompts ask for mandatory employee state payroll taxes, and the "
-        "references count the largest share each state's published 2026 rates let "
-        "the employer deduct, without the prompts saying whether it does.",
-        "Without that share, the outputs are ${mnAlt} in Minnesota, ${coAlt} in "
+        "Each of these states charges the premium to the employer, which may deduct up "
+        "to a set share of it from wages but need not, so the state requires no amount "
+        "of the employee.",
+        "The prompts ask for mandatory employee state payroll taxes. The references "
+        "count the largest share each state lets the employer deduct at the 2026 rates "
+        "it published, though the prompts do not say whether the employer does.",
+        "Without that share, the outputs come to ${mnAlt} in Minnesota, ${coAlt} in "
         "Colorado, ${maAlt} in Massachusetts, and ${nyAlt} in New York, against "
         "references of ${mnRef}, ${coRef}, ${maRef}, and ${nyRef}.",
         "PolicyBench still scores the payroll outputs of {mandatoryScored:words} "
-        "households in {mandatoryStates}, where the law puts the contribution on "
+        "households in {mandatoryStates}, where each state puts the contribution on "
         "the worker and requires the employer to withhold it.",
     )
     assert [names[s] for s in payroll_ids] == [
@@ -4472,7 +4473,7 @@ def test_release_20261006_note() -> None:
         if key[1] != "payroll_tax":
             assert not frozen, key
     pin(
-        "No model's answer is within $1 of the reference on any of the "
+        "No model comes within $1 of the reference on any of the "
         "{incomeTaxOutputs:words} income tax outputs.",
         "On the {payrollOutputs:words} payroll outputs, {payrollHits} answers match "
         "the reference within $1: {mnHits:words} for Minnesota, {coHits} for "
@@ -4593,16 +4594,17 @@ def test_release_20261006_note() -> None:
         "fresh run can score such households again"
     ) in payroll_readme
     pin(
-        "PolicyBench's next prompt contract remains an unactivated draft "
+        "PolicyBench has drafted its next prompt contract but not activated it "
         "(PolicyEngine/policybench#173).",
-        "It states the state income tax paid for each tax unit or a named "
+        "The draft states the state income tax each tax unit paid or a named "
         "convention for estimating withholding; each person's Medicare Part B "
         "enrollment and annual net premium; and whether each person's employer "
         "withholds the employee share of state paid-leave or disability premiums.",
         "Its payroll output definition counts optional employee shares only "
         "when the employer withholds them.",
-        "A later run can score these outputs after its reference builder and "
-        "a fresh input sweep validate the stated conventions.",
+        "PolicyBench can score these outputs in a later run, after it validates the "
+        "draft's conventions with that run's reference builder and a fresh input "
+        "sweep.",
     )
     assert (
         "whether its employer deducts the employee share of a state paid-leave or "
@@ -4699,16 +4701,17 @@ def test_release_20261006_note() -> None:
         _readme(MEDICAID_031_AUDIT)
     )
     pin(
-        "Two corrections in this release move no score.",
+        "In this release, PolicyBench corrects two statements without moving any "
+        "score.",
         "PolicyBench now reports that it collected model responses from "
         "{responseStart} to {responseEnd}, 2026, ending on the UTC date of the "
-        f"last answer; release {RELEASE_20260930} gave {{previousResponseEnd}}, "
-        "the date of that release.",
-        "The audit text for a California household head's Medicaid eligibility "
-        "now explains the head's income test as the engine applies it: "
-        "California's ${medicaidDisregard} monthly income disregard, which takes "
-        "the place of SSI's ${ssiExclusion} general income exclusion, brings "
-        "countable income under the limit.",
+        f"last answer; for release {RELEASE_20260930}, it gave "
+        "{previousResponseEnd}, the date of that release.",
+        "The audit text for a California household head's Medicaid eligibility now "
+        "explains the head's income test as the engine applies it: with California's "
+        "${medicaidDisregard} monthly income disregard in place of SSI's "
+        "${ssiExclusion} general income exclusion, countable income falls under the "
+        "limit.",
         "The earlier text said the engine subtracts a Medicare Part B premium from "
         "income, which it does not.",
     )
