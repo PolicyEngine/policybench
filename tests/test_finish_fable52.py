@@ -2954,14 +2954,14 @@ def test_excluding_any_one_output_never_changes_another_outputs_hit(tmp_path, ro
                 assert all(entry["scored"] is False for entry in cell.values())
             else:
                 assert json.dumps(cell) == json.dumps(before[scenario][variable])
-    # The scope check holds the rest of the payload to the base's too, and
-    # the exporter moves three things it holds with some exclusions: removing
-    # a group's first scored row reorders the exporter's groups, and so the
-    # prompts (scenarios) and globalWeights; removing a group's last parsed
-    # answer on a nonzero reference drops programStats' mape; and an
-    # eligibility output moves modelStats' accuracy. The check refuses those
-    # and passes every other exclusion. The ruled output does none of the
-    # three (tested below).
+    # The scope check rejects three kinds of changes to the rest of the
+    # payload. Removing a group's first scored row can reorder the exporter's
+    # groups and thus globalWeights. The prompts (scenarios) keep the
+    # reference order the exporter reads before applying exclusions.
+    # Removing a group's last parsed answer on a nonzero reference drops
+    # programStats' mape, and excluding an eligibility output changes
+    # modelStats' accuracy. The ruled output causes none of these changes
+    # (tested below).
     from policybench.spec import output_group_id
 
     group = output_group_id(key[1])
@@ -2976,7 +2976,7 @@ def test_excluding_any_one_output_never_changes_another_outputs_hit(tmp_path, ro
     problems = driver.exclusion_scope_problems(excluded, scoped, [record])
 
     def explained(problem: str) -> bool:
-        if problem in ("scenarios changed", "globalWeights changed"):
+        if problem == "globalWeights changed":
             return reordered
         if problem.endswith(": its fields changed"):
             return any(problem.startswith(f"{s} (") for s in refielded)
@@ -2986,7 +2986,7 @@ def test_excluding_any_one_output_never_changes_another_outputs_hit(tmp_path, ro
 
     assert all(explained(problem) for problem in problems), problems
     if reordered:
-        assert "scenarios changed" in problems
+        assert "globalWeights changed" in problems
     for section in refielded:
         assert any(
             p.startswith(f"{section} (") and p.endswith(": its fields changed")
