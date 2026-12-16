@@ -5048,7 +5048,7 @@ def test_release_20261010_note_claims() -> None:
         if e["reason_code"] == "reference_engine_defect"
     }
     assert restored - set(scoring["newly_scored"]) == defect_keys
-    # "The cause is" the newly scored outputs: nothing else an incumbent is
+    # The newly scored outputs cause the fall: nothing else an incumbent is
     # scored on moved. Every incumbent's answers and the household weights are
     # release 20261006's.
     then_payload = _payload_at(_release_root(RELEASE_20261006))
@@ -5143,7 +5143,8 @@ def test_release_20261010_note_claims() -> None:
     card = card_for("claude-haiku-5-5")
     assert card.answer_contract == "tool"
     assert "forced-tool probe returned no thinking block" in card.notes
-    # "where a request without the forced tool did": the unforced probe.
+    # "for a request without the forced tool, it returned one": the unforced
+    # probe.
     assert "A request with no thinking parameter returns a thinking block" in (
         card.notes
     )
@@ -5404,9 +5405,10 @@ def test_release_20261013_note_claims() -> None:
     assert r.engine_upgrade_restored_ruled_count == 0
     targets = r.engine_upgrade_restored_targets
     assert len(targets["record"]) + len(targets["fix_modules"]) == facts["restored"]
-    # "No reference PolicyBench already scored changes, and nothing is newly
-    # excluded": the release 20261010 references of every output it scored are
-    # this release's, and every current exclusion was one of its exclusions.
+    # "No reference PolicyBench already scored changes, and PolicyBench
+    # excludes no new output": the release 20261010 references of every output
+    # it scored are this release's, and every current exclusion was one of its
+    # exclusions.
     partition = r.last_engine_upgrade.partition
     assert not partition["scored_changes"] and not partition["within_tolerance"]
     assert not partition["new_exclusions"]
@@ -5421,7 +5423,7 @@ def test_release_20261013_note_claims() -> None:
         key = (row["scenario_id"], row["variable"])
         if key not in then_excluded:
             assert references[key] == row["value"], key
-    # "The cause is" the restored outputs: every incumbent's answers and the
+    # The restored outputs cause the fall: every incumbent's answers and the
     # household weights are release 20261010's.
     assert r.dashboard["globalWeights"] == then_payload["globalWeights"]
     for scenario_id, outputs in then_payload["scenarioPredictions"].items():
@@ -5449,8 +5451,9 @@ def test_release_20261013_note_claims() -> None:
             for entry in entries.values()
         )
     assert facts["scoredOutputs"] == facts["totalOutputs"] - facts["excluded"]
-    # "The new version also fixes the defect behind a SNAP output ... but that
-    # output stays excluded because the stated facts do not decide it": one
+    # "In the new version, PolicyEngine also fixed the defect behind a SNAP
+    # output ... but PolicyBench keeps that output excluded because the stated
+    # facts do not decide it": one
     # SNAP record lands on its corrected value and its recheck finds it
     # indeterminate on the stated facts; it is still excluded.
     from policybench.paper_results import INDETERMINATE

@@ -655,29 +655,29 @@ describe("notes", () => {
     // Board rates keep one decimal.
     expect(markup).toContain("Muse Wonder gets 90.1% of answers right and ranks #10 of 48.");
     expect(markup).toContain(
-      "On the bounded score, which gives partial credit for amounts close to the reference, it ranks #3, behind only GPT-6 Sol and Claude Opus 5.5.",
+      "On the bounded score, where PolicyBench gives partial credit for amounts close to the reference, Muse Wonder ranks #3, behind only GPT-6 Sol and Claude Opus 5.5.",
     );
     // After the bounded rank, the leader's rate names its metric.
     expect(markup).toContain(
       "GPT-6 Sol still leads at 95.2% of answers right, ahead of Claude Opus 5.5 (94.1%) and GPT-5.6 Sol (93.1%).",
     );
     expect(markup).toContain(closing);
-    expect(markup).toContain("so Muse Wonder Full is not on the board");
+    expect(markup).toContain("so it leaves Muse Wonder Full off the board");
     expect(markup).toContain(
-      "Of the outputs the previous release excluded, nine return to scoring",
+      "PolicyBench again scores nine of the outputs it excluded in the previous release",
     );
     expect(markup).toContain(
-      "that output stays excluded because the stated facts do not decide it",
+      "PolicyBench keeps that output excluded because the stated facts do not decide it",
     );
     expect(markup).toContain("from policyengine-us 2.38.6 to 2.41.0");
     expect(markup).toContain(
-      "Every model is now scored on 1,935 of its 1,984 requested outputs; PolicyBench excludes the other 49.",
+      "PolicyBench now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
     );
     // Falls are not board rates, so they keep their two decimals; counts
     // under ten are words.
     expect(markup).toContain("falls, by 0.18 to 0.42 points");
     expect(markup).toContain(
-      "half of them are answered within $1 by at most one of the 48 models, and four by none. Muse Wonder answers one of them within $1.",
+      "On half of them, at most one of the 48 models comes within $1 of the reference, and on four, none does. Muse Wonder answers one of them within $1.",
     );
     expect(markup).toContain(
       "Without them, every earlier model would keep its share of answers right from the previous release.",
@@ -992,6 +992,42 @@ describe("notes", () => {
         "In this release, PolicyBench corrects two statements without moving any score.",
         "PolicyBench now reports that it collected model responses from June 12 to September 29, 2026, ending on the UTC date of the last answer; for release dashboard-data-20260930, it gave September 30, the date of that release.",
         "The audit text for a California household head&#x27;s Medicaid eligibility now explains the head&#x27;s income test as the engine applies it: with California&#x27;s $230 monthly income disregard in place of SSI&#x27;s $20 general income exclusion, countable income falls under the limit.",
+      ],
+      "2026-10-10-claude-haiku-5-5-joins-the-board": [
+        "Claude Haiku 5.5&#x27;s API accepts a forced tool call, unlike Claude Opus 5.5&#x27;s and Claude Sonnet 5.5&#x27;s, so Claude Haiku 5.5 answers through the board&#x27;s forced answer tool.",
+        "When PolicyBench probed the model with that request, the API returned no thinking block; for a request without the forced tool, it returned one.",
+        "Claude Haiku 5.5 therefore answers without extended thinking, as Claude Opus 5 does on its board row.",
+        "In a re-run with tool_choice: auto, it gets 89.2% and would rank #10.",
+        "In this release, PolicyBench also moves its references from policyengine-us 2.15.17 to 2.38.6, a version in which PolicyEngine fixed the engine defects behind 18 outputs.",
+        "PolicyBench had excluded 14 of them in the previous release, and it scores them again at the new version&#x27;s values.",
+        "The other four come from the engine defects behind the October 6 rulings below, and PolicyBench keeps scoring them at the new version&#x27;s values.",
+        "Each of the 18 lands within $1 of the corrected value PolicyBench computed for it in its audits.",
+        "The upstream fixes behind them cover the IRA deduction&#x27;s compensation limit and a dependent&#x27;s contributions (policyengine-us #10032, #9801; three outputs), the IRA deduction&#x27;s active-participant phase-out and California&#x27;s itemized deduction conformity (policyengine-us #10032, #10034), New Jersey&#x27;s worker unemployment and workforce contributions (policyengine-us #10031), Arizona&#x27;s standard deduction indexing (policyengine-us #9928), California&#x27;s itemized deduction conformity (policyengine-us #10034), Ohio&#x27;s medical deduction for health insurance premiums (policyengine-us #10020), estate income in gross income (policyengine-us #10027, #9633; two outputs), Colorado&#x27;s 2026 sales tax refund (policyengine-us #9946), the IRA deduction&#x27;s active-participant phase-out (policyengine-us #10032; four outputs), New York&#x27;s 2026 child and dependent care credit (policyengine-us #9948) and the IRA deduction&#x27;s active-participant phase-out and estate income in gross income (policyengine-us #10032, #10027; two outputs).",
+        "PolicyBench still builds each reference from the stated facts and from law that governments published before it froze the references on 2026-07-03, under the same publication conventions.",
+        "PolicyBench also applies two rulings of October 6.",
+        "On the judge&#x27;s findings, PolicyBench ruled to exclude eight outputs.",
+        "Four of them, in Arizona, Ohio, Colorado and New York, came from engine defects that PolicyEngine fixed in the new version, so PolicyBench keeps scoring those four instead.",
+        "The other four cover the federal and state income tax of a Pennsylvania and a Missouri household whose dependent earns $45,000 of wages and must file their own return.",
+        "The output definitions do not say whether the household&#x27;s income tax includes that return, so PolicyBench stops scoring those four.",
+        "It also stops scoring two Louisiana households&#x27; state income tax, whose reference rests on a 2026 standard deduction that PolicyEngine computed from published price indexes; Louisiana published the amount itself on September 28, after the freeze.",
+        "The new version also counts Idaho&#x27;s $10 permanent building fund tax in state income tax, and one household&#x27;s reference rises from $6,818.34 to $6,828.34.",
+        "PolicyBench now scores every model on 1,926 of its 1,984 requested outputs and excludes the other 58.",
+        "The earlier models fall because few models get the 14 restored outputs right, and PolicyBench did not score those outputs in the previous release.",
+        "On half of them, at most one of the 47 models comes within $1 of the reference, and on four, none does.",
+      ],
+      "2026-10-13-muse-wonder-joins-the-board": [
+        "On the bounded score, where PolicyBench gives partial credit for amounts close to the reference, Muse Wonder ranks #3, behind only GPT-6 Sol and Claude Opus 5.5.",
+        "PolicyBench runs every model through its provider&#x27;s API under one protocol, so it leaves Muse Wonder Full off the board.",
+        "PolicyBench reaches Muse Wonder through OpenRouter, which lists one endpoint for the model, Meta&#x27;s own API.",
+        "That API accepts only an automatic tool choice and rejects a forced tool call, so Muse Wonder answers as a JSON object, as Claude Opus 5.5 and Claude Sonnet 5.5 do, and reasons at Meta&#x27;s default setting.",
+        "In this release, PolicyBench also moves its references from policyengine-us 2.38.6 to 2.41.0, the first version with every fix PolicyBench was waiting for in the previous release.",
+        "PolicyBench again scores nine of the outputs it excluded in the previous release, at the new version&#x27;s values; each lands within $1 of the corrected value PolicyBench computed for it in its audits.",
+        "The upstream fixes behind the nine cover Idaho&#x27;s subtraction for health insurance premiums (policyengine-us #10023; two outputs), Wisconsin&#x27;s retirement income exclusion before refundable credits and Wisconsin&#x27;s capital gain subtraction for distributions (policyengine-us #10026; two outputs), the IRA deduction&#x27;s active-participant phase-out, California&#x27;s itemized deduction conformity and California&#x27;s educator expense addback (policyengine-us #10032, #10034, #10052) and elective deferrals in the earned income behind the EITC and the refundable child tax credit (policyengine-us #10030; four outputs).",
+        "In the new version, PolicyEngine also fixed the defect behind a SNAP output, the heat-and-eat utility allowance, but PolicyBench keeps that output excluded because the stated facts do not decide it.",
+        "No reference PolicyBench already scored changes, and PolicyBench excludes no new output.",
+        "PolicyBench now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
+        "The earlier models fall because few models get the nine restored outputs right.",
+        "On half of them, at most one of the 48 models comes within $1 of the reference, and on four, none does.",
       ],
     };
     for (const [slug, sentences] of Object.entries(pins)) {
