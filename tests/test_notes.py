@@ -5992,7 +5992,8 @@ def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
     remaining misses, costs, and the prompt labels that match the household
-    input's name with underscores replaced by spaces, ignoring case."""
+    input's name letter for letter, apart from case and with spaces where the
+    name has underscores."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
     assert note["release"] == RELEASE_20261014
@@ -6057,17 +6058,18 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert wrong == {
             (r["scenario_id"], r["variable"]) for r in misses if r["model"] == model
         }
-        # "Most of the answers the tool fixes are dollar amounts that are not zero."
+        # "With the tool, the models mostly fix answers on nonzero dollar amounts."
         fixed, fixed_nonzero = tool.fixes(payload, model)
         assert fixed_nonzero > fixed / 2
-    # "GPT-6 Sol is the only model that turned right answers wrong".
+    # "GPT-6 Sol also turned two right answers wrong, and no other model turned
+    # any".
     assert tool.right_to_wrong("gpt-6-sol") == note["facts"]["solFlips"] > 0
     assert tool.right_to_wrong("claude-opus-5.5") == 0
     assert tool.right_to_wrong("gemini-4-argon") == 0
     # Every remaining miss is one of the three kinds the note names.
     assert {r["kind"] for r in misses} <= set(tool.MISS_KINDS.values())
-    # "Prompt labels share the blame for two": each named label is in that
-    # household's prompt.
+    # "PolicyBench shares the blame for two through its prompt labels": each
+    # named label is in that household's prompt.
     text = " ".join(note["paragraphs"])
     labelled = [r for r in misses if r["prompt_label_note"]]
     assert len(labelled) == note["facts"]["labelMisses"]
@@ -6078,7 +6080,8 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert f'"{label}"' in text and f'"{label}"' in r["prompt_label_note"]
         prompt = payload["scenarios"][r["scenario_id"]]["prompt"]["json"]
         assert f"- {label}:" in prompt
-    # "all eight calculation turns the pilot allows" is the runner's cap.
+    # "all eight calculation turns PolicyBench allows in the pilot" is the
+    # runner's cap.
     sys.path.insert(0, str(ROOT / "scripts"))
     import tool_pilot_argon
 
@@ -6086,8 +6089,9 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
     assert (
         tool_pilot_argon.TOOL_TURN_CAP == meta["turn_cap"] == note["facts"]["turnCap"]
     )
-    # "a model that describes a household exactly as the reference does gets the
-    # reference's answer": the recorded oracle check through the tool path.
+    # "a model that describes a household exactly as PolicyBench does for the
+    # reference gets the reference's answer": the recorded oracle check through
+    # the tool path.
     oracle = {o["engine"]: o for o in meta["oracle"]}["reference_engine"]
     assert (
         oracle["reproduced_through_tool_path"] == oracle["scored_outputs"] == len(ref)
@@ -6348,7 +6352,8 @@ def test_release_20261027_note_claims() -> None:
             assert "upon request" in change["basis"]
             assert "without the request condition" in change["basis"]
     assert sorted(states) == ["Arkansas", "Pennsylvania", "Pennsylvania"]
-    # "Nothing is newly excluded, and no excluded output returns to scoring."
+    # "PolicyBench excludes no new output and returns no excluded output to
+    # scoring."
     assert _excluded_at(root) == _excluded_at(then_root)
     assert facts["scoredOutputs"] == facts["totalOutputs"] - r.excluded_output_count
     # The publication check: every scored output the same, one excluded moved.

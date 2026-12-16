@@ -441,13 +441,13 @@ describe("notes", () => {
     expect(markup).toContain(
       "the 100 households cost $1.25, against $2.30 for GPT-6.1 Sol and $2.71 for GPT-6 Sol.",
     );
-    expect(markup).toContain("The move changes four scored references");
+    expect(markup).toContain("The new version changes four scored references");
     expect(markup).toContain("now gets the $24 monthly minimum, $288 a year");
     expect(markup).toContain(
-      "every model is still scored on 1,935 of its 1,984 requested outputs.",
+      "so it still scores every model on 1,935 of its 1,984 requested outputs.",
     );
     expect(markup).toContain(
-      "gives the same value as 2.60.0 for all 1,935; it moves one excluded output",
+      "gives the same value as 2.60.0 for all 1,935 scored outputs and moves one excluded output",
     );
     expect(markup).toContain(
       "Against the previous release, 47 of the 50 earlier models fall, by 0.03 to 0.07 points, and three rise by 0.02.",
@@ -486,17 +486,17 @@ describe("notes", () => {
     );
     // Whole numbers under ten are spelled out; costs keep their cents.
     expect(markup).toContain(
-      "With the tool, 12 answers are wrong across the three runs: nine of GPT-6 Sol&#x27;s, two of Claude Opus 5.5&#x27;s and one of Gemini 4 Argon&#x27;s.",
+      "With the tool, the three models get 12 answers wrong: nine of GPT-6 Sol&#x27;s, two of Claude Opus 5.5&#x27;s and one of Gemini 4 Argon&#x27;s.",
     );
     expect(markup).toContain("GPT-6 Sol costs $5.63 with it and $2.71 without");
     expect(markup).toContain(
-      "In five of GPT-6 Sol&#x27;s, it had used all eight calculation turns the pilot allows.",
+      "In five of GPT-6 Sol&#x27;s misses, the model had used all eight calculation turns PolicyBench allows in the pilot.",
     );
     expect(markup).toContain(
-      "not board rows, since the board scores models answering alone, and the result is circular",
+      "not as board rows, since on the board it scores models answering alone. The tool also makes the result circular",
     );
     expect(markup).toContain(
-      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name with underscores replaced by spaces, ignoring case.",
+      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name letter for letter, apart from case and with spaces where the name has underscores.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/tool_pilot_20261015.csv"',
@@ -611,7 +611,7 @@ describe("notes", () => {
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
     expect(markup).toContain(
-      "Google&#x27;s Gemini 4 Argon joined the board on 2026-10-14, the day after Google opened it to the public Gemini API, and Meta&#x27;s Muse Spark 1.3 joined with it, bringing the board to 50 models.",
+      "Google&#x27;s Gemini 4 Argon and Meta&#x27;s Muse Spark 1.3 joined the board on 2026-10-14, the day after Google opened Gemini 4 Argon to the public Gemini API, bringing the board to 50 models.",
     );
     // Board rates keep one decimal.
     expect(markup).toContain(
@@ -620,7 +620,7 @@ describe("notes", () => {
     expect(markup).toContain(
       "Muse Spark 1.3 gets 87.2% (#18), behind Meta&#x27;s Muse Wonder (90.1%, #10)",
     );
-    expect(markup).toContain("it ranks #6.");
+    expect(markup).toContain("Muse Spark 1.3 ranks #6.");
     // After the bounded rank, the leader's rate names its metric.
     expect(markup).toContain(
       "GPT-6 Sol still leads at 95.2% of answers right, ahead of Claude Opus 5.5 (94.1%) and GPT-5.6 Sol (93.1%).",
@@ -632,7 +632,7 @@ describe("notes", () => {
     // A cost keeps its cents.
     expect(markup).toContain("the 100 households cost $2.79.");
     expect(markup).toContain(
-      "every model is still scored on 1,935 of its 1,984 requested outputs. Each of the 48 earlier models keeps its score.",
+      "still scores every model on 1,935 of its 1,984 requested outputs. Each of the 48 earlier models keeps its score.",
     );
     expect(markup).toContain('href="/model/gemini-4-argon"');
     expect(markup).toContain('href="/model/muse-spark-1.3"');
@@ -1028,6 +1028,45 @@ describe("notes", () => {
         "PolicyBench now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
         "The earlier models fall because few models get the nine restored outputs right.",
         "On half of them, at most one of the 48 models comes within $1 of the reference, and on four, none does.",
+      ],
+      "2026-10-14-gemini-4-argon-joins-the-board": [
+        "Google&#x27;s Gemini 4 Argon and Meta&#x27;s Muse Spark 1.3 joined the board on 2026-10-14, the day after Google opened Gemini 4 Argon to the public Gemini API, bringing the board to 50 models.",
+        "Muse Spark 1.3 gets 87.2% (#18), behind Meta&#x27;s Muse Wonder (90.1%, #10), but on the bounded score, where PolicyBench gives partial credit for amounts close to the reference, Muse Spark 1.3 ranks #6.",
+        "PolicyBench runs Gemini 4 Argon there, as it runs every Gemini model.",
+        "The API accepts a forced answer tool, so Gemini 4 Argon answers through the board&#x27;s tool and reasons at Google&#x27;s default setting.",
+        "Some models reason less under a forced tool call, as Claude Opus 5 does, so PolicyBench fixed a test before looking at the results and ran all 100 households both ways.",
+        "PolicyBench found no significant reduction in the test, so it keeps the forced tool on the board and publishes no second row.",
+        "At Google&#x27;s introductory price of $2 per million input tokens and $10 per million output tokens, which Google doubles on December 1, the 100 households cost $2.79.",
+        "Muse Spark 1.3, which Meta released on September 2, joins Muse Wonder as Meta&#x27;s second model on the board.",
+        "As with Muse Wonder, PolicyBench reaches Muse Spark 1.3 through OpenRouter, which lists one endpoint for the model, Meta&#x27;s own API.",
+        "That API rejects a forced tool call, so Muse Spark 1.3 answers as a JSON object and reasons at Meta&#x27;s default setting.",
+        "The newest policyengine-us release, 2.42.4, gives the same value as 2.41.0 for every output, so PolicyBench leaves the references where they were and still scores every model on 1,935 of its 1,984 requested outputs.",
+      ],
+      "2026-10-20-given-a-policyengine-tool-three-models-score-above-99": [
+        "PolicyBench treats these runs as a pilot, not as board rows, since on the board it scores models answering alone.",
+        "The tool also makes the result circular: it runs the engine that computes PolicyBench&#x27;s references, so the scores measure agreement with that engine, not whether the engine is right.",
+        "With the tool, the models mostly fix answers on nonzero dollar amounts.",
+        "With the tool, the three models get 12 answers wrong: nine of GPT-6 Sol&#x27;s, two of Claude Opus 5.5&#x27;s and one of Gemini 4 Argon&#x27;s.",
+        "In each, the model went wrong in the household it described to the engine, or in the output it read back, rather than in the calculation: in seven it had entered a stated fact under another variable, in three it had left one out, and in two it read back the wrong output.",
+        "PolicyBench shares the blame for two through its prompt labels: &quot;employer sponsored insurance premiums&quot; never says the employer paid them, and &quot;disability benefits&quot; never says they do not come from Social Security.",
+        "In five of GPT-6 Sol&#x27;s misses, the model had used all eight calculation turns PolicyBench allows in the pilot.",
+        "GPT-6 Sol also turned two right answers wrong, and no other model turned any.",
+        "The tool applies the conventions PolicyBench uses for its references, so a model that describes a household exactly as PolicyBench does for the reference gets the reference&#x27;s answer.",
+        "A model also describes a household more easily from these prompts than it could from a filer&#x27;s documents: 1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name letter for letter, apart from case and with spaces where the name has underscores.",
+        "The data below give each model&#x27;s answers with the tool, its calculations and cost per household, the remaining misses with the inputs behind them, and the script that scores the answers the board&#x27;s way.",
+      ],
+      "2026-10-31-gpt-6-1-terra-joins-the-board": [
+        "On the bounded score, where PolicyBench gives partial credit for amounts close to the reference, GPT-6.1 Terra ranks #5.",
+        "PolicyBench runs GPT-6.1 Terra as it runs GPT-6.1 Sol, on OpenAI&#x27;s Responses API with the board&#x27;s forced answer tool at OpenAI&#x27;s default reasoning effort, and GPT-6.1 Terra returned reasoning tokens on all 100 households.",
+        "GPT-5.6 Terra, the previous Terra model, gets 87.6% (#18) and cost $3.89.",
+        "In this release, PolicyBench also moves its references from policyengine-us 2.41.0 to 2.60.0, the newest release when it began recomputing them on October 23.",
+        "The new version changes four scored references, each for law in force before PolicyBench froze the references.",
+        "An elderly Californian who lives alone now gets the $24 monthly minimum, $288 a year, instead of $0.",
+        "California applies no net income test under its categorical eligibility for CalFresh, even to a household with an elderly member, and the previous version applied one (policyengine-us #10036).",
+        "Three households in Pennsylvania and Arkansas have too much income for free or reduced-price school lunch, but those states give students at covered schools a free breakfast, so for each, the output on whether PolicyEngine returns free school meal support now reads yes (policyengine-us #10238).",
+        "The new version models both breakfast laws for a student at a covered school and leaves out their conditions: Pennsylvania reimburses schools for the breakfasts to the extent funds are available, and Arkansas serves them on request.",
+        "PolicyBench excludes no new output and returns no excluded output to scoring, so it still scores every model on 1,935 of its 1,984 requested outputs.",
+        "PolicyBench checked PyPI on 2026-10-29: policyengine-us 2.78.0, the newest release at that check, gives the same value as 2.60.0 for all 1,935 scored outputs and moves one excluded output, which PolicyBench keeps at the value it decided on.",
       ],
     };
     for (const [slug, sentences] of Object.entries(pins)) {
