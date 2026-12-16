@@ -3723,8 +3723,8 @@ def test_release_20260929_note() -> None:
         "policyengine-us {engineVersion} counts the whole of a listed state and "
         "local tax refund as income.",
         "Under federal law, a household counts the refund as income only to the extent "
-        "that the refunded tax lowered its federal tax in the year it paid that tax, "
-        "and the prompts do not say whether the refunded tax did.",
+        "that the refunded tax lowered the household's federal tax for the year of "
+        "payment, and the prompts do not say whether the refunded tax did.",
         "PolicyBench also stops scoring one California household head's Medicaid "
         "eligibility, which it flagged when it re-reviewed the household's excluded "
         "SNAP output.",
@@ -3733,9 +3733,9 @@ def test_release_20260929_note() -> None:
         "the {expansionLimitPercent}% limit for the adult expansion group, so the head "
         "can qualify for Medi-Cal, California's Medicaid program, only through a "
         "disability pathway.",
-        "For Medi-Cal's Working Disabled Program, California requires SSI's definition "
-        "of disability, which the prompt does not state, and policyengine-us "
-        "{engineVersion} tests the general disability flag instead.",
+        "To qualify through Medi-Cal's Working Disabled Program, the head must meet "
+        "SSI's definition of disability, which the prompt does not state, and "
+        "policyengine-us {engineVersion} tests the general disability flag instead.",
         "PolicyBench already excludes the household's SNAP for the same unstated fact.",
         "PolicyBench now scores every model on {scoredOutputs} of its "
         "{totalOutputs} requested outputs and excludes {excluded}.",
@@ -4432,9 +4432,9 @@ def test_release_20261006_note() -> None:
     pin(
         "The {payrollOutputs:words} payroll outputs count an employee share of a "
         "state paid-leave or disability premium: {optionalPrograms}.",
-        "Each of these states charges the premium to the employer, which may deduct up "
-        "to a set share of it from wages but need not, so the state requires no amount "
-        "of the employee.",
+        "Each of these states puts the premium on the employer, which may deduct up to "
+        "a set share of it from wages but need not, so the state requires no amount of "
+        "the employee.",
         "The prompts ask for mandatory employee state payroll taxes. The references "
         "count the largest share each state lets the employer deduct at the 2026 rates "
         "it published, though the prompts do not say whether the employer does.",
