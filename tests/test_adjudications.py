@@ -2331,7 +2331,9 @@ def test_every_outcome_and_verdict_leaves_skipped_rows_alone(
     )
     _, excluded = _OUTCOMES[adjudicated]
     entry = _entry(
+        country="us",
         scenario_id="scenario_000",
+        variable="ssi",
         judge_failure_source=judge_source,
         judge_failure_subtype=judge_subtype,
         adjudicated_failure_source=adjudicated,
