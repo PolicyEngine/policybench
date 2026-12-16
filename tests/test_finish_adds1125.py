@@ -1411,20 +1411,23 @@ def test_export_takes_only_the_full_roster_with_every_incumbent_unmoved(
     full roster, an incumbent moved by any amount fails the drift gate. The
     real exporter's effect on incumbents is not exercised here; the drift
     gate holds it on the real export (review r1, r1-tests-docs-9)."""
-    tmp = tmp_path_factory.mktemp("export")
     stats = [_row(m, exact=40.0 + delta) if m == moved else _row(m) for m in INCUMBENTS]
     stats += [_row(m) for m in sorted(added)]
-    with pytest.MonkeyPatch.context() as patch:
-        if added == set(FIVE.values()) and moved is None:
-            _export(tmp, patch, stats)
-            return
-        message = (
-            "did not contain all"
-            if added != set(FIVE.values())
-            else "incumbent modelStats drift"
-        )
-        with pytest.raises(SystemExit, match=message):
-            _export(tmp, patch, stats)
+    tmp = tmp_path_factory.mktemp("export")
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            if added == set(FIVE.values()) and moved is None:
+                _export(tmp, patch, stats)
+                return
+            message = (
+                "did not contain all"
+                if added != set(FIVE.values())
+                else "incumbent modelStats drift"
+            )
+            with pytest.raises(SystemExit, match=message):
+                _export(tmp, patch, stats)
+    finally:
+        shutil.rmtree(tmp)
 
 
 # --- The run gates' wiring, run (review r2, r2-gates-1) ------------------------
@@ -2325,7 +2328,6 @@ def test_any_edit_of_a_recorded_decision_stands_exactly_on_a_reopened_judge_fiel
 ):
     """For every entry, field and new value: the edit passes when the case is
     re-opened and the field is a judge field, and stops the record otherwise."""
-    cases = tmp_path_factory.mktemp("no-cases")
     base = base_entries()
     staged = base_entries()
     index = data.draw(st.integers(0, len(staged) - 1))
@@ -2335,13 +2337,18 @@ def test_any_edit_of_a_recorded_decision_stands_exactly_on_a_reopened_judge_fiel
     assume(json.dumps(value) != json.dumps(entry[name]))
     entry[name] = value
     rejudged = frozenset({driver.case_id(entry)} if reopened else ())
-    if reopened and name in JUDGE_FIELDS:
-        assert (
-            driver.verify_adjudication_changes(base, staged, rejudged, [], cases) == 0
-        )
-    else:
-        with pytest.raises(SystemExit, match="beyond the re-judged"):
-            driver.verify_adjudication_changes(base, staged, rejudged, [], cases)
+    cases = tmp_path_factory.mktemp("no-cases")
+    try:
+        if reopened and name in JUDGE_FIELDS:
+            assert (
+                driver.verify_adjudication_changes(base, staged, rejudged, [], cases)
+                == 0
+            )
+        else:
+            with pytest.raises(SystemExit, match="beyond the re-judged"):
+                driver.verify_adjudication_changes(base, staged, rejudged, [], cases)
+    finally:
+        shutil.rmtree(cases)
 
 
 def test_a_new_decision_on_a_case_no_new_model_reopened_is_refused(decided):
