@@ -14,6 +14,7 @@ from policybench.reference_exclusions import (
     exclusion_basis,
     exclusion_keys,
     load_reference_exclusions,
+    read_reference_csv,
     scored_reference_for,
     split_reference,
     verify_exclusions_against_reference,
@@ -86,6 +87,55 @@ def test_load_validates_the_record(tmp_path: Path):
     path.write_text(json.dumps({"exclusions": [_entry(decided_by="")]}))
     with pytest.raises(ReferenceExclusionError, match="missing"):
         load_reference_exclusions(path)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("frozen_value", "nan"), ("alternative_value", "inf")]
+)
+def test_scored_reference_rejects_nonfinite_exclusion_amount(tmp_path, field, value):
+    reference_path = tmp_path / "reference_outputs.csv"
+    _reference().to_csv(reference_path, index=False)
+    (tmp_path / FILENAME).write_text(
+        json.dumps({"exclusions": [_entry(**{field: value})]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="non-finite values"):
+        scored_reference_for(reference_path)
+
+
+def test_scored_reference_decodes_local_file_url_once(tmp_path):
+    root = tmp_path / "reference %20"
+    root.mkdir()
+    reference_path = root / "reference_outputs.csv"
+    _reference().to_csv(reference_path, index=False)
+    (root / FILENAME).write_text(json.dumps({"exclusions": [_entry()]}))
+
+    scored, exclusions = scored_reference_for(reference_path.as_uri())
+
+    assert exclusions == [_entry()]
+    assert len(scored) == 2
+
+
+def test_read_reference_csv_checks_exclusion_keys_for_file_url(tmp_path):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference_path.write_text("scenario_id,variable,value\n001,ssi,0\n")
+    (tmp_path / FILENAME).write_text(
+        json.dumps({"exclusions": [_entry(scenario_id="001")]})
+    )
+
+    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        read_reference_csv(reference_path.as_uri())
+
+
+def test_scored_reference_rejects_nonfinite_excluded_csv_value(tmp_path):
+    reference_path = tmp_path / "reference_outputs.csv"
+    reference = _reference()
+    reference.loc[0, "value"] = float("nan")
+    reference.to_csv(reference_path, index=False)
+    (tmp_path / FILENAME).write_text(json.dumps({"exclusions": [_entry()]}))
+
+    with pytest.raises(ReferenceExclusionError, match="non-finite reference"):
+        scored_reference_for(reference_path)
 
 
 def test_scoring_ignores_excluded_outputs_symmetrically(tmp_path: Path):
@@ -170,13 +220,17 @@ def test_frozen_snapshot_carries_the_exclusion_record():
     # engine-defect records, and excluded two Indiana county income tax
     # outputs it moves onto a county no prompt states. The 2026-10-13 move to
     # policyengine-us 2.41.0 regenerated nine more 2026-09-22 engine-defect
-    # records and excluded nothing new.
-    assert len(exclusions) == 49
+    # records and excluded nothing new, and so did the 2026-10-23 move to
+    # policyengine-us 2.60.0. The 2026-11-01 ruling (d2180) added one
+    # unlisted-input record on 2.60.0: scenario_122's Minnesota refundable
+    # credits, whose renter's credit turns on a Certificate of Rent Paid no
+    # prompt states (reference_audit/2026-10-29-mn-renters-crp).
+    assert len(exclusions) == 50
     reasons = Counter(e["reason_code"] for e in exclusions)
     assert reasons == Counter(
         {
             "reference_engine_defect": 5,
-            "reference_depends_on_unlisted_input": 42,
+            "reference_depends_on_unlisted_input": 43,
             "reference_law_published_after_freeze": 2,
         }
     )
@@ -185,6 +239,7 @@ def test_frozen_snapshot_carries_the_exclusion_record():
             "policyengine-us 1.755.4": 29,
             "policyengine-us 2.15.17": 18,
             "policyengine-us 2.38.6": 2,
+            "policyengine-us 2.60.0": 1,
         }
     )
     assert Counter(e["decided_on"] for e in exclusions) == Counter(
@@ -195,6 +250,7 @@ def test_frozen_snapshot_carries_the_exclusion_record():
             "2026-10-05": 8,
             "2026-10-06": 6,
             "2026-10-10": 2,
+            "2026-11-01": 1,
         }
     )
     inputs = {

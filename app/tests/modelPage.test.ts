@@ -8,6 +8,7 @@ import {
   programRows,
 } from "../src/lib/modelPage";
 import type { BenchData, DashboardBundle } from "../src/types";
+import nonpositiveReferences from "./fixtures/nonpositive-references.json";
 
 function makeBench(): BenchData {
   return {
@@ -135,6 +136,18 @@ describe("modelCountrySummaries", () => {
 });
 
 describe("programRows", () => {
+  test("the model page distinguishes population shares from household weights", async () => {
+    const source = await Bun.file(
+      new URL("../src/app/model/[id]/page.tsx", import.meta.url),
+    ).text();
+    const copy = source.replace(/\s+/g, " ");
+    expect(copy).toContain("unweighted exact-match rate");
+    expect(copy).toContain("share of the population weights");
+    expect(copy).toContain("rescales those weights in each household to the programs scored there");
+    expect(copy).toContain("Head Start, for example, has no weight in a household without children");
+    expect(copy).not.toContain("share of the headline weight");
+  });
+
   test("sorts hardest program first", () => {
     const rows = programRows(makeBench(), "model-a");
     expect(rows.map((row) => row.variable)).toEqual(["snap", "ssi"]);
@@ -157,6 +170,16 @@ describe("hardestCases", () => {
     });
     // 1% miss on ssi is within tolerance and excluded; binary flags excluded.
     expect(cases).toHaveLength(2);
+  });
+
+  test("excludes nonpositive references even when the prediction is unparsed", () => {
+    const bench = makeBench();
+    bench.scenarioPredictions = { ...bench.scenarioPredictions, ...nonpositiveReferences };
+
+    expect(hardestCases(bench, "model-a").map((row) => row.scenarioId)).toEqual([
+      "scenario_002",
+      "scenario_001",
+    ]);
   });
 });
 

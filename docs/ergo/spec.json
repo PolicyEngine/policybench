@@ -1,0 +1,95 @@
+{
+  "note": "Inputs of the Amazon Ergo 1.0 release after dashboard-data-20261203, read by scripts/finish_ergo.py. The release adds one supervised run (Amazon Ergo 1.0, routed to Amazon Bedrock US on OpenRouter) to release dashboard-data-20261203's 57-model board and upgrades the US scored references from policyengine-us 2.165.7 to policyengine-us 2.173.0 (reference_audit/2026-12-06-engine-upgrade/reference-build/, moving two scored Wisconsin outputs via PolicyEngine/policyengine-us#11695 and keeping all 50 exclusions unchanged, so every model is scored on 1,934 outputs).",
+  "release_tag": "dashboard-data-20261206",
+  "base_tag": "dashboard-data-20261203",
+  "base_sha256": "f75dba763d7fb8ee91e9f4effd640b919a16cfef495258458fca45692abe2e39",
+  "snapshot_date": "2026-12-06",
+  "rulings": {
+    "engine": "Max, 2026-09-28: 'we should be using the latest pe for this always!'; reaffirmed 2026-12-06 after the publication check found two scored Wisconsin outputs moved on policyengine-us 2.172.0/2.173.0 (scenario_064 and scenario_091 state_income_tax_before_refundable_credits via PolicyEngine/policyengine-us#11695). This release installs reference_audit/2026-12-06-engine-upgrade/reference-build/ on policyengine-us 2.173.0 (newest on PyPI when the sweep began) with zero exclusion changes, and reruns that audit's publication check before publication.",
+    "d3730": "Max, 2026-12-06T18:11Z ('yes', ruling key 6bc8edad): $28 spend cap (pre-run worst-case estimate $29.60 at --max-workers 2 on the PolicyBench OpenRouter key; smoke 1 household at a time verifying provider_name via /api/v1/generation), pinned to amazon-bedrock/us (allow_fallbacks: False), then Ergo's own board release on gates (d3310/d3413).",
+    "d3310": "Max, 2026-11-25: 'i want to publish new models as theyre ready rather than waitint to bundle'.",
+    "d3413": "Max, 2026-11-27: publish each new-model release on gates without a separate go; 2026-12-06 explicit go for the policyengine-us 2.173.0 reference upgrade inside Ergo's release."
+  },
+  "runs": {
+    "ergo": {
+      "model": "ergo-1.0",
+      "run": "ergo-runs/ergo/run",
+      "head": "dc393dc8057c2cb81ef11179c75c73d4125f7466",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 65536,
+      "completion_budget_ceiling": 128000,
+      "input_ceiling_tokens": 1048576,
+      "openrouter_provider": {
+        "only": [
+          "amazon-bedrock/us"
+        ],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 12.2895,
+      "ledger_live_usd": 12.404128,
+      "smoke_cache_hits": {
+        "scenario_000": {
+          "provider_response_id": "gen-1796586715-ozgMqynPXoHIeEEzym2N",
+          "cached_response_cost_usd": 0.091926032
+        },
+        "scenario_001": {
+          "provider_response_id": "gen-1796586785-AKMwOaIwkNV7r2menTGy",
+          "cached_response_cost_usd": 0.050083
+        }
+      },
+      "ledger_records": 114,
+      "provider_errors_without_model": 0,
+      "priced_calls": 114,
+      "unknown_cost_calls": 0,
+      "repriced_total_usd": 12.546137,
+      "rates_per_1m": {
+        "input": 1.1,
+        "output": 3.3,
+        "cache_read": 0.033,
+        "cache_write": 1.375
+      },
+      "escalations": 5,
+      "empty_responses": 5,
+      "responses_with_text": 0,
+      "responses_with_extra_properties": 18,
+      "supervisor_tree_unlogged": true,
+      "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
+      "ruling": "d3730",
+      "sources": {
+        "head": "supervisor.log start line (2026-12-06T19:55:31Z, head dc393dc8057c2cb81ef11179c75c73d4125f7466; tree cleanliness was not logged on the start line)",
+        "contract_and_budgets": "policybench/model_cards.py at dc393dc8 (tool contract, 65,536 initial completion budget, 128,000 ceiling, amazon-bedrock/us pin)",
+        "input_ceiling_tokens": "OpenRouter amazon/ergo-1.0 endpoint listing context_length 1,048,576 (~/reviews/policybench-amazon-ergo/onboard/openrouter-endpoints-20261202T0000Z.json)",
+        "spent_usd": "~/reviews/policybench-amazon-ergo/SPEND.md: run_state.spent_usd $12.2895 (OpenRouter /credits meter lagged final call scenario_098 L2 $0.114644 by a few seconds); settled /credits delta $12.404128 matches ledger live total $12.404128165",
+        "smoke_cache_hits": "Two audited sequential smoke calls from 2 minutes earlier (~/reviews/policybench-amazon-ergo/runs/smoke-2hh/), both Amazon Bedrock US (endpoint 220505d8-40e5-4148-94f9-3807580db074), replayed via LiteLLM cache under identical dc393dc8 card and provider pin (Muse Wonder dashboard-data-20261013 precedent)",
+        "repriced_total_usd": "All 114 ledger calls (98 live initial household calls, 2 cached onboarding smoke calls, 5 budget escalations from 65,536 to 128,000 tokens, and 9 format-repair calls; 112 live + 2 cached) reprice to $12.546137197, matching predictions.csv sum and 114/114 /api/v1/generation audit (~/reviews/policybench-amazon-ergo/runs/board-run-audit.json) to 9 decimal places",
+        "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M['ergo-1.0'] (Amazon Bedrock US $1.10/$3.30/$0.033/$1.375 per 1M)",
+        "escalations_and_empty": "5 length-truncated 65,536-token responses escalated to 128,000 (scenario_018, scenario_039, scenario_043, scenario_065, scenario_098); 0 ceiling exhaustions, 0 blanks",
+        "responses_with_extra_properties": "Amazon Bedrock does not strictly enforce additionalProperties:false on tool-call schemas; 18 tool responses carry extra auxiliary keys (such as explanation_extra, reasoning, explanation_amount_check, and name) beside required value/explanation fields, 0 stray output variables, 0 other schema errors, 0 text beside tool calls; the parser ignores every extra key"
+      }
+    }
+  },
+  "caps": {
+    "d3730": {
+      "cap_usd": 28.0,
+      "models": [
+        "ergo"
+      ],
+      "outside_runs_usd": 0.265546,
+      "verified_bound_usd": 12.811683,
+      "sources": {
+        "outside_runs_usd": "~/reviews/policybench-amazon-ergo/SPEND.md: 16k gauntlet + 65k probes ($0.407555 pre-board delta minus $0.142009 smoke already included in repriced_total_usd = $0.265546)",
+        "verified_bound_usd": "~/reviews/policybench-amazon-ergo/SPEND.md: settled OpenRouter /credits total delta $290.971194 - $278.159511 = $12.811683 across all probes, smoke, and 100-household board run"
+      }
+    }
+  },
+  "triage_adjudications": [],
+  "triage_decided_on": null,
+  "triage_adjudications_written_on": null
+}

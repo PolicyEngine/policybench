@@ -279,8 +279,9 @@ def test_missing_responses_response_level_resume(tmp_path):
     df.loc[mask, "prediction"] = float("nan")
     store.upsert_predictions(df)
 
+    outputs = (variable for variable in ("snap", "ssi"))
     incomplete = store.missing_responses(
-        "r1", ["model-a", "model-b"], ["s0", "s1"], output_ids=["snap", "ssi"]
+        "r1", ["model-a", "model-b"], ["s0", "s1"], output_ids=outputs
     )
     incomplete_set = set(incomplete)
     assert ("model-a", "s0") not in incomplete_set  # complete
@@ -457,6 +458,198 @@ def test_status_counts_bucket_budget_exhaustion_separately(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def _write_source(tmp_path):
+    source = tmp_path / "predictions.csv"
+    source.write_text(
+        "run_id,model,scenario_id,variable,prediction,raw_response\n"
+        "r,m,00,a,1,original\n"
+        "r,m,00,b,2,original\n"
+    )
+    return source
+
+
+def _stored_rows(store):
+    return {
+        table: list(map(tuple, store.connection.execute(f"SELECT * FROM {table}")))
+        for table in ("runs", "responses", "predictions")
+    }
+
+
+def _fail_second_insert(store):
+    store.connection.execute(
+        """CREATE TEMP TRIGGER fail_insert BEFORE INSERT ON predictions
+           WHEN NEW.output_id = 'b'
+           BEGIN SELECT RAISE(ABORT, 'injected failure'); END"""
+    )
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [],
+        [{"prediction": 2}],
+        [{"variable": None, "prediction": 2}],
+        [{"variable": "a", "prediction": 2, "model": "other"}],
+        [{"variable": "a", "prediction": 2, "run_id": "other"}],
+        [{"output_id": "a", "prediction": 2, "scenario_id": "0"}],
+        [{"output_id": "a", "prediction": 2, "source_attempt": 0}],
+        [{"variable": "a", "prediction": 2}, {"variable": "a", "prediction": 3}],
+    ],
+)
+def test_replacement_rejects_invalid_rows_before_writing(tmp_path, rows):
+    db = tmp_path / "run.db"
+    with RunStore(db) as store:
+        store.import_run_csv(_write_source(tmp_path))
+        before = _stored_rows(store)
+        with pytest.raises(ValueError):
+            store.replace_response("r", "m", "00", status="ok", predictions=iter(rows))
+    with RunStore(db) as reopened:
+        assert _stored_rows(reopened) == before
+
+
+@pytest.mark.parametrize("key", ["variable", "output_id"])
+def test_replacement_rolls_back_insert_failure(tmp_path, key):
+    db = tmp_path / "run.db"
+    with RunStore(db) as store:
+        store.import_run_csv(_write_source(tmp_path))
+        before = _stored_rows(store)
+        _fail_second_insert(store)
+        with pytest.raises(sqlite3.IntegrityError, match="injected failure"):
+            store.replace_response(
+                "r",
+                "m",
+                "00",
+                status="ok",
+                predictions=[{key: "a", "prediction": 9}, {key: "b", "prediction": 8}],
+            )
+    with RunStore(db) as reopened:
+        assert _stored_rows(reopened) == before
+
+
+def test_replacement_preserves_attempts_and_only_current_values(tmp_path):
+    db = tmp_path / "run.db"
+    with RunStore(db) as store:
+        store.import_run_csv(_write_source(tmp_path))
+        store.replace_response(
+            "r",
+            "m",
+            "00",
+            status="llm_error",
+            error="offline",
+            predictions=[{"variable": "a", "prediction": 99}],
+        )
+    with RunStore(db) as store:
+        assert store.missing_cases("r", ["m"], ["00"], ["a", "b"]) == []
+        assert store.build_predictions_frame("r")["prediction"].tolist() == ["1", "2"]
+        with pytest.raises(ValueError):
+            store.replace_response("r", "m", "00", status="llm_error", attempt=0)
+        store.replace_response(
+            "r",
+            "m",
+            "00",
+            status="ok",
+            raw_response="retry",
+            predictions=[{"variable": "a", "prediction": 9}],
+        )
+    with RunStore(db) as store:
+        responses = store.connection.execute(
+            "SELECT status, raw_response, error FROM responses ORDER BY attempt"
+        )
+        assert list(map(tuple, responses)) == [
+            ("replaced", "original", None),
+            ("replaced", None, "offline"),
+            ("ok", "retry", None),
+        ]
+        assert store.status_counts("r")["totals"]["predictions"] == 2
+        assert store.missing_cases_observed("r") == [("m", "00", "b")]
+        assert store.build_predictions_frame("r")["prediction"].tolist() == [9]
+
+
+def test_identical_import_preserves_repairs_and_changed_source_fails(tmp_path):
+    db = tmp_path / "run.db"
+    source = _write_source(tmp_path)
+    with RunStore(db) as store:
+        store.import_run_csv(source, run_id="override")
+        store.replace_response(
+            "override",
+            "m",
+            "00",
+            status="ok",
+            predictions=[{"output_id": "a", "prediction": 9}],
+        )
+        before = _stored_rows(store)
+        assert store.import_run_csv(source, run_id="override") == "override"
+        assert _stored_rows(store) == before
+        assert store.build_predictions_frame("override")["run_id"].tolist() == [
+            "override"
+        ]
+        source.write_text(source.read_text().replace("b,2", "b,3"))
+        with pytest.raises(ValueError, match="digest"):
+            store.import_run_csv(source, run_id="override")
+    with RunStore(db) as reopened:
+        assert _stored_rows(reopened) == before
+
+
+@pytest.mark.parametrize("existing", ["run", "response", "prediction"])
+def test_import_refuses_run_without_digest(tmp_path, existing):
+    with RunStore(tmp_path / "run.db") as store:
+        if existing == "run":
+            store.create_run("r")
+        elif existing == "response":
+            store.record_response("r", "m", "00", status="ok")
+        else:
+            store.upsert_predictions(
+                pd.DataFrame(
+                    [dict(model="m", scenario_id="00", output_id="a", prediction=9)]
+                ),
+                run_id="r",
+            )
+        before = _stored_rows(store)
+        with pytest.raises(ValueError, match="digest"):
+            store.import_run_csv(_write_source(tmp_path))
+        assert _stored_rows(store) == before
+
+
+@pytest.mark.parametrize("override", [None, "override"])
+@pytest.mark.parametrize("second_id", ["1", ""])
+def test_import_rejects_mixed_run_ids(tmp_path, override, second_id):
+    source = _write_source(tmp_path)
+    source.write_text(
+        source.read_text()
+        .replace("r,m,00,a", "01,m,00,a")
+        .replace("r,m,00,b", f"{second_id},m,00,b")
+    )
+    with RunStore(tmp_path / "run.db") as store:
+        with pytest.raises(ValueError, match="run_id"):
+            store.import_run_csv(source, run_id=override)
+        assert store.list_runs() == []
+
+
+def test_import_rejects_duplicate_prediction_keys(tmp_path):
+    source = _write_source(tmp_path)
+    source.write_text(source.read_text().replace("b,2", "a,2"))
+    with RunStore(tmp_path / "run.db") as store:
+        with pytest.raises(ValueError, match="uplicate"):
+            store.import_run_csv(source)
+        assert store.list_runs() == []
+
+
+def test_first_import_rolls_back_insert_failure(tmp_path):
+    db = tmp_path / "run.db"
+    source = _write_source(tmp_path)
+    with RunStore(db) as store:
+        _fail_second_insert(store)
+        with pytest.raises(sqlite3.IntegrityError, match="injected failure"):
+            store.import_run_csv(source)
+    with RunStore(db) as reopened:
+        assert _stored_rows(reopened) == {
+            "runs": [],
+            "responses": [],
+            "predictions": [],
+        }
+        assert reopened.import_run_csv(source) == "r"
+
+
 def test_import_export_roundtrip_synthetic(tmp_path):
     frame = _make_predictions_frame()
     csv_path = tmp_path / "predictions.csv"
@@ -468,6 +661,16 @@ def test_import_export_roundtrip_synthetic(tmp_path):
     out = tmp_path / "export.csv"
     export_predictions_csv(db, run_id, out)
     assert out.read_bytes() == expected
+
+
+def test_import_gz_preserves_leading_zeros_in_scenario_ids(tmp_path):
+    frame = _make_predictions_frame(scenarios=("0", "00"))
+    source = tmp_path / "predictions.csv.gz"
+    frame.to_csv(source, index=False)
+    with RunStore(":memory:") as store:
+        store.import_run_csv(source, run_id="r")
+        exported = store.export_predictions_csv("r", tmp_path / "out.csv")
+        assert exported.read_bytes() == gzip.decompress(source.read_bytes())
 
 
 def test_export_gz_when_path_ends_gz(tmp_path):

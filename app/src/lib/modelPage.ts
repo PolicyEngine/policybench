@@ -100,8 +100,8 @@ export function programRows(bench: BenchData, model: string): ProgramRow[] {
 }
 
 /**
- * The model's worst misses on positive-dollar references, plus unparsed
- * responses. Binary eligibility flags are excluded — a flipped flag has no
+ * The model's worst misses, including unparsed answers, on positive reference
+ * amounts. Binary eligibility flags are excluded — a flipped flag has no
  * meaningful error magnitude to rank by.
  */
 export function hardestCases(
@@ -118,6 +118,7 @@ export function hardestCases(
       if (!record || record.scored === false) continue;
       if (isBinaryVariable(variable, bench.country)) continue;
       const truth = record.groundTruth;
+      if (truth <= 0) continue;
       if (record.prediction === null || Number.isNaN(record.prediction)) {
         cases.push({
           scenarioId,
@@ -128,7 +129,6 @@ export function hardestCases(
         });
         continue;
       }
-      if (truth === 0) continue;
       const relativeError = Math.abs(record.prediction - truth) / Math.abs(truth);
       if (relativeError <= 0.01) continue;
       cases.push({

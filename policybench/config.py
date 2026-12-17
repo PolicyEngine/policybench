@@ -39,11 +39,25 @@ GPT_56_MODELS = {
 # GPT-6.1 Sol (2026-09-29) and GPT-6.1 Terra (announced and available
 # 2026-10-26) share it too, with cache reads at a twentieth of input; their
 # overrides' cache_read rates carry that (eval_no_tools._gpt_responses_cache_rates).
+# GPT-6.2 Astra and GPT-6.2 Sol (both released 2026-11-17) share it as well,
+# with cache reads at a twentieth of input. OpenAI's API changelog and its
+# latest-model guide say tool calling on these two models requires the
+# Responses API (developers.openai.com/api/docs/changelog and
+# /api/docs/guides/latest-model, read 2026-11-17).
+# PolicyBench routes every id below through Responses, including GPT-6.3
+# Astra. OpenAI lists both Responses and Chat Completions for GPT-6.3 Astra
+# and does not say whether function calling requires Responses
+# (https://developers.openai.com/api/docs/models/gpt-6.3-astra and
+# https://developers.openai.com/api/docs/guides/function-calling,
+# both read 2026-12-11).
 GPT_6_MODELS = {
     "gpt-6-astra": "gpt-6-astra",
     "gpt-6-sol": "gpt-6-sol",
     "gpt-6.1-sol": "gpt-6.1-sol",
     "gpt-6.1-terra": "gpt-6.1-terra",
+    "gpt-6.2-astra": "gpt-6.2-astra",
+    "gpt-6.2-sol": "gpt-6.2-sol",
+    "gpt-6.3-astra": "gpt-6.3-astra",
     "gpt-6-luna": "gpt-6-luna",
 }
 GPT_RESPONSES_MODELS = {**GPT_56_MODELS, **GPT_6_MODELS}
@@ -51,6 +65,7 @@ GPT_RESPONSES_MODELS = {**GPT_56_MODELS, **GPT_6_MODELS}
 MODELS = {
     "claude-fable-5": "claude-fable-5",
     "claude-fable-5.1": "claude-fable-5-1",
+    "claude-fable-5.2": "claude-fable-5-2",
     "claude-opus-5.5": "claude-opus-5-5",
     "claude-opus-5": "claude-opus-5",
     "claude-opus-4.8": "claude-opus-4-8",
@@ -87,8 +102,8 @@ MODELS = {
     # answers were requested on 2026-08-18, before Gemini 3.8 Flash was
     # released (2026-09-02), so they are Gemini 3.7 Flash, and this name can
     # no longer re-run them. A synchronous run, which row repairs also use,
-    # would not show either re-route: litellm 1.88.x sets the response model
-    # to the requested name and never reads Gemini's modelVersion, so
+    # would not show either re-route: litellm (1.88.x, 1.95.0) sets the response
+    # model to the requested name and never reads Gemini's modelVersion, so
     # provider_resolved_model records gemini-3.7-flash or gemini-3.5-flash.
     # The Gemini batch path (google-genai) does record modelVersion. GET
     # models/<name> still returns each retired model's own version string.
@@ -102,6 +117,29 @@ MODELS = {
     # the first-party Gemini API like the other Gemini rows. The id is the
     # model page's one stable version; Google lists no dated snapshot.
     "gemini-4-argon": "gemini/gemini-4-argon",
+    # Gemini 4 Carbon. Google opened it to the public on 2026-11-10, when the
+    # Gemini API changelog lists gemini-4-carbon as generally available
+    # (aistudio.google.com/docs/changelog, read 2026-11-13); Google's post of
+    # that day says it had released the model two weeks earlier to
+    # cybersecurity defenders through its Fairwind Program. It runs on the
+    # first-party Gemini API like the other Gemini rows. The id is the model
+    # page's one stable version; Google lists no dated snapshot
+    # (aistudio.google.com/docs/models/gemini-4-carbon, read 2026-11-13).
+    "gemini-4-carbon": "gemini/gemini-4-carbon",
+    # Gemini 4 Hydrogen. The Gemini API changelog lists gemini-4-hydrogen as
+    # generally available on 2026-11-12, on the free and the paid tier
+    # (aistudio.google.com/docs/changelog, read 2026-11-13). It runs on the
+    # first-party Gemini API like the other Gemini rows. The id is the model
+    # page's one stable version; Google lists no dated snapshot
+    # (aistudio.google.com/docs/models/gemini-4-hydrogen, read 2026-11-13).
+    "gemini-4-hydrogen": "gemini/gemini-4-hydrogen",
+    # Gemini 4 Neon. The Gemini API changelog lists gemini-4-neon as
+    # generally available on 2026-11-18, on the paid tier
+    # (aistudio.google.com/docs/changelog, read 2026-11-19). It runs on the
+    # first-party Gemini API like the other Gemini rows. The id is the model
+    # page's one stable version; Google lists no dated snapshot
+    # (aistudio.google.com/docs/models/gemini-4-neon, read 2026-11-19).
+    "gemini-4-neon": "gemini/gemini-4-neon",
     # Cloaked OpenRouter preview listed 2026-08-20 (free window); Z.ai later
     # identified it as GLM-5.3-Flash. On the board as a labeled preview row.
     "ox-alpha": "openrouter/stealth/ox-alpha",
@@ -150,6 +188,16 @@ MODELS = {
     # meta/muse-spark-1.3-contributor listing is Meta's contributor mode, a
     # different endpoint with its own rate card; the board runs standard mode.
     "muse-spark-1.3": "openrouter/meta/muse-spark-1.3",
+    # Amazon Ergo 1.0 (2026-12-01). Amazon serves it on Bedrock, which
+    # PolicyBench has no access to, through cross-Region inference profiles
+    # only, global and US (docs.aws.amazon.com/bedrock/latest/userguide/
+    # model-card-amazon-ergo-1-0.html, read 2026-12-02). OpenRouter lists
+    # three endpoints for amazon/ergo-1.0: Morph (fp4) and Amazon Bedrock's
+    # global and US endpoints (tags morph/fp4, amazon-bedrock/global and
+    # amazon-bedrock/us; openrouter.ai/api/v1/models/amazon/ergo-1.0/
+    # endpoints, read 2026-12-02). The card routes every request to
+    # amazon-bedrock/us alone (ModelCard.openrouter_provider).
+    "ergo-1.0": "openrouter/amazon/ergo-1.0",
 }
 
 # Configured per-1M-token USD list prices, keyed by the predictions.csv.gz model
@@ -185,6 +233,38 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # gpt-6.1-terra, read 2026-10-26, the day OpenAI announced it; the Models
     # API lists the id with created 2026-10-13T16:26Z).
     "gpt-6.1-terra": {"input": 1.0, "output": 5.0, "cache_read": 0.05},
+    # gpt-6.2-astra: $8 / $40 per 1M input/output, $0.40 cached input and $10
+    # cache writes (30-minute retention, the default); for the whole request
+    # above 272k input tokens, $16 / $60, $0.80 cached input and $20 cache
+    # writes (developers.openai.com/api/docs/models/gpt-6.2-astra and
+    # /api/docs/pricing, read 2026-11-17, the day OpenAI released it; the
+    # pricing page's "Long context 30m write" rate and the default retention
+    # in /api/docs/guides/prompt-caching read 2026-11-20; the Models API
+    # lists the id with created 2026-10-31T07:00Z). These are the
+    # Standard tier's rates. The harness prices synchronous requests at them
+    # and batch rows on the same synchronous basis (batch_eval).
+    "gpt-6.2-astra": {"input": 8.0, "output": 40.0, "cache_read": 0.40},
+    # gpt-6.2-sol: $2 / $10 per 1M input/output, $0.10 cached input and $2.50
+    # cache writes (30-minute retention, the default); for the whole request
+    # above 272k input tokens, $4 / $15, $0.20 cached input and $5 cache
+    # writes (developers.openai.com/api/docs/models/gpt-6.2-sol and
+    # /api/docs/pricing, read 2026-11-17, the day OpenAI released it; the
+    # pricing page's "Long context 30m write" rate and the default retention
+    # in /api/docs/guides/prompt-caching read 2026-11-20; the Models API
+    # lists the id with created 2026-11-02T18:07Z). These are the
+    # Standard tier's rates. The harness prices synchronous requests at them
+    # and batch rows on the same synchronous basis (batch_eval).
+    "gpt-6.2-sol": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
+    # GPT-6.3 Astra Standard rates per 1M tokens: $8 input, $40 output and
+    # $0.40 cached input. Cache writes cost $10 at 30-minute retention, the
+    # harness's default pricing basis, and $20 at 12 hours. Above 272k input
+    # tokens, the rates for the whole request are $16 input, $60 output,
+    # $0.80 cached input and $20 for cache writes at 30-minute retention.
+    # https://developers.openai.com/api/docs/models/gpt-6.3-astra and
+    # https://developers.openai.com/api/docs/pricing, both read 2026-12-11.
+    # The Models API lists created as 2026-12-06T22:26:15Z
+    # (https://api.openai.com/v1/models/gpt-6.3-astra, read 2026-12-11).
+    "gpt-6.3-astra": {"input": 8.0, "output": 40.0, "cache_read": 0.40},
     "gpt-6-luna": {"input": 0.10, "output": 0.50},
     "gpt-5.6-sol": {"input": 5.0, "output": 30.0},
     "gpt-5.6-terra": {"input": 2.5, "output": 15.0},
@@ -223,6 +303,22 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # the OpenRouter endpoint listing, both read 2026-10-13); litellm's price
     # map is not relied on for the id.
     "muse-spark-1.3": {"input": 1.25, "output": 4.25, "cache_read": 0.15},
+    # ergo-1.0: $1.10 / $3.30 per 1M input/output tokens, $0.033 cached
+    # input and $1.375 cache writes (30-minute cache): Amazon's rate for the
+    # US cross-Region inference profile (aws.amazon.com/ergo/pricing/ and the
+    # Bedrock model card, docs.aws.amazon.com/bedrock/latest/userguide/
+    # model-card-amazon-ergo-1-0.html, both read 2026-12-02); the card routes
+    # every request to OpenRouter's amazon-bedrock/us endpoint. Amazon's
+    # global profile is $1.00 / $3.00 / $0.03 / $1.25. Cache-write tokens a
+    # response reports are reconstructed at the $1.375 cache-write rate, not
+    # the input rate; OpenRouter's listing for the id gives no cache-write
+    # price. litellm 1.95.0's bundled price map has no entry for the id.
+    "ergo-1.0": {
+        "input": 1.10,
+        "output": 3.30,
+        "cache_read": 0.033,
+        "cache_write": 1.375,
+    },
     # gemini-3.6-flash: $1.50 / $7.50 per 1M input/output tokens (Google
     # launch pricing, 2026-07-21); litellm's price map does not yet cover it.
     "gemini-3.6-flash": {"input": 1.5, "output": 7.5},
@@ -244,6 +340,50 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # three rates (read 2026-10-13); the override keeps the row priced if the
     # map is unavailable or changes on 2026-12-01.
     "gemini-4-argon": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
+    # gemini-4-carbon: $2 / $10 per 1M input/output tokens (output includes
+    # thinking tokens) and $0.10 cached input, the standard-tier rates Google
+    # lists "through November 30, 2026"; from 2026-12-01 they double to
+    # $4 / $20 and $0.20 (aistudio.google.com/docs/pricing, read 2026-11-13).
+    # The board prices a row at the rate in force on its run day, as it
+    # does gemini-4-argon's. The cost reconstruction takes no date, so this
+    # entry prices a request at these rates whenever it is made; they are
+    # Google's rates only for requests made through 2026-11-30. Change this
+    # entry to 4.0 / 20.0 / 0.20 before any gemini-4-carbon request made on
+    # or after 2026-12-01. The code prices some rows after Google served
+    # the response: the harness prices a batch result when it collects it
+    # (batch_eval.rows_from_unit and _batch_spend_record); it prices a
+    # response the LiteLLM disk cache replays at the replay
+    # (eval_no_tools._extract_usage_metadata; eval-no-tools enables the
+    # cache); and, for a model whose usage records no cost,
+    # analysis.model_cost_latency computes one from the current entry's
+    # input and output rates. Once the entry changes, each would put the
+    # December rate on a request made in November. The pricing page
+    # lists one rate at every prompt length, implicit caching only, and no
+    # free tier for this model. litellm 1.95.0's bundled price map has no
+    # gemini-4 id, and its remote map priced the 2026-11-14 gauntlet's calls
+    # at the same $2 / $10; the override prices a request from the rates
+    # above whether or not the map is available.
+    "gemini-4-carbon": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
+    # gemini-4-hydrogen: $1.50 / $7.50 per 1M input/output tokens (output
+    # includes thinking tokens) and $0.075 cached input, the paid tier's
+    # standard rates, with no dated change (aistudio.google.com/docs/pricing,
+    # read 2026-11-13). The page lists one rate at every prompt length and
+    # implicit caching only; it also lists a free tier, which the row's cost
+    # does not use. litellm 1.95.0's bundled price map has no gemini-4 id, and
+    # its remote map priced the 2026-11-14 gauntlet's calls at the same
+    # $1.50 / $7.50; the override prices a request from the rates above
+    # whether or not the map is available.
+    "gemini-4-hydrogen": {"input": 1.5, "output": 7.5, "cache_read": 0.075},
+    # gemini-4-neon: $3 / $15 per 1M input/output tokens (output includes
+    # thinking tokens) and $0.15 cached input, the paid tier's standard
+    # rates, with no introductory rate and no dated change
+    # (aistudio.google.com/docs/pricing, read 2026-11-19). The page lists one
+    # rate at every prompt length, implicit caching only, and no free tier
+    # for this model. litellm 1.95.0's bundled price map has no gemini-4 id;
+    # PolicyBench uses these rates to reconstruct a request's synchronous
+    # token cost from its reported usage, whether or not litellm's map has
+    # the id.
+    "gemini-4-neon": {"input": 3.0, "output": 15.0, "cache_read": 0.15},
     # glm-5.3: $1.40 / $4.40 per 1M (OpenRouter list, 2026-09-03).
     "glm-5.3": {"input": 1.40, "output": 4.40},
     # deepseek dated snapshots via OpenRouter (list prices 2026-09-03).
@@ -267,6 +407,18 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
         "output": 50.0,
         "cache_read": 0.25,
         "cache_write": 12.5,
+    },
+    # claude-fable-5-2: $8 / $40 per 1M input/output tokens, $10 five-minute
+    # cache writes and $0.20 cache reads (0.025x base input;
+    # platform.claude.com/docs/en/models/fable-5-2/overview, released
+    # 2026-11-09, read 2026-11-09). The Models API lists the id with
+    # created_at 2026-11-09. eval_no_tools registers it locally if litellm's
+    # map lacks it, as for the rest of the Fable line.
+    "claude-fable-5.2": {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.20,
+        "cache_write": 10.0,
     },
     # claude-sonnet-5: $3 / $15 per 1M standard rate (same source). litellm's
     # map carries the same figures; this fallback keeps the leaderboard priced

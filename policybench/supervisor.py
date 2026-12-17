@@ -13,26 +13,31 @@ existing sync CLI path — reusing the disk cache, repair rounds, and the
 SIGALRM wall timeout (which only functions on a process's main thread).
 Results land as one CSV per scenario under ``<run_dir>/scenarios/`` and are
 combined into ``<run_dir>/predictions.csv`` at the end; rerunning the same
-command skips completed scenarios and replays partially-complete ones from
-the response cache.
+command skips completed scenarios. A partially-complete scenario is sent
+again. Each of its requests is answered from the response cache when LiteLLM
+stored a matching answer and that entry is still there; every other request
+falls through to the provider path, where it can still fail before anything
+is sent. That covers a request that failed before LiteLLM stored anything, an
+entry the disk cache failed to write or has since evicted, and a ``gemini/``
+tool request answered before
+``eval_no_tools._litellm_call_kwargs`` pinned its cache key (LiteLLM stored
+those answers under a key no rebuilt request looks up).
 
 For a single-country run (every supervised run in practice), PolicyEngine
 provenance (the ``policyengine_bundles`` block of every scenario sidecar) is
 computed once, in a fresh interpreter, into
 ``<run_dir>/policyengine_provenance.json`` and handed to workers through
-``POLICYBENCH_POLICYENGINE_PROVENANCE``. What computing it costs depends on
-the environment. It imports policyengine only when a country's installed
-model package is the exact version policyengine.py pins for it. Under
-policyengine.py 4.16.1, with ``POLICYENGINE_SKIP_COUNTRY_IMPORTS`` unset,
-that import built the US and UK tax-benefit systems: about 1 GB of peak RSS
-and 11-14 CPU-seconds per process when measured on 2026-09-28. Otherwise it
-reads only package metadata and policyengine.py's bundled release manifest,
-and imports no PolicyEngine module; that was the case on 2026-09-30 for
-policyengine-us 2.15.17, which differs from the 2.2.1 that policyengine.py
-6.1.2 pins. Either way, computing it once per run bounds the cost: a worker
-that only calls an LLM does not pay it, and neither does the supervisor.
-Without the file (a mixed-country run, or a failed write), workers and the
-supervisor compute provenance themselves, as before.
+``POLICYBENCH_POLICYENGINE_PROVENANCE``. Computing it reads package metadata
+and policyengine.py's bundled release manifest and imports no PolicyEngine
+module (about 0.15 CPU-seconds). Before PR #186 it imported policyengine
+whenever a country's installed model package was the exact version
+policyengine.py pins; under policyengine.py 4.16.1 with
+``POLICYENGINE_SKIP_COUNTRY_IMPORTS`` unset, that built the US and UK
+tax-benefit systems: about 1 GB of peak RSS and 11-14 CPU-seconds per process
+when measured on 2026-09-28. The file now mainly makes every worker record the
+bundles the supervisor checks. Without the file (a mixed-country run, or a
+failed write), workers and the supervisor compute provenance themselves, as
+before.
 """
 
 from __future__ import annotations
@@ -58,6 +63,7 @@ from policybench.model_cards import (
     card_for,
     completion_budget_ceiling_for,
     explanation_chunk_size_for,
+    openrouter_routing_for,
 )
 from policybench.policyengine_runtime import (
     POLICYENGINE_PROVENANCE_ENV,
@@ -74,7 +80,9 @@ HEARTBEAT_FILENAME = "run_state.json"
 SCENARIO_DIR = "scenarios"
 DEFAULT_MAX_WORKERS = 4
 MIN_WORKERS = 1
-# Above this timeout share in the sliding window, concurrency steps down.
+# Above this timeout share in the sliding window, concurrency steps down. A
+# scenario counts as timed out when its worker log shows a provider request
+# timeout (eval_no_tools.log_shows_request_timeout).
 TIMEOUT_RATE_BACKOFF_THRESHOLD = 0.3
 ADAPTIVE_WINDOW = 8
 # Dispatching stops once projected spend for in-flight + queued work would
@@ -91,6 +99,16 @@ PROVENANCE_WRITER = (
     "from policybench.policyengine_runtime import write_policyengine_provenance\n"
     "sys.exit(0 if write_policyengine_provenance(sys.argv[1], sys.argv[2:]) else 3)\n"
 )
+
+
+def parse_budget_usd(value: str) -> float:
+    """Parse the supervisor's optional spend cap."""
+    import argparse
+
+    amount = float(value)
+    if not math.isfinite(amount) or amount <= 0:
+        raise argparse.ArgumentTypeError("budget must be finite and positive")
+    return amount
 
 
 @dataclass
@@ -160,23 +178,41 @@ class Supervisor:
         self.env = {**os.environ, **(env or {})}
         # Only a provenance file this supervisor wrote may reach its workers.
         self.env.pop(POLICYENGINE_PROVENANCE_ENV, None)
+        from policybench.eval_no_tools import (
+            expected_output_counts,
+            resolve_reasoning_effort_override,
+        )
+
+        # Resolved once, from the environment every worker receives: the run
+        # fingerprint records this value and the workers send it.
+        self.reasoning_effort_override = resolve_reasoning_effort_override(self.env)
         self.scenarios = self._load_scenarios()
         self.scenario_ids = [scenario.id for scenario in self.scenarios]
-        self.initial_request_variables = self._load_initial_request_variables()
+        # Keep the full manifest for fingerprints and worker offsets. Only
+        # scenarios with outputs contribute to progress and projected spend.
+        counts = expected_output_counts(
+            self._expected_outputs_for_scenario(i) for i in range(len(self.scenarios))
+        )
+        self._applicable_indices = [i for i, count in enumerate(counts) if count]
+        self.initial_request_variables = self._expected_outputs_for_scenario(0)
         self.treatment_fingerprint = self._treatment_fingerprint()
         self.workload = self._workload()
         self.state = RunState(
             model=model,
-            total=len(self.scenario_ids),
+            total=len(self._applicable_indices),
             budget_usd=budget_usd,
             workers=min(max_workers, DEFAULT_MAX_WORKERS),
         )
         self._recent: list[ScenarioResult] = []
         self.projection_warning: str | None = None
-        self._credits_baseline = self._credits_usage()
-        self._credits_checked_at = float("-inf")
+        self._credits_baseline: float | None = None
+        self._credits_stale = False
+        self._credits_incomplete = False
+        self._credits_dispatched = False
+        self._credits_failures = 0
         self._credits_spent = 0.0
         self._credits_spent_offset = 0.0
+        self._credits_checked_at = float("-inf")
         # Bundles read back from this run's provenance file; set together with
         # self.env[POLICYENGINE_PROVENANCE_ENV] by _write_policyengine_provenance.
         self._policyengine_bundles: dict | None = None
@@ -199,12 +235,6 @@ class Supervisor:
         if self.program_set is None:
             return get_programs(country)
         return get_programs(country, self.program_set)
-
-    def _load_initial_request_variables(self) -> list[str]:
-        """Expand the first manifest row exactly as the worker CLI will."""
-        from policybench.spec import expand_programs_for_scenario
-
-        return expand_programs_for_scenario(self._programs_for(0), self.scenarios[0])
 
     @staticmethod
     def _joined_sha256(values: list[str]) -> str:
@@ -240,6 +270,7 @@ class Supervisor:
         from policybench.eval_no_tools import (
             NO_TOOLS_CALL_PROVENANCE_COLUMNS,
             NO_TOOLS_RESULT_COLUMNS,
+            is_infrastructure_error_text,
         )
 
         path = self.scenario_csv(index)
@@ -331,7 +362,8 @@ class Supervisor:
                     f"(stored={stored!r}, requested={expected!r})",
                     extra_path=metadata_path,
                 )
-        return True
+        errors = frame["error"].fillna("").astype(str)
+        return not errors.map(is_infrastructure_error_text).any()
 
     def _expected_scenario_metadata(self, index: int) -> dict:
         from policybench.eval_no_tools import _build_resume_metadata
@@ -369,9 +401,7 @@ class Supervisor:
         )
 
     def pending_indices(self) -> list[int]:
-        return [
-            i for i in range(len(self.scenario_ids)) if not self._scenario_complete(i)
-        ]
+        return [i for i in self._applicable_indices if not self._scenario_complete(i)]
 
     def _treatment_fingerprint(self) -> dict:
         from policybench.eval_no_tools import (
@@ -379,7 +409,7 @@ class Supervisor:
             _initial_completion_budget_tokens,
             _max_repair_rounds,
             _request_timeout_seconds,
-            _thinking_configuration,
+            _thinking_for,
         )
 
         answer_contract = answer_contract_for(
@@ -392,7 +422,7 @@ class Supervisor:
             include_explanations=True,
             chunk_override=self.env.get("POLICYBENCH_CHUNK_OVERRIDE"),
         )
-        return {
+        fingerprint = {
             "fingerprint_version": TREATMENT_FINGERPRINT_VERSION,
             "model_id": self.litellm_id,
             "answer_contract": answer_contract,
@@ -415,20 +445,32 @@ class Supervisor:
                 self.litellm_id,
                 first_request_variables,
             ),
-            "thinking": _thinking_configuration(self.litellm_id),
+            "thinking": _thinking_for(self.litellm_id, self.reasoning_effort_override),
             "request_timeout_seconds": _request_timeout_seconds(
                 self.litellm_id,
                 env=self.env,
             ),
             "max_repair_rounds": _max_repair_rounds(self.env),
         }
+        # OpenRouter routing (``openrouter_routing_for``) joins only a routed
+        # model's fingerprint: every other fingerprint, and so every run state
+        # written before routing existed, is unchanged.
+        routing = openrouter_routing_for(self.litellm_id)
+        if routing is not None:
+            fingerprint["openrouter_provider"] = routing
+        return fingerprint
 
     def _validate_resume(self) -> dict | None:
         state_path = self.run_dir / HEARTBEAT_FILENAME
         scenario_dir = self.run_dir / SCENARIO_DIR
         scenario_artifacts = {
             path
-            for pattern in ("scenario_*.csv", f"*{SPEND_LEDGER_SUFFIX}", "*.meta.json")
+            for pattern in (
+                "scenario_*.csv",
+                "scenario_*.csv.failed",
+                f"*{SPEND_LEDGER_SUFFIX}",
+                "*.meta.json",
+            )
             for path in scenario_dir.glob(pattern)
         }
         if not state_path.exists():
@@ -482,7 +524,7 @@ class Supervisor:
         expected_artifacts = {
             Path(f"{self.scenario_csv(index)}{suffix}")
             for index in range(len(self.scenario_ids))
-            for suffix in ("", SPEND_LEDGER_SUFFIX, ".meta.json")
+            for suffix in ("", ".failed", SPEND_LEDGER_SUFFIX, ".meta.json")
         }
         unexpected_artifacts = sorted(scenario_artifacts - expected_artifacts)
         if unexpected_artifacts:
@@ -497,6 +539,16 @@ class Supervisor:
             raise ValueError(
                 "Cannot resume: run state field 'treatment_fingerprint' is missing. "
                 "Use a fresh run directory."
+            )
+        # Routing is in a fingerprint only when it is set, so the field-by-field
+        # checks below would let a routed run resume with routing removed.
+        stored_routing = stored_fingerprint.get("openrouter_provider")
+        requested_routing = self.treatment_fingerprint.get("openrouter_provider")
+        if stored_routing != requested_routing:
+            raise ValueError(
+                "Cannot resume: treatment fingerprint field 'openrouter_provider' "
+                f"differs (stored={stored_routing!r}, "
+                f"requested={requested_routing!r}). Use a fresh run directory."
             )
         missing_fields = sorted(
             set(self.treatment_fingerprint) - set(stored_fingerprint)
@@ -529,6 +581,7 @@ class Supervisor:
     # OpenRouter account meter for a model served by another provider merely
     # because that credential also happens to be present in the environment.
     CREDITS_POLL_SECONDS = 20.0
+    MAX_CREDITS_FAILURES = 3
 
     def _credits_usage(self) -> float | None:
         if not self.litellm_id.startswith("openrouter/"):
@@ -540,26 +593,48 @@ class Supervisor:
             "https://openrouter.ai/api/v1/credits",
             headers={"Authorization": f"Bearer {key}"},
         )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            data = json.load(response)["data"]
+        return float(data["total_usage"])
+
+    def _refresh_credits(self) -> None:
+        self._read_credits()
+        if self._credits_stale:
+            self._credits_failures += 1
+        else:
+            self._credits_failures = 0
+
+    def _read_credits(self) -> None:
+        self._credits_checked_at = time.monotonic()
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                data = json.load(response)["data"]
-            return float(data["total_usage"])
+            usage = self._credits_usage()
         except Exception:
-            return None
+            # A failed first reading must not silently select the disk meter.
+            self._credits_stale = True
+            return
+        if usage is None:
+            # No account meter configured, or a missing reading mid-run.
+            if self._credits_baseline is not None:
+                self._credits_stale = True
+            return
+        if not math.isfinite(usage) or usage < 0:
+            self._credits_stale = True
+            return
+        if self._credits_baseline is None:
+            self._credits_baseline = usage
+        self._credits_spent = max(0.0, usage - self._credits_baseline)
+        self._credits_stale = False
+
+    @property
+    def spent_usd_stale(self) -> bool:
+        return self._credits_stale or self._credits_incomplete
 
     def _spent(self) -> float:
-        now = time.monotonic()
-        if (
-            self._credits_baseline is not None
-            and now - self._credits_checked_at >= self.CREDITS_POLL_SECONDS
-        ):
-            usage = self._credits_usage()
-            self._credits_checked_at = now
-            if usage is not None:
-                self._credits_spent = max(0.0, usage - self._credits_baseline)
-        if self._credits_baseline is not None:
-            return self._credits_spent_offset + self._credits_spent
-        return self._spent_from_disk()
+        if self._credits_baseline is None and not self._credits_stale:
+            return self._spent_from_disk()
+        if time.monotonic() - self._credits_checked_at >= self.CREDITS_POLL_SECONDS:
+            self._refresh_credits()
+        return self._credits_spent_offset + self._credits_spent
 
     def _spent_from_disk(self) -> float:
         total = 0.0
@@ -568,9 +643,7 @@ class Supervisor:
             return 0.0
 
         ledger_backed_csvs: set[Path] = set()
-        expected_csvs = [
-            self.scenario_csv(index) for index in range(len(self.scenario_ids))
-        ]
+        expected_csvs = [self.scenario_csv(index) for index in self._applicable_indices]
         for csv_path in expected_csvs:
             path = Path(f"{csv_path}{SPEND_LEDGER_SUFFIX}")
             records = read_spend_ledger(path)
@@ -597,6 +670,8 @@ class Supervisor:
         for path in expected_csvs:
             if path in ledger_backed_csvs:
                 continue
+            if not path.exists():
+                path = path.with_suffix(".csv.failed")
             try:
                 frame = pd.read_csv(path)
             except Exception:
@@ -607,8 +682,21 @@ class Supervisor:
         return total
 
     def budget_allows_dispatch(self) -> bool:
+        if self.state.stopped_reason:
+            return False
+        if self._credits_baseline is not None or self._credits_stale:
+            was_stale = self._credits_stale
+            self.state.spent_usd = self._spent()
+            if was_stale != self._credits_stale:
+                self.write_heartbeat()
         if self.budget_usd is None:
             return True
+        if self._credits_stale:
+            if self._credits_failures >= self.MAX_CREDITS_FAILURES:
+                self.state.stopped_reason = (
+                    "stale spend: verify account usage before resuming"
+                )
+            return False
         if self.state.spent_usd >= self.budget_usd * BUDGET_STOP_FRACTION:
             self.state.stopped_reason = (
                 f"budget: spent ${self.state.spent_usd:.2f} of "
@@ -621,8 +709,15 @@ class Supervisor:
         if projected is None and card and card.expected_cost_per_scenario_usd:
             projected = card.expected_cost_per_scenario_usd * self.state.total
         if projected is not None and projected > self.budget_usd:
-            # Keep dispatching — partial coverage still monetizes via the
-            # response cache — but surface the projection immediately.
+            # Keep dispatching, but surface the projection immediately.
+            # Partial coverage is not wasted: a later run of the same
+            # treatment with the same cache directory can reuse matching
+            # entries for the requests it rebuilds. That holds per request,
+            # not per scenario. The later run need not rebuild the same
+            # requests: an answer that missed the cache can differ from the
+            # first run's, and so change the repair targets and budget
+            # escalations that follow. A request with no matching entry falls
+            # through to the provider path (the module docstring says more).
             self.projection_warning = (
                 f"projected ${projected:.2f} exceeds budget ${self.budget_usd:.2f}"
             )
@@ -653,18 +748,24 @@ class Supervisor:
             count_budget_escalations(
                 read_spend_ledger(f"{self.scenario_csv(index)}{SPEND_LEDGER_SUFFIX}")
             )
-            for index in range(len(self.scenario_ids))
+            for index in self._applicable_indices
         )
 
     def write_heartbeat(self) -> None:
         self.state.updated_at = time.time()
         self.state.budget_escalation_count = self._budget_escalation_count_from_disk()
+        # A restart loses the current baseline. Persist the gap while stale,
+        # even if an interruption prevents the final heartbeat. A successful
+        # poll on the original baseline can still clear this temporary gap.
+        stale_after_dispatch = self._credits_dispatched and self._credits_stale
         payload = {
             "model": self.state.model,
             "total": self.state.total,
             "completed": len(self.state.completed),
             "failed_counts": self.state.failed,
             "spent_usd": round(self.state.spent_usd, 4),
+            "spent_usd_stale": self.spent_usd_stale,
+            "spent_usd_incomplete": self._credits_incomplete or stale_after_dispatch,
             "budget_usd": self.state.budget_usd,
             "projected_total_usd": self.state.projected_total_usd(),
             "workers": self.state.workers,
@@ -720,29 +821,39 @@ class Supervisor:
         )
 
     def _collect(self, index: int, started: float) -> ScenarioResult:
+        from policybench.eval_no_tools import log_shows_request_timeout
+
         scenario_id = self.scenario_ids[index]
         path = self.scenario_csv(index)
+        # Read the log before looking for the CSV: a worker whose request
+        # timed out deletes its scenario CSV before re-raising, so the
+        # timeouts that fail a scenario leave no CSV behind.
+        log = path.with_suffix(".log")
+        log_text = log.read_text(errors="ignore") if log.exists() else ""
+        timed_out = log_shows_request_timeout(log_text)
         if not path.exists():
             return ScenarioResult(
-                scenario_id, index, ok=False, seconds=time.time() - started
+                scenario_id,
+                index,
+                ok=False,
+                timed_out=timed_out,
+                seconds=time.time() - started,
             )
         try:
             frame = pd.read_csv(path)
         except Exception:
             return ScenarioResult(
-                scenario_id, index, ok=False, seconds=time.time() - started
+                scenario_id,
+                index,
+                ok=False,
+                timed_out=timed_out,
+                seconds=time.time() - started,
             )
         cost = float(
             frame.get("total_cost_usd", pd.Series(dtype=float)).fillna(0).sum()
         )
         missing = int(frame["prediction"].isna().sum()) if "prediction" in frame else 0
-        log = path.with_suffix(".log")
-        timed_out = False
-        provenance_recomputed = False
-        if log.exists():
-            text = log.read_text(errors="ignore")
-            timed_out = "Timeout" in text or "timed out" in text
-            provenance_recomputed = POLICYENGINE_PROVENANCE_NOT_REUSED in text
+        provenance_recomputed = POLICYENGINE_PROVENANCE_NOT_REUSED in log_text
         return ScenarioResult(
             scenario_id,
             index,
@@ -786,10 +897,11 @@ class Supervisor:
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
         countries = sorted(_scenario_countries(self.scenarios))
-        # Each worker computed its one scenario's country in a fresh process.
-        # Whether ``import policyengine`` succeeds, and so which branch
-        # records the US bundle, can depend on what the same process looked
-        # up first, so the handoff covers single-country runs only.
+        # The handoff covers single-country runs only. It was built while the
+        # US bundle still depended on whether the process had already tried to
+        # import policyengine, so a file covering several countries could
+        # differ from what each worker computed alone. That dependence is gone,
+        # and mixed-country workers computing their own bundles is now cheap.
         if len(countries) != 1:
             return
         if not self._compute_policyengine_provenance(path, countries, dict(self.env)):
@@ -805,10 +917,34 @@ class Supervisor:
         self._policyengine_bundles = bundles
         self.env[POLICYENGINE_PROVENANCE_ENV] = str(path)
 
-    def run(self, poll_seconds: float = 2.0) -> RunState:
+    def run(self, poll_seconds: float = 2.0, *, overwrite: bool = False) -> RunState:
         existing_state = self._validate_resume()
+        if existing_state and existing_state.get("spent_usd_incomplete"):
+            if self.budget_usd is not None:
+                raise ValueError(
+                    "Cannot resume with a budget because prior spend is incomplete. "
+                    "Check account usage before starting a new run."
+                )
+            self._credits_incomplete = True
+        aggregate = self.run_dir / "predictions.csv"
+        keep_existing = aggregate.exists() and not overwrite
+        if keep_existing and (existing_state is None or self.pending_indices()):
+            raise ValueError(
+                f"Refusing to overwrite {aggregate}. To resume a partial run, "
+                "move the aggregate aside and keep the scenario files and ledgers. "
+                "Otherwise use a fresh run directory."
+            )
         self._write_policyengine_provenance()
-        if self._credits_baseline is not None and existing_state is not None:
+        self.state.completed = [
+            self.scenario_ids[index]
+            for index in self._applicable_indices
+            if self._scenario_complete(index)
+        ]
+        # Validate saved worker outputs before contacting the account meter.
+        self._refresh_credits()
+        if existing_state is not None and (
+            self._credits_baseline is not None or self._credits_stale
+        ):
             prior_spend = existing_state.get("spent_usd")
             if isinstance(prior_spend, (int, float)) and prior_spend > 0:
                 self._credits_spent_offset = float(prior_spend)
@@ -820,11 +956,6 @@ class Supervisor:
             if isinstance(existing_started_at, (int, float)) and existing_started_at > 0
             else time.time()
         )
-        self.state.completed = [
-            scenario_id
-            for index, scenario_id in enumerate(self.scenario_ids)
-            if self._scenario_complete(index)
-        ]
         self.state.spent_usd = self._spent()
         self.write_heartbeat()
         queue: list[int] = []
@@ -835,24 +966,50 @@ class Supervisor:
                 break
             queue = list(pending)
             in_flight: dict[int, tuple[subprocess.Popen, float]] = {}
+            validation_error = None
             while queue or in_flight:
                 while (
                     queue
                     and len(in_flight) < self.state.workers
                     and self.budget_allows_dispatch()
                 ):
+                    if not self._credits_dispatched:
+                        self._credits_dispatched = True
+                        if self._credits_stale:
+                            # No later reading can recover a missing baseline.
+                            if self._credits_baseline is None:
+                                self._credits_incomplete = True
+                            self.write_heartbeat()
                     index = queue.pop(0)
                     rounds[index] = rounds.get(index, 0) + 1
                     in_flight[index] = (self._spawn(index), time.time())
-                if not in_flight:
-                    break  # budget stop with nothing running
+                if not in_flight and self.state.stopped_reason:
+                    break
                 time.sleep(poll_seconds)
                 for index in list(in_flight):
                     proc, started = in_flight[index]
-                    if proc.poll() is None:
+                    returncode = proc.poll()
+                    if returncode is None:
                         continue
                     del in_flight[index]
                     result = self._collect(index, started)
+                    if returncode != 0:
+                        # Keep the latest CSV for a best-effort cost estimate.
+                        # Never resume a failed worker's rows.
+                        path = self.scenario_csv(index)
+                        if path.exists():
+                            path.replace(path.with_suffix(".csv.failed"))
+                        result.ok = False
+                    elif result.ok:
+                        try:
+                            result.ok = self._scenario_complete(index)
+                        except ValueError as exc:
+                            # Stop dispatch and reap every sibling before raising.
+                            result.ok = False
+                            if validation_error is None:
+                                validation_error = exc
+                                if not self.state.stopped_reason:
+                                    self.state.stopped_reason = "invalid worker output"
                     self._record(result)
                     if result.policyengine_provenance_recomputed:
                         self.state.policyengine_provenance_recomputed += 1
@@ -862,6 +1019,8 @@ class Supervisor:
                         self.state.failed[result.scenario_id] = rounds[index]
                     self.state.spent_usd = self._spent()
                     self.write_heartbeat()
+            if validation_error is not None:
+                raise validation_error
             if self.state.stopped_reason:
                 break
         self.state.spent_usd = self._spent()
@@ -871,22 +1030,27 @@ class Supervisor:
                 f"{len(remaining)} scenarios incomplete after {self.max_rounds} rounds"
             )
         self.write_heartbeat()
-        self.combine()
+        # Leave incomplete runs resumable without replacing an aggregate.
+        if not remaining and not keep_existing:
+            self.combine(overwrite=overwrite)
         return self.state
 
     # -- output ---------------------------------------------------------------
 
-    def combine(self) -> Path | None:
+    def combine(self, *, overwrite: bool = False) -> Path | None:
         scen_dir = self.run_dir / SCENARIO_DIR
         if not scen_dir.exists():
             return None
         frames = []
-        for index in range(len(self.scenario_ids)):
+        for index in self._applicable_indices:
             if self._scenario_complete(index):
                 frames.append(pd.read_csv(self.scenario_csv(index)))
         if not frames:
             return None
         combined = pd.concat(frames, ignore_index=True)
         out = self.run_dir / "predictions.csv"
-        combined.to_csv(out, index=False)
+        try:
+            combined.to_csv(out, index=False, mode="w" if overwrite else "x")
+        except FileExistsError:
+            raise ValueError(f"Refusing to overwrite {out}.") from None
         return out

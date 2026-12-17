@@ -41,12 +41,22 @@ function ProgramCard({
   program: ProgramFailure;
   country: BenchData["country"];
 }) {
+  const [targetLabel, positiveLabel, zeroLabel] = !program.isBinary
+    ? ["Amount target", "Positive-amount cases", "Zero-amount cases"]
+    : program.variable.startsWith("person_")
+      ? ["Eligibility flag", "Positive cases", "Negative cases"]
+      : [
+          "Household eligibility flag",
+          "Positive households",
+          "Negative households",
+        ];
+
   return (
     <div className="card px-5 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-            {program.isBinary ? "Household boolean" : "Dollar target"}
+            {targetLabel}
           </div>
           <div className="mt-1 text-text text-base font-medium">
             {getVariableLabel(program.variable, country)}
@@ -58,14 +68,8 @@ function ProgramCard({
       </div>
 
       <div className="mt-4 space-y-2.5">
-        <StatLine
-          label={program.isBinary ? "Positive households" : "Positive-amount cases"}
-          value={program.positiveCasePct}
-        />
-        <StatLine
-          label={program.isBinary ? "Negative households" : "Zero-amount cases"}
-          value={program.zeroCasePct}
-        />
+        <StatLine label={positiveLabel} value={program.positiveCasePct} />
+        <StatLine label={zeroLabel} value={program.zeroCasePct} />
         <StatLine label="With children" value={program.withChildrenPct} />
         <StatLine label="Low income" value={program.lowIncomePct} />
         <StatLine label="High income" value={program.highIncomePct} />
@@ -80,7 +84,7 @@ function ProgramCard({
   );
 }
 
-function ErrorReadPatterns({
+export function ErrorReadPatterns({
   data,
   variables,
 }: {
@@ -107,61 +111,64 @@ function ErrorReadPatterns({
   return (
     <div className="mt-10">
       <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-        What the error reads show
+        Program notes
       </div>
-      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-secondary">
-        These expanders summarize recurring miss patterns from direct reads of
-        model answers and explanations. They sit here with failure modes because
-        they describe why the low-scoring program slices break.
-      </p>
 
       <div className="mt-5 space-y-3">
         {variables.map((variable) => {
           const explainer = getVariableExplainer(data.country, variable);
           const avg = averageScores[variable];
-          return (
-            <details
-              key={variable}
-              className="card px-5 py-4 open:border-primary/30 group"
-            >
-              <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
-                <div className="min-w-0 flex items-start gap-2">
+          const hasBullets = explainer !== null && explainer.bullets.length > 0;
+          const heading = (
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 flex items-start gap-2">
+                {hasBullets && (
                   <span
                     aria-hidden
                     className="mt-0.5 inline-block text-text-muted transition-transform group-open:rotate-90"
                   >
                     ▸
                   </span>
-                  <div className="min-w-0">
-                    <div className="text-text text-sm font-medium">
-                      {getVariableLabel(variable, data.country)}
-                    </div>
-                    <p className="mt-1 text-sm leading-relaxed text-text-secondary">
-                      {explainer?.summary ??
-                        "This target combines multiple policy rules, and errors usually come from positive cases."}
-                    </p>
-                  </div>
-                </div>
-                {avg !== undefined && (
-                  <div className="shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-                    Avg {avg.toFixed(0)}%
-                  </div>
                 )}
-              </summary>
-
-              <div className="mt-4 border-t border-border-subtle pt-4">
-                <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-                  Common misses
+                <div className="min-w-0">
+                  <div className="text-text text-sm font-medium">
+                    {getVariableLabel(variable, data.country)}
+                  </div>
+                  {explainer?.summary && (
+                    <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+                      {explainer.summary}
+                    </p>
+                  )}
                 </div>
-                <ul className="mt-3 space-y-2 text-sm leading-relaxed text-text-secondary">
-                  {(explainer?.bullets ?? []).map((bullet) => (
-                    <li key={bullet} className="flex gap-2">
-                      <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
-                      <span>{bullet}</span>
-                    </li>
-                  ))}
-                </ul>
               </div>
+              {avg !== undefined && (
+                <div className="shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
+                  Avg {avg.toFixed(0)}%
+                </div>
+              )}
+            </div>
+          );
+          if (explainer === null || explainer.bullets.length === 0) {
+            return (
+              <div key={variable} className="card px-5 py-4">
+                {heading}
+              </div>
+            );
+          }
+          return (
+            <details
+              key={variable}
+              className="card px-5 py-4 open:border-primary/30 group"
+            >
+              <summary className="cursor-pointer list-none">{heading}</summary>
+              <ul className="mt-4 space-y-2 border-t border-border-subtle pt-4 text-sm leading-relaxed text-text-secondary">
+                {explainer.bullets.map((bullet) => (
+                  <li key={bullet} className="flex gap-2">
+                    <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ul>
             </details>
           );
         })}
@@ -172,9 +179,12 @@ function ErrorReadPatterns({
 
 export default function FailureModes({ data }: { data: BenchData }) {
   const country = data.country;
+  const tolerance = country === "uk" ? "£1" : "$1";
   const failureModes: FailureModesPayload = data.failureModes;
   const hardestPrograms = [...failureModes.programs].slice(0, 10);
-  const errorReadVariables = hardestPrograms.map((program) => program.variable);
+  const errorReadVariables = hardestPrograms
+    .map((program) => program.variable)
+    .filter((variable) => getVariableExplainer(country, variable) !== null);
 
   return (
     <div>
@@ -203,13 +213,13 @@ export default function FailureModes({ data }: { data: BenchData }) {
           How to read these cards
         </div>
         <p className="mt-3 text-sm leading-relaxed text-text-secondary">
-          These cards are intentionally stricter than the aggregate leaderboard but
-          still use <span className="text-text">within-10% accuracy</span> for
-          dollar-valued programs so positive cases stay interpretable.
-          <span className="text-text"> Positive-amount cases</span> is the
-          harder and more informative number for benefits and refundable
-          credits. For binary coverage flags, the cards compare positive and
-          negative class accuracy.
+          On these cards, we accept answers{" "}
+          <span className="text-text">within 10% of a nonzero reference amount</span>.
+          For a reference of zero, we allow an error of up to {tolerance}.
+          For eligibility flags, we require an exact match and show accuracy
+          separately for positive and negative cases.
+          On the leaderboard, we accept answers within {tolerance} of any
+          reference amount by default.
         </p>
       </div>
 
@@ -225,7 +235,9 @@ export default function FailureModes({ data }: { data: BenchData }) {
         ))}
       </div>
 
-      <ErrorReadPatterns data={data} variables={errorReadVariables} />
+      {errorReadVariables.length > 0 && (
+        <ErrorReadPatterns data={data} variables={errorReadVariables} />
+      )}
     </div>
   );
 }

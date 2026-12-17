@@ -51,35 +51,50 @@ Structured responses are collected through the transport each model card
 records: a forced answer-schema tool call (`submit_outputs`) where the card
 selects the tool transport, or the same fields returned as a JSON object where
 it selects JSON. For most JSON rows the card records that the provider rejects
-a forced tool call: Claude Fable 5.1, Claude Opus 5.5, Claude Sonnet 5.5,
+a forced tool call: Claude Fable 5.1, Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5,
 DeepSeek V4.1 Flash (whose card says the same of the V4 rows), Kimi K2.6, Kimi
-K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of DeepSeek V4 Pro and GLM-5.2
+K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of DeepSeek V4 Pro, Gemini 4 Carbon and GLM-5.2
 select JSON without recording a rejection, and the older Gemini rows answer as
 JSON by the Gemini family default. The per-model transport is in the
 snapshot's `model_serving_config.json`.
-This is an output format and adds no capability: nothing executes, no result is
-returned to the model, and each response is a single round trip. The benchmark
-remains no-tool in every response transport.
+The transport only formats the answer: it runs no tool and returns no calculated
+result, so the benchmark is no-tool in every transport.
 
-The headline score uses the numeric answers only. Explanations are retained for
-auditing, scenario exploration, and qualitative error analysis; they should not
-be described as faithful reasoning traces.
+One household can take several requests. A model that answers in subsets starts
+with one request per subset. When a response leaves out an answer or an
+explanation, PolicyBench asks again for that output, in up to two rounds by
+default, without repeating the model's earlier answers. A synchronous run can also
+resend a request cut off by its length limit, with a higher limit. If every answer
+is then in but some explanations are still missing, it asks for those
+explanations alone and repeats the model's own numbers. None of these follow-ups
+replaces a valid earlier answer, and no request contains a reference output.
+
+PolicyBench scores one number for each output: the one in the answer field, when
+that field holds a finite number, even if the explanation ends with a different
+one. Each explanation must end with `value = X`. If the answer field is missing or
+unreadable, PolicyBench scores that X instead. It drops an explanation that does
+not end with a readable `value = X`, and keeps the answer. When it asked for the
+explanation alone, it also drops one whose X differs from the saved answer.
+
+Other explanations are kept for auditing, scenario exploration, and
+qualitative error analysis; they should not be described as faithful reasoning
+traces.
 
 ## Reference outputs
 
 PolicyBench computes each scored US reference by running
-`policyengine_us.Simulation` from policyengine-us 2.60.0, the newest release
-when PolicyBench began sweeping the references on 2026-10-23 (uploaded
-2026-10-22 at 22:47 UTC). policyengine-us 2.78.0, the newest release when
-PolicyBench checked PyPI on 2026-10-29 at 16:52 UTC, gives the same value as
-2.60.0 for all 1,935 scored outputs under the same conventions and adapter; it
-moves one excluded output, a federal income tax output, by $10.98. The 49
+`policyengine_us.Simulation` from policyengine-us 2.173.0, the newest release
+when PolicyBench began sweeping the references on 2026-12-06 (uploaded
+21:21 UTC). policyengine-us 2.175.0, the newest release when PolicyBench checked PyPI on
+2026-12-07 at 00:15 UTC, gives the same value as 2.173.0 for all 1,984 outputs
+under the same conventions and adapter. The 50
 excluded outputs keep the values they were decided on (29 computed with
-policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6), and PolicyBench
-re-reviewed the 16 of them that move on 2.60.0; all 16 stay excluded. The
+policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench
+re-reviewed the 18 of them that differ from their decided values by more than $1 on
+2.173.0 (including two that moved by more than $1 from 2.165.7); all 18 stay excluded. The
 manifest also records policyengine.py 6.1.2 for provenance. Its certified US
 bundle carries policyengine-us 2.2.1, and policyengine.py does not load beside
-2.60.0.
+2.173.0.
 
 Federal income tax references apply the section 1 rate schedule to taxable
 income, to the cent, at every income, and not the IRS Tax Table, which the Form
@@ -192,19 +207,50 @@ values move on 2.60.0; all stay excluded.
 `reference_audit/2026-10-22-engine-upgrade/` holds the builder, its evidence
 and the reviewed actions.
 
+On 2026-12-03 PolicyBench moved the references a fifth time, from 2.60.0 to
+2.165.7, the newest release when it began sweeping the references, and
+recomputed every output under the same conventions and adapter. The move
+returns no excluded output to scoring and removes none from scoring. It
+changes two scored references, each for law in force before the freeze.
+Arkansas's charitable deduction under Ark. Code 26-51-419(a)(1) adopts IRC
+section 170 as of January 1, 2019 without the federal 0.5% floor (#11286),
+lowering one Arkansas household's state income tax before refundable credits
+from $7,984.53 to $7,936.45. Minnesota's Laws 2026, ch. 128, art. 1, sec. 4
+(signed May 27, 2026) sets a 1% charitable contribution floor in Minn. Stat.
+290.0122 subd. 4(a) (#10872), raising one Minnesota household's state income
+tax before refundable credits from $1,025.54 to $1,034.99. PolicyBench
+re-reviewed the 16 excluded outputs whose 2.165.7 values differ from their decided
+values by more than $1 (two of which moved by more than $1 from 2.60.0); all stay
+excluded. `reference_audit/2026-12-03-engine-upgrade/` holds the builder, its
+evidence and the reviewed actions.
+
+On 2026-12-06 PolicyBench moved the references a sixth time, from 2.165.7 to
+2.173.0, the newest release when it began sweeping the references, and
+recomputed every output under the same conventions and adapter. The move
+returns no excluded output to scoring and removes none from scoring. It
+changes two scored references, both under law in force before the freeze:
+Wisconsin's 100% medical care insurance subtraction under Wis. Stat.
+71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6; #11695), lowering two
+Wisconsin households' state income tax before refundable credits from
+$4,599.62 to $4,500.59 and from $878.52 to $789.81. PolicyBench re-reviewed
+the 18 excluded outputs whose 2.173.0 values differ from their decided values
+by more than $1 (two of which moved by more than $1 from 2.165.7); all stay
+excluded. `reference_audit/2026-12-06-engine-upgrade/` holds the builder, its
+evidence and the reviewed actions.
+
 ## Audit scope
 
-The frozen US annotations cover 9,050 scored rows selected because their
-legacy threshold score is below 1 (1,949 further annotated rows sit on the 49
+The frozen US annotations cover 9,673 scored rows selected because their
+legacy threshold score is below 1 (2,206 further annotated rows sit on the 50
 excluded outputs, as description outside the audit). This audit universe contains
-9,046 of the snapshot's 9,046 exact-match misses and four exact hits. Another
-2,407 scored rows have a bounded score below 100 but fall outside the
+9,669 of the snapshot's 9,669 exact-match misses and four exact hits. Another
+3,014 scored rows have a bounded score below 100 but fall outside the
 legacy-threshold selection and have no audit annotation. Three judge models
 produced the verdicts, all of them board rows: GPT-5.6 Sol through the Codex
-CLI for 264 cases, Claude Opus 5 through the Claude Code CLI for the 92 cases
+CLI for 253 cases, Claude Opus 5 through the Claude Code CLI for the 82 cases
 the September 5 additions joined that no later judge re-judged, and Claude Opus
-5.5 for 325 cases: those the September 22, September 29, September 30, October 9,
-October 13, October 14 and October 27 additions joined or a reference revision changed, and five whose
+5.5 for 347 cases: those the September 22, September 29, September 30, October 9,
+October 13, October 14, October 27, November 11, December 3 and December 6 additions joined or a reference revision changed, and five whose
 earlier verdicts an audit of the judges' transcripts could not show came from a
 judge that saw only its prompt
 (docs/judge_isolation_2026-09-30/REPORT.md); the
@@ -214,8 +260,8 @@ reference-suspect flag, is resolved by a recorded developer adjudication
 (annotations/.../us_adjudications.json), which keeps the judge's
 verdict (the case's current verdict.json; a flag an earlier judge run raised is
 kept and says so) beside the decision and the reasoning. This snapshot carries
-63: one for each excluded output, one for each flagged reference the
-adjudication affirmed or replaced with a regenerated reference, and three for
+69: one for each excluded output, one for each flagged reference the
+adjudication affirmed or replaced with a regenerated reference, and seven for
 cases whose misses the judge attributed to the reference applying later law;
 the adjudication records them as model errors because that law predates the
 freeze.
@@ -236,18 +282,19 @@ gain fix as first built also applied Wisconsin's capital gain exclusion to the
 distributions, which the upstream fix did not; that part was recorded as its
 own defect, which policyengine-us fixed later (#10026).
 
-Forty-nine outputs in 37 households are excluded from scoring for every model
+Fifty outputs in 38 households are excluded from scoring for every model
 (`reference_exclusions.json` beside the frozen references, pinned by the
 manifest). The September 22 audit recomputed every reference on
 policyengine-us 1.755.4 under each defect's sandbox fix and excluded every
 output a defect not fixed upstream moved by more than a dollar. Of those
-records, 5 remain as engine-defect exclusions. policyengine-us 2.60.0 computes
-all five at their corrected values; they stay excluded because each also moves
-under an input the prompt does not state. An output such a defect moves that was
+records, 5 remain as engine-defect exclusions. policyengine-us 2.173.0 computes
+four of them at their corrected values and keeps the recorded defect fixed on
+one more whose total moved under another unlisted-input rule; all five stay
+excluded because each also moves under an input the prompt does not state. An output such a defect moves that was
 already excluded for an unstated input keeps that record. On each later
 engine these outputs keep the value they were decided on: the engine gives the
 same value, or it moved and a re-review found the exclusion still holds.
-Forty-two depend on an input the prompt never states, such as whether a
+Forty-three depend on an input the prompt never states, such as whether a
 person meets SSI's definition of disability, months of SSDI receipt, weekly
 hours worked, the type of survivor benefits, who paid for the coverage behind a
 disability benefit, whether an adult tax dependent is the filers' child,
@@ -261,11 +308,12 @@ Medicare-eligible person and counts as a medical expense, whether the
 employer deducts the employee share of a state paid-leave or disability
 premium that the law lets it deduct but does not require, whether a household's
 income tax covers only the head and spouse's return or every return its members
-must file, or the county of residence, which decides Indiana's county income
-tax; each was recomputed under the other reading a careful reader could take,
+must file, the county of residence, which decides Indiana's county income
+tax, or whether a Minnesota renter holds a qualifying Certificate of Rent Paid,
+which decides Minnesota's renter's credit; each was recomputed under the other reading a careful reader could take,
 on the engine version that produced its reference, and it moved. The other two
 are Louisiana households' state income tax, whose reference rests on a standard
-deduction amount Louisiana published after the freeze. One of the forty-two, a California household head's Medicaid eligibility, moved
+deduction amount Louisiana published after the freeze. One of the forty-three, a California household head's Medicaid eligibility, moved
 only once the engine read SSI's definition of disability where the law does.
 The head's income is above the limit for the adult expansion group, so only a
 disability pathway leads to Medi-Cal, and California's Working Disabled Program
@@ -274,9 +322,9 @@ requires SSI's definition of disability (42 CFR 435.540(a)). policyengine-us
 reading; with the program's test reading SSI's definition of disability, the
 head qualifies only by meeting it.
 Exclusion is symmetric: rows that matched the frozen reference leave the score
-with rows that did not, so every model is scored on 1,935 of its 1,984
+with rows that did not, so every model is scored on 1,934 of its 1,984
 requested outputs. The rows on those outputs stay annotated as description:
-each carries its exclusion's class, except the 38 answers that never parsed,
+each carries its exclusion's class, except the 39 answers that never parsed,
 which stay parse_contract_failure; no scored row carries a descriptive class.
 The prompt states disability as one general fact
 (any of the six Current Population Survey disability-difficulty items); SSI,
@@ -340,6 +388,21 @@ household. The other two are the Louisiana outputs above
 the four defects, so those four outputs stay scored; the other six are
 excluded.
 
+On 2026-11-01 PolicyBench ruled to exclude one more output, a Minnesota
+household's state refundable credits
+(`reference_audit/2026-10-29-mn-renters-crp/`). The second review of release
+dashboard-data-20261027 found on 2026-10-29 that its reference rests on an
+input no prompt states: a qualifying Certificate of Rent Paid, which Minn.
+Stat. 290.0693 subd. 4 requires the owner or managing agent of a rented
+homestead to furnish to a renter on December 31. policyengine-us 2.60.0 grants
+Minnesota's renter's credit only with that certificate, an input that defaults
+to false. The prompt lists the household's rent and states no certificate, so
+the reference gives no credit, and the prompt's rule that an unlisted boolean
+is false gives the same reading. Read as a renter who holds the certificate,
+the credit, and with it the output, is $1,921. The audit's sweep reproduces
+every scored Minnesota reference as built, and the certificate moves this
+output alone. Release dashboard-data-20261027 kept the output scored.
+
 Canonical runs require numeric answers and explanations for each requested
 output. If future prompt-contract ablations omit explanations, they should be
 labeled as ablations and not mixed into leaderboard claims.
@@ -366,8 +429,27 @@ default to `headline`.
 - expands person-native coverage outputs to the people shown in the prompt and
   aggregates other lower-entity outputs to the household before scoring
 - scores coverage eligibility as binary outputs in the main ranking
-- uses PolicyEngine dollar-value proxies for coverage outputs only in the
-  secondary household-equal impact score
+- weights each coverage output by a PolicyEngine dollar value for the coverage
+  (`impact_weight_variable` in `benchmark_specs.json`), counted for the people or
+  households in the source population whose flag is positive
+
+By default the leaderboard ranks models by household-impact-weighted Exact. An
+amount is Exact when it is within one currency unit of the reference, and a flag
+when it matches.
+
+Each output has one weight, even when it is asked for several people in a
+household. For the default weights, PolicyBench takes the absolute size of each
+output in a source household and divides it by the household's absolute net
+income, or by the total size of its benchmark outputs where that is larger. It
+then averages these shares over the source population, using each household's
+population weight. The Aggregate view weights outputs by their total size in that
+population, and the Equal view gives every output the same weight. Coverage values
+count in the first two. All three sets of weights are in
+`policybench/population_weights.json`.
+
+Within a benchmark household, an output's weight is split evenly among the people
+it is asked for, and the weights of the outputs scored there are rescaled to sum
+to one. Each household then counts equally in a model's score.
 
 Each output spec records the benchmark id, PolicyEngine variable, prompt text,
 metric type, aggregation rule, role, output set, and sign in household net
@@ -410,12 +492,17 @@ order.
 
 Discipline for private files:
 
-- Never commit them, publish them, or pass them to dashboard exports. Only
+- Never commit or publish them, or any dashboard payload made from them. Only
   aggregate scores from the private split may be released.
 - Run evaluations on the private split by passing the private manifest
-  explicitly (`--scenario-manifest .../scenarios-private.csv`); the eval and
-  analyze commands need no other changes.
-- Activation is a snapshot decision: the current 2026-10-27 snapshot scores
+  (`--scenario-manifest .../scenarios-private.csv`), its size (`-n`) and a
+  separate predictions path (`-o`).
+- Give `analyze` the private references (`-g`), predictions (`-p`) and manifest
+  (`-s`), and a separate output folder (`-o`). It also writes a dashboard payload
+  holding the private households, by default to `app/src/data.json`, so send that
+  to a private path with `--app-data-output`. `--sample-weights` writes no payload,
+  but its scores use different weights from the leaderboard's.
+- Activation is a snapshot decision: the current 2026-12-06 snapshot scores
   100 public households whose scenario manifest was generated on 2026-06-12
   from a 125-household request split with seed 1042. It does not report
   protected scores. The first snapshot that reports protected scores should
@@ -475,10 +562,10 @@ across households. A household with no recorded time is left out of the
 median, so GPT-5.5, whose batch rows record none, has no latency.
 
 A cached response is answered in hundredths of a second, and its row records
-that lookup as the call's latency. In the frozen predictions, 330 households
+that lookup as the call's latency. In the frozen predictions, 332 households
 sum to under a second, all under 0.12 s; the fastest live household takes
 1.75 s. The audit (`docs/latency_replay_audit.md`, with every household in
-`docs/latency_replay_audit/households.csv`) traces 328 of them to an earlier
+`docs/latency_replay_audit/households.csv`) traces 330 of them to an earlier
 request on the same household. The other two (Grok 4.3's scenario_000 and
 Claude Haiku 4.5's scenario_009) come from runs that predate per-call
 timestamps and left no cache or ledger. Another 33 households replay their
@@ -490,8 +577,8 @@ call.
   passes' successes. Their published medians, 0.003 to 0.033 seconds, are
   cache lookups that measure no model latency, and the paper shows them as a dash.
 - Claude Sonnet 5 (9 households) replays its smoke and two restarted chunks.
-  Muse Spark 1.3 (4) and Muse Wonder, Claude Opus 5.5 and Claude Haiku 5.5
-  (2 each) replay their onboarding smokes. DeepSeek V4 Pro and GPT-5.6 Sol,
+  Muse Spark 1.3 (4) and Muse Wonder, Claude Opus 5.5, Claude Haiku 5.5 and
+  Ergo 1.0 (2 each) replay their onboarding smokes. DeepSeek V4 Pro and GPT-5.6 Sol,
   Luna and Terra (2 each) replay requests sent minutes to an hour before
   their runs. Replays can only lower a median. Dropping these households would
   raise no published median by more than 2.5 seconds (DeepSeek V4 Pro, 169.9
@@ -508,7 +595,7 @@ leave out replayed households is an open methodology decision.
 ### United States
 
 The US benchmark uses households sampled from the certified PolicyEngine
-populace dataset and scores outputs against PolicyEngine US reference outputs.
+Microcosm dataset and scores outputs against PolicyEngine US reference outputs.
 
 ### United Kingdom
 

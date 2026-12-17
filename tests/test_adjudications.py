@@ -14,8 +14,13 @@ from policybench.adjudications import (
     apply_adjudications,
     judge_ever_flagged,
     load_adjudications,
+    parse_adjudications,
     unresolved_suspect_cases,
     verify_adjudications_applied,
+)
+from policybench.annotation_taxonomy import (
+    FAILURE_SOURCE_VALUES,
+    FAILURE_SUBTYPE_VALUES,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +66,44 @@ RELEASE_20261013B_COMMIT = "2cb77a17739abeace3ff32391f902a39127843c0"
 # (docs/terra/judge_verdicts_20261027.json), and drops and adds none.
 RELEASE_20261014_COMMIT = "bf845cbe4e92de495150c8660c35ea357d996a8c"
 (EVIDENCE_20261027,) = sorted((ROOT / "docs/terra").glob("judge_verdicts_*.json"))
-# Release 20261014's triage wave, the last wave any release decided.
+# The squash merge of #247, which froze release dashboard-data-20261027. The
+# Claude Fable 5.2 release builds on it: it restates any decision on a case
+# Claude Fable 5.2 re-opened (docs/fable52/judge_provenance.json), which its
+# dating step lists in docs/fable52/judge_verdicts_<the tag's last eight
+# characters>.json; it adds the 2026-11-01 wave's one decision, Max's ruling
+# d2180, which excludes scenario_122's Minnesota state_refundable_credits from
+# scoring, and, when its spec (docs/fable52/spec.json) lists triage
+# decisions, a triage wave that keeps their outputs scored. Its tag is the
+# driver's RELEASE_TAG, which tests/test_finish_fable52.py pins; these tests
+# read it from the driver (_fable52_driver).
+RELEASE_20261027_COMMIT = "875fe1f6f59f4d584b500ca193b60838d3bdf14c"
+(EVIDENCE_FABLE52,) = sorted((ROOT / "docs/fable52").glob("judge_verdicts_*.json"))
+FABLE52_SPEC = ROOT / "docs/fable52/spec.json"
+# The squash merge of #260, which froze release dashboard-data-20261111 and
+# committed its 2026-11-01 and 2026-11-11 waves. Release dashboard-data-20261203
+# (five models + policyengine-us 2.165.7) builds on it and adds its 2026-12-03
+# triage wave (docs/adds1125/spec.json).
+RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
+(EVIDENCE_ADDS1125,) = sorted((ROOT / "docs/adds1125").glob("judge_verdicts_*.json"))
+ADDS1125_SPEC = ROOT / "docs/adds1125/spec.json"
+ADDS1125_TRIAGE_WAVE = "2026-12-03"
+# The squash merge of #326, which froze release dashboard-data-20261203 and
+# committed its 2026-12-03 wave. Release dashboard-data-20261206 (Amazon Ergo
+# 1.0 + policyengine-us 2.173.0) builds on it with no new triage decisions.
+RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
+(EVIDENCE_ERGO,) = sorted((ROOT / "docs/ergo").glob("judge_verdicts_*.json"))
+RULED_WAVE = "2026-11-01"
+RULED_CASE = "us__scenario_122__state_refundable_credits"
+# The Claude Fable 5.2 release's triage decisions, its 2026-11-11 wave
+# (docs/fable52/spec.json's triage_adjudications): each keeps its output
+# scored.
+FABLE52_TRIAGE_CASES = {
+    "us__scenario_039__federal_income_tax_before_refundable_credits",
+    "us__scenario_100__state_refundable_credits",
+    "us__scenario_101__federal_income_tax_before_refundable_credits",
+}
+# Release 20261014's triage wave, the last wave a release decided before the
+# Claude Fable 5.2 release's waves.
 TRIAGE_WAVE = "2026-10-14"
 TRIAGE_CASES = {
     "us__scenario_009__federal_income_tax_before_refundable_credits",
@@ -98,6 +140,44 @@ def _entries_at(commit: str, tmp_path: Path) -> list[dict]:
     path = tmp_path / f"us_adjudications_{commit[:12]}.json"
     path.write_text(_record_text(commit))
     return load_adjudications(path)
+
+
+def _file_at(commit: str, path: str) -> str:
+    """A repository file as a release commit holds it."""
+    shown = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{commit}:{path}"],
+        capture_output=True,
+        text=True,
+    )
+    assert shown.returncode == 0, (
+        f"{path} at {commit[:12]} needs git history; fetch full history. "
+        + shown.stderr
+    )
+    return shown.stdout
+
+
+def _fable52_driver():
+    """scripts/finish_fable52.py, the Claude Fable 5.2 release's driver: its
+    RELEASE_TAG and the rules it writes the record by."""
+    import sys
+
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import finish_fable52
+
+    return finish_fable52
+
+
+def _fable52_triage() -> list[dict]:
+    """The triage decisions docs/fable52/spec.json lists, held to the driver's
+    rules and in the order it appends them (triage_items: by scenario_id and
+    variable), and pinned by name (FABLE52_TRIAGE_CASES)."""
+    triage = _fable52_driver().triage_items(json.loads(FABLE52_SPEC.read_text()))
+    assert {
+        f"us__{item['scenario_id']}__{item['variable']}" for item in triage
+    } == FABLE52_TRIAGE_CASES
+    return triage
 
 
 def _entries_20260929(tmp_path: Path) -> list[dict]:
@@ -277,8 +357,16 @@ def test_load_validates_the_record(tmp_path: Path):
         load_adjudications(path)
 
 
-def test_committed_record_is_applied_to_the_frozen_annotations():
-    entries = load_adjudications(ANNOTATIONS / "us_adjudications.json")
+def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
+    """The counts each release has pinned here are release 20261027's; the
+    test reads them from that release's commit, with its manifest. The frozen
+    annotations carry the working tree's record, the Claude Fable 5.2
+    release's, whose counts move from release 20261027's only with d2180's
+    decision, the triage decisions its spec lists and the verdicts it
+    restates."""
+    # Release 20261027's record as its commit holds it (the Claude Fable 5.2
+    # release changes the working tree's, which the end of this test checks).
+    entries = _entries_at(RELEASE_20261027_COMMIT, tmp_path)
     # 69 through release 20260930; the 2026-10-05 wave added one
     # prompt_ambiguity decision for each of the eight outputs the 2026-10-05
     # audits excluded (77 in release 20261006). Release 20261010 dropped the
@@ -394,12 +482,9 @@ def test_committed_record_is_applied_to_the_frozen_annotations():
     )
     assert rejudged["judge_model"] == "claude-opus-5-5"
     assert rejudged["reference_verdict"] == "unlisted_input"
-    rows = pd.read_csv(ANNOTATIONS / "us_audit_row_annotations.csv")
-    cases = pd.read_csv(ANNOTATIONS / "us_case_notes.csv")
-    verify_adjudications_applied(rows, cases, entries)
-    ambiguous = rows[rows["failure_source"] == "prompt_ambiguity"]
-    assert set(zip(ambiguous["scenario_id"], ambiguous["variable"])) <= keys
-    manifest = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
+    manifest = json.loads(
+        _file_at(RELEASE_20261027_COMMIT, "paper/snapshot/20260501/manifest.json")
+    )
     block = manifest["audit_annotation_artifacts"]["developer_adjudications"]
     assert block["cases"] == 63
     # The judge's own class for each case (its verdict.json), not the
@@ -504,6 +589,146 @@ def test_committed_record_is_applied_to_the_frozen_annotations():
     assert judge_ever_flagged(unlisted)
     assert manifest["audit_annotation_artifacts"]["files"]["us_adjudications.json"]
     assert manifest["reference_exclusions"]["outputs"] == 49
+    # The Claude Fable 5.2 release's record, the working tree's, keeps every
+    # release 20261027 decision, appends d2180's and then one decision for
+    # each triage decision its spec lists
+    # (test_the_fable52_release_restates_the_reopened_cases_and_adds_its_waves
+    # checks each entry). Whichever verdict the stage binds for d2180's case,
+    # d2180 adds one decision: prompt_ambiguity, excluded_from_scoring, with
+    # an unlisted-input reference verdict. A triage decision keeps its output
+    # scored, adds its adjudicated class and, when it affirms the reference,
+    # one more "affirmed" reference verdict.
+    triage = _fable52_triage()
+    adds1125_triage = json.loads(ADDS1125_SPEC.read_text())["triage_adjudications"]
+    current = load_adjudications(ANNOTATIONS / "us_adjudications.json")
+    assert len(current) == 64 + len(triage) + len(adds1125_triage)
+    assert Counter(e["adjudicated_failure_source"] for e in current) == Counter(
+        {
+            "reference_engine_defect": 5,
+            "prompt_ambiguity": 43,
+            "llm_error": 14,
+            "reference_later_law": 2,
+        }
+    ) + Counter(item["adjudicated_failure_source"] for item in triage) + Counter(
+        item["adjudicated_failure_source"] for item in adds1125_triage
+    )
+    assert sum(bool(e.get("excluded_from_scoring")) for e in current) == 50
+    rows = pd.read_csv(ANNOTATIONS / "us_audit_row_annotations.csv")
+    cases = pd.read_csv(ANNOTATIONS / "us_case_notes.csv")
+    verify_adjudications_applied(rows, cases, current)
+    ambiguous = rows[rows["failure_source"] == "prompt_ambiguity"]
+    assert set(zip(ambiguous["scenario_id"], ambiguous["variable"])) <= {
+        (e["scenario_id"], e["variable"]) for e in current
+    }
+    frozen = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
+    frozen_block = frozen["audit_annotation_artifacts"]["developer_adjudications"]
+    assert frozen_block["cases"] == 64 + len(triage) + len(adds1125_triage)
+    assert frozen_block["by_reference_verdict"] == dict(
+        Counter(
+            {
+                "affirmed": 6,
+                "engine_defect": 5,
+                "later_law": 2,
+                "regenerated": 5,
+                "unlisted_input": 35,
+            }
+        )
+        + Counter(
+            item["reference_verdict"] for item in triage if item["reference_verdict"]
+        )
+    )
+    assert frozen_block["by_reference_verdict"] == dict(
+        Counter(e["reference_verdict"] for e in current if e.get("reference_verdict"))
+    )
+    # The judge classes and flags are release 20261027's, moved only by the
+    # verdicts the Claude Fable 5.2 release restates (its dating evidence), by
+    # the verdict the stage binds for d2180's case (that case's "current" in
+    # verification/judge_verdicts.json) and by the verdict each triage
+    # decision names, which the dating evidence lists (a triage decision is on
+    # a case this release re-opened and no earlier release decided): a
+    # restated decision takes its new verdict's class, and keeps the verdict it
+    # replaced, flag included, in judge_previous, so it counts as flagged when
+    # either verdict flags it.
+    restated = json.loads(EVIDENCE_FABLE52.read_text())["cases"]
+    restated_adds1125 = json.loads(EVIDENCE_ADDS1125.read_text())["cases"]
+    restated_ergo = json.loads(EVIDENCE_ERGO.read_text())["cases"]
+    ruled = _judge_evidence()["cases"][RULED_CASE]["current"]
+    before = {_case(e): e for e in entries}
+    triaged = {
+        f"us__{item['scenario_id']}__{item['variable']}": item for item in triage
+    }
+    triaged_adds1125 = {
+        f"us__{item['scenario_id']}__{item['variable']}": item
+        for item in adds1125_triage
+    }
+    assert set(triaged) <= set(restated) - set(before) - {RULED_CASE}
+    assert set(triaged_adds1125) <= set(restated_adds1125) - set(before) - {
+        RULED_CASE
+    } - set(triaged)
+    judged = Counter(e["judge_failure_source"] for e in entries)
+    prev_source = {case: e["judge_failure_source"] for case, e in before.items()}
+    for case, verdict in restated.items():
+        if case in prev_source:
+            judged[prev_source[case]] -= 1
+            prev_source[case] = verdict["case_failure_source"]
+            judged[prev_source[case]] += 1
+    prev_source[RULED_CASE] = ruled["case_failure_source"]
+    judged[ruled["case_failure_source"]] += 1
+    for case in triaged:
+        prev_source[case] = restated[case]["case_failure_source"]
+        judged[prev_source[case]] += 1
+    for case, verdict in restated_adds1125.items():
+        if case in prev_source:
+            judged[prev_source[case]] -= 1
+            prev_source[case] = verdict["case_failure_source"]
+            judged[prev_source[case]] += 1
+    for case in triaged_adds1125:
+        prev_source[case] = restated_adds1125[case]["case_failure_source"]
+        judged[prev_source[case]] += 1
+    for case, verdict in restated_ergo.items():
+        if case in prev_source:
+            judged[prev_source[case]] -= 1
+            prev_source[case] = verdict["case_failure_source"]
+            judged[prev_source[case]] += 1
+    assert frozen_block["by_judge_verdict"] == {k: n for k, n in judged.items() if n}
+    assert frozen_block["by_judge_verdict"] == dict(
+        Counter(e["judge_failure_source"] for e in current)
+    )
+    flagged = Counter(
+        e["reference_verdict"]
+        for e in entries
+        if e.get("reference_verdict")
+        and (
+            judge_ever_flagged(e)
+            or (_case(e) in restated and restated[_case(e)]["reference_suspect"])
+            or (
+                _case(e) in restated_adds1125
+                and restated_adds1125[_case(e)]["reference_suspect"]
+            )
+            or (
+                _case(e) in restated_ergo
+                and restated_ergo[_case(e)]["reference_suspect"]
+            )
+        )
+    )
+    flagged["unlisted_input"] += bool(ruled["reference_suspect"])
+    for case, item in triaged.items():
+        if item["reference_verdict"]:
+            flagged[item["reference_verdict"]] += bool(
+                restated[case]["reference_suspect"]
+            )
+    assert frozen_block["judge_flagged_by_reference_verdict"] == {
+        k: n for k, n in flagged.items() if n
+    }
+    assert frozen_block["judge_flagged_by_reference_verdict"] == dict(
+        Counter(
+            e["reference_verdict"]
+            for e in current
+            if e.get("reference_verdict") and judge_ever_flagged(e)
+        )
+    )
+    assert frozen["audit_annotation_artifacts"]["files"]["us_adjudications.json"]
+    assert frozen["reference_exclusions"]["outputs"] == 50
 
 
 def test_verify_requires_agreement_with_the_complete_record():
@@ -538,6 +763,58 @@ def test_verify_requires_agreement_with_the_complete_record():
     bad_rows.loc[1, "failure_subtype"] = "thresholds_rates"
     with pytest.raises(AdjudicationError, match="subtype other than"):
         verify_adjudications_applied(bad_rows, out_cases, [_entry()])
+
+
+def _ceiling_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """_frames, with m3's missing answer on scenario_001 recorded by the run as
+    ceiling exhaustion rather than a parse failure."""
+    rows, cases = _frames()
+    rows.loc[2, ["failure_source", "failure_subtype"]] = [
+        "budget_exhausted_at_ceiling",
+        "missing_output",
+    ]
+    return rows, cases
+
+
+def test_apply_leaves_a_recorded_ceiling_exhaustion_alone():
+    """Like a parse failure, a recorded ceiling exhaustion keeps its class and
+    subtype through an adjudication of its case; collect_audit and the
+    dashboard export force it onto the row, so the CSVs must keep it too."""
+    rows, cases = _ceiling_frames()
+    out_rows, out_cases, report = apply_adjudications(rows, cases, [_entry()])
+
+    case_rows = out_rows[out_rows["scenario_id"] == "scenario_001"]
+    assert case_rows[["failure_source", "failure_subtype"]].values.tolist() == [
+        ["llm_error", "age_disability"],
+        ["llm_error", "age_disability"],
+        ["budget_exhausted_at_ceiling", "missing_output"],
+    ]
+    assert report[0]["rows_rewritten"] == 2
+    assert out_cases.loc[0, "case_failure_sources"] == "llm_error"
+    verify_adjudications_applied(out_rows, out_cases, [_entry()])
+
+
+def test_verify_does_not_hold_a_ceiling_row_to_the_adjudicated_class():
+    """The verifier's substantive rows are apply's: a recorded ceiling row is
+    neither off the adjudicated class nor a stray judge verdict, even when the
+    judge chose ceiling exhaustion for the case. The rows apply does rewrite
+    are still held to the record."""
+    rows, cases = _ceiling_frames()
+    entry = _entry(judge_failure_source="budget_exhausted_at_ceiling")
+    out_rows, out_cases, _ = apply_adjudications(rows, cases, [entry])
+    verify_adjudications_applied(out_rows, out_cases, [entry])
+
+    with pytest.raises(AdjudicationError, match="still carry"):
+        verify_adjudications_applied(rows, cases, [_entry()])
+    bad_rows = out_rows.copy()
+    bad_rows.loc[0, "failure_source"] = "reference_model_issue_fixed"
+    with pytest.raises(AdjudicationError, match="source other than"):
+        verify_adjudications_applied(bad_rows, out_cases, [entry])
+
+
+# (test_skipping_ceiling_rows_moves_no_committed_annotation removed per its
+# own PR #224 note: release 20261203's Gemini 4 Carbon and Neon rows record
+# budget_exhausted_at_ceiling in committed adjudicated cases.)
 
 
 def _suspect_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -669,9 +946,13 @@ def test_judge_dates_follow_each_judge_release_and_each_other():
     # theirs: 56. Release 20261013 drops the decisions on the nine records its
     # engine upgrade regenerated and restates those on the cases Muse Wonder
     # re-opened: 57. Release 20261027's restatements on the cases GPT-6.1
+    # Release 20261027's restatements on the cases GPT-6.1
     # Terra re-opened give one more its first: the 2026-10-14 triage decision
-    # on 064 Wisconsin income tax (58).
-    assert rejudged == 58
+    # on 064 Wisconsin income tax (58). Release 20261203's restatements give
+    # release 20261111's four decisions their first judge_previous item (62).
+    # Release 20261206's restatements give release 20261203's two triage
+    # decisions their first judge_previous item (64).
+    assert rejudged == 64
 
 
 def _write_case(root: Path, case: str, verdict: dict, meta: dict) -> None:
@@ -790,6 +1071,67 @@ def _judge_evidence_at(commit: str) -> dict:
 
 def _case(entry: dict) -> str:
     return f"{entry['country']}__{entry['scenario_id']}__{entry['variable']}"
+
+
+def _wave_written_day(sentence: str, wave: str) -> str:
+    """The day a later wave's date-convention sentence says its decisions
+    were written. A wave of several decisions reads "The {wave} wave's
+    decisions ... were written on {day} UTC"; a wave of one reads "The {wave}
+    wave's decision ... was written on {day} UTC", the form the Claude Fable
+    5.2 release's driver (scripts/finish_fable52.py) writes for its one ruled
+    record. The number of the noun must match the verb's."""
+    if sentence.startswith(f"The {wave} wave's decisions"):
+        verb = " were written on "
+    else:
+        assert sentence.startswith(f"The {wave} wave's decision "), sentence
+        verb = " was written on "
+    assert verb in sentence, sentence
+    return sentence.rsplit(verb, 1)[1].removesuffix(" UTC")
+
+
+RULED_WAVE_SENTENCE = (
+    "The 2026-11-01 wave's decision follows Max's ruling of 2026-11-01 "
+    "(21:06 UTC) and was written on 2026-11-10 UTC"
+)
+WAVE_SENTENCES = {
+    "several": (
+        "The 2026-10-06 wave's decisions follow Max's rulings of 2026-10-06 "
+        "(17:11 UTC) and were written on 2026-10-09 UTC",
+        "2026-10-06",
+        "2026-10-09",
+    ),
+    "one": (RULED_WAVE_SENTENCE, "2026-11-01", "2026-11-10"),
+    "one with were": (
+        RULED_WAVE_SENTENCE.replace(" was written", " were written"),
+        "2026-11-01",
+        None,
+    ),
+    "several with was": (
+        RULED_WAVE_SENTENCE.replace("decision follows", "decisions follow"),
+        "2026-11-01",
+        None,
+    ),
+    "another wave": (RULED_WAVE_SENTENCE, "2026-10-14", None),
+    "no written day": (
+        RULED_WAVE_SENTENCE.split(" and was written")[0],
+        "2026-11-01",
+        None,
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "sentence, wave, day", WAVE_SENTENCES.values(), ids=WAVE_SENTENCES
+)
+def test_a_wave_sentence_states_its_written_day_in_either_number(sentence, wave, day):
+    """A wave of one decision may say "decision ... was written"; a sentence
+    whose noun and verb disagree in number, that names another wave or that
+    states no written day is refused."""
+    if day is None:
+        with pytest.raises(AssertionError):
+            _wave_written_day(sentence, wave)
+    else:
+        assert _wave_written_day(sentence, wave) == day
 
 
 def test_each_judge_flag_is_the_flag_of_the_verdict_its_date_names(tmp_path):
@@ -950,7 +1292,9 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     wave's decisions were written up to the day its release was committed; a
     wave whose release has no commit yet records the day its adjudications
     were written (release 20261027 adds no wave and commits release
-    20261014's, so every wave is committed). So the verdict each decision
+    20261014's; the Claude Fable 5.2 release adds the 2026-11-01 wave, d2180's
+    one decision, and a triage wave when its spec lists triage decisions,
+    which the next release commits). So the verdict each decision
     reviewed -- adjudicated_verdict where a later
     wave replaced it, otherwise the earliest verdict the entry keeps -- is
     dated on or before that day, and a committed wave's decision reviewed the
@@ -965,9 +1309,23 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     2026-10-06 wave's six decisions reviewed verdicts release 20261010's judge
     runs finished on 2026-10-08 and 2026-10-09 UTC, before they were written
     (scenario_051's, restated in place, reviewed an earlier verdict it
-    keeps)."""
+    keeps); and d2180's decision (2026-11-01) reviews the verdict the stage
+    binds for its case, which postdates the ruling only when the Claude Fable
+    5.2 release's judge step re-opened the case: its dating evidence
+    (docs/fable52/judge_verdicts_*.json) then lists the case. A verdict
+    carried from release 20261027 predates the wave. A triage decision is no
+    exception: it reviews the verdict the dating evidence lists for its case,
+    dated on or before its wave."""
     record = json.loads((ANNOTATIONS / "us_adjudications.json").read_text())
     evidence = _judge_evidence()
+    listed = json.loads(EVIDENCE_FABLE52.read_text())["cases"]
+    listed_adds1125 = json.loads(EVIDENCE_ADDS1125.read_text())["cases"]
+    driver = _fable52_driver()
+    triage_wave = driver.decision_wave(_fable52_triage())
+    triage_day = triage_wave.day if triage_wave else None
+    fable_waves = [RULED_WAVE] + ([triage_day] if triage_day else [])
+    adds1125_waves = [ADDS1125_TRIAGE_WAVE]
+    ours: list[str] = []
     released, uncommitted = {}, []
     for wave, release in evidence["wave_releases"].items():
         if release["commit"] is None:
@@ -984,14 +1342,28 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
         assert wave <= released[wave], wave
     waves = list(released)
     assert waves == sorted(waves)
-    # Release 20261010 committed its two waves (#208); releases 20261013 and
-    # 20261013b add none; release 20261014 committed its triage wave (#221);
-    # release 20261027 adds none.
-    assert uncommitted == []
-    assert waves[-3:] == ["2026-10-06", UPGRADE_WAVE, TRIAGE_WAVE]
+    assert uncommitted == ours
+    assert waves[-2 - len(fable_waves) - len(adds1125_waves) - len(ours) :] == [
+        UPGRADE_WAVE,
+        TRIAGE_WAVE,
+        *fable_waves,
+        *adds1125_waves,
+        *ours,
+    ]
     assert evidence["wave_releases"][TRIAGE_WAVE]["commit"] == RELEASE_20261014_COMMIT
+    for wave in fable_waves:
+        assert evidence["wave_releases"][wave]["commit"] == RELEASE_20261111_COMMIT
+        assert evidence["wave_releases"][wave]["release"] == driver.RELEASE_TAG
+    assert (
+        evidence["wave_releases"][ADDS1125_TRIAGE_WAVE]["commit"]
+        == RELEASE_20261203_COMMIT
+    )
+    assert (
+        evidence["wave_releases"][ADDS1125_TRIAGE_WAVE]["release"]
+        == "dashboard-data-20261203"
+    )
     committed = [wave for wave in waves if wave not in uncommitted]
-    assert len(committed) == 7
+    assert len(committed) == 10
     # The record's decisions come from exactly these waves.
     assert {e["adjudicated_on"] for e in record["adjudications"]} == set(waves)
     # The record's date conventions name the waves and state the same days.
@@ -1022,13 +1394,12 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     rest = record["date_conventions"].split(committed_days, 1)[1]
     for wave in waves[3:]:
         sentence, rest = rest.split(". ", 1)
-        assert sentence.startswith(f"The {wave} wave's decisions"), sentence
-        written = sentence.rsplit(" were written on ", 1)[1].removesuffix(" UTC")
+        written = _wave_written_day(sentence, wave)
         if wave in uncommitted:
             assert written == released[wave], sentence
         else:
             assert wave <= written <= released[wave], sentence
-    later_than_wave = later_than_own_wave = 0
+    later_than_wave = later_than_own_wave = later_than_ruling = 0
     for entry in record["adjudications"]:
         case, wave = _case(entry), entry["adjudicated_on"]
         kept = [
@@ -1054,12 +1425,25 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
         else:
             day = reviewed["judged_on"]
         assert day <= released[wave], case
+        if wave == triage_day:
+            # The verdict the dating evidence lists for the case, which the
+            # chain below holds on or before the triage wave.
+            assert day == listed[case]["judged_at_utc"][:10], case
+        elif wave == ADDS1125_TRIAGE_WAVE:
+            assert day == listed_adds1125[case]["judged_at_utc"][:10], case
         if day > wave and wave == "2026-10-06":
             # Release 20261010's judge runs (2026-10-08 and 2026-10-09 UTC)
             # re-judged the cases its 2026-10-06 rulings decide, before those
             # decisions were written (checked above).
             assert day in ("2026-10-08", "2026-10-09"), case
             later_than_own_wave += 1
+        elif day > wave and wave == RULED_WAVE:
+            # d2180's decision names the verdict the Claude Fable 5.2 release's
+            # judge step wrote on re-opening its case, after the ruling and no
+            # later than its wave's written day (checked above).
+            assert case == RULED_CASE and case in listed, case
+            assert day == listed[case]["judged_at_utc"][:10], case
+            later_than_ruling += 1
         elif day > wave:
             assert (wave, day) == ("2026-09-22", "2026-09-23"), case
             later_than_wave += 1
@@ -1090,6 +1474,9 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     # drops with the records its engine upgrade regenerated were among them.
     assert later_than_wave == 23
     assert later_than_own_wave == 5
+    # One when the judge step re-opened d2180's case, none when the stage
+    # carries release 20261027's verdict for it.
+    assert later_than_ruling == int(RULED_CASE in listed)
 
 
 def test_published_verdicts_in_the_evidence_match_each_wave_release():
@@ -1126,14 +1513,24 @@ def test_published_verdicts_in_the_evidence_match_each_wave_release():
         for case in published
         if case in record and record[case]["adjudicated_on"] in uncommitted
     }
-    # Every wave is committed, so no decision waits on an unpublished one.
-    # scenario_064 Wisconsin income tax had a 2026-09-22 engine-defect
-    # decision, published in release 20260922, which release 20261013 dropped
-    # when its engine upgrade regenerated the reference; release 20261014's
-    # triage wave decided the case anew, and that release published it, so its
-    # evidence is compared with release 20261014's publication. scenario_051's
-    # decision, which release 20261010's 2026-10-06 wave restated in place, is
-    # compared with that release's publication.
+    # The Claude Fable 5.2 release's waves (2026-11-01 and 2026-11-11) are
+    # uncommitted. scenario_039's federal income tax and scenario_100's
+    # Montana state refundable credits had 2026-09-22 engine-defect
+    # decisions, published in release 20260922, which release 20261010
+    # (scenario_039) and release 20261013 (scenario_100) dropped when their
+    # engine upgrades regenerated the references; the 2026-11-11 triage wave
+    # decides both cases anew, so their evidence names the verdicts the new
+    # decisions reviewed. scenario_064 Wisconsin income tax had a 2026-09-22
+    # engine-defect decision, published in release 20260922, which release
+    # 20261013 dropped when its engine upgrade regenerated the reference;
+    # release 20261014's triage wave decided the case anew, and that release
+    # published it, so its evidence is compared with release 20261014's
+    # publication. scenario_051's decision, which release 20261010's
+    # 2026-10-06 wave restated in place, is compared with that release's
+    # publication.
+    # Release 20261111 committed its 2026-11-01 and 2026-11-11 waves (#260).
+    # Release 20261203's 2026-12-03 triage wave decides two cases with no prior
+    # published adjudication, so no published case is restated uncommitted.
     assert restated == set()
     wisconsin = "us__scenario_064__state_income_tax_before_refundable_credits"
     assert published[wisconsin][0] == "dashboard-data-20261014"
@@ -1674,6 +2071,284 @@ def test_release_20261013_restates_only_the_cases_muse_wonder_reopened(tmp_path)
     assert replaced == len(verdicts) == 50
 
 
+# The rows an adjudication skips, spelled out so the oracle below does not
+# share the module's constant. They are drawn more often than their share of
+# the taxonomy, so most examples hold a row an adjudication must skip.
+_SKIPPED = ("budget_exhausted_at_ceiling", "parse_contract_failure")
+_ROW_SOURCES = st.one_of(
+    st.sampled_from(_SKIPPED),
+    st.sampled_from(FAILURE_SOURCE_VALUES),
+)
+_SUBTYPES = st.sampled_from(FAILURE_SUBTYPE_VALUES)
+# Every adjudicated class a valid record admits, each with the reference
+# verdicts parse_adjudications accepts beside it (None: no verdict) and whether
+# it removes the output from scoring. Spelled out, like _SKIPPED, so the
+# generator does not share the module's constants.
+_OUTCOMES = {
+    "llm_error": ((None, "affirmed", "regenerated"), False),
+    "parse_contract_failure": ((None, "affirmed", "regenerated"), False),
+    "prompt_ambiguity": ((None, "unlisted_input"), True),
+    "reference_engine_defect": (("engine_defect",), True),
+    "reference_later_law": (("later_law",), True),
+}
+# Distinct cases drawn from two values in each key column, so the cases of
+# one example often differ in a single column (country, scenario or variable)
+# and an adjudication must stay inside its own case.
+_CASE_KEYS = st.lists(
+    st.tuples(
+        st.sampled_from(("us", "uk")),
+        st.sampled_from(("scenario_000", "scenario_001")),
+        st.sampled_from(("ssi", "snap")),
+    ),
+    min_size=1,
+    max_size=3,
+    unique=True,
+)
+
+
+@st.composite
+def _adjudicated_annotations(draw):
+    """Row annotations and case notes for one to three distinct cases of one
+    to four rows, each row of any class, subtype and reference-suspect flag,
+    and a valid adjudication of any judge verdict, to any adjudicated class
+    with any reference verdict that class admits, for some of the cases."""
+    rows, cases, entries = [], [], []
+    for n, (country, scenario, variable) in enumerate(draw(_CASE_KEYS)):
+        count = draw(st.integers(1, 4))
+        for m in range(count):
+            rows.append(
+                (
+                    country,
+                    scenario,
+                    variable,
+                    f"m{m}",
+                    draw(_ROW_SOURCES),
+                    draw(_SUBTYPES),
+                    draw(st.booleans()),
+                )
+            )
+        cases.append(
+            (
+                country,
+                scenario,
+                variable,
+                count,
+                draw(_ROW_SOURCES),
+                draw(_SUBTYPES),
+                f"note {n}.",
+                draw(st.booleans()),
+            )
+        )
+        if draw(st.booleans()):
+            adjudicated = draw(st.sampled_from(sorted(_OUTCOMES)))
+            verdicts, excluded = _OUTCOMES[adjudicated]
+            entry = _entry(
+                country=country,
+                scenario_id=scenario,
+                variable=variable,
+                judge_failure_source=draw(st.sampled_from(FAILURE_SOURCE_VALUES)),
+                judge_failure_subtype=draw(_SUBTYPES),
+                adjudicated_failure_source=adjudicated,
+                adjudicated_failure_subtype=draw(_SUBTYPES),
+            )
+            if excluded:
+                entry["excluded_from_scoring"] = True
+            verdict = draw(st.sampled_from(verdicts))
+            if verdict is not None:
+                entry["reference_verdict"] = verdict
+                entry["reference_basis"] = "recorded basis"
+                entry["judge_reference_suspect"] = draw(st.booleans())
+            entries.append(entry)
+    row_frame = pd.DataFrame(
+        rows,
+        columns=[
+            "country",
+            "scenario_id",
+            "variable",
+            "model",
+            "failure_source",
+            "failure_subtype",
+            "reference_suspect",
+        ],
+    )
+    row_frame["annotation"] = "diagnosis"
+    case_frame = pd.DataFrame(
+        cases,
+        columns=[
+            "country",
+            "scenario_id",
+            "variable",
+            "wrong_model_count",
+            "case_failure_sources",
+            "case_failure_subtypes",
+            "case_annotation",
+            "reference_suspect",
+        ],
+    )
+    return row_frame, case_frame, parse_adjudications({"adjudications": entries}, "")
+
+
+def _case_key(item) -> tuple[str, str, str]:
+    """The case of a row, case note or entry, spelled out like _SKIPPED."""
+    return (item["country"], item["scenario_id"], item["variable"])
+
+
+def _check_adjudication(
+    rows: pd.DataFrame, cases: pd.DataFrame, entries: list[dict]
+) -> None:
+    """The oracle the property and the outcome-by-outcome test share. A case
+    is its country, scenario and variable together:
+    - a parse-failure or ceiling-exhaustion row keeps its class and subtype,
+      and a row of a case no entry decides is untouched;
+    - every other row of a decided case takes the adjudicated class;
+    - a reference verdict clears the flag on every row of its case, skipped
+      rows included, and on its case note, and touches no other row's or
+      note's flag;
+    - the case note of a case no entry decides is untouched in every column;
+    - the report counts exactly the rows whose class or subtype changed;
+    - the verifier accepts what apply builds, and a second apply changes
+      nothing.
+    """
+    out_rows, out_cases, report = apply_adjudications(rows, cases, entries)
+
+    decided = {_case_key(e): e for e in entries}
+    classes = ["failure_source", "failure_subtype"]
+    expected = rows.copy()
+    for index, row in rows.iterrows():
+        entry = decided.get(_case_key(row))
+        if entry and row["failure_source"] not in _SKIPPED:
+            expected.loc[index, classes] = [
+                entry["adjudicated_failure_source"],
+                entry["adjudicated_failure_subtype"],
+            ]
+        if entry and entry.get("reference_verdict"):
+            expected.loc[index, "reference_suspect"] = False
+    pd.testing.assert_frame_equal(out_rows, expected)
+    expected_flags = cases["reference_suspect"].copy()
+    for index, case in cases.iterrows():
+        entry = decided.get(_case_key(case))
+        if entry and entry.get("reference_verdict"):
+            expected_flags.loc[index] = False
+    pd.testing.assert_series_equal(out_cases["reference_suspect"], expected_flags)
+    undecided = [_case_key(case) not in decided for _, case in cases.iterrows()]
+    pd.testing.assert_frame_equal(out_cases.loc[undecided], cases.loc[undecided])
+    changed = (rows[classes] != out_rows[classes]).any(axis=1)
+    row_keys = [_case_key(row) for _, row in rows.iterrows()]
+    assert [item["rows_rewritten"] for item in report] == [
+        int(changed[[key == _case_key(e) for key in row_keys]].sum()) for e in entries
+    ]
+
+    verify_adjudications_applied(out_rows, out_cases, entries)
+    again_rows, again_cases, _ = apply_adjudications(out_rows, out_cases, entries)
+    pd.testing.assert_frame_equal(again_rows, out_rows)
+    pd.testing.assert_frame_equal(again_cases, out_cases)
+
+
+@settings(max_examples=300, deadline=None)
+@given(data=_adjudicated_annotations())
+def test_adjudication_skips_non_substantive_rows_properties(data):
+    """For any annotations and valid record, whatever class it adjudicates,
+    apply meets the oracle in _check_adjudication."""
+    _check_adjudication(*data)
+
+
+@pytest.mark.parametrize(
+    ("judge_source", "judge_subtype"),
+    [
+        ("budget_exhausted_at_ceiling", "missing_output"),
+        ("needs_review", "other"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("adjudicated", "verdict"),
+    [
+        (adjudicated, verdict)
+        for adjudicated, (verdicts, _) in sorted(_OUTCOMES.items())
+        for verdict in verdicts
+    ],
+)
+def test_every_outcome_and_verdict_leaves_skipped_rows_alone(
+    adjudicated, verdict, judge_source, judge_subtype
+):
+    """Each adjudicated class with each reference verdict it admits, on a
+    decided case holding a ceiling row, a parse row and a substantive row,
+    all flagged. Beside it sit three undecided cases with the same rows: one
+    in another scenario, one that differs from the decided case only in
+    country and one that differs only in variable. Each pair runs under two
+    judge verdicts. When the judge chose ceiling exhaustion, the verifier must
+    not take the recorded ceiling row for its stray verdict. When it chose the
+    substantive row's class, apply must still leave the ceiling row alone."""
+    rows, cases = [], []
+    for country, scenario, variable in (
+        ("us", "scenario_000", "ssi"),
+        ("us", "scenario_001", "ssi"),
+        ("uk", "scenario_000", "ssi"),
+        ("us", "scenario_000", "snap"),
+    ):
+        for model, source, subtype in (
+            ("m0", "budget_exhausted_at_ceiling", "missing_output"),
+            ("m1", "parse_contract_failure", "missing_output"),
+            ("m2", "needs_review", "other"),
+        ):
+            rows.append((country, scenario, variable, model, source, subtype, True))
+        cases.append(
+            (
+                country,
+                scenario,
+                variable,
+                3,
+                "needs_review",
+                "other",
+                f"note {country} {scenario} {variable}.",
+                True,
+            )
+        )
+    rows = pd.DataFrame(
+        rows,
+        columns=[
+            "country",
+            "scenario_id",
+            "variable",
+            "model",
+            "failure_source",
+            "failure_subtype",
+            "reference_suspect",
+        ],
+    )
+    rows["annotation"] = "diagnosis"
+    cases = pd.DataFrame(
+        cases,
+        columns=[
+            "country",
+            "scenario_id",
+            "variable",
+            "wrong_model_count",
+            "case_failure_sources",
+            "case_failure_subtypes",
+            "case_annotation",
+            "reference_suspect",
+        ],
+    )
+    _, excluded = _OUTCOMES[adjudicated]
+    entry = _entry(
+        country="us",
+        scenario_id="scenario_000",
+        variable="ssi",
+        judge_failure_source=judge_source,
+        judge_failure_subtype=judge_subtype,
+        adjudicated_failure_source=adjudicated,
+        adjudicated_failure_subtype="age_disability",
+    )
+    if excluded:
+        entry["excluded_from_scoring"] = True
+    if verdict is not None:
+        entry["reference_verdict"] = verdict
+        entry["reference_basis"] = "recorded basis"
+        entry["judge_reference_suspect"] = True
+    entries = parse_adjudications({"adjudications": [entry]}, "")
+    _check_adjudication(rows, cases, entries)
+
+
 def test_release_20261014_restates_only_the_reopened_cases_and_adds_its_wave(
     tmp_path,
 ):
@@ -1749,7 +2424,9 @@ def test_release_20261027_restates_only_the_cases_terra_reopened(tmp_path):
     is release 20261014's. Its reasoning is release 20261014's with this
     release's listed reasoning amendments applied (the items
     us_wording-amendments.json appends after release 20261014's), each on a
-    re-opened case."""
+    re-opened case. Later releases change the working tree's record and
+    amendments, so the test reads both as release 20261027's commit holds
+    them."""
     evidence = json.loads(EVIDENCE_20261027.read_text())
     assert evidence["release"] == "dashboard-data-20261027"
     assert evidence["base_commit"] == RELEASE_20261014_COMMIT
@@ -1770,9 +2447,7 @@ def test_release_20261027_restates_only_the_cases_terra_reopened(tmp_path):
     ]
     assert upgrade["regenerated_exclusions"] == upgrade["new_exclusions"] == []
     base = {_case(e): e for e in _entries_at(RELEASE_20261014_COMMIT, tmp_path)}
-    entries = {
-        _case(e): e for e in load_adjudications(ANNOTATIONS / "us_adjudications.json")
-    }
+    entries = {_case(e): e for e in _entries_at(RELEASE_20261027_COMMIT, tmp_path)}
     assert set(entries) == set(base)
     reopened = {
         v["case_id"]
@@ -1794,9 +2469,12 @@ def test_release_20261027_restates_only_the_cases_terra_reopened(tmp_path):
     )
     assert shown.returncode == 0, shown.stderr
     earlier = json.loads(shown.stdout)["amendments"]
-    listed = json.loads((ANNOTATIONS / "us_wording-amendments.json").read_text())[
-        "amendments"
-    ]
+    listed = json.loads(
+        _file_at(
+            RELEASE_20261027_COMMIT,
+            f"annotations/{RUN_LABEL}/us_wording-amendments.json",
+        )
+    )["amendments"]
     assert listed[: len(earlier)] == earlier
     reasoning: dict[str, list[dict]] = {}
     for item in listed[len(earlier) :]:
@@ -1856,6 +2534,275 @@ def test_release_20261027_restates_only_the_cases_terra_reopened(tmp_path):
     # 42 restated decisions, each replacing release 20261014's verdict; each
     # listed reasoning amendment changes its decision's text.
     assert replaced == len(verdicts) == 42
+    assert amended == len(reasoning)
+
+
+def test_the_fable52_release_restates_the_reopened_cases_and_adds_its_waves(
+    tmp_path,
+):
+    """The Claude Fable 5.2 release changes release 20261027's record in three
+    ways. Any decision on a case Claude Fable 5.2 re-opened names the case's
+    new verdict, which the judge provenance records
+    (docs/fable52/judge_provenance.json) and the dating step lists
+    (docs/fable52/judge_verdicts_*.json), and appends release 20261027's
+    verdict to judge_previous. The 2026-11-01 wave appends one decision, Max's
+    ruling d2180 on scenario_122's state_refundable_credits: the spec
+    (docs/fable52/spec.json) and the exclusion record install-exclusions
+    installs (docs/fable52/proposed_exclusions.json) give its decision fields,
+    and the verdict the stage binds for the case gives its judge fields. That
+    verdict is new when the judge step re-opened the case, and the dating
+    evidence then lists it; otherwise it is release 20261027's, which that
+    release's judge provenance records (docs/terra/judge_provenance.json) and
+    which predates the ruling. Each triage decision the spec lists follows, in
+    the order the driver appends them (triage_items: by scenario_id and
+    variable), as the driver writes it (triage_entry): its decision fields
+    are the spec's, and its judge fields are the verdict the dating step
+    lists for its case, a case this release re-opened. Every other decision
+    keeps release 20261027's fields, its reasoning changed only by a
+    reasoning amendment this release lists on a re-opened case, and the date
+    conventions name this release's waves as the driver writes them
+    (release_date_conventions).
+
+    The test covers this release's spec and record: d2180's one record, no
+    restated adjudication, the three triage decisions FABLE52_TRIAGE_CASES
+    names and 39 restated decisions, under the tag the driver's RELEASE_TAG
+    names (tests/test_finish_fable52.py pins its value)."""
+    driver = _fable52_driver()
+    evidence = json.loads(EVIDENCE_FABLE52.read_text())
+    assert evidence["release"] == driver.RELEASE_TAG
+    assert evidence["base_commit"] == RELEASE_20261027_COMMIT
+    verdicts = evidence["cases"]
+    spec = json.loads(FABLE52_SPEC.read_text())
+    assert spec["release_tag"] == driver.RELEASE_TAG
+    assert spec["restated_adjudications"] == []
+    assert spec["decided_on"] == RULED_WAVE
+    triage = driver.triage_items(spec)
+    triaged = [f"us__{item['scenario_id']}__{item['variable']}" for item in triage]
+    assert set(triaged) == FABLE52_TRIAGE_CASES
+    (ruling,) = spec["adjudications"]
+    (record,) = json.loads(
+        (ROOT / "docs/fable52/proposed_exclusions.json").read_text()
+    )["exclusions"]
+    base = {_case(e): e for e in _entries_at(RELEASE_20261027_COMMIT, tmp_path)}
+    entries = {_case(e): e for e in _entries_at(RELEASE_20261111_COMMIT, tmp_path)}
+    # Every decision of release 20261027's in its order, then d2180's, then
+    # the triage decisions in the driver's order.
+    assert RULED_CASE not in base
+    assert not set(triaged) & ({RULED_CASE} | set(base))
+    assert list(entries) == [*base, RULED_CASE, *triaged]
+    provenance = {
+        v["case_id"]: v
+        for v in json.loads((ROOT / "docs/fable52/judge_provenance.json").read_text())[
+            "verdicts"
+        ]
+    }
+    assert set(verdicts) == set(entries) & set(provenance)
+    # A triage decision is on a case this release re-opened.
+    assert set(triaged) <= set(verdicts)
+    # Release 20261027's judge runs ended on its last judged day; this
+    # release's judge step ran after it.
+    last_judged = max(
+        day
+        for judge in json.loads(
+            _file_at(RELEASE_20261027_COMMIT, "paper/snapshot/20260501/manifest.json")
+        )["audit_annotation_artifacts"]["judge_provenance"]["by_judge"].values()
+        for day in judge["judged_on_utc"]
+    )
+    for case, verdict in verdicts.items():
+        assert verdict["judged_at_utc"][:10] > last_judged, case
+        # The verdict the judge step recorded for the case.
+        assert (verdict["verdict_sha256"], verdict["judged_at_utc"]) == (
+            provenance[case]["verdict_sha256"],
+            provenance[case]["judged_at_utc"],
+        ), case
+    ruled = entries[RULED_CASE]
+    # adjudicate-exclusions writes the entry in release_20261006.ENTRY_FIELDS
+    # order (scripts/release_20261006.py). A new decision carries no other
+    # key: no judge_rejudged_on, judge_previous, judge_reference_suspect_source
+    # or adjudicated_verdict.
+    assert list(ruled) == [
+        "country",
+        "scenario_id",
+        "variable",
+        "judge_model",
+        "judge_failure_source",
+        "judge_failure_subtype",
+        "adjudicated_failure_source",
+        "adjudicated_failure_subtype",
+        "adjudicated_on",
+        "adjudicator",
+        "excluded_from_scoring",
+        "judge_reference_suspect",
+        "reference_verdict",
+        "reference_basis",
+        "reasoning",
+        "judged_on_utc",
+    ]
+    assert (
+        (record["scenario_id"], record["variable"])
+        == (ruling["scenario_id"], ruling["variable"])
+        == ("scenario_122", "state_refundable_credits")
+    )
+    for field in (
+        "adjudicated_failure_source",
+        "adjudicated_failure_subtype",
+        "reference_verdict",
+        "reasoning",
+    ):
+        assert ruled[field] == ruling[field], field
+    assert ruled["reference_basis"] == record["unlisted_input"]
+    assert ruled["adjudicated_on"] == RULED_WAVE
+    assert ruled["adjudicator"] == "developer"
+    assert ruled["excluded_from_scoring"] is True
+    bound = _judge_evidence()["cases"][RULED_CASE]["current"]
+    day = ruled["judged_on_utc"]
+    assert (
+        ruled["judge_model"],
+        ruled["judge_failure_source"],
+        ruled["judge_failure_subtype"],
+        day,
+    ) == (
+        bound["judge_model"],
+        bound["case_failure_source"],
+        bound["case_failure_subtype"],
+        bound["judged_at_utc"][:10],
+    )
+    assert _flag_agrees(ruled, bound["reference_suspect"])
+    if RULED_CASE in verdicts:
+        assert {k: bound[k] for k in verdicts[RULED_CASE]} == verdicts[RULED_CASE]
+    else:
+        # Release 20261027's verdict for the case, as that release's judge
+        # provenance records it.
+        terra = {
+            v["case_id"]: v
+            for v in json.loads(
+                _file_at(RELEASE_20261027_COMMIT, "docs/terra/judge_provenance.json")
+            )["verdicts"]
+        }
+        assert (bound["verdict_sha256"], bound["judged_at_utc"]) == (
+            terra[RULED_CASE]["verdict_sha256"],
+            terra[RULED_CASE]["judged_at_utc"],
+        )
+        assert day <= last_judged < RULED_WAVE
+    # Each triage decision, as triage_entry writes it: the spec item's
+    # decision fields, the judge fields of the verdict the dating step lists
+    # for its case (bound to the judge provenance above, and the verdict its
+    # wave gives the case in the evidence), in TRIAGE_FIELDS order, with the
+    # reference verdict and basis only when it affirms a reference, which it
+    # does exactly when that verdict flags one.
+    bound_cases = _judge_evidence()["cases"]
+    for item, case in zip(triage, triaged):
+        found = verdicts[case]
+        assert found["judge_model"] == driver.JUDGE_MODEL, case
+        assert {k: bound_cases[case]["current"][k] for k in found} == found, case
+        affirms = item["reference_verdict"] == "affirmed"
+        assert found["reference_suspect"] is affirms, case
+        expected = {
+            "country": "us",
+            "scenario_id": item["scenario_id"],
+            "variable": item["variable"],
+            "judge_model": found["judge_model"],
+            "judge_failure_source": found["case_failure_source"],
+            "judge_failure_subtype": found["case_failure_subtype"],
+            "adjudicated_failure_source": item["adjudicated_failure_source"],
+            "adjudicated_failure_subtype": item["adjudicated_failure_subtype"],
+            "adjudicated_on": item["adjudicated_on"],
+            "adjudicator": "developer",
+            "judge_reference_suspect": found["reference_suspect"],
+            "reference_verdict": item["reference_verdict"],
+            "reference_basis": item["reference_basis"],
+            "reasoning": item["reasoning"],
+            "judged_on_utc": found["judged_at_utc"][:10],
+        }
+        fields = [
+            field
+            for field in driver.TRIAGE_FIELDS
+            if affirms or field not in ("reference_verdict", "reference_basis")
+        ]
+        assert list(entries[case]) == fields, case
+        assert entries[case] == {field: expected[field] for field in fields}, case
+    # The date conventions are release 20261027's with this release's waves
+    # named: the ruled wave, then the triage wave when there is one.
+    assert json.loads(_record_text(RELEASE_20261111_COMMIT))[
+        "date_conventions"
+    ] == driver.release_date_conventions(
+        json.loads(_record_text(RELEASE_20261027_COMMIT))["date_conventions"],
+        driver.decision_wave(triage),
+    )
+    earlier = json.loads(
+        _file_at(
+            RELEASE_20261027_COMMIT,
+            f"annotations/{RUN_LABEL}/us_wording-amendments.json",
+        )
+    )["amendments"]
+    listed = json.loads((ANNOTATIONS / "us_wording-amendments.json").read_text())[
+        "amendments"
+    ]
+    assert listed[: len(earlier)] == earlier
+    reasoning: dict[str, list[dict]] = {}
+    for item in listed[len(earlier) :]:
+        if item["field"] == "reasoning":
+            reasoning.setdefault(item["case_id"], []).append(item)
+    assert set(reasoning) <= set(verdicts) & set(base)
+    replaced = amended = 0
+    for case, before in base.items():
+        entry = entries[case]
+        decision = {
+            k: v
+            for k, v in entry.items()
+            if not k.startswith("judge") and k != "reasoning"
+        }
+        assert decision == {
+            k: v
+            for k, v in before.items()
+            if not k.startswith("judge") and k != "reasoning"
+        }, case
+        expected = before["reasoning"]
+        for item in reasoning.get(case, []):
+            assert expected.count(item["old"]) == 1, case
+            expected = expected.replace(item["old"], item["new"])
+        assert entry["reasoning"] == expected, case
+        amended += entry["reasoning"] != before["reasoning"]
+        current = verdicts.get(case)
+        if current is None:
+            assert entry == before, case
+            continue
+        assert (
+            entry["judge_model"],
+            entry["judge_failure_source"],
+            entry["judge_failure_subtype"],
+            entry.get("judge_rejudged_on") or entry.get("judged_on_utc"),
+        ) == (
+            current["judge_model"],
+            current["case_failure_source"],
+            current["case_failure_subtype"],
+            current["judged_at_utc"][:10],
+        ), case
+        assert _flag_agrees(entry, current["reference_suspect"]), case
+        history = entry["judge_previous"]
+        assert history[:-1] == before.get("judge_previous", []), case
+        assert (
+            history[-1]["judge_model"],
+            history[-1]["judge_failure_source"],
+            history[-1]["judge_failure_subtype"],
+            history[-1]["judged_on"],
+        ) == (
+            before["judge_model"],
+            before["judge_failure_source"],
+            before["judge_failure_subtype"],
+            before.get("judge_rejudged_on") or before.get("judged_on_utc"),
+        ), case
+        assert judge_ever_flagged(entry) == (
+            judge_ever_flagged(before) or bool(current["reference_suspect"])
+        ), case
+        replaced += 1
+    # Each listed case release 20261027 decided either fails an assert above
+    # or counts here; the others are d2180's case, when re-opened, and the
+    # triage cases. 39 restated decisions, each replacing release 20261027's
+    # verdict: the dating step lists 42 cases, the three triage cases among
+    # them, and not d2180's, whose verdict the stage carries from release
+    # 20261027. Each listed reasoning amendment changes its decision's text.
+    assert replaced == len(verdicts) - int(RULED_CASE in verdicts) - len(triaged) == 39
     assert amended == len(reasoning)
 
 

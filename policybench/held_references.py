@@ -277,13 +277,15 @@ def apply_held_references(
                     ),
                     None,
                 )
-            # As the flag gives them: a malformed cluster is listed, not coerced.
+            # A malformed cluster still gets a report entry.
+            predictions = cluster.get("predictions")
+            predictions = dict(predictions) if isinstance(predictions, dict) else {}
             listed = {
                 "answer": cluster.get("answer"),
                 "n_models": cluster.get("n_models"),
                 "n_top": cluster.get("n_top", 0),
                 "models": list(cluster.get("models") or []),
-                "predictions": dict(cluster.get("predictions") or {}),
+                "predictions": predictions,
             }
             if covering is None:
                 unexplained.append(listed)

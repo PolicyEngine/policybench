@@ -4,6 +4,7 @@
 // can keep the runtime values out of the JS bundle.
 
 export const MODEL_ORDER = [
+  "claude-fable-5.2",
   "claude-fable-5.1",
   "claude-fable-5",
   "claude-opus-5.5",
@@ -21,6 +22,8 @@ export const MODEL_ORDER = [
   "grok-4.7",
   "ox-alpha",
   "grok-build-0.1",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
   "gpt-6-astra",
   "gpt-6-sol",
   "gpt-6.1-sol",
@@ -32,6 +35,9 @@ export const MODEL_ORDER = [
   "gpt-5.5",
   "gpt-5.4-mini",
   "gpt-5.4-nano",
+  "gemini-4-neon",
+  "gemini-4-hydrogen",
+  "gemini-4-carbon",
   "gemini-4-argon",
   "gemini-3.1-pro-preview",
   "gemini-3.6-flash",
@@ -56,9 +62,11 @@ export const MODEL_ORDER = [
   "qwen-3.7-max",
   "muse-wonder",
   "muse-spark-1.3",
+  "ergo-1.0",
 ] as const;
 
 export const MODEL_LABELS: Record<string, string> = {
+  "claude-fable-5.2": "Claude Fable 5.2",
   "claude-fable-5.1": "Claude Fable 5.1",
   "claude-fable-5": "Claude Fable 5",
   "claude-opus-5.5": "Claude Opus 5.5",
@@ -76,6 +84,8 @@ export const MODEL_LABELS: Record<string, string> = {
   "grok-4.7": "Grok 4.7",
   "ox-alpha": "GLM-5.3-Flash (preview)",
   "grok-build-0.1": "Grok Build 0.1",
+  "gpt-6.2-astra": "GPT-6.2 Astra",
+  "gpt-6.2-sol": "GPT-6.2 Sol",
   "gpt-6-astra": "GPT-6 Astra",
   "gpt-6-sol": "GPT-6 Sol",
   "gpt-6.1-sol": "GPT-6.1 Sol",
@@ -111,10 +121,15 @@ export const MODEL_LABELS: Record<string, string> = {
   "muse-wonder": "Muse Wonder",
   "muse-spark-1.3": "Muse Spark 1.3",
   "gemini-4-argon": "Gemini 4 Argon",
+  "gemini-4-carbon": "Gemini 4 Carbon",
+  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+  "gemini-4-neon": "Gemini 4 Neon",
+  "ergo-1.0": "Ergo 1.0",
 };
 
 export type ProviderKey =
   | "alibaba"
+  | "amazon"
   | "anthropic"
   | "deepseek"
   | "google"
@@ -130,6 +145,7 @@ export type ProviderKey =
 // not). Mirrors policybench/paper_results.py MODEL_RELEASE_DATES, where each
 // date carries its source; update both together.
 export const MODEL_RELEASE_DATES: Record<string, string> = {
+  "claude-fable-5.2": "2026-11-09",
   "claude-fable-5.1": "2026-09-01",
   "claude-fable-5": "2026-06-09",
   "claude-opus-5.5": "2026-09-21",
@@ -149,6 +165,9 @@ export const MODEL_RELEASE_DATES: Record<string, string> = {
   "gemini-3.7-flash": "2026-08-13",
   "gemini-3.5-flash-lite": "2026-07-21",
   "gemini-4-argon": "2026-10-13",
+  "gemini-4-carbon": "2026-11-10",
+  "gemini-4-hydrogen": "2026-11-12",
+  "gemini-4-neon": "2026-11-18",
   "gemini-3.1-flash-lite-preview": "2026-03-03",
   "gpt-5.4-mini": "2026-03-17",
   "gpt-5.4-nano": "2026-03-17",
@@ -157,6 +176,9 @@ export const MODEL_RELEASE_DATES: Record<string, string> = {
   "gpt-6-sol": "2026-09-22",
   "gpt-6.1-sol": "2026-09-29",
   "gpt-6.1-terra": "2026-10-26",
+  "gpt-6.2-astra": "2026-11-17",
+  "gpt-6.2-sol": "2026-11-17",
+  "gpt-6.3-astra": "2026-12-11",
   "gpt-6-luna": "2026-09-22",
   "gpt-5.6-sol": "2026-07-09",
   "gpt-5.6-terra": "2026-07-09",
@@ -182,10 +204,12 @@ export const MODEL_RELEASE_DATES: Record<string, string> = {
   inkling: "2026-07-15",
   "muse-wonder": "2026-10-12",
   "muse-spark-1.3": "2026-09-02",
+  "ergo-1.0": "2026-12-01",
 };
 
 export const PROVIDER_LABELS: Record<ProviderKey, string> = {
   alibaba: "Alibaba",
+  amazon: "Amazon",
   anthropic: "Anthropic",
   deepseek: "DeepSeek",
   google: "Google",
@@ -211,6 +235,7 @@ export function getProviderForModel(model: string): ProviderKey | null {
   if (model.startsWith("minimax-")) return "minimax";
   if (model.startsWith("muse-")) return "meta";
   if (model.startsWith("qwen")) return "alibaba";
+  if (model.startsWith("ergo-")) return "amazon";
   if (model.startsWith("inkling")) return "thinkingmachines";
   return null;
 }
@@ -242,6 +267,7 @@ const FRONTIER_MODEL_GROUPS = [
   ["inkling"],
   ["qwen3.8-max", "qwen-3.7-max"],
   ["muse-wonder"],
+  ["ergo-1.0"],
 ] as const;
 
 export const FRONTIER_MODELS: readonly string[] = FRONTIER_MODEL_GROUPS.map(

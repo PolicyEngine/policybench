@@ -218,6 +218,70 @@ def test_a_flag_outside_the_wave_follows_each_verdict(trees):
     assert "judge_reference_suspect_source" not in out["judge_previous"][-1]
 
 
+@pytest.mark.parametrize("seed_flag", [False, True])
+def test_a_later_wave_decision_does_not_inherit_sept22_wave_flag(trees, seed_flag):
+    """A case dropped after an engine upgrade and decided anew in a later wave
+    does not carry flagged_sept22_wave.json from the replaced reference."""
+    stage, seed = trees
+    _write_case(seed, CASE, _verdict("llm_error", flag=seed_flag), "2026-11-11")
+    _write_case(stage, CASE, _verdict("llm_error", flag=False), "2026-12-01")
+    entry = {
+        "country": "us",
+        "scenario_id": "scenario_001",
+        "variable": "snap",
+        "judge_model": OPUS55,
+        "judge_failure_source": "llm_error",
+        "judge_failure_subtype": "state_local_rule",
+        "adjudicated_failure_source": "llm_error",
+        "adjudicated_failure_subtype": "state_local_rule",
+        "adjudicated_on": "2026-11-11",
+        "adjudicator": "developer",
+        "judge_reference_suspect": seed_flag,
+        "reasoning": "Decided anew after reference regeneration.",
+        "judged_on_utc": "2026-11-11",
+    }
+    (out,), _ = _run([entry], trees, wave=frozenset({KEY}))
+    assert out["judge_reference_suspect"] is False
+    assert "judge_reference_suspect_source" not in out
+    assert out["judge_previous"] == [
+        {
+            "judge_model": OPUS55,
+            "judge_failure_source": "llm_error",
+            "judge_failure_subtype": "state_local_rule",
+            "judge_reference_suspect": seed_flag,
+            "judged_on": "2026-11-11",
+        }
+    ]
+    verify_adjudications_keep_judge_verdicts([out], stage)
+    # Idempotent on rerun after judge_previous is populated.
+    (again,), changes = _run([out], trees, wave=frozenset({KEY}))
+    assert again == out and changes == []
+
+
+def test_a_restated_in_place_entry_keeps_its_sept22_wave_flag(trees):
+    """An entry restated in place on a later day (like scenario_051 on
+    2026-10-06) still carries a 2026-09-23 verdict in judge_previous, so its
+    2026-09-22 wave flag stays recorded."""
+    stage, seed = trees
+    _write_case(seed, CASE, _verdict("llm_error", flag=False), "2026-11-11")
+    _write_case(stage, CASE, _verdict("llm_error", flag=False), "2026-12-01")
+    entry = _entry(
+        adjudicated_on="2026-10-06",
+        judge_failure_source="llm_error",
+        judge_rejudged_on="2026-11-11",
+        judge_reference_suspect_source=restate.FLAG_SOURCE_EARLIER_RUN,
+    )
+    (out,), _ = _run([entry], trees, wave=frozenset({KEY}))
+    assert out["judge_reference_suspect"] is True
+    assert out["judge_reference_suspect_source"] == restate.FLAG_SOURCE_EARLIER_RUN
+    assert out["judge_previous"][-1]["judge_reference_suspect"] is True
+    assert (
+        out["judge_previous"][-1]["judge_reference_suspect_source"]
+        == restate.ITEM_FLAG_SOURCE
+    )
+    verify_adjudications_keep_judge_verdicts([out], stage)
+
+
 def test_a_new_flag_without_a_reference_verdict_stops(trees):
     stage, seed = trees
     _write_case(seed, CASE, _verdict("llm_error"), "2026-09-29")

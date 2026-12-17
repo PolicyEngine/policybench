@@ -13,6 +13,7 @@ from policybench.config import (
     DEFAULT_PROGRAM_SET,
     MODELS,
     PROGRAMS,
+    SEED,
     get_programs,
 )
 from policybench.judge_template import (
@@ -75,6 +76,14 @@ def _slice_scenarios(scenarios: list, start: int, end: int | None) -> list:
     return scenarios[start:end]
 
 
+def _check_manifest_country(scenarios: list, country: str) -> None:
+    if any(scenario.country != country for scenario in scenarios):
+        raise SystemExit(
+            "Scenario manifest country does not match the requested "
+            f"`--country={country}`."
+        )
+
+
 def _load_eval_scenarios(args) -> list:
     from policybench.scenarios import generate_scenarios, load_scenarios_from_manifest
 
@@ -88,11 +97,15 @@ def _load_eval_scenarios(args) -> list:
             )
         return generate_scenarios(
             n=args.num_scenarios,
-            seed=args.seed,
+            seed=SEED if args.seed is None else args.seed,
             excluded_household_ids=excluded_household_ids,
             country=args.country,
         )
 
+    if args.seed is not None or args.exclude_scenario_manifest is not None:
+        raise SystemExit(
+            "--seed and --exclude-scenario-manifest require --regenerate-scenarios."
+        )
     manifest_path = Path(args.scenario_manifest)
     if not manifest_path.exists():
         raise SystemExit(
@@ -108,11 +121,7 @@ def _load_eval_scenarios(args) -> list:
             f"`--num-scenarios` is {args.num_scenarios}. Use the manifest size "
             "or regenerate scenarios explicitly."
         )
-    if any(scenario.country != args.country for scenario in scenarios):
-        raise SystemExit(
-            "Scenario manifest country does not match the requested "
-            f"`--country={args.country}`."
-        )
+    _check_manifest_country(scenarios, args.country)
     return scenarios
 
 
@@ -120,14 +129,18 @@ def _load_reference_scenarios(args) -> tuple[list, str | None]:
     from policybench.scenarios import generate_scenarios, load_scenarios_from_manifest
 
     if args.scenario_manifest:
-        scenarios = load_scenarios_from_manifest(args.scenario_manifest)
-        if any(scenario.country != args.country for scenario in scenarios):
+        if args.seed is not None or args.exclude_scenario_manifest is not None:
             raise SystemExit(
-                "Scenario manifest country does not match the requested "
-                f"`--country={args.country}`."
+                "Cannot use --seed or --exclude-scenario-manifest with "
+                "--scenario-manifest. Omit the manifest to sample households."
             )
+        scenarios = load_scenarios_from_manifest(args.scenario_manifest)
+        _check_manifest_country(scenarios, args.country)
         return scenarios, args.scenario_manifest
 
+    # Keep the seed in the reference metadata in sync with the sample.
+    if args.seed is None:
+        args.seed = SEED
     excluded_household_ids = None
     if args.exclude_scenario_manifest:
         from policybench.scenarios import load_excluded_household_ids
@@ -157,7 +170,7 @@ def main():
         "-o", "--output", default="results/local/reference_outputs.csv"
     )
     gt_parser.add_argument("-n", "--num-scenarios", type=int, default=100)
-    gt_parser.add_argument("--seed", type=int, default=42)
+    gt_parser.add_argument("--seed", type=int)
     gt_parser.add_argument(
         "--country",
         choices=sorted(COUNTRY_PROGRAMS),
@@ -221,7 +234,7 @@ def main():
         default="results/local/no_tools/predictions.csv",
     )
     nt_parser.add_argument("-n", "--num-scenarios", type=int, default=100)
-    nt_parser.add_argument("--seed", type=int, default=42)
+    nt_parser.add_argument("--seed", type=int)
     nt_parser.add_argument(
         "--country",
         choices=sorted(COUNTRY_PROGRAMS),
@@ -304,7 +317,7 @@ def main():
         help="Directory for per-run prediction CSVs",
     )
     ntr_parser.add_argument("-n", "--num-scenarios", type=int, default=100)
-    ntr_parser.add_argument("--seed", type=int, default=42)
+    ntr_parser.add_argument("--seed", type=int)
     ntr_parser.add_argument(
         "--country",
         choices=sorted(COUNTRY_PROGRAMS),
@@ -382,6 +395,19 @@ def main():
     )
 
     # Chunked eval no tools
+    merge_parser = subparsers.add_parser(
+        "merge-model-outputs",
+        help="Combine existing by_model CSVs and call ledgers without running models",
+    )
+    merge_parser.add_argument("-o", "--output-dir", required=True)
+    merge_parser.add_argument(
+        "--model",
+        action="append",
+        dest="models",
+        required=True,
+        help="Repeat for every model in the combined predictions.csv",
+    )
+
     chunked_parser = subparsers.add_parser(
         "eval-no-tools-chunked",
         help="Run resumable chunked AI-alone evaluation against a saved manifest",
@@ -408,7 +434,8 @@ def main():
         "--model",
         action="append",
         dest="models",
-        help="Restrict evaluation to one or more configured model names",
+        required=True,
+        help="Model to evaluate. Repeat for each model in this group.",
     )
     chunked_parser.add_argument(
         "--program-set",
@@ -623,7 +650,7 @@ def main():
         "--prototype",
         action="store_true",
         help="Use the 2026-10-05 prototype's parameters (answers truncated to "
-        "whole dollars, eligibility outputs never flagged); explicit flags "
+        "whole dollars, dollar tolerance for eligibility outputs); explicit flags "
         "still override",
     )
     consensus_parser.add_argument("--min-models", type=int, default=None)
@@ -640,8 +667,9 @@ def main():
         "--binary-outputs",
         choices=["mismatch", "skip"],
         default=None,
-        help="Eligibility outputs: wrong when the flag differs (mismatch, the "
-        "default) or judged by the dollar tolerance and so never flagged (skip)",
+        help="For eligibility outputs, mismatch (default) checks exact equality. "
+        "With skip, the trigger applies the dollar tolerance to eligibility "
+        "outputs too. A 0/1 difference exceeds any tolerance under $1.",
     )
 
     adversary_prepare_parser = subparsers.add_parser(
@@ -895,8 +923,8 @@ def main():
     analyze_parser.add_argument(
         "-s",
         "--scenario-manifest",
-        default="results/local/scenarios.csv",
-        help="CSV file with scenario metadata for dashboard export",
+        help="CSV file with scenario metadata for dashboard export. "
+        "If omitted, use results/local/scenarios.csv when available.",
     )
     analyze_parser.add_argument(
         "-o",
@@ -904,7 +932,13 @@ def main():
         default="results/local/analysis",
         help="Directory for exported local analysis artifacts",
     )
-    analyze_parser.add_argument(
+    analysis_output = analyze_parser.add_mutually_exclusive_group()
+    analysis_output.add_argument(
+        "--sample-weights",
+        action="store_true",
+        help="Use sample weights for local analysis and skip dashboard export.",
+    )
+    analysis_output.add_argument(
         "--app-data-output",
         default="app/src/data.json",
         help="Frontend dashboard payload path",
@@ -924,7 +958,7 @@ def main():
     )
     runstore_sub = runstore_parser.add_subparsers(dest="runstore_command")
     runstore_import_parser = runstore_sub.add_parser(
-        "import", help="Import a run directory's predictions.csv into a SQLite db."
+        "import", help="Import one run. Identical imports preserve later repairs."
     )
     runstore_import_parser.add_argument(
         "--run-dir",
@@ -939,10 +973,14 @@ def main():
     runstore_import_parser.add_argument(
         "--run-id",
         default=None,
-        help="Run id to assign (default: inferred from CSV or run-dir name).",
+        help=(
+            "Override the CSV or directory ID. Export uses this ID if the CSV "
+            "has a run_id column. Import rejects mixed IDs even with an override."
+        ),
     )
     runstore_export_parser = runstore_sub.add_parser(
-        "export", help="Export a run's predictions back to CSV (byte-identical)."
+        "export",
+        help="Write current predictions to CSV. Output bytes can differ from input.",
     )
     runstore_export_parser.add_argument("--db", required=True, help="SQLite db path.")
     runstore_export_parser.add_argument(
@@ -952,7 +990,12 @@ def main():
         "-o", "--output", required=True, help="Destination CSV (.gz to compress)."
     )
     runstore_status_parser = runstore_sub.add_parser(
-        "status", help="Show counts by model/status and the missing-case count."
+        "status",
+        help=(
+            "Count gaps using observed models, scenarios and outputs only. "
+            "SQL resume counts null predictions as missing even when CSV resume "
+            "accepts them."
+        ),
     )
     runstore_status_parser.add_argument("--db", required=True, help="SQLite db path.")
     runstore_status_parser.add_argument(
@@ -1023,6 +1066,17 @@ def main():
         help="Validate and write the pointer without uploading",
     )
 
+    from policybench import release_tags
+
+    release_commit_parser = subparsers.add_parser(
+        "release-commit", help=release_tags.RELEASE_COMMIT_HELP
+    )
+    release_tags.configure_release_commit_parser(release_commit_parser)
+    seal_release_parser = subparsers.add_parser(
+        "seal-release", help=release_tags.SEAL_HELP
+    )
+    release_tags.configure_seal_parser(seal_release_parser)
+
     run_parser = subparsers.add_parser(
         "run",
         help="Supervised benchmark run: per-scenario work queue, adaptive "
@@ -1031,9 +1085,12 @@ def main():
     run_parser.add_argument("--model", required=True, help="Model key from config")
     run_parser.add_argument("--scenario-manifest", required=True)
     run_parser.add_argument("--run-dir", required=True)
+
+    from policybench.supervisor import parse_budget_usd
+
     run_parser.add_argument(
         "--budget-usd",
-        type=float,
+        type=parse_budget_usd,
         default=None,
         help="Stop dispatching at 90%% of this spend; omit for no cap",
     )
@@ -1131,11 +1188,12 @@ def main():
         and args.use_cache
     ):
         from policybench.cache import CacheDirError, enable_cache
+        from policybench.redaction import redact
 
         try:
             enable_cache()
         except CacheDirError as exc:
-            raise SystemExit(str(exc)) from exc
+            raise SystemExit(redact(str(exc))) from exc
 
     if args.command == "uk-audit-sample":
         from policybench.uk_audit import UK_AUDIT_SEED, write_uk_audit_sample
@@ -1262,6 +1320,7 @@ def main():
         print(
             f"{state.model}: {len(state.completed)}/{state.total} scenarios, "
             f"${state.spent_usd:.2f} spent"
+            + (" (stale or incomplete)" if supervisor.spent_usd_stale else "")
         )
         if supervisor.projection_warning:
             print(f"WARNING: {supervisor.projection_warning}")
@@ -1284,6 +1343,10 @@ def main():
         print(text)
         if args.report_output:
             Path(args.report_output).write_text(text)
+        if report.aborted:
+            if args.report_output:
+                print(f"Onboarding aborted. Report saved to {args.report_output}")
+            raise SystemExit(1)
 
     elif args.command == "fold-board":
         from policybench.fold_board import fold_board
@@ -1338,6 +1401,14 @@ def main():
             )
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
+        if stopped := df.attrs.get("fatal_models"):
+            print(f"Fatal provider stop for {', '.join(stopped)}.")
+            if not df.empty:
+                print(f"Partial predictions saved to {args.output}")
+            else:
+                print("No predictions saved.")
+            print(f"Resume metadata saved to {args.output}.meta.json")
+            raise SystemExit(1)
         df.to_csv(args.output, index=False)
         print(f"No-tools predictions saved to {args.output}")
 
@@ -1366,6 +1437,22 @@ def main():
         print(f"Repeated no-tools predictions saved to {args.output_dir}")
         print(f"Total rows: {len(df)}")
 
+    elif args.command == "merge-model-outputs":
+        from policybench.chunked_eval import merge_model_outputs
+
+        directory = Path(args.output_dir)
+        models = list(_parse_models(args.models))
+        try:
+            merge_model_outputs(
+                model_output_paths=[
+                    directory / "by_model" / f"{m}.csv" for m in models
+                ],
+                output_path=directory / "predictions.csv",
+                expected_models=models,
+            )
+        except (OSError, ValueError) as exc:
+            raise SystemExit(str(exc)) from exc
+
     elif args.command == "eval-no-tools-chunked":
         from policybench.chunked_eval import run_chunked_eval
 
@@ -1392,6 +1479,7 @@ def main():
         from policybench.scenarios import load_scenarios_from_manifest
 
         scenarios = load_scenarios_from_manifest(args.scenario_manifest)
+        _check_manifest_country(scenarios, args.country)
         programs = get_programs(args.country, args.program_set)
         models = _parse_models(args.models)
         run_dir = Path(args.output_dir)
@@ -1473,7 +1561,10 @@ def main():
         from policybench.audit import collect_audit
 
         country_dir = Path(args.country_dir)
-        out = collect_audit(country_dir, Path(args.audit_dir))
+        try:
+            out = collect_audit(country_dir, Path(args.audit_dir))
+        except FileNotFoundError as exc:
+            raise SystemExit(str(exc)) from exc
         template, prompt_hash = out["template"], out["prompt_hash"]
         if not (template.empty and prompt_hash.empty):
             # A verdict judged on other words than its prompt.md's is not
@@ -1562,6 +1653,8 @@ def main():
     elif args.command == "adversary-prepare":
         from policybench.consensus import load_payload
         from policybench.reference_adversary import (
+            STAGE1_PROMPT,
+            _case_id,
             build_adversary_cases,
             load_derivations,
             prepare_adversary,
@@ -1580,6 +1673,7 @@ def main():
         # Held references first, so "not flagged" means not flagged at all.
         unheld = flags
         held_report = None
+        protected_ids = {_case_id(args.country, sid, var) for sid, var in skipped}
         if args.held_references:
             from policybench.consensus import (
                 ConsensusParams,
@@ -1590,7 +1684,6 @@ def main():
                 apply_held_references,
                 load_held_references,
             )
-            from policybench.reference_adversary import STAGE1_PROMPT
 
             # A hold is checked against the payload it is applied with, so the
             # flags must be that payload's: flags from an older payload would
@@ -1628,26 +1721,7 @@ def main():
             held_cases = build_adversary_cases(
                 payload, [flag for flag in flags if id(flag) not in unheld_ids]
             )
-            # Preparing removes the directory of a case no longer listed.
-            # Preparation itself writes only the stage-1 prompt there, so
-            # anything else is a runner's: a verdict, or what an interrupted
-            # run left behind.
-            runner_files = [
-                case.case_id
-                for case in held_cases
-                if (adversary_dir / "cases" / case.case_id).is_dir()
-                and any(
-                    child.name != STAGE1_PROMPT
-                    for child in (adversary_dir / "cases" / case.case_id).iterdir()
-                )
-            ]
-            if runner_files:
-                raise SystemExit(
-                    f"adversary-prepare: {adversary_dir} holds a runner's files "
-                    f"for cells now listed as held ({', '.join(runner_files)}), and "
-                    "preparing would delete them; prepare into a new directory "
-                    "or move those case directories aside"
-                )
+            protected_ids.update(case.case_id for case in held_cases)
             for row in held_report["not_applied"]:
                 # A record that no longer applies leaves its cell to the pass,
                 # which judges it unless another audit covers it.
@@ -1661,6 +1735,21 @@ def main():
                 "payload_sha256": payload_sha256,
                 **held_report,
             }
+        # Preparation removes unlisted cases. Only the stage-1 prompt belongs
+        # to preparation itself. A runner may have left other files mid-run.
+        runner_files = []
+        for case_id in sorted(protected_ids):
+            case_dir = adversary_dir / "cases" / case_id
+            if case_dir.is_dir() and any(
+                child.name != STAGE1_PROMPT for child in case_dir.iterdir()
+            ):
+                runner_files.append(case_id)
+        if runner_files:
+            raise SystemExit(
+                f"adversary-prepare: {adversary_dir} holds a runner's files for "
+                f"cells now listed as held or skipped ({', '.join(runner_files)}). "
+                "Prepare into a new directory or move those case directories aside."
+            )
         kept = [f for f in unheld if (f["scenario_id"], f["variable"]) not in skipped]
         derivations = (
             load_derivations(Path(args.annotations_dir), args.country)
@@ -1848,6 +1937,11 @@ def main():
             print(f"{name}: {path}")
 
     elif args.command == "analyze":
+        if args.scenario_manifest is None:
+            args.scenario_manifest = "results/local/scenarios.csv"
+        elif not Path(args.scenario_manifest).is_file():
+            raise SystemExit(f"Scenario manifest not found at {args.scenario_manifest}")
+
         import pandas as pd
 
         from policybench.analysis import (
@@ -1855,50 +1949,67 @@ def main():
             build_scenario_prompt_map,
             export_analysis,
             export_dashboard_data,
+            reference_prompt_variables,
+            validate_dashboard_weights,
         )
-        from policybench.eval_no_tools import load_repeated_predictions
         from policybench.full_run_export import (
+            PREDICTION_KEY_DTYPES,
             ReferenceProvenanceError,
             reference_policyengine_bundles,
             resolve_reference_digest,
+            validate_unique_prediction_rows,
         )
         from policybench.reference_exclusions import (
             exclusions_path_for,
             load_reference_exclusions,
+            read_reference_csv,
+            resolve_reference_path,
             split_reference,
         )
 
-        gt = pd.read_csv(args.ground_truth)
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
+        reference_path = resolve_reference_path(args.ground_truth)
         reference_exclusions = load_reference_exclusions(
-            exclusions_path_for(Path(args.ground_truth))
+            exclusions_path_for(reference_path)
         )
+        gt = read_reference_csv(
+            reference_path,
+            reference_exclusions,
+            dtype=PREDICTION_KEY_DTYPES,
+        )
+        reference_variables = reference_prompt_variables(gt)
         gt, excluded_reference = split_reference(gt, reference_exclusions)
         if not excluded_reference.empty:
             print(
                 f"reference exclusions: {len(excluded_reference)} outputs removed "
                 "from scoring (reference_exclusions.json)"
             )
-        no_tools = pd.read_csv(args.predictions)
+        no_tools = pd.read_csv(args.predictions, dtype=PREDICTION_KEY_DTYPES)
+        validate_unique_prediction_rows(no_tools)
         repeated_predictions = None
         if args.runs_dir:
+            from policybench.eval_no_tools import load_repeated_predictions
+
             repeated_predictions = load_repeated_predictions(args.runs_dir)
+            validate_unique_prediction_rows(repeated_predictions, per_run=True)
 
         scenario_manifest_path = Path(args.scenario_manifest)
         scenarios = None
         policyengine_bundles = None
         if scenario_manifest_path.exists():
-            scenarios = pd.read_csv(scenario_manifest_path)
+            scenarios = pd.read_csv(scenario_manifest_path, dtype=PREDICTION_KEY_DTYPES)
             country = (
                 str(scenarios["country"].dropna().iloc[0]).lower()
                 if "country" in scenarios.columns
                 and not scenarios["country"].dropna().empty
                 else "us"
             )
+            if not args.sample_weights:
+                country = validate_dashboard_weights(gt, scenarios)
             try:
                 policyengine_bundles = reference_policyengine_bundles(
-                    Path(args.ground_truth),
+                    Path(reference_path),
                     country,
                     require_digest=True,
                     manifest_reference_sha256=resolve_reference_digest(
@@ -1913,8 +2024,8 @@ def main():
             no_tools,
             scenarios=scenarios,
             repeated_predictions=repeated_predictions,
+            sample_weights=args.sample_weights,
         )
-        exported = export_analysis(analysis, args.output_dir)
         if scenarios is not None:
             manifest_ids = set(scenarios["scenario_id"])
             gt_ids = set(gt["scenario_id"])
@@ -1931,9 +2042,13 @@ def main():
                     "Prediction file contains scenario ids not present in the "
                     f"scenario manifest: {missing}"
                 )
+        exported = export_analysis(analysis, args.output_dir)
+        if args.sample_weights:
+            print("Using sample weights for local analysis. Dashboard export skipped.")
+        elif scenarios is not None:
             scenario_prompts = build_scenario_prompt_map(
                 scenarios,
-                gt["variable"].drop_duplicates().tolist(),
+                reference_variables,
             )
             dashboard_path = export_dashboard_data(
                 gt,
@@ -1985,13 +2100,15 @@ def main():
         import json as json_module
 
         from policybench.dashboard_schema import validate_dashboard_payload
+        from policybench.publish_dashboard import PublishError, load_dashboard_json
 
         payload_path = Path(args.path)
         if not payload_path.exists():
             raise SystemExit(f"Missing dashboard payload: {payload_path}")
         try:
-            payload = json_module.loads(payload_path.read_text(encoding="utf-8"))
-        except json_module.JSONDecodeError as exc:
+            # The publisher's own parser, so NaN and Infinity fail here too.
+            payload = load_dashboard_json(payload_path.read_bytes())
+        except (json_module.JSONDecodeError, PublishError) as exc:
             raise SystemExit(f"{payload_path} is not valid JSON: {exc}") from exc
         # The CLI check is the pre-publish gate, so it matches
         # publish-dashboard strictness: wrong answers need judge annotations.
@@ -2019,6 +2136,16 @@ def main():
         print(f"{action} {args.source} -> {pointer['url']}")
         print(f"sha256: {pointer['sha256']}")
         print(f"Pointer written to {args.pointer_output}")
+
+    elif args.command == "release-commit":
+        from policybench.release_tags import run_release_commit
+
+        run_release_commit(args)
+
+    elif args.command == "seal-release":
+        from policybench.release_tags import run_seal
+
+        run_seal(args)
 
     elif args.command == "unlisted-input-sweep":
         from policybench.unlisted_input_sweep import run as run_unlisted_input_sweep

@@ -1,0 +1,40 @@
+{
+  "inputs": {
+    "astra": {
+      "run": "gpt62-runs/astra/run",
+      "sha256": {
+        "predictions.csv": "117e102b8bc70b4f4ef3cdcd14238b92b721f340a4f3e2907e92fc1936ca1c3f",
+        "run_state.json": "0eee8ff75f1c9b55098705d4b0a0b97727760bd082275fa0359c05fa1024e2e3"
+      }
+    },
+    "carbon": {
+      "run": "carbon-runs/carbon/run",
+      "sha256": {
+        "predictions.csv": "3a822b713560c9ac04ace33b1a08b804973bed59d9e4053544a2b5f64f7aed54",
+        "run_state.json": "3eb78fb4cf71d4ebba06b1a6a022f96a925188d717b1ca7d0d44183d877c6958"
+      }
+    },
+    "hydrogen": {
+      "run": "hydrogen-runs/hydrogen/run",
+      "sha256": {
+        "predictions.csv": "b1ac4db7afd227e5d1bd7f0e0d218ffca3c22aeed62cd326920f0e0f78582b08",
+        "run_state.json": "84607db09d397e4640cbc06d0c053551d3c5f0c19b896c69b673080b92465f4b"
+      }
+    },
+    "neon": {
+      "run": "neon-runs/neon/run",
+      "sha256": {
+        "predictions.csv": "ca49184c5daac94f1c7a58fba514a21a7572501ab81b403927d24c05933ff4c3",
+        "run_state.json": "9ff21abe3c888ea5e45c562467d7726c2a18da5882c0245d8330c9cd1b8b8381"
+      }
+    },
+    "sol": {
+      "run": "gpt62-runs/sol/run",
+      "sha256": {
+        "predictions.csv": "cf8ea16b3bfef938ec831c7289398fbd1b1319db8f4962a3958c36c82e1c2963",
+        "run_state.json": "77d6cafa250d04eddf431683f1092f313e6f448bbb399a00b0331f97e7c05c67"
+      }
+    }
+  },
+  "note": "The sha256 of each new model's supervised run files as the run finished, written by scripts/finish_adds1125.py --step pin-inputs from the run directory. prepare copies them into the stage's inputs/<slug>/; export and the freeze refuse a staged copy that is not these bytes, and read this file as committed at HEAD."
+}

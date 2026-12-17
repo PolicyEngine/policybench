@@ -16,6 +16,7 @@ import litellm
 from litellm.caching.caching import Cache
 
 from policybench.model_cards import PROMPT_CONTRACT_VERSION
+from policybench.redaction import redact
 
 # Resolved relative to the process CWD unless POLICYBENCH_CACHE_DIR is set.
 # Chunked/resumed runs shell out to subprocesses that inherit the parent CWD, so
@@ -876,11 +877,11 @@ def _make_private_dirs(path: str) -> None:
 def _check_no_reexpansion(path: str) -> None:
     # diskcache.Cache runs expandvars on the directory it is given; the path
     # handed to it must come through unchanged.
-    expanded = os.path.expandvars(path)
-    if expanded != path:
+    if os.path.expandvars(path) != path:
+        # The expansion could be an arbitrary environment secret.
         raise CacheDirError(
-            f"Can't use {path} as the LiteLLM disk cache: diskcache would expand "
-            f"the $ in it and open {expanded} instead."
+            f"Can't use {redact(path)} as the LiteLLM disk cache: diskcache "
+            "would expand the $ in it again."
         )
 
 

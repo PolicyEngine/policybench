@@ -1,8 +1,11 @@
 """AI-alone evaluation using LiteLLM (no tools provided)."""
 
+import copy
+import functools
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -35,6 +38,8 @@ from policybench.model_cards import (
     card_for,
     completion_budget_ceiling_for,
     explanation_chunk_size_for,
+    openrouter_routing_for,
+    resolve_openrouter_alias,
 )
 from policybench.policyengine_runtime import resolve_policyengine_bundles
 from policybench.prompts import (
@@ -43,6 +48,7 @@ from policybench.prompts import (
     make_no_tools_batch_prompt,
     make_no_tools_batch_repair_prompt,
 )
+from policybench.redaction import redact
 from policybench.scenarios import Scenario, scenario_to_dict
 from policybench.spec import expand_programs_for_scenario, metric_type_for_output
 from policybench.spend_ledger import (
@@ -111,6 +117,7 @@ NO_TOOLS_RESULT_COLUMNS = (
 _LOCAL_CLAUDE_MODELS = (
     "claude-fable-5",
     "claude-fable-5.1",
+    "claude-fable-5.2",
     "claude-opus-5.5",
     "claude-sonnet-5.5",
     "claude-haiku-5.5",
@@ -146,59 +153,98 @@ def _gpt_responses_cache_rates(prices: dict[str, float]) -> tuple[float, float]:
     """Per-token cache read and write rates of a Responses-API GPT model.
 
     The default is the GPT-5.6 line's structure: cache reads at a tenth of
-    input and cache writes at 1.25x. GPT-6.1 Sol and GPT-6.1 Terra list cache
-    reads at a twentieth (their ``PRICE_OVERRIDES_PER_1M`` entries), so an
-    override's own ``cache_read`` or ``cache_write`` rate replaces the
-    default. The caller doubles both above 272k prompt tokens, as it does
-    input.
+    input and cache writes at 1.25x. GPT-6.1 Sol, GPT-6.1 Terra, GPT-6.2 Astra,
+    GPT-6.2 Sol and GPT-6.3 Astra list cache reads at a twentieth of input.
+    For GPT-6.3 Astra, see https://developers.openai.com/api/docs/pricing,
+    read 2026-12-11. A ``PRICE_OVERRIDES_PER_1M`` entry's own ``cache_read``
+    or ``cache_write`` rate replaces the default. The caller doubles both
+    above 272k prompt tokens, as it does input.
     """
     read = prices.get("cache_read", prices["input"] * 0.1) / 1_000_000
     write = prices.get("cache_write", prices["input"] * 1.25) / 1_000_000
     return read, write
 
 
-# LiteLLM's bundled model map predates the GPT-5.6 release. Without a
-# local entry it cannot infer that the unprefixed public API ids belong to
-# OpenAI, so requests fail before reaching the provider. Keep these entries
-# minimal and grounded in OpenAI's published model/pricing pages; a future
-# LiteLLM map entry takes precedence automatically.
-for _model_id in GPT_RESPONSES_MODELS.values():
-    if _model_id in litellm.model_cost:
-        continue
-    _prices = PRICE_OVERRIDES_PER_1M[_model_id]
-    _input_cost = _prices["input"] / 1_000_000
-    _output_cost = _prices["output"] / 1_000_000
-    _cache_read_cost, _cache_write_cost = _gpt_responses_cache_rates(_prices)
-    litellm.register_model(
-        {
-            _model_id: {
-                "max_tokens": 128000,
-                "max_input_tokens": 1050000,
-                "max_output_tokens": 128000,
-                "input_cost_per_token": _input_cost,
-                "output_cost_per_token": _output_cost,
-                "cache_read_input_token_cost": _cache_read_cost,
-                "cache_creation_input_token_cost": _cache_write_cost,
-                "input_cost_per_token_above_272k_tokens": _input_cost * 2,
-                "cache_read_input_token_cost_above_272k_tokens": _cache_read_cost * 2,
-                "output_cost_per_token_above_272k_tokens": _output_cost * 1.5,
-                "litellm_provider": "openai",
-                "mode": "chat",
-                "supported_endpoints": [
-                    "/v1/chat/completions",
-                    "/v1/batch",
-                    "/v1/responses",
-                ],
-                "supports_function_calling": True,
-                "supports_parallel_function_calling": True,
-                "supports_prompt_caching": True,
-                "supports_reasoning": True,
-                "supports_response_schema": True,
-                "supports_tool_choice": True,
-                "supports_vision": True,
-            }
-        }
-    )
+# Each Responses-API GPT id's maximum input tokens. OpenAI's model page for
+# every id lists a 1,050,000-token context window, "Maximum input tokens:
+# 922,000" and 128,000 maximum output tokens
+# (developers.openai.com/api/docs/models/<id>; read 2026-11-20 for the
+# GPT-5.6, GPT-6 and GPT-6.1 ids and 2026-11-17 for the GPT-6.2 ids).
+# GPT-6.3 Astra lists the same limits
+# (https://developers.openai.com/api/docs/models/gpt-6.3-astra, read 2026-12-11).
+# LiteLLM's max_input_tokens is the input limit, not the context window.
+# No PolicyBench request takes its size from the value (checked against
+# litellm 1.95.0). PolicyBench sends these ids to the Responses API, through
+# litellm.responses or OpenAI Batch, with its own max_output_tokens. LiteLLM
+# copies the value into the model info it loads for a call, but its routing
+# and its price for these ids come out the same whatever the value is. And
+# PolicyBench calls neither litellm.trim_messages nor LiteLLM's Router.
+GPT_RESPONSES_MAX_INPUT_TOKENS = {
+    "gpt-5.6-sol": 922_000,
+    "gpt-5.6-terra": 922_000,
+    "gpt-5.6-luna": 922_000,
+    "gpt-6-astra": 922_000,
+    "gpt-6-sol": 922_000,
+    "gpt-6-luna": 922_000,
+    "gpt-6.1-sol": 922_000,
+    "gpt-6.1-terra": 922_000,
+    "gpt-6.2-astra": 922_000,
+    "gpt-6.2-sol": 922_000,
+    "gpt-6.3-astra": 922_000,
+}
+
+
+def _gpt_responses_model_entry(model_id: str) -> dict:
+    """The local LiteLLM model-map entry of a Responses-API GPT id."""
+    prices = PRICE_OVERRIDES_PER_1M[model_id]
+    input_cost = prices["input"] / 1_000_000
+    output_cost = prices["output"] / 1_000_000
+    cache_read_cost, cache_write_cost = _gpt_responses_cache_rates(prices)
+    return {
+        "max_tokens": 128000,
+        "max_input_tokens": GPT_RESPONSES_MAX_INPUT_TOKENS[model_id],
+        "max_output_tokens": 128000,
+        "input_cost_per_token": input_cost,
+        "output_cost_per_token": output_cost,
+        "cache_read_input_token_cost": cache_read_cost,
+        "cache_creation_input_token_cost": cache_write_cost,
+        "input_cost_per_token_above_272k_tokens": input_cost * 2,
+        "cache_read_input_token_cost_above_272k_tokens": cache_read_cost * 2,
+        "output_cost_per_token_above_272k_tokens": output_cost * 1.5,
+        "litellm_provider": "openai",
+        "mode": "chat",
+        "supported_endpoints": [
+            "/v1/chat/completions",
+            "/v1/batch",
+            "/v1/responses",
+        ],
+        "supports_function_calling": True,
+        "supports_parallel_function_calling": True,
+        "supports_prompt_caching": True,
+        "supports_reasoning": True,
+        "supports_response_schema": True,
+        "supports_tool_choice": True,
+        "supports_vision": True,
+    }
+
+
+def _register_gpt_responses_models() -> None:
+    """Register each Responses-API GPT id LiteLLM's model map lacks.
+
+    LiteLLM's bundled model map can lag a new GPT release (litellm 1.95.0's
+    carries GPT-5.6 Sol, Terra and Luna but no GPT-6 id). Without a local
+    entry it cannot infer that the unprefixed public API ids belong to
+    OpenAI, so requests fail before reaching the provider. Keep these entries
+    minimal and grounded in OpenAI's published model/pricing pages; a LiteLLM
+    map entry takes precedence automatically.
+    """
+    for model_id in GPT_RESPONSES_MODELS.values():
+        if model_id in litellm.model_cost:
+            continue
+        litellm.register_model({model_id: _gpt_responses_model_entry(model_id)})
+
+
+_register_gpt_responses_models()
 
 
 def _env_int(name: str, default: int, env: dict | None = None) -> int:
@@ -241,6 +287,7 @@ CLAUDE_REQUEST_TIMEOUT_SECONDS = _env_int(
 THINKING_DEFAULT_CLAUDE_MODELS = (
     "claude-fable-5",
     "claude-fable-5-1",
+    "claude-fable-5-2",
     "claude-sonnet-5",
     "claude-opus-5",
     "claude-opus-5-5",
@@ -288,6 +335,23 @@ THINKING_CLAUDE_MAX_COMPLETION_TOKENS_CAP = 16384
 # launch through the v1.x runs (recorded in the manuscript's snapshot
 # config); the pin was removed so every model runs unconfigured.
 REASONING_EFFORT_OVERRIDES: dict[str, str] = {}
+# Sensitivity-run escape hatch, sibling of POLICYBENCH_TOOL_CHOICE:
+# POLICYBENCH_REASONING_EFFORT_OVERRIDE=<litellm id>=<effort> (for example
+# claude-opus-5-5=high) sends one Claude model Anthropic's effort parameter
+# for the run, as the `effort` member of `output_config` on the chat
+# transport. litellm 1.95.0 passes that member through. With its bundled
+# model map (LITELLM_LOCAL_MODEL_COST_MAP=True), which the sensitivity runs
+# used, it also adds the `anthropic-beta: effort-2025-11-24` header; it adds
+# none when the loaded map marks the model as supporting adaptive thinking,
+# as the remote map it loads otherwise may.
+# Unset, nothing changes: the board sends no reasoning control. Never set for
+# leaderboard runs: the snapshot freeze, the treatment check every release
+# freezer runs and the board exports refuse to run while it is set
+# (policybench.analysis.refuse_reasoning_effort_override).
+REASONING_EFFORT_OVERRIDE_ENV = "POLICYBENCH_REASONING_EFFORT_OVERRIDE"
+# The levels litellm 1.95.0 sends for the locally registered Claude ids; it
+# refuses "xhigh" and "max" for them with BadRequestError before any request.
+ANTHROPIC_EFFORT_LEVELS = ("low", "medium", "high")
 # Per-model serving treatments (answer contract, chunking, timeouts,
 # thinking-class budgets) live in policybench/model_cards.py; family-prefix
 # heuristics below are the fallback for models without a card.
@@ -300,6 +364,9 @@ EXPLANATION_FUNCTION_NAME = "submit_explanations"
 
 class RequestWallTimeoutError(TimeoutError):
     """Raised when a provider request exceeds PolicyBench's local wall timeout."""
+
+
+WALL_TIMEOUT_MESSAGE = "Provider request exceeded {seconds}s wall-clock timeout"
 
 
 class SensitivityKnobError(ValueError):
@@ -369,7 +436,8 @@ EXPLANATION_VALUE_RE = re.compile(
 
 
 def _format_error(error: Exception) -> str:
-    return f"{type(error).__name__}: {str(error).replace(chr(10), ' ')[:500]}"
+    message = redact(str(error)).replace("\n", " ")
+    return f"{type(error).__name__}: {message[:500]}"
 
 
 def _is_insufficient_quota_error(error: Exception) -> bool:
@@ -412,6 +480,33 @@ def is_infrastructure_error_text(error: str | None) -> bool:
     return is_retryable_provider_error_text(error)
 
 
+# What a provider request timeout leaves in a worker's log (its stdout and
+# stderr). litellm.Timeout's str and repr both begin "litellm.Timeout: ", so
+# it survives the 60-character "Retry" line as well as the ERROR line and
+# the traceback; litellm raises it for a client-side timeout and for a
+# provider's HTTP 408 or 504. The SIGALRM wall timeout usually fires inside a
+# socket read, where httpcore re-raises it as ReadTimeout and litellm then as
+# litellm.Timeout; elsewhere it surfaces under its own class name. Its message
+# is kept in the traceback either way. Deliberately not a bare "Timeout" or
+# "timed out": every worker's `import litellm` logs "Failed to fetch remote
+# model cost map from <url>: timed out" (or "504 Gateway Timeout") when that
+# fetch fails, and no request timed out.
+REQUEST_TIMEOUT_LOG_PATTERN = re.compile(
+    "|".join(
+        (
+            r"\blitellm\.Timeout: ",
+            rf"\b{RequestWallTimeoutError.__name__}\b",
+            re.escape(WALL_TIMEOUT_MESSAGE).replace(re.escape("{seconds}"), r"\S+"),
+        )
+    )
+)
+
+
+def log_shows_request_timeout(text: str) -> bool:
+    """Return whether a worker log records a provider request that timed out."""
+    return REQUEST_TIMEOUT_LOG_PATTERN.search(text) is not None
+
+
 def _is_retryable_provider_error(error: Exception) -> bool:
     if _is_model_fatal_error(error):
         return False
@@ -441,12 +536,19 @@ def _price_override_for(
     model_name: str, model_id: str
 ) -> tuple[str, dict[str, float]] | None:
     """Resolve a canonical price by display name, provider id, or roster alias."""
-    for candidate in (model_name, model_id):
+    resolved_id = resolve_openrouter_alias(model_id)
+    candidates = [model_name, model_id, resolved_id]
+    # An admitted OpenRouter variant of a routed card (pinned to the same
+    # endpoint as its canonical base) bills at the same endpoint rates.
+    if resolved_id.startswith("openrouter/") and ":" in resolved_id:
+        if openrouter_routing_for(model_id) is not None:
+            candidates.append(resolved_id.split(":", 1)[0])
+    for candidate in candidates:
         override = PRICE_OVERRIDES_PER_1M.get(candidate)
         if override is not None:
             return candidate, override
     for display_name, configured_id in MODELS.items():
-        if configured_id == model_id:
+        if configured_id in candidates:
             override = PRICE_OVERRIDES_PER_1M.get(display_name)
             if override is not None:
                 return display_name, override
@@ -582,6 +684,161 @@ def _aggregate_call_provenance(results: list[dict]) -> dict:
     }
 
 
+# Anthropic reports how many of a response's output tokens went to thinking in
+# ``usage.output_tokens_details.thinking_tokens``. The anthropic SDK's
+# docstrings (types/usage.py, types/output_tokens_details.py) say that
+# ``output_tokens`` stays the inclusive total Anthropic bills, that the
+# thinking count never exceeds it, and that Anthropic computes the count by
+# re-tokenizing the raw reasoning, delimiter tokens included, so it can differ
+# from the model's exact generation count by a few tokens.
+#
+# litellm 1.95.0 builds an Anthropic response's usage in
+# ``AnthropicConfig.calculate_usage`` and never reads that field: it sets
+# ``completion_tokens_details.reasoning_tokens`` by tokenizing the thinking
+# text the response returns, and the usage it builds has no
+# ``output_tokens_details``. The recorded Claude Haiku 5.5 response in
+# tests/fixtures returns its thinking block with empty text, so litellm counts
+# 0 where Anthropic counts 119.
+#
+# The capture below copies the provider's count onto litellm's usage under
+# this name. The usage object serializes it, so a LiteLLM cache replay keeps
+# it. litellm's Azure, Vertex AI and Bedrock Anthropic configs and its
+# Databricks chat config subclass ``AnthropicConfig`` and inherit the wrapped
+# method; PolicyBench routes Claude through none of them.
+ANTHROPIC_THINKING_TOKENS_FIELD = "anthropic_thinking_tokens"
+
+
+def _token_count(value) -> int | None:
+    """Return ``value`` as a whole, non-negative, finite token count, or None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, float) and value.is_integer() and value >= 0:
+        return int(value)
+    return None
+
+
+def _anthropic_thinking_tokens(usage):
+    """Return the thinking-token count Anthropic's own usage reports.
+
+    ``usage`` is Anthropic's usage as raw JSON (a dict) or as the anthropic
+    SDK's ``Usage``. Returns None when the response carries no count.
+    """
+    details = _get_usage_value(usage, "output_tokens_details")
+    return _get_usage_value(details, "thinking_tokens")
+
+
+def _bounded_thinking_tokens(thinking, output_tokens) -> int | None:
+    """Return Anthropic's thinking count, or None when it cannot be right.
+
+    Anthropic counts thinking inside ``output_tokens``. When a count is not a
+    whole number in ``[0, output_tokens]``, or comes without an output count,
+    the harness records it as unknown; clamping it would record a number
+    Anthropic never reported. The bound holds for Anthropic's count only: the
+    harness passes every other provider's reasoning count on as reported.
+    """
+    count = _token_count(thinking)
+    ceiling = _token_count(output_tokens)
+    if count is None or ceiling is None or count > ceiling:
+        if thinking is not None:
+            logger.warning(
+                "Recording reasoning_tokens as unknown: Anthropic reported %r "
+                "thinking tokens against %r output tokens.",
+                thinking,
+                output_tokens,
+            )
+        return None
+    return count
+
+
+def _capture_anthropic_thinking_tokens(usage, usage_object):
+    """Copy Anthropic's thinking count onto litellm's ``usage``; never raise.
+
+    ``usage_object`` is the raw usage litellm received. The count stays as
+    Anthropic sent it, except that a float JSON cannot carry (NaN, an
+    infinity) becomes its text, so that a cache replay reads back the value
+    the live call saw.
+    """
+    try:
+        thinking = _anthropic_thinking_tokens(usage_object)
+        if isinstance(thinking, float) and not math.isfinite(thinking):
+            thinking = repr(thinking)
+        if thinking is not None:
+            setattr(usage, ANTHROPIC_THINKING_TOKENS_FIELD, thinking)
+    except Exception as error:  # an odd usage shape must not fail the request
+        logger.warning(
+            "Could not record Anthropic's thinking-token count on litellm's "
+            "usage (%s); reasoning_tokens falls back to litellm's count.",
+            error,
+        )
+    return usage
+
+
+def _recorded_anthropic_thinking_tokens(usage):
+    """Return the count the capture left on litellm's ``usage``, if any.
+
+    The capture stores a JSON value. Anything else under the name, such as
+    the attribute a ``MagicMock`` usage invents, is no provider count.
+    """
+    value = _get_usage_value(usage, ANTHROPIC_THINKING_TOKENS_FIELD)
+    if isinstance(value, (bool, int, float, str, list, dict)):
+        return value
+    return None
+
+
+def _with_thinking_capture(calculate_usage):
+    """Wrap litellm's Anthropic usage builder so its result keeps the count.
+
+    The wrapper passes its arguments through untouched and changes no field
+    litellm set. litellm 1.95.0 hands the raw usage over as ``usage_object``,
+    by keyword, at each of its four call sites. If a later release renames
+    that parameter, the wrapper finds no raw usage and returns litellm's
+    result as it is.
+    """
+
+    @functools.wraps(calculate_usage)
+    def calculate_usage_with_thinking(self, *args, **kwargs):
+        usage = calculate_usage(self, *args, **kwargs)
+        usage_object = kwargs.get("usage_object", args[0] if args else None)
+        return _capture_anthropic_thinking_tokens(usage, usage_object)
+
+    calculate_usage_with_thinking._policybench_thinking_capture = True
+    return calculate_usage_with_thinking
+
+
+def _install_anthropic_thinking_token_capture() -> bool:
+    """Put the capture on litellm's ``AnthropicConfig.calculate_usage``.
+
+    A second call changes nothing. Returns True when litellm's builder carries
+    the wrapper. If a litellm release drops ``AnthropicConfig.calculate_usage``
+    or renames its ``usage_object`` parameter, rows fall back to litellm's own
+    reasoning count and tests/test_anthropic_thinking_tokens.py fails.
+    """
+    try:
+        from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+    except ImportError:  # pragma: no cover - only on a litellm layout change
+        logger.warning(
+            "litellm has no AnthropicConfig, so PolicyBench cannot read "
+            "Anthropic's thinking-token count."
+        )
+        return False
+    calculate_usage = getattr(AnthropicConfig, "calculate_usage", None)
+    if calculate_usage is None:  # pragma: no cover - same
+        logger.warning(
+            "litellm's AnthropicConfig has no calculate_usage, so PolicyBench "
+            "cannot read Anthropic's thinking-token count."
+        )
+        return False
+    if getattr(calculate_usage, "_policybench_thinking_capture", False):
+        return True
+    AnthropicConfig.calculate_usage = _with_thinking_capture(calculate_usage)
+    return True
+
+
+ANTHROPIC_THINKING_CAPTURE_INSTALLED = _install_anthropic_thinking_token_capture()
+
+
 def _extract_usage_metadata(
     response, model_id: str, messages: list[dict], content: str
 ) -> dict:
@@ -604,6 +861,18 @@ def _extract_usage_metadata(
     completion_tokens = _get_usage_value(
         usage, "completion_tokens"
     ) or _get_usage_value(usage, "output_tokens")
+    # Anthropic's own count, when the response carried one, replaces litellm's
+    # count of the returned thinking text (see ANTHROPIC_THINKING_TOKENS_FIELD).
+    # The bound is the completion count the usage itself reports:
+    # ``completion_tokens`` above stays empty for a response that reports 0.
+    anthropic_thinking_tokens = _recorded_anthropic_thinking_tokens(usage)
+    if anthropic_thinking_tokens is not None:
+        reported_completion_tokens = _get_usage_value(usage, "completion_tokens")
+        if reported_completion_tokens is None:
+            reported_completion_tokens = _get_usage_value(usage, "output_tokens")
+        reasoning_tokens = _bounded_thinking_tokens(
+            anthropic_thinking_tokens, reported_completion_tokens
+        )
     cached_prompt_tokens = _get_usage_value(prompt_tokens_details, "cached_tokens")
     cache_write_prompt_tokens = _get_usage_value(
         prompt_tokens_details, "cache_write_tokens"
@@ -807,8 +1076,15 @@ def _uncapped_completion_controls(
     include_explanations: bool = True,
     variables: list[str] | None = None,
 ) -> dict:
+    card = card_for(model_id)
     if model_id.startswith("gemini/"):
-        if model_id == "gemini/gemini-3.1-pro-preview":
+        cap = GEMINI_MAX_COMPLETION_TOKENS_CAP
+        if card is not None and card.completion_token_cap is not None:
+            # A gemini/ card that sets completion_token_cap starts there, as
+            # a thinking-budget card does in the branch below (base and cap
+            # both). Every other gemini/ id keeps the family's 16,384.
+            base_tokens = cap = card.completion_token_cap
+        elif model_id == "gemini/gemini-3.1-pro-preview":
             base_tokens = GEMINI_PRO_JSON_MAX_COMPLETION_TOKENS
         else:
             base_tokens = GEMINI_JSON_MAX_COMPLETION_TOKENS
@@ -817,10 +1093,9 @@ def _uncapped_completion_controls(
                 base_tokens,
                 variables,
                 include_explanations,
-                cap=GEMINI_MAX_COMPLETION_TOKENS_CAP,
+                cap=cap,
             )
         }
-    card = card_for(model_id)
     # A thinking-budget card outranks the legacy xai/ family branch:
     # grok-4.5 reasons by default (14k tokens on the 16-variable probe),
     # while grok-4.3 has no card and keeps the flat family budget.
@@ -854,8 +1129,9 @@ def _uncapped_completion_controls(
             cap=cap,
         )
         # xAI rejects max_completion_tokens outright (litellm
-        # UnsupportedParamsError); it takes the same budget as max_tokens.
-        if model_id.startswith("xai/"):
+        # UnsupportedParamsError); cards may also select max_tokens when an
+        # endpoint listing advertises only max_tokens under require_parameters.
+        if model_id.startswith("xai/") or card.completion_budget_field == "max_tokens":
             return {"max_tokens": budget}
         return {"max_completion_tokens": budget}
     if model_id.startswith("gpt-5"):
@@ -1011,19 +1287,69 @@ def _request_wall_timeout_seconds(request_kwargs: dict) -> float:
     )
 
 
+def _litellm_call_kwargs(request_kwargs: dict) -> dict:
+    """Return the keyword arguments to hand LiteLLM for one call.
+
+    With no key pinned, a call that misses the cache and goes on to store its
+    response makes LiteLLM compute its cache key twice from the arguments it
+    is given: once to look a stored answer up before the call, and again to
+    store the response after it. In between it can rewrite those arguments in
+    place. For the board's
+    ``gemini/`` function tools, LiteLLM 1.95.0 removes
+    ``additionalProperties: false`` from each object in the schema and the
+    integer ``enum: [0, 1]`` of the binary outputs (it keeps an ``enum`` only
+    on a string field, or where an ``anyOf`` allows a string). The response is
+    then stored under a key that no freshly built request looks up, and a
+    re-sent request is paid for again.
+
+    Two things prevent that. LiteLLM gets a deep copy, so the caller's request
+    stays as built and a retry sends the same request. And while the disk
+    cache is on, ``cache_key`` pins the key of the request as built, which
+    LiteLLM then uses for the lookup and for the store.
+
+    The harness sends one user message through a synchronous, non-streaming
+    ``completion`` call or a native ``responses`` call. For those requests the
+    pinned key is the key LiteLLM looks up by itself, so a freshly built
+    request finds every answer LiteLLM stored under the key it looked up, as
+    before the pin. The pin does not reach three things:
+
+    - Answers that ``gemini/`` tool requests stored before the pin. They sit
+      under the rewritten schema's key. A freshly built request never found
+      them. A retry that reused a request object LiteLLM had already
+      rewritten could; the deep copy now leaves that object as built, so the
+      retry pins the as-built key and no longer finds them. A request built
+      with the rewritten schema still pins the rewritten key.
+    - A request LiteLLM normalizes before its own lookup, such as a chat
+      request to a target other than Gemini whose tool-call ids carry a
+      Gemini thought signature, which LiteLLM strips first. The pin is taken
+      before that, so it is not the key LiteLLM would compute.
+    - A ``responses`` call LiteLLM bridges through ``completion``. Both calls
+      would get the same pinned key.
+
+    No caller sends the last two with the cache on.
+    """
+    call_kwargs = copy.deepcopy(request_kwargs)
+    if litellm.cache is not None and "cache_key" not in call_kwargs:
+        call_kwargs["cache_key"] = litellm.cache.get_cache_key(**call_kwargs)
+    return call_kwargs
+
+
 def _run_request_with_wall_timeout(request_fn, request_kwargs: dict):
     """Run one LiteLLM request with a process-local wall-clock timeout.
 
     Some provider clients can outlive the configured request timeout. The CLI
     runs requests on the main thread, so SIGALRM gives the runner a last-resort
     escape hatch while preserving normal behavior in non-main-thread contexts.
+
+    LiteLLM never gets the caller's own request: see ``_litellm_call_kwargs``.
     """
+    call_kwargs = _litellm_call_kwargs(request_kwargs)
     if (
         threading.current_thread() is not threading.main_thread()
         or not hasattr(signal, "SIGALRM")
         or not hasattr(signal, "setitimer")
     ):
-        return request_fn(**request_kwargs)
+        return request_fn(**call_kwargs)
 
     wall_timeout_seconds = _request_wall_timeout_seconds(request_kwargs)
     previous_handler = signal.getsignal(signal.SIGALRM)
@@ -1031,13 +1357,13 @@ def _run_request_with_wall_timeout(request_fn, request_kwargs: dict):
 
     def _raise_timeout(_signum, _frame):
         raise RequestWallTimeoutError(
-            f"Provider request exceeded {wall_timeout_seconds}s wall-clock timeout"
+            WALL_TIMEOUT_MESSAGE.format(seconds=wall_timeout_seconds)
         )
 
     signal.signal(signal.SIGALRM, _raise_timeout)
     signal.setitimer(signal.ITIMER_REAL, wall_timeout_seconds)
     try:
-        return request_fn(**request_kwargs)
+        return request_fn(**call_kwargs)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
@@ -1080,7 +1406,85 @@ def _uses_responses_api(model_id: str) -> bool:
     return model_id.startswith("gpt-5") or model_id.startswith("gpt-6")
 
 
-def _thinking_configuration(model_id: str) -> dict | None:
+@dataclass(frozen=True)
+class ReasoningEffortOverride:
+    """The one Claude model and effort level a sensitivity run sends."""
+
+    model_id: str
+    effort: str
+
+
+def resolve_reasoning_effort_override(env) -> ReasoningEffortOverride | None:
+    """Parse and validate ``POLICYBENCH_REASONING_EFFORT_OVERRIDE`` in ``env``.
+
+    Unset means no override. A set value, the empty string included, must be
+    ``<Claude litellm id>=<effort>`` with the id from config.MODELS and a level
+    in ANTHROPIC_EFFORT_LEVELS; anything else raises SensitivityKnobError, for
+    any model's run, rather than letting a run send the board's request under
+    a sensitivity record. A set value also refuses LITELLM_DROP_PARAMS (litellm
+    turns drop_params on for any non-empty value), under which litellm drops
+    the field for these ids with only a warning.
+    """
+    if REASONING_EFFORT_OVERRIDE_ENV not in env:
+        return None
+    raw = env[REASONING_EFFORT_OVERRIDE_ENV]
+    model_id, separator, effort = raw.partition("=")
+    if (
+        not separator
+        or not model_id.startswith("claude-")
+        or model_id not in set(MODELS.values())
+        or effort not in ANTHROPIC_EFFORT_LEVELS
+    ):
+        raise SensitivityKnobError(
+            f"{REASONING_EFFORT_OVERRIDE_ENV}={raw!r}: expected "
+            "<Claude litellm id>=<effort>, with the id from config.MODELS and "
+            f"the effort one of {', '.join(ANTHROPIC_EFFORT_LEVELS)}; unset the "
+            "variable to send the board's request"
+        )
+    if env.get("LITELLM_DROP_PARAMS"):
+        raise SensitivityKnobError(
+            f"{REASONING_EFFORT_OVERRIDE_ENV} is set but so is "
+            "LITELLM_DROP_PARAMS, under which litellm drops output_config for "
+            f"{model_id} with only a warning; unset LITELLM_DROP_PARAMS"
+        )
+    return ReasoningEffortOverride(model_id, effort)
+
+
+# What this process resolved from its own environment, as (the variable's
+# text, the override): the first read fixes it for the process, so a worker's
+# recorded treatment and every request it builds carry one value.
+_PROCESS_REASONING_EFFORT_OVERRIDE: list[
+    tuple[str | None, ReasoningEffortOverride | None]
+] = []
+
+
+def _reasoning_effort_override(
+    env: dict | None = None,
+) -> ReasoningEffortOverride | None:
+    """The run's effort override.
+
+    With ``env`` (the supervisor's worker environment), resolved from it.
+    Without, resolved once from this process's environment: a later read that
+    finds the variable changed raises SensitivityKnobError instead of sending
+    a second value.
+    """
+    if env is not None:
+        return resolve_reasoning_effort_override(env)
+    text = os.environ.get(REASONING_EFFORT_OVERRIDE_ENV)
+    if not _PROCESS_REASONING_EFFORT_OVERRIDE:
+        override = resolve_reasoning_effort_override(os.environ)
+        _PROCESS_REASONING_EFFORT_OVERRIDE.append((text, override))
+    resolved_text, override = _PROCESS_REASONING_EFFORT_OVERRIDE[0]
+    if text != resolved_text:
+        raise SensitivityKnobError(
+            f"{REASONING_EFFORT_OVERRIDE_ENV} changed from {resolved_text!r} to "
+            f"{text!r} after this process resolved it; a run's recorded "
+            "treatment and its requests must carry one value"
+        )
+    return override
+
+
+def _thinking_configuration(model_id: str, env: dict | None = None) -> dict | None:
     """Describe the reasoning control used by the request builders.
 
     A provider-default entry means the harness sends no reasoning-control
@@ -1089,6 +1493,15 @@ def _thinking_configuration(model_id: str) -> dict | None:
     reasoning overrides behind this helper makes request construction and
     persisted treatment metadata share one source of truth.
     """
+    return _thinking_for(model_id, _reasoning_effort_override(env))
+
+
+def _thinking_for(
+    model_id: str, override: ReasoningEffortOverride | None
+) -> dict | None:
+    """``_thinking_configuration`` for an already resolved effort override."""
+    if override is not None and override.model_id == model_id:
+        return {"reasoning_effort": override.effort}
     if model_id in REASONING_EFFORT_OVERRIDES:
         return {"reasoning_effort": REASONING_EFFORT_OVERRIDES[model_id]}
     card = card_for(model_id)
@@ -1123,8 +1536,106 @@ def _first_request_variables(
 def _apply_thinking_configuration(request_kwargs: dict, model_id: str) -> None:
     """Apply the explicit part of ``_thinking_configuration`` in place."""
     thinking = _thinking_configuration(model_id)
-    if thinking is not None and "reasoning_effort" in thinking:
-        request_kwargs["reasoning"] = {"effort": thinking["reasoning_effort"]}
+    if thinking is None or "reasoning_effort" not in thinking:
+        return
+    effort = thinking["reasoning_effort"]
+    if not model_id.startswith("claude-"):
+        request_kwargs["reasoning"] = {"effort": effort}
+        return
+    # Anthropic's Messages API takes effort as output_config.effort (a
+    # `reasoning` dict would reach the API as an unknown field). litellm
+    # passes the member through (with its bundled model map, also its effort
+    # beta header; see REASONING_EFFORT_OVERRIDE_ENV), unless drop_params is
+    # on: then it drops the field for these ids with only a warning, so the
+    # request would not be the one recorded.
+    if litellm.drop_params or request_kwargs.get("drop_params"):
+        raise SensitivityKnobError(
+            f"litellm drop_params is on, so litellm would drop output_config "
+            f"for {model_id} while the run records effort {effort!r}"
+        )
+    output_config = dict(request_kwargs.get("output_config") or {})
+    if output_config.get("effort", effort) != effort:
+        raise SensitivityKnobError(
+            f"{model_id}'s request already sets output_config.effort to "
+            f"{output_config['effort']!r}; the run records {effort!r}"
+        )
+    request_kwargs["output_config"] = {**output_config, "effort": effort}
+    # litellm's cache key leaves output_config out, so the disk cache would
+    # replay a board answer for this request (and this answer for a board
+    # request). The effort's own namespace keeps the two apart.
+    request_kwargs["cache"] = {
+        **(request_kwargs.get("cache") or {}),
+        "namespace": _effort_cache_namespace(model_id, effort),
+    }
+
+
+def _effort_cache_namespace(model_id: str, effort: str) -> str:
+    """The disk-cache namespace of a request that sends an explicit effort."""
+    base = getattr(litellm.cache, "namespace", None) or (
+        f"policybench:{PROMPT_CONTRACT_VERSION}"
+    )
+    return f"{base}:{model_id}:effort={effort}"
+
+
+def _apply_openrouter_routing(request_kwargs: dict, model_id: str) -> None:
+    """Add the card's OpenRouter provider routing to a request, in place.
+
+    Every request builder calls this once the rest of the request is built:
+    the answer and explanation requests on the chat and Responses transports
+    here, and both branches of the onboarding probe. A model whose card sets
+    no ``openrouter_provider`` gets nothing: no key is added, so its request,
+    disk-cache key and namespace are byte for byte what they were before
+    routing existed.
+
+    With routing, the preferences go in ``extra_body``. LiteLLM 1.95.0 merges
+    ``extra_body`` into the top level of the body it sends OpenRouter, so the
+    request carries ``provider``. Its cache key leaves ``extra_body`` out, so
+    a routed request and an unrouted one for the same prompt would share a
+    key, and the disk cache would replay an answer from a host the routing
+    excludes. The routing's own namespace keeps the two apart, as the effort
+    override's does. A second call on the same request changes nothing.
+    Raises ValueError (``openrouter_routing_for``) for routing on an id
+    OpenRouter does not serve, or for a card-less variant of a routed model.
+    """
+    routing = openrouter_routing_for(model_id)
+    if routing is None:
+        return
+    extra_body = dict(request_kwargs.get("extra_body") or {})
+    if extra_body.get("provider", routing) != routing:
+        raise ValueError(
+            f"{model_id}'s request already carries OpenRouter provider "
+            f"preferences {extra_body['provider']!r}; its card records {routing!r}"
+        )
+    request_kwargs["extra_body"] = {**extra_body, "provider": routing}
+    cache = dict(request_kwargs.get("cache") or {})
+    request_kwargs["cache"] = {
+        **cache,
+        "namespace": _openrouter_routing_cache_namespace(
+            model_id, routing, namespace=cache.get("namespace")
+        ),
+    }
+
+
+def _openrouter_routing_cache_namespace(
+    model_id: str, routing: dict, *, namespace: str | None = None
+) -> str:
+    """The disk-cache namespace of a request that carries OpenRouter routing.
+
+    ``namespace`` is one the request already has (an effort override's, which
+    names the model); without one the routing extends the cache's own. A
+    namespace that already ends with this routing is returned as it is, so
+    routing a request twice gives the namespace of routing it once.
+    """
+    preferences = json.dumps(routing, sort_keys=True, separators=(",", ":"))
+    suffix = f":openrouter_provider={preferences}"
+    if namespace is None:
+        base = getattr(litellm.cache, "namespace", None) or (
+            f"policybench:{PROMPT_CONTRACT_VERSION}"
+        )
+        namespace = f"{base}:{model_id}"
+    elif namespace.endswith(suffix):
+        return namespace
+    return f"{namespace}{suffix}"
 
 
 def _chat_completion_request_kwargs(
@@ -1168,6 +1679,7 @@ def _chat_completion_request_kwargs(
     else:
         request_kwargs["response_format"] = {"type": "json_object"}
     _apply_thinking_configuration(request_kwargs, model_id)
+    _apply_openrouter_routing(request_kwargs, model_id)
     return messages, request_kwargs
 
 
@@ -1216,6 +1728,7 @@ def _responses_request_kwargs(
             }
         )
     _apply_thinking_configuration(request_kwargs, model_id)
+    _apply_openrouter_routing(request_kwargs, model_id)
     return [{"role": "user", "content": prompt}], request_kwargs
 
 
@@ -1543,10 +2056,15 @@ def _coerce_prediction_value(value) -> float | None:
     if isinstance(value, dict):
         return _coerce_prediction_value(value.get("value"))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    if isinstance(value, str):
-        return extract_number(value)
-    return None
+        try:
+            value = float(value)
+        except OverflowError:
+            return None
+    elif isinstance(value, str):
+        value = extract_number(value)
+    else:
+        return None
+    return value if value is not None and math.isfinite(value) else None
 
 
 def _parse_json_object_string(value):
@@ -1699,7 +2217,7 @@ def _extract_terminal_explanation_value(explanation: str) -> float | None:
     match = EXPLANATION_VALUE_RE.search(explanation.strip())
     if not match:
         return None
-    return float(match.group(1).replace("$", "").replace(",", ""))
+    return _coerce_prediction_value(match.group(1))
 
 
 def _numeric_values_match(left: float, right: float) -> bool:
@@ -1747,6 +2265,51 @@ def _merge_repair_cells(
             repair_value,
         )
     return merged
+
+
+def _nonblank_explanations(explanations: dict) -> dict:
+    return {
+        variable: (
+            explanation
+            if isinstance(explanation, str) and explanation.strip()
+            else None
+        )
+        for variable, explanation in explanations.items()
+    }
+
+
+def _merge_repair_response(
+    predictions: dict[str, float | None],
+    explanations: dict[str, str | None],
+    response_predictions: dict[str, float | None],
+    response_explanations: dict[str, str | None],
+    *,
+    disagreements: list[dict],
+) -> tuple[dict[str, float | None], dict[str, str | None]]:
+    """Merge one repair response into the cells earlier responses produced.
+
+    Sync's value and explanation repair rounds and the batch runner both merge
+    through this, so the two harnesses keep the same cells for the same
+    responses. (Sync's explanation-only pass merges its explanations with
+    ``_merge_repair_cells`` directly.) Each field merges
+    independently via ``_merge_repair_cells``: a present value is never replaced,
+    a missing one is filled from the response, and a missing response value
+    changes nothing. A blank explanation counts as missing, as it does in
+    ``_missing_explanations``.
+    """
+    merged_predictions = _merge_repair_cells(
+        predictions,
+        response_predictions,
+        field="prediction",
+        disagreements=disagreements,
+    )
+    merged_explanations = _merge_repair_cells(
+        _nonblank_explanations(explanations),
+        _nonblank_explanations(response_explanations),
+        field="explanation",
+        disagreements=disagreements,
+    )
+    return merged_predictions, merged_explanations
 
 
 def _enforce_explanation_value_contract(
@@ -2127,6 +2690,7 @@ def _request_explanations_once(
             },
         }
         _apply_thinking_configuration(request_kwargs, model_id)
+        _apply_openrouter_routing(request_kwargs, model_id)
         request_fn = responses
     else:
         messages = [{"role": "user", "content": prompt}]
@@ -2156,6 +2720,7 @@ def _request_explanations_once(
         else:
             request_kwargs["response_format"] = {"type": "json_object"}
         _apply_thinking_configuration(request_kwargs, model_id)
+        _apply_openrouter_routing(request_kwargs, model_id)
         request_fn = completion
 
     if completion_budget_tokens is not None:
@@ -2597,16 +3162,11 @@ def _request_predictions_with_budget_escalation(
             raise
 
         request_results.append(result)
-        predictions = _merge_repair_cells(
+        predictions, explanations = _merge_repair_response(
             predictions,
-            result["predictions"],
-            field="prediction",
-            disagreements=repair_disagreements,
-        )
-        explanations = _merge_repair_cells(
             explanations,
+            result["predictions"],
             result.get("explanations", {}),
-            field="explanation",
             disagreements=repair_disagreements,
         )
 
@@ -2694,6 +3254,8 @@ def run_single_no_tools(
             except SensitivityKnobError:
                 raise
             except Exception as error:
+                if getattr(error, "_policybench_spend_persistence_failure", False):
+                    raise
                 if _is_model_fatal_error(error):
                     _attach_spend_records(
                         error,
@@ -2822,6 +3384,10 @@ def run_single_no_tools(
     except SensitivityKnobError:
         raise
     except Exception as error:
+        if getattr(
+            error, "_policybench_spend_persistence_failure", False
+        ) or _is_model_fatal_error(error):
+            raise
         partial_round = getattr(error, "_policybench_partial_budget_round", None)
         has_valid_partial = partial_round and any(
             value is not None for value in partial_round["predictions"].values()
@@ -2869,6 +3435,11 @@ def run_single_no_tools(
         except SensitivityKnobError:
             raise
         except Exception as error:
+            if getattr(
+                error, "_policybench_spend_persistence_failure", False
+            ) or _is_model_fatal_error(error):
+                _attach_spend_records(error, spend_records)
+                raise
             spend_records.extend(_spend_records(error))
             request_failed = True
             partial_round = getattr(
@@ -2943,6 +3514,11 @@ def run_single_no_tools(
             except SensitivityKnobError:
                 raise
             except Exception as error:
+                if getattr(
+                    error, "_policybench_spend_persistence_failure", False
+                ) or _is_model_fatal_error(error):
+                    _attach_spend_records(error, spend_records)
+                    raise
                 spend_records.extend(_spend_records(error))
                 partial_round = getattr(
                     error,
@@ -3001,6 +3577,14 @@ def run_single_no_tools(
         "spend_ledger": spend_records,
         **aggregated,
     }
+
+
+def expected_output_counts(outputs_by_scenario: Iterable[list[str]]) -> list[int]:
+    """Keep manifest offsets for workers and reject runs with no rows to merge."""
+    counts = [len(outputs) for outputs in outputs_by_scenario]
+    if not any(counts):
+        raise ValueError("No applicable outputs for any scenario in the manifest.")
+    return counts
 
 
 def _load_existing_rows(
@@ -3129,6 +3713,14 @@ def _build_resume_metadata(
     they are resolved for this process.
     """
     countries = _scenario_countries(scenarios)
+    first_scenario_variables = next(
+        (
+            variables
+            for scenario in scenarios
+            if (variables := expand_programs_for_scenario(programs, scenario))
+        ),
+        None,
+    )
     return {
         "metadata_version": RESUME_METADATA_VERSION,
         "task": task,
@@ -3141,11 +3733,7 @@ def _build_resume_metadata(
         "treatment": _treatment_metadata(
             models,
             include_explanations,
-            first_scenario_variables=(
-                expand_programs_for_scenario(programs, scenarios[0])
-                if scenarios
-                else None
-            ),
+            first_scenario_variables=first_scenario_variables,
             single_output=task == "eval_no_tools_single_output",
             env=env,
         ),
@@ -3222,9 +3810,14 @@ def _treatment_metadata(
                 ),
                 include_explanations=include_explanations,
             ),
-            "thinking": _thinking_configuration(model_id),
+            "thinking": _thinking_configuration(model_id, env=env),
             "request_timeout_seconds": _request_timeout_seconds(model_id, env=env),
         }
+        # Only a routed model records routing, so every other model's resume
+        # metadata is unchanged; a change of routing then fails the resume.
+        routing = openrouter_routing_for(model_id)
+        if routing is not None:
+            treatment[name]["openrouter_provider"] = routing
     return treatment
 
 
@@ -3263,13 +3856,20 @@ def _write_resume_metadata(output_path: str | None, metadata: dict) -> None:
         read_spend_ledger(spend_ledger_path(output_path))
     )
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_path.write_text(
-        json.dumps(runtime_metadata, indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
+    temporary = metadata_path.with_name(f".{metadata_path.name}.{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(runtime_metadata, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        temporary.replace(metadata_path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
-def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
+def _validate_resume_metadata(
+    output_path: str | None, expected: dict, scenarios: list[Scenario]
+) -> None:
     if not output_path:
         return
 
@@ -3285,9 +3885,9 @@ def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
         return
     if not metadata_path.exists():
         raise ValueError(
-            f"Existing output or spend ledger at {path} is missing its resume "
-            "metadata sidecar "
-            f"at {metadata_path}. Delete the stale output or use a fresh path."
+            f"Existing run is missing its resume metadata sidecar at {metadata_path}. "
+            f"Keep both the output ({path}) and the spend ledger ({ledger_path}) "
+            "if present. Restore the matching sidecar or use a fresh output path."
         )
 
     existing = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -3308,6 +3908,21 @@ def _validate_resume_metadata(output_path: str | None, expected: dict) -> None:
     ):
         if existing.get(key) != expected.get(key):
             mismatches.append(key)
+
+    if (
+        mismatches == ["treatment"]
+        and scenarios
+        and not expand_programs_for_scenario(expected["programs"], scenarios[0])
+    ):
+        # Legacy sidecars budgeted for the first household's empty output list.
+        legacy_treatment = _treatment_metadata(
+            expected["models"],
+            expected["include_explanations"],
+            first_scenario_variables=[],
+            single_output=expected["task"] == "eval_no_tools_single_output",
+        )
+        if existing["treatment"] == legacy_treatment:
+            return
 
     if mismatches:
         mismatch_list = ", ".join(mismatches)
@@ -3448,7 +4063,7 @@ def run_no_tools_eval(
         run_id=run_id,
         include_explanations=include_explanations,
     )
-    _validate_resume_metadata(output_path, resume_metadata)
+    _validate_resume_metadata(output_path, resume_metadata, scenarios)
     _write_resume_metadata(output_path, resume_metadata)
     all_rows, completed = _load_existing_rows(
         output_path,
@@ -3456,16 +4071,24 @@ def run_no_tools_eval(
         programs,
         include_explanations=include_explanations,
     )
-    total = len(models) * len(scenarios)
-    done = len(completed)
+    applicable_scenarios = []
+    for scenario in scenarios:
+        scenario_programs = expand_programs_for_scenario(programs, scenario)
+        if scenario_programs:
+            applicable_scenarios.append((scenario, scenario_programs))
+    applicable_scenario_ids = {scenario.id for scenario, _ in applicable_scenarios}
+    total = len(models) * len(applicable_scenario_ids)
+    done = sum(
+        model_name in models and scenario_id in applicable_scenario_ids
+        for model_name, scenario_id in completed
+    )
 
+    fatal_models = []
     for model_name, model_id in models.items():
-        model_fatal = False
-        for scenario in scenarios:
+        for scenario, scenario_programs in applicable_scenarios:
             key = (model_name, scenario.id)
             if key in completed:
                 continue
-            scenario_programs = expand_programs_for_scenario(programs, scenario)
             try:
                 result = run_single_no_tools(
                     scenario,
@@ -3480,31 +4103,11 @@ def run_no_tools_eval(
                         run_id=run_id,
                     ),
                 )
-                _persist_spend_records(
-                    output_path,
-                    result,
-                    model_name=model_name,
-                    model_id=model_id,
-                    scenario_id=scenario.id,
-                    run_id=run_id,
-                )
-                error = result.get("error")
-                if _is_fatal_error_text(error):
-                    model_fatal = True
-                    print(
-                        f"  Stopping {model_name} due to fatal error; "
-                        "unattempted rows will be retried on resume."
-                    )
-                    if output_path:
-                        _save_checkpoint(output_path, all_rows, resume_metadata)
-                    break
-                if is_retryable_provider_error_text(error):
-                    if output_path:
-                        _save_checkpoint(output_path, all_rows, resume_metadata)
-                    raise RuntimeError(error)
             except SensitivityKnobError:
                 raise
             except Exception as e:
+                if getattr(e, "_policybench_spend_persistence_failure", False):
+                    raise
                 _persist_spend_records(
                     output_path,
                     e,
@@ -3516,7 +4119,7 @@ def run_no_tools_eval(
                 error = _format_error(e)
                 print(f"  ERROR [{model_name}] {scenario.id}: {error}")
                 if _is_model_fatal_error(e):
-                    model_fatal = True
+                    fatal_models.append(model_name)
                     print(
                         f"  Stopping {model_name} due to fatal error; "
                         "unattempted rows will be retried on resume."
@@ -3549,6 +4152,29 @@ def run_no_tools_eval(
                     "failure_sources": {},
                     "budget_escalation_count": 0,
                 }
+            else:
+                _persist_spend_records(
+                    output_path,
+                    result,
+                    model_name=model_name,
+                    model_id=model_id,
+                    scenario_id=scenario.id,
+                    run_id=run_id,
+                )
+                error = result.get("error")
+                if is_retryable_provider_error_text(error):
+                    if output_path:
+                        _save_checkpoint(output_path, all_rows, resume_metadata)
+                    raise RuntimeError(error)
+                if is_infrastructure_error_text(error):
+                    fatal_models.append(model_name)
+                    print(
+                        f"  Stopping {model_name} due to fatal error; "
+                        "unattempted rows will be retried on resume."
+                    )
+                    if output_path:
+                        _save_checkpoint(output_path, all_rows, resume_metadata)
+                    break
 
             batch_size = len(scenario_programs)
             call_id = ":".join(
@@ -3667,16 +4293,18 @@ def run_no_tools_eval(
 
             completed.add(key)
             done += 1
-            if done % CHECKPOINT_EVERY_ROWS == 0:
+            if done < total and done % CHECKPOINT_EVERY_ROWS == 0:
                 print(f"  Progress: {done}/{total} ({done * 100 // total}%)")
                 if output_path:
                     _save_checkpoint(output_path, all_rows, resume_metadata)
-            if model_fatal:
-                break
 
     df = pd.DataFrame(all_rows)
+    if fatal_models:
+        df.attrs["fatal_models"] = fatal_models
     if output_path:
         _save_checkpoint(output_path, all_rows, resume_metadata)
+    if total and done == total:
+        print(f"  Progress: {done}/{total} (100%)")
     return df
 
 
@@ -3705,7 +4333,7 @@ def run_no_tools_single_output_eval(
         run_id=run_id,
         include_explanations=include_explanations,
     )
-    _validate_resume_metadata(output_path, resume_metadata)
+    _validate_resume_metadata(output_path, resume_metadata, scenarios)
     _write_resume_metadata(output_path, resume_metadata)
     all_rows, completed = _load_existing_single_output_rows(
         output_path,
@@ -3720,8 +4348,8 @@ def run_no_tools_single_output_eval(
     )
     done = len(completed)
 
+    fatal_models = []
     for model_name, model_id in models.items():
-        model_fatal = False
         for scenario in scenarios:
             for variable in scenario_programs_by_id[scenario.id]:
                 key = (model_name, scenario.id, variable)
@@ -3741,31 +4369,11 @@ def run_no_tools_single_output_eval(
                             run_id=run_id,
                         ),
                     )
-                    _persist_spend_records(
-                        output_path,
-                        result,
-                        model_name=model_name,
-                        model_id=model_id,
-                        scenario_id=scenario.id,
-                        run_id=run_id,
-                    )
-                    error = result.get("error")
-                    if _is_fatal_error_text(error):
-                        model_fatal = True
-                        print(
-                            f"  Stopping {model_name} due to fatal error; "
-                            "unattempted rows will be retried on resume."
-                        )
-                        if output_path:
-                            _save_checkpoint(output_path, all_rows, resume_metadata)
-                        break
-                    if is_retryable_provider_error_text(error):
-                        if output_path:
-                            _save_checkpoint(output_path, all_rows, resume_metadata)
-                        raise RuntimeError(error)
                 except SensitivityKnobError:
                     raise
                 except Exception as e:
+                    if getattr(e, "_policybench_spend_persistence_failure", False):
+                        raise
                     _persist_spend_records(
                         output_path,
                         e,
@@ -3777,7 +4385,7 @@ def run_no_tools_single_output_eval(
                     error = _format_error(e)
                     print(f"  ERROR [{model_name}] {scenario.id} {variable}: {error}")
                     if _is_model_fatal_error(e):
-                        model_fatal = True
+                        fatal_models.append(model_name)
                         print(
                             f"  Stopping {model_name} due to fatal error; "
                             "unattempted rows will be retried on resume."
@@ -3813,6 +4421,29 @@ def run_no_tools_single_output_eval(
                         "failure_sources": {},
                         "budget_escalation_count": 0,
                     }
+                else:
+                    _persist_spend_records(
+                        output_path,
+                        result,
+                        model_name=model_name,
+                        model_id=model_id,
+                        scenario_id=scenario.id,
+                        run_id=run_id,
+                    )
+                    error = result.get("error")
+                    if is_retryable_provider_error_text(error):
+                        if output_path:
+                            _save_checkpoint(output_path, all_rows, resume_metadata)
+                        raise RuntimeError(error)
+                    if is_infrastructure_error_text(error):
+                        fatal_models.append(model_name)
+                        print(
+                            f"  Stopping {model_name} due to fatal error; "
+                            "unattempted rows will be retried on resume."
+                        )
+                        if output_path:
+                            _save_checkpoint(output_path, all_rows, resume_metadata)
+                        break
 
                 call_id = ":".join(
                     [
@@ -3873,12 +4504,12 @@ def run_no_tools_single_output_eval(
                     if output_path:
                         _save_checkpoint(output_path, all_rows, resume_metadata)
 
-            if model_fatal:
+            if model_name in fatal_models:
                 break
-        if model_fatal:
-            continue
 
     df = pd.DataFrame(all_rows)
+    if fatal_models:
+        df.attrs["fatal_models"] = fatal_models
     if output_path:
         _save_checkpoint(output_path, all_rows, resume_metadata)
     return df
@@ -3924,6 +4555,8 @@ def run_repeated_no_tools_eval(
 
 def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
     """Load per-run prediction CSVs from a directory into one DataFrame."""
+    from policybench.full_run_export import PREDICTION_KEY_DTYPES
+
     runs_path = Path(runs_dir)
     files = sorted(runs_path.glob("*.csv"))
     if not files:
@@ -3931,10 +4564,16 @@ def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
 
     frames = []
     for path in files:
-        frame = pd.read_csv(path)
+        # A label such as "NA" must match NA.csv. Only run_id bypasses
+        # pandas' usual missing-value parsing.
+        frame = pd.read_csv(
+            path, dtype=PREDICTION_KEY_DTYPES, converters={"run_id": str}
+        )
         if "run_id" not in frame.columns:
-            frame = frame.copy()
             frame["run_id"] = path.stem
+        frame["run_id"] = frame["run_id"].astype("string")
+        if frame["run_id"].fillna("").str.strip().eq("").any():
+            raise ValueError(f"{path}: blank or missing run_id")
         frames.append(frame)
 
     return pd.concat(frames, ignore_index=True)

@@ -41,7 +41,11 @@ def make_bench(country: str = "us") -> dict:
         "scenarioPredictions": {
             "scenario_001": {
                 "snap": {
-                    "model-a": {"prediction": 100.0, "groundTruth": 90.0},
+                    "model-a": {
+                        "prediction": 90.0,
+                        "groundTruth": 90.0,
+                        "thresholdScore": 100.0,
+                    },
                 }
             }
         },
@@ -122,6 +126,22 @@ def test_wrong_answer_without_failure_annotation_fails_publish_gate():
         "countries.us.scenarioPredictions.scenario_001.snap.model-a: "
         "wrong answer has no judged failureSource annotation"
     ]
+
+
+@pytest.mark.parametrize("threshold", [None, 100.0])
+def test_wrong_answer_cannot_bypass_publish_gate_with_supplied_threshold(threshold):
+    payload = {"countries": {"us": make_bench()}}
+    leaf = payload["countries"]["us"]["scenarioPredictions"]["scenario_001"]["snap"]
+    leaf["model-a"] = make_wrong_leaf(prediction=0.0, thresholdScore=threshold)
+
+    assert validate_dashboard_payload(payload) == []
+    errors = validate_dashboard_payload(payload, require_failure_annotations=True)
+    assert any("thresholdScore must match" in error for error in errors)
+    assert any("wrong answer has no judged failureSource" in error for error in errors)
+
+    leaf["model-a"]["failureSource"] = "model"
+    errors = validate_dashboard_payload(payload, require_failure_annotations=True)
+    assert len(errors) == 1 and "thresholdScore must match" in errors[0]
 
 
 def test_wrong_answer_without_failure_annotation_allowed_in_staged_export():

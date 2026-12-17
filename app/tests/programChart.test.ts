@@ -43,6 +43,40 @@ describe("program bars", () => {
     expect(html).toContain("width:79.76190476190477%");
   });
 
+  test("a child-only group's share precedes household rescaling", () => {
+    const headStart = programBars(bench, "claude-fable-5.1").find(
+      (bar) => bar.variable === "person_head_start_eligible",
+    )!;
+    expect(headStart.n).toBe(38);
+    expect(headStart.weightShare).toBeCloseTo(0.011844, 6);
+    const html = renderToStaticMarkup(
+      createElement(ProgramBars, { bars: [headStart], country: "us" }),
+    );
+    expect(html).toContain('aria-label="Unweighted exact-match rate by program"');
+    expect(html).toContain(`${headStart.exact!.toFixed(1)}% exact (unweighted)`);
+    expect(html).toContain(
+      "1.2% of population weights before rescaling for each household",
+    );
+    expect(html).toContain(
+      'title="Share of population weights before rescaling for each household"',
+    );
+    expect(html).not.toContain("headline weight");
+  });
+
+  test("missing weights leave rates visible without a share or its tooltip", () => {
+    const bars = programBars(
+      { ...bench, globalWeights: undefined },
+      "claude-fable-5.1",
+    );
+    expect(bars.every((bar) => bar.weightShare === null)).toBe(true);
+    const html = renderToStaticMarkup(
+      createElement(ProgramBars, { bars, country: "us" }),
+    );
+    expect(html).toContain(">79.8%<");
+    expect(html).not.toContain("population weights");
+    expect(html).not.toContain("headline weight");
+  });
+
   test("narrow rows stack the bar under the label; wide rows reserve a bar track", () => {
     // Below `sm` the row has three columns (label, rate, share) and the bar
     // spans the full width on its own line, ordered after the numbers, so a

@@ -184,6 +184,20 @@ case "${JUDGE_ALLOW_DESKTOP_LOGIN:-}" in
     exit 1
     ;;
 esac
+# First-party ANTHROPIC_API_KEY billing by Max's explicit opt-in only (d3512).
+API_KEY_OPT_IN=0
+case "${JUDGE_ALLOW_API_KEY:-}" in
+  '') ;;
+  1) API_KEY_OPT_IN=1 ;;
+  *)
+    echo "JUDGE_ALLOW_API_KEY must be 1 or unset, not '$JUDGE_ALLOW_API_KEY'; refusing to start" >&2
+    exit 1
+    ;;
+esac
+if [ "$DESKTOP_OPT_IN" = 1 ] && [ "$API_KEY_OPT_IN" = 1 ]; then
+  echo "JUDGE_ALLOW_DESKTOP_LOGIN=1 and JUDGE_ALLOW_API_KEY=1 cannot both be set; refusing to start" >&2
+  exit 1
+fi
 # Prints "desktop" when a directory is the desktop login's, under $HOME or
 # under the account's own home, compared by file identity (symlinks, case
 # variants and HOME overrides), and "other" when it is not. Anything else
@@ -240,6 +254,20 @@ else
     echo "CLAUDE_CONFIG_DIR is the desktop login's ~/.claude; refusing to start" >&2
     exit 1
   }
+  if [ "$API_KEY_OPT_IN" = 1 ]; then
+    [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || {
+      echo "JUDGE_ALLOW_API_KEY=1 takes no lane token: unset CLAUDE_CODE_OAUTH_TOKEN; refusing to start" >&2
+      exit 1
+    }
+    [ -n "${ANTHROPIC_API_KEY:-}" ] || {
+      echo "JUDGE_ALLOW_API_KEY=1 requires ANTHROPIC_API_KEY; refusing to start" >&2
+      exit 1
+    }
+    [ -n "${AUDIT_ACCOUNT:-}" ] || {
+      echo "JUDGE_ALLOW_API_KEY=1 requires AUDIT_ACCOUNT to record provenance; refusing to start" >&2
+      exit 1
+    }
+  fi
 fi
 
 # Every claude call gets this environment and nothing else.
@@ -253,14 +281,20 @@ allowlist() {
   done
 }
 CHILD_ENV=()
-while IFS= read -r line; do [ -n "$line" ] && CHILD_ENV+=("$line"); done <<EOF
+if [ "$API_KEY_OPT_IN" = 1 ]; then
+  while IFS= read -r line; do [ -n "$line" ] && CHILD_ENV+=("$line"); done <<EOF
+$(allowlist PATH HOME USER LOGNAME TMPDIR LANG LC_ALL LC_CTYPE ANTHROPIC_API_KEY)
+EOF
+else
+  while IFS= read -r line; do [ -n "$line" ] && CHILD_ENV+=("$line"); done <<EOF
 $(allowlist PATH HOME USER LOGNAME TMPDIR LANG LC_ALL LC_CTYPE CLAUDE_CODE_OAUTH_TOKEN)
 EOF
+fi
 CHILD_ENV+=("CLAUDE_CODE_EFFORT_LEVEL=$EFFORT")
 # The desktop login is found only under the CLI's default config directory,
 # so under the opt-in the judges run with CLAUDE_CONFIG_DIR unset.
 [ "$DESKTOP_OPT_IN" = 1 ] || CHILD_ENV+=("CLAUDE_CONFIG_DIR=$CONFIG_DIR")
-CHILD_ENV+=("CLAUDE_CODE_SAFE_MODE=1" "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1")
+CHILD_ENV+=("CLAUDE_CODE_SAFE_MODE=1" "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1" "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1")
 DESKTOP_ENV=()
 while IFS= read -r line; do [ -n "$line" ] && DESKTOP_ENV+=("$line"); done <<EOF
 $(allowlist PATH HOME USER LOGNAME TMPDIR LANG LC_ALL LC_CTYPE)
@@ -275,7 +309,7 @@ rmdir "$probe" 2>/dev/null
 TOKEN_SET=0
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && TOKEN_SET=1
 # Prints the login as the sidecar records it, or says why it is not the lane's
-# (or, under the opt-in, not the desktop login in its own directory).
+# (or, under the opt-in, not the desktop login or explicit API key).
 check_login() {
   "$PYTHON" - "$@" <<'PY'
 import json, os, sys
@@ -290,12 +324,26 @@ def parse(text):
 status, desktop = parse(sys.argv[1]), parse(sys.argv[2])
 token, declared, config = sys.argv[3] == "1", sys.argv[4], sys.argv[5]
 opt_in = sys.argv[6] == "1"
+api_key_opt_in = sys.argv[7] == "1"
 method, email = status.get("authMethod"), status.get("email")
 reported = status.get("configDirectory")
 if status.get("loggedIn") is not True:
     problem = f"claude auth status reports no login in {config}"
 elif status.get("apiProvider") != "firstParty":
     problem = f"the login is through {status.get('apiProvider')!r}, not a first-party subscription"
+elif api_key_opt_in:
+    if method != "api_key":
+        problem = f"JUDGE_ALLOW_API_KEY=1 but the CLI logs in by {method!r}, not api_key"
+    elif status.get("apiKeySource") != "ANTHROPIC_API_KEY":
+        problem = (
+            f"JUDGE_ALLOW_API_KEY=1 requires apiKeySource 'ANTHROPIC_API_KEY', "
+            f"not {status.get('apiKeySource')!r}"
+        )
+    elif not declared:
+        problem = "JUDGE_ALLOW_API_KEY=1 requires AUDIT_ACCOUNT to record provenance"
+    else:
+        print(json.dumps({"method": method, "account": None, "org": status.get("orgId")}, sort_keys=True))
+        sys.exit(0)
 elif method not in ("oauth_token", "claude.ai"):
     problem = f"the login method {method!r} is not a subscription login"
 elif opt_in and method != "claude.ai":
@@ -323,9 +371,11 @@ sys.exit(1)
 PY
 }
 AUTH=$(check_login "$AUTH_JSON" "$DESKTOP_JSON" "$TOKEN_SET" "${AUDIT_ACCOUNT:-}" \
-  "$CONFIG_DIR" "$DESKTOP_OPT_IN") || {
+  "$CONFIG_DIR" "$DESKTOP_OPT_IN" "$API_KEY_OPT_IN") || {
   if [ "$DESKTOP_OPT_IN" = 1 ]; then
     echo "refusing to start: JUDGE_ALLOW_DESKTOP_LOGIN=1 allows the desktop's own login only" >&2
+  elif [ "$API_KEY_OPT_IN" = 1 ]; then
+    echo "refusing to start: JUDGE_ALLOW_API_KEY=1 allows a first-party ANTHROPIC_API_KEY login only" >&2
   else
     echo "refusing to start: the judges must bill the lane's own subscription login" >&2
   fi

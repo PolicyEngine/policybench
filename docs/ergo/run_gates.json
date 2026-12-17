@@ -1,0 +1,46 @@
+{
+  "caps": {
+    "d3730": {
+      "bound_usd": 12.811683,
+      "cap_usd": 28.0,
+      "gate": "pass",
+      "models": [
+        "ergo"
+      ],
+      "outside_runs_usd": 0.265546,
+      "runs_repriced_usd": 12.546137197,
+      "unknown_calls_at_ceiling_usd": 0.0,
+      "verified_bound_usd": 12.811683
+    }
+  },
+  "manifest_sha256": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
+  "note": "The eleven run-folder gates of the release, written by scripts/finish_ergo.py --step run-gates from each run folder and docs/ergo/spec.json. prepare runs the gates again and requires this record as committed; export requires it to pass on the run files docs/ergo/input_pins.json pins.",
+  "runs": {
+    "ergo": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "644cdb5a72002952291b23fc032236c46a6b268deb9890530b52ac4d1f15ed68",
+        "run_state.json": "a2d43a03bd2b0872ccd5f4e02ff9015dadc15c40a7b7522f39d04424fb60dd63",
+        "scenarios": "3f50514a96ec638269b84e25f5ebb17ae95484fc8d3c7f81202212bec7060e57",
+        "supervisor.log": "c2d8c09b0cfe1c713d76fa3aa7f846865e2f0accfc68d6608b75e9e7625a8fb2"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "ergo-1.0",
+      "repriced_usd": 12.546137197,
+      "run": "ergo-runs/ergo/run",
+      "spec_block_sha256": "032d25f29bf15e9de7d008ee6a40d9de87362e2bfc4f6b4a2a444da763561bee",
+      "unknown_calls_at_ceiling_usd": 0.0
+    }
+  }
+}

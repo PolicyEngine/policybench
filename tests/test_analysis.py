@@ -8,6 +8,7 @@ import pytest
 
 from policybench.analysis import (
     accuracy,
+    aggregate_global_variable_weights,
     aggregate_weight_scores_by_model,
     amount_accuracy_by_model,
     analyze_no_tools,
@@ -19,6 +20,7 @@ from policybench.analysis import (
     build_scenario_prompt_map,
     compute_metrics,
     continuous_row_score,
+    equal_global_variable_weights,
     equal_weight_scores_by_model,
     exact_amount_match,
     export_analysis,
@@ -44,8 +46,23 @@ from policybench.config import (
     US_HEADLINE_PROGRAMS,
     get_programs,
 )
+from policybench.prompts import make_no_tools_batch_prompt
+from policybench.scenarios import Person, Scenario, scenario_manifest
 
 TEST_POLICYENGINE_BUNDLES = {"us": {"model_version": "test"}}
+
+
+@pytest.fixture
+def toy_dashboard_weights(monkeypatch):
+    """Supply the dashboard examples' synthetic US output groups."""
+    weights = {
+        kind: {"income_tax": 0.5, "person_medicaid_eligible": 0.5}
+        for kind in ("household", "aggregate", "equal")
+    }
+    monkeypatch.setattr(
+        "policybench.population_weights.load_population_weight_payload",
+        lambda: {"countries": {"us": {"weights": weights}}},
+    )
 
 
 class TestBasicMetrics:
@@ -707,6 +724,7 @@ class TestSummaries:
                 pd.DataFrame(),
             )
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_build_dashboard_payload_matches_frontend_shape(self):
         ground_truth_df = pd.DataFrame(
             {
@@ -745,7 +763,8 @@ class TestSummaries:
                 "total_income": [50_000.0, 75_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
 
         payload = build_dashboard_payload(
             ground_truth_df,
@@ -840,6 +859,7 @@ class TestSummaries:
             == "thresholds_rates"
         )
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_build_dashboard_payload_keeps_missing_predictions_as_misses(self):
         ground_truth_df = pd.DataFrame(
             {
@@ -867,7 +887,8 @@ class TestSummaries:
                 "total_income": [50_000.0, 60_000.0, 70_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
 
         payload = build_dashboard_payload(
             ground_truth_df,
@@ -936,6 +957,7 @@ class TestSummaries:
         assert row["run_count"] == 2
         assert analysis["run_model_summary"]["run_id"].nunique() == 2
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_build_dashboard_payload_includes_prompt_map(self):
         ground_truth_df = pd.DataFrame(
             {
@@ -962,7 +984,8 @@ class TestSummaries:
                 "total_income": [50_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
         prompt_map = {
             "s1": {
                 "income_tax": {
@@ -1020,6 +1043,86 @@ class TestSummaries:
             in prompt_map["s1"]["income_tax"]["json"]
         )
 
+    def test_build_scenario_prompt_map_keeps_households_without_applicable_outputs(
+        self,
+    ):
+        childless = Scenario("childless", "CA", "single", [Person("head", 35, 50_000)])
+        with_child = Scenario(
+            "with_child",
+            "CA",
+            "head_of_household",
+            [Person("head", 35, 50_000)],
+            children=[Person("child1", 4, 0)],
+        )
+        variables = ["child1_head_start_eligible"]
+
+        prompt_map = build_scenario_prompt_map(
+            scenario_manifest([childless, with_child]), variables
+        )
+
+        assert prompt_map == {
+            "childless": {},
+            "with_child": {
+                variables[0]: {
+                    contract: make_no_tools_batch_prompt(
+                        with_child, variables, answer_contract=contract
+                    )
+                    for contract in ("tool", "json")
+                }
+            },
+        }
+
+    @pytest.mark.usefixtures("toy_dashboard_weights")
+    def test_dashboard_payload_keeps_households_without_applicable_outputs(self):
+        childless = Scenario("childless", "CA", "single", [Person("head", 35, 50_000)])
+        with_child = Scenario(
+            "with_child",
+            "CA",
+            "head_of_household",
+            [Person("head", 35, 50_000)],
+            children=[Person("child1", 4, 0)],
+        )
+        scenarios_df = scenario_manifest([childless, with_child])
+        variables = ["child1_head_start_eligible"]
+        prompt_map = build_scenario_prompt_map(scenarios_df, variables)
+        ground_truth_df = pd.DataFrame(
+            {
+                "scenario_id": ["childless", "with_child"],
+                "variable": ["income_tax", "income_tax"],
+                "value": [100.0, 200.0],
+            }
+        )
+        predictions_df = pd.DataFrame(
+            {
+                "model": ["model_a", "model_a"],
+                "scenario_id": ["childless", "with_child"],
+                "variable": ["income_tax", "income_tax"],
+                "prediction": [100.0, 210.0],
+            }
+        )
+
+        payload = build_dashboard_payload(
+            ground_truth_df,
+            predictions_df,
+            analyze_no_tools(ground_truth_df, predictions_df, scenarios_df),
+            scenarios_df,
+            policyengine_bundles=TEST_POLICYENGINE_BUNDLES,
+            scenario_prompts=prompt_map,
+        )
+
+        # The childless household's entry in the prompt map is empty: it keeps
+        # its metadata and gets no prompt, and the other household keeps both.
+        assert prompt_map["childless"] == {}
+        assert set(payload["scenarios"]) == {"childless", "with_child"}
+        assert payload["scenarios"]["childless"]["numChildren"] == 0
+        assert "prompt" not in payload["scenarios"]["childless"]
+        assert payload["scenarios"]["with_child"]["prompt"] == {
+            contract: make_no_tools_batch_prompt(
+                with_child, variables, answer_contract=contract
+            )
+            for contract in ("tool", "json")
+        }
+
     def test_build_scenario_prompt_map_collapses_person_outputs_to_templates(self):
         scenario = {
             "id": "s1",
@@ -1056,6 +1159,7 @@ class TestSummaries:
             "child1_wic_eligible" not in prompt_map["s1"]["head_wic_eligible"]["json"]
         )
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
     def test_export_dashboard_data_writes_json(self, tmp_path):
         ground_truth_df = pd.DataFrame(
             {
@@ -1082,7 +1186,8 @@ class TestSummaries:
                 "total_income": [50_000.0],
             }
         )
-        analysis = analyze_no_tools(ground_truth_df, predictions_df)
+        scenarios_df["country"] = "us"
+        analysis = analyze_no_tools(ground_truth_df, predictions_df, scenarios_df)
 
         output_path = tmp_path / "data.json"
         exported = export_dashboard_data(
@@ -1248,6 +1353,95 @@ class TestBoundedGlobalVariableWeights:
         # Sanity: shares sum to 1 after renormalization.
         assert weights["snap"] == pytest.approx(1.0)
 
+    def test_country_requires_population_unless_sample_requested(self, monkeypatch):
+        gt = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s1"],
+                "variable": ["snap", "ssi"],
+                "value": [10.0, 30.0],
+            }
+        )
+        monkeypatch.setattr(
+            "policybench.population_weights.load_population_weight_payload",
+            lambda: {"countries": {}},
+        )
+        with pytest.raises(ValueError, match="us.*household.*snap.*ssi"):
+            bounded_global_variable_weights(gt, {}, country="us")
+        sample = bounded_global_variable_weights(gt, {}, country="us", method="sample")
+        assert sample.to_dict() == pytest.approx({"snap": 0.25, "ssi": 0.75})
+        pd.testing.assert_series_equal(sample, bounded_global_variable_weights(gt, {}))
+        with pytest.raises(ValueError, match="method"):
+            bounded_global_variable_weights(gt, {}, country="us", method="typo")
+        with pytest.raises(ValueError, match="country"):
+            bounded_global_variable_weights(gt, {}, method="population")
+        with pytest.raises(ValueError, match="country"):
+            bounded_global_variable_weights(gt, {}, country="")
+
+    def test_local_sample_analysis_keeps_income_and_blocks_dashboard(self, monkeypatch):
+        gt = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s2"],
+                "variable": ["snap", "premium_tax_credit"],
+                "value": [20.0, 30.0],
+            }
+        )
+        predictions = gt.rename(columns={"value": "prediction"}).assign(model="toy")
+        scenarios = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s2"],
+                "country": ["us", "us"],
+                "total_income": [200.0, 50.0],
+            }
+        )
+        monkeypatch.setattr(
+            "policybench.population_weights.load_population_weight_payload",
+            lambda: {"countries": {}},
+        )
+        with pytest.raises(ValueError, match="household.*premium_tax_credit"):
+            analyze_no_tools(gt, predictions, scenarios)
+        sample = analyze_no_tools(gt, predictions, scenarios, sample_weights=True)
+        expected = analyze_no_tools(gt, predictions, scenarios.drop(columns="country"))
+        for table in ("bounded_summary", "global_weights"):
+            pd.testing.assert_frame_equal(sample[table], expected[table])
+        for result in (sample, expected):
+            assert result["model_summary"]["weight_method"].eq("sample").all()
+            report = render_markdown_report(result)
+            assert "Sample household-impact weights" in report
+            assert "supplied benchmark households" in report
+            assert "full weighting population" not in report
+            with pytest.raises(ValueError, match="sample-weight"):
+                build_dashboard_payload(
+                    gt, predictions, result, scenarios, policyengine_bundles={}
+                )
+        empty = {**sample, "model_summary": sample["model_summary"].iloc[:0]}
+        with pytest.raises(ValueError, match="sample-weight"):
+            build_dashboard_payload(
+                gt, predictions, empty, scenarios, policyengine_bundles={}
+            )
+
+    def test_country_views_reject_one_uncovered_group(self, monkeypatch):
+        gt = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s1"],
+                "variable": ["snap", "ssi"],
+                "value": [10.0, 30.0],
+            }
+        )
+        weights = {kind: {"snap": 1} for kind in ("household", "aggregate", "equal")}
+        monkeypatch.setattr(
+            "policybench.population_weights.load_population_weight_payload",
+            lambda: {"countries": {"us": {"weights": weights}}},
+        )
+        with pytest.raises(ValueError, match="household.*ssi"):
+            bounded_global_variable_weights(gt, {}, country="us")
+        with pytest.raises(ValueError, match="aggregate.*ssi"):
+            aggregate_global_variable_weights(gt, country="us")
+        with pytest.raises(ValueError, match="equal.*ssi"):
+            equal_global_variable_weights(gt, country="us")
+        predictions = gt.rename(columns={"value": "prediction"}).assign(model="toy")
+        with pytest.raises(ValueError, match="equal.*ssi"):
+            equal_weight_scores_by_model(gt, predictions, country="us")
+
     def test_country_population_weights_can_weight_zero_sample_output(
         self,
         monkeypatch,
@@ -1268,7 +1462,7 @@ class TestBoundedGlobalVariableWeights:
             return pd.Series({"income_tax": 0.8, "pip": 0.2})
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1347,7 +1541,7 @@ class TestBoundedHouseholdScores:
             )
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1397,7 +1591,7 @@ class TestBoundedHouseholdScores:
             )
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1458,7 +1652,7 @@ class TestZeroWeightHouseholds:
             return pd.Series({"income_tax": 0.0, "snap": 1.0})
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
 
@@ -1574,7 +1768,7 @@ class TestZeroWeightHouseholds:
             return None
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
         out = equal_weight_scores_by_model(
@@ -1594,7 +1788,7 @@ class TestZeroWeightHouseholds:
             return None
 
         monkeypatch.setattr(
-            "policybench.analysis.matching_population_weight_series",
+            "policybench.analysis.required_population_weight_series",
             fake_population_weights,
         )
         out = aggregate_weight_scores_by_model(
@@ -1838,6 +2032,7 @@ class TestBootstrapHeadlineCIs:
         assert cis.loc[cis["model"] == "good", "point"].iloc[0] == pytest.approx(1.0)
 
 
+@pytest.mark.usefixtures("toy_dashboard_weights")
 def test_dashboard_model_stats_are_sorted_by_headline_exact():
     scenario_ids = ["s1", "s2", "s3"]
     ground_truth = pd.DataFrame(
@@ -1867,6 +2062,7 @@ def test_dashboard_model_stats_are_sorted_by_headline_exact():
         }
     )
 
+    scenarios["country"] = "us"
     payload = build_dashboard_payload(
         ground_truth,
         predictions,

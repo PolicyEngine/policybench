@@ -1,0 +1,71 @@
+{
+  "note": "When PolicyBench began sweeping the references for the 2026-12-06 move, which policyengine-us release was the newest then and at publication, and the publication check. Times are UTC. The PyPI upload times were read from the PyPI JSON API; the install and first-output times are filesystem birth times (st_birthtime) of the engine's dist-info directory and of the first file the sweep wrote.",
+  "pypi": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-07T00:15:38Z",
+    "newest_at_read": "2.175.0",
+    "wheel_uploaded_at_utc": {
+      "2.173.0": "2026-12-06T21:21:06.133227Z",
+      "2.174.0": "2026-12-06T22:54:16.357742Z",
+      "2.175.0": "2026-12-06T23:11:16.109799Z"
+    },
+    "yanked_newer": {}
+  },
+  "reference_sweep": {
+    "engine": "2.173.0",
+    "engine_installed_at_utc": "2026-12-06T21:54:49Z",
+    "engine_installed_evidence": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/venv-upgrade-2.173.0/lib/python3.12/site-packages/policyengine_us-2.173.0.dist-info",
+    "engine_install": {
+      "version": "2.173.0",
+      "files_verified": 22874,
+      "editable": false,
+      "imported_from_package": true,
+      "fresh_bytecode_cache": true
+    },
+    "script": "reference_audit/2026-12-06-engine-upgrade/scripts/build_references_upgrade.py (first pass, empty actions)",
+    "first_output_at_utc": "2026-12-06T21:56:42Z",
+    "first_output": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/pe-check-2.173.0/out/computed.csv",
+    "first_output_sha256": "1bf2487cd54c67b06cc1f6d9b7d3b37e978009da37d7ab21490aaee5a77dceb4",
+    "first_output_vs_build_note": "Both computed.csv files hold bit-identical 2.173.0 recomputed values on all 1,984 rows; only the frozen baseline column differs on scenario_117 (AR) and scenario_122 (MN) because the initial pe-check-2.173.0 pass diffed against release 20261111 (2.60.0) before the builder targeted release 20261203 (2.165.7)."
+  },
+  "publication_check": {
+    "engine": "2.175.0",
+    "engine_installed_at_utc": "2026-12-07T00:07:52Z",
+    "engine_installed_evidence": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/venv-check-2.175.0/lib/python3.12/site-packages/policyengine_us-2.175.0.dist-info",
+    "check_computed": "results/local/check-sweep-2.175.0-artxzjbd/sweep/computed.csv",
+    "check_computed_sha256": "e064561b520730b8584c4b8768a1cc6e90b7954d8c7030ed8dc2e4909737537a",
+    "check_sweep": {
+      "builder_sha256": "95a163bf142b4e7970c17f04688fa3ff803934c1cbcc68f1fb7592f0ebc4bb8d",
+      "venv": "/Users/maxghenis/PolicyEngine/policybench/results/local/ergo-runs/venv-check-2.175.0",
+      "command": "build_references_upgrade.py --actions <empty> --allow-draft",
+      "exit_code": 1,
+      "exit_code_note": "Expected non-zero exit from --actions <empty> whenever any output differs from the 2.165.7 base (the 2 WI moves and 18 excluded diffs), after writing computed.csv.",
+      "engine_install": {
+        "version": "2.175.0",
+        "files_verified": 22892,
+        "editable": false,
+        "imported_from_package": true,
+        "fresh_bytecode_cache": true
+      }
+    },
+    "output_at_utc": "2026-12-07T00:17:17Z",
+    "output": "reference_audit/2026-12-06-engine-upgrade/verification/publication_check_2_175_0.csv",
+    "output_sha256": "3271b253db3d78f2160a3eb5dfb3585b882edf45af6234d513db05c3cbf9ba31",
+    "build": "reference_audit/2026-12-06-engine-upgrade/reference-build",
+    "build_sha256": {
+      "computed.csv": "e064561b520730b8584c4b8768a1cc6e90b7954d8c7030ed8dc2e4909737537a",
+      "reference_outputs.csv": "8da32dae825e9feca9e41ffd8f142532ffb817be7f6e2dcef798b9ea32fbdbc4",
+      "reference_outputs.csv.meta.json": "1f512a1055c0c3202d7d7b7959b604ca3556356816a955c2c7857923ec0937e9",
+      "reference_exclusions.json": "f697f535739c6287f0c376d6470495528acb18a7214921fd32767b021a418fda",
+      "builder": "95a163bf142b4e7970c17f04688fa3ff803934c1cbcc68f1fb7592f0ebc4bb8d"
+    },
+    "scored_outputs": 1934,
+    "outputs": 1984,
+    "same": 1984,
+    "differ": [],
+    "scored_same": 1934,
+    "scored_differ": [],
+    "excluded_differ": [],
+    "max_abs_delta": 0.0
+  }
+}

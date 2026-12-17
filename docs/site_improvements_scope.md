@@ -8,10 +8,10 @@ A scoping document for improvements to the PolicyBench dashboard at
 [policybench.org](https://policybench.org). The current site is a Next.js App
 Router application under `app/` rendering a single dashboard
 (`app/src/App.tsx`) with five sections — model leaderboard, scenario
-explorer, failure modes, program heatmap, methodology — plus a `/paper`
-landing page that embeds the rendered manuscript. This document does not
-change any code; it lists what would meaningfully improve the experience
-for the audiences that visit the site, ranked by impact.
+explorer, failure modes, program heatmap, methodology — and separate pages
+for the paper, individual models, notes and benchmark expansion. This document
+lists proposed improvements by impact and notes which features visitors can
+already use.
 
 ## Audiences
 
@@ -22,41 +22,28 @@ for the audiences that visit the site, ranked by impact.
    own model.
 4. **Press and policy commentators** referencing the headline number.
 
-The site already serves audience 1 well at the leaderboard level.
-Audiences 2–4 are underserved: there is no per-model deep dive, no
-sensitivity-view selector, no per-scenario explanation browsing, and no
-honest open-set warning beyond the paper.
+Visitors can inspect individual models, change the leaderboard weighting,
+browse explanations by scenario and read the open-set warning in Methodology.
+The leaderboard itself could make that warning easier to find.
 
 ## Tier 1 — high impact, ship soon
 
 ### 1.1 Open-set leakage banner and snapshot freshness indicator
-**Why.** The paper now states clearly that the public leaderboard is
-open-set. The site does not. A casual visitor reads the leaderboard as a
-held-out evaluation. A small banner near the leaderboard header (`Sources
-released publicly. Open-set leaderboard — see methodology.`) plus a
-snapshot date pill (`Snapshot 2026-06-14`) close that gap.
+**Why.** `Hero.tsx` already shows the snapshot date. Visitors who skip
+Methodology may miss that anyone can see the prompts and reference outputs.
 
-**Where.** `app/src/components/Hero.tsx` — add an `<OpenSetBadge />` next
-to the title or under the subtitle. `app/src/components/ModelLeaderboard.tsx`
-— add a one-line caveat above the table.
+**Where.** Add a one-line open-set notice above the table in
+`ModelLeaderboard.tsx` and link to Methodology.
 
 **Effort.** Half a day.
 
 ### 1.2 Sensitivity-view selector on the leaderboard
-**Why.** The paper reports eight sensitivity views (amount-only,
-binary-only, positive-only, zero-only, country-only, impact-weighted, US
-binary coverage). The dashboard only shows the main equal-output view.
-Surfacing the same selector on the site lets visitors verify rank
-stability themselves rather than taking the headline as final.
+**Why.** Visitors can filter for zero or nonzero references and choose
+Household, Aggregate or Equal weighting where the data supports it.
+Separate amount and binary views could help them compare rankings.
 
-**Where.** New control in `ModelLeaderboard.tsx` (segmented control above
-the table); the underlying score variants either get pre-computed and
-stored in `data.json` or computed client-side from the `scenarioPredictions`
-already present.
-
-**Effort.** Two days. Pre-computation in `analysis.build_dashboard_payload`
-is the cleaner path because it keeps the client small and the math
-canonical.
+**Where.** Extend the existing selector in `ModelLeaderboard.tsx` and
+the view definitions in `app/src/lib/sensitivity.ts`.
 
 ### 1.3 Uncertainty stays in the paper, not the site (decided)
 **Decision.** The paper reports household-resampling 95% intervals and
@@ -69,16 +56,12 @@ caveat. No site change; the prior `data.json` bootstrap-interval scaffolding has
 been removed.
 
 ### 1.4 Per-model deep-dive page
-**Why.** A provider team wanting to audit `gpt-5.4-mini` has no entry
-point. A per-model page (`/model/[id]`) showing the model's score, top
-errors, hardest variables, parse coverage, raw response examples, and a
-comparison to the next-best model on each output addresses the audit use
-case directly.
+**Why.** The leaderboard links to `/model/[id]`, where visitors can inspect
+scores, program results and the largest misses on positive references.
+Provider teams could also use a comparison with the next-best model on each
+output.
 
-**Where.** New App Router route `app/src/app/model/[model]/page.tsx`
-consuming the existing `scenarioPredictions` and `failureModes` data.
-
-**Effort.** Three to four days.
+**Where.** Extend `app/src/app/model/[id]/page.tsx`.
 
 ## Tier 2 — meaningful impact, ship next
 
@@ -93,35 +76,29 @@ program heatmap collapses this to one cell per (variable, model).
 **Effort.** Two days.
 
 ### 2.2 Cross-country compare view
-**Why.** When the global view is selected, models that exist in both
-countries should be compared side-by-side per output where the output
-exists in both (e.g., income tax). Currently the user has to switch tabs
-and remember numbers.
+**Why.** The dashboard offers country views. A side-by-side comparison
+would let visitors compare the same model on outputs the two countries
+share, such as income tax.
 
-**Where.** New section in the global view of `App.tsx`, or extend
-`ModelLeaderboard` with a "show country split" toggle.
+**Where.** Add a country comparison to `App.tsx` or a "show country split"
+toggle to `ModelLeaderboard`.
 
 **Effort.** One to two days.
 
 ### 2.3 Cost and token usage on the leaderboard
-**Why.** `predictions.csv.gz` carries `prompt_tokens`, `completion_tokens`,
-`reasoning_tokens`, and `provider_reported_cost_usd`. The dashboard does
-not surface any of this. Practitioners deciding whether to use a model
-care about cost-per-correct-answer as much as raw accuracy.
+**Why.** The leaderboard already shows estimated cost per household where
+available. Practitioners may also want to compare token use and cost per
+correct answer.
 
-**Where.** Aggregate per-model usage in
-`analysis.build_dashboard_payload` and add a `usageStats` block to
-`modelStats`. Render as a cost column in `ModelLeaderboard.tsx` with a
-`$/100 outputs` framing and an opt-in toggle to switch the score axis to
-score-per-dollar.
+**Where.** Extend the cost column in `ModelLeaderboard.tsx` with token
+counts and an optional score-per-dollar view.
 
 **Effort.** Two days.
 
 ### 2.4 Scenario filtering and search
-**Why.** Today's scenario explorer picks a random scenario or accepts a
-URL hash. There is no way to filter by state, age, income range, or
-filing status. Audiences 2 and 3 want to find "households like mine" or
-"the failures that matter to my product".
+**Why.** Visitors can pick a household from a list or share a link with
+a `scenario` query parameter. Filters for state, age, income range and
+filing status would help them find similar households.
 
 **Where.** Add a search/filter bar above the scenario explorer; index
 scenarios on a small set of facets.
@@ -141,10 +118,9 @@ demonstration of the "marginal accuracy hides joint errors" pattern.
 ## Tier 3 — useful, ship when bandwidth allows
 
 ### 3.1 Explanation browsing
-The dashboard already shows one model's explanation in a tooltip per
-(scenario, variable). A "show all explanations" mode that lays out
-alongside the numeric answers turns the site into a qualitative analysis
-tool.
+The scenario explorer shows explanations for individual cells. A "show
+all explanations" mode could display them alongside the numeric answers
+for comparison across models.
 
 ### 3.2 Citation snippet widget
 A small `Cite` button in the hero that copies a BibTeX entry for the
@@ -168,9 +144,8 @@ reasoning". A toggle that groups by reasoning configuration would make
 the on-vs-off effect visible.
 
 ### 3.7 Mobile leaderboard polish
-The leaderboard uses a wide table. On phones the eight columns get
-horizontal scroll. A condensed mobile rendering (model name, score,
-within-10%) plus expand-on-tap would help.
+On phones the leaderboard already shows compact cards with each model's
+rank, name, cost and score. Visitors could tap a card to see more metrics.
 
 ## Tier 4 — speculative or larger investments
 
@@ -208,9 +183,6 @@ work.
 
 ## Suggested first PR
 
-Combine **1.1 (open-set banner)**, **1.2 (sensitivity selector)**, and
-**1.3 (bootstrap rank intervals)** into a single PR. They share a small
-amount of new pre-computed payload in `analysis.build_dashboard_payload`,
-they do not require new routes, and together they shift the leaderboard
-from "headline" to "honest defended ranking" — which is the change with
-the largest credibility win for the smallest engineering cost.
+Add the open-set notice from **1.1** next to the leaderboard and link to
+the explanation in Methodology. Keep the existing weighting controls and
+leave bootstrap intervals in the paper, as agreed in **1.3**.

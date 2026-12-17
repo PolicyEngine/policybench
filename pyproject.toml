@@ -15,7 +15,7 @@ dependencies = [
     "pandas>=2.0",
     "numpy>=1.25",  # Generator.spawn (policybench.uk_audit)
     "policyengine==6.1.2",
-    "policyengine-us==2.60.0",
+    "policyengine-us==2.173.0",
     "policyengine-uk==2.126.7",
     "anthropic>=0.115.1",
     "google-genai>=2.10.0",
@@ -26,6 +26,7 @@ dev = [
     "hypothesis>=6.100",
     "pytest>=8.0",
     "pytest-cov>=5.0",
+    "pytest-xdist>=3.6",
     "ruff>=0.4",
 ]
 # The paper render environment (paper/render_paper.py, .github/workflows/paper.yml):
@@ -66,6 +67,7 @@ select = ["E", "F", "I", "W"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_policy = "failed"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
 ]

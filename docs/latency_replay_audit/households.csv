@@ -17,6 +17,8 @@ claude-sonnet-5,scenario_111,0.017898,full,cache,same run,chatcmpl-24573c76-0a32
 claude-sonnet-5,scenario_112,43.325586,partial,cache,same run,chatcmpl-f3062f00-4cf9-431b-afb0-dc821d65fb1c,1782980402.287,1782980090.591
 deepseek-v4-pro,scenario_000,0.008594,full,cache,before the board rows,9ef950f9-59da-4f99-9719-3ec6880ca9bd,1783264088.998,1783260231.726
 deepseek-v4-pro,scenario_001,0.001136,full,cache,before the board rows,902543e5-70c5-485d-a8c4-045a6f87e621,1783264089.007,1783260449.021
+ergo-1.0,scenario_000,0.010880,full,openrouter_id+smoke_file+smoke_ledger+spend_ledger,onboarding smoke,gen-1796586715-ozgMqynPXoHIeEEzym2N,1796586936.368,1796586715.000
+ergo-1.0,scenario_001,0.010909,full,openrouter_id+smoke_file+smoke_ledger+spend_ledger,onboarding smoke,gen-1796586785-AKMwOaIwkNV7r2menTGy,1796586936.368,1796586785.000
 glm-5.2,scenario_000,0.016873,full,cache+openrouter_id+smoke_file,onboarding smoke,gen-1783264675-wpwzQ9139F0ixJwnYjU6,1783331940.272,1783264675.000
 glm-5.2,scenario_001,0.007684,full,cache+openrouter_id+smoke_file,onboarding smoke,gen-1783264883-yVzMGCt6HL5zeDEZ1x21,1783331940.290,1783264883.000
 glm-5.2,scenario_002,0.007263,full,cache+openrouter_id,before the board rows,gen-1783266583-dTu6RztBLx3TX7bklky6,1783331940.299,1783266583.000

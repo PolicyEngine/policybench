@@ -15,6 +15,7 @@ import { buildProgramOptions } from "../src/lib/programFilters";
 import {
   capitalizeFirst,
   chunkedServingModels,
+  forcedToolClaudeModels,
   joinWithAnd,
   jsonContractClaudeModels,
   numberWord,
@@ -78,6 +79,24 @@ describe("serving configuration helpers", () => {
     } as ServingConfiguration;
     expect(chunkedServingModels(example)).toEqual(["claude-b", "gemini-c"]);
     expect(jsonContractClaudeModels(example)).toEqual(["claude-a"]);
+  });
+
+  test("forced-tool Claude rows: the tool contract with a forced call", () => {
+    const forced = {
+      answer_contract: "tool",
+      tool_choice: "forced",
+      request_shape: "whole scenario",
+    };
+    const example = {
+      models: {
+        "claude-b": forced,
+        "claude-a": forced,
+        "claude-auto": { ...forced, tool_choice: "auto" },
+        "claude-json": { ...forced, answer_contract: "json" },
+        other: forced,
+      },
+    };
+    expect(forcedToolClaudeModels(example)).toEqual(["claude-b", "claude-a"]);
   });
 
   test("chunked rows: exactly the rows not sent whole, in roster order", () => {
@@ -149,6 +168,7 @@ describe("serving configuration helpers", () => {
     // records that the API rejects forced tool use.
     expect(jsonContractClaudeModels()).toEqual([
       "claude-fable-5.1",
+      "claude-fable-5.2",
       "claude-opus-5.5",
       "claude-sonnet-5.5",
     ]);
@@ -184,14 +204,54 @@ describe("leaderboard serving copy", () => {
     ).replace(/\s+/g, " ");
   }
 
+  const html = render("1.1").split('role="region"')[0];
+  const archive = render("1.0");
+
   test("names the Claude rows that reject forced calls from the configuration", () => {
     const labels = joinWithAnd(
       jsonContractClaudeModels().map((model) => MODEL_LABELS[model] ?? model),
     );
-    expect(labels).toBe("Claude Fable 5.1, Claude Opus 5.5 and Claude Sonnet 5.5");
-    const html = render("1.1");
-    expect(html).toContain(`${labels} reject forced calls, so their rows select JSON`);
-    expect(render("1.0")).not.toContain("reject forced calls");
+    expect(labels).toBe(
+      "Claude Fable 5.1, Claude Fable 5.2, Claude Opus 5.5 and Claude Sonnet 5.5",
+    );
+    expect(html).toContain(
+      `${labels} reject forced calls, so PolicyBench selects JSON answers for them, and they still think.`,
+    );
+    expect(archive).not.toContain("reject forced calls");
+  });
+
+  test("says which forced-tool rows lost thinking and which never had it", () => {
+    const forced = Object.entries(servingConfig.models)
+      .filter(
+        ([model, row]) =>
+          model.startsWith("claude-") &&
+          row.answer_contract === "tool" &&
+          row.tool_choice === "forced",
+      )
+      .map(([model]) => model);
+    const lost = forced.filter(
+      (model) => SERVING_SENSITIVITY[model]?.thinkingSuppressedOnBoard,
+    );
+    const others = forced.filter((model) => !lost.includes(model));
+    expect(html).toContain(
+      `${capitalizeFirst(numberWord(forced.length))} Claude rows on this board answer through a forced tool call`,
+    );
+    expect(html).toContain(
+      `in the ${numberWord(lost.length)} that think by default: ${joinWithAnd(lost.map((model) => MODEL_LABELS[model]))}.`,
+    );
+    expect(html).toContain(
+      `The other ${numberWord(others.length)} are older models that don&#x27;t think by default`,
+    );
+    // sensitivity/claude-thinking-2026-08.md: the Claude 4.x models default to
+    // no thinking on any request shape. A newer row here needs its own check.
+    expect(others.filter((model) => !/-4\.\d+$/.test(model))).toEqual([]);
+    // Every row the configuration says lost its thinking is among them.
+    for (const [model, row] of Object.entries(servingConfig.models)) {
+      if (row.reasoning_setup.startsWith("thinking does not engage")) {
+        expect(lost).toContain(model);
+      }
+    }
+    expect(archive).not.toContain("forced tool call");
   });
 
   test("states the re-run counts the sensitivity data records", () => {
@@ -215,13 +275,7 @@ describe("leaderboard serving copy", () => {
       reruns: forced.length + 1,
       thinkingSuppressed: forced.length,
     });
-    const html = render("1.1");
-    expect(html).toContain(
-      `${capitalizeFirst(numberWord(counts.thinkingSuppressed))} Claude rows ran without extended thinking`,
-    );
-    expect(html).toContain(
-      `re-runs are marked on the ${numberWord(counts.reruns)} rows`,
-    );
+    expect(html).toContain(`We re-ran ${numberWord(counts.reruns)} Claude rows with`);
     expect(html).toContain(`has all ${numberWord(counts.reruns)} runs`);
   });
 

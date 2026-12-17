@@ -493,8 +493,12 @@ def load_combined_predictions(country_dir: Path):
     """Read only the bound CSV; reject shadows introduced during audit reads."""
     import pandas as pd
 
+    from policybench.full_run_export import PREDICTION_KEY_DTYPES
+
     require_combined_predictions(country_dir.parent)
-    predictions = pd.read_csv(country_dir / "predictions.csv", low_memory=False)
+    predictions = pd.read_csv(
+        country_dir / "predictions.csv", dtype=PREDICTION_KEY_DTYPES, low_memory=False
+    )
     require_combined_predictions(country_dir.parent)
     return predictions
 
@@ -826,7 +830,15 @@ def resolve_base(args):
     # Their full original CSV remains hash-pinned and untouched in the snapshot.
     usecols = (lambda column: column != "raw_response") if args.partial else None
     base = pd.read_csv(args.base_predictions, low_memory=True, usecols=usecols)
-    reference = pd.read_csv(SNAPSHOT / "reference_outputs.csv")
+    from policybench.reference_exclusions import (
+        load_reference_exclusions,
+        read_reference_csv,
+    )
+
+    reference = read_reference_csv(
+        SNAPSHOT / "reference_outputs.csv",
+        load_reference_exclusions(SNAPSHOT),
+    )
     require(
         len(reference) == BASE_OUTPUTS and reference.scenario_id.nunique() == 100,
         "unexpected reference universe",

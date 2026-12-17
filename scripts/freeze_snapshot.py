@@ -5,7 +5,7 @@ from a finished run under ``results/``. It is deterministic and idempotent:
 re-running it on the same source run produces byte-identical frozen artifacts
 and the same manifest hashes.
 
-The June 2026 refresh is US-only (populace dataset, policyengine.py 4.16.1).
+The June 2026 refresh is US-only (Microcosm dataset, policyengine.py 4.16.1).
 There is no UK leg in this refresh, so all UK artifacts are removed.
 
 What it freezes (all paths relative to the repo root):
@@ -42,14 +42,18 @@ Run from the repo root::
 from __future__ import annotations
 
 import csv
+import errno
 import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -61,13 +65,19 @@ from policybench.adjudications import (
     unresolved_suspect_cases,
     verify_adjudications_applied,
 )
-from policybench.analysis import render_markdown_report, score_single_prediction
+from policybench.analysis import (
+    refuse_reasoning_effort_override,
+    render_markdown_report,
+    score_single_prediction,
+)
 from policybench.full_run_export import reference_policyengine_bundles
+from policybench.publish_dashboard import load_dashboard_json
 from policybench.reference_exclusions import (
     ENGINE_DEFECT,
     exclusion_basis,
     exclusion_keys,
     load_reference_exclusions,
+    read_reference_csv,
     scored_reference_for,
     verify_exclusions_against_reference,
 )
@@ -79,7 +89,7 @@ from policybench.snapshot_payload import (
 from policybench.spec import net_income_sign_for_output
 
 # ---------------------------------------------------------------------------
-# Configuration for the September 2026 US-only populace refresh (42-model
+# Configuration for the September 2026 US-only Microcosm refresh (42-model
 # board, September 22 references: regenerated under the publication rules).
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parents[1]
@@ -347,7 +357,7 @@ def reference_exclusions_block() -> dict:
             f"excluded outputs: only in exclusions {sorted(excluded - adjudicated)}, "
             f"only in adjudications {sorted(adjudicated - excluded)}"
         )
-    reference = pd.read_csv(RUN_DEST / "reference_outputs.csv")
+    reference = read_reference_csv(RUN_DEST / "reference_outputs.csv", exclusions)
     verify_exclusions_against_reference(reference, exclusions)
     by_input: dict[str, int] = {}
     by_root_cause: dict[str, int] = {}
@@ -615,6 +625,10 @@ def _validate_treatment_fingerprint(
     model: str,
     run_state_path: Path,
 ) -> tuple[int, bool]:
+    # Every release freezer runs this check (through
+    # freeze_adds0928.validate_treatment, which the later freezers import)
+    # before it writes the snapshot, the serving config or the app pointer.
+    refuse_reasoning_effort_override("A release freeze's treatment check")
     fingerprint_version = fingerprint.get("fingerprint_version", 1)
     if fingerprint_version not in SUPPORTED_TREATMENT_FINGERPRINT_VERSIONS:
         raise SystemExit(
@@ -650,6 +664,15 @@ def _validate_treatment_fingerprint(
         if key in comparable_fields
         if actual[key] != expected_value
     }
+    # OpenRouter routing is in a fingerprint (supervisor._treatment_fingerprint)
+    # and in the expected treatment only when the card sets it, so the
+    # shared-field comparison above would pass a routed run against an unrouted
+    # registry entry, or the reverse. Compare it explicitly, as
+    # supervisor._validate_resume does: present on one side only disagrees.
+    stored_routing = fingerprint.get("openrouter_provider")
+    expected_routing = expected.get("openrouter_provider")
+    if stored_routing != expected_routing:
+        disagreements["openrouter_provider"] = (stored_routing, expected_routing)
     if disagreements:
         raise SystemExit(
             f"Run-state treatment disagrees with registry for {model}: {disagreements}"
@@ -802,10 +825,101 @@ def _run_state_prediction_evidence(
     }
 
 
-def copy_exact(src: Path, dst: Path) -> None:
-    """Copy a file byte-for-byte without re-serializing."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
+def _owned_by_another_account(path: Path) -> bool:
+    """Whether ``path`` exists and an account other than the freezer owns it."""
+    return path.exists() and path.stat().st_uid != os.geteuid()
+
+
+def _can_rewrite_in_place(path: Path) -> bool:
+    """Whether ``copy_exact`` can rewrite ``path`` in place and then hash it.
+
+    The freeze hashes every file it installs, so an in-place rewrite needs
+    both read and write access. ``copy_exact`` checks this before every
+    in-place write, and ``check_committed_artifacts_writable`` uses it to
+    refuse another account's committed CSV, which only an in-place rewrite
+    can replace.
+    """
+    return os.access(path, os.R_OK | os.W_OK)
+
+
+def _rewrite_in_place(src: Path, dst: Path) -> None:
+    """Overwrite ``dst`` with ``src``'s bytes, keeping its inode, owner and mode.
+
+    Raises ``PermissionError`` before writing anything when the freezer could
+    not hash ``dst`` afterwards (``_can_rewrite_in_place``).
+    """
+    if not _can_rewrite_in_place(dst):
+        raise PermissionError(
+            errno.EACCES,
+            "The freeze cannot both read and write this file, so it cannot "
+            "rewrite it in place and hash it",
+            str(dst),
+        )
     dst.write_bytes(src.read_bytes())
+
+
+def copy_exact(src: Path, dst: Path) -> None:
+    """Copy a file byte-for-byte, atomically where possible, else in place.
+
+    A new destination, or one the freezer owns, is replaced atomically: the
+    copy goes to a sibling temporary file, which gets ``dst``'s group and its
+    permission bits plus owner read (so the freezer can hash what it
+    installed), is synced and is then moved over ``dst``. A failed copy on
+    this path leaves ``dst``'s bytes unchanged.
+
+    ``dst`` is rewritten in place instead, keeping its owner, group and mode,
+    when it exists and one of these holds: another user owns it; the folder
+    refuses the temporary file or the move; or the freezer cannot give the
+    temporary file ``dst``'s group, because it is not in that group. An
+    in-place rewrite needs both read and write access to ``dst``
+    (``_can_rewrite_in_place``), or the write or the hash read after it would
+    fail. Without that access, the group case installs the copy atomically
+    without ``dst``'s group (it takes the group a new file in that folder
+    gets), and the other cases raise ``PermissionError`` before writing
+    anything. Only a ``PermissionError`` from those steps falls back; other
+    errors propagate. The in-place write is not atomic. The temporary file is
+    always removed.
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if _owned_by_another_account(dst):
+        _rewrite_in_place(src, dst)
+        return
+    temporary_path = dst.with_name(f".freeze-{uuid4().hex}.tmp")
+    try:
+        temporary = temporary_path.open("xb")
+    except PermissionError:
+        if not dst.exists():
+            raise
+        _rewrite_in_place(src, dst)
+        return
+    try:
+        with temporary, src.open("rb") as source:
+            if dst.exists():
+                dst_stat = dst.stat()
+                if os.fstat(temporary.fileno()).st_gid != dst_stat.st_gid:
+                    try:
+                        os.fchown(temporary.fileno(), -1, dst_stat.st_gid)
+                    except PermissionError:
+                        # The freezer is not in dst's group, so only an
+                        # in-place write keeps that group. Without read and
+                        # write access to dst that write or the hash read
+                        # would fail, so install the copy atomically instead.
+                        if _can_rewrite_in_place(dst):
+                            _rewrite_in_place(src, dst)
+                            return
+                mode = stat.S_IMODE(dst_stat.st_mode) | stat.S_IRUSR
+                temporary_path.chmod(mode)
+            shutil.copyfileobj(source, temporary)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        try:
+            os.replace(temporary_path, dst)
+        except PermissionError:
+            if not dst.exists():
+                raise
+            _rewrite_in_place(src, dst)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def gzip_deterministic(src: Path, dst: Path, *, stored_name: str) -> None:
@@ -1008,8 +1122,8 @@ def regenerate_analysis(dest_dir: Path) -> None:
     impact.to_csv(dest_dir / "impact_summary_by_model.csv", index=False)
 
 
-def freeze_run() -> dict[str, str]:
-    """Freeze the compact run artifacts and return their file->sha256 map."""
+def validate_run_inputs() -> tuple[dict, bytes]:
+    """Validate the pinned dashboard and reference inputs before any write."""
     published_bytes = PUBLISHED_DASHBOARD_SOURCE.read_bytes()
     if len(published_bytes) != PUBLISHED_DASHBOARD_ARTIFACT["bytes"]:
         raise SystemExit(
@@ -1049,19 +1163,30 @@ def freeze_run() -> dict[str, str]:
         manifest_reference_sha256=reference_digest,
     )
 
-    if RUN_DEST.exists():
-        shutil.rmtree(RUN_DEST)
-    RUN_DEST.mkdir(parents=True, exist_ok=True)
-
     # Extract the country payload with the same default JSON serialization the
     # dashboard exporter and snapshot recombination test use.
-    dashboard = json.loads(published_bytes)
+    dashboard = load_dashboard_json(published_bytes)
     country_payload = dashboard["countries"]["us"]
     recombined = json.dumps({"countries": {"us": country_payload}}).encode("utf-8")
     if recombined != published_bytes:
         raise SystemExit(
             "Extracted country payload does not recombine to the published artifact."
         )
+    return country_payload, reference_metadata_bytes
+
+
+def freeze_run(
+    validated: tuple[dict, bytes] | None = None,
+) -> dict[str, str]:
+    """Freeze the compact run artifacts and return their file->sha256 map."""
+    if validated is None:
+        country_payload, reference_metadata_bytes = validate_run_inputs()
+    else:
+        country_payload, reference_metadata_bytes = validated
+
+    if RUN_DEST.exists():
+        shutil.rmtree(RUN_DEST)
+    RUN_DEST.mkdir(parents=True, exist_ok=True)
     write_run_payload(RUN_DEST, json.dumps(country_payload))
 
     # predictions.csv -> deterministic gzip.
@@ -1102,17 +1227,45 @@ def freeze_run() -> dict[str, str]:
     return dict(sorted(files.items()))
 
 
-def freeze_committed_artifacts() -> dict[str, str]:
-    """Copy the US committed snapshot artifacts and return their hashes."""
-    mapping = {
+def _committed_artifact_sources() -> dict[str, Path]:
+    """Map each US committed snapshot artifact to the run file it copies."""
+    return {
         "us_scenarios.csv": RUN_DEST / "scenarios.csv",
         "us_reference_outputs.csv": RUN_DEST / "reference_outputs.csv",
         "us_impact_summary_by_model.csv": RUN_DEST
         / "analysis"
         / "impact_summary_by_model.csv",
     }
+
+
+def check_committed_artifacts_writable() -> None:
+    """Refuse, before any write, a committed CSV the freeze could not rewrite.
+
+    ``copy_exact`` can replace another account's file only by rewriting it in
+    place, which needs both read and write access so the freeze can hash it
+    afterwards (``_can_rewrite_in_place``). Checking those files first makes
+    such a freeze fail before the stale artifacts are removed and the active
+    run is rebuilt. Files the freezer owns are not checked: ``copy_exact``
+    replaces them atomically, unless their folder refuses the temporary file
+    or the move, which this check does not detect.
+    """
+    for committed_name in _committed_artifact_sources():
+        destination = SNAPSHOT_DIR / committed_name
+        if _owned_by_another_account(destination) and not _can_rewrite_in_place(
+            destination
+        ):
+            raise PermissionError(
+                errno.EACCES,
+                "The freeze cannot both read and write another account's "
+                "committed artifact",
+                str(destination),
+            )
+
+
+def freeze_committed_artifacts() -> dict[str, str]:
+    """Copy the US committed snapshot artifacts and return their hashes."""
     committed: dict[str, str] = {}
-    for committed_name, src in mapping.items():
+    for committed_name, src in _committed_artifact_sources().items():
         copy_exact(src, SNAPSHOT_DIR / committed_name)
         committed[committed_name] = sha256_file(SNAPSHOT_DIR / committed_name)
     serving_config_name = "model_serving_config.json"
@@ -1150,6 +1303,7 @@ def _serving_registry_commit(payload: dict) -> str:
 
 def freeze_serving_configuration(destination: Path) -> None:
     """Pin effective serving treatments and their best available evidence."""
+    refuse_reasoning_effort_override("The serving-configuration freeze")
     from policybench.config import MODELS, PROGRAMS
     from policybench.eval_no_tools import (
         REASONING_EFFORT_OVERRIDES,
@@ -1167,6 +1321,7 @@ def freeze_serving_configuration(destination: Path) -> None:
         card_for,
         completion_budget_ceiling_for,
         explanation_chunk_size_for,
+        openrouter_routing_for,
     )
     from policybench.scenarios import load_scenarios_from_manifest
     from policybench.spec import expand_programs_for_scenario
@@ -1191,6 +1346,21 @@ def freeze_serving_configuration(destination: Path) -> None:
         RUN_DEST / "predictions.csv.gz",
         low_memory=False,
     )
+    if "model" not in frozen_predictions.columns:
+        raise SystemExit("Frozen predictions.csv.gz is missing the 'model' column.")
+    csv_models = {str(m) for m in frozen_predictions["model"].dropna().unique()}
+    routed_in_dashboard = {
+        m for m in frozen_models if openrouter_routing_for(MODELS[m]) is not None
+    }
+    routed_in_csv = {
+        m for m in csv_models if openrouter_routing_for(MODELS.get(m, m)) is not None
+    }
+    if routed_in_dashboard != routed_in_csv:
+        raise SystemExit(
+            "Routed models disagree between dashboard payload and frozen "
+            f"predictions.csv.gz (dashboard={sorted(routed_in_dashboard)}, "
+            f"csv={sorted(routed_in_csv)})"
+        )
 
     models = {}
     evidence_counts = {"run_state": 0, "registry": 0}
@@ -1251,10 +1421,23 @@ def freeze_serving_configuration(destination: Path) -> None:
             "shared_completion_budget_tokens",
             "tool_choice",
         }
+        routing = openrouter_routing_for(provider_id)
         run_state_relative = RUN_STATE_EVIDENCE.get(model)
-        if run_state_relative is not None:
+        if run_state_relative is None:
+            if routing is not None:
+                raise SystemExit(
+                    f"Missing run-state evidence mapping for routed model "
+                    f"{model} (expected openrouter_provider={routing!r})"
+                )
+        else:
             run_state_path = _MAIN_CLONE / run_state_relative
-            if run_state_path.is_file():
+            if not run_state_path.is_file():
+                if routing is not None:
+                    raise SystemExit(
+                        f"Missing run_state.json for routed model {model}: "
+                        f"{run_state_path}"
+                    )
+            else:
                 run_state = json.loads(run_state_path.read_text())
                 if run_state.get("model") != model:
                     raise SystemExit(
@@ -1262,11 +1445,27 @@ def freeze_serving_configuration(destination: Path) -> None:
                         f"{run_state.get('model')!r} in {run_state_path}"
                     )
                 fingerprint = run_state.get("treatment_fingerprint")
-                if fingerprint is not None:
+                if fingerprint is None:
+                    if routing is not None:
+                        raise SystemExit(
+                            f"Missing treatment fingerprint for routed model "
+                            f"{model} in {run_state_path}"
+                        )
+                else:
                     if not isinstance(fingerprint, dict):
                         raise SystemExit(
                             f"Invalid treatment fingerprint for {model} in "
                             f"{run_state_path}"
+                        )
+                    # Reject conflicting recorded OpenRouter routing before
+                    # considering any registry fallback (for example when
+                    # predictions.csv is absent beside run_state.json).
+                    stored_routing = fingerprint.get("openrouter_provider")
+                    if stored_routing != routing:
+                        raise SystemExit(
+                            f"Run-state treatment disagrees with registry for "
+                            f"{model}: {{'openrouter_provider': "
+                            f"({stored_routing!r}, {routing!r})}}"
                         )
                     prediction_evidence = _run_state_prediction_evidence(
                         run_state_path,
@@ -1290,6 +1489,10 @@ def freeze_serving_configuration(destination: Path) -> None:
                             "request_timeout_seconds": request_timeout_seconds,
                             "max_repair_rounds": _max_repair_rounds(env={}),
                         }
+                        # As in the supervisor's fingerprint: only a routed
+                        # card's treatment names its OpenRouter routing.
+                        if routing is not None:
+                            expected["openrouter_provider"] = routing
                         fingerprint_version, legacy_tool_choice = (
                             _validate_treatment_fingerprint(
                                 fingerprint,
@@ -1324,6 +1527,14 @@ def freeze_serving_configuration(destination: Path) -> None:
                             )
                         registry_derived -= pinned_serving_fields
                     else:
+                        if routing is not None:
+                            detail = prediction_evidence.get(
+                                "note", prediction_evidence
+                            )
+                            raise SystemExit(
+                                "Run-state prediction evidence failed for "
+                                f"routed model {model}: {detail}"
+                            )
                         evidence = prediction_evidence
 
         evidence_counts[evidence["kind"]] += 1
@@ -1449,9 +1660,6 @@ def remove_stale_artifacts() -> None:
         "uk_scenarios.csv",
         "uk_reference_outputs.csv",
         "uk_impact_summary_by_model.csv",
-        "us_scenarios.csv",
-        "us_reference_outputs.csv",
-        "us_impact_summary_by_model.csv",
     ):
         (SNAPSHOT_DIR / stale).unlink(missing_ok=True)
 
@@ -1523,9 +1731,10 @@ UPGRADE_MODULE_PATHS = {
     ),
 }
 # Each later builder's note, oldest first: the 2026-10-10 upgrade's, the
-# 2026-10-12 one's, then the 2026-10-22 one's. Each builds households as the
-# 2026-09-29 upgrade did and pins the same inherited setup; a sidecar keeps
-# every upgrade's revision, so each note must still read as a later builder's.
+# 2026-10-12 one's, the 2026-10-22 one's, the 2026-12-03 one's, then the
+# 2026-12-06 one's. Each builds households as the 2026-09-29 upgrade did and
+# pins the same inherited setup; a sidecar keeps every upgrade's revision, so
+# each note must still read as a later builder's.
 UPGRADE_BUILDERS = tuple(
     f"reference_audit/{folder}/scripts/"
     "build_references_upgrade.py; households from "
@@ -1536,6 +1745,8 @@ UPGRADE_BUILDERS = tuple(
         "2026-10-09-engine-upgrade",
         "2026-10-12-engine-upgrade",
         "2026-10-22-engine-upgrade",
+        "2026-12-03-engine-upgrade",
+        "2026-12-06-engine-upgrade",
     )
 )
 UPGRADE_BUILDER = UPGRADE_BUILDERS[-1]
@@ -2041,6 +2252,7 @@ def repin_rendered_paper_artifacts() -> dict:
 
 
 def main() -> None:
+    refuse_reasoning_effort_override("The snapshot freeze")
     if not SOURCE_RUN.exists():
         raise SystemExit(f"Source run not found: {SOURCE_RUN}")
     if not PUBLISHED_DASHBOARD_SOURCE.exists():
@@ -2052,8 +2264,11 @@ def main() -> None:
         SOURCE_US / "predictions.csv", MODEL_RESPONSE_START, MODEL_RESPONSE_DATE
     )
 
+    validated_run = validate_run_inputs()
+    # Cleanup below is the first write; refuse an unwritable committed CSV first.
+    check_committed_artifacts_writable()
     remove_stale_artifacts()
-    run_files = freeze_run()
+    run_files = freeze_run(validated_run)
     committed = freeze_committed_artifacts()
     annotation_files = freeze_annotations()
 

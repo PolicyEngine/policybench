@@ -1,6 +1,7 @@
 """Metrics and analysis for PolicyBench results."""
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -13,8 +14,8 @@ from policybench.config import (
 )
 from policybench.dashboard_schema import dump_dashboard_payload
 from policybench.population_weights import (
-    matching_population_weight_series,
     normalize_weights,
+    required_population_weight_series,
 )
 from policybench.prompts import make_no_tools_batch_prompt
 from policybench.reference_exclusions import exclusion_basis
@@ -25,6 +26,24 @@ from policybench.spec import (
     net_income_sign_for_output,
     output_group_id,
 )
+
+# policybench.eval_no_tools.REASONING_EFFORT_OVERRIDE_ENV, named here so the
+# board exports and the snapshot freeze can refuse it without importing the
+# harness (and litellm).
+REASONING_EFFORT_OVERRIDE_ENV = "POLICYBENCH_REASONING_EFFORT_OVERRIDE"
+
+
+def refuse_reasoning_effort_override(step: str, env=None) -> None:
+    """Stop ``step``, which writes a board row or a frozen serving
+    configuration, while the effort sensitivity's variable is set to any
+    value: that variable is for labeled sensitivity runs only."""
+    source = os.environ if env is None else env
+    if REASONING_EFFORT_OVERRIDE_ENV in source:
+        raise SystemExit(
+            f"{step} refuses to run while {REASONING_EFFORT_OVERRIDE_ENV} is set "
+            f"({source[REASONING_EFFORT_OVERRIDE_ENV]!r}); it is for sensitivity "
+            "runs only. Unset it and run again."
+        )
 
 
 def mean_absolute_error(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -370,29 +389,32 @@ def bounded_global_variable_weights(
     ground_truth: pd.DataFrame,
     market_income_by_scenario: dict[str, float] | pd.Series,
     country: str | None = None,
+    *,
+    method: str | None = None,
 ) -> pd.Series:
     """Bounded global variable weights.
 
-    When a country is supplied and a population-weight artifact covers all
-    requested output groups, weights come from the full source microsimulation
-    population: the certified PolicyEngine US populace dataset for the US and
-    full enhanced FRS for the UK.
-    Otherwise, this falls back to computing the same formula on the supplied
-    benchmark rows.
+    Country analyses require complete household population weights by default.
+    Use ``method="sample"`` for an ad hoc calculation on the supplied rows.
+    Countryless analyses default to that sample method.
 
     The ``max(...)`` denominator caps per-household shares at 1 (in the
     cancellation case where taxes and benefits sum to more than net income)
     and dwarfs tiny programs in high-earning households (so a $1 benefit
     to a $200k household gets share ≈ 5e-6, not 100%).
     """
-    output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "household",
-        output_groups,
-    )
-    if population_weights is not None:
-        return population_weights
+    if country is not None and not country.strip():
+        raise ValueError("Expected a nonempty country.")
+    if method is None:
+        method = "population" if country is not None else "sample"
+    if method == "population":
+        if country is None:
+            raise ValueError("Population weights require a country.")
+        return required_population_weight_series(
+            country, "household", _output_groups_for_ground_truth(ground_truth)
+        )
+    if method != "sample":
+        raise ValueError("Weight method must be 'population' or 'sample'.")
 
     df = _signed_contributions(ground_truth)
     df["output_group"] = _output_group_series(df["variable"])
@@ -860,12 +882,10 @@ def equal_weight_scores_by_model(
     if ground_truth.empty or predictions.empty:
         return pd.DataFrame(columns=["model", "equal_score"])
     output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "equal",
-        output_groups,
-    )
-    if population_weights is not None:
+    if country is not None:
+        population_weights = required_population_weight_series(
+            country, "equal", output_groups
+        )
         out = _weighted_household_scores(ground_truth, predictions, population_weights)
         return out.rename(columns={"score": "equal_score"})
     if not output_groups:
@@ -888,13 +908,8 @@ def aggregate_global_variable_weights(
     if ground_truth.empty:
         return pd.Series(dtype=float)
     output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "aggregate",
-        output_groups,
-    )
-    if population_weights is not None:
-        return population_weights
+    if country is not None:
+        return required_population_weight_series(country, "aggregate", output_groups)
     gt = ground_truth.copy()
     gt["output_group"] = _output_group_series(gt["variable"])
     if "impact_weight" in gt.columns:
@@ -914,13 +929,8 @@ def equal_global_variable_weights(
     if ground_truth.empty:
         return pd.Series(dtype=float)
     output_groups = _output_groups_for_ground_truth(ground_truth)
-    population_weights = matching_population_weight_series(
-        country,
-        "equal",
-        output_groups,
-    )
-    if population_weights is not None:
-        return population_weights
+    if country is not None:
+        return required_population_weight_series(country, "equal", output_groups)
     if not output_groups:
         return pd.Series(dtype=float)
     return pd.Series(1.0 / len(output_groups), index=output_groups)
@@ -1502,11 +1512,29 @@ def model_cost_latency(
     return out
 
 
+def validate_dashboard_weights(
+    ground_truth: pd.DataFrame, scenarios: pd.DataFrame
+) -> str:
+    """Check every view before the CLI writes any analysis files."""
+    country = _country_from_scenarios(scenarios)
+    if not country or scenarios["country"].isna().any():
+        raise ValueError(
+            "Dashboard export requires one country on every scenario. "
+            "Use --sample-weights for analysis without a dashboard."
+        )
+    groups = _output_groups_for_ground_truth(ground_truth)
+    for kind in ("household", "aggregate", "equal"):
+        required_population_weight_series(country, kind, groups)
+    return country
+
+
 def analyze_no_tools(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
     scenarios: pd.DataFrame | None = None,
     repeated_predictions: pd.DataFrame | None = None,
+    *,
+    sample_weights: bool = False,
 ) -> dict[str, pd.DataFrame]:
     """Build the standard no-tools analysis tables.
 
@@ -1518,6 +1546,8 @@ def analyze_no_tools(
             market income defaults to $0 (which collapses the bounded
             formulation to the simple shares-sum-to-1 version).
         repeated_predictions: optional batch of repeat runs for stability metrics.
+        sample_weights: explicitly use the countryless weighting path for a
+            local analysis, retaining the manifest's household incomes.
     """
     metrics = compute_metrics(ground_truth, predictions)
     model_summary = summary_by_model(metrics)
@@ -1538,7 +1568,7 @@ def analyze_no_tools(
                 pd.to_numeric(scenarios["total_income"], errors="coerce").fillna(0.0),
             )
         )
-    country = _country_from_scenarios(scenarios)
+    country = None if sample_weights else _country_from_scenarios(scenarios)
 
     bounded_scores = bounded_household_scores(
         ground_truth,
@@ -1611,6 +1641,8 @@ def analyze_no_tools(
         "bounded_score" if "bounded_score" in model_summary.columns else "mean_score"
     )
     model_summary = model_summary.sort_values(sort_column, ascending=False)
+    if country is None:
+        model_summary["weight_method"] = "sample"
     variable_summary = summary_by_variable(metrics).sort_values("variable")
     usage_summary = usage_summary_by_model(predictions).sort_values("model")
     return {
@@ -1635,6 +1667,13 @@ def _format_seconds(value: float) -> str:
     if pd.isna(value):
         return "n/a"
     return f"{value / 60:.1f} min"
+
+
+def _uses_sample_weights(analysis: dict[str, pd.DataFrame]) -> bool:
+    summary = analysis.get("model_summary")
+    if summary is None or "weight_method" not in summary:
+        return False
+    return summary.empty or summary["weight_method"].eq("sample").any()
 
 
 def render_markdown_report(
@@ -1851,16 +1890,26 @@ def render_markdown_report(
 
     bounded_summary = analysis.get("bounded_summary")
     if isinstance(bounded_summary, pd.DataFrame) and not bounded_summary.empty:
-        lines.extend(
-            [
-                "## Population household-impact weights (headline)",
-                "",
+        if _uses_sample_weights(analysis):
+            title = "## Sample household-impact weights (local analysis)"
+            method = (
+                "Weights come from the supplied benchmark households. For each "
+                "household, divide each absolute contribution by the larger of "
+                "absolute net income and the sum of absolute contributions. "
+                "A zero denominator gives a share of zero. Sum shares within "
+                "each output group and average over all households, counting "
+                "absent groups as zero. Normalize the resulting weights when "
+                "their sum is positive."
+            )
+        else:
+            title = "## Population household-impact weights (headline)"
+            method = (
                 "Households receive equal weight. The score is a weighted "
                 "average of row scores: relative-error partial credit for "
                 "amount outputs and exact 0/1 matching for binary outputs. "
                 "Canonical country reports use full-population "
                 "output-group weights: US weights come "
-                "from the certified PolicyEngine US populace dataset, UK "
+                "from the certified PolicyEngine US Microcosm dataset, UK "
                 "weights from the full enhanced FRS. Each output group's "
                 "weight is the household-weighted "
                 "mean of "
@@ -1868,7 +1917,13 @@ def render_markdown_report(
                 "in the full weighting population, renormalized so weights "
                 "sum to 1. This weighting source is separate from the UK "
                 "benchmark scenario source, which remains the public calibrated "
-                "transfer dataset.",
+                "transfer dataset."
+            )
+        lines.extend(
+            [
+                title,
+                "",
+                method,
                 "",
                 "| model | bounded_score | amount_accuracy | participation_accuracy |",
                 "| --- | ---: | ---: | ---: |",
@@ -2236,6 +2291,8 @@ def build_dashboard_payload(
     it explicitly so exports cannot accidentally describe the exporting
     process's installed runtime instead.
     """
+    if _uses_sample_weights(analysis):
+        raise ValueError("Cannot export a sample-weight analysis to the dashboard.")
     excluded_keys: dict[tuple[str, str], dict] = {}
     if reference_exclusions:
         excluded_keys = {
@@ -2626,6 +2683,7 @@ def export_dashboard_data(
     bare bench object here is how an unloadable ``app/src/data.json`` gets
     produced.
     """
+    refuse_reasoning_effort_override("The dashboard export")
     dashboard_path = Path(output_path)
     dashboard_path.parent.mkdir(parents=True, exist_ok=True)
     payload = build_dashboard_payload(
@@ -2646,6 +2704,11 @@ def export_dashboard_data(
     return dashboard_path
 
 
+def reference_prompt_variables(reference: pd.DataFrame) -> list[str]:
+    """Keep the original output order, including variables excluded from scoring."""
+    return reference["variable"].drop_duplicates().tolist()
+
+
 def build_scenario_prompt_map(
     scenarios: pd.DataFrame,
     variables: list[str],
@@ -2661,6 +2724,9 @@ def build_scenario_prompt_map(
     for _, row in scenarios.dropna(subset=["scenario_json"]).iterrows():
         scenario = scenario_from_dict(json.loads(row["scenario_json"]))
         scenario_variables = expand_programs_for_scenario(variable_groups, scenario)
+        if not scenario_variables:
+            prompt_map[row["scenario_id"]] = {}
+            continue
         tool_prompt = make_no_tools_batch_prompt(
             scenario,
             scenario_variables,

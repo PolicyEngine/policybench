@@ -36,7 +36,10 @@ from policybench.annotation_taxonomy import (
     validate_failure_subtype,
 )
 from policybench.case_annotations import _format_value, wrong_prediction_rows
-from policybench.full_run_export import load_case_reference_explanations
+from policybench.full_run_export import (
+    PREDICTION_KEY_DTYPES,
+    load_case_reference_explanations,
+)
 from policybench.judge_template import (
     JUDGE_TEMPLATE_HEADERS,
     TEMPLATE_VERSION_FIELD,
@@ -112,7 +115,11 @@ def build_audit_cases(
     ``prediction_reader`` lets release callers read only their bound CSV.
     """
     country = country_dir.name
-    wrong = wrong_prediction_rows(country_dir, prediction_reader=prediction_reader)
+    wrong = wrong_prediction_rows(
+        country_dir,
+        prediction_reader=prediction_reader,
+        allow_repeated_combined=prediction_reader is None,
+    )
     if wrong.empty:
         return []
 
@@ -134,10 +141,9 @@ def build_audit_cases(
         reference_value = _format_value(
             group["value"].iloc[0], country=country, variable=variable
         )
-        # A model can appear more than once per cell across repeated runs; keep
-        # one row per model so wrong_models (and wrong_model_count) stay unique
-        # and the collected annotations don't trip the duplicate-key guard.
-        deduped = group.sort_values("model").drop_duplicates("model", keep="first")
+        # Keep one annotation key per model by selecting its first miss
+        # in input order before sorting the models.
+        deduped = group.drop_duplicates("model", keep="first").sort_values("model")
         wrong_models = tuple(
             WrongModel(
                 model=str(r["model"]),
@@ -190,7 +196,7 @@ def _scenario_questions(
     manifest = country_dir / "scenarios.csv"
     if not manifest.exists() or not variables:
         return {}
-    scenarios = pd.read_csv(manifest)
+    scenarios = pd.read_csv(manifest, dtype=PREDICTION_KEY_DTYPES)
     if "scenario_json" not in scenarios.columns:
         return {}
     from policybench.analysis import build_scenario_prompt_map
@@ -619,11 +625,12 @@ def is_hedged(text: object) -> bool:
 def _load_manifest(audit_dir: Path) -> dict[str, dict]:
     rows: dict[str, dict] = {}
     manifest = audit_dir / "cases.jsonl"
-    if manifest.exists():
-        for line in manifest.read_text().splitlines():
-            if line.strip():
-                row = json.loads(line)
-                rows[row["case_id"]] = row
+    if not manifest.is_file():
+        raise FileNotFoundError(f"no cases.jsonl in {audit_dir}. Run audit-prepare.")
+    for line in manifest.read_text().splitlines():
+        if line.strip():
+            row = json.loads(line)
+            rows[row["case_id"]] = row
     return rows
 
 

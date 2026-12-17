@@ -1,0 +1,106 @@
+{
+  "engine": "policyengine-us 2.165.7",
+  "previous_engine": "policyengine-us 2.60.0",
+  "date": "2026-12-03",
+  "draft": false,
+  "approved": [
+    {
+      "scenario_id": "scenario_117",
+      "variable": "state_income_tax_before_refundable_credits",
+      "value": 7936.44775390625,
+      "cause": "ar_charitable_deduction_before_floor_11286",
+      "basis": "Arkansas Act 870 of 2019, § 5 (Ark. Code § 26-51-419(a)(1)) adopts 26 U.S.C. § 170 as in effect on January 1, 2019, so Arkansas does not apply the federal 0.5%-of-AGI charitable deduction floor enacted in P.L. 119-21 (2025). PolicyEngine/policyengine-us#11286 (Keep the federal 0.5% charitable floor out of Massachusetts, Wisconsin and Arkansas) switches Arkansas itemized deduction sources from charitable_deduction to charitable_deduction_before_floor. On policyengine-us 2.165.7, this married Arkansas household's itemized charitable deduction rises from $24,646.33 to $25,900.00 on Arkansas AGI of $248,144.53 ($248,675.00 wages less $530.47 short-term capital loss), reducing Arkansas taxable income from $223,498.20 to $222,244.53, tax before non-refundable credits from $8,189.53 to $8,141.45, and after $205.00 of non-refundable credits ($145.00 personal credits and $60.00 additional tax credit for qualified individuals) state income tax before refundable credits falls from $7,984.53 on policyengine-us 2.60.0 to $7,936.45."
+    },
+    {
+      "scenario_id": "scenario_122",
+      "variable": "state_income_tax_before_refundable_credits",
+      "value": 1034.990478515625,
+      "cause": "mn_charitable_floor_10872",
+      "basis": "Minnesota Laws 2026, chapter 128, article 1, section 4 (H.F. 2438, signed May 27, 2026, before the July 3, 2026 reference freeze) amended Minn. Stat. § 290.0122, subd. 4(a) to limit Minnesota charitable deductions to contributions exceeding 1% of the contribution base starting in tax year 2026. PolicyEngine/policyengine-us#10872 (Apply Minnesota's charitable floor and property tax cap) computes mn_charitable_deduction with that 1% floor rather than inheriting the federal 0.5% floor. On policyengine-us 2.165.7, this single 73-year-old blind Minnesota filer with $70,646.18 AGI and $10,807.59 of charitable contributions has mn_charitable_deduction of $10,101.13 (versus $10,454.36 under the federal 0.5% floor on 2.60.0), lowering the 50%-above-$500 non-itemizer charitable subtraction from $4,977.18 to $4,800.56. With the $19,300.00 standard deduction and $27,200.00 Social Security subtraction, Minnesota taxable income rises from $19,169.00 to $19,345.62 and state income tax before refundable credits (at 5.35%) rises from $1,025.54 on policyengine-us 2.60.0 to $1,034.99."
+    }
+  ],
+  "regenerated_exclusions": [],
+  "new_exclusions": [],
+  "excluded_rechecked": [
+    {
+      "scenario_id": "scenario_002",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $1,890.30, the record's alternative value, since it takes that reading by default, but the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it; the record keeps $0.00. policyengine-us#10185 (Count taxable employment disability benefits in federal gross income (IRC 105(a)), released in 2.50.0) counts disability_benefits less tax_exempt_disability_benefits, the part from coverage the recipient paid for with after-tax money (IRC 104(a)(3)), in gross income, and that input defaults to zero: the engine treats the benefits as coming from an employer-paid plan. The prompt lists only the benefits, so who paid for the coverage is still unstated. The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_005",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $108,525.58, the value policyengine-us 2.41.0 gave when the 2026-10-13 recheck found it on its corrected value, but the record names a second reason that a new engine does not settle (Corrected value applies r02_ira_219g_v2 with every publication convention and upstream fix. The output also moves under r25_niit_in_federal_output (unlisted input).); the record keeps $106,505.90. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_020",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the reference depends on whether federal income tax before refundable credits includes the net investment income tax, which the output's definition does not say (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $68,056.71, and policyengine-us 2.165.7 gives $68,334.73. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $461.34, and policyengine-us 2.165.7 gives $408.00. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_052",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $104,225.26, on the record's corrected value $104,225.26, but the record names a second reason that a new engine does not settle (Corrected value applies r02_ira_219g_v2 with every publication convention and upstream fix. The output also moves under r25_niit_in_federal_output (unlisted input).); the record keeps $104,211.41. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_056",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the reference depends on weekly_hours_worked_before_lsr and whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $1,140.00, and policyengine-us 2.165.7 gives $95.00. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_057",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $2,669.22, and policyengine-us 2.165.7 gives $2,628.00. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_080",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $3,240.00, on the record's corrected value $3,240.00, so its defect (r30_snap_heat_and_eat_sua) is fixed there, but the 2026-09-29 recheck found the output indeterminate on the stated facts, a second reason that a new engine does not settle; the record keeps $3,596.04. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_081",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $8,232.90, on the record's corrected value $8,232.90, but the record names a second reason that a new engine does not settle (Corrected value applies ma_part_a_loss_offset with every publication convention and upstream fix. The output also moves under r23_ma_interest_source (unlisted input).); the record keeps $8,238.41. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $8,625.89, and policyengine-us 2.165.7 gives $6,924.00. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_107",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $211.23, the record's alternative value, since it takes that reading by default, but the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it; the record keeps $0.00. policyengine-us#10185 (Count taxable employment disability benefits in federal gross income (IRC 105(a)), released in 2.50.0) counts disability_benefits less tax_exempt_disability_benefits, the part from coverage the recipient paid for with after-tax money (IRC 104(a)(3)), in gross income, and that input defaults to zero: the engine treats the benefits as coming from an employer-paid plan. The prompt lists only the benefits, so who paid for the coverage is still unstated. The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_112",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $0.00, the record's alternative value, since it takes that reading by default, but the reference depends on an input the prompt does not state (weekly_hours_worked_before_lsr; reference_depends_on_unlisted_input), and an engine default does not settle it; the record keeps $287.68. The value is 2.41.0's, rechecked on 2026-10-13 (the 2026-10-13 engine_upgrade revision's excluded_outputs_rechecked). The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_118",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the reference depends on whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input), which an engine release does not settle; the record keeps $2,903.94, and policyengine-us 2.165.7 gives $2,400.00. policyengine-us 2.41.0 gave $2,868.00 when it was rechecked on 2026-10-13. It moves because policyengine-us#10158 (Add New York state supplementation for 2026) models New York's state supplement to SSI, $87 a month for this person living alone (ny_ssp), which counts as SNAP unearned income: gross income rises from $1,014 to $1,101 a month, net income from $194 to $325, and the allotment from $239 to $200 a month. The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    },
+    {
+      "scenario_id": "scenario_120",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $40,330.21 (down $92.97 from policyengine-us 2.60.0's $40,423.18), and the record still names unlisted-input reasons that an engine release does not settle (r25_niit_in_federal_output and the state income tax withheld reading for Connecticut SALT); the record keeps its decided $40,021.82."
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $886.32 (up $10.98 from policyengine-us 2.60.0's $875.34), and the reference still depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input); the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.165.7: the engine gives $212.23, the record's alternative value, since it takes that reading by default, but the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it; the record keeps $0.00. policyengine-us#10185 (Count taxable employment disability benefits in federal gross income (IRC 105(a)), released in 2.50.0) counts disability_benefits less tax_exempt_disability_benefits, the part from coverage the recipient paid for with after-tax money (IRC 104(a)(3)), in gross income, and that input defaults to zero: the engine treats the benefits as coming from an employer-paid plan. The prompt lists only the benefits, so who paid for the coverage is still unstated. The value is policyengine-us 2.60.0's, unchanged on 2.165.7."
+    }
+  ]
+}

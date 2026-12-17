@@ -1,6 +1,7 @@
 import {
   Alibaba,
   Anthropic,
+  Aws,
   DeepSeek,
   Google,
   Meta,
@@ -76,6 +77,7 @@ export default function ProviderMark({
       className={`inline-flex items-center justify-center text-text ${className}`}
     >
       {provider === "alibaba" && <Alibaba.Color size={size} aria-hidden="true" />}
+      {provider === "amazon" && <Aws.Color size={size} aria-hidden="true" />}
       {provider === "anthropic" && <Anthropic size={size} color="currentColor" aria-hidden="true" />}
       {provider === "deepseek" && <DeepSeek.Color size={size} aria-hidden="true" />}
       {provider === "google" && <Google.Color size={size} aria-hidden="true" />}

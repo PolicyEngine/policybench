@@ -7,6 +7,7 @@ same facts, so the prose is checked against it rather than trusted.
 
 import csv
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -123,6 +124,8 @@ def _assert_no_false_paper_claims(path: Path, text: str) -> None:
 
 def _pdf_text() -> str:
     pdftotext = shutil.which("pdftotext")
+    if pdftotext is None and os.environ.get("GITHUB_ACTIONS") == "true":
+        pytest.fail("pdftotext is missing; the CI test job installs poppler-utils")
     if pdftotext is not None:
         result = subprocess.run(
             [pdftotext, str(PAPER_PDF), "-"],
@@ -290,14 +293,18 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     # misses, 111 unannotated rows below full bounded score) on unchanged
     # references and exclusions. Release 20261027 adds GPT-6.1 Terra's rows
     # and moves four scored references (9,050 annotated, 9,046 exact misses,
-    # 2,407 unannotated). The app's summarizeAuditUniverse recomputes the same
+    # 2,407 unannotated). Release 20261111 adds Claude Fable 5.2's rows (91
+    # annotated misses, 90 unannotated rows below full bounded score) and
+    # excludes scenario_122's state refundable credits under decision d2180,
+    # which takes 9 annotated misses out (9,132 annotated, 9,128 exact misses,
+    # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
     # counts from the payload (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 9_050,
-        "exact_misses": 9_046,
-        "annotated_exact_misses": 9_046,
+        "annotated": 9_673,
+        "exact_misses": 9_669,
+        "annotated_exact_misses": 9_669,
         "annotated_exact_hits": 4,
-        "unannotated_below_full_bounded_score": 2_407,
+        "unannotated_below_full_bounded_score": 3_014,
     }
 
     for path in (
@@ -634,7 +641,7 @@ def _paper_engine_times() -> tuple[str, str]:
 
 # The HTML and PDF halves of each paper claim are separate tests: the HTML is
 # checked everywhere, and only the PDF half skips where neither pdftotext nor
-# pypdf is available (as in CI).
+# pypdf is available. CI installs pdftotext, and fails these tests without it.
 
 
 def _html_text() -> str:
@@ -705,7 +712,7 @@ def test_paper_takes_its_engine_times_from_the_timing_record():
     references have left."""
     source = PAPER.read_text()
     assert re.search(r"\d\d:\d\d UTC", source) is None
-    assert "r.engine_upgrade_timing_sentence" in source
+    assert "r.engine_upgrade_publication_sentence" in source
     for stale in (
         "r.reference_engine_uploaded_utc",
         "r.publication_check_pypi_read_utc",
@@ -721,8 +728,13 @@ def test_paper_takes_its_engine_times_from_the_timing_record():
 
 def _across_page_breaks(sentence: str) -> re.Pattern:
     """The sentence as extracted PDF text can carry it: a page break may put
-    the page number between any two of its words."""
-    words = [re.escape(word) for word in sentence.split()]
+    the page number between any two of its words, and a line that ends at a
+    hyphen between two digits (inside a date) loses that hyphen, because
+    pdftotext joins the halves as it does a hyphenated word."""
+    words = [
+        re.sub(r"(\d)\\-(?=\d)", r"\1\\-?", re.escape(word))
+        for word in sentence.split()
+    ]
     return re.compile(r" (?:\d{1,3} )?".join(words))
 
 
@@ -735,10 +747,50 @@ def test_across_page_breaks_tolerates_only_a_page_number():
     assert not pattern.search("checked PyPI on 2026-10-28 later at 04:44 UTC")
 
 
+def test_across_page_breaks_tolerates_a_date_broken_at_a_line_end():
+    pattern = _across_page_breaks("checked PyPI on 2026-10-28 at 04:44 UTC")
+    assert pattern.search("checked PyPI on 202610-28 at 04:44 UTC")
+    assert pattern.search("checked PyPI on 2026-1028 at 04:44 UTC")
+    assert not pattern.search("checked PyPI on 202610-29 at 04:44 UTC")
+    assert not pattern.search("checked PyPI on 2026 10-28 at 04:44 UTC")
+    assert not _across_page_breaks("policyengine-us 2.60.0").search(
+        "policyengineus 2.60.0"
+    )
+
+
 def test_rendered_pdf_takes_its_engine_times_from_the_timing_record():
     text = _straight_quotes(re.sub(r"\s+", " ", _pdf_text()))
     for sentence in _paper_engine_times():
         assert _across_page_breaks(sentence).search(text), sentence
+
+
+def test_rendered_html_calls_the_upgrade_fixes_fixed_not_restored():
+    """Round-2 final review nits: each October move's upgrades-table row
+    renders its split from restored_split_clause, and the sentence naming the
+    upstream fixes, in the table and in the move's paragraph, calls the outputs
+    "fixed" when some were ruled on 2026-10-06 while still scored and never
+    left scoring (the October 10 move), and "restored" when every one returns
+    to scoring (the October 13 move)."""
+    text = _html_text()
+    for version, kind in (("2.38.6", "fixed"), ("2.41.0", "restored")):
+        view = r.upgrade_view(version)
+        assert (view.engine_upgrade_restored_ruled_count > 0) == (kind == "fixed")
+        assert view.engine_upgrade_restored_split_clause in text
+        sentence = view.engine_upgrade_restored_sentence
+        assert sentence.startswith(f"The {kind} outputs take the upstream fixes for ")
+        assert text.count(sentence) == 2, version
+    assert r.engine_upgrade_restored_split_clause == (
+        "returns no excluded output to scoring"
+    )
+    assert r.engine_upgrade_restored_split_clause in text
+    assert text.count("fixed outputs take the upstream fixes for") == 2
+    assert text.count("restored outputs take the upstream fixes for") == 2
+
+
+def test_rendered_pdf_calls_the_upgrade_fixes_fixed_not_restored():
+    text = _straight_quotes(re.sub(r"\s+", " ", _pdf_running_text()))
+    assert text.count("fixed outputs take the upstream fixes for") == 2
+    assert text.count("restored outputs take the upstream fixes for") == 2
 
 
 def _engine_groups(exclusions) -> list[tuple[str, int]]:
@@ -858,10 +910,10 @@ def test_newest_engine_claims_are_anchored_to_a_time():
             assert any(phrase in window for phrase in anchored), (path.name, window)
 
 
-# The timing record of the move to the current engine (the 2026-10-22 audit's;
-# the 2026-10-12 audit timed the move to 2.41.0 that preceded it).
+# The timing record of the move to the current engine (the 2026-12-06 audit's;
+# the 2026-12-03 audit timed the move to 2.165.7 that preceded it).
 OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-10-22-engine-upgrade/verification/sweep_timing.json"
+    ROOT / "reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json"
 )
 
 
@@ -872,7 +924,7 @@ def _publication_check_sentence(timing: dict, engine: str) -> str:
     check = timing["publication_check"]
     assert check["engine"] == timing["pypi"]["newest_at_read"]
     if check["engine"] == engine:
-        return f"policyengine-us {engine} was still the newest release when {when}."
+        return f"It was still the newest release when {when}."
     if check["same"] == check["outputs"]:
         return (
             f"policyengine-us {check['engine']}, the newest release when {when}, "
@@ -917,7 +969,9 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     assert (
         f"The {len(exclusions)} excluded outputs keep the values they were decided "
         f"on ({groups}), and PolicyBench re-reviewed the {recheck} of them that "
-        f"move on {engine}; all {recheck} stay excluded."
+        f"differ from their decided values by more than $1 on {engine} "
+        "(including two that moved by more than $1 from 2.165.7); "
+        f"all {recheck} stay excluded."
     ) in card
     # The 2026-09-29 move: the timing record's upload time of its engine. That
     # day's later PyPI check stays in its audit record, which must still name
@@ -1014,13 +1068,13 @@ def test_card_counts_follow_the_frozen_records():
 
     r = PaperResults()
     card = re.sub(r"\s+", " ", BENCHMARK_CARD.read_text())
-    # The October 10 move to 2.38.6: what it restores, from where, and why.
+    # The October 10 move to 2.38.6: what it fixes, from where, and why.
     v10 = r.upgrade_view("2.38.6")
-    restored, ruled = v10.engine_upgrade_restored_count, r.ruled_regenerated_count
+    fixed, ruled = v10.engine_upgrade_restored_count, r.ruled_regenerated_count
     assert ruled == v10.engine_upgrade_restored_ruled_count
     assert (
-        f"That version fixes the defects behind {count_word(restored)} outputs. "
-        f"Release 20261006 excluded {count_word(restored - ruled)} of them, which "
+        f"That version fixes the defects behind {count_word(fixed)} outputs. "
+        f"Release 20261006 excluded {count_word(fixed - ruled)} of them, which "
         f"return to scoring; the other {count_word(ruled)} are the 2026-10-06 "
         "defects below, which stay scored."
     ) in card
@@ -1081,7 +1135,8 @@ def test_card_counts_follow_the_frozen_records():
     assert prs and all(f"#{pr}" in current for pr in prs), prs
     assert (
         f"re-reviewed the {r.engine_upgrade_rechecked_count} excluded outputs "
-        f"whose values move on {r.policyengine_us_version}; all stay excluded."
+        f"whose {r.policyengine_us_version} values differ from their decided "
+        "values by more than $1"
     ) in current
     # The exclusion breakdown.
     assert (

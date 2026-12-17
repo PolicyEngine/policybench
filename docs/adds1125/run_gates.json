@@ -1,0 +1,176 @@
+{
+  "caps": {
+    "d2873": {
+      "bound_usd": 54.495381,
+      "cap_usd": 60.0,
+      "gate": "pass",
+      "models": [
+        "carbon",
+        "hydrogen"
+      ],
+      "outside_runs_usd": 15.131883125,
+      "runs_repriced_usd": 32.981929875,
+      "unknown_calls_at_ceiling_usd": 6.381568,
+      "verified_bound_usd": 54.495381
+    },
+    "d3214": {
+      "bound_usd": 13.257585,
+      "cap_usd": 40.0,
+      "gate": "pass",
+      "models": [
+        "astra",
+        "sol"
+      ],
+      "outside_runs_usd": 3.189557,
+      "runs_repriced_usd": 10.0680275,
+      "unknown_calls_at_ceiling_usd": 0.0,
+      "verified_bound_usd": null
+    },
+    "d3251": {
+      "bound_usd": 47.756141,
+      "cap_usd": 120.0,
+      "gate": "pass",
+      "models": [
+        "neon"
+      ],
+      "outside_runs_usd": 2.947946,
+      "runs_repriced_usd": 44.808195,
+      "unknown_calls_at_ceiling_usd": 0.0,
+      "verified_bound_usd": null
+    }
+  },
+  "manifest_sha256": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
+  "note": "The eleven run-folder gates of the release, written by scripts/finish_adds1125.py --step run-gates from each run folder and docs/adds1125/spec.json. prepare runs the gates again and requires this record as committed; export requires it to pass on the run files docs/adds1125/input_pins.json pins.",
+  "runs": {
+    "astra": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "117e102b8bc70b4f4ef3cdcd14238b92b721f340a4f3e2907e92fc1936ca1c3f",
+        "run_state.json": "0eee8ff75f1c9b55098705d4b0a0b97727760bd082275fa0359c05fa1024e2e3",
+        "scenarios": "9881f9eb16ced700a1b49fa12c17dd550af5c6c92ebdd6a071d1223177998ca8",
+        "supervisor.log": "e59d14d30ee43c54c1d1d122e7c70418c57b0895c6cc0801d35cd41082162d02"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gpt-6.2-astra",
+      "repriced_usd": 7.219918,
+      "run": "gpt62-runs/astra/run",
+      "spec_block_sha256": "60ceea3231026e9a8bf653522ce451962abe1695e6a269194365b0808a8da32a",
+      "unknown_calls_at_ceiling_usd": 0.0
+    },
+    "carbon": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "3a822b713560c9ac04ace33b1a08b804973bed59d9e4053544a2b5f64f7aed54",
+        "run_state.json": "3eb78fb4cf71d4ebba06b1a6a022f96a925188d717b1ca7d0d44183d877c6958",
+        "scenarios": "6482b8b6574480551724afe1620b231e5bbe9f1a954bc545d0cb790d773d79b8",
+        "supervisor.log": "387903837bc2f15cb7c2e739b3a4169ad8a4ae98d1ea3d5752cb95244ad9afbd"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gemini-4-carbon",
+      "repriced_usd": 13.7954643,
+      "run": "carbon-runs/carbon/run",
+      "spec_block_sha256": "e64c3027e1cf5a0f0b8b576c100496d3c19ae99d7161786a9a314eea8f8a0407",
+      "unknown_calls_at_ceiling_usd": 4.685824
+    },
+    "hydrogen": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "b1ac4db7afd227e5d1bd7f0e0d218ffca3c22aeed62cd326920f0e0f78582b08",
+        "run_state.json": "84607db09d397e4640cbc06d0c053551d3c5f0c19b896c69b673080b92465f4b",
+        "scenarios": "76a2fbed17f4333e4a094a7608e30f48fd63de4f4d5f862262e48ed95121e5d2",
+        "supervisor.log": "830ae396e68fe656f19c955532f3b3a55ec49a4a45f0916c38c7e3690cdeb254"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gemini-4-hydrogen",
+      "repriced_usd": 19.186465575,
+      "run": "hydrogen-runs/hydrogen/run",
+      "spec_block_sha256": "1ea760fa93ab9bdb9921dedd9dd13c381f80b36f7037e4f51a8eb7fa040c955e",
+      "unknown_calls_at_ceiling_usd": 1.695744
+    },
+    "neon": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "ca49184c5daac94f1c7a58fba514a21a7572501ab81b403927d24c05933ff4c3",
+        "run_state.json": "9ff21abe3c888ea5e45c562467d7726c2a18da5882c0245d8330c9cd1b8b8381",
+        "scenarios": "56e8ac9e32323ce2b7fbaa9181a9462f246d0fda848be7f9dae0ab78b52d780a",
+        "supervisor.log": "1f73b66906ffa755cdb020396d76304004861351023297c0ef8c297f0f20392a"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gemini-4-neon",
+      "repriced_usd": 44.808195,
+      "run": "neon-runs/neon/run",
+      "spec_block_sha256": "aa02bf1248014bed47da9f4e155f009f6e65b52548761d8ae1d580f77de31b7e",
+      "unknown_calls_at_ceiling_usd": 0.0
+    },
+    "sol": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "cf8ea16b3bfef938ec831c7289398fbd1b1319db8f4962a3958c36c82e1c2963",
+        "run_state.json": "77d6cafa250d04eddf431683f1092f313e6f448bbb399a00b0331f97e7c05c67",
+        "scenarios": "cb1ee57c331009ce3f6389cccf7e577f645df1ae92f64e61066ae55d2315f6ef",
+        "supervisor.log": "7323ce92aeda2bdb5454fecfab6850f0e58d5e4892091308770608b994186860"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gpt-6.2-sol",
+      "repriced_usd": 2.8481095,
+      "run": "gpt62-runs/sol/run",
+      "spec_block_sha256": "1a8f6fb91c301d270a9657f8b6a4f2c95fc9cacff78491894864cf2c1a7a5255",
+      "unknown_calls_at_ceiling_usd": 0.0
+    }
+  }
+}

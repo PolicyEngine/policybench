@@ -15,7 +15,24 @@ Suggested workflow:
    cd app && bun install --frozen-lockfile && cd ..
    ```
 
-2. Install the render environment and render the manuscript:
+2. Install TeX for the PDF. The PDF needs KOMA-Script 3.49.3 or later, and
+   TinyTeX 2026.10 ships 3.49.2, so update KOMA-Script with TinyTeX's own
+   `tlmgr` after you install TinyTeX. `quarto install tinytex` doesn't put
+   TinyTeX on PATH unless you pass `--update-path`, and a bare `tlmgr` may
+   belong to another TeX installation such as MacTeX. On macOS:
+
+   ```bash
+   quarto install tinytex
+   ~/Library/TinyTeX/bin/universal-darwin/tlmgr update --self
+   ~/Library/TinyTeX/bin/universal-darwin/tlmgr update koma-script
+   ```
+
+   On x86-64 Linux, the `tlmgr` is `~/.TinyTeX/bin/x86_64-linux/tlmgr`. PR
+   #209 rebuilt the PDF this way, and its LaTeX log read
+   `LaTeX2e <2026-06-01>`, `scrartcl 2026/10/19 v3.49.3` and
+   `hyperref 2026-06-17 v7.01r`.
+
+3. Install the render environment and render the manuscript:
 
    ```bash
    uv sync --extra docs
@@ -35,6 +52,21 @@ Notes:
   engine drives. It does not include jupyter-book, which builds only the
   separate `docs/` site; see "Paper and documentation site" in the top-level
   README.
+- `render_paper.py` checks KOMA-Script before it runs Quarto, and refuses to
+  render below 3.49.3. KOMA-Script 3.49.2 sets no hyperref anchor for the
+  table of contents, Abstract, Appendix A or Competing interests, so the PDF's
+  bookmarks and table-of-contents links for the last three point one page
+  early. The check asks the TeX installation Quarto renders with: TinyTeX in
+  Quarto's default location when that directory holds `tlmgr`, and otherwise
+  the installation where the first `lualatex` on PATH really lives (through
+  any symlink), with `/Library/TeX/texbin` first. It runs that installation's
+  `kpsewhich` as `lualatex` from `paper/`, so it finds the `scrartcl.cls` that
+  LaTeX loads. A refusal prints the two `tlmgr` commands with that
+  installation's `tlmgr`; if the old class is a copy in `paper/`, remove or
+  update it. The check targets macOS and Linux. `tests/test_render_paper.py`
+  also requires the committed PDF's destinations to carry 3.49.3's numbering:
+  `section*.1`, `.2`, `.5` and `.6` for the four headings, and `.4` and `.7`
+  for the two `\phantomsection` anchors that 3.49.2 numbered `.2` and `.3`.
 - The manuscript tables and figures read from the frozen source run exports
   under `paper/snapshot/20260501/runs/`.
 - `app/src/data.json` is the live site export. For this snapshot it must match

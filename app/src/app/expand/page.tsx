@@ -92,14 +92,14 @@ export default function ExpandPage() {
           Families already ask AI about the questions that decide their month:
           Do I qualify for SNAP? How much is my credit? Will this job cost me
           Medicaid? <FrontierCoverageCopy modelCount={modelCount} />{" "}
-          The best model, {leaderLabel}, computes {leader.exact.toFixed(1)}% of
-          requested outputs exactly, household-impact weighted (amounts within
-          $1, eligibility flags exact).
+          The best model on the US board, {leaderLabel}, gets{" "}
+          {leader.exact.toFixed(1)}% of scored outputs exactly right, weighted
+          by household impact (amounts within $1, eligibility flags matching).
           On Medicaid eligibility, the median model misclassifies{" "}
-          {misclassificationFrequency(medicaidAccuracy.median)}; the weakest,{" "}
-          {misclassificationFrequency(medicaidAccuracy.weakest)}. A family
-          told &ldquo;$0&rdquo; does not apply. Those are national numbers;
-          nobody measures this for your region.
+          {misclassificationFrequency(medicaidAccuracy.median)} in our sample;
+          the weakest, {misclassificationFrequency(medicaidAccuracy.weakest)}.
+          That sample covers the whole country, so it can&apos;t show how models
+          do in your region.
         </p>
 
         <p className="mt-4 text-base leading-relaxed text-text-secondary">
@@ -107,16 +107,28 @@ export default function ExpandPage() {
           survey microdata weighted to your population, cover your programs,
           benchmark the models behind the tools your people use, and compute every
           reference from the law with PolicyEngine. Rows selected for audit
-          receive a diagnosed failure mode. You get a public slice leaderboard, a
-          written analysis of where models fail your population, and a
-          briefing. The answer key checks itself in public: references come
-          from open-source code, cross-checked against other calculators
-          where they exist, and challenged values get adjudicated against
-          the statute — the{" "}
+          receive a diagnosed failure mode. When our audit flags a reference,
+          we check it against the law and the household facts the models see,
+          and publish the decision in our{" "}
+          <a
+            href="https://github.com/PolicyEngine/policybench/blob/main/annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json"
+            className="text-primary hover:underline"
+          >
+            adjudication record
+          </a>
+          . We set out the method in our{" "}
           <Link href="/paper" className="text-primary hover:underline">
-            methodology and adjudication record
-          </Link>{" "}
-          are published.
+            paper
+          </Link>
+          , and anyone can read the{" "}
+          <a
+            href="https://github.com/PolicyEngine/policybench"
+            className="text-primary hover:underline"
+          >
+            code
+          </a>{" "}
+          behind each reference. You get a public slice leaderboard, a written
+          analysis of where models fail your population, and a briefing.
         </p>
 
         <div className="grid sm:grid-cols-3 gap-4 mt-10">
@@ -151,10 +163,9 @@ export default function ExpandPage() {
           </div>
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
             Funders buy coverage: households, programs, regions, refresh
-            cadence. Funding never buys scores, rankings, or placement. No
-            model vendor pays for evaluation — vendor funding for separate
-            projects never touches the benchmark. Every slice stays public —
-            prompts, references, predictions, and diagnoses.
+            cadence. Funding never buys scores, rankings, or placement.
+            Every slice stays public — prompts, references, predictions, and
+            diagnoses.
           </p>
         </div>
 
@@ -171,7 +182,7 @@ export default function ExpandPage() {
           </span>
         </div>
         <p className="mt-4 text-base leading-relaxed text-text-secondary">
-          PolicyBench is a project of PolicyEngine, a 501(c)(3) nonprofit —
+          PolicyBench is a project of PolicyEngine, a nonprofit —
           engagements work as grants or contracts. We also brief funder
           networks — one slice presented to a convened
           room goes further than a dozen pitches, and we are glad to present

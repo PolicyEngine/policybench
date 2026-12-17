@@ -15,6 +15,8 @@ from policybench.analysis import (
     build_dashboard_payload,
     build_scenario_prompt_map,
     export_analysis,
+    reference_prompt_variables,
+    refuse_reasoning_effort_override,
 )
 from policybench.annotation_taxonomy import (
     validate_failure_source,
@@ -27,6 +29,7 @@ from policybench.dashboard_schema import (
 from policybench.reference_exclusions import (
     exclusions_path_for,
     load_reference_exclusions,
+    read_reference_csv,
     split_reference,
 )
 from policybench.spec import DEFAULT_PROGRAM_SET, get_output_ids, output_group_id
@@ -34,6 +37,9 @@ from policybench.spec import DEFAULT_PROGRAM_SET, get_output_ids, output_group_i
 
 class ReferenceProvenanceError(ValueError):
     """Reference-output provenance is unavailable for a dashboard export."""
+
+
+PREDICTION_KEY_DTYPES = dict.fromkeys(("model", "scenario_id", "variable"), "string")
 
 
 _REQUIRED_REFERENCE_BUNDLE_FIELDS = (
@@ -63,23 +69,55 @@ def _filter_to_canonical_outputs(
     )
 
 
-def load_predictions(country_dir: Path) -> pd.DataFrame:
-    """Load a country run's predictions, preferring per-model CSVs when present."""
+def validate_unique_prediction_rows(
+    predictions: pd.DataFrame, *, per_run: bool = False
+) -> None:
+    prediction_key = list(PREDICTION_KEY_DTYPES)
+    if per_run:
+        prediction_key.insert(0, "run_id")
+    if predictions.duplicated(prediction_key).any():
+        raise ValueError(f"Duplicate prediction rows for {', '.join(prediction_key)}")
+
+
+def _model_prediction_files(country_dir: Path) -> list[Path]:
+    """Ignore directories but fail before a broken shard can drop a model."""
+    files = []
+    for path in sorted((country_dir / "by_model").glob("*.csv")):
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError(f"Expected a regular prediction file at {path}")
+        files.append(path)
+    return files
+
+
+def load_predictions(
+    country_dir: Path, *, allow_repeated_combined: bool = False
+) -> pd.DataFrame:
+    """Prefer per-model CSVs. Only an audit can use a combined file of repeats."""
     by_model_dir = country_dir / "by_model"
-    files = sorted(by_model_dir.glob("*.csv")) if by_model_dir.exists() else []
+    files = _model_prediction_files(country_dir)
     predictions_path = country_dir / "predictions.csv"
     compressed_predictions_path = country_dir / "predictions.csv.gz"
     if files:
         predictions = pd.concat(
-            (pd.read_csv(path, low_memory=False) for path in files),
+            (
+                pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
+                for path in files
+            ),
             ignore_index=True,
         )
+        validate_unique_prediction_rows(predictions)
         predictions.to_csv(predictions_path, index=False)
         return predictions
-    if predictions_path.exists():
-        return pd.read_csv(predictions_path, low_memory=False)
-    if compressed_predictions_path.exists():
-        return pd.read_csv(compressed_predictions_path, low_memory=False)
+    for path in (predictions_path, compressed_predictions_path):
+        if path.exists():
+            predictions = pd.read_csv(
+                path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
+            )
+            if not allow_repeated_combined:
+                validate_unique_prediction_rows(predictions)
+            return predictions
     raise FileNotFoundError(
         f"Expected at least one CSV in {by_model_dir}, {predictions_path}, "
         f"or {compressed_predictions_path}."
@@ -105,7 +143,10 @@ def load_annotations(country_dir: Path) -> pd.DataFrame:
     if not files:
         return pd.DataFrame(columns=annotation_columns)
 
-    annotations = pd.concat((pd.read_csv(path) for path in files), ignore_index=True)
+    annotations = pd.concat(
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        ignore_index=True,
+    )
     required = set(annotation_columns)
     missing = required - set(annotations.columns)
     if missing:
@@ -156,7 +197,7 @@ def load_case_annotations(country_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=case_annotation_columns)
 
     case_annotations = pd.concat(
-        (pd.read_csv(path) for path in files),
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
         ignore_index=True,
     )
     required = set(case_annotation_columns)
@@ -204,7 +245,10 @@ def load_case_reference_explanations(country_dir: Path) -> pd.DataFrame:
     if not files:
         return pd.DataFrame(columns=columns)
 
-    raw = pd.concat([pd.read_csv(path) for path in files], ignore_index=True)
+    raw = pd.concat(
+        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        ignore_index=True,
+    )
     if "explanation" not in raw.columns:
         return pd.DataFrame(columns=columns)
     explanations = raw[["scenario_id", "variable", "explanation"]].rename(
@@ -420,6 +464,7 @@ def export_country(
     reference CSV digest, or ``reference_digest`` must supply the pin for a
     legacy sidecar (``committed_reference_digest`` for the frozen references).
     """
+    refuse_reasoning_effort_override("The full-run export")
     ground_truth_path = country_dir / "reference_outputs.csv"
     legacy_ground_truth_path = country_dir / "ground_truth.csv"
     scenarios_path = country_dir / "scenarios.csv"
@@ -431,8 +476,11 @@ def export_country(
     if not scenarios_path.exists():
         raise FileNotFoundError(f"Missing {scenarios_path}.")
 
-    ground_truth = pd.read_csv(ground_truth_path)
-    scenarios = pd.read_csv(scenarios_path)
+    exclusions = load_reference_exclusions(exclusions_path_for(ground_truth_path))
+    ground_truth = read_reference_csv(
+        ground_truth_path, exclusions, dtype=PREDICTION_KEY_DTYPES
+    )
+    scenarios = pd.read_csv(scenarios_path, dtype=PREDICTION_KEY_DTYPES)
     country = (
         str(scenarios["country"].dropna().iloc[0]).lower()
         if "country" in scenarios.columns and not scenarios["country"].dropna().empty
@@ -456,20 +504,15 @@ def export_country(
     )
     ground_truth = _filter_to_canonical_outputs(ground_truth, country, program_set)
     predictions = _filter_to_canonical_outputs(predictions, country, program_set)
+    validate_unique_prediction_rows(predictions)
 
     # Outputs whose reference depends on an input the data never carried are
     # scored for no model; they stay in the payload marked scored=false.
-    exclusions = load_reference_exclusions(exclusions_path_for(ground_truth_path))
+    reference_variables = reference_prompt_variables(ground_truth)
     ground_truth, excluded_reference = split_reference(ground_truth, exclusions)
     analysis = analyze_no_tools(ground_truth, predictions, scenarios=scenarios)
-    export_analysis(analysis, country_dir / "analysis")
 
-    scenario_prompts = build_scenario_prompt_map(
-        scenarios,
-        pd.concat([ground_truth["variable"], excluded_reference["variable"]])
-        .drop_duplicates()
-        .tolist(),
-    )
+    scenario_prompts = build_scenario_prompt_map(scenarios, reference_variables)
     payload = build_dashboard_payload(
         ground_truth,
         predictions,
@@ -480,6 +523,7 @@ def export_country(
         excluded_reference=excluded_reference,
         reference_exclusions=exclusions,
     )
+    export_analysis(analysis, country_dir / "analysis")
     (country_dir / "data.json").write_text(
         dump_country_payload(payload, country=country, source=str(country_dir)),
         encoding="utf-8",
@@ -582,9 +626,9 @@ def _available_countries(run_path: Path) -> list[str]:
         country_dir = run_path / country
         if country_dir.is_dir() and (
             (country_dir / "reference_outputs.csv").exists()
-            or (country_dir / "by_model").is_dir()
             or (country_dir / "predictions.csv").exists()
             or (country_dir / "predictions.csv.gz").exists()
+            or _model_prediction_files(country_dir)
         ):
             found.append(country)
     return found
@@ -605,6 +649,7 @@ def export_full_run(
     (the committed pin per country), or a bare sha256 for a single country
     (see ``reference_digest_for_country``).
     """
+    refuse_reasoning_effort_override("The full-run export")
     if program_set not in (None, DEFAULT_PROGRAM_SET) and not skip_app_data:
         raise ValueError(
             f"Output set {program_set!r} is internal; export it with "
@@ -620,7 +665,7 @@ def export_full_run(
             raise FileNotFoundError(
                 f"No country subdirectory with run artifacts found under "
                 f"{run_path}. Expected one of us/, uk/ containing "
-                "reference_outputs.csv, by_model/, or predictions.csv[.gz]."
+                "reference_outputs.csv, by_model/*.csv, or predictions.csv[.gz]."
             )
 
     country_payloads = {

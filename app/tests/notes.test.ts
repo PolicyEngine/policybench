@@ -8,11 +8,33 @@ import {
   NotesPageContent,
   interpolateNoteText,
 } from "../src/components/NotesContent";
-import { notes } from "../src/notes";
+import { MODEL_RELEASE_DATES } from "../src/modelMeta";
+import { notes, type NoteBlock, type PolicyBenchNote } from "../src/notes";
 import artifact from "../src/data.artifact.json";
 import paperSnapshot from "../src/paperSnapshot.json";
+import fixture from "./fixtures/note-blocks.json";
+
+function blockText(block: NoteBlock): string[] {
+  switch (block.kind) {
+    case "heading":
+      return [block.text];
+    case "paragraph":
+      return [block.lead ? `${block.lead} ${block.text}` : block.text];
+    case "table":
+      return [
+        block.caption,
+        ...block.columns,
+        ...block.rows.flatMap((row) => row.cells),
+        ...(block.footnote ? [block.footnote] : []),
+      ];
+  }
+}
 
 describe("notes", () => {
+  // The score definition and the weighting close each release note's opening.
+  const closing =
+    "PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches. It weights each answer by household impact.";
+
   test("the index is newest first", () => {
     expect(notes.map((note) => note.date)).toEqual(
       [...notes].map((note) => note.date).sort().reverse(),
@@ -29,14 +51,22 @@ describe("notes", () => {
     expect([...slugs].sort()).toEqual(filenames);
   });
 
-  test("every paragraph placeholder resolves", () => {
+  test("no note holds a placeholder left for the release's lead", () => {
     for (const note of notes) {
-      const resolved = note.paragraphs.map((paragraph) =>
-        interpolateNoteText(note, paragraph),
-      );
-      expect(resolved.join(" ")).not.toMatch(
-        /\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/,
-      );
+      const raw = JSON.stringify(note);
+      expect(raw).not.toContain("[LEAD");
+      expect(raw).not.toContain("LEAD:");
+    }
+  });
+
+  test("every paragraph and block placeholder resolves", () => {
+    for (const note of [...notes, fixture as PolicyBenchNote]) {
+      const blocks = (note.blocks ?? []).flatMap(blockText);
+      for (const text of [...note.paragraphs, ...blocks]) {
+        expect(interpolateNoteText(note, text), note.slug).not.toMatch(
+          /\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/,
+        );
+      }
     }
   });
 
@@ -64,8 +94,8 @@ describe("notes", () => {
     expect(markup).toContain("GPT-6 Astra debuts second: the two rules it invented");
     expect(markup).toContain("release dashboard-data-20260905c");
     // Whole-number board rates keep one decimal.
-    expect(markup).toContain("at 88.0% of answers within $1");
-    expect(markup).not.toContain("at 88% of answers");
+    expect(markup).toContain("It gets 88.0% of answers right");
+    expect(markup).not.toContain("gets 88% of answers");
     expect(markup).toContain("release dashboard-data-20260901c");
     expect(markup).toContain("Six SNAP households the top three models deny");
     expect(markup).toContain(
@@ -98,35 +128,294 @@ describe("notes", () => {
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });
 
-  test("the newest note is the frozen release's, ahead of the October 14 ones", () => {
+  test("the newest note is the frozen release's, ahead of the December 4 one", () => {
     // The live pointer names the frozen release (src/data.artifact.json).
-    expect(notes[0].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
+    expect(notes[0].slug).toBe("2026-12-06-amazon-ergo-joins-the-board");
     expect(notes[0].release).toBe(artifact.tag);
     expect(notes[0].boardSnapshot).toBe(paperSnapshot.snapshotDate);
     expect(notes[0].slug.startsWith(notes[0].date)).toBe(true);
+    // The December 4 release note keeps release 20261203 and its board
+    // snapshot.
+    expect(notes[1].slug).toBe("2026-12-04-five-models-join-the-board");
+    expect(notes[1].release).toBe("dashboard-data-20261203");
+    expect(notes[1].boardSnapshot).toBe("2026-12-03");
+    expect(notes[1].slug.startsWith(notes[1].date)).toBe(true);
+    // The November 13 release note keeps release 20261111 and its board
+    // snapshot.
+    expect(notes[2].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
+    expect(notes[2].release).toBe("dashboard-data-20261111");
+    expect(notes[2].boardSnapshot).toBe("2026-11-11");
+    expect(notes[2].slug.startsWith(notes[2].date)).toBe(true);
+    // The October 31 release note keeps release 20261027 and its board
+    // snapshot.
+    expect(notes[3].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
+    expect(notes[3].release).toBe("dashboard-data-20261027");
+    expect(notes[3].boardSnapshot).toBe("2026-10-27");
+    expect(notes[3].slug.startsWith(notes[3].date)).toBe(true);
     // The October 20 tool-pilot note, the October 19 America.gov note and the
     // October 14 release note keep release 20261014 and its board snapshot.
-    expect(notes[1].slug).toBe(
+    expect(notes[4].slug).toBe(
       "2026-10-20-given-a-policyengine-tool-three-models-score-above-99",
     );
-    expect(notes[2].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
-    expect(notes[3].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
-    for (const note of notes.slice(1, 4)) {
+    expect(notes[5].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
+    expect(notes[6].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
+    for (const note of notes.slice(4, 7)) {
       expect(note.release).toBe("dashboard-data-20261014");
       expect(note.boardSnapshot).toBe("2026-10-14");
       expect(note.slug.startsWith(note.date)).toBe(true);
     }
     // The October 13 and October 10 notes keep their own releases and board
     // snapshots.
-    expect(notes[4].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
-    expect(notes[4].release).toBe("dashboard-data-20261013");
-    expect(notes[4].boardSnapshot).toBe("2026-10-13");
-    expect(notes[5].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
-    expect(notes[5].release).toBe("dashboard-data-20261010");
-    expect(notes[5].boardSnapshot).toBe("2026-10-10");
-    expect(notes[6].slug).toBe(
+    expect(notes[7].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
+    expect(notes[7].release).toBe("dashboard-data-20261013");
+    expect(notes[7].boardSnapshot).toBe("2026-10-13");
+    expect(notes[8].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
+    expect(notes[8].release).toBe("dashboard-data-20261010");
+    expect(notes[8].boardSnapshot).toBe("2026-10-10");
+    expect(notes[9].slug).toBe(
       "2026-10-06-policybench-stops-scoring-eight-tax-outputs",
     );
+  });
+
+  test("the December 6 Amazon Ergo 1.0 note renders its figures", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-12-06-amazon-ergo-joins-the-board",
+    )!;
+    const markup = renderToStaticMarkup(
+      createElement(NoteArticle, { note, titleLevel: "h1" }),
+    );
+    expect(markup).toContain(
+      "PolicyBench added Amazon&#x27;s Ergo 1.0, PolicyBench&#x27;s first Amazon model, to its 2026-12-06 snapshot, bringing the board to 58 models.",
+    );
+    expect(markup).toContain(
+      "Ergo 1.0 gets 88.3% of answers right and ranks #21 of 58, second among the 11 open-weight models behind Kimi K3 (90.5%, #15) and ahead of Inkling (87.7%, #23).",
+    );
+    expect(markup).toContain(
+      "Within 1% of the reference, Ergo 1.0 reaches 92.4%, jumping to #15 overall and first among open-weight models ahead of Kimi K3 (91.8%); Ergo 1.0&#x27;s 4.12-percentage-point gap between within-1% and exact match exceeds every other model&#x27;s on the board.",
+    );
+    expect(markup).toContain(
+      "PolicyBench moved US scored references from policyengine-us 2.165.7 to 2.173.0",
+    );
+    expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+  });
+
+  test("the December 4 five-models note renders its figures", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-12-04-five-models-join-the-board",
+    )!;
+    const markup = renderToStaticMarkup(
+      createElement(NoteArticle, { note, titleLevel: "h1" }),
+    );
+    expect(markup).toContain(
+      "PolicyBench added five models to its 2026-12-03 snapshot, bringing the board to 57 models: Google&#x27;s Gemini 4 Hydrogen, Gemini 4 Neon and Gemini 4 Carbon, and OpenAI&#x27;s GPT-6.2 Sol and GPT-6.2 Astra.",
+    );
+    expect(markup).toContain(
+      "Gemini 4 Hydrogen gets 95.3% of answers right and takes #1 of 57, leading GPT-6 Sol (95.2%, #2) by 0.19 percentage points from a single run on the 100 households.",
+    );
+    expect(markup).toContain(
+      "GPT-6.2 Sol gets 94.5% (#3) and GPT-6.2 Astra 94.1% (#4), against 93.1% (#6) for GPT-6.1 Terra and 90.2% (#16) for GPT-6.1 Sol.",
+    );
+    expect(markup).toContain(
+      "Gemini 4 Neon gets 92.9% (#8) and Gemini 4 Carbon 92.1% (#9), against 88.6% (#19) for Gemini 4 Argon.",
+    );
+    expect(markup).toContain("Gemini 4 Neon ranks #20.");
+    expect(markup).toContain(
+      "Gemini 4 Neon&#x27;s misses include 63 outputs it left blank after exhausting its output ceiling, and Gemini 4 Carbon&#x27;s include 32.",
+    );
+    expect(markup).toContain(closing);
+    expect(markup).toContain(
+      "PolicyBench moved US scored references from policyengine-us 2.60.0 to 2.165.7",
+    );
+    expect(markup).toContain(
+      "Sixteen excluded outputs differ from the values they held at exclusion by more than $1 on 2.165.7, including two that moved by more than $1 from 2.60.0; PolicyBench rechecked all 16 and kept all 50 exclusions.",
+    );
+    expect(markup).toContain(
+      "PolicyBench checked PyPI on 2026-12-04: policyengine-us 2.165.8, the newest release at that check, gives the same value as 2.165.7 for all 1,984 outputs.",
+    );
+    expect(markup).toContain(
+      "On 2026-12-01 and 2026-12-03, Claude Opus 5.5 judged 174 audit cases",
+    );
+    expect(markup).toContain(
+      "PolicyBench kept prior decisions on all nine references the judge flagged as suspect (seven excluded outputs and two affirmed references).",
+    );
+    expect(markup).toContain("168 on 2026-12-01 and six on 2026-12-03");
+    expect(markup).toContain("six Claude Opus 5.5 judge cases");
+    expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+  });
+
+  test("the Claude Fable 5.2 note renders its figures", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-11-13-claude-fable-5-2-joins-the-board",
+    )!;
+    const markup = renderToStaticMarkup(
+      createElement(NoteArticle, { note, titleLevel: "h1" }),
+    );
+    expect(markup).toContain(
+      "PolicyBench added Claude Fable 5.2 to its 2026-11-11 snapshot, two days after Anthropic released it, bringing the board to 52 models.",
+    );
+    // Board rates keep one decimal, a whole one too.
+    expect(markup).toContain(
+      "Claude Fable 5.2 gets 92.0% of answers right and ranks #5 of 52, behind GPT-5.6 Sol (93.1%) and ahead of GPT-6 Astra (91.7%, #6).",
+    );
+    expect(markup).toContain(
+      "GPT-6 Sol still leads at 95.2%, ahead of Claude Opus 5.5 (94.1%) and GPT-6.1 Terra (93.1%).",
+    );
+    expect(markup).toContain(
+      "Claude Fable 5.2 ranks #3, behind only GPT-6 Sol and Claude Opus 5.5.",
+    );
+    // The opening gives both rows' default efforts before the definition.
+    expect(markup).toContain(
+      "Claude Fable 5.2 ran at Anthropic&#x27;s default effort, high, and Claude Opus 5.5 defaults to medium. PolicyBench counts a dollar amount as right",
+    );
+    expect(markup).toContain(closing);
+    expect(markup).toContain(
+      "Claude Fable 5.2&#x27;s API rejects forced tool calls, as Claude Fable 5.1&#x27;s, Claude Opus 5.5&#x27;s and Claude Sonnet 5.5&#x27;s do, so its row answers as a JSON object. PolicyBench sends none of the four rows a reasoning setting, and each runs at Anthropic&#x27;s default effort; Claude Fable 5.1 and Claude Sonnet 5.5 also default to high.",
+    );
+    expect(markup).toContain(
+      "PolicyBench&#x27;s usage records count reasoning tokens for no Claude row, so the zero they hold for Claude Fable 5.2 means not counted.",
+    );
+    // Thousands get separators.
+    expect(markup).toContain(
+      "drew a thinking block that took 1,789 of its 2,881 output tokens.",
+    );
+    expect(markup).toContain(
+      "On six households the answer stopped at the row&#x27;s starting budget of 16,384 output tokens, and PolicyBench asked again with twice the budget, as it does for every row that sets a budget, up to each row&#x27;s ceiling.",
+    );
+    expect(markup).toContain(
+      "One of those second calls took 325 seconds, which the row&#x27;s 600-second timeout allowed; the three other Claude rows that answer as JSON objects also have 600 seconds, against PolicyBench&#x27;s default of 300 for Claude rows that reason at the provider default.",
+    );
+    // Prices and costs keep their figures; costs keep their cents.
+    expect(markup).toContain(
+      "At Anthropic&#x27;s price of $8 per million input tokens and $40 per million output tokens, the 100 households cost $31.69, against $6.75 for Claude Opus 5.5 and $3.43 for Claude Sonnet 5.5.",
+    );
+    expect(markup).toContain(
+      "Claude Fable 5.1, the Fable model before it, gets 90.8% (#9) and cost $25.70.",
+    );
+    // The effort sensitivity: signed intervals at one decimal, as the
+    // sensitivity note gives them.
+    expect(markup).toContain(
+      "PolicyBench also ran Claude Fable 5.2 and Claude Opus 5.5 each at the other&#x27;s default effort, on the same 100 households, under a plan it wrote before the first call and publishes with the runs&#x27; times, and the runs change no board row.",
+    );
+    expect(markup).toContain(
+      "On the share of answers right, Claude Fable 5.2 at medium scores 1.6 points above its board row (95% interval +0.3 to +3.1), and Claude Opus 5.5 at high scores 0.2 points above its board row (95% interval -0.9 to +1.3).",
+    );
+    expect(markup).toContain(
+      "At medium, Claude Fable 5.2 scores 0.5 points below Claude Opus 5.5 (95% interval -1.5 to +0.5), and at high, Claude Fable 5.2 scores 2.3 points below Claude Opus 5.5 (95% interval -3.9 to -0.8).",
+    );
+    expect(markup).toContain(
+      "Each model ran once at each effort, and the intervals resample households, so they do not measure how far a repeated run would move; Claude Opus 5.5&#x27;s board row ran on 2026-09-22, Claude Fable 5.2&#x27;s on 2026-11-09 and both effort runs on 2026-11-12.",
+    );
+    expect(markup).toContain(
+      "with a certificate, the credit and the output are $1,921.",
+    );
+    // Whole numbers under ten are spelled out.
+    expect(markup).toContain(
+      "Of the 52 models, 43 answer $0, eight give a positive amount, none of them $1,921, and one gives no answer.",
+    );
+    expect(markup).toContain(
+      "Every model is now scored on 1,934 of its 1,984 requested outputs; PolicyBench excludes the other 50, this one among them.",
+    );
+    // A bound on a move is not a board rate, so it keeps its two decimals.
+    expect(markup).toContain(
+      "the exclusion moves each of the 51 earlier models&#x27; shares of answers right by less than 0.01 points: the 42 that answered $0 fall, and the nine that did not rise.",
+    );
+    expect(markup).toContain(
+      "Claude Fable 5.2 also answers $0, so the exclusion removes one of its right answers, and it ranks #5 with or without the output scored.",
+    );
+    expect(markup).toContain(
+      "No earlier model passes another, and each of the 47 earlier models below Claude Fable 5.2 moves down one place.",
+    );
+    expect(markup).toContain(
+      "gives the same value as 2.60.0 for all 1,934 scored outputs; it moves three excluded outputs",
+    );
+    expect(markup).toContain(
+      "The check applied the previous release&#x27;s exclusions, so its file counts 1,935 scored outputs, the Minnesota output among them.",
+    );
+    expect(markup).toContain(
+      "Claude Opus 5.5 judged the misses in the 122 audit cases Claude Fable 5.2 joined, on 2026-11-11, and it flagged seven references as suspect. Of the seven, six already had decisions, which this release keeps: four are outputs PolicyBench excludes, and two are references it affirmed in earlier releases.",
+    );
+    expect(markup).toContain(
+      "the judge put eight models&#x27; answers on each in a class",
+    );
+    expect(markup).toContain(
+      "All three outputs stay scored, and Claude Fable 5.2 misses each of them.",
+    );
+    // The wording review and the car-loan audit.
+    expect(markup).toContain(
+      "Readers running Claude Opus 5.5, the judge&#x27;s model, then read the judge&#x27;s new texts on the 122 cases Claude Fable 5.2 answered wrong, and readers running GPT-6.1 Sol read the texts on the 559 other audit cases, where Claude Fable 5.2 answered right.",
+    );
+    expect(markup).toContain(
+      "The first read raised 24 questions about a prompt or a reference, and the second raised 21.",
+    );
+    expect(markup).toContain(
+      "PolicyBench changes no reference and no scored output on those questions in this release, because the first read covered only Claude Fable 5.2&#x27;s misses. The questions stay open for every model, and PolicyBench has set no date for deciding them.",
+    );
+    // No ruling has scheduled a decision on the open questions.
+    for (const promise of [
+      "will decide",
+      "will rule",
+      "later release",
+      "later ruling",
+    ]) {
+      expect(markup).not.toContain(promise);
+    }
+    expect(markup).toContain(
+      "Across both reads and the errata check, the wording review record gives another value for 21 open questions; scoring their cells against that value would raise Claude Fable 5.2&#x27;s share in seven of them, lower it in seven and leave it unchanged in seven.",
+    );
+    expect(markup).toContain(
+      "Together, the 21 values would raise Claude Fable 5.2&#x27;s share; the 20 other than the one on auto loan interest would lower it.",
+    );
+    expect(markup).toContain(
+      "For example, the prompts that list auto loan interest do not say whether the loan qualifies for the federal deduction for qualified passenger vehicle loan interest, and the references treat it as not qualifying.",
+    );
+    // The prompt's rule keeps its quotation marks.
+    expect(markup).toContain(
+      "Every prompt says to treat &quot;any unlisted numeric input as 0 and any other unlisted household fact, boolean, or status input as false&quot;, and that rule gives the references&#x27; reading.",
+    );
+    expect(markup).toContain(
+      "With the interest counted as qualifying, policyengine-us 2.60.0 changes 11 scored outputs by more than $1, and across the 52 models, 81 answers on those outputs match the reference and 22 match the changed value.",
+    );
+    expect(markup).toContain(
+      "Claude Fable 5.2&#x27;s answers match the changed value on seven of them, the most of any model, so scoring them against the changed values would raise its share more than any other model&#x27;s. The audit gives the board with those outputs excluded and with them scored against the changed values.",
+    );
+    // The operating session and the decisions that could move its row.
+    expect(markup).toContain(
+      "The session that operated this release runs on Claude Fable 5.2, the model the release adds, and it also wrote the effort sensitivity&#x27;s plan and started its runs; a Claude Opus 5.5 agent built the script that runs the release&#x27;s steps.",
+    );
+    expect(markup).toContain(
+      "PolicyBench ruled on the Minnesota output on November 1, eight days before Anthropic released Claude Fable 5.2, and its three decisions on the judge&#x27;s findings each keep a reference that Claude Fable 5.2&#x27;s answer misses.",
+    );
+    expect(markup).toContain(
+      "PolicyBench&#x27;s records show that reviewers running Claude Opus 5.5, an Anthropic model, reviewed the serving card, those decisions and the errata, reviewed the release script and the release itself in four rounds each, and adjudicated the second read&#x27;s questions.",
+    );
+    expect(markup).toContain(
+      "GPT-6.1 Sol, an OpenAI model, also tried to refute each Claude Opus 5.5 adjudication of the first read&#x27;s questions and, on November 12, reviewed a text bundle holding drafts of this note, the review record and the effort sensitivity; it asked for changes, PolicyBench made changes in response, and GPT-6.1 Sol has not read the published versions.",
+    );
+    expect(markup).toContain(
+      "No model from a lab other than Anthropic has checked the three decisions or the adjudications of the second read&#x27;s questions, and no model has checked the second read&#x27;s 86 findings of false or unsupported statements.",
+    );
+    expect(markup).toContain(
+      "The briefs for the second read and for the earlier adjudications said dollar answers had to match the reference to the cent, though PolicyBench counts an amount within $1 as right.",
+    );
+    expect(markup).toContain("Errata for the judge&#x27;s texts");
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/blob/main/docs/fable52/judge_text_errata.md"',
+    );
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/blob/main/docs/fable52/wording_review.md"',
+    );
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/blob/main/reference_audit/2026-11-11-car-loan-interest/README.md"',
+    );
+    expect(markup).toContain("Claude effort sensitivity");
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/blob/main/sensitivity/claude-effort-2026-11.md"',
+    );
+    expect(markup).toContain('href="/model/claude-fable-5.2"');
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/releases/tag/dashboard-data-20261111"',
+    );
+    expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });
 
   test("the GPT-6.1 Terra note renders its figures", () => {
@@ -141,10 +430,13 @@ describe("notes", () => {
     );
     // Board rates keep one decimal.
     expect(markup).toContain(
-      "It gets 93.1% of answers within $1, weighted by household impact, #3 of 51.",
+      "GPT-6.1 Terra gets 93.1% of answers right and ranks #3 of 51.",
     );
     expect(markup).toContain("GPT-6.1 Terra ranks #5.");
-    expect(markup).toContain("GPT-6.1 Sol, which OpenAI released on September 29, gets 90.2% (#10).");
+    expect(markup).toContain(
+      "GPT-6.1 Sol, which OpenAI released on September 29, gets 90.2% of answers right (#10).",
+    );
+    expect(markup).toContain(closing);
     // Costs keep their cents.
     expect(markup).toContain(
       "the 100 households cost $1.25, against $2.30 for GPT-6.1 Sol and $2.71 for GPT-6 Sol.",
@@ -158,7 +450,7 @@ describe("notes", () => {
       "gives the same value as 2.60.0 for all 1,935; it moves one excluded output",
     );
     expect(markup).toContain(
-      "the exact rates of 47 of the 50 earlier models fall, by 0.03 to 0.07 points, and three rise by 0.02.",
+      "Against the previous release, 47 of the 50 earlier models fall, by 0.03 to 0.07 points, and three rise by 0.02.",
     );
     expect(markup).toContain("only three give the Californian&#x27;s new SNAP");
     expect(markup).toContain('href="/model/gpt-6.1-terra"');
@@ -177,13 +469,20 @@ describe("notes", () => {
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
     expect(markup).toContain(
-      "GPT-6 Sol, which leads the board at 95.2% of answers within $1, weighted by household impact, gets 99.2% with the tool.",
+      "GPT-6 Sol, which leads the board at 95.2% of answers right, gets 99.2% with the tool.",
     );
     expect(markup).toContain(
       "Claude Opus 5.5 goes from 94.1% to 99.8%, and Gemini 4 Argon from 88.7% to 99.9%.",
     );
     expect(markup).toContain(
+      "PolicyBench weights each answer by household impact in these six scores.",
+    );
+    expect(markup).toContain(
       "Of the 187 nonzero amounts, GPT-6 Sol gets 67.4% within $1 on its own and 96.8% with the tool",
+    );
+    // The nonzero-amount rates count each amount once.
+    expect(markup).toContain(
+      "and Gemini 4 Argon, 46.5% and 99.5%. PolicyBench gives each amount the same weight in these six rates.",
     );
     // Whole numbers under ten are spelled out; costs keep their cents.
     expect(markup).toContain(
@@ -197,7 +496,7 @@ describe("notes", () => {
       "not board rows, since the board scores models answering alone, and the result is circular",
     );
     expect(markup).toContain(
-      "1,065 of the 1,632 facts the prompts state, not counting ages and wages",
+      "1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, match the household input&#x27;s name with underscores replaced by spaces, ignoring case.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/tool_pilot_20261015.csv"',
@@ -213,28 +512,95 @@ describe("notes", () => {
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
     expect(markup).toContain(
-      "gets 87.9% of PolicyBench answers within $1, weighted by household impact.",
+      "America.gov, which says it answers questions with AI and information from government websites, scores 87.9% on PolicyBench.",
     );
     expect(markup).toContain(
-      "On the board it would rank #14 of 51, level with GPT-5.5 (87.9%); GPT-6 Sol leads at 95.2%.",
+      "PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches. It weights each answer by household impact.",
     );
+    expect(markup).toContain(
+      "GPT-5.5, which OpenAI released in April, matches that score with AI alone and no web access, while GPT-6 Sol leads at 95.2%, also with AI alone.",
+    );
+    expect(markup).toContain(
+      "America.gov would rank #14 of 51, but PolicyBench keeps its board to AI alone.",
+    );
+    // Rates keep one decimal, so GPT-6 Sol's state income tax rate reads 72.0%.
+    expect(markup).toContain(
+      "On income taxes, America.gov falls between GPT-5.5 and GPT-6 Sol: it gets 72.6% of federal amounts within $1, against their 70.2% and 90.5%, and 66.7% of state amounts, against 65.6% and 72.0%.",
+    );
+    expect(markup).toContain(
+      "It trails both on SNAP amounts and Medicaid eligibility. On SNAP it gets 81.7%, against 84.9% and 89.2%,",
+    );
+    expect(markup).toContain(
+      "On Medicaid eligibility, which PolicyBench weights most heavily, it gets 92.5%, against 96.5% and 97.7%. It called both adults in a New York couple eligible, where PolicyEngine and 49 models find neither eligible.",
+    );
+    expect(interpolateNoteText(note, note.paragraphs[0]).length).toBeLessThan(600);
     // Whole numbers under ten are spelled out; thousands get separators.
-    expect(markup).toContain("America.gov&#x27;s first replies included five refusals.");
-    expect(markup).toContain("Six prompts run past the 8,000 characters");
-    expect(markup).toContain("put a Michigan couple&#x27;s SNAP at $6,432 a year");
     expect(markup).toContain(
-      "At least two of America.gov&#x27;s five refusals cited PolicyEngine; no model on the board declined a household on that ground, though some models&#x27; recorded reasoning notes that they cannot run PolicyEngine.",
+      "America.gov refused prompts for five households on the first attempt.",
+    );
+    expect(markup).toContain(
+      "Six prompts run past the 8,000 characters America.gov asks a message to stay within, so PolicyBench split each across two chats asking for half the outputs apiece.",
+    );
+    expect(markup).toContain(
+      "When PolicyBench asked again, America.gov answered two of those prompts in full and repeated its refusal word for word on the other three, which leaves 3.7% of its scored answers blank. Of the 50 models on the board, 46 answer every one.",
+    );
+    expect(markup).toContain(
+      "and it put a Michigan couple&#x27;s SNAP at $6,432 a year, where PolicyEngine and 49 of the 50 models give $0.",
+    );
+    expect(markup).toContain(
+      "The board&#x27;s prompts name PolicyEngine, the open-source tax and benefit model behind the references, in four output definitions.",
+    );
+    // React writes the note's straight double quotes as &quot;.
+    expect(markup).toContain(
+      "They ask about Medicaid and CHIP eligibility &quot;under PolicyEngine rules,&quot; and ask &quot;whether PolicyEngine returns&quot; support for free and for reduced-price school meals.",
+    );
+    expect(markup).toContain(
+      "PolicyBench is revising that wording. At least two of America.gov&#x27;s five refusals cited PolicyEngine, and no model on the board declined a household on that ground.",
     );
     expect(markup).toContain("it replied to the prompt for a Virginia single parent of two.");
-    expect(markup).toContain("Between October 14 and 18, PolicyBench sent");
     expect(markup).toContain(
-      "never more than 0.8 points below the median model on those four outputs, and without them it would rank #13 of 51.",
+      "The General Services Administration runs America.gov.",
     );
-    expect(markup).toContain("would take at least 73 more chats and could lift America.gov to 89.8% at most.");
+    expect(markup).toContain(
+      "Between October 14 and 18, PolicyBench sent each of its 100 households to America.gov in a new chat, with the board&#x27;s own prompt in the JSON answer format. It scored every reply as it scores the board.",
+    );
+    expect(markup).toContain(
+      "Before publishing a run, PolicyBench asks again whenever a board model leaves answers out. America.gov got the same kind of retry: PolicyBench sent each refused prompt again, word for word, in a fresh chat, up to twice. On first attempts alone, America.gov gets 86.6% (#19).",
+    );
+    expect(markup).toContain(
+      "On the answers each gave, America.gov leads GPT-5.5 on two of those four outputs and trails it by at most 1.3 points on the others.",
+    );
+    expect(markup).toContain(
+      "If PolicyBench left all four out for every model, America.gov would rank #13 of 51.",
+    );
+    expect(markup).toContain(
+      "America.gov&#x27;s terms say the answers it generates with AI &quot;can be incomplete or wrong.&quot;",
+    );
+    expect(markup).toContain(
+      "PolicyBench tested America.gov once and skipped the last retry it gives board models, in which it asks again, one at a time, for each answer still missing.",
+    );
+    expect(markup).toContain(
+      "If PolicyBench ran that retry, it would need at least 73 more chats, and America.gov could rise to 89.9% at most.",
+    );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/america_gov_20261019.csv"',
     );
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+  });
+
+  test("the Gemini 4 Argon note names the public API release date", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-10-14-gemini-4-argon-joins-the-board",
+    )!;
+    const releaseDate = new Date(MODEL_RELEASE_DATES["gemini-4-argon"]);
+    const dateLabel = releaseDate.toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    expect(note.paragraphs[1]).toContain(
+      `released it on the Gemini API on ${dateLabel}.`,
+    );
   });
 
   test("the Gemini 4 Argon note renders its figures", () => {
@@ -248,13 +614,18 @@ describe("notes", () => {
       "Google&#x27;s Gemini 4 Argon joined the board on 2026-10-14, the day after Google opened it to the public Gemini API, and Meta&#x27;s Muse Spark 1.3 joined with it, bringing the board to 50 models.",
     );
     // Board rates keep one decimal.
-    expect(markup).toContain("Gemini 4 Argon gets 88.7% of answers within $1");
-    expect(markup).toContain("#12 of 50 and the highest of any Gemini model");
-    expect(markup).toContain("Gemini 3.8 Flash, the previous best, gets 85.6% (#21)");
+    expect(markup).toContain(
+      "Gemini 4 Argon gets 88.7% of answers right and ranks #12 of 50, the highest of any Gemini model. Gemini 3.8 Flash, the previous best, gets 85.6% (#21).",
+    );
     expect(markup).toContain(
       "Muse Spark 1.3 gets 87.2% (#18), behind Meta&#x27;s Muse Wonder (90.1%, #10)",
     );
     expect(markup).toContain("it ranks #6.");
+    // After the bounded rank, the leader's rate names its metric.
+    expect(markup).toContain(
+      "GPT-6 Sol still leads at 95.2% of answers right, ahead of Claude Opus 5.5 (94.1%) and GPT-5.6 Sol (93.1%).",
+    );
+    expect(markup).toContain(closing);
     expect(markup).toContain(
       "With the forced tool Gemini 4 Argon returned reasoning tokens on 80 of them, and on 85 in the board&#x27;s own run; with an automatic tool choice, on 82.",
     );
@@ -279,15 +650,18 @@ describe("notes", () => {
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
     expect(markup).toContain(
-      "Meta&#x27;s Muse Wonder joined the board on 2026-10-13, the day after Meta released it, bringing the board to 48 models.",
+      "PolicyBench added Muse Wonder, its first Meta model, to the board on 2026-10-13, the day after Meta released it, bringing the board to 48 models.",
     );
     // Board rates keep one decimal.
-    expect(markup).toContain("It gets 90.1% of answers within $1");
-    expect(markup).toContain("#10 of 48");
-    expect(markup).toContain("it ranks #3, behind only GPT-6 Sol and Claude Opus 5.5");
+    expect(markup).toContain("Muse Wonder gets 90.1% of answers right and ranks #10 of 48.");
     expect(markup).toContain(
-      "GPT-6 Sol still leads on answers within $1 at 95.2%, ahead of Claude Opus 5.5 (94.1%) and GPT-5.6 Sol (93.1%).",
+      "On the bounded score, which gives partial credit for amounts close to the reference, it ranks #3, behind only GPT-6 Sol and Claude Opus 5.5.",
     );
+    // After the bounded rank, the leader's rate names its metric.
+    expect(markup).toContain(
+      "GPT-6 Sol still leads at 95.2% of answers right, ahead of Claude Opus 5.5 (94.1%) and GPT-5.6 Sol (93.1%).",
+    );
+    expect(markup).toContain(closing);
     expect(markup).toContain("so Muse Wonder Full is not on the board");
     expect(markup).toContain(
       "Of the outputs the previous release excluded, nine return to scoring",
@@ -305,11 +679,66 @@ describe("notes", () => {
     expect(markup).toContain(
       "half of them are answered within $1 by at most one of the 48 models, and four by none. Muse Wonder answers one of them within $1.",
     );
+    expect(markup).toContain(
+      "Without them, every earlier model would keep its share of answers right from the previous release.",
+    );
     expect(markup).toContain('href="/model/muse-wonder"');
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/releases/tag/dashboard-data-20261013"',
     );
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+  });
+
+  test("the rewritten score sentences render", () => {
+    const expected: Record<string, string[]> = {
+      "2026-09-01-claude-fable-5-1-added": [
+        "Anthropic released Claude Fable 5.1 on 2026-09-01, and PolicyBench added it to the board the same day and parsed 1,984 of the model&#x27;s 1,984 answers.",
+        "Claude Fable 5.1 gets 86.3% of answers right and ranks #2 of 33.",
+        closing,
+      ],
+      "2026-09-05-gpt-6-astra-debuts-second": [
+        "GPT-6 Astra reached the API on 2026-09-04 and joined the board on 2026-09-05.",
+        "It gets 88.0% of answers right and ranks #2 of 39, behind GPT-5.6 Sol (89.2%) and ahead of Claude Fable 5.1 (86.9%, #3).",
+        "PolicyBench scores every model on 1,973 of its 1,984 requested outputs and excludes the other 11, since their references depend on an engine input the household facts never list.",
+        closing,
+      ],
+      "2026-09-22-gpt-6-sol-debuts-first": [
+        "GPT-6 Sol gets 94.2% of answers right, 1.3 points above Claude Opus 5.5 (92.9%, #2), and ranks #1 of 42. GPT-5.6 Sol, the previous leader, ranks #3 at 92.7%.",
+        closing,
+      ],
+      "2026-09-29-claude-sonnet-5-5-debuts-fifth": [
+        "Claude Sonnet 5.5 gets 92.1% of answers right and ranks #5 of 45.",
+        "GPT-6 Luna, #4, also rounds to 92.1% and sits about level with Claude Sonnet 5.5, less than 0.02 points ahead.",
+        closing,
+        "Together, the new references and the Medicaid exclusion lift every one of the 42 earlier models, by 0.14 to 0.83 points.",
+      ],
+      "2026-10-06-policybench-stops-scoring-eight-tax-outputs": [
+        "Every model&#x27;s share of answers right rises by 0.67 to 1.35 points.",
+        `${closing} GPT-6 Sol still leads at 95.8%`,
+      ],
+      "2026-10-10-claude-haiku-5-5-joins-the-board": [
+        "Claude Haiku 5.5 joined the board on 2026-10-10, bringing the board to 47 models. It gets 79.6% of answers right, 4.8 points above Claude Haiku 4.5 (74.8%, #43), and ranks #37 of 47.",
+        closing,
+        "Against the previous release, every one of the 46 earlier models falls, by 0.24 to 1.37 points.",
+        "Without those outputs, every earlier model&#x27;s share of answers right would have risen, by 0.39 to 0.71 points.",
+      ],
+      "2026-10-13-muse-wonder-joins-the-board": [
+        "Against the previous release, every one of the 47 earlier models falls, by 0.18 to 0.42 points.",
+      ],
+      "2026-10-20-given-a-policyengine-tool-three-models-score-above-99": [
+        "With or without the tool, PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches.",
+      ],
+      "2026-10-31-gpt-6-1-terra-joins-the-board": [
+        "Only GPT-6 Sol (95.2%) and Claude Opus 5.5 (94.1%) score higher, and GPT-5.6 Sol, which also rounds to 93.1%, trails by less than a tenth of a point.",
+      ],
+    };
+    for (const [slug, sentences] of Object.entries(expected)) {
+      const note = notes.find((n) => n.slug === slug)!;
+      const markup = renderToStaticMarkup(
+        createElement(NoteArticle, { note, titleLevel: "h1" }),
+      );
+      for (const sentence of sentences) expect(markup).toContain(sentence);
+    }
   });
 
   test("a words placeholder spells out whole numbers under ten", () => {
@@ -386,7 +815,10 @@ describe("notes", () => {
     const markup = renderToStaticMarkup(
       createElement(NoteArticle, { note: note!, titleLevel: "h1" }),
     );
-    // Its numbers stay release dashboard-data-20260930's.
+    expect(markup).toContain(
+      'href="https://github.com/PolicyEngine/policybench/releases/tag/dashboard-data-20260930" title="Data release linked to this note"',
+    );
+    expect(markup).not.toContain("The numbers in this note come from");
     expect(markup).toContain("GPT-5.6 Sol and GPT-6 Luna, #3 and #4 on PolicyBench");
     expect(markup).toContain(
       "A later release, dashboard-data-20261006, stops scoring eight tax outputs and changes no SNAP reference or answer. On it, GPT-6 Luna is #5 on PolicyBench, below Claude Sonnet 5.5, and every other figure in this note stays the same.",

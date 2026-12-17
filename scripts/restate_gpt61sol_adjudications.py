@@ -240,6 +240,24 @@ def check_seed(stage_cases: Path, seed_cases: Path, kept: list[str]) -> None:
         )
 
 
+def _from_sept22_wave(entry: dict) -> bool:
+    """Whether ``entry`` belongs to or descends from the 2026-09-22 wave.
+
+    ``flagged_sept22_wave.json`` lists cases flagged during the 2026-09-22
+    wave. Decisions from that wave (or restated in place from it, carrying a
+    2026-09-23 verdict in ``judge_previous``) keep that flag recorded. A case
+    whose 2026-09-22 decision was later dropped on an engine upgrade and
+    decided anew in a later wave (e.g. scenario_039 and scenario_100 in
+    2026-11-11) reviews the regenerated reference, not the 2026-09-22 one.
+    """
+    if (entry.get("adjudicated_on") or "") <= "2026-09-22":
+        return True
+    return any(
+        (item.get("judged_on") or "") <= "2026-09-23"
+        for item in entry.get("judge_previous", [])
+    )
+
+
 def restate_entries(
     entries: list[dict],
     stage_cases: Path,
@@ -263,7 +281,10 @@ def restate_entries(
         if case not in rejudged:
             out.append(entry)
             continue
-        waved = f"{entry['scenario_id']}:{entry['variable']}" in wave_flags
+        waved = (
+            f"{entry['scenario_id']}:{entry['variable']}" in wave_flags
+            and _from_sept22_wave(entry)
+        )
         found = _bound_verdict(stage_cases / case)
         if found is None:
             raise SystemExit(f"{case}: no bound verdict in the stage; run judge")

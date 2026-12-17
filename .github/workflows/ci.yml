@@ -30,8 +30,13 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    # Slowest of 12 successful runs, 2026-10-05..08: 7.2 minutes. Fail a hung
-    # job instead of holding a shared runner for GitHub's 6-hour default.
+    # Serially, the test job on main took 29.5 minutes at b0c8f2e, hit this
+    # limit at ec5413c and took 22.3 minutes at f4c3c38 (2026-11-02). In
+    # parallel it took 12.5 to 16.2 minutes in three attempts with -n auto on
+    # a merge with b0c8f2e (run 41490222217). With -n logical (4 workers) on
+    # merges with f4c3c38 it took 12.3 and 15.7 minutes (runs 41526298328 and
+    # 41529016470). Fail a hung job instead of holding a shared runner for
+    # GitHub's 6-hour default.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -44,7 +49,17 @@ jobs:
           python-version: "3.12"
       - run: pip install uv
       - run: uv sync --locked --extra dev
-      - run: uv run pytest -m "not slow" --tb=short -q
+      # The paper PDF tests read app/public/paper/policybench.pdf's content
+      # with poppler's pdftotext and pdfimages and with qpdf. Under GitHub
+      # Actions a missing tool fails those tests; before this step they
+      # skipped, and CI checked only the PDF's hash.
+      - name: Install PDF tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
+      # One worker per logical CPU (-n auto would count physical cores, since
+      # psutil is installed); the "created: N/N workers" line gives the count.
+      # --dist loadfile keeps each test file on one worker; on a 4-vCPU VM it
+      # ran faster than --dist load (9.2 to 9.7 minutes, against 10.1).
+      - run: uv run pytest -m "not slow" -n logical --dist loadfile --tb=short
 
   app:
     runs-on: ubuntu-latest
@@ -54,6 +69,10 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v6
+        with:
+          # app/tests/judgeTextErrata.test.ts reads release 20261111's base
+          # snapshot from git (e61eea4c), so fetch full history.
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11

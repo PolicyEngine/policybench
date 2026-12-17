@@ -1,0 +1,91 @@
+{
+  "note": "Wording-only amendments to the decision reasoning in the adjudication record (annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json). A board release after dashboard-data-20261206 applies them, or names itself in deferred_by with a reason. Each item has the shape of an entry in a release stage's wording-amendments.json: it replaces its old text, which each case's reasoning held exactly once at release dashboard-data-20261206, with the new text. Triage rebuilds each case note's adjudication sentence from the reasoning, so the case notes and the payload follow the record. A release need not re-judge every one of these cases, so it applies each item whether or not it re-judges that item's case; docs/queued_wording.md lists the driver changes this needs. tests/test_queued_wording.py and app/tests/queuedWording.test.ts fail once app/src/data.artifact.json names a later release that still publishes an old text, unless deferred_by names that release with a reason.",
+  "queued_after": "dashboard-data-20261206",
+  "deferred_by": [],
+  "amendments": [
+    {
+      "case_id": "us__scenario_007__head_medicare_eligible",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_073__head_medicare_eligible",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_074__head_medicare_eligible",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_079__head_medicare_eligible",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_084__head_medicare_eligible",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_023__snap",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_057__snap",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_100__snap",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_057__ssi",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_064__ssi",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_067__ssi",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    },
+    {
+      "case_id": "us__scenario_023__head_medicaid_eligible",
+      "field": "reasoning",
+      "old": "the class prompt_ambiguity records that the reference, not the model, is indeterminate here",
+      "new": "the class prompt_ambiguity records that the reference is indeterminate here",
+      "reason": "The clause now states only what the prompt_ambiguity class records: that the reference is indeterminate. The decision, its class and the exclusion stay the same."
+    }
+  ]
+}

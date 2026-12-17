@@ -1,0 +1,290 @@
+{
+  "note": "Inputs of the release after dashboard-data-20261111, read by scripts/finish_adds1125.py. The release adds five supervised runs (Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, GPT-6.2 Astra and Gemini 4 Neon) to release dashboard-data-20261111's 52-model board and upgrades the US scored references from policyengine-us 2.60.0 to policyengine-us 2.165.7 (reference_audit/2026-12-03-engine-upgrade/reference-build/, moving two scored outputs and keeping all 50 exclusions unchanged, so every model is scored on 1,934 outputs). runs holds each run's expected figures, which the run-gates step holds the run folder to; caps holds each spend ruling's cap. triage_adjudications holds developer decisions triage needs, with triage_decided_on and triage_adjudications_written_on, as docs/adds1125/design.md says.",
+  "release_tag": "dashboard-data-20261203",
+  "base_tag": "dashboard-data-20261111",
+  "base_sha256": "b171cf6c7f62283c3dd499e78d4e54be7834ecbf1ed6f2c1061cf664e86c2b1d",
+  "snapshot_date": "2026-12-03",
+  "rulings": {
+    "engine": "Max, 2026-09-28: 'we should be using the latest pe for this always!'; reaffirmed 2026-12-03 after the publication check found two scored outputs moved on policyengine-us 2.165.5 (scenario_117 AR state income tax and scenario_122 MN state income tax). This release installs reference_audit/2026-12-03-engine-upgrade/reference-build/ on policyengine-us 2.165.7 (newest on PyPI when the sweep began) with zero exclusion changes, and reruns that audit's publication check before publication.",
+    "d2873": "Max, 2026-11-14 (21:12 UTC, 'all y', ruling key f099cd3e): a $60 cap on every paid Gemini 4 Carbon and Gemini 4 Hydrogen call for one release, the calls outside the run folders included.",
+    "d3214": "Max, 2026-11-19 (about 17:35 UTC, 'y y', ruling key e2c8158a): a $40 cap on every GPT-6.2 Sol and GPT-6.2 Astra call: probes, then Sol's board run, then Astra's, stopping at the cap.",
+    "d3251": "Max, 2026-11-24 (ruling key 4695d541): a $120 cap on every Gemini 4 Neon call, its board run stopping at $100.",
+    "d3310": "Max, 2026-11-25: 'i want to publish new models as theyre ready rather than waitint to bundle'. The five board runs had finished, so one release carries all five."
+  },
+  "runs": {
+    "carbon": {
+      "model": "gemini-4-carbon",
+      "run": "carbon-runs/carbon/run",
+      "head": "29d3ca92a08bfbc30943bf296285792ade107523",
+      "answer_contract": "json",
+      "initial_completion_budget_tokens": 16384,
+      "completion_budget_ceiling": 32768,
+      "input_ceiling_tokens": 1048576,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 13.7955,
+      "ledger_records": 122,
+      "provider_errors_without_model": 2,
+      "priced_calls": 120,
+      "unknown_cost_calls": 2,
+      "repriced_total_usd": 13.7955,
+      "rates_per_1m": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.1
+      },
+      "escalations": 20,
+      "empty_responses": 22,
+      "responses_with_text": 0,
+      "exhausted_outputs": 32,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 32,
+        "unlabelled": 0
+      },
+      "ruling": "d2873",
+      "sources": {
+        "head": "supervisor.log start line (29d3ca92, tree clean)",
+        "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD)",
+        "input_ceiling_tokens": "Models API inputTokenLimit, ~/reviews/policybench-gemini-4-carbon/probes/models-get-gemini-4-carbon.json:6",
+        "spent_usd": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 2",
+        "ledger_records": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 3",
+        "provider_errors_without_model": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 4",
+        "priced_and_unknown_calls": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 9; ~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, 'Spend and every uncertain call'",
+        "repriced_total_usd": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: known board costs $13.795464300 at November's $2/$10/$0.10 per 1M",
+        "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M['gemini-4-carbon'] (November rates; the run ended 2026-11-16)",
+        "escalations": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 20 Carbon escalations",
+        "empty_responses": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 6 (22 empty length-truncated responses)",
+        "responses_with_text": "JSON contract: the gate counts text beside a tool call only on tool-contract runs",
+        "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, 'Calls 32 and 33' (scenario_018 and scenario_110, 16 each)",
+        "blank_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, Carbon's gate table, the 'Outputs parsed' and 'Ceiling exhaustion' rows: every blank output is a budget_exhausted_at_ceiling one and none is unlabelled"
+      }
+    },
+    "hydrogen": {
+      "model": "gemini-4-hydrogen",
+      "run": "hydrogen-runs/hydrogen/run",
+      "head": "29d3ca92a08bfbc30943bf296285792ade107523",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 16384,
+      "completion_budget_ceiling": 65536,
+      "input_ceiling_tokens": 1048576,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 19.1865,
+      "ledger_records": 148,
+      "provider_errors_without_model": 1,
+      "priced_calls": 147,
+      "unknown_cost_calls": 1,
+      "repriced_total_usd": 19.1865,
+      "rates_per_1m": {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.075
+      },
+      "escalations": 47,
+      "empty_responses": 47,
+      "responses_with_text": 0,
+      "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
+      "ruling": "d2873",
+      "sources": {
+        "head": "supervisor.log start line (29d3ca92, tree clean)",
+        "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD)",
+        "input_ceiling_tokens": "Models API inputTokenLimit, ~/reviews/policybench-gemini-4-carbon/probes/models-get-gemini-4-hydrogen.json:6",
+        "spent_usd": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 2",
+        "ledger_records": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 3",
+        "provider_errors_without_model": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 4",
+        "priced_and_unknown_calls": "~/reviews/policybench-gemini-4-carbon/release-prep/release-driver-gates.md, gate 9",
+        "repriced_total_usd": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: known board costs $19.186465575 at $1.50/$7.50/$0.075 per 1M",
+        "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M['gemini-4-hydrogen']",
+        "escalations": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 47 Hydrogen escalations",
+        "empty_responses": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: 47 empty length responses",
+        "responses_with_text": "~/reviews/policybench-board-20261125/spec-fills/count_text_beside_call.py over the 100 households' raw_response cells: 100 responses, 100 tool payloads, 0 with text beside the call (the same count gives Sol 1 and Astra 0, as their rows here)",
+        "exhausted_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md: ceiling exhaustion zero",
+        "blank_outputs": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md, Hydrogen's gate table, the 'Outputs parsed' and 'Ceiling exhaustion' rows"
+      }
+    },
+    "sol": {
+      "model": "gpt-6.2-sol",
+      "run": "gpt62-runs/sol/run",
+      "head": "8fb3a6b8eedb255fe289b5cf316cdfefeb9586de",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 16384,
+      "completion_budget_ceiling": 128000,
+      "input_ceiling_tokens": 922000,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 2.8481,
+      "ledger_records": 100,
+      "provider_errors_without_model": 0,
+      "priced_calls": 100,
+      "unknown_cost_calls": 0,
+      "repriced_total_usd": 2.8481,
+      "rates_per_1m": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.1
+      },
+      "escalations": 0,
+      "empty_responses": 0,
+      "responses_with_text": 1,
+      "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
+      "ruling": "d3214",
+      "sources": {
+        "head": "supervisor.log start and exit lines (8fb3a6b8, dirty 0; tagged keep/gpt62-board-run)",
+        "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD)",
+        "input_ceiling_tokens": "policybench/eval_no_tools.py GPT_RESPONSES_MAX_INPUT_TOKENS['gpt-6.2-sol'] (OpenAI's maximum input)",
+        "figures": "~/reviews/policybench-board-20261125/reads/sol/read.md, gate table (gates 2-9 and 11)",
+        "responses_with_text": "~/reviews/policybench-board-20261125/reads/sol/read.md P3-1 (scenario_004's text beside its call)",
+        "blank_outputs": "~/reviews/policybench-board-20261125/reads/sol/read.md, 'Outputs', the blank-output and failure_source rows"
+      }
+    },
+    "astra": {
+      "model": "gpt-6.2-astra",
+      "run": "gpt62-runs/astra/run",
+      "head": "8fb3a6b8eedb255fe289b5cf316cdfefeb9586de",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 16384,
+      "completion_budget_ceiling": 128000,
+      "input_ceiling_tokens": 922000,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 7.2199,
+      "ledger_records": 100,
+      "provider_errors_without_model": 0,
+      "priced_calls": 100,
+      "unknown_cost_calls": 0,
+      "repriced_total_usd": 7.2199,
+      "rates_per_1m": {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.4
+      },
+      "escalations": 0,
+      "empty_responses": 0,
+      "responses_with_text": 0,
+      "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
+      "ruling": "d3214",
+      "sources": {
+        "head": "supervisor.log start and exit lines (8fb3a6b8, dirty 0; tagged keep/gpt62-board-run)",
+        "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD)",
+        "input_ceiling_tokens": "policybench/eval_no_tools.py GPT_RESPONSES_MAX_INPUT_TOKENS['gpt-6.2-astra'] (OpenAI's maximum input)",
+        "figures": "~/reviews/policybench-board-20261125/reads/astra/read.md, gate table (gates 1-11)",
+        "responses_with_text": "~/reviews/policybench-board-20261125/reads/astra/read.md gate 5 (100/100 responses have empty content)",
+        "blank_outputs": "~/reviews/policybench-board-20261125/reads/astra/read.md, gate 11, the blank_predictions and nonblank_failure_source rows"
+      }
+    },
+    "neon": {
+      "model": "gemini-4-neon",
+      "run": "neon-runs/neon/run",
+      "head": "8226785d4f6df9f42afd377b0319621591d17814",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 65536,
+      "completion_budget_ceiling": 65536,
+      "input_ceiling_tokens": 1048576,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 44.8082,
+      "ledger_records": 100,
+      "provider_errors_without_model": 0,
+      "priced_calls": 100,
+      "unknown_cost_calls": 0,
+      "repriced_total_usd": 44.8082,
+      "rates_per_1m": {
+        "input": 3.0,
+        "output": 15.0,
+        "cache_read": 0.15
+      },
+      "escalations": 0,
+      "empty_responses": 3,
+      "responses_with_text": 0,
+      "exhausted_outputs": 66,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 66,
+        "unlabelled": 0
+      },
+      "ruling": "d3251",
+      "sources": {
+        "head": "supervisor.log start and exit lines (8226785d, dirty 0)",
+        "contract_and_budgets": "policybench/model_cards.py at 8226785d (the card's contract, start budget and ceiling; the run-gates step checks each against the card at HEAD); the card starts at its 65,536 ceiling, so no request escalates",
+        "input_ceiling_tokens": "Models API inputTokenLimit, ~/reviews/policybench-gemini-4-neon/onboard/models-get-gemini-4-neon.json:6",
+        "figures": "~/reviews/policybench-board-20261125/reads/neon/read.md, gate table (gates 1-11)",
+        "empty_responses": "~/reviews/policybench-board-20261125/reads/neon/read.md gate 6 (3 empty length-truncated responses: files scenario_018, scenario_066, scenario_095)",
+        "exhausted_outputs": "~/reviews/policybench-board-20261125/reads/neon/read.md (66 budget_exhausted_at_ceiling outputs: 16, 22 and 28 in those files)",
+        "blank_outputs": "~/reviews/policybench-board-20261125/reads/neon/read.md, 'outputs', the blank and failure_source budget_exhausted_at_ceiling rows"
+      }
+    }
+  },
+  "caps": {
+    "d2873": {
+      "cap_usd": 60.0,
+      "models": [
+        "carbon",
+        "hydrogen"
+      ],
+      "outside_runs_usd": 15.131883125,
+      "verified_bound_usd": 54.495381,
+      "sources": {
+        "verified_bound_usd": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md:132-147: every Gemini 4 Carbon and Hydrogen call, each uncertain call at its ceiling, $54.495381",
+        "outside_runs_usd": "~/reviews/policybench-gemini-4-carbon/release-prep/read-runs-r1.md:132-147 less the runs' own calls: the ledger sum $42.639046 less the runs' known $32.981929875 ($9.657116125 recorded outside the runs), plus the Carbon 503 probe at its ceiling $2.260992, less the Hydrogen gauntlet's $0.177713 estimate, plus those two calls at their ceilings $3.391488"
+      }
+    },
+    "d3214": {
+      "cap_usd": 40.0,
+      "models": [
+        "astra",
+        "sol"
+      ],
+      "outside_runs_usd": 3.189557,
+      "verified_bound_usd": null,
+      "sources": {
+        "outside_runs_usd": "~/reviews/policybench-board-20261125/reads/astra/read.md:85: the smokes ($0.098734 Astra, $0.041083 Sol) and the three gauntlet calls at their ceilings ($2.03316 Astra, $0.50829 Sol, $0.50829 Sol's aborted gauntlet); the larger of the two reads' figures (Sol's read gives $2.859247)"
+      }
+    },
+    "d3251": {
+      "cap_usd": 120.0,
+      "models": [
+        "neon"
+      ],
+      "outside_runs_usd": 2.947946,
+      "verified_bound_usd": null,
+      "sources": {
+        "outside_runs_usd": "~/reviews/policybench-board-20261125/reads/neon/read.md:93: $2.831423 before the run (gauntlet, two raw calls, two smokes), plus the identity probe after it (~/reviews/policybench-gemini-4-neon/SPEND.md, 2026-11-25T21:24:40Z: 96 prompt and 7,749 output tokens at $3/$15 per 1M, $0.116523)"
+      }
+    }
+  },
+  "triage_adjudications": [
+    {
+      "scenario_id": "scenario_028",
+      "variable": "state_refundable_credits",
+      "adjudicated_failure_source": "llm_error",
+      "adjudicated_failure_subtype": "state_local_rule",
+      "adjudicated_on": "2026-12-03",
+      "reference_verdict": null,
+      "reference_basis": null,
+      "reasoning": "The judge labeled 48 models' rows reference_later_law because they relied on the pre-2025 rule that Pennsylvania had no refundable state earned income tax credit. Pennsylvania's Working Pennsylvanians Tax Credit (Act 45 of 2025, H.B. 416, adding Article XVI-W.2 to the Fiscal Code), enacted November 12, 2025, before the July 3, 2026 reference freeze, established a refundable state EITC equal to 10% of the federal EITC starting with tax year 2025. For this Pennsylvania head-of-household filer with three qualifying children and $60,010 in AGI, the 2026 federal EITC is $624.13 and the refundable state credit is 10% of that, $62.41. The benchmark scores law published before the freeze, so the rows are model errors, as the 2026-09-29, 2026-10-14 and 2026-11-11 waves decided for pre-freeze 2025 statutory changes."
+    },
+    {
+      "scenario_id": "scenario_122",
+      "variable": "state_income_tax_before_refundable_credits",
+      "adjudicated_failure_source": "llm_error",
+      "adjudicated_failure_subtype": "taxable_income_or_deductions",
+      "adjudicated_on": "2026-12-03",
+      "reference_verdict": null,
+      "reference_basis": null,
+      "reasoning": "The judge labeled 9 models' rows reference_later_law because they omitted Minnesota's 2026 1%-of-AGI floor on charitable contributions. Minnesota Laws 2026, chapter 128, article 1, section 4 (H.F. 2438, signed May 27, 2026, before the July 3, 2026 reference freeze) amended Minn. Stat. § 290.0122, subd. 4(a) to limit Minnesota charitable deductions to contributions exceeding 1% of the contribution base starting in tax year 2026. For this single 73-year-old blind Minnesota filer with $70,646.18 AGI and $10,807.59 of charitable contributions, the 1% floor reduces mn_charitable_deduction to $10,101.13 and the 50%-above-$500 non-itemizer subtraction to $4,800.56, giving $19,345.62 in taxable income and $1,034.99 in state income tax before refundable credits at 5.35%. The benchmark scores law published before the freeze, so the rows are model errors, as the 2026-09-29, 2026-10-14 and 2026-11-11 waves decided for pre-freeze statutory changes."
+    }
+  ],
+  "triage_decided_on": "2026-12-03",
+  "triage_adjudications_written_on": "2026-12-03"
+}

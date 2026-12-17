@@ -7,17 +7,19 @@ tool contract, with no reasoning-control parameters
 for any provider. Ten models answer in one- or three-output subsets per
 request. Rows whose model card or its family default selects JSON answer as a
 JSON object. For most of them the card records that the provider rejects a
-forced tool call; the cards of DeepSeek V4 Pro and GLM-5.2 select JSON without
+forced tool call; the cards of DeepSeek V4 Pro, Gemini 4 Carbon and GLM-5.2 select JSON without
 recording a rejection, and the older Gemini rows answer as JSON by the Gemini
 family default. The per-model treatment is the manuscript's
 serving-configuration table. Claude Fable 5.1, a JSON-transport row, and
 Claude Haiku 5.5, a forced-tool row onboarded in October, each have their own
 re-run (see their sections below). A
-reader reviewing the run artifacts noticed that every Claude row logged zero reasoning tokens while
-the other reasoning-by-default providers spent most of their tokens on
-reasoning.
+reader reviewing the run artifacts noticed that every Claude row with
+recorded usage logged zero reasoning tokens while the other
+reasoning-by-default providers spent most of their tokens on reasoning.
+Claude Fable 5's rows in the board's predictions file record no usage.
 
-Two findings, verified live against the harness's own request builder:
+PolicyBench reached two findings and verified the first with live requests
+from the harness's own request builder:
 
 1. **Forcing the tool suppresses Claude's thinking in practice.** The same
    Claude Opus 5 request three ways: forced tool with no thinking parameter
@@ -31,9 +33,27 @@ Two findings, verified live against the harness's own request builder:
    Fable 5, Claude Opus 5, Claude Sonnet 5) effectively ran without
    thinking. The Claude 4.x models default to no thinking on any request
    shape, so their rows reflect provider defaults faithfully.
-2. **The usage CSVs would have hidden it regardless.** The harness records
-   usage through litellm, which does not populate reasoning-token fields
-   for Anthropic even when thinking blocks are present.
+2. **The usage CSVs would have hidden it regardless.** The harness took a
+   Claude row's reasoning tokens from litellm, which counts them from the
+   thinking text a response returns. litellm does not read Anthropic's own
+   thinking-token count. Every row of the five sensitivity runs below
+   records 0 reasoning tokens, and that 0 does not show that a response
+   held no thinking. For example, PolicyBench recorded a Claude Haiku 5.5
+   onboarding probe on October 8, 2026
+   (`tests/fixtures/anthropic_haiku55_probe_responses.json`). Anthropic
+   counted 119 of that response's 123 output tokens as thinking but
+   returned the thinking block with empty text, and litellm counts 0 for
+   it (`tests/test_anthropic_thinking_tokens.py`).
+   Since [#261](https://github.com/PolicyEngine/policybench/pull/261),
+   merged on November 13, 2026, the harness records Anthropic's own count
+   as `reasoning_tokens` when a new response reports a whole number no
+   larger than its output-token count. It leaves `reasoning_tokens` empty
+   for any other reported count. For a response that reports no count, it
+   still records litellm's count on the sync path and none on the batch
+   path. When it replays a response from a cache entry that predates the
+   change, it keeps litellm's count (`docs/runbook.md`, section 8b,
+   "Reasoning tokens"). Every run in this note came before the change, so
+   read a 0 in these runs' `reasoning_tokens` as "not counted".
 
 ## Sensitivity runs
 
@@ -47,8 +67,8 @@ runs also use the canonical whole-scenario request
 (`POLICYBENCH_CHUNK_OVERRIDE=none`); their deltas therefore combine two
 shape changes, while Claude Opus 5's isolates thinking alone.
 
-All ranks are on the 51-model board (2026-10-27). Scores are on the
-1,935 outputs the board scores; the 49 outputs `reference_exclusions.json`
+All ranks are on the 58-model board (2026-12-06). Scores are on the
+1,934 outputs the board scores; the 50 outputs `reference_exclusions.json`
 lists (engine defects, references that depend on an input the prompt never
 states, and references that rest on an amount a state published after the
 freeze) are excluded for every model, sensitivity runs included. On
@@ -56,18 +76,18 @@ all 1,984 outputs the thinking runs scored 87.1, 86.2 and 80.2.
 
 | | board exact | thinking exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Fable 5 | 83.3 (#25) | **91.4** | +8.1 | **#8** | $0.541 → $0.323 | 54 | 1,984/1,984 |
-| Claude Opus 5 | 83.6 (#24) | **90.0** | +6.4 | #12 | $0.067 → $0.152 | 51 | 1,984/1,984 |
-| Claude Sonnet 5 | 72.4 (#49) | **84.5** | +12.1 | #24 | $0.086 | 64 | 1,928/1,984 |
+| Claude Fable 5 | 83.3 (#32) | **91.4** | +8.1 | **#14** | $0.541 → $0.323 | 54 | 1,984/1,984 |
+| Claude Opus 5 | 83.5 (#31) | **90.0** | +6.5 | #18 | $0.067 → $0.152 | 51 | 1,984/1,984 |
+| Claude Sonnet 5 | 72.4 (#56) | **84.5** | +12.2 | #31 | $0.172 → $0.086 | 64 | 1,928/1,984 |
 
 In this table and the tables below, deltas are differences of the
 unrounded scores, so a delta can differ by 0.1 from the difference of the
 rounded scores shown; the per-program tables subtract the rounded rates.
 Each would-rank places the unrounded score on the board, so a score that
 rounds level with a board row's can rank on either side of it: Claude Opus
-5's 90.039 rounds level with Muse Wonder's 90.050 and ranks below it, and
-Claude Fable 5.1's `auto` score of 91.679, in the section below, rounds level
-with GPT-6 Astra's 91.722 and Claude Sonnet 5.5's 91.668 and ranks between
+5's 90.039 rounds level with Muse Wonder's 90.048 and ranks below it, and
+Claude Fable 5.1's `auto` score of 91.678, in the section below, rounds level
+with GPT-6 Astra's 91.728 and Claude Sonnet 5.5's 91.666 and ranks between
 them.
 
 Under `auto`, Fable 5 and Opus 5 chose to call the answer tool on every
@@ -94,7 +114,7 @@ versioned re-run, never an edit to existing scores; the plan is
 
 ## Where thinking helps (Claude Fable 5, per program)
 
-Per-variable within-$1 rates, board (forced) vs `auto`, on the 1,935
+Per-variable within-$1 rates, board (forced) vs `auto`, on the 1,934
 scored outputs. These are unweighted leaf rates from the heatmap; the
 headline weights by dollar magnitude, so these do not average to 91.4.
 
@@ -105,7 +125,7 @@ headline weights by dollar magnitude, so these do not average to 91.4.
 | federal_refundable_credits | 86.0 | 96.0 | +10.0 |
 | person_medicare_eligible | 91.3 | 99.4 | +8.1 |
 | payroll_tax | 85.4 | 92.7 | +7.3 |
-| state_refundable_credits | 82.8 | 86.9 | +4.1 |
+| state_refundable_credits | 83.7 | 87.8 | +4.1 |
 | snap | 82.8 | 86.0 | +3.2 |
 | ssi | 96.9 | 100.0 | +3.1 |
 | self_employment_tax | 97.0 | 99.0 | +2.0 |
@@ -143,18 +163,18 @@ parameter), so the board row reasons at the API default.
 The sensitivity run for this model isolates request shape under thinking: the answer tool declared with `tool_choice:
 "auto"` (`POLICYBENCH_CONTRACT_OVERRIDE=tool` together with
 `POLICYBENCH_TOOL_CHOICE=auto`), against the JSON board row. Both rows
-reason. The ranks are on the 51-model board (2026-10-27).
+reason. The ranks are on the 58-model board (2026-12-06).
 
 | | board exact | auto exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Fable 5.1 | 90.8 (#8) | **91.7** | +0.8 | #6 | $0.257 → $0.348 | 49 → 53 | 1,984/1,984 |
+| Claude Fable 5.1 | 90.8 (#14) | **91.7** | +0.8 | #12 | $0.257 → $0.348 | 49 → 53 | 1,984/1,984 |
 
 The two rows sit 0.8 points apart, and no program moves more than 3.2
 points between them (table below). Read against Claude Fable 5, the
 picture matches August: Fable 5.1's JSON board row (90.8) is 7.6 points
 above Fable 5's forced-tool board row (83.3) and 0.5 below Fable 5's
 `auto` run (91.4); Fable 5.1's own `auto` run (91.7) is 0.3 above Fable
-5's under the identical request. Scores are on the 1,935 scored outputs;
+5's under the identical request. Scores are on the 1,934 scored outputs;
 on all 1,984 the auto run scored 88.1. The model called the answer tool on every
 one of its 1,984 answers under `auto`.
 
@@ -179,7 +199,7 @@ Per-variable within-$1 rates for Claude Fable 5.1, board (JSON) vs `auto`
 | snap | 87.1 | 87.1 | +0.0 |
 | tanf | 99.0 | 99.0 | +0.0 |
 | federal_refundable_credits | 98.0 | 97.0 | -1.0 |
-| state_refundable_credits | 90.9 | 89.9 | -1.0 |
+| state_refundable_credits | 90.8 | 89.8 | -1.0 |
 | person_chip_eligible | 97.2 | 96.0 | -1.2 |
 
 The run's predictions and per-variable rates are committed under
@@ -200,21 +220,21 @@ thinking block: the row answers without extended thinking, as Claude Opus
 5's does (its model card's notes). Its sensitivity run is the August
 condition: the answer tool declared with `tool_choice: "auto"`, over the
 whole scenario, as the board row also requests it. The ranks are on the
-51-model board (2026-10-27).
+58-model board (2026-12-06).
 
 | | board exact | auto exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Haiku 5.5 | 79.2 (#41) | **88.8** | +9.6 | #12 | $0.0013 → $0.0027 | 5.1 → 17.4 | 1,984/1,984 |
+| Claude Haiku 5.5 | 79.2 (#48) | **88.8** | +9.6 | #18 | $0.0013 → $0.0027 | 5.1 → 17.4 | 1,984/1,984 |
 
 The model called the answer tool on every one of its 1,984 answers under
 `auto`. Its median household used 3,743 completion tokens against the board
-row's 1,199 and took 17.4 seconds against 5.1, as when thinking engages;
-litellm reports no reasoning tokens for Anthropic (above), so the run does
-not count them separately. Scores are on the 1,935 scored outputs; on all
-1,984 the auto run scored 85.2. Among the Claude rows only Claude Sonnet 5
-gains more under `auto`. Most of the gain is in payroll tax and federal
-income tax; SNAP, state refundable credits and CHIP eligibility fall by two
-to three and a half points.
+row's 1,199 and took 17.4 seconds against 5.1, as when thinking engages.
+The harness did not yet read Anthropic's thinking-token count (above), so
+the run records 0 reasoning tokens. Scores are on the 1,934
+scored outputs; on all 1,984 the auto run scored 85.2. Among the Claude rows
+only Claude Sonnet 5 gains more under `auto`. Most of the gain is in payroll
+tax and federal income tax; state refundable credits, SNAP and CHIP
+eligibility fall by one to three and a half points.
 
 Per-variable within-$1 rates for Claude Haiku 5.5, board (forced tool) vs
 `auto`; unweighted leaf rates on the scored outputs, as above.
@@ -236,7 +256,7 @@ Per-variable within-$1 rates for Claude Haiku 5.5, board (forced tool) vs
 | reduced_price_school_meals_eligible | 100.0 | 100.0 | +0.0 |
 | state_income_tax_before_refundable_credits | 61.3 | 61.3 | +0.0 |
 | tanf | 99.0 | 99.0 | +0.0 |
-| state_refundable_credits | 81.8 | 79.8 | -2.0 |
+| state_refundable_credits | 81.6 | 80.6 | -1.0 |
 | snap | 84.9 | 82.8 | -2.1 |
 | person_chip_eligible | 98.3 | 94.9 | -3.4 |
 
@@ -262,3 +282,21 @@ For a JSON-contract model such as Claude Fable 5.1, add
 The three-request probe that isolated the mechanism builds the harness's
 exact request via `_chat_completion_request_kwargs` and varies only
 `tool_choice` and the `thinking` parameter.
+
+## Correction (November 2026)
+
+PolicyBench corrected this note's account of Claude rows' reasoning-token
+counts. litellm fills the reasoning-token field for an Anthropic response
+from a count of the thinking text the response returns. Anthropic can
+return a thinking block with empty text, as it did for the Claude Haiku 5.5
+probe in the second finding, and litellm then counts 0. The second finding
+had said that litellm "does not populate reasoning-token fields for
+Anthropic even when thinking blocks are present", and the Claude Haiku 5.5
+section that "litellm reports no reasoning tokens for Anthropic". The
+introduction had said that "every Claude row logged zero reasoning tokens",
+but Claude Fable 5's rows in the board's predictions file record no usage.
+No score, rank or cost in this note changed.
+
+The first table's cost cell for Claude Sonnet 5 gave only the thinking
+run's $0.086 a household. It now gives the board's $0.172 first, as the
+other two rows do. No score or rank changed.

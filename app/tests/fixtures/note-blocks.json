@@ -1,0 +1,37 @@
+{
+  "slug": "fictional-puzzle-contest",
+  "date": "2001-02-03",
+  "title": "A fictional puzzle contest",
+  "paragraphs": ["The contestants solved imaginary puzzles."],
+  "blocks": [
+    { "kind": "heading", "text": "Results for {models:words} models" },
+    {
+      "kind": "paragraph",
+      "lead": "{winner} wins.",
+      "text": "It solved {winnerRate}% of the puzzles."
+    },
+    {
+      "kind": "table",
+      "caption": "Puzzle scores over {rounds:words} rounds",
+      "columns": ["Model", "Share solved out of {puzzles}", "Badges"],
+      "rows": [
+        { "cells": ["{winner}", "{winnerRate}%", "{badges:words}"], "strong": true },
+        { "cells": ["Model B", "{runnerUpRate}%", "none"] }
+      ],
+      "footnote": "Each model saw the same {puzzles} puzzles."
+    },
+    { "kind": "paragraph", "text": "The contest lasted {rounds:words} rounds." }
+  ],
+  "facts": {
+    "models": 2,
+    "rounds": 7,
+    "puzzles": 3423,
+    "winner": "Model A",
+    "winnerRate": 37,
+    "runnerUpRate": 26.3,
+    "badges": 3
+  },
+  "data": [],
+  "boardSnapshot": "2001-02-03",
+  "release": "fictional-contest"
+}

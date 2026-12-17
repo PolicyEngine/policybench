@@ -6,6 +6,16 @@ archive, not superseded local files.
 
 ## 1. Pick a Run Directory
 
+Supply provider credentials through the process environment. PolicyBench
+disables LiteLLM's automatic `.env` loading, including hot reload. For the
+certified US dataset download, export `HUGGING_FACE_TOKEN` if access requires
+authentication. An unset or empty value selects anonymous access for both
+repository types. The downloader ignores `HF_TOKEN` and cached Hub logins.
+
+PolicyBench masks common credentials in new error messages, install metadata
+and judge sidecars. Review artifacts before sharing them. Raw transcripts,
+judge answers and existing files can still contain sensitive text.
+
 Use a dated, descriptive run directory and keep US and UK artifacts under it.
 
 ```bash
@@ -160,6 +170,17 @@ inputs no prompt lists.
 
 ## 3. Run Claude Separately
 
+Choose the models for each country before starting. The examples in Sections 3
+and 4 use the same cohort for both countries. Adjust the commands and the
+merge list together. Each chunked call requires at least one `--model` and
+writes `by_model/<model>.csv` for each model. Calls with multiple models also
+write a group CSV under `cohorts/`. Only the merge step in Section 4 writes
+the combined `predictions.csv` for retries.
+
+On resume, the runner checks each chunk's `.meta.json` against the current
+workload and checks the model, scenario and variable keys in the CSV. Use a
+fresh output directory if the settings or keys conflict.
+
 Run Claude models serially. Claude calls need the main-thread wall timeout, and
 the explained-output contract currently chunks Claude to one output per provider
 request for reliability.
@@ -186,7 +207,7 @@ implementation has been made thread-safe and tested.
 
 ## 4. Run Non-Claude Models by Provider
 
-Run the remaining default models in provider groups. This is the preferred
+Run the remaining models in provider groups. This is the preferred
 parallelism boundary: it keeps provider-specific rate limits and failures
 separate, while still allowing independent provider groups to run at the same
 time.
@@ -232,7 +253,7 @@ for country in us uk; do
     --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
     --output-dir "$RUN_DIR/$country" \
     --model gemini-3.1-pro-preview \
-    --model gemini-3.5-flash \
+    --model gemini-3.6-flash \
     --model gemini-3-flash-preview \
     --model gemini-3.1-flash-lite-preview \
     --chunk-size 5 \
@@ -247,8 +268,7 @@ for country in us uk; do
     --country "$country" \
     --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
     --output-dir "$RUN_DIR/$country" \
-    --model deepseek-v4-pro \
-    --model deepseek-v4-flash \
+    --model deepseek-v4.1-flash \
     --chunk-size 5 \
     --parallel 2 \
     --model-parallel 2 \
@@ -261,6 +281,7 @@ for country in us uk; do
     --country "$country" \
     --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
     --output-dir "$RUN_DIR/$country" \
+    --model deepseek-v4-pro-0813 \
     --model kimi-k2.6 \
     --model glm-5.2 \
     --model minimax-m3 \
@@ -277,28 +298,29 @@ If a provider begins rate-limiting or producing transport errors, reduce only
 that provider group. For example, keep OpenAI and Gemini running while lowering
 xAI to `--parallel 1 --model-parallel 1`.
 
-The current default non-Claude model set is:
+**Merge the cohort before retries**
+
+Wait for all provider groups to finish, including any batches from Section 4b.
+Run this once per country **before Section 5**. List every model you ran for
+that country. The command reads only the named per-model CSVs and their call
+ledgers. It makes no model requests. Each named CSV needs a nonempty
+`.csv.spend.jsonl` sidecar. If a file is missing or a ledger is invalid,
+check the group that produced it and resolve the gap before retrying.
 
 ```bash
-grok-4.3
-grok-4.5
-grok-build-0.1
-gpt-5.6-sol
-gpt-5.6-terra
-gpt-5.6-luna
-gpt-5.5
-gpt-5.4-mini
-gpt-5.4-nano
-gemini-3.1-pro-preview
-gemini-3.5-flash
-gemini-3-flash-preview
-gemini-3.1-flash-lite-preview
-deepseek-v4-pro
-deepseek-v4-flash
-kimi-k2.6
-glm-5.2
-minimax-m3
-qwen-3.7-max
+for country in us uk; do
+  LITELLM_LOCAL_MODEL_COST_MAP=True uv run policybench merge-model-outputs \
+    --output-dir "$RUN_DIR/$country" \
+    --model claude-fable-5 --model claude-opus-4.8 --model claude-opus-4.7 \
+    --model claude-sonnet-5 --model claude-sonnet-4.6 --model claude-haiku-4.5 \
+    --model grok-4.3 --model grok-build-0.1 \
+    --model gpt-5.6-sol --model gpt-5.6-terra --model gpt-5.6-luna \
+    --model gpt-5.5 --model gpt-5.4-mini --model gpt-5.4-nano \
+    --model gemini-3.1-pro-preview --model gemini-3.6-flash \
+    --model gemini-3-flash-preview --model gemini-3.1-flash-lite-preview \
+    --model deepseek-v4.1-flash --model deepseek-v4-pro-0813 \
+    --model kimi-k2.6 --model glm-5.2 --model minimax-m3 --model qwen-3.7-max
+done
 ```
 
 DeepSeek retired V4 Flash on 2026-09-10, when it released V4.1 Flash
@@ -312,8 +334,8 @@ Google deprecated `gemini-3.5-flash` and `gemini-3.7-flash` on 2026-10-08
 ([changelog](https://ai.google.dev/gemini-api/docs/changelog)). Requests under
 those names now route to `gemini-3.6-flash` and `gemini-3.8-flash`, which are
 rows of their own, so neither row can be re-run under its name. A synchronous
-re-run or row repair would not show the re-route: litellm 1.88.x sets the
-response model to the requested name, which PolicyBench records as
+re-run or row repair would not show the re-route: litellm (1.88.x, 1.95.0)
+sets the response model to the requested name, which PolicyBench records as
 `provider_resolved_model`, and ignores Gemini's `modelVersion`. The Gemini
 batch path, which calls google-genai directly, does record `modelVersion`.
 
@@ -339,6 +361,27 @@ for model in gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna; do
     --output "$RUN_DIR/us/${model}-smoke.csv"
 done
 ```
+
+A model with no card in `policybench/model_cards.py` is probed under the
+thinking-class card the gauntlet derives (`thinking_budget=True`: a 16,384-token
+completion budget and, by default, a 300-second timeout). That card is
+registered only while the probes run, so there is no need to write a
+provisional card before onboarding. Without it, GPT-6.1 Sol fell through to the
+harness's card-less default of 384 tokens for three outputs, and the gauntlet
+reported it not scorable. A model that already has a card is probed under that
+card. The report names the card the probes ran under and gives each probe's
+budget and timeout.
+
+The timeout comes from that card too, so a card-less `xai/` id gets 300 seconds
+where the family heuristic gave it 420, and `POLICYBENCH_XAI_REQUEST_TIMEOUT_SECONDS`
+no longer applies to its probes. A probe that times out is reported as an
+environment error (ABORTED), not as a serving fact. A model that needs more than
+the thinking-class defaults still needs a hand-written card with a larger
+`completion_token_cap` or `request_timeout_seconds` before its gauntlet, as Kimi
+K3, Qwen 3.8 Max and Grok 4.7 did. Board models that run without a card are
+probed under the provisional card as well. For Grok 4.3, Grok Build 0.1, GPT-5.4
+mini and nano, and Claude Opus 4.7 and 4.8, that differs from their board
+treatment.
 
 The bare `gpt-5.6` alias resolves to Sol and must not be added as a separate
 benchmark row. GPT-5.6 Pro is a product/request mode rather than a separate API
@@ -384,13 +427,32 @@ uv run policybench eval-no-tools-batch \
   --poll-seconds 30
 ```
 
-Batch ids persist under `$RUN_DIR/us/batches/`; rerunning the command
-resumes polling instead of resubmitting. Contract violations are re-requested
-in bounded repair rounds as follow-up batches. Two reporting differences,
-both deliberate: latency columns are left empty (batch round-trips include
-provider queue time, which is not model latency), and cost columns are
-reconstructed at standard synchronous rates so the leaderboard basis stays
-comparable while actual spend is roughly half.
+Batch ids and evaluation identity persist under `$RUN_DIR/us/batches/`. A rerun
+validates that identity before polling and resumes until the spend mirror,
+completion record (`by_model/<model>.batch.json`), and model CSV are published
+in that order. If a run stops after installing the mirror and marker but before
+renaming the CSV, the next matching rerun recovers the checksum-matched staged
+CSV or replays the saved rounds, whatever the repair cap, without submitting a
+new one. Replay uses a disposable copy of the spend ledger. The CSV, a missing
+or damaged mirror and a missing batch ledger are installed only when they match
+the completion record, and an existing batch ledger is never overwritten. A
+completed model is skipped when its batch provenance (including effective
+request settings) and CSV checksum match; a missing or damaged spend mirror is
+restored from the verified batch ledger while keeping the CSV intact.
+In-place `reparse_prediction_file()` updates `.batch.json` through a two-phase
+transition under the batch lock while preserving existing valid predictions. The
+command refuses mismatched inputs, legacy CSVs or legacy round state without
+recorded evaluation identity, and unverified output while keeping existing CSVs
+untouched. To redo an evaluation or run different inputs, use a new
+`--output-dir` (replaying historical rounds without recorded provenance requires
+verified migration). The batch runner also refuses to resume rounds that older
+versions saved without the `repair` flag on each request.
+
+Contract violations are re-requested in bounded repair rounds as follow-up
+batches. Two reporting differences, both deliberate: latency columns are left
+empty (batch round-trips include provider queue time, which is not model
+latency), and cost columns are reconstructed at standard synchronous rates so
+the leaderboard basis stays comparable while actual spend is roughly half.
 The per-model `batches/<model>.spend.jsonl` ledger retains every initial and
 repair result and de-duplicates a resumed batch by its provider batch id and
 custom id. Completed runs mirror it next to the per-model CSV so the combined
@@ -474,23 +536,26 @@ tests, and repeated `--model` flags to restrict targets. Each round writes
 `accepted_row_repair_rows.csv.gz`, and `merged_predictions.csv.gz`; point the
 Section 6 export at the final `merged_predictions.csv.gz`.
 
-## 6. Merge and Export
+A repair folder belongs to one source file and one scenario manifest. If either
+changes, or a saved repair file cannot be read, the command stops before any
+request; start a fresh folder. A rerun with a narrower `--model` or `--max-rows`
+merges only the rows it selects and keeps the other saved repairs.
 
-After all per-model files exist, run one final merge pass per country. This
-should skip all completed chunks and write the combined `predictions.csv`.
+A repair folder written before fingerprint checks (no `treatment_fingerprint`
+column) reruns only if every target row was accepted
+(`rejected_row_repair_rows.csv` is empty); it then merges again without new
+requests. Otherwise start a fresh folder; the old folder's
+`merged_predictions.csv.gz` stays usable.
+
+## 6. Export
+
+Merge the original per-model files in Section 4 before starting retries.
+Do not repeat that merge here. When `by_model/*.csv` files exist,
+`export-full-run` rebuilds `predictions.csv` from all of them and leaves
+the spend ledger alone. The ledger covers the pre-retry cohort. Check the
+export inputs separately.
 
 ```bash
-for country in us uk; do
-  uv run python -m policybench.cli eval-no-tools-chunked \
-    --country "$country" \
-    --scenario-manifest "$RUN_DIR/$country/scenarios.csv" \
-    --output-dir "$RUN_DIR/$country" \
-    --chunk-size 5 \
-    --parallel 1 \
-    --model-parallel 1 \
-    --chunk-attempts 1
-done
-
 uv run python -m policybench.cli export-full-run --run-dir "$RUN_DIR"
 ```
 
@@ -589,3 +654,229 @@ records of them:
 predate the columns), with its summed live time. No published figure uses it:
 `latencySeconds` still takes the median of each household's
 `elapsed_seconds`, replays included.
+
+## 8b. Reasoning tokens
+
+`reasoning_tokens` holds a count of the tokens a response spent on reasoning:
+the provider's own count wherever its usage reports one, except on the older
+Claude rows the end of this section describes. The harness computes no cost
+from it.
+
+| Rows | Where the count comes from |
+| --- | --- |
+| Claude, sync | Anthropic's `usage.output_tokens_details.thinking_tokens` |
+| Claude, batch | the same field on the Message Batches entry |
+| Other providers | the count their usage reports, as litellm or the batch adapter passes it on |
+
+Anthropic counts thinking inside `output_tokens`, so a Claude row's count
+never exceeds its `completion_tokens`. The SDK describes the count as a
+re-tokenization of the raw reasoning, delimiter tokens included, which can
+differ from the model's exact count by a few tokens. Other providers' counts
+carry no such bound: in release 20261027's snapshot (51 models), kimi-k2.6
+and deepseek-v4-flash-0731 record more reasoning than completion tokens on
+some rows.
+
+litellm 1.95.0 never reads Anthropic's field. It counts reasoning by
+tokenizing the thinking text a response returns, and a Claude response can
+return a thinking block with empty text, which litellm counts as 0. So
+`eval_no_tools.py` wraps litellm's Anthropic usage builder and copies the
+provider's count onto the usage object, and `batch_eval.py` reads it from the
+SDK's usage.
+
+For Claude rows:
+
+- a count that is a whole number in `[0, output_tokens]` lands on the row
+  exactly; the harness records any other count as empty and never clamps one;
+- a response with no count records what it did before the change: litellm's
+  own count on the sync path, nothing on the batch path;
+- a row sums the counts its responses reported (chunks, repair rounds) and
+  splits the sum over its outputs, as it does `completion_tokens`;
+- a disk-cache replay records what the live call recorded. An entry cached
+  before the change holds no provider count, so its replay records litellm's
+  count, and a run resumed across the change mixes both kinds of row.
+
+Before the change (#261), a sync Claude row held litellm's count of the
+thinking text its responses returned, and a batch Claude row held nothing. A
+0 or an empty cell on such a row does not show that the model skipped
+reasoning: read it as "not counted". That covers every Claude row collected
+before #261 merged, whichever release publishes it, and every row a later
+run replays from a cache entry written before the change. In release
+20261027's snapshot, ten Claude models record 0 on every row, and Claude
+Fable 5 records no usage.
+`tests/test_anthropic_thinking_tokens.py` checks these invariants against two
+recorded responses.
+
+## 9. Publish a release
+
+A release is a GitHub release `dashboard-data-YYYYMMDD[a-z]` that holds
+`dashboard-data.json` and `predictions.csv.gz`, plus the PR whose committed
+pointer, `app/src/data.artifact.json`, names it. The release has to exist
+before its PR merges, because CI's app job and Vercel download the asset that
+the PR's pointer names. GitHub therefore creates the tag on main as it stands
+before the merge, which holds the previous release's board. The Seal release
+workflow (`.github/workflows/seal-release.yml`) moves the tag to the release
+PR's merge commit when the PR merges.
+
+1. Freeze and render the release, then run the tests.
+2. Check that the tag is free: `gh release view <tag>` must fail,
+   `git ls-remote origin refs/tags/<tag>` must print nothing, and
+   `git log --oneline -S '"<tag>"' origin/main -- app/src/data.artifact.json`
+   must print nothing. A tag can exist without a release, as
+   `dashboard-data-20260705b` does, and main may have named a tag whose
+   release is gone.
+3. Create the release with its assets, not marked Latest:
+   `gh release create <tag> --latest=false --title <tag> --notes "…" <assets>`.
+   `policybench publish-dashboard --tag <tag>` does the same for the payload
+   alone. Download the asset and compare its sha256 with the pointer.
+4. Open the PR. CI's app job and Vercel download the asset.
+5. Squash-merge after green CI and an independent review.
+6. The Seal release workflow runs on the merge. It moves the tag to the
+   merge commit, checks that GitHub's tag names it, and marks the release
+   Latest. Check that the run passed and that
+   `git ls-remote origin refs/tags/<tag>` prints the merge commit. If the run
+   failed, run `uv run policybench seal-release --landed-after --apply --latest`
+   on an up-to-date main.
+7. Check prod on policybench.org.
+
+The workflow runs on every push to main. Each run reads main as it is when
+the run starts, not the commit of the push that started it. It seals every
+release that a first-parent commit of main names after `SEALING_STARTS_AFTER`
+in `policybench/release_tags.py` (the merge of release 20261027), so a run
+GitHub cancels in favour of a newer one loses nothing. The run refuses to
+start if that commit is not on main's first-parent line. It never moves the
+tag of a release main named by then. When main later points back to an older tag, the
+workflow checks that the release asset matches a digest main named for that
+tag after the cutoff. It reads the digest again before skipping the tag.
+When it reports a problem with an older tag, the run names the tag and
+fails without moving it. If the release disappears or changes between
+reads, check the release and rerun the plan.
+
+If an older release asset differs from the later pointer, stop and record
+the tag and both digests. Verify the intended bytes against the pointer
+history. If main still names that tag and the asset is correct, update
+`sha256` and check `bytes` in `app/src/data.artifact.json` in a reviewed
+pull request. If the asset is wrong, its contents are uncertain or main
+names a different tag, leave the pointer unchanged and investigate. Never
+roll back the live dashboard to clear the warning.
+
+Moving a tag cannot change the asset. While the mismatch persists, every
+Seal release run and the manual command in step 6 report the tag and fail.
+The run can still move other tags. If main still names the mismatched
+release, the run refuses to mark it Latest. If main names a different
+release whose asset matches the live pointer, the run can mark that
+release Latest. For a new release, read the log for its tag, check
+`git ls-remote` as in step 6 and verify Latest on GitHub. If the historical
+record needs an exception, propose a narrow change to the check with a
+regression test.
+
+If someone deleted the tag, check an older clone for the commit the tag
+named with `git rev-parse <tag>^{commit}`. Restore the tag there with
+`git push origin <commit>:refs/tags/<tag>`. If you cannot recover that
+commit, check the board commit for the current asset with
+`uv run policybench release-commit <tag>`. Compare the result with the
+table below before restoring the tag. Stop if the two disagree.
+
+The workflow can skip an older tag when the asset still matches and the
+tag already names its board commit. It can also skip a tag that still
+points into the cutoff history if the later pointers use only digests
+known by the cutoff. If main reused the name for new bytes or the tag
+moved outside that history, check the planned board commit and seal the
+matching release by hand with
+`uv run policybench seal-release --tag <tag> --apply`.
+
+Before and after each move the run reads the release's asset digest
+again, and it refuses the move, or reports it, when the asset changed; the
+next run plans that tag again. A move GitHub refuses does not stop the
+others; the run fails after trying them all. It marks Latest the release main
+serves when the run starts, unless that release's own move failed. A release
+that lands during a run gets the run for its own push, which starts after
+this one ends and marks it Latest.
+
+GitHub has been reported to refuse a tag pushed with `GITHUB_TOKEN` when the
+tagged commit's `.github/workflows/` differs from that of every branch head
+([community discussion 151442](https://github.com/orgs/community/discussions/151442)).
+The workflow moves tags through the REST API, which may meet the same check.
+A run that starts right after a release merges moves that release's tag to
+main's head, where the two match. A tag the run moves to an older commit, for
+a release an earlier run failed to seal, may not match. If a run fails this
+way, seal the release by hand with the command in step 6, using a token with
+the `workflow` scope.
+
+### Which commit holds a release's board
+
+A release's board commit is the first commit on main's first-parent line
+whose pointer names the release's tag and the sha256 of the asset the release
+holds now. For a release PR, that is its squash commit. Two commands find it:
+
+```bash
+uv run policybench release-commit dashboard-data-20261010
+uv run policybench seal-release --all
+```
+
+`release-commit` prints the board commit; it reads the asset's sha256 from
+GitHub, or from `--sha256`. `seal-release --all` lists every tag, the commit
+it names and its board commit, and moves nothing without `--apply`.
+
+A sealed tag names its board commit, so `git checkout <tag>` gives the
+release's tree. A clone that fetched a tag before the tag moved keeps the old
+commit until `git fetch --tags --force`.
+
+### Releases cut before sealing
+
+The tags from `dashboard-data-20260520` through `dashboard-data-20261027`
+predate the workflow. Each names main as it stood before the release PR
+merged, or an older commit when other PRs merged between the upload and the
+merge. `git checkout <tag>` therefore gives an earlier release's board. Until
+those tags are re-pointed with `uv run policybench seal-release --all --apply`,
+use the board commit in this table. The asset sha256 is the first 12
+characters of the `dashboard-data.json` digest that GitHub records for the
+release.
+
+| Release | Board commit | Asset sha256 | PR |
+|---|---|---|---|
+| `dashboard-data-20260520` | `370949527a7f` | `4686fe4c74c4` | [#65](https://github.com/PolicyEngine/policybench/pull/65) |
+| `dashboard-data-20260614` | `e45637138c86` | `460f261649aa` | [#74](https://github.com/PolicyEngine/policybench/pull/74) |
+| `dashboard-data-20260616` | `f0ad009cb278` | `497c6c34f3e7` | [#76](https://github.com/PolicyEngine/policybench/pull/76) |
+| `dashboard-data-20260625` | `c24ec1dce8de` | `72d4b524fb6d` | none (pushed to main) |
+| `dashboard-data-20260701` | `e9e91df49785` | `17016aafbe13` | [#82](https://github.com/PolicyEngine/policybench/pull/82) |
+| `dashboard-data-20260702` | `57d26f1c1d3d` | `bea82b7ea984` | [#86](https://github.com/PolicyEngine/policybench/pull/86) |
+| `dashboard-data-20260702b` | `547ab24c8694` | `7b26f03fb77c` | [#90](https://github.com/PolicyEngine/policybench/pull/90) |
+| `dashboard-data-20260705` | `84dff0663ad9` | `7d43a0321561` | [#103](https://github.com/PolicyEngine/policybench/pull/103) |
+| `dashboard-data-20260707` | `3d479beed942` | `2a4d0c7be63e` | [#109](https://github.com/PolicyEngine/policybench/pull/109) |
+| `dashboard-data-20260707b` | `d286462dca05` | `a9b8bee0802e` | [#112](https://github.com/PolicyEngine/policybench/pull/112) |
+| `dashboard-data-20260707c` | `5db2fdeb7b8e` | `0860f8ebab38` | [#113](https://github.com/PolicyEngine/policybench/pull/113) |
+| `dashboard-data-20260708` | `a65c273de6fb` | `d95e19a2f461` | [#115](https://github.com/PolicyEngine/policybench/pull/115) |
+| `dashboard-data-20260709b` | `8f3c44cb6e11` | `cdb99bfb3e51` | [#116](https://github.com/PolicyEngine/policybench/pull/116) |
+| `dashboard-data-20260710` | `776baef69fc7` | `fd77509de201` | [#120](https://github.com/PolicyEngine/policybench/pull/120) |
+| `dashboard-data-20260719` | `1cc4388063a2` | `ca8b2f6e237b` | [#125](https://github.com/PolicyEngine/policybench/pull/125) |
+| `dashboard-data-20260721` | `e693f997f788` | `00846e2c5b0d` | [#130](https://github.com/PolicyEngine/policybench/pull/130) |
+| `dashboard-data-20260724` | `6773cbda4c4e` | `38453b0225be` | [#132](https://github.com/PolicyEngine/policybench/pull/132) |
+| `dashboard-data-20260805` | `4a85a09fe88f` | `5463a5d13281` | [#136](https://github.com/PolicyEngine/policybench/pull/136) |
+| `dashboard-data-20260817` | `e00a9fa49d9e` | `a71de04ab9b3` | [#153](https://github.com/PolicyEngine/policybench/pull/153) |
+| `dashboard-data-20260822` | `9fa402b67ca3` | `b883ec669d51` | [#156](https://github.com/PolicyEngine/policybench/pull/156) |
+| `dashboard-data-20260901c` | `28e41e80a726` | `ee342fc3a756` | [#160](https://github.com/PolicyEngine/policybench/pull/160) |
+| `dashboard-data-20260905c` | `7db59dab0014` | `838bb3757db3` | [#164](https://github.com/PolicyEngine/policybench/pull/164) |
+| `dashboard-data-20260922` | `56844e2fa795` | `f91ec845cba7` | [#174](https://github.com/PolicyEngine/policybench/pull/174) |
+| `dashboard-data-20260922b` | `ba886b4cfa69` | `b1c4ee340a01` | [#177](https://github.com/PolicyEngine/policybench/pull/177) |
+| `dashboard-data-20260922c` | `cb312fd775b3` | `01e7e72b3a6b` | [#178](https://github.com/PolicyEngine/policybench/pull/178) |
+| `dashboard-data-20260929` | `d616e67c33b6` | `a5cb9989d78c` | [#182](https://github.com/PolicyEngine/policybench/pull/182) |
+| `dashboard-data-20260930` | `8b4c0ca146bb` | `d1cae7456cf9` | [#187](https://github.com/PolicyEngine/policybench/pull/187) |
+| `dashboard-data-20261006` | `9ce4ade83829` | `aa34e5c9ea92` | [#202](https://github.com/PolicyEngine/policybench/pull/202) |
+| `dashboard-data-20261010` | `5a8164a001ef` | `f834478e6519` | [#208](https://github.com/PolicyEngine/policybench/pull/208) |
+| `dashboard-data-20261013` | `bc305793c527` | `aef5dc73a764` | [#217](https://github.com/PolicyEngine/policybench/pull/217) |
+| `dashboard-data-20261013b` | `2cb77a17739a` | `0a4b754a4ce3` | [#218](https://github.com/PolicyEngine/policybench/pull/218) |
+| `dashboard-data-20261014` | `bf845cbe4e92` | `22db9a9c0525` | [#221](https://github.com/PolicyEngine/policybench/pull/221) |
+| `dashboard-data-20261027` | `875fe1f6f59f` | `67cb0d14ca93` | [#247](https://github.com/PolicyEngine/policybench/pull/247) |
+
+`dashboard-data-20260705`'s asset was replaced twice after the release first
+reached main. Main's pointer named three sha256s under that tag, at
+`d623916b`, `bf82497f` and `84dff066`. The board commit is the last of these,
+because it names the bytes the release holds now.
+
+Six tags have no board commit, and `seal-release --all` leaves them alone:
+
+- `dashboard-data-20260709`, `-20260901`, `-20260901b`, `-20260905` and
+  `-20260905b` never reached main. A later tag replaced each before its PR
+  merged.
+- `dashboard-data-20260705b` reached main at `6cb7b488`, but GitHub has no
+  release under that tag, so its asset does not download.

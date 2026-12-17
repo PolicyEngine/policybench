@@ -24,51 +24,18 @@ const US_EXPLAINERS: Record<string, VariableExplainer> = {
   },
   snap: {
     summary:
-      "Positive SNAP cases are the main miss; many models zero them out using raw asset or net-worth heuristics.",
-    bullets: [
-      "In scenarios_035 and _047, several models return $0 on households with reference values above $11,000.",
-      "In scenario_092, Gemini Pro cites SNAP asset limits and returns $0 even though the visible prompt inputs do not support that denial.",
-    ],
-  },
-  ssi: {
-    summary:
-      "SSI misses are usually driven by treating household wealth or net worth as if it were the SSI resource test.",
-    bullets: [
-      "In scenarios_054 and _092, many models return $0 against a $11,604 reference value after citing asset-style heuristics.",
-      "There are also false positives in the other direction when models shortcut from low income to SSI entitlement.",
-    ],
+      "Positive SNAP cases are the main miss.",
+    bullets: [],
   },
   free_school_meals_eligible: {
     summary:
-      "The main error is false negatives from simple income-threshold rules.",
-    bullets: [
-      "In scenarios_048 and _090, models deny eligibility on positive cases by applying broad poverty-line heuristics.",
-      "This binary target is otherwise easier than the dollar outputs, so a small number of false negatives carry most of the signal.",
-    ],
-  },
-  person_medicaid_eligible: {
-    summary:
-      "Models often overuse Medicare enrollment or visible assets as disqualifiers and miss non-wage eligibility pathways.",
-    bullets: [
-      "In scenarios_054 and _076, many models return 0 when the reference flag is 1.",
-      "The errors are not just arithmetic. They reflect the wrong eligibility pathway being chosen from the household facts.",
-    ],
-  },
-  state_income_tax_before_refundable_credits: {
-    summary:
-      "This output usually fails when models import rough federal or flat-rate logic into state-specific tax bases.",
-    bullets: [
-      "In small-liability cases like scenarios_055 and _060, several models overshoot by a wide margin relative to the reference value.",
-      "In large cases like scenario_042, the main failure is still the wrong state tax base rather than the final credit step.",
-    ],
+      "The main error is false negatives.",
+    bullets: [],
   },
   state_refundable_credits: {
     summary:
       "Most rows are easy zeros; the informative misses are the few positive state credits that models leave at zero.",
-    bullets: [
-      "In Colorado scenario_090, several models return $0 against a $6,836 reference value.",
-      "When models do predict a positive state credit, they often derive it from a rough federal-credit ratio instead of the state program itself.",
-    ],
+    bullets: [],
   },
 };
 
@@ -128,8 +95,6 @@ const EXPLAINERS: Record<CountryCode, Record<string, VariableExplainer>> = {
     ...US_EXPLAINERS,
     reduced_price_school_meals_eligible:
       US_EXPLAINERS.free_school_meals_eligible,
-    person_chip_eligible: US_EXPLAINERS.person_medicaid_eligible,
-    person_medicare_eligible: US_EXPLAINERS.person_medicaid_eligible,
   },
   uk: UK_EXPLAINERS,
 };

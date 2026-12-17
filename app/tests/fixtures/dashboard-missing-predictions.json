@@ -1,0 +1,14 @@
+{
+  "countries": {
+    "us": {
+      "country": "us",
+      "scenarios": {
+        "scenario_001": { "country": "us", "state": "CA", "numAdults": 1, "numChildren": 0 }
+      },
+      "modelStats": [{ "model": "model-a", "condition": "no_tools", "score": 90, "n": 1 }],
+      "programStats": [{ "model": "model-a", "condition": "no_tools", "variable": "snap" }],
+      "heatmap": [],
+      "failureModes": { "programs": [], "households": [] }
+    }
+  }
+}

@@ -63,6 +63,7 @@ def validate_treatment(freezer, state: dict, state_path: Path, scenarios: Path) 
         answer_contract_for,
         completion_budget_ceiling_for,
         explanation_chunk_size_for,
+        openrouter_routing_for,
     )
     from policybench.scenarios import load_scenarios_from_manifest
     from policybench.spec import expand_programs_for_scenario
@@ -90,6 +91,11 @@ def validate_treatment(freezer, state: dict, state_path: Path, scenarios: Path) 
         "request_timeout_seconds": _request_timeout_seconds(provider_id, env={}),
         "max_repair_rounds": _max_repair_rounds(env={}),
     }
+    # As in the supervisor's fingerprint: only a routed card's treatment names
+    # its OpenRouter routing, which the check compares on its own.
+    routing = openrouter_routing_for(provider_id)
+    if routing is not None:
+        expected["openrouter_provider"] = routing
     freezer._validate_treatment_fingerprint(
         state["treatment_fingerprint"], expected, model=model, run_state_path=state_path
     )
@@ -116,6 +122,7 @@ def main(argv: list[str] | None = None) -> None:
         pd.options.future.infer_string = False
 
     from policybench.dashboard_schema import validate_dashboard_payload
+    from policybench.publish_dashboard import load_dashboard_json
 
     payload_path = stage / "data-board45.json"
     receipt = read_json(stage / "release-ready.json")
@@ -133,7 +140,7 @@ def main(argv: list[str] | None = None) -> None:
         source = (stage / name).resolve()
         if not source.is_relative_to(stage) or digest(source) != expected:
             raise SystemExit(f"Staged evidence changed since strict export: {name}")
-    payload = read_json(payload_path)
+    payload = load_dashboard_json(payload_path.read_bytes())
     recombined = json.dumps({"countries": {"us": payload["countries"]["us"]}})
     if recombined.encode() != payload_path.read_bytes():
         raise SystemExit("Payload does not recombine to the freeze format")
@@ -238,6 +245,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.dry_run:
         print(f"Validated local release inputs: {args.tag}, 45 models, {payload_hash}")
         return
+
+    # The manifest, pointer, versions and adjudications writes below all come
+    # before freeze_snapshot.main(), which refuses a committed CSV it could not
+    # rewrite. Run that check before the first of them.
+    freezer.check_committed_artifacts_writable()
 
     # A reviewed reference revision (the 2026-09-29 engine upgrade) and the
     # audit exclusions final_actions.json lists change the committed reference

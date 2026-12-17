@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -129,7 +130,17 @@ def test_sidecar_counts_only_when_bound_to_the_current_verdict(tmp_path: Path):
     assert by_judge == {"claude-opus-5": 1, "gpt-5.6-sol": 1, "unknown": 2}
 
 
-def _fake_cli(path: Path, body: str) -> None:
+def _fake_cli(
+    path: Path, body: str, *, login: str = "Logged in using ChatGPT", rc: int = 0
+) -> None:
+    if path.name == "codex":
+        body = (
+            'if [ -n "${PB_TEST_UNRELATED_ENV:-}" ]; then exit 98; fi\n'
+            'if [ "$*" = "login status" ]; then\n'
+            f"  echo {shlex.quote(login)} >&2\n"
+            f"  exit {rc}\n"
+            "fi\n"
+        ) + body
     path.write_text("#!/bin/sh\n" + body)
     path.chmod(0o755)
 
@@ -251,6 +262,33 @@ def _claude_audit(tmp_path: Path, **fake) -> tuple[Path, Path, dict]:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="bash runners")
+@pytest.mark.parametrize(
+    "login, rc",
+    [
+        ("Not logged in", 1),
+        ("Logged in using an API key", 0),
+        ("Logged in using ChatGPT", 1),
+        ("", 0),
+    ],
+)
+def test_codex_requires_chatgpt_before_judging(tmp_path: Path, login: str, rc: int):
+    audit_dir, case_dir, env = _claude_audit(tmp_path)
+    _fake_cli(tmp_path / "bin" / "codex", "exit 99", login=login, rc=rc)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/run_audit_codex.sh"), str(audit_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+    )
+    assert result.returncode == 1
+    assert "requires a ChatGPT login" in result.stderr
+    assert "API key" not in result.stderr
+    assert not (case_dir / "codex.log").exists()
+    assert not (case_dir / "verdict.json").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash runners")
 def test_rejudging_through_the_other_runner_replaces_provenance(tmp_path: Path):
     """Claude judges a case; the case is re-prepared (verdict gone, stale
     sidecar left behind as before the fix); Codex re-judges it. The published
@@ -283,11 +321,12 @@ def test_rejudging_through_the_other_runner_replaces_provenance(tmp_path: Path):
     # Re-prepared case: the verdict is gone but (as before the fix) the sidecar
     # was left behind. Codex re-judges.
     (case_dir / "verdict.json").unlink()
+    # Both login and exec reject a leaked marker in the fake CLI.
     codex = subprocess.run(
         ["bash", str(ROOT / "scripts/run_audit_codex.sh"), str(audit_dir)],
         capture_output=True,
         text=True,
-        env=env,
+        env={**env, "PB_TEST_UNRELATED_ENV": "must-stay-in-parent"},
         cwd=tmp_path,
     )
     assert codex.returncode == 0, codex.stderr + codex.stdout

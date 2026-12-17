@@ -9,7 +9,7 @@ such as `app/src/data.json`.
 
 ```bash
 policybench reference-outputs -n 100 --seed 42
-policybench eval-no-tools -n 100 --seed 42
+policybench eval-no-tools -n 100
 policybench analyze --output-dir results/local/analysis
 ```
 

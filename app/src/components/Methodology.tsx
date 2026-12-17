@@ -14,6 +14,7 @@ import {
   summarizeAuditUniverse,
 } from "../lib/auditUniverse";
 import { excludedOutputEngineSentence } from "../lib/referenceEngine";
+import { PROMPT_EXAMPLE_KNOWN_ISSUE } from "../lib/knownIssues";
 import {
   capitalizeFirst,
   chunkedServingModels,
@@ -97,7 +98,7 @@ export default function Methodology({
   const scoredPoints =
     noToolsModels[0]?.n ?? scenarioCount * benchData.programStats.length;
   const householdsLabel =
-    country === "uk" ? "UK transfer households" : "populace households";
+    country === "uk" ? "UK transfer households" : "Microcosm households";
   const referenceOutputSource =
     country === "uk" ? "PolicyEngine-UK" : "PolicyEngine-US";
   // The engine release behind this board's references, as its payload records
@@ -194,10 +195,11 @@ export default function Methodology({
           forced answer-schema tool call, or a JSON object where the model card
           or its family default selects JSON, for most such rows because the
           provider rejects a forced tool call.{" "}
+          {country === "us" ? <>{PROMPT_EXAMPLE_KNOWN_ISSUE} </> : null}
           {currentBoard ? (
             <>
-              {chunkedRowsPhrase} answer the same facts in subsets of one or
-              three outputs per request, an accommodation that predates the
+              {chunkedRowsPhrase}{" "}
+              answer the same facts in subsets of one or three outputs per request, an accommodation that predates the
               whole-scenario rule. The per-model transport and request shape are
               recorded in the paper&apos;s serving-configuration table and the
               repo&apos;s model cards.
@@ -222,7 +224,7 @@ export default function Methodology({
         <SectionCard title="Households">
           {country === "uk"
             ? "The UK benchmark samples one-benefit-unit households from the public UK calibrated transfer dataset with a fixed seed. That dataset maps benchmark-compatible US household records into UK-facing inputs and recalibrates weights to selected UK targets. The prompt states the shared UK benefit-unit structure; nonzero promptable inputs are carried through into both the prompt and the PolicyEngine-UK input."
-            : `The US benchmark samples households from PolicyEngine's populace US microdataset with a fixed seed. The current set is restricted to households with a single federal tax unit, a single family, and a single benefit-calculation unit. Adult dependents remain in scope when they satisfy those restrictions. Ages, roles, income sources, and other nonzero promptable inputs are carried through into both the prompt and the ${referenceOutputSource} input; filing status is inferred from household structure.`}
+            : `The US benchmark samples households from PolicyEngine's Microcosm US microdataset with a fixed seed. The current set is restricted to households with a single federal tax unit, a single family, and a single benefit-calculation unit. Adult dependents remain in scope when they satisfy those restrictions. Ages, roles, income sources, and other nonzero promptable inputs are carried through into both the prompt and the ${referenceOutputSource} input; filing status is inferred from household structure.`}
         </SectionCard>
 
         <SectionCard title="Reference outputs">
@@ -236,45 +238,58 @@ export default function Methodology({
           and coverage outputs that can plausibly be estimated from household
           facts. It excludes intermediate tax bases, payroll subcomponents, and
           outputs that mainly require unavailable history, restricted local
-          market data, or program take-up assignment. WIC is scored as
-          person-level eligibility, with no dollar amount. Local income tax is
-          retained as a displayed requested output, but currently receives zero
-          default population-impact weight because the full populace dataset has
-          no positive modeled local-income-tax records.
-          {country === "us"
-            ? " The source run also requested the ACA Premium Tax Credit, but explanation audits showed the prompt could be misleading when households lacked plan-specific Marketplace information, so it is preserved in raw responses and excluded from the scored leaderboard."
-            : ""}
+          market data, or program take-up assignment.
+          {currentBoard && country === "us" && (
+            <p className="mt-3">
+              The US board scores each person&apos;s WIC eligibility as a 0/1
+              flag. Local income tax counts toward the default score. The ACA
+              Premium Tax Credit does not, because its prompt was ambiguous for
+              households without plan-specific Marketplace information.
+            </p>
+          )}
         </SectionCard>
 
         <SectionCard title="Scoring and weighting">
-          The public leaderboard ranks models by the exact-match rate using
-          population household-impact weights. For each household-output row,
-          the within-1% indicator is 1 when a currency answer is within 1% of
-          the PolicyEngine reference value, with a one-currency-unit tolerance
-          when the reference is zero. Binary eligibility flags are requested as
-          integer 0/1 outputs and require exact 0/1 matching. The secondary
-          bounded score uses <code>max(0, 1 − |pred − ref| / |ref|)</code> when
-          the reference is nonzero and exact zero matches when the reference is
-          zero for amount outputs, and the same exact 0/1 rule for binary
-          outputs. Each full source household&apos;s per-output share is{" "}
-          <code>|ref| / max(|household_net_income|, Σ |ref|)</code>, a value in
-          [0, 1] that&apos;s strictly less than one when net income dominates
-          the gross tax-benefit flow and equals one only when programs cancel
-          each other out. Those shares are averaged using calibrated household
-          weights in the full weighting population, then renormalized so the
-          output weights sum to one. US weights use the full populace dataset.
-          The weights are then applied to the fixed benchmark households and
-          renormalized within each household over requested outputs.
-          {country === "us"
-            ? " Person-level eligibility flags like Medicaid carry weight through PolicyEngine's paired per-capita value (e.g. medicaid_value), so the LLM is graded only on the boolean call itself."
-            : " Person-level eligibility flags carry weight through PolicyEngine's paired per-capita value, so the LLM is graded only on the boolean call itself."}{" "}
-          Missing or unparseable answers count as misses through the coverage
-          multiplier. The leaderboard reports the exact-match rate as the
-          headline deployability bar, with within-1% as a near-miss-tolerant
-          companion and bounded score, amount accuracy, and participation
-          accuracy as further diagnostics. Equal-weight and budget-weighted
-          variants are reported alongside for transparency. The leaderboard is a
-          point estimate on this fixed test set.
+          By default, the leaderboard ranks models by their Exact match rate.
+          Each output&apos;s weight reflects its impact on household income
+          across the population.
+          <ul className="mt-3 list-disc space-y-2 pl-5">
+            <li>
+              <strong>Exact</strong> counts an amount as correct if it differs
+              from the PolicyEngine reference by at most one currency unit.
+            </li>
+            <li>
+              <strong>Within 1%</strong> allows a relative error of at most 1%
+              for a nonzero reference and uses the Exact rule for a zero
+              reference. Relative error is the absolute difference divided by
+              the absolute reference amount.
+            </li>
+            <li>
+              <strong>Continuous</strong> gives partial credit using{" "}
+              <code>max(0, 1 - relative error)</code>{" "}
+              when the reference is nonzero. For a zero reference, only an
+              answer of zero earns credit.
+            </li>
+          </ul>
+          <p className="mt-3">
+            All three metrics require an exact 0/1 match for flags. A missing
+            or unparseable answer scores zero for that row.
+          </p>
+          <p className="mt-3">
+            Within each benchmark household, PolicyBench splits each output
+            group&apos;s weight equally among its scored rows. For example,
+            household members share the weight of a per-person eligibility flag.
+            PolicyBench skips households with zero total weight. In each other
+            household, it rescales the row weights to sum to one and computes
+            a weighted average of the row scores. It then averages the remaining
+            household scores equally.
+          </p>
+          <p className="mt-3">
+            The leaderboard reports a point estimate on this fixed test set.
+            The Equal and Aggregate views use equal and budget weights,
+            respectively. Amount accuracy and participation accuracy are
+            separate diagnostics.
+          </p>
         </SectionCard>
 
         <SectionCard title="Cost basis">
@@ -300,8 +315,8 @@ export default function Methodology({
             The frozen annotations cover{" "}
             {auditSummary.annotatedRowCount.toLocaleString()} {AUDIT_SELECTION_RULE}.
             That universe contains{" "}
-            {auditSummary.annotatedExactMissCount.toLocaleString()} of the
-            snapshot&apos;s {auditSummary.exactMissCount.toLocaleString()} exact-match
+            {auditSummary.annotatedExactMissCount.toLocaleString()}{" "}
+            of the snapshot&apos;s {auditSummary.exactMissCount.toLocaleString()} exact-match
             misses and {auditSummary.annotatedExactHitCount.toLocaleString()} exact
             hits. Another{" "}
             {auditSummary.unannotatedBelowFullBoundedScoreCount.toLocaleString()} rows
@@ -311,11 +326,25 @@ export default function Methodology({
         )}
 
         <SectionCard title="Impact weighting">
-          Binary coverage flags have 0/1 labels, but a 0/1 label is not their
-          economic impact. Their leaderboard weights therefore come from
-          PolicyEngine value proxies where available, such as estimated health
-          coverage or nutrition-program value. When every reference impact in a household is zero, the
-          household falls back to equal output weights.
+          To set the default weights, PolicyBench estimates each output
+          group&apos;s contribution to household net income. For eligibility
+          flags, it uses PolicyEngine value proxies where available, such as
+          the estimated value of health coverage. The scorer checks only the
+          flag.
+          <p className="mt-3">
+            For each source household, PolicyBench divides each absolute
+            contribution by the greater of absolute net income and the sum of
+            all absolute contributions. If the denominator is zero, all shares
+            are zero. With a positive denominator, the shares sum to one when
+            total absolute contributions are at least as large as absolute net
+            income. When absolute net income is larger, the shares sum to less
+            than one.
+          </p>
+          <p className="mt-3">
+            PolicyBench averages each output group&apos;s share across the full
+            source population using calibrated household weights. It then
+            scales the resulting output weights to sum to one.
+          </p>
         </SectionCard>
       </div>
 
@@ -337,7 +366,8 @@ export default function Methodology({
             </div>
           </div>
           <div className="text-text-muted text-xs">
-            Fixed test set, no tools, US tax year 2026
+            Fixed test set, no tools,{" "}
+            {country === "uk" ? "UK fiscal year 2026-27" : "US tax year 2026"}
           </div>
         </div>
 

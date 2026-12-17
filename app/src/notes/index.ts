@@ -1,3 +1,6 @@
+import amazonErgoJoinsTheBoard from "./2026-12-06-amazon-ergo-joins-the-board.json";
+import fiveModelsJoinTheBoard from "./2026-12-04-five-models-join-the-board.json";
+import claudeFable52JoinsTheBoard from "./2026-11-13-claude-fable-5-2-joins-the-board.json";
 import gpt61TerraJoinsTheBoard from "./2026-10-31-gpt-6-1-terra-joins-the-board.json";
 import givenAPolicyEngineToolThreeModelsScoreAbove99 from "./2026-10-20-given-a-policyengine-tool-three-models-score-above-99.json";
 import americaGovScoresLevelWithGpt55 from "./2026-10-19-america-gov-scores-level-with-gpt-5-5.json";
@@ -20,11 +23,30 @@ export type NoteDataLink = {
   href: string;
 };
 
+export type NoteTableRow = {
+  cells: string[];
+  strong?: boolean;
+};
+
+export type NoteTable = {
+  kind: "table";
+  caption: string;
+  columns: string[];
+  rows: NoteTableRow[];
+  footnote?: string;
+};
+
+export type NoteBlock =
+  | { kind: "heading"; text: string }
+  | { kind: "paragraph"; lead?: string; text: string }
+  | NoteTable;
+
 export type PolicyBenchNote = {
   slug: string;
   date: string;
   title: string;
   paragraphs: string[];
+  blocks?: NoteBlock[];
   facts: Record<string, NoteFact>;
   mentionRegexes?: Record<string, string>;
   data: NoteDataLink[];
@@ -35,6 +57,9 @@ export type PolicyBenchNote = {
 };
 
 export const notes = [
+  amazonErgoJoinsTheBoard,
+  fiveModelsJoinTheBoard,
+  claudeFable52JoinsTheBoard,
   gpt61TerraJoinsTheBoard,
   givenAPolicyEngineToolThreeModelsScoreAbove99,
   americaGovScoresLevelWithGpt55,

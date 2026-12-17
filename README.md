@@ -9,18 +9,21 @@ For benchmark scope, snapshot policy, and terminology, see the
 [benchmark card](https://github.com/PolicyEngine/policybench/blob/main/docs/benchmark_card.md).
 
 Current public benchmark scenarios are sampled from the certified PolicyEngine
-populace US dataset and evaluated under tax year 2026 rules with
+Microcosm US dataset and evaluated under tax year 2026 rules with
 PolicyEngine-US.
 
 ## Condition
 
 1. **AI alone**: Models estimate tax/benefit values using only their training knowledge
 
-Models return answers by filling a structured answer schema, transmitted over
-the provider's function-calling or JSON-mode channel. That channel is purely an
-output format: nothing executes, no information flows back to the model, and
-each response is a single round trip, so the condition stays no-tool regardless
-of transport.
+Models return answers by filling a structured answer schema, sent over the
+provider's function-calling or JSON-mode channel. The channel only formats the
+answer: it runs no tool and returns no calculated result. One household can take
+several requests. Some models answer its outputs in small subsets, and
+PolicyBench can ask again for outputs or explanations a response left out. If
+only explanations are then missing, a synchronous run asks for those alone and
+repeats the numbers the model already gave. No request contains a reference
+output.
 
 ## Benchmark scope
 
@@ -29,11 +32,11 @@ runs default to `headline`, which focuses the main ranking on person- or
 household-facing outputs that contribute to household net income. PolicyEngine
 variables may be native to lower-level entities, but benchmark outputs are
 either expanded to people shown in the prompt or aggregated to the household
-before scoring. Coverage outputs are binary flags in the headline ranking; the
-secondary weighted views use PolicyEngine value proxies to give those flags a
-dollar-scale weight. Intermediate tax bases and payroll subcomponents are
-excluded from the headline ranking. WIC is requested as person-level
-eligibility, not as a dollar amount.
+before scoring. Coverage outputs are scored as 0/1 flags. Their weights come
+from dollar values that PolicyEngine estimates for the coverage, and those
+weights count in the default ranking. Intermediate tax bases and payroll
+subcomponents are excluded from the headline ranking. WIC is requested as
+person-level eligibility, not as a dollar amount.
 
 ## Programs evaluated
 
@@ -41,7 +44,7 @@ The current public release covers selected federal taxes, credits, benefits,
 coverage labels, and state-tax outputs in the US. US federal income tax is scored
 as a compact decomposition: tax after nonrefundable credits and before
 refundable credits, plus refundable federal credits excluding the ACA Premium Tax
-Credit. The June 2026 populace source run requested ACA Premium Tax Credit
+Credit. The June 2026 Microcosm source run requested ACA Premium Tax Credit
 responses, but they are excluded from the canonical scored leaderboard because
 explanation audits showed prompt ambiguity without plan-specific Marketplace
 information.
@@ -52,6 +55,11 @@ information.
 pip install policybench
 policybench --help
 ```
+
+Export provider credentials in the process environment before running
+PolicyBench. LiteLLM will ignore local `.env` files. For authenticated
+access to the certified US dataset, set `HUGGING_FACE_TOKEN`. Without it,
+PolicyBench requests an anonymous download, even if the Hub has a saved login.
 
 For repository development, clone the full Git repository before running tests:
 
@@ -109,7 +117,7 @@ policybench reference-outputs -n 100 --seed 42
 
 # Run AI-alone evaluations on the exported scenario manifest.
 # The standard response contract includes numeric answers and explanations.
-policybench eval-no-tools -n 100 --seed 42
+policybench eval-no-tools -n 100
 
 # For larger runs, use resumable per-model chunks.
 policybench eval-no-tools-chunked \
@@ -147,7 +155,7 @@ rows are preserved.
 
 ```bash
 # Optional: run the same benchmark multiple times on the saved scenario manifest
-policybench eval-no-tools-repeated -n 100 --seed 42 --repeats 3 -o results/local/no_tools/runs
+policybench eval-no-tools-repeated -n 100 --repeats 3 -o results/local/no_tools/runs
 
 # Analyze the canonical point estimate plus across-run stability
 policybench analyze --runs-dir results/local/no_tools/runs --output-dir results/local/analysis
@@ -156,5 +164,6 @@ policybench analyze --runs-dir results/local/no_tools/runs --output-dir results/
 `policybench reference-outputs` writes PolicyEngine reference outputs, not
 administrative truth. It also writes `results/local/scenarios.csv`, and the eval
 commands reuse that manifest by default instead of regenerating households from
-the current source dataset. Prediction CSVs also get a `.meta.json` sidecar so
+the current source dataset. They refuse `--seed` unless you also pass
+`--regenerate-scenarios`. Prediction CSVs also get a `.meta.json` sidecar so
 resumes only happen against the exact same manifest, model set, and program set.

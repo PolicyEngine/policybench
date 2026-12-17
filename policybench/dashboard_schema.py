@@ -131,12 +131,15 @@ def validate_country_payload(
 ) -> list[str]:
     """Validate one country's bench payload. Returns a list of errors.
 
-    ``require_failure_annotations`` additionally requires every wrong answer
-    (thresholdScore < 100) to carry a judged ``failureSource``. Publishing
-    enforces it; staged exports that precede the failure audit do not.
+    ``require_failure_annotations`` checks each threshold score against the
+    row scorer and requires a judged ``failureSource`` for scores below 100.
+    Publishing enforces both checks after the staged export and failure audit.
     """
     if not isinstance(bench, dict):
         return [f"bench payload must be an object, got {type(bench).__name__}"]
+
+    if require_failure_annotations:
+        from policybench.analysis import row_hit_scores
 
     errors: list[str] = []
     prefix = f"countries.{country}" if country else "payload"
@@ -251,28 +254,41 @@ def validate_country_payload(
                             f"{variable}.{model}: missing prediction or "
                             f"groundTruth"
                         )
-                    elif not _is_finite_number(record["groundTruth"]):
+                        continue
+                    if not _is_finite_number(record["groundTruth"]):
                         errors.append(
                             f"{prefix}.scenarioPredictions.{scenario_id}."
                             f"{variable}.{model}: groundTruth must be a finite "
                             f"number, got {record['groundTruth']!r}"
                         )
-                    # Every wrong answer must carry a judged failure
-                    # annotation. GPT-5.5's default-effort rerun shipped
-                    # unannotated because nothing asserted coverage — the
-                    # publish gate now fails instead of shipping unexplained
-                    # misses. "Wrong" matches the failure audit's own
-                    # definition: thresholdScore below 100.
+                        continue
+                    if not require_failure_annotations:
+                        continue
+
+                    path = (
+                        f"{prefix}.scenarioPredictions.{scenario_id}.{variable}.{model}"
+                    )
+                    prediction = record["prediction"]
+                    if prediction is not None and not _is_finite_number(prediction):
+                        errors.append(
+                            f"{path}: prediction must be a finite number or null, "
+                            f"got {prediction!r}"
+                        )
+                        continue
+                    hits = row_hit_scores(variable, record["groundTruth"], prediction)
+                    expected = hits["threshold_score"] * 100
                     threshold = record.get("thresholdScore")
-                    if (
-                        require_failure_annotations
-                        and _is_finite_number(threshold)
-                        and float(threshold) < 100
-                        and not record.get("failureSource")
+                    if not _is_number(threshold) or threshold != expected:
+                        errors.append(
+                            f"{path}: thresholdScore must match the recomputed "
+                            f"score {expected:g}, got {threshold!r}"
+                        )
+                    source = record.get("failureSource")
+                    if expected < 100 and (
+                        not isinstance(source, str) or not source.strip()
                     ):
                         errors.append(
-                            f"{prefix}.scenarioPredictions.{scenario_id}."
-                            f"{variable}.{model}: wrong answer has no judged "
+                            f"{path}: wrong answer has no judged "
                             f"failureSource annotation"
                         )
 

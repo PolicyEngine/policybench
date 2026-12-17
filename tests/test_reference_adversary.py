@@ -1554,6 +1554,62 @@ def test_check_login_mirrors_the_audit_runner_rule(tmp_path: Path):
 # --- Command line ----------------------------------------------------------------
 
 
+def test_finalize_redacts_only_sidecar_metadata(tmp_path):
+    prompt = tmp_path / "prompt"
+    prompt.write_text("the prompt")
+    schema = tmp_path / "schema"
+    _write(schema, STAGE1_SCHEMA)
+    output = tmp_path / "stage1.json"
+    meta = tmp_path / "stage1.meta.json"
+    raw = tmp_path / "raw"
+    document = _stage1(computation="Preserve the literal sample Bearer example.")
+    _write(raw, {"session_id": "fake", "structured_output": document})
+    project = tmp_path / "projects" / "fake"
+    project.mkdir(parents=True)
+    (project / "fake.jsonl").write_text(
+        _transcript(
+            "the prompt",
+            _use("1", "WebSearch", query="law Bearer private-search"),
+            _use("2", "WebFetch", url="https://user:private-url@host.test/law"),
+            _use("3", "StructuredOutput", **document),
+        )
+    )
+    result = main(
+        [
+            "finalize",
+            "--runner",
+            "claude",
+            "--stage",
+            "1",
+            "--prompt-file",
+            str(prompt),
+            "--prompt-sha256",
+            sha256_text("the prompt"),
+            "--schema",
+            str(schema),
+            "--config-dir",
+            str(tmp_path),
+            "--raw",
+            str(raw),
+            "--out",
+            str(output),
+            "--meta",
+            str(meta),
+            "--auth",
+            json.dumps({"method": "test", "token": "private-auth"}),
+            "--account",
+            "Bearer private-account",
+        ]
+    )
+    assert result == 0
+    assert "private-" not in meta.read_text()
+    sidecar = json.loads(meta.read_text())
+    assert sidecar["judge_auth"]["method"] == "test"
+    assert sidecar["web_activity"]["fetches"] == ["https://[REDACTED]@host.test/law"]
+    assert output.read_text() == canonical_json(document)
+    assert sidecar["output_sha256"] == sha256_text(output.read_text())
+
+
 def test_main_validate_and_render_stage2(tmp_path: Path, cases, capsys):
     adversary = tmp_path / "adv"
     prepare_adversary(adversary, cases)

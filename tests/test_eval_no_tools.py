@@ -26,6 +26,7 @@ from policybench.eval_no_tools import (
     _combined_cost_is_estimated,
     _completion_controls,
     _enforce_explanation_value_contract,
+    _format_error,
     _gpt_responses_cache_rates,
     _reconstruct_token_cost,
     _request_explanations_once,
@@ -34,6 +35,7 @@ from policybench.eval_no_tools import (
     _required_explanation_chunk_size,
     _responses_request_kwargs,
     _run_request_with_wall_timeout,
+    _scenario_hash,
     _thinking_configuration,
     _write_resume_metadata,
     extract_explanations,
@@ -591,6 +593,17 @@ def test_terminal_explanation_value_rescues_missing_structured_value():
 
     assert predictions["head_medicare_eligible"] == 0.0
     assert explanations["head_medicare_eligible"].endswith("value = 0")
+
+    # A decimal trailer too large for a float overflows to infinity, which is
+    # neither a usable value nor a valid explanation trailer.
+    predictions, explanations = _enforce_explanation_value_contract(
+        {"head_medicare_eligible": None},
+        {"head_medicare_eligible": f"Head is age 63. value = {'1' * 400}"},
+        ["head_medicare_eligible"],
+    )
+
+    assert predictions["head_medicare_eligible"] is None
+    assert explanations["head_medicare_eligible"] is None
 
 
 def test_no_tools_prompt_includes_nonzero_raw_inputs_across_entities(rich_scenario):
@@ -2546,6 +2559,7 @@ def test_explanation_repair_rejects_knobs_on_the_responses_transport(
     [
         "claude-fable-5",
         "claude-fable-5-1",
+        "claude-fable-5-2",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
@@ -2812,6 +2826,44 @@ def test_claude_fable_5_1_override_reconstructs_cache_costs(
         completion_tokens=0,
         cached_prompt_tokens=cached_prompt_tokens,
         cache_write_prompt_tokens=cache_write_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "completion_tokens", "cached", "cache_write", "expected"),
+    [
+        (1_000_000, 0, 0, 0, 8.0),
+        (0, 1_000_000, 0, 0, 40.0),
+        (1_000_000, 0, 1_000_000, 0, 0.20),
+        (1_000_000, 0, 0, 1_000_000, 10.0),
+    ],
+)
+def test_claude_fable_5_2_override_reconstructs_token_costs(
+    prompt_tokens,
+    completion_tokens,
+    cached,
+    cache_write,
+    expected,
+):
+    """Claude Fable 5.2 is priced at $8 / $40 per 1M input/output tokens, $0.20
+    cache reads and $10 five-minute cache writes
+    (platform.claude.com/docs/en/models/fable-5-2/overview, read 2026-11-09)."""
+    assert PRICE_OVERRIDES_PER_1M["claude-fable-5.2"] == {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.20,
+        "cache_write": 10.0,
+    }
+    reconstructed = _reconstruct_token_cost(
+        model_name="claude-fable-5.2",
+        model_id="claude-fable-5-2",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached,
+        cache_write_prompt_tokens=cache_write,
     )
 
     assert reconstructed.usd == pytest.approx(expected)
@@ -3169,6 +3221,66 @@ def test_muse_wonder_override_reconstructs_token_costs(
     assert reconstructed.is_estimated is False
 
 
+def test_ergo_routes_through_openrouter_to_amazon_bedrock_us_at_amazons_us_rate():
+    """Amazon Ergo-1.0 runs through OpenRouter, routed to its
+    amazon-bedrock/us endpoint alone, at the rate Amazon's pricing page and
+    Bedrock model card list for the US cross-Region profile: $1.10 / $3.30
+    per 1M input/output tokens, $0.033 cached input and $1.375 cache
+    writes."""
+    from policybench.model_cards import card_for
+
+    assert MODELS["ergo-1.0"] == "openrouter/amazon/ergo-1.0"
+    assert PRICE_OVERRIDES_PER_1M["ergo-1.0"] == {
+        "input": 1.10,
+        "output": 3.30,
+        "cache_read": 0.033,
+        "cache_write": 1.375,
+    }
+    assert card_for("openrouter/amazon/ergo-1.0").openrouter_provider == (
+        "amazon-bedrock/us"
+    )
+
+
+@pytest.mark.parametrize(
+    (
+        "prompt_tokens",
+        "completion_tokens",
+        "cached_prompt_tokens",
+        "cache_write_prompt_tokens",
+        "expected",
+    ),
+    [
+        (1_000_000, 0, 0, 0, 1.10),
+        (0, 1_000_000, 0, 0, 3.30),
+        (1_000_000, 1_000_000, 0, 0, 4.40),
+        (1_000_000, 0, 1_000_000, 0, 0.033),
+        (1_000_000, 0, 250_000, 0, 0.83325),
+        # 500,000 uncached at $1.10, 250,000 cached at $0.033, 250,000
+        # written to the cache at $1.375 and 1M output at $3.30. With the
+        # writes at the input rate the whole cost would be $4.13325.
+        (1_000_000, 1_000_000, 250_000, 250_000, 4.202),
+    ],
+)
+def test_ergo_override_reconstructs_token_costs(
+    prompt_tokens,
+    completion_tokens,
+    cached_prompt_tokens,
+    cache_write_prompt_tokens,
+    expected,
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name="ergo-1.0",
+        model_id="openrouter/amazon/ergo-1.0",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+        cache_write_prompt_tokens=cache_write_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
 def test_gemini_4_argon_runs_first_party_at_googles_dated_rate():
     """Gemini 4 Argon runs on the first-party Gemini API, like the other
     Gemini rows, at the rate Google's pricing page lists through 2026-11-30:
@@ -3242,6 +3354,183 @@ def test_gemini_4_argon_cost_is_linear_in_tokens_and_bounded_by_the_cache_rates(
     assert cost(prompt_tokens) - 1e-12 <= cost(cached) <= cost(0) + 1e-12
 
 
+def test_gemini_4_carbon_runs_first_party_at_googles_dated_rate():
+    """Gemini 4 Carbon runs on the first-party Gemini API, like the other
+    Gemini rows, at the rate Google's pricing page lists through 2026-11-30:
+    $2 / $10 per 1M input/output tokens and $0.10 cached input, at every
+    prompt length (the page doubles all three from 2026-12-01). The override
+    holds that one rate and the reconstruction takes no date, so the entry
+    prices a request at these rates whenever it is made."""
+    assert MODELS["gemini-4-carbon"] == "gemini/gemini-4-carbon"
+    assert PRICE_OVERRIDES_PER_1M["gemini-4-carbon"] == {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.10,
+    }
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "expected"),
+    [
+        (1_000_000, 0, 0, 2.0),
+        (0, 1_000_000, 0, 10.0),
+        (1_000_000, 1_000_000, 0, 12.0),
+        (1_000_000, 0, 1_000_000, 0.10),
+        (1_000_000, 0, 250_000, 1.525),
+        # The card-free gauntlet's whole-scenario probe (json-full): 1,271
+        # prompt and 7,257 completion tokens (6,056 of them reasoning), no
+        # cached input, the counts the harness's usage extraction returned
+        # for that call. The gauntlet priced it at $0.075112 from litellm's
+        # map at the same rates; that is the card's $0.075.
+        (1_271, 7_257, 0, 0.075112),
+    ],
+)
+def test_gemini_4_carbon_override_reconstructs_token_costs(
+    prompt_tokens, completion_tokens, cached_prompt_tokens, expected
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name="gemini-4-carbon",
+        model_id="gemini/gemini-4-carbon",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
+def test_gemini_4_hydrogen_runs_first_party_at_googles_list_rate():
+    """Gemini 4 Hydrogen runs on the first-party Gemini API, like the other
+    Gemini rows, at the paid-tier rate on Google's pricing page: $1.50 /
+    $7.50 per 1M input/output tokens and $0.075 cached input, at every prompt
+    length, with no dated change."""
+    assert MODELS["gemini-4-hydrogen"] == "gemini/gemini-4-hydrogen"
+    assert PRICE_OVERRIDES_PER_1M["gemini-4-hydrogen"] == {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.075,
+    }
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "expected"),
+    [
+        (1_000_000, 0, 0, 1.5),
+        (0, 1_000_000, 0, 7.5),
+        (1_000_000, 1_000_000, 0, 9.0),
+        (1_000_000, 0, 1_000_000, 0.075),
+        (1_000_000, 0, 250_000, 1.14375),
+        # The card-free gauntlet's whole-scenario probe (tool-full): 2,762
+        # prompt and 11,947 completion tokens, priced with no cached input.
+        # The gauntlet's report gives no prompt count; 2,762 is the count
+        # Google returned for the harness-path probe's forced call on
+        # scenario 0, the same request (the same messages, answer tool and
+        # 16,384-token budget), which reported no cached input. That is the
+        # card's $0.094.
+        (2_762, 11_947, 0, 0.0937455),
+    ],
+)
+def test_gemini_4_hydrogen_override_reconstructs_token_costs(
+    prompt_tokens, completion_tokens, cached_prompt_tokens, expected
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name="gemini-4-hydrogen",
+        model_id="gemini/gemini-4-hydrogen",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
+def test_gemini_4_neon_runs_first_party_at_googles_list_rate():
+    """Gemini 4 Neon runs on the first-party Gemini API, like the other
+    Gemini rows, at the paid-tier rate on Google's pricing page: $3 / $15 per
+    1M input/output tokens (output includes thinking tokens) and $0.15
+    cached input, at every prompt length, with no introductory rate and no
+    dated change. The page lists no free tier for the model."""
+    assert MODELS["gemini-4-neon"] == "gemini/gemini-4-neon"
+    assert PRICE_OVERRIDES_PER_1M["gemini-4-neon"] == {
+        "input": 3.0,
+        "output": 15.0,
+        "cache_read": 0.15,
+    }
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "expected"),
+    [
+        (1_000_000, 0, 0, 3.0),
+        (0, 1_000_000, 0, 15.0),
+        (1_000_000, 1_000_000, 0, 18.0),
+        (1_000_000, 0, 1_000_000, 0.15),
+        (1_000_000, 0, 250_000, 2.2875),
+    ],
+)
+def test_gemini_4_neon_override_reconstructs_token_costs(
+    prompt_tokens, completion_tokens, cached_prompt_tokens, expected
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name="gemini-4-neon",
+        model_id="gemini/gemini-4-neon",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
+# Google's listed per-1M rates (input, cached input, output; Carbon's are the
+# rates the page lists through 2026-11-30), written out here and not read from
+# PRICE_OVERRIDES_PER_1M, so the property below checks the override against
+# the page's figures.
+GEMINI_4_LISTED_RATES_PER_1M = {
+    "gemini-4-carbon": (2.0, 0.10, 10.0),
+    "gemini-4-hydrogen": (1.5, 0.075, 7.5),
+    "gemini-4-neon": (3.0, 0.15, 15.0),
+}
+
+
+@given(
+    model=st.sampled_from(sorted(GEMINI_4_LISTED_RATES_PER_1M)),
+    prompt_tokens=st.integers(min_value=0, max_value=1_048_576),
+    completion_tokens=st.integers(min_value=0, max_value=131_072),
+    cached_share=st.floats(min_value=0.0, max_value=1.0),
+)
+def test_gemini_4_listed_rate_costs_are_linear_and_bounded_by_the_cache_rate(
+    model, prompt_tokens, completion_tokens, cached_share
+):
+    """Invariants of each override's reconstruction: the cost is the sum of
+    uncached input, cached input and output at Google's listed rates; it is
+    never negative; and it lies between the all-cached and the uncached cost
+    of the same call."""
+    input_rate, cached_rate, output_rate = GEMINI_4_LISTED_RATES_PER_1M[model]
+    cached = int(prompt_tokens * cached_share)
+
+    def cost(cached_prompt_tokens):
+        return _reconstruct_token_cost(
+            model_name=model,
+            model_id=MODELS[model],
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cached_prompt_tokens=cached_prompt_tokens,
+        ).usd
+
+    expected = (
+        (prompt_tokens - cached) * input_rate
+        + cached * cached_rate
+        + completion_tokens * output_rate
+    ) / 1_000_000
+    assert cost(cached) == pytest.approx(expected, abs=1e-12)
+    assert cost(cached) >= 0
+    assert cost(prompt_tokens) - 1e-12 <= cost(cached) <= cost(0) + 1e-12
+
+
 @pytest.mark.parametrize(
     (
         "prompt_tokens",
@@ -3294,12 +3583,162 @@ def test_gpt_6_1_terra_override_reconstructs_token_costs(
     assert reconstructed.is_estimated is False
 
 
+@pytest.mark.parametrize(
+    (
+        "model",
+        "prompt_tokens",
+        "completion_tokens",
+        "cached_prompt_tokens",
+        "cache_write_prompt_tokens",
+        "expected",
+    ),
+    [
+        # GPT-6.2 Astra: $8 / $40 per 1M, $0.40 cached input and $10 cache
+        # writes (30-minute retention) up to 272k input tokens.
+        ("gpt-6.2-astra", 200_000, 0, 0, 0, 1.6),
+        ("gpt-6.2-astra", 0, 1_000_000, 0, 0, 40.0),
+        ("gpt-6.2-astra", 200_000, 0, 200_000, 0, 0.08),
+        ("gpt-6.2-astra", 200_000, 0, 0, 200_000, 2.0),
+        # Above 272k input tokens, the whole request: $16 input, $0.80 cached
+        # input, $20 cache writes and $60 output per 1M.
+        ("gpt-6.2-astra", 300_000, 0, 0, 0, 4.8),
+        ("gpt-6.2-astra", 300_000, 10_000, 300_000, 0, 0.84),
+        ("gpt-6.2-astra", 300_000, 0, 0, 300_000, 6.0),
+        # The onboarding smoke's two requests (2026-11-19): 2,236 prompt
+        # tokens, 2,104 of them cached, and 848 completion tokens; then 2,710
+        # prompt tokens, 2,578 of them cache writes, and 902 completion tokens.
+        ("gpt-6.2-astra", 2_236, 848, 2_104, 0, 0.0358176),
+        ("gpt-6.2-astra", 2_710, 902, 0, 2_578, 0.062916),
+        # GPT-6.2 Sol: $2 / $10 per 1M, $0.10 cached input and $2.50 cache
+        # writes (30-minute retention) up to 272k input tokens.
+        ("gpt-6.2-sol", 200_000, 0, 0, 0, 0.4),
+        ("gpt-6.2-sol", 0, 1_000_000, 0, 0, 10.0),
+        ("gpt-6.2-sol", 200_000, 0, 200_000, 0, 0.02),
+        ("gpt-6.2-sol", 200_000, 0, 0, 200_000, 0.5),
+        # Above 272k input tokens: $4 input, $0.20 cached input, $5 cache
+        # writes and $15 output.
+        ("gpt-6.2-sol", 300_000, 0, 0, 0, 1.2),
+        ("gpt-6.2-sol", 300_000, 10_000, 300_000, 0, 0.21),
+        ("gpt-6.2-sol", 300_000, 0, 0, 300_000, 1.5),
+        # The onboarding smoke's two requests, with Astra's prompt and cache
+        # counts and 2,013 and 1,377 completion tokens.
+        ("gpt-6.2-sol", 2_236, 2_013, 2_104, 0, 0.0206044),
+        ("gpt-6.2-sol", 2_710, 1_377, 0, 2_578, 0.020479),
+        # GPT-6.3 Astra has the same Standard rates as GPT-6.2 Astra
+        # (https://developers.openai.com/api/docs/pricing, read 2026-12-11).
+        ("gpt-6.3-astra", 200_000, 0, 0, 0, 1.6),
+        ("gpt-6.3-astra", 0, 100_000, 0, 0, 4.0),
+        ("gpt-6.3-astra", 200_000, 0, 200_000, 0, 0.08),
+        ("gpt-6.3-astra", 200_000, 0, 0, 200_000, 2.0),
+        ("gpt-6.3-astra", 300_000, 0, 0, 0, 4.8),
+        ("gpt-6.3-astra", 300_000, 10_000, 300_000, 0, 0.84),
+        ("gpt-6.3-astra", 300_000, 0, 0, 300_000, 6.0),
+    ],
+)
+def test_gpt_6_2_and_6_3_overrides_reconstruct_token_costs(
+    model,
+    prompt_tokens,
+    completion_tokens,
+    cached_prompt_tokens,
+    cache_write_prompt_tokens,
+    expected,
+):
+    """GPT-6.2 Astra and GPT-6.2 Sol are priced at OpenAI's Standard-tier list
+    rates, cache reads at a twentieth of input, and the long-context rates
+    for a request above 272k input tokens (developers.openai.com/api/docs/
+    models/gpt-6.2-astra and /gpt-6.2-sol, and /api/docs/pricing, read
+    2026-11-17). The long-context cache-write cases take the pricing page's
+    "Long context 30m write" rates, $20 and $5 per 1M (read 2026-11-20).
+    GPT-6.3 Astra lists the same rates as GPT-6.2 Astra, including $20 per 1M
+    for long-context 30-minute cache writes (developers.openai.com/api/docs/
+    models/gpt-6.3-astra and /api/docs/pricing, read 2026-12-11)."""
+    assert PRICE_OVERRIDES_PER_1M["gpt-6.2-astra"] == {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.40,
+    }
+    assert PRICE_OVERRIDES_PER_1M["gpt-6.2-sol"] == {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.10,
+    }
+    assert PRICE_OVERRIDES_PER_1M["gpt-6.3-astra"] == {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.40,
+    }
+    reconstructed = _reconstruct_token_cost(
+        model_name=model,
+        model_id=model,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+        cache_write_prompt_tokens=cache_write_prompt_tokens,
+    )
+
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
+@pytest.mark.parametrize("model_id", ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"])
+def test_gpt_6_2_and_6_3_requests_force_the_answer_tool_and_set_no_reasoning(
+    mini_scenario, model_id
+):
+    """The GPT-6.2 Astra and Sol cards, onboarded 2026-11-19, keep the GPT-6.1
+    cards' treatment: the board's forced answer tool on the Responses API,
+    which OpenAI says tool calling on these models requires and on which both
+    models' gauntlet tool probes passed, 3/3 and 16/16, and the thinking
+    class's 16,384-token starting budget and 300s timeout. The
+    request carries no reasoning parameter, so each model runs at OpenAI's
+    default effort, which OpenAI's pages do not state. It also leaves out
+    temperature, top_p, logprobs and top_logprobs, which OpenAI's
+    latest-model guide says to omit for these models. The GPT-6.3 Astra
+    card, written 2026-12-11 before onboarding, sends the same request.
+    The OpenAI model page and guides we checked for it state neither a
+    default effort nor whether tool calling requires the Responses API, so
+    its onboarding probes test this request."""
+    from policybench.eval_no_tools import (
+        ANSWER_FUNCTION_NAME,
+        _answer_contract_for_model,
+        _uses_responses_api,
+    )
+
+    assert MODELS[model_id] == GPT_RESPONSES_MODELS[model_id] == model_id
+    assert _uses_responses_api(model_id)
+    assert _answer_contract_for_model(model_id, env={}) == "tool"
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    assert _request_timeout_seconds(model_id) == 300
+
+    _, kwargs = _responses_request_kwargs(mini_scenario, ["income_tax"], model_id)
+
+    assert kwargs["tool_choice"] == {
+        "type": "function",
+        "name": ANSWER_FUNCTION_NAME,
+    }
+    assert [tool["name"] for tool in kwargs["tools"]] == [ANSWER_FUNCTION_NAME]
+    assert kwargs["max_output_tokens"] == 16_384
+    assert kwargs["timeout"] == 300
+    for omitted in (
+        "reasoning",
+        "reasoning_effort",
+        "temperature",
+        "top_p",
+        "logprobs",
+        "top_logprobs",
+    ):
+        assert omitted not in kwargs
+
+
 # Each Responses-API GPT row's cache read and write rates per 1M tokens, as
 # OpenAI lists them, written out here so the pricing tests do not derive their
-# expectations from the helper they test (Terra card review r2): the GPT-6.1
-# rows read at a twentieth of input, the rest at the GPT-5.6 line's tenth;
-# every row writes at 1.25x input.
+# expectations from the helper they test (Terra card review r2). GPT-6.1,
+# GPT-6.2 and GPT-6.3 Astra read at a twentieth of input, and earlier models
+# at a tenth. Every row writes at 1.25x input. For GPT-6.3 Astra, see
+# https://developers.openai.com/api/docs/pricing, read 2026-12-11.
 LISTED_CACHE_RATES_PER_1M = {
+    "gpt-6.3-astra": (0.40, 10.0),
+    "gpt-6.2-astra": (0.40, 10.0),
+    "gpt-6.2-sol": (0.10, 2.50),
     "gpt-6.1-terra": (0.05, 1.25),
     "gpt-6.1-sol": (0.10, 2.50),
     "gpt-6-sol": (0.20, 2.50),
@@ -3322,8 +3761,8 @@ def test_every_responses_model_has_a_listed_cache_rate():
 def test_responses_models_read_the_cache_at_their_listed_rate(model, read, write):
     """Each Responses-API GPT row prices its cache at the rate its override
     lists, or at the GPT-5.6 line's tenth and 1.25x when it lists none. The
-    two GPT-6.1 rows read at a twentieth (the bug the Terra card review found:
-    the reconstruction hard-coded a tenth)."""
+    GPT-6.1, GPT-6.2 and GPT-6.3 rows read at a twentieth (the bug the Terra
+    card review found: the reconstruction hard-coded a tenth)."""
     assert _gpt_responses_cache_rates(PRICE_OVERRIDES_PER_1M[model]) == (
         pytest.approx(read / 1_000_000),
         pytest.approx(write / 1_000_000),
@@ -3342,10 +3781,16 @@ def test_responses_models_read_the_cache_at_their_listed_rate(model, read, write
         assert reconstructed.usd == pytest.approx(rate / 5)
 
 
-@pytest.mark.parametrize("model", ["gpt-6.1-terra", "gpt-6.1-sol"])
-def test_litellm_registers_the_gpt_6_1_cache_read_rate(model):
-    """The local litellm entry carries the same cache rates as the
-    reconstruction, doubled above 272k prompt tokens."""
+@pytest.mark.parametrize(
+    "model",
+    ["gpt-6.1-terra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"],
+)
+def test_effective_litellm_map_entry_carries_the_cache_rates(model):
+    """The litellm map entry in effect for the id (the local registration,
+    or litellm's own entry, since the registration skips ids litellm already
+    knows) carries the reconstruction's short-context cache read and write
+    rates (``_gpt_responses_cache_rates``) and twice that read rate above
+    272k prompt tokens."""
     entry = litellm.model_cost[GPT_RESPONSES_MODELS[model]]
     read, write = _gpt_responses_cache_rates(PRICE_OVERRIDES_PER_1M[model])
     assert entry["cache_read_input_token_cost"] == pytest.approx(read)
@@ -3369,7 +3814,10 @@ def test_responses_cost_is_the_sum_of_its_priced_token_classes(
     input, cache reads, cache writes and output, each at its listed rate (all
     input classes doubled and output 1.5x above 272k prompt tokens); it is
     never negative; and caching the whole prompt never costs more than
-    caching none of it, since every listed read rate is below input."""
+    caching none of it, since every listed read rate is below input. For
+    GPT-6.2 Astra and GPT-6.2 Sol the doubled cache-write rate, $20 and $5
+    per 1M, is the listed one (OpenAI's pricing page, "Long context 30m
+    write", read 2026-11-20)."""
     rates = PRICE_OVERRIDES_PER_1M[model]
     cached = int(prompt_tokens * cached_share)
     written = int((prompt_tokens - cached) * write_share)
@@ -3437,6 +3885,434 @@ def test_gemini_4_argon_request_forces_the_answer_tool_and_sets_no_reasoning(
         assert reasoning_key not in kwargs
 
 
+def test_gemini_4_carbon_request_asks_for_json_and_sets_no_reasoning(mini_scenario):
+    """Gemini 4 Carbon's card selects the JSON contract: in the card-free
+    gauntlet the API accepted the forced answer tool, but the model reasoned
+    until the 16,384-token budget ran out (0 of 3 outputs parsed), and the
+    JSON probes passed 3/3 and 16/16. So the request declares no tool and
+    asks for a JSON object. It carries no reasoning parameter, so the model
+    reasons at Google's default, medium per Google's thinking guide. It takes
+    the card's 900s timeout and the Gemini family's 16,384-token starting
+    budget."""
+    from policybench.eval_no_tools import (
+        _answer_contract_for_model,
+        _chat_completion_request_kwargs,
+    )
+
+    model_id = "gemini/gemini-4-carbon"
+    assert _answer_contract_for_model(model_id, env={}) == "json"
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    assert _request_timeout_seconds(model_id) == 900
+
+    messages, kwargs = _chat_completion_request_kwargs(
+        mini_scenario, ["income_tax"], model_id
+    )
+
+    assert kwargs["response_format"] == {"type": "json_object"}
+    assert "tools" not in kwargs
+    assert "tool_choice" not in kwargs
+    assert "JSON object" in messages[0]["content"]
+    assert kwargs["max_completion_tokens"] == 16_384
+    assert kwargs["timeout"] == 900
+    for reasoning_key in ("reasoning", "reasoning_effort", "thinking"):
+        assert reasoning_key not in kwargs
+
+
+def test_gemini_4_hydrogen_request_forces_the_answer_tool_and_sets_no_reasoning(
+    mini_scenario,
+):
+    """The Gemini API accepts a forced function call on Gemini 4 Hydrogen and
+    the card-free gauntlet passed 3/3 and 16/16 on it, so its card selects
+    the board's forced answer tool, as Gemini 4 Argon's does (the older
+    Gemini rows answer as JSON by the family default). The request carries no
+    reasoning parameter, so the model reasons at Google's default, high per
+    Google's thinking guide. It takes the card's 600s timeout and the Gemini
+    family's 16,384-token starting budget."""
+    from policybench.eval_no_tools import (
+        ANSWER_FUNCTION_NAME,
+        _answer_contract_for_model,
+        _chat_completion_request_kwargs,
+    )
+
+    model_id = "gemini/gemini-4-hydrogen"
+    assert _answer_contract_for_model(model_id, env={}) == "tool"
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    assert _request_timeout_seconds(model_id) == 600
+
+    _, kwargs = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
+
+    assert kwargs["tool_choice"] == {
+        "type": "function",
+        "function": {"name": ANSWER_FUNCTION_NAME},
+    }
+    assert [tool["function"]["name"] for tool in kwargs["tools"]] == [
+        ANSWER_FUNCTION_NAME
+    ]
+    assert kwargs["max_completion_tokens"] == 16_384
+    assert kwargs["timeout"] == 600
+    assert "response_format" not in kwargs
+    for reasoning_key in ("reasoning", "reasoning_effort", "thinking"):
+        assert reasoning_key not in kwargs
+
+
+def test_gemini_4_neon_request_forces_the_answer_tool_and_sets_no_reasoning(
+    mini_scenario,
+):
+    """Gemini 4 Neon's card, written before the model's onboarding, takes
+    Gemini 4 Hydrogen's contract, the board's forced answer tool; Google's
+    model page lists function calling as supported, and in both
+    two-household smokes every household answered every output through it.
+    The request carries no reasoning parameter, so the model reasons at
+    Google's default, high per Google's thinking guide, as Hydrogen does. It
+    takes the card's 600s timeout, set by extrapolating measured rates to
+    65,536 tokens, and the card's own starting budget, the 65,536-token
+    ceiling: in the first smoke, at the Gemini family's 16,384, one
+    household's first two requests ran out of budget with no usable output.
+    The first request, an answers-only repair request and
+    _initial_completion_budget_tokens, which the supervisor's and the resume
+    sidecar's fingerprints both call, all give 65,536, so a length finish
+    has no rung left."""
+    from policybench.completion_budget import next_completion_budget
+    from policybench.eval_no_tools import (
+        ANSWER_FUNCTION_NAME,
+        _answer_contract_for_model,
+        _chat_completion_request_kwargs,
+        _completion_budget_ceiling,
+        _initial_completion_budget_tokens,
+    )
+
+    model_id = "gemini/gemini-4-neon"
+    assert _answer_contract_for_model(model_id, env={}) == "tool"
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    assert _request_timeout_seconds(model_id) == 600
+
+    _, kwargs = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
+    _, repair = _chat_completion_request_kwargs(
+        mini_scenario,
+        ["income_tax"],
+        model_id,
+        repair=True,
+        include_explanations=False,
+    )
+
+    assert kwargs["tool_choice"] == {
+        "type": "function",
+        "function": {"name": ANSWER_FUNCTION_NAME},
+    }
+    assert [tool["function"]["name"] for tool in kwargs["tools"]] == [
+        ANSWER_FUNCTION_NAME
+    ]
+    assert kwargs["max_completion_tokens"] == 65_536
+    assert repair["max_completion_tokens"] == 65_536
+    assert _initial_completion_budget_tokens(model_id, ["income_tax"]) == 65_536
+    assert next_completion_budget(65_536, _completion_budget_ceiling(model_id)) is None
+    assert kwargs["timeout"] == 600
+    assert "response_format" not in kwargs
+    for reasoning_key in ("reasoning", "reasoning_effort", "thinking"):
+        assert reasoning_key not in kwargs
+
+
+def test_ergo_request_forces_the_answer_tool_routes_to_bedrock_us_and_sets_no_reasoning(
+    mini_scenario,
+):
+    """Amazon Ergo-1.0's onboarded card uses the forced answer tool with a
+    600s timeout and 65,536-token starting budget. Amazon says the model always
+    reasons and that a reasoning effort of none is an error, so the request
+    carries no reasoning parameter, and no temperature or other sampling
+    setting. Every request goes to OpenRouter's amazon-bedrock/us endpoint
+    alone, with fallbacks off, and caches under a namespace that names that
+    routing."""
+    from policybench.eval_no_tools import (
+        ANSWER_FUNCTION_NAME,
+        _answer_contract_for_model,
+        _chat_completion_request_kwargs,
+        _initial_completion_budget_tokens,
+    )
+
+    model_id = "openrouter/amazon/ergo-1.0"
+    routing = {
+        "only": ["amazon-bedrock/us"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    assert _answer_contract_for_model(model_id, env={}) == "tool"
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    assert _request_timeout_seconds(model_id) == 600
+    assert _initial_completion_budget_tokens(model_id, ["income_tax"]) == 65_536
+
+    _, kwargs = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
+    _, repair = _chat_completion_request_kwargs(
+        mini_scenario,
+        ["income_tax"],
+        model_id,
+        repair=True,
+        include_explanations=False,
+    )
+
+    for request in (kwargs, repair):
+        assert request["tool_choice"] == {
+            "type": "function",
+            "function": {"name": ANSWER_FUNCTION_NAME},
+        }
+        assert [tool["function"]["name"] for tool in request["tools"]] == [
+            ANSWER_FUNCTION_NAME
+        ]
+        assert request["max_completion_tokens"] == 65_536
+        assert request["timeout"] == 600
+        assert request["extra_body"] == {"provider": routing}
+        assert request["cache"]["namespace"].endswith(
+            ":openrouter/amazon/ergo-1.0:openrouter_provider="
+            + json.dumps(routing, sort_keys=True, separators=(",", ":"))
+        )
+        assert "response_format" not in request
+        for unsent_key in (
+            "reasoning",
+            "reasoning_effort",
+            "thinking",
+            "temperature",
+            "top_p",
+            "seed",
+        ):
+            assert unsent_key not in request
+
+
+# The gemini/ ids whose starting budget is the Gemini family's 16,384 tokens
+# (GEMINI_JSON_MAX_COMPLETION_TOKENS): every gemini/ roster id and gemini/
+# card that sets no completion_token_cap, and one card-less gemini/ id.
+GEMINI_FAMILY_STARTING_BUDGET_IDS = (
+    "gemini/gemini-2.5-flash",
+    "gemini/gemini-3-flash-preview",
+    "gemini/gemini-3.1-flash-lite-preview",
+    "gemini/gemini-3.1-pro-preview",
+    "gemini/gemini-3.5-flash",
+    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-3.6-flash",
+    "gemini/gemini-3.7-flash",
+    "gemini/gemini-3.8-flash",
+    "gemini/gemini-4-argon",
+    "gemini/gemini-4-carbon",
+    "gemini/gemini-4-hydrogen",
+)
+CARDLESS_GEMINI_ID = "gemini/gemini-2.5-flash"
+
+
+def _gemini_card_ids() -> list[str]:
+    from policybench.model_cards import MODEL_CARDS
+
+    return sorted(
+        model_id for model_id in MODEL_CARDS if model_id.startswith("gemini/")
+    )
+
+
+def test_every_gemini_id_has_a_pinned_starting_budget():
+    """Every gemini/ roster id and gemini/ card is either pinned at the
+    family's 16,384-token starting budget below or sets its own budget with
+    completion_token_cap, so a new gemini/ row cannot skip both."""
+    from policybench.model_cards import MODEL_CARDS, card_for
+
+    gemini_ids = {
+        model_id for model_id in MODELS.values() if model_id.startswith("gemini/")
+    } | set(_gemini_card_ids())
+    capped = {
+        model_id
+        for model_id in gemini_ids
+        if MODEL_CARDS.get(model_id) is not None
+        and MODEL_CARDS[model_id].completion_token_cap is not None
+    }
+    # Gemini 4 Neon starts at its 65,536-token ceiling (its own test above).
+    assert capped == {"gemini/gemini-4-neon"}
+    assert MODEL_CARDS["gemini/gemini-4-neon"].completion_token_cap == 65_536
+    assert gemini_ids - capped == set(GEMINI_FAMILY_STARTING_BUDGET_IDS) - {
+        CARDLESS_GEMINI_ID
+    }
+    assert card_for(CARDLESS_GEMINI_ID) is None
+
+
+@pytest.mark.parametrize("model_id", GEMINI_FAMILY_STARTING_BUDGET_IDS)
+def test_gemini_ids_without_a_card_budget_keep_the_family_starting_budget(
+    model_id,
+):
+    """A gemini/ card's completion_token_cap leaves every other gemini/ id
+    where it was: 16,384 tokens for 1, 3, 16 and 20 outputs, in the request
+    controls with and without explanations (the board's requests and
+    answers-only ones), and in the initial-budget helper with explanations.
+    The supervisor's and the resume sidecar's fingerprints both call that
+    helper, _initial_completion_budget_tokens."""
+    from policybench.eval_no_tools import _initial_completion_budget_tokens
+
+    for variable_count in (1, 3, 16, 20):
+        variables = [f"v{i}" for i in range(variable_count)]
+        for include_explanations in (True, False):
+            assert _completion_controls(
+                model_id,
+                include_explanations=include_explanations,
+                variables=variables,
+            ) == {"max_completion_tokens": 16_384}
+        assert _initial_completion_budget_tokens(model_id, variables) == 16_384
+
+
+@pytest.mark.parametrize(
+    ("cap", "ceiling", "expected"),
+    [
+        # Above the family's 16,384 and below the ceiling: the card's value.
+        (24_576, 65_536, 24_576),
+        # At the ceiling: the first request is the last rung.
+        (65_536, 65_536, 65_536),
+        # Above the ceiling: clamped to it, as for every card.
+        (98_304, 65_536, 65_536),
+    ],
+)
+def test_a_gemini_card_completion_token_cap_is_its_starting_budget(
+    mini_scenario, monkeypatch, cap, ceiling, expected
+):
+    """A gemini/ card's completion_token_cap sets the budget of its first
+    request and of its answers-only repair requests (base and cap both, as a
+    thinking-budget card's does on other providers), clamped to the card's
+    escalation ceiling."""
+    from policybench.eval_no_tools import (
+        _chat_completion_request_kwargs,
+        _initial_completion_budget_tokens,
+    )
+    from policybench.model_cards import MODEL_CARDS, ModelCard
+
+    model_id = "gemini/gemini-capped-test"
+    monkeypatch.setitem(
+        MODEL_CARDS,
+        model_id,
+        ModelCard(
+            litellm_id=model_id,
+            answer_contract="tool",
+            request_timeout_seconds=600,
+            thinking_budget=True,
+            completion_token_cap=cap,
+            provider_max_completion_tokens=ceiling,
+        ),
+    )
+
+    _, first = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
+    _, repair = _chat_completion_request_kwargs(
+        mini_scenario,
+        ["income_tax"],
+        model_id,
+        repair=True,
+        include_explanations=False,
+    )
+    assert first["max_completion_tokens"] == expected
+    assert repair["max_completion_tokens"] == expected
+    for variable_count in (1, 3, 16, 20):
+        variables = [f"v{i}" for i in range(variable_count)]
+        for include_explanations in (True, False):
+            assert _completion_controls(
+                model_id,
+                include_explanations=include_explanations,
+                variables=variables,
+            ) == {"max_completion_tokens": expected}
+        assert _initial_completion_budget_tokens(model_id, variables) == expected
+
+
+@pytest.mark.parametrize("model_id", _gemini_card_ids())
+def test_every_gemini_card_reads_its_completion_token_cap(
+    mini_scenario, monkeypatch, model_id
+):
+    """Fails if the gemini/ branch ignores the card: each gemini/ card, given
+    a 24,576-token completion_token_cap (under every gemini/ ceiling), starts
+    its first and answers-only repair requests at 24,576, not 16,384."""
+    import dataclasses
+
+    from policybench.eval_no_tools import (
+        _chat_completion_request_kwargs,
+        _completion_budget_ceiling,
+    )
+    from policybench.model_cards import MODEL_CARDS
+
+    monkeypatch.setitem(
+        MODEL_CARDS,
+        model_id,
+        dataclasses.replace(MODEL_CARDS[model_id], completion_token_cap=24_576),
+    )
+    assert _completion_budget_ceiling(model_id) >= 24_576
+
+    _, first = _chat_completion_request_kwargs(mini_scenario, ["income_tax"], model_id)
+    _, repair = _chat_completion_request_kwargs(
+        mini_scenario,
+        ["income_tax"],
+        model_id,
+        repair=True,
+        include_explanations=False,
+    )
+    assert first["max_completion_tokens"] == 24_576
+    assert repair["max_completion_tokens"] == 24_576
+
+
+def test_a_gemini_card_completion_token_cap_reaches_the_probe_and_batch_requests(
+    mini_scenario, monkeypatch
+):
+    """The onboarding gauntlet's probes and the Gemini batch body build their
+    budget from the same controls, so they start at the card's value too."""
+    from policybench import onboard
+    from policybench.batch_eval import BatchUnit, GeminiBatchAdapter
+    from policybench.model_cards import MODEL_CARDS, ModelCard
+
+    model_id = "gemini/gemini-capped-test"
+    monkeypatch.setitem(
+        MODEL_CARDS,
+        model_id,
+        ModelCard(
+            litellm_id=model_id,
+            answer_contract="tool",
+            thinking_budget=True,
+            completion_token_cap=65_536,
+            provider_max_completion_tokens=65_536,
+        ),
+    )
+
+    for contract in ("tool", "json"):
+        _, probe, _ = onboard._probe_request(
+            mini_scenario, ["income_tax"], model_id, contract
+        )
+        assert probe["max_completion_tokens"] == 65_536
+    body = GeminiBatchAdapter(client=MagicMock()).build_request_body(
+        mini_scenario, BatchUnit(mini_scenario.id, ["income_tax"], 0), model_id
+    )
+    assert body["config"]["max_output_tokens"] == 65_536
+
+
+@patch("policybench.eval_no_tools.completion")
+def test_a_gemini_card_starting_at_its_ceiling_never_escalates(
+    mock_completion, mini_scenario, monkeypatch
+):
+    """A first request at the ceiling is the only rung: a length finish with
+    the outputs missing ends after one request, with no escalation and no
+    repair request, and those outputs are recorded as
+    budget_exhausted_at_ceiling."""
+    from policybench.model_cards import MODEL_CARDS, ModelCard
+
+    model_id = "gemini/gemini-capped-test"
+    monkeypatch.setitem(
+        MODEL_CARDS,
+        model_id,
+        ModelCard(
+            litellm_id=model_id,
+            answer_contract="tool",
+            request_timeout_seconds=600,
+            thinking_budget=True,
+            completion_token_cap=65_536,
+            provider_max_completion_tokens=65_536,
+        ),
+    )
+    mock_completion.return_value = _chat_tool_response(
+        None, finish_reason="length", completion_tokens=65_536
+    )
+
+    result = run_single_no_tools(mini_scenario, "income_tax", model_id)
+
+    assert [
+        call.kwargs["max_completion_tokens"] for call in mock_completion.call_args_list
+    ] == [65_536]
+    assert result["budget_escalation_count"] == 0
+    assert result["failure_sources"] == {"income_tax": "budget_exhausted_at_ceiling"}
+
+
 def test_claude_haiku_5_5_reasons_by_default_but_not_under_the_forced_tool():
     """Haiku 5.5 thinks when the request omits the thinking parameter, so it
     is a thinking-default Claude: provider-default thinking, the thinking
@@ -3464,6 +4340,55 @@ def test_xai_models_use_longer_timeout():
     assert _request_timeout_seconds("xai/grok-4.3") == 420
     assert _request_timeout_seconds("xai/grok-4.20") == 420
     assert _request_timeout_seconds("xai/grok-4.1-fast") == 420
+
+
+def test_format_error_redacts_before_truncation():
+    # The userinfo delimiter would fall outside the stored 500 characters.
+    error = RuntimeError(
+        "RateLimitError\nhttps://user:" + "private" * 80 + "@host.test/path"
+    )
+    formatted = _format_error(error)
+    assert formatted == "RuntimeError: RateLimitError https://[REDACTED]@host.test/path"
+    assert is_retryable_provider_error_text(formatted)
+    assert _format_error(ValueError("a" * 501)) == "ValueError: " + "a" * 500
+
+
+def test_onboarding_redacts_probe_error_before_shortening():
+    from policybench import onboard
+
+    error = RuntimeError("authentication failed: Bearer " + "private" * 60)
+    with patch.object(onboard, "_probe_request", side_effect=error):
+        probe = onboard._run_probe("test", None, ["x"], "test", "tool")
+    assert probe.environment_error
+    assert probe.error == "RuntimeError: authentication failed: Bearer [REDACTED]"
+
+
+def test_explanation_journal_redacts_provider_and_trace_errors(tmp_path):
+    import asyncio
+
+    from policybench import case_reference_explanations as explanations
+
+    journal = tmp_path / "journal.jsonl"
+    cases = [
+        (
+            explanations.CaseKey("us", "s", "snap"),
+            {
+                "scenario_summary": "household",
+                "pe_variable": "snap",
+                "reference_value": 1,
+                "trace_text": trace,
+            },
+        )
+        for trace in ("trace", "[trace unavailable: Bearer private-trace]")
+    ]
+    error = ValueError("Bearer private-key")
+    with patch.object(litellm, "acompletion", side_effect=error):
+        assert asyncio.run(explanations._run_batch(cases, 1, 2026, journal)) == 2
+    errors = [json.loads(line)["error"] for line in journal.read_text().splitlines()]
+    assert sorted(errors) == [
+        "ValueError: Bearer [REDACTED]",
+        "[trace unavailable: Bearer [REDACTED]]",
+    ]
 
 
 def test_provider_error_text_classification():
@@ -3548,6 +4473,124 @@ def test_run_single_no_tools_falls_back_to_litellm_cost_map(
         cache_read_input_tokens=0,
         cache_creation_input_tokens=0,
     )
+
+
+@patch("policybench.eval_no_tools.run_single_no_tools")
+def test_run_no_tools_eval_skips_households_without_applicable_outputs(
+    mock_run_single_no_tools,
+    mini_scenario,
+    rich_scenario,
+    capsys,
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "policybench.eval_no_tools.resolve_policyengine_bundles",
+        lambda countries, env=None: {},
+    )
+    variable = "child1_head_start_eligible"
+    mock_run_single_no_tools.return_value = {
+        "predictions": {variable: 0.0},
+        "raw_response": None,
+    }
+
+    output_path = tmp_path / "predictions.csv"
+    scenarios = [mini_scenario, rich_scenario]
+    eval_options = {
+        "models": {"gemini-3.1-pro-preview": "gemini/gemini-3.1-pro-preview"},
+        "programs": ["person_head_start_eligible"],
+        "output_path": str(output_path),
+    }
+    df = run_no_tools_eval(scenarios, **eval_options)
+
+    mock_run_single_no_tools.assert_called_once()
+    assert mock_run_single_no_tools.call_args.args[:2] == (rich_scenario, [variable])
+    assert df["scenario_id"].tolist() == [rich_scenario.id]
+    assert df["variable"].tolist() == [variable]
+    metadata = json.loads((tmp_path / "predictions.csv.meta.json").read_text())
+    assert metadata["policyengine_bundles"] == {}
+    assert capsys.readouterr().out.rstrip().endswith("Progress: 1/1 (100%)")
+
+    # Simulate stale checkpoint rows for a skipped household and an unrelated model.
+    for stale_rows in (
+        df.assign(scenario_id=mini_scenario.id),
+        df.assign(model="stale-model"),
+    ):
+        stale_rows.to_csv(output_path, mode="a", header=False, index=False)
+
+    mock_run_single_no_tools.reset_mock()
+    run_no_tools_eval(scenarios, **eval_options)
+
+    mock_run_single_no_tools.assert_not_called()
+    assert capsys.readouterr().out.rstrip().endswith("Progress: 1/1 (100%)")
+
+
+@pytest.mark.parametrize("with_family", [True, False])
+@patch("policybench.eval_no_tools.run_single_no_tools")
+def test_run_no_tools_eval_records_first_applicable_request_budget(
+    mock_run_single_no_tools,
+    mini_scenario,
+    family_scenario,
+    tmp_path,
+    monkeypatch,
+    with_family,
+):
+    monkeypatch.setattr(
+        "policybench.eval_no_tools.resolve_policyengine_bundles",
+        lambda countries, env=None: {},
+    )
+    monkeypatch.delenv("POLICYBENCH_TOOL_CHOICE", raising=False)
+    monkeypatch.delenv("POLICYBENCH_CONTRACT_OVERRIDE", raising=False)
+
+    def respond(_scenario, variables, _model_id, **_kwargs):
+        return {"predictions": dict.fromkeys(variables, 0.0), "raw_response": None}
+
+    mock_run_single_no_tools.side_effect = respond
+    model_id = "gpt-5.4-nano"
+    scenarios = [mini_scenario, family_scenario] if with_family else [mini_scenario]
+    eval_options = {
+        "models": {model_id: model_id},
+        "programs": ["person_head_start_eligible", "person_early_head_start_eligible"],
+        "output_path": str(tmp_path / "predictions.csv"),
+        "include_explanations": False,
+    }
+    df = run_no_tools_eval(scenarios, **eval_options)
+
+    metadata_path = tmp_path / "predictions.csv.meta.json"
+    metadata = json.loads(metadata_path.read_text())
+    assert metadata["scenario_count"] == len(scenarios)
+    assert metadata["scenario_hash"] == _scenario_hash(scenarios)
+    treatment = metadata["treatment"][model_id]
+    budget_field = "initial_completion_budget_tokens"
+    if not with_family:
+        mock_run_single_no_tools.assert_not_called()
+        assert df.empty
+        assert treatment[budget_field] is None
+        return
+
+    mock_run_single_no_tools.assert_called_once()
+    assert len(df) == 4
+    _, request = _responses_request_kwargs(
+        *mock_run_single_no_tools.call_args.args, include_explanations=False
+    )
+    assert treatment[budget_field] == request["max_output_tokens"] == 288
+
+    treatment[budget_field] = 256
+    metadata_path.write_text(json.dumps(metadata))
+    mock_run_single_no_tools.reset_mock()
+    with monkeypatch.context() as changed:
+        changed.setattr(
+            "policybench.eval_no_tools.MAX_REPAIR_ROUNDS",
+            treatment["max_repair_rounds"] + 1,
+        )
+        with pytest.raises(ValueError, match="treatment"):
+            run_no_tools_eval(scenarios, **eval_options)
+
+    resumed = run_no_tools_eval(scenarios, **eval_options)
+    mock_run_single_no_tools.assert_not_called()
+    assert resumed["variable"].tolist() == df["variable"].tolist()
+    resumed_metadata = json.loads(metadata_path.read_text())
+    assert resumed_metadata["treatment"][model_id][budget_field] == 288
 
 
 @patch("policybench.eval_no_tools.run_single_no_tools")
@@ -4280,6 +5323,36 @@ def test_load_repeated_predictions_adds_run_id_from_filename(tmp_path):
     df = load_repeated_predictions(str(tmp_path))
 
     assert set(df["run_id"]) == {"run_000", "already_set"}
+
+
+def test_load_repeated_predictions_keeps_only_run_ids_literal(tmp_path):
+    (tmp_path / "runs.csv").write_text(
+        "run_id,model,scenario_id,variable,prediction,notes\n"
+        "NA,a,s1,snap,NA,NULL\n"
+        "NULL,a,s1,snap,,ok\n"
+        "001,a,s1,snap,100,\n"
+    )
+
+    frame = load_repeated_predictions(str(tmp_path))
+
+    assert frame["run_id"].tolist() == ["NA", "NULL", "001"]
+    assert frame["prediction"].isna().tolist() == [True, True, False]
+    assert frame.loc[2, "prediction"] == 100
+    assert frame["notes"].isna().tolist() == [True, False, True]
+
+
+@pytest.mark.parametrize(
+    "suffix", [",", ",   ", ""], ids=["empty", "spaces", "missing"]
+)
+def test_load_repeated_predictions_rejects_blank_run_id(tmp_path, suffix):
+    (tmp_path / "broken.csv").write_text(
+        "model,scenario_id,variable,prediction,run_id\n"
+        "a,s1,snap,100,valid\n"
+        f"a,s2,snap,100{suffix}\n"
+    )
+
+    with pytest.raises(ValueError, match=r"broken\.csv.*run_id"):
+        load_repeated_predictions(str(tmp_path))
 
 
 def test_tool_choice_env_override_flips_to_auto(mini_scenario, monkeypatch):

@@ -76,9 +76,28 @@ def _deduplicate_records(records: Iterable[dict]) -> list[dict]:
     return list(indexed.values())
 
 
-def replace_spend_ledger(path: str | Path, records: Iterable[dict]) -> Path:
-    """Atomically replace a ledger with the exact de-duplicated record set."""
-    path = Path(path)
+def _records_before_rewrite(path: Path) -> list[dict]:
+    """Only an interrupted final record may disappear during a rewrite."""
+    if not path.exists():
+        return []
+    lines = path.read_bytes().splitlines()
+    records = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            if number == len(lines):
+                break
+            raise ValueError(f"Invalid spend-ledger line {number} in {path}") from None
+        if not isinstance(record, dict):
+            raise ValueError(f"Non-object spend-ledger line {number} in {path}")
+        records.append(record)
+    return records
+
+
+def _write_spend_ledger(path: Path, records: Iterable[dict]) -> Path:
     deduplicated = _deduplicate_records(records)
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +124,14 @@ def replace_spend_ledger(path: str | Path, records: Iterable[dict]) -> Path:
     return path
 
 
+def replace_spend_ledger(path: str | Path, records: Iterable[dict]) -> Path:
+    """Atomically replace a ledger with the exact de-duplicated record set."""
+    path = Path(path)
+    _records_before_rewrite(path)
+    return _write_spend_ledger(path, records)
+
+
 def upsert_spend_ledger(path: str | Path, records: Iterable[dict]) -> Path:
     """Atomically add call records, replacing duplicate stable call keys."""
     path = Path(path)
-    return replace_spend_ledger(path, [*read_spend_ledger(path), *records])
+    return _write_spend_ledger(path, [*_records_before_rewrite(path), *records])

@@ -13,7 +13,7 @@ export const SENSITIVITY_VIEWS: SensitivityView[] = [
     id: "household",
     label: "Household",
     description:
-      "Population household-impact weights — each output group's share is |ref| / max(|household_net_income|, Σ|ref|) in the full weighting population, averaged with household weights and renormalized before scoring each benchmark household. US weights use the full populace dataset.",
+      "Population household-impact weights — each output group's share is |ref| / max(|household_net_income|, Σ|ref|) in the full weighting population, averaged with household weights and renormalized before scoring each benchmark household. US weights use the full Microcosm dataset.",
   },
   {
     id: "aggregate",
@@ -25,7 +25,7 @@ export const SENSITIVITY_VIEWS: SensitivityView[] = [
     id: "equal",
     label: "Equal",
     description:
-      "Equal weighting — each variable in a household contributes the same to that household's score (1/K within each household). One output = one output, regardless of dollar magnitude.",
+      "Every output group gets the same share of a household's score, split evenly among that group's scored outputs. In a household with two groups, a group's only output counts 50%, and each of another group's two outputs counts 25%.",
   },
 ];
 

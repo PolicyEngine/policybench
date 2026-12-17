@@ -6,6 +6,7 @@ import copy
 import csv
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -581,10 +582,27 @@ def test_strict_export_recombines_to_freeze_bytes_and_binds_evidence(
 
 
 @pytest.fixture
-def freeze_preflight(workspace, monkeypatch):
+def freeze_preflight(workspace, request):
+    patch = pytest.MonkeyPatch()
+    request.addfinalizer(patch.undo)
+    patch.setattr(sys, "path", sys.path.copy())
+    future = getattr(pd.options, "future", None)
+    if hasattr(future, "infer_string"):
+        patch.setattr(future, "infer_string", future.infer_string)
+
+    threads = os.environ.get("OPENBLAS_NUM_THREADS")
+
+    def restore_openblas_threads():
+        if threads is None:
+            os.environ.pop("OPENBLAS_NUM_THREADS", None)
+        else:
+            os.environ["OPENBLAS_NUM_THREADS"] = threads
+
+    request.addfinalizer(restore_openblas_threads)
+
     import freeze_adds0928 as release
 
-    monkeypatch.setattr(release, "ROOT", workspace)
+    patch.setattr(release, "ROOT", workspace)
     stage = workspace / "results/local/stage"
     stage.mkdir(parents=True)
     payload = stage / "data-board45.json"
@@ -608,6 +626,39 @@ def freeze_preflight(workspace, monkeypatch):
     return release, stage, payload, receipt
 
 
+@pytest.mark.parametrize("threads", [None, "", "4"])
+def test_freeze_preflight_restores_process_state(monkeypatch, request, threads):
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", threads or "")
+    if threads is None:
+        monkeypatch.delenv("OPENBLAS_NUM_THREADS")
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    path = sys.path
+    expected_path = path.copy()
+    future = getattr(pd.options, "future", None)
+    has_infer_string = hasattr(future, "infer_string")
+    if has_infer_string:
+        monkeypatch.setattr(future, "infer_string", True)
+
+    # Force a fresh import while letting monkeypatch restore the module cache.
+    monkeypatch.setitem(sys.modules, "freeze_adds0928", None)
+    del sys.modules["freeze_adds0928"]
+
+    def assert_restored():
+        assert os.environ.get("OPENBLAS_NUM_THREADS") == threads
+        assert sys.path is path
+        assert sys.path == expected_path
+        if has_infer_string:
+            assert future.infer_string is True
+
+    # Register the assertion first so it runs after freeze_preflight's cleanup.
+    request.addfinalizer(assert_restored)
+    release, stage, _, _ = request.getfixturevalue("freeze_preflight")
+    with pytest.raises(SystemExit, match="Strict export receipt does not match"):
+        release.main(
+            ["--stage-dir", str(stage), "--tag", "dashboard-data-20260930", "--dry-run"]
+        )
+
+
 def test_freeze_rejects_pretty_json_before_any_workspace_mutation(freeze_preflight):
     release, stage, payload, receipt = freeze_preflight
     payload.write_text(json.dumps(json.loads(payload.read_text()), indent=2) + "\n")
@@ -625,6 +676,21 @@ def test_freeze_rejects_pretty_json_before_any_workspace_mutation(freeze_preflig
         for path in release.ROOT.rglob("*")
         if path.is_file()
     } == before
+
+
+def test_freeze_rejects_nonstandard_dashboard_json(freeze_preflight):
+    from policybench.publish_dashboard import PublishError
+    from tests.test_dashboard_schema import make_bench
+
+    release, stage, payload, receipt = freeze_preflight
+    bench = make_bench()
+    bench["programStats"][0]["mae"] = float("nan")
+    payload.write_text(json.dumps({"countries": {"us": bench}}), encoding="utf-8")
+    receipt["payload_sha256"] = hashlib.sha256(payload.read_bytes()).hexdigest()
+    (stage / "release-ready.json").write_text(json.dumps(receipt))
+
+    with pytest.raises(PublishError, match="Nonstandard JSON constant.*NaN"):
+        release.main(["--stage-dir", str(stage), "--dry-run"])
 
 
 @pytest.mark.parametrize("defect", ["changed", "outside_stage", "missing_hashes"])
@@ -1274,6 +1340,8 @@ def freeze_at_exclusion_gate(freeze_preflight, exclusion_gate, monkeypatch):
     for name in FREEZER_ASSIGNED:
         monkeypatch.setattr(freezer, name, getattr(freezer, name))
     monkeypatch.setattr(freezer, "ANNOTATIONS_DEST", root / "annotations-dest")
+    # The driver's committed-CSV permission check reads the freezer's snapshot.
+    monkeypatch.setattr(freezer, "SNAPSHOT_DIR", snapshot)
 
     def reached_the_freezer() -> None:
         raise RuntimeError("reached freeze_snapshot.main")
@@ -1326,6 +1394,52 @@ def test_the_freeze_refuses_an_extra_or_swapped_exclusion_before_any_write(
     before = _tree(release.ROOT)
     with pytest.raises(SystemExit, match=message):
         release.main(["--stage-dir", str(stage)])
+    assert _tree(release.ROOT) == before
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0,
+    reason="needs POSIX file modes, which root bypasses",
+)
+def test_the_freeze_refuses_another_accounts_read_only_csv_before_any_write(
+    freeze_at_exclusion_gate, monkeypatch
+):
+    """freeze_adds0928.main re-pins the manifest (given a reference revision,
+    as here) and writes the live pointer, the versions file and the
+    adjudications before it calls freeze_snapshot.main, which refuses another
+    account's committed CSV that it could not rewrite. The driver runs that
+    check before its first write, so the refusal leaves the workspace as it
+    was. The stand-in for freeze_snapshot.main runs the same check, as the
+    real one does before its first write."""
+    import freeze_snapshot as freezer
+
+    release, stage, _, _, manifest = freeze_at_exclusion_gate
+    snapshot = manifest.parent
+    for name in (
+        "us_scenarios.csv",
+        "us_reference_outputs.csv",
+        "us_impact_summary_by_model.csv",
+    ):
+        (snapshot / name).write_bytes(f"MOCK previous {name}".encode())
+    read_only = snapshot / "us_reference_outputs.csv"
+    read_only.chmod(0o444)
+
+    def check_then_stop() -> None:
+        freezer.check_committed_artifacts_writable()
+        raise RuntimeError("reached freeze_snapshot.main")
+
+    monkeypatch.setattr(freezer, "main", check_then_stop)
+    before = _tree(release.ROOT)
+    # Tests cannot chown without root, so make every file look like another
+    # account's by changing the freezer's uid instead.
+    other_uid = os.geteuid() + 1
+    monkeypatch.setattr(freezer.os, "geteuid", lambda: other_uid)
+    with pytest.raises(PermissionError) as excinfo:
+        release.main(["--stage-dir", str(stage)])
+
+    assert Path(excinfo.value.filename) == read_only
+    # The manifest, the pointer, the versions file and the adjudications copy
+    # (absent before) are all as they were.
     assert _tree(release.ROOT) == before
 
 

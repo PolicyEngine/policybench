@@ -10,7 +10,7 @@ names, leaderboards) computed from the FROZEN manuscript snapshot under
 Sources, in order of authority:
 
 * ``paper/snapshot/20260501/manifest.json`` -- snapshot/response dates, the
-  US source-run label, PolicyEngine versions, the populace dataset id, and the
+  US source-run label, PolicyEngine versions, the Microcosm dataset id, and the
   declared scope (households, output groups, models).
 * ``paper/snapshot/20260501/runs/<us_label>/data.json.gz`` -- the frozen US
   dashboard payload: the frozen model roster, ``modelStats`` exact-match and
@@ -94,6 +94,8 @@ OCTOBER_UPGRADE_AUDITS = (
     "reference_audit/2026-10-09-engine-upgrade",
     "reference_audit/2026-10-12-engine-upgrade",
     "reference_audit/2026-10-22-engine-upgrade",
+    "reference_audit/2026-12-03-engine-upgrade",
+    "reference_audit/2026-12-06-engine-upgrade",
 )
 OCTOBER_UPGRADE_AUDIT = OCTOBER_UPGRADE_AUDITS[-1]
 OCTOBER_SWEEP_TIMING = (
@@ -160,6 +162,22 @@ CHANGE_CAUSE_LABELS = {
         "California's modified categorical eligibility for CalFresh, which has "
         "no net income test even for a household with an elderly or disabled "
         "member"
+    ),
+    # The 2026-12-03 audit's two scored changes (policyengine-us 2.60.0 -> 2.165.7).
+    "ar_charitable_deduction_before_floor_11286": (
+        "Arkansas's charitable deduction under Ark. Code 26-51-419(a)(1), "
+        "which adopts IRC section 170 as of January 1, 2019 without the "
+        "federal 0.5 percent floor"
+    ),
+    "mn_charitable_floor_10872": (
+        "Minnesota's 1 percent charitable contribution floor under Minn. Stat. "
+        "290.0122 subd. 4(a) (Laws 2026, ch. 128, art. 1, sec. 4, signed May "
+        "27, 2026)"
+    ),
+    # The 2026-12-06 audit's two scored changes (policyengine-us 2.165.7 -> 2.173.0).
+    "wi_medical_care_insurance_subtraction_11695": (
+        "Wisconsin's 100 percent medical care insurance subtraction under "
+        "Wis. Stat. 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6)"
     ),
 }
 UPSTREAM_PR = re.compile(r"policyengine-us#(\d+)")
@@ -329,8 +347,10 @@ def partition_engine_upgrade_changes(
     """Split an engine upgrade's changed outputs into four disjoint groups.
 
     ``excluded`` is the exclusion record once the upgrade was decided, and
-    ``restored`` the excluded outputs the upgrade returned to scoring at the
-    new engine's values. A change to an excluded output is a new exclusion; a
+    ``restored`` the outputs whose engine defects the upgrade fixes, scored at
+    the new engine's values (those a published board excluded return to
+    scoring; any a ruling decided while still scored stay scored). A change to
+    an excluded output is a new exclusion; a
     change to a restored output is a restoration. Any other change is scored,
     and moves beyond the exact-match tolerance ($1 for an amount, any change
     for a 0/1 flag) or within it. Every change lands in exactly one group, so
@@ -394,7 +414,7 @@ def restored_split_sentence(restored: int, ruled: int, ruling_date: str) -> str:
     values, and ``ruled`` that rulings on ``ruling_date`` decided while they
     were still scored stay scored at them."""
     if not 0 <= ruled <= restored:
-        raise ValueError(f"{ruled} ruled of {restored} restored outputs")
+        raise ValueError(f"{ruled} ruled of {restored} fixed outputs")
     if not restored:
         return ""
     returned = restored - ruled
@@ -428,6 +448,58 @@ def restored_split_sentence(restored: int, ruled: int, ruling_date: str) -> str:
         f"to scoring at the new version's values; the other {count_word(ruled)}, "
         f"ruled on {ruling_date} while still scored, {stays} scored at those values."
     )
+
+
+def restored_split_clause(restored: int, ruled: int, ruling_date: str) -> str:
+    """The upgrades table's form of ``restored_split_sentence``: a verb phrase
+    finishing "The move from policyengine-us X ...", with numerals as the rest
+    of that cell writes counts. It names the ``restored`` outputs whose engine
+    defects the upgrade fixes and, in parentheses, splits them as the sentence
+    does: ``restored - ruled`` that earlier releases excluded return to
+    scoring, and ``ruled`` that rulings on ``ruling_date`` decided while they
+    were still scored stay scored. A lone output in either group is "one", not
+    "1". With nothing fixed, it says the move returns no excluded output."""
+    if not 0 <= ruled <= restored:
+        raise ValueError(f"{ruled} ruled of {restored} fixed outputs")
+    if not restored:
+        return "returns no excluded output to scoring"
+    returned = restored - ruled
+    defects = "defect" if restored == 1 else "defects"
+    noun = "output" if restored == 1 else "outputs"
+    lead = f"fixes the engine {defects} behind {restored} {noun}"
+    if not ruled:
+        excluded = (
+            "an earlier release excluded it, and it returns"
+            if restored == 1
+            else "earlier releases excluded them, and they return"
+        )
+        return f"{lead} ({excluded} to scoring at the new version's values)"
+    if not returned:
+        decided = (
+            "it while it was still scored, and it stays"
+            if ruled == 1
+            else "them while they were still scored, and they stay"
+        )
+        return (
+            f"{lead} (the {ruling_date} rulings decided {decided} scored at the new "
+            "version's values)"
+        )
+    back = "one that earlier releases excluded returns"
+    if returned > 1:
+        back = f"{returned} that earlier releases excluded return"
+    kept = f"the one ruled on {ruling_date} while still scored stays"
+    if ruled > 1:
+        kept = f"the {ruled} ruled on {ruling_date} while still scored stay"
+    return f"{lead} ({back} to scoring at the new version's values; {kept} scored)"
+
+
+def fixed_or_restored(ruled: int) -> str:
+    """What the sentence naming an upgrade's fixes calls its outputs: "fixed"
+    once rulings decided any of them while still scored, since those never
+    left scoring, and "restored" when every one returns to scoring."""
+    if ruled < 0:
+        raise ValueError(f"{ruled} ruled outputs")
+    return "fixed" if ruled else "restored"
 
 
 def _key(entry: dict) -> tuple[str, str]:
@@ -471,8 +543,9 @@ class EngineUpgrade:
     holds those excluded once it was decided: records decided by the end of
     its date and not removed by then. A record decided after the upgrade never
     counts here, and a record a later revision removed still does.
-    ``restored`` holds the outputs the upgrade returned to scoring (its
-    ``regenerated_exclusions``).
+    ``restored`` holds the outputs whose engine defects the upgrade fixes (its
+    ``regenerated_exclusions``): those a published board excluded return to
+    scoring, and any a ruling decided while still scored stay scored.
     """
 
     def __init__(
@@ -625,6 +698,7 @@ MODEL_DISPLAY_NAMES = {
     "gpt-5.6-sol": "GPT-5.6 Sol",
     "gpt-5.6-terra": "GPT-5.6 Terra",
     "gpt-5.6-luna": "GPT-5.6 Luna",
+    "claude-fable-5.2": "Claude Fable 5.2",
     "claude-fable-5.1": "Claude Fable 5.1",
     "claude-opus-5.5": "Claude Opus 5.5",
     "claude-sonnet-5.5": "Claude Sonnet 5.5",
@@ -653,7 +727,13 @@ MODEL_DISPLAY_NAMES = {
     "inkling": "Inkling",
     "muse-wonder": "Muse Wonder",
     "muse-spark-1.3": "Muse Spark 1.3",
+    "ergo-1.0": "Ergo 1.0",
     "gemini-4-argon": "Gemini 4 Argon",
+    "gemini-4-carbon": "Gemini 4 Carbon",
+    "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+    "gemini-4-neon": "Gemini 4 Neon",
+    "gpt-6.2-astra": "GPT-6.2 Astra",
+    "gpt-6.2-sol": "GPT-6.2 Sol",
     "grok-build-0.1": "Grok Build 0.1",
     "claude-opus-4.8": "Claude Opus 4.8",
     "claude-opus-4.7": "Claude Opus 4.7",
@@ -690,7 +770,7 @@ OUTPUT_DISPLAY_NAMES = {
     "tanf": "TANF",
 }
 
-# Population-construction figures for the certified populace build this run
+# Population-construction figures for the certified Microcosm build this run
 # used (populace-us-2024-5da5a95-20260611, populace_us_2024). These describe
 # the upstream dataset, not the 100-household snapshot, so they cannot be read
 # from the frozen run payload. They are computed once from the dataset and are
@@ -706,9 +786,13 @@ OUTPUT_DISPLAY_NAMES = {
 # every paper render, so the verified values are pinned here against the build
 # id in the manifest. ``test`` is intentionally omitted -- this module stays
 # importable without a test dependency, per the task spec.
-POPULACE_PEOPLE = 160_858
-POPULACE_HOUSEHOLDS = 75_112
-POPULACE_ELIGIBLE_HOUSEHOLDS = 63_128
+MICROCOSM_PEOPLE = 160_858
+MICROCOSM_HOUSEHOLDS = 75_112
+MICROCOSM_ELIGIBLE_HOUSEHOLDS = 63_128
+# compat: populace alias, remove after next release (the three lines below)
+POPULACE_PEOPLE = MICROCOSM_PEOPLE
+POPULACE_HOUSEHOLDS = MICROCOSM_HOUSEHOLDS
+POPULACE_ELIGIBLE_HOUSEHOLDS = MICROCOSM_ELIGIBLE_HOUSEHOLDS
 
 
 def _humanize_variable(variable: str) -> str:
@@ -947,12 +1031,12 @@ class PaperResults:
     # reads and which can be a later build.
     @property
     def dataset_id(self) -> str:
-        """Populace dataset name, e.g. ``populace_us_2024``."""
+        """Microcosm dataset name, e.g. ``populace_us_2024``."""
         return self.sample_bundle["default_dataset"]
 
     @property
     def dataset_build_id(self) -> str:
-        """Certified populace build id, e.g. ``populace-us-2024-5da5a95-20260611``."""
+        """Certified Microcosm build id, e.g. ``populace-us-2024-5da5a95-20260611``."""
         return self.sample_bundle["certified_data_build_id"]
 
     @property
@@ -961,8 +1045,8 @@ class PaperResults:
 
     @property
     def dataset_label(self) -> str:
-        """Short human label for the data source used in prose ('populace')."""
-        return "populace"
+        """Short human label for the data source used in prose ('Microcosm')."""
+        return "Microcosm"
 
     @property
     def n_models(self) -> int:
@@ -1062,8 +1146,8 @@ class PaperResults:
         rows = []
         excluded = self._excluded_output_keys
         for scenario_id, variables in self.dashboard["scenarioPredictions"].items():
-            # Neither credit output is excluded in this snapshot; the check keeps
-            # the table on the scored universe if a future record removes one.
+            # A household with either credit output excluded stays out, which
+            # keeps the table on the scored universe.
             if (scenario_id, "federal_refundable_credits") in excluded or (
                 scenario_id,
                 "state_refundable_credits",
@@ -1478,27 +1562,34 @@ class PaperResults:
         calls reached the provider."""
         return int((self.latency_replay_audit["replay"] == "partial").sum())
 
-    # ----- populace dataset construction ---------------------------------
+    # ----- Microcosm dataset construction ---------------------------------
     @property
-    def populace_people_fmt(self) -> str:
-        return f"{POPULACE_PEOPLE:,}"
+    def microcosm_people_fmt(self) -> str:
+        return f"{MICROCOSM_PEOPLE:,}"
 
     @property
-    def populace_households_fmt(self) -> str:
-        return f"{POPULACE_HOUSEHOLDS:,}"
+    def microcosm_households_fmt(self) -> str:
+        return f"{MICROCOSM_HOUSEHOLDS:,}"
 
     @property
-    def populace_eligible_households_fmt(self) -> str:
-        return f"{POPULACE_ELIGIBLE_HOUSEHOLDS:,}"
+    def microcosm_eligible_households_fmt(self) -> str:
+        return f"{MICROCOSM_ELIGIBLE_HOUSEHOLDS:,}"
 
     @property
-    def populace_eligible_pct_fmt(self) -> str:
-        return f"{100 * POPULACE_ELIGIBLE_HOUSEHOLDS / POPULACE_HOUSEHOLDS:.1f}"
+    def microcosm_eligible_pct_fmt(self) -> str:
+        return f"{100 * MICROCOSM_ELIGIBLE_HOUSEHOLDS / MICROCOSM_HOUSEHOLDS:.1f}"
 
     @property
-    def populace_excluded_pct_fmt(self) -> str:
-        excluded = POPULACE_HOUSEHOLDS - POPULACE_ELIGIBLE_HOUSEHOLDS
-        return f"{100 * excluded / POPULACE_HOUSEHOLDS:.1f}"
+    def microcosm_excluded_pct_fmt(self) -> str:
+        excluded = MICROCOSM_HOUSEHOLDS - MICROCOSM_ELIGIBLE_HOUSEHOLDS
+        return f"{100 * excluded / MICROCOSM_HOUSEHOLDS:.1f}"
+
+    # compat: populace alias, remove after next release (the five lines below)
+    populace_people_fmt = microcosm_people_fmt
+    populace_households_fmt = microcosm_households_fmt
+    populace_eligible_households_fmt = microcosm_eligible_households_fmt
+    populace_eligible_pct_fmt = microcosm_eligible_pct_fmt
+    populace_excluded_pct_fmt = microcosm_excluded_pct_fmt
 
     # ----- zero inflation ------------------------------------------------
     @cached_property
@@ -2082,7 +2173,10 @@ class PaperResults:
 
     @property
     def engine_upgrade_restored_count(self) -> int:
-        """Excluded outputs the last upgrade returned to scoring."""
+        """Outputs whose engine defects the last upgrade fixes (its
+        ``regenerated_exclusions``): those a published board excluded return
+        to scoring, and those the 2026-10-06 rulings decided while still
+        scored (``engine_upgrade_restored_ruled_count``) stay scored."""
         last = self.last_engine_upgrade
         return 0 if last is None else last.restored_count
 
@@ -2092,7 +2186,7 @@ class PaperResults:
 
     @property
     def engine_upgrade_restored_ruled_count(self) -> int:
-        """Restored outputs the 2026-10-06 rulings had decided to exclude. No
+        """Fixed outputs the 2026-10-06 rulings had decided to exclude. No
         published board excluded them: they were still scored when the rulings
         came, so they stay scored rather than return to scoring."""
         last = self.last_engine_upgrade
@@ -2109,6 +2203,16 @@ class PaperResults:
         had excluded them (they return to scoring) or the 2026-10-06 rulings
         decided them while they were still scored (they stay scored)."""
         return restored_split_sentence(
+            self.engine_upgrade_restored_count,
+            self.engine_upgrade_restored_ruled_count,
+            RULING_DATE,
+        )
+
+    @property
+    def engine_upgrade_restored_split_clause(self) -> str:
+        """The same split as a clause for the upgrades table, after "The move
+        from policyengine-us X"."""
+        return restored_split_clause(
             self.engine_upgrade_restored_count,
             self.engine_upgrade_restored_ruled_count,
             RULING_DATE,
@@ -2191,11 +2295,69 @@ class PaperResults:
         )
 
     @property
+    def engine_upgrade_check_scope_sentence(self) -> str:
+        """Why the publication check's scored count differs from this
+        snapshot's, when engine_upgrade_timing_sentence states a count that
+        does: the check scores the outputs its reference build (the record's
+        ``build``) scores, which include each output excluded since that
+        build. Empty when the counts agree or the sentence states none."""
+        if not self.engine_upgrade_timing_sentence:
+            return ""
+        timing = self.engine_upgrade_timing
+        engine = timing["reference_sweep"]["engine"]
+        check = timing["publication_check"]
+        # The timing sentence states the scored count only in its last branch.
+        if check["engine"] == engine or check["same"] == check["outputs"]:
+            return ""
+        counted = check["scored_outputs"]
+        scored = self.scored_outputs_per_model
+        if counted == scored:
+            return ""
+        built = exclusion_keys(
+            load_reference_exclusions(ROOT / check["build"] / EXCLUSIONS_FILENAME)
+        )
+        since = [
+            e
+            for e in self.reference_exclusions
+            if (e["scenario_id"], e["variable"]) not in built
+        ]
+        if not built <= self._excluded_output_keys or counted != scored + len(since):
+            raise ValueError(
+                f"the publication check scores {counted:,} outputs, not this "
+                f"snapshot's {scored:,} and the {len(since)} excluded since its "
+                "build; state why before publishing"
+            )
+        days = _series(sorted({e["decided_on"] for e in since}))
+        outputs = (
+            "the output" if len(since) == 1 else f"the {count_word(len(since))} outputs"
+        )
+        return (
+            f"The check counts as scored the {counted:,} outputs the {engine} "
+            f"reference build scores: the {scored:,} this snapshot scores and "
+            f"{outputs} excluded on {days}."
+        )
+
+    @property
+    def engine_upgrade_publication_sentence(self) -> str:
+        """The timing and publication-check scope sentences joined into one
+        inline string, non-empty whenever a timing record exists (Quarto
+        renders an empty inline expression as literal template source)."""
+        return " ".join(
+            part
+            for part in (
+                self.engine_upgrade_timing_sentence,
+                self.engine_upgrade_check_scope_sentence,
+            )
+            if part
+        )
+
+    @property
     def engine_upgrade_restored_fixes(self) -> list[tuple[str, int, list[str]]]:
-        """The defects behind the outputs the last upgrade returned to scoring:
-        each one's name, how many outputs it restores and the upstream pull
-        requests its regenerated_exclusions entries name (not the related
-        ones), in the sidecar's order. A record with several root causes names
+        """The defects the last upgrade fixes behind its fixed outputs (those
+        that return to scoring and any still scored alike): each one's name,
+        how many outputs it fixes and the upstream pull requests its
+        regenerated_exclusions entries name (not the related ones), in the
+        sidecar's order. A record with several root causes names
         each, and so does a fix-modules target whose modules correct a cause
         the record does not name (scenario_099's educator expense addback,
         policyengine-us#10052). Outputs whose causes are the same or one
@@ -2267,7 +2429,7 @@ class PaperResults:
 
     @property
     def engine_upgrade_restored_fix_phrase(self) -> str:
-        """The fixes behind the restored outputs as one series, each with the
+        """The fixes behind the fixed outputs as one series, each with the
         upstream pull requests it names and, past one, how many outputs."""
         parts = []
         for label, count, prs in self.engine_upgrade_restored_fixes:
@@ -2278,11 +2440,16 @@ class PaperResults:
 
     @property
     def engine_upgrade_restored_sentence(self) -> str:
-        """One sentence naming the fixes behind the restored outputs."""
+        """One sentence naming the fixes behind all the outputs the last
+        upgrade fixes. When the 2026-10-06 rulings decided some of them while
+        still scored, those never left scoring, so the sentence calls them all
+        "fixed"; when every one of them returns to scoring, "restored" holds
+        and it says that."""
         phrase = self.engine_upgrade_restored_fix_phrase
         if not phrase:
             return ""
-        return f"The restored outputs take the upstream fixes for {phrase}."
+        kind = fixed_or_restored(self.engine_upgrade_restored_ruled_count)
+        return f"The {kind} outputs take the upstream fixes for {phrase}."
 
     @property
     def engine_upgrade_audit_dir(self) -> str:
@@ -2341,7 +2508,7 @@ class PaperResults:
 
     @property
     def engine_upgrade_restored_targets(self) -> dict[str, list[dict]]:
-        """The last upgrade's restored outputs by how their corrected value is
+        """The last upgrade's fixed outputs by how their corrected value is
         known (the sidecar's ``target.kind``): ``record`` for the value the
         exclusion record carries, ``fix_modules`` for the value the audit's
         fix modules give on a later engine that still has the defect. Refuses,
@@ -2358,14 +2525,14 @@ class PaperResults:
                 raise ValueError(f"{key} has an unknown target kind {target['kind']!r}")
             tolerance = entry["tolerance"]
             if not 0 <= tolerance <= 1:
-                raise ValueError(f"{key} is restored on a tolerance of {tolerance}")
+                raise ValueError(f"{key} is fixed on a tolerance of {tolerance}")
             variable = entry["variable"]
             if abs(
                 entry["regenerated"] - target["value"]
             ) > tolerance or moves_beyond_tolerance(
                 variable, target["value"], entry["regenerated"]
             ):
-                raise ValueError(f"{key} is restored off its target")
+                raise ValueError(f"{key} is fixed off its target")
             if target["kind"] == "record":
                 if target["value"] != entry["record"]["alternative_value"]:
                     raise ValueError(f"{key}'s target is not its record's value")
@@ -2378,7 +2545,7 @@ class PaperResults:
 
     @property
     def engine_upgrade_restored_target_sentence(self) -> str:
-        """How the restored outputs' corrected values are known: by the
+        """How the fixed outputs' corrected values are known: by the
         exclusion record, or by the audit's fix modules on a later engine."""
         targets = self.engine_upgrade_restored_targets
         by_record, by_modules = targets["record"], targets["fix_modules"]
@@ -3005,20 +3172,28 @@ class PaperResults:
 
     @cached_property
     def engine_defect_landed_keys(self) -> dict[str, frozenset[tuple[str, str]]]:
-        """Engine-defect records still excluded although the last upgrade's
-        engine computes the record's corrected value (within the exact-match
-        tolerance) or, where later engine changes moved the output, the
-        corrected value the audit's committed fix-module evidence gives on an
-        engine that still has the defect (upgrade_fix_evidence), so the
-        recorded defect is fixed there, split by why the
-        upgrade's recheck keeps each excluded: ``unlisted_input``, for the
-        second reason the record's note names (an input the prompt does not
-        state) or a recheck that finds the output indeterminate on the stated
-        facts (INDETERMINATE); ``further_defect``, because the recheck found
-        the reference rests on a further engine defect the new engine does not
-        fix (its reason says so). A landed record that is neither is refused."""
+        """Engine-defect records still excluded although the recorded defect
+        is fixed on the last upgrade's engine, split by how and why each stays
+        excluded:
+
+        - ``unlisted_input``: the engine computes the record's corrected value
+          (within the exact-match tolerance) or a prior audit's fix-module
+          corrected value (``upgrade_fix_evidence``), and the record stays
+          excluded for an unlisted input or indeterminate stated facts.
+        - ``unlisted_input_moved``: the total moved under another unlisted-input
+          rule, and ``defect_still_fixed_evidence`` on the last upgrade's engine
+          verifies ``defect_present is False`` on the record's root cause with
+          an ``engine_value`` matching the recheck's value on that engine.
+        - ``further_defect``: the engine computes the corrected value, and the
+          recheck found the reference rests on a further engine defect not fixed
+          there.
+        """
         last = self.last_engine_upgrade
-        kinds: dict[str, set] = {"unlisted_input": set(), "further_defect": set()}
+        kinds: dict[str, set] = {
+            "unlisted_input": set(),
+            "unlisted_input_moved": set(),
+            "further_defect": set(),
+        }
         if last is None:
             return {k: frozenset(v) for k, v in kinds.items()}
         records = {
@@ -3027,23 +3202,43 @@ class PaperResults:
             if entry["reason_code"] == ENGINE_DEFECT
         }
         field = "value_on_" + last.engine_version.replace(".", "_")
+        still_fixed = self.defect_still_fixed_evidence
         for item in last.rechecked:
             key = _key(item)
             if key not in records or field not in item:
                 continue
             record = records[key]
+            recheck_val = float(item[field])
             targets = [float(record["alternative_value"])]
             targets += self.upgrade_fix_evidence.get(key, [])
-            if all(
-                moves_beyond_tolerance(item["variable"], target, float(item[field]))
+            matched_corrected = any(
+                not moves_beyond_tolerance(item["variable"], target, recheck_val)
                 for target in targets
-            ):
+            )
+            matched_still_fixed = False
+            if not matched_corrected and key in still_fixed:
+                ev = still_fixed[key]
+                ev_cause = ev.get("root_cause")
+                causes = set(exclusion_basis(record).split("+"))
+                if (
+                    ev.get("defect_present") is False
+                    and isinstance(ev_cause, str)
+                    and ev_cause in causes
+                    and not moves_beyond_tolerance(
+                        item["variable"], float(ev["engine_value"]), recheck_val
+                    )
+                ):
+                    matched_still_fixed = True
+            if not (matched_corrected or matched_still_fixed):
                 continue
             if "(unlisted input)" in record.get("note", "") or (
                 INDETERMINATE in item["reason"]
             ):
-                kinds["unlisted_input"].add(key)
-            elif FURTHER_DEFECT in item["reason"]:
+                bucket = (
+                    "unlisted_input" if matched_corrected else "unlisted_input_moved"
+                )
+                kinds[bucket].add(key)
+            elif FURTHER_DEFECT in item["reason"] and matched_corrected:
                 kinds["further_defect"].add(key)
             else:
                 raise ValueError(
@@ -3054,11 +3249,11 @@ class PaperResults:
 
     @cached_property
     def upgrade_fix_evidence(self) -> dict[tuple[str, str], list[float]]:
-        """Per output, the corrected values the October audits' committed
+        """Per output, the corrected values the upgrade audits' committed
         fix-module evidence gives (each audit's evidence/ folder,
-        OCTOBER_UPGRADE_AUDITS): each on an engine that still has the defect,
-        kept only where the modules moved the output beyond the exact-match
-        tolerance there."""
+        OCTOBER_UPGRADE_AUDITS): ``regeneration_evidence`` computed on an
+        engine that still has the defect, kept only where the modules moved the
+        output beyond the exact-match tolerance there."""
         found: dict[tuple[str, str], list[float]] = {}
         paths = [
             path
@@ -3076,11 +3271,79 @@ class PaperResults:
                     found.setdefault(_key(item), []).append(item["corrected_value"])
         return found
 
+    @cached_property
+    def defect_still_fixed_evidence(self) -> dict[tuple[str, str], dict]:
+        """Per output, committed ``defect_still_fixed_evidence`` generated on
+        the last upgrade's engine verifying a previously fixed defect remains
+        absent when another unlisted-input rule moved the total.
+
+        Requires a committed generator script whose sha256 matches
+        ``generator_sha256`` and ``defect_present is False``.
+        """
+        import hashlib
+
+        found: dict[tuple[str, str], dict] = {}
+        last = self.last_engine_upgrade
+        if last is None:
+            return found
+        last_engine = f"policyengine-us {last.engine_version}"
+        paths = [
+            path
+            for audit in OCTOBER_UPGRADE_AUDITS
+            for path in sorted((ROOT / audit / "evidence").glob("*.json"))
+        ]
+        for path in paths:
+            doc = json.loads(path.read_text())
+            if (
+                doc.get("kind") != "defect_still_fixed_evidence"
+                or doc.get("engine") != last_engine
+            ):
+                continue
+            gen_rel = doc.get("generator")
+            gen_sha = doc.get("generator_sha256")
+            if not (isinstance(gen_rel, str) and isinstance(gen_sha, str)):
+                continue
+            gen_path = ROOT / gen_rel
+            if (
+                not gen_path.is_file()
+                or hashlib.sha256(gen_path.read_bytes()).hexdigest() != gen_sha
+            ):
+                continue
+            conv_rel = doc.get("conventions")
+            conv_sha = doc.get("conventions_sha256")
+            if not (isinstance(conv_rel, str) and isinstance(conv_sha, str)):
+                continue
+            conv_path = ROOT / conv_rel
+            if (
+                not conv_path.is_file()
+                or hashlib.sha256(conv_path.read_bytes()).hexdigest() != conv_sha
+            ):
+                continue
+            for item in doc.get("items", []):
+                if item.get("defect_present") is False:
+                    found[_key(item)] = item
+        return found
+
+    @property
+    def engine_defect_fixed_kept_exact_keys(self) -> frozenset[tuple[str, str]]:
+        """Engine-defect records computed at their corrected values on the last
+        upgrade's engine that stay excluded for an unlisted input."""
+        return self.engine_defect_landed_keys["unlisted_input"]
+
+    @property
+    def engine_defect_fixed_kept_moved_keys(self) -> frozenset[tuple[str, str]]:
+        """Engine-defect records whose recorded defect remains fixed on the
+        last upgrade's engine while another unlisted-input rule moved the total."""
+        return self.engine_defect_landed_keys["unlisted_input_moved"]
+
     @property
     def engine_defect_fixed_kept_keys(self) -> frozenset[tuple[str, str]]:
         """Engine-defect records whose defect the last upgrade's engine fixes
         and which stay excluded for an input the prompt does not state."""
-        return self.engine_defect_landed_keys["unlisted_input"]
+        return (
+            self.engine_defect_fixed_kept_exact_keys
+            | self.engine_defect_fixed_kept_moved_keys
+        )
 
     @property
     def engine_defect_further_defect_keys(self) -> frozenset[tuple[str, str]]:
@@ -3103,20 +3366,45 @@ class PaperResults:
         count = self.engine_defect_fixed_kept_count
         if count == 0:
             return ""
-        if count == 1:
-            return (
-                f"policyengine-us {self.policyengine_us_version} computes one of "
-                "them at its corrected value; it stays excluded because it also "
-                "moves under an input the prompt does not state."
+        exact = len(self.engine_defect_fixed_kept_exact_keys)
+        moved = len(self.engine_defect_fixed_kept_moved_keys)
+        if moved == 0:
+            if count == 1:
+                return (
+                    f"policyengine-us {self.policyengine_us_version} computes one of "
+                    "them at its corrected value; it stays excluded because it also "
+                    "moves under an input the prompt does not state."
+                )
+            amount = (
+                f"all {count_word(count)}"
+                if count == self.engine_defect_exclusion_count
+                else f"{count_word(count)} of them"
             )
-        amount = (
+            return (
+                f"policyengine-us {self.policyengine_us_version} computes {amount} at "
+                "their corrected values; they stay excluded because each also moves "
+                "under an input the prompt does not state."
+            )
+        exact_phrase = (
+            "one of them at its corrected value"
+            if exact == 1
+            else f"{count_word(exact)} of them at their corrected values"
+        )
+        moved_phrase = (
+            "keeps the recorded defect fixed on one more whose total moved under "
+            "another unlisted-input rule"
+            if moved == 1
+            else f"keeps the recorded defects fixed on {count_word(moved)} more "
+            "whose totals moved under other unlisted-input rules"
+        )
+        all_phrase = (
             f"all {count_word(count)}"
             if count == self.engine_defect_exclusion_count
-            else f"{count_word(count)} of them"
+            else f"those {count_word(count)}"
         )
         return (
-            f"policyengine-us {self.policyengine_us_version} computes {amount} at "
-            "their corrected values; they stay excluded because each also moves "
+            f"policyengine-us {self.policyengine_us_version} computes {exact_phrase} "
+            f"and {moved_phrase}; {all_phrase} stay excluded because each also moves "
             "under an input the prompt does not state."
         )
 
@@ -3435,6 +3723,10 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # platform.claude.com/docs/en/models/fable-5-1/overview ("Released
     # September 1, 2026")
     "claude-fable-5.1": "2026-09-01",
+    # platform.claude.com/docs/en/models/fable-5-2/overview ("Released
+    # November 9, 2026"); Models API created_at 2026-11-09
+    # (api.anthropic.com/v1/models, read 2026-11-09)
+    "claude-fable-5.2": "2026-11-09",
     # Models API created_at 2026-09-21 (api.anthropic.com/v1/models, read
     # 2026-09-22)
     "claude-opus-5.5": "2026-09-21",
@@ -3488,6 +3780,28 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # Program cyber partners only (techcrunch.com 2026-09-30); that day is
     # excluded under the public-availability rule.
     "gemini-4-argon": "2026-10-13",
+    # aistudio.google.com/docs/changelog ("November 10, 2026": Gemini 4
+    # Carbon, gemini-4-carbon, generally available) and blog.google/
+    # innovation-and-ai/models-and-research/gemini-models/
+    # gemini-4-carbon-now-available (2026-11-10: the API in Google AI Studio
+    # "for all paying developers and enterprises", and Google AI Ultra
+    # subscribers in the Gemini app), both read 2026-11-13. The post says
+    # Google had released the model two weeks earlier to cybersecurity
+    # defenders through its Fairwind Program; that partner-only period is
+    # excluded under the public-availability rule.
+    "gemini-4-carbon": "2026-11-10",
+    # aistudio.google.com/docs/changelog ("November 12, 2026": Gemini 4
+    # Hydrogen, gemini-4-hydrogen, generally available, on the free tier and
+    # the paid tier) and blog.google/innovation-and-ai/models-and-research/
+    # gemini-models/introducing-gemini-4-hydrogen (2026-11-12: "Starting
+    # today" in the Gemini API and the Gemini app), both read 2026-11-13.
+    "gemini-4-hydrogen": "2026-11-12",
+    # aistudio.google.com/docs/changelog ("November 18, 2026": Gemini 4 Neon,
+    # gemini-4-neon, generally available, on the paid tier) and blog.google/
+    # innovation-and-ai/models-and-research/gemini-models/
+    # introducing-gemini-4-neon (2026-11-18: "rolling out today in the Gemini
+    # API in Google AI Studio"), both read 2026-11-19.
+    "gemini-4-neon": "2026-11-18",
     # blog.google gemini-3-1-flash-lite; siliconangle.com 2026-03-03
     "gemini-3.1-flash-lite-preview": "2026-03-03",
     # openai.com/index/introducing-gpt-5-4-mini-and-nano; 9to5mac 2026-03-17
@@ -3514,6 +3828,19 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # API (id gpt-6.1-terra) the same day (x.com/OpenAI/status/
     # 2114780711664398349; 9to5mac.com 2026-10-26).
     "gpt-6.1-terra": "2026-10-26",
+    # developers.openai.com/api/docs/changelog dates the release of GPT-6.2
+    # Astra and GPT-6.2 Sol (API ids gpt-6.2-astra and gpt-6.2-sol) 2026-11-17;
+    # an announcement of that day in OpenAI's Developer Community forum
+    # (community.openai.com/t/gpt-6-2-astra-and-sol-are-now-available/1417531)
+    # opens both in the API and, for Plus, Pro, Enterprise and Edu users, in
+    # ChatGPT Work and Codex. Both read 2026-11-17.
+    "gpt-6.2-astra": "2026-11-17",
+    "gpt-6.2-sol": "2026-11-17",
+    # OpenAI's API changelog records the release of GPT-6.3 Astra on 2026-12-11
+    # (https://developers.openai.com/api/docs/changelog). See also OpenAI's
+    # launch announcement (https://openai.com/index/introducing-gpt-6-3-astra/).
+    # Both read 2026-12-11.
+    "gpt-6.3-astra": "2026-12-11",
     "gpt-6-luna": "2026-09-22",
     # piunikaweb.com 2026-04-17 SuperGrok beta (paid public tier)
     "grok-4.3": "2026-04-17",
@@ -3577,6 +3904,12 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # OpenRouter lists meta/muse-spark-1.3 from 2026-09-02. Proprietary: no
     # weights.
     "muse-spark-1.3": "2026-09-02",
+    # aboutamazon.com/amazon-ergo (Amazon's launch post, "Published: December
+    # 01, 2026") and the Bedrock model card (docs.aws.amazon.com/bedrock/
+    # latest/userguide/model-card-amazon-ergo-1-0.html, model launch date
+    # December 1, 2026), both read 2026-12-02; on Amazon Bedrock from launch.
+    # Both pages name its license, the Amazon Ergo Open-Weights License.
+    "ergo-1.0": "2026-12-01",
     # openrouter.ai/stealth/ox-alpha ("released on August 20, 2026" as a
     # stealth preview; the 2026-09-01 table carried 08-21 from the listing's
     # first observed day). After the row's run Z.ai identified the preview as
@@ -3595,7 +3928,9 @@ MODEL_RELEASE_DATES: dict[str, str] = {
 # Qwen 3.7 Max and 3.8 Max
 # are API-only as of 2026-08-03 (3.8's weights are promised but unpublished);
 # Kimi K3's weights shipped on Hugging Face 2026-07-26/27 under a custom
-# license; Inkling's shipped day one (2026-07-15) under Apache 2.0.
+# license; Inkling's shipped day one (2026-07-15) under Apache 2.0; Amazon
+# Ergo 1.0's weights shipped day one (2026-12-01) on Hugging Face
+# (huggingface.co/Amazon-FMR/Ergo) under the Amazon Ergo Open-Weights License.
 OPEN_WEIGHT_MODELS: frozenset[str] = frozenset(
     {
         "deepseek-v4-pro",
@@ -3609,5 +3944,6 @@ OPEN_WEIGHT_MODELS: frozenset[str] = frozenset(
         "glm-5.3",
         "minimax-m3",
         "inkling",
+        "ergo-1.0",
     }
 )

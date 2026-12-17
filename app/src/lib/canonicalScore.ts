@@ -107,7 +107,11 @@ export function metricValue(
  * weight are skipped (the `denominator <= 0` guard), matching the original
  * component behavior.
  */
-export function canonicalScoreByModel(input: CanonicalScoreInput): Map<string, number> {
+export function canonicalScoreByModel(
+  input: CanonicalScoreInput,
+  // Once per concrete output in a contributing household, before model expansion.
+  onScoredOutput?: (groundTruth: number) => void,
+): Map<string, number> {
   const { scenarioPredictions, weights, country, activeProgramIds, referenceFilter, field } =
     input;
   const out = new Map<string, number>();
@@ -155,6 +159,7 @@ export function canonicalScoreByModel(input: CanonicalScoreInput): Map<string, n
 
     const models = new Set<string>();
     for (const [, modelMap] of variables) {
+      onScoredOutput?.(Object.values(modelMap)[0].groundTruth);
       for (const model of Object.keys(modelMap)) models.add(model);
     }
     for (const model of models) {

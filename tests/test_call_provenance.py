@@ -1529,27 +1529,49 @@ def test_frames_without_the_columns_classify_as_unknown():
 @pytest.mark.skipif(
     not FROZEN_US_PREDICTIONS.exists(), reason="frozen snapshot not checked out"
 )
-def test_the_frozen_us_run_records_the_columns_only_for_gpt_61_terra():
+def test_the_frozen_us_run_records_the_columns_only_for_terra_and_fable_52():
     """The board's earlier models predate the fields, so each of their
     households is unknown: their replays are identified only by the audit's
-    evidence (#228). GPT-6.1 Terra, the first model run after them (release
-    20261027), records them on every row, and every one of its 100
-    households was answered live."""
+    evidence (#228). GPT-6.1 Terra (release 20261027) and Claude Fable 5.2
+    (release 20261111), the models run after them, record them on every row,
+    and each answered all 100 of its households live."""
     header = pd.read_csv(FROZEN_US_PREDICTIONS, nrows=0)
     assert set(PROVENANCE) <= set(header.columns)
     frame = pd.read_csv(
         FROZEN_US_PREDICTIONS,
         usecols=["model", "scenario_id", "variable", *PROVENANCE],
     )
-    terra = frame["model"] == "gpt-6.1-terra"
-    assert frame.loc[~terra, list(PROVENANCE)].isna().all().all()
-    assert frame.loc[terra, list(PROVENANCE)].notna().all().all()
+    recorded = (
+        "gpt-6.1-terra",
+        "claude-fable-5.2",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "ergo-1.0",
+    )
+    recording = frame["model"].isin(recorded)
+    assert frame.loc[~recording, list(PROVENANCE)].isna().all().all()
+    assert frame.loc[recording, list(PROVENANCE)].notna().all().all()
     status = household_call_provenance(frame)["status"]
     by_model = status.groupby(level="model").agg(lambda s: tuple(sorted(set(s))))
-    assert by_model.pop("gpt-6.1-terra") == ("live",)
+    for model in recorded:
+        if model == "ergo-1.0":
+            # Two audited sequential onboarding smoke calls (scenario_000 and
+            # scenario_001) replayed via cache; the other 98 households ran live.
+            assert by_model.pop(model) == ("full_replay", "live")
+            ergo_status = status.xs("ergo-1.0", level="model")
+            assert sorted(ergo_status[ergo_status == "full_replay"].index) == [
+                "scenario_000",
+                "scenario_001",
+            ]
+            assert int((ergo_status == "live").sum()) == 98
+        else:
+            assert by_model.pop(model) == ("live",)
+            assert (status.loc[model] == "live").sum() == 100
     assert len(by_model) == 50
     assert set(by_model) == {("unknown",)}
-    assert (status.loc["gpt-6.1-terra"] == "live").sum() == 100
 
     sample = pd.read_csv(
         FROZEN_US_PREDICTIONS,
