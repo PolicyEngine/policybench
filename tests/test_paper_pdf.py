@@ -9,6 +9,7 @@ would leave the PDF unread, as it was before CI installed the tools.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -23,6 +24,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER_PDF = ROOT / "app" / "public" / "paper" / "policybench.pdf"
+PAPER_QMD = ROOT / "paper" / "index.qmd"
 WEB_FIGURE = (
     ROOT / "app" / "public" / "paper" / "web" / "figures" / "positive_zero_scatter.png"
 )
@@ -52,6 +54,51 @@ def _words(text: str) -> str:
     return " ".join(text.split())
 
 
+def qmd_prose_lines() -> list[str]:
+    """The manuscript's lines outside its YAML front matter and code fences."""
+    lines = PAPER_QMD.read_text(encoding="utf-8").splitlines()
+    if lines and lines[0].rstrip() == "---":
+        closers = ("---", "...")
+        end = next(i for i in range(1, len(lines)) if lines[i].rstrip() in closers)
+        lines = lines[end + 1 :]
+    prose, fence = [], ""
+    for line in lines:
+        marker = re.match(r"(`{3,}|~{3,})", line)
+        if fence:
+            closes = (
+                marker
+                and marker.group(1)[0] == fence[0]
+                and len(marker.group(1)) >= len(fence)
+                and not line[marker.end() :].strip()
+            )
+            if closes:
+                fence = ""
+        elif marker:
+            fence = marker.group(1)
+        else:
+            prose.append(line)
+    return prose
+
+
+def qmd_headings() -> list[str]:
+    """The manuscript's headings in order, without their {...} attributes."""
+    headings = []
+    for line in qmd_prose_lines():
+        match = re.match(r"#{1,6}\s+(.*?)\s*(?:\{[^}]*\})?\s*$", line)
+        if match:
+            headings.append(_words(match.group(1)))
+    return headings
+
+
+def qmd_le_formulas() -> list[str]:
+    """The manuscript's inline-code spans that contain a "≤"."""
+    return [
+        _words(span)
+        for line in qmd_prose_lines()
+        for span in re.findall(r"`([^`]*≤[^`]*)`", line)
+    ]
+
+
 def outline_entries(pdf: Path) -> list[dict]:
     """Every bookmark, depth first: its title, 1-based target page and /XYZ top."""
     data = json.loads(_run(_tool("qpdf"), "--json", "--json-key=outlines", str(pdf)))
@@ -72,6 +119,30 @@ def outline_entries(pdf: Path) -> list[dict]:
             walk(item.get("kids", []))
 
     walk(data["outlines"])
+    return entries
+
+
+def checked_outline(pdf: Path) -> list[dict]:
+    """The bookmarks, once they name the manuscript's headings, each once and in
+    order. The navigation checks take their headings from here, so a missing,
+    repeated or stray bookmark fails them instead of dropping out of the check."""
+    entries = outline_entries(pdf)
+    titles = [entry["title"] for entry in entries]
+    expected = qmd_headings()
+    assert expected, f"found no headings in {PAPER_QMD}"
+    repeated = sorted({title for title in titles if titles.count(title) > 1})
+    assert not repeated, f"{pdf.name} repeats bookmarks: {repeated}"
+    if titles != expected:
+        diff = difflib.unified_diff(
+            expected,
+            titles,
+            "paper/index.qmd headings",
+            f"{pdf.name} bookmarks",
+            lineterm="",
+        )
+        raise AssertionError(
+            "the bookmarks are not the manuscript's headings:\n" + "\n".join(diff)
+        )
     return entries
 
 
@@ -98,41 +169,66 @@ def page_lines(pdf: Path, page: int) -> tuple[float, list[tuple[float, float, st
     return height, lines
 
 
-def heading_at(pdf: Path, page: int, top: float) -> str | None:
-    """The text line whose top edge sits just below a bookmark's /XYZ point."""
+def page_rows(pdf: Path, page: int) -> list[tuple[float, str]]:
+    """The page's printed rows, top down, as (top in PDF points, text).
+
+    pdftotext can split one printed row into several lines (a contents row's
+    number, title and page), so lines whose top edges lie within 1 pt of a
+    row's highest piece join that row, left to right."""
     _, lines = page_lines(pdf, page)
-    near = [
-        line
-        for line in lines
-        if top - HEADING_BELOW_PT <= line[0] <= top + HEADING_ABOVE_PT
+    rows: list[list[tuple[float, float, str]]] = []
+    for line in sorted(lines, key=lambda line: -line[0]):
+        if rows and rows[-1][0][0] - line[0] <= 1.0:
+            rows[-1].append(line)
+        else:
+            rows.append([line])
+    return [
+        (row[0][0], " ".join(piece[2] for piece in sorted(row, key=lambda p: p[1])))
+        for row in rows
     ]
-    if not near:
-        return None
-    # pdftotext can split one printed line into several (a contents row's
-    # number, title and page), so join every piece at the highest line's height.
-    highest = max(line[0] for line in near)
-    pieces = sorted(
-        (line for line in lines if abs(line[0] - highest) <= 1.0),
-        key=lambda line: line[1],
-    )
-    return " ".join(piece[2] for piece in pieces)
+
+
+def rows_from_point(pdf: Path, page: int, top: float) -> list[str]:
+    """The page's rows from the first whose top edge sits just below a
+    bookmark's /XYZ point."""
+    rows = page_rows(pdf, page)
+    for i, (row_top, _) in enumerate(rows):
+        if top - HEADING_BELOW_PT <= row_top <= top + HEADING_ABOVE_PT:
+            return [text for _, text in rows[i:]]
+    return []
 
 
 def _strip_number(text: str) -> str:
     return re.sub(r"^\d+(\.\d+)*\s+", "", text)
 
 
+def heading_text(rows: list[str], title: str) -> str:
+    """The heading that starts the first row, without its section number. A
+    heading that wraps continues on the next rows, so they join it while the
+    joined text is still the start of the bookmark's title."""
+    if not rows:
+        return ""
+    found = _strip_number(rows[0])
+    for row in rows[1:]:
+        if found == title or not title.startswith(found + " "):
+            break
+        found = f"{found} {row}"
+    return found
+
+
+def bookmark_problem(pdf: Path, entry: dict) -> str | None:
+    rows = rows_from_point(pdf, entry["page"], entry["top"])
+    if heading_text(rows, entry["title"]) == entry["title"]:
+        return None
+    return (
+        f"{entry['title']!r} -> page {entry['page']} "
+        f"at y={entry['top']:.1f} lands on {rows[0] if rows else None!r}"
+    )
+
+
 def bookmark_mismatches(pdf: Path) -> list[str]:
-    problems = []
-    for entry in outline_entries(pdf):
-        line = heading_at(pdf, entry["page"], entry["top"])
-        found = _strip_number(line or "")
-        if not found or not entry["title"].startswith(found):
-            problems.append(
-                f"{entry['title']!r} -> page {entry['page']} "
-                f"at y={entry['top']:.1f} lands on {line!r}"
-            )
-    return problems
+    problems = (bookmark_problem(pdf, entry) for entry in checked_outline(pdf))
+    return [problem for problem in problems if problem]
 
 
 def folio(pdf: Path, page: int) -> int:
@@ -147,7 +243,7 @@ def folio(pdf: Path, page: int) -> int:
 
 def toc_mismatches(pdf: Path) -> list[str]:
     """Each table-of-contents entry's printed page against its heading's page."""
-    entries = outline_entries(pdf)
+    entries = checked_outline(pdf)
     first_heading_page = min(entry["page"] for entry in entries)
     front = _run(
         _tool("pdftotext"),
@@ -180,7 +276,8 @@ def toc_mismatches(pdf: Path) -> list[str]:
 
 
 def png_rgb_pixels(path: Path) -> tuple[int, int, bytes]:
-    """Decode an 8-bit, non-interlaced RGB PNG with the standard library alone."""
+    """Decode an opaque, 8-bit, non-interlaced RGB PNG with the standard library
+    alone, and refuse any other kind rather than misread it."""
     data = path.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", f"{path} is not a PNG"
     pos, idat, header = 8, bytearray(), None
@@ -193,12 +290,21 @@ def png_rgb_pixels(path: Path) -> tuple[int, int, bytes]:
             header = struct.unpack(">IIBBBBB", body)
         elif kind == b"IDAT":
             idat += body
-    width, height, depth, color, _, _, interlace = header
-    assert (depth, color, interlace) == (8, 2, 0), (
-        f"{path}: expected 8-bit RGB without interlace, got {header}"
+        elif kind == b"tRNS":
+            raise AssertionError(f"{path}: transparency (tRNS) is not supported")
+        elif kind == b"IEND":
+            break
+    assert header is not None, f"{path} has no IHDR chunk"
+    width, height, depth, color, compression, filtering, interlace = header
+    assert (depth, color, compression, filtering, interlace) == (8, 2, 0, 0, 0), (
+        f"{path}: expected 8-bit RGB, standard compression and filtering, "
+        f"no interlace; got {header}"
     )
     raw = zlib.decompress(bytes(idat))
     bpp, stride = 3, width * 3
+    assert len(raw) == height * (stride + 1), (
+        f"{path}: {len(raw)} bytes of pixel data, expected {height * (stride + 1)}"
+    )
     out = bytearray(height * stride)
     prev = bytearray(stride)
     for row in range(height):
@@ -235,7 +341,9 @@ def ppm_pixels(path: Path) -> tuple[int, int, bytes]:
     match = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
     assert match, f"{path} is not an 8-bit binary PPM"
     width, height = int(match.group(1)), int(match.group(2))
-    return width, height, data[match.end() :]
+    pixels = data[match.end() :]
+    assert len(pixels) == width * height * 3, f"{path}: truncated pixel data"
+    return width, height, pixels
 
 
 def pdf_images(pdf: Path) -> list[dict]:
@@ -260,7 +368,9 @@ def test_each_bookmark_opens_at_its_heading():
     """KOMA-Script 3.49.2 sets no anchor for unnumbered headings, so three
     bookmarks (and the matching contents links) open on the page and position
     of whatever anchor came before: the title page, the Conclusion heading and a
-    table. A page-only check misses two of those three."""
+    table. Comparing pages alone catches those three. Reading the row at each
+    bookmark's point also catches one that opens on the right page at the
+    wrong heading."""
     problems = bookmark_mismatches(PAPER_PDF)
     assert not problems, "\n".join(problems)
 
@@ -274,15 +384,27 @@ def test_table_of_contents_prints_each_headings_page():
 
 def test_pdf_text_has_no_missing_glyphs():
     """pdftotext returns U+FFFD where the PDF set a character its font lacks,
-    such as a "≤" set in Latin Modern Roman."""
+    such as a "≤" set in Latin Modern Roman. A sign the PDF dropped without
+    a U+FFFD would still be missing, so each formula with a "≤" in the
+    manuscript must also print whole."""
     text = _run(_tool("pdftotext"), str(PAPER_PDF), "-")
+    assert text.strip(), "pdftotext found no text in the PDF"
     missing = [line for line in text.splitlines() if "�" in line]
     assert not missing, "\n".join(missing)
+    formulas = qmd_le_formulas()
+    assert formulas, f'found no inline formula with a "≤" in {PAPER_QMD}'
+    flat = _words(text)
+    absent = [formula for formula in formulas if formula not in flat]
+    assert not absent, f"formulas missing from the PDF text: {absent}"
 
 
 def test_pdf_figure_is_the_committed_web_figure(tmp_path):
-    """The PDF's one raster is the committed web PNG, pixel for pixel. A render
-    on a host without Arial rasterizes the figure's labels in another font."""
+    """The PDF's one raster is the committed web PNG, pixel for pixel, so the
+    PDF and the web paper show the same figure. This catches a PDF rendered
+    apart from the web paper on a host without Arial, which rasterizes the
+    figure's labels in another font. It cannot catch a full render on such a
+    host: paper/render_paper.py draws the figure once for both formats, so the
+    committed PNG changes with it, in the pull request's diff."""
     images = pdf_images(PAPER_PDF)
     assert [image["type"] for image in images] == ["image"], images
     (image,) = images

@@ -22,10 +22,11 @@ format:
       - \usepackage[scaled=0.94]{helvet}
       - \usepackage[scaled=0.9]{inconsolata}
       - \exhyphenpenalty=5000
-      # Under LuaLaTeX these three packages name fonts that exist only in T1
-      # encoding (qpl, phv, zi4), so LaTeX substitutes Latin Modern Roman for
-      # text and inline code alike, and Latin Modern Roman has no "≤". Set the
-      # sign from the math font instead.
+      # These three packages declare their fonts (qpl, phv, zi4) only in 8-bit
+      # encodings such as T1 and OT1, not in the TU encoding that LuaLaTeX uses
+      # here, so LaTeX substitutes Latin Modern Roman for text and inline code
+      # alike, and Latin Modern Roman has no "≤". Set the sign from the math
+      # font instead.
       - \usepackage{newunicodechar}
       - \newunicodechar{≤}{\ensuremath{\leq}}
 
