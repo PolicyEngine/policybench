@@ -3538,8 +3538,8 @@ def test_release_20260929_note() -> None:
         "DeepSeek serves V4.1 Flash under the alias deepseek-flash, and all "
         "{flashAnswers} of the row's answers report that alias and one system "
         "fingerprint; none reports a version.",
-        "PolicyBench labels the row from DeepSeek's September 10 release note, in "
-        "which DeepSeek put V4.1 Flash on that alias.",
+        "DeepSeek's September 10 release note identifies V4.1 Flash as the model "
+        "behind that alias, so PolicyBench uses that name for the row.",
     )
 
     # The engine move, as the upgrade record states it, with each release's
@@ -3723,8 +3723,9 @@ def test_release_20260929_note() -> None:
         "policyengine-us {engineVersion} counts the whole of a listed state and "
         "local tax refund as income.",
         "Under federal law, a household counts the refund as income only to the extent "
-        "that the refunded tax lowered the household's federal tax for the year of "
-        "payment, and the prompts do not say whether the refunded tax did.",
+        "that the household deducted the refunded tax in the year it paid that tax and "
+        "owed less federal tax as a result. The prompts do not say whether the "
+        "household did.",
         "PolicyBench also stops scoring one California household head's Medicaid "
         "eligibility, which it flagged when it re-reviewed the household's excluded "
         "SNAP output.",
@@ -4602,7 +4603,7 @@ def test_release_20261006_note() -> None:
         "convention for estimating withholding; each person's Medicare Part B "
         "enrollment and annual net premium; and whether each person's employer "
         "withholds the employee share of state paid-leave or disability premiums.",
-        "Its payroll output definition counts optional employee shares only "
+        "The draft's payroll output definition covers optional employee shares only "
         "when the employer withholds them.",
         "PolicyBench can score these outputs in a later run, after it validates the "
         "draft's conventions with that run's reference builder and a fresh input "
@@ -5065,8 +5066,9 @@ def test_release_20261010_note_claims() -> None:
                     model,
                 )
     assert facts["restoredRuled"] + facts["newlyScored"] == facts["restored"]
-    # "Each lands within $1 of the corrected value PolicyBench's audits
-    # computed": every restored output's target holds (record or fix modules).
+    # "the new version returns a value within $1 of the corrected amount
+    # PolicyBench computed in its audits": every restored output's target holds
+    # (record or fix modules).
     targets = r.engine_upgrade_restored_targets
     assert len(targets["record"]) + len(targets["fix_modules"]) == facts["restored"]
     # "Few models get right": half of them, by at most a tenth of the models.
@@ -5993,8 +5995,8 @@ def _tool_pilot():
 def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
-    remaining misses, costs, and the prompt labels that differ from the
-    household input's name only in case and in spaces where the name has
+    remaining misses, costs, and the prompt labels a model can turn into the
+    household input's name by lowercasing them and replacing spaces with
     underscores."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
