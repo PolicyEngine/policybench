@@ -163,9 +163,15 @@ inputs no prompt lists.
    can set. Readings of a listed input's treatment or of an output's
    definition (who paid for disability coverage, the survivor benefits'
    source, the employer's payroll deduction, which returns the tax outputs
-   cover) need reforms, not input overrides, and stay with their audits. When
-   an audit finds another engine estimate of an unlisted input, register it
-   there, with a test, before the next build.
+   cover) need reforms, not input overrides, and stay with their audits. A
+   search of policyengine-us 2.173.0 on 2026-12-17 found more engine defaults
+   that no prompt states, among them citizenship and immigration status, the
+   Social Security number, K-12 enrollment, WIC nutritional risk and qualified
+   business income. Whether such a default counts as an unlisted input is a
+   methodology question; citizenship, the Social Security number and school
+   enrollment are open in `docs/fable52/wording_review.md`. When one is ruled
+   an unlisted input, or an audit finds another engine estimate, register it
+   in `ESTIMATES`, with a test, before the next build.
 4. **Output scope.** The state income tax and state refundable credit outputs
    are state-only. policyengine-us 2.15.17 added Maryland county tax and New
    York City tax into its state income tax, and New York City's refundable
