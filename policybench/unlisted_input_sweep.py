@@ -88,8 +88,9 @@ COMBINED_READING = "all_literal"
 # withholding estimate. In policyengine-us (2.15.17 through at least 2.173.0) the
 # income-tax line of SALT is state_withheld_income_tax plus local_income_tax.
 # md_withheld_income_tax carries an AGI-based estimate of Maryland county tax (the
-# county's rate times AGI less the largest single standard deduction);
-# local_income_tax adds no Maryland entry, and the county liability variable feeds
+# county's rate times AGI less the largest single standard deduction, or, for Anne
+# Arundel and Frederick, the county's bracketed schedule); local_income_tax adds no
+# Maryland entry, and the county liability variable feeds
 # no SALT variable. Replacing the withholding estimate with what the household paid
 # therefore has to add the county liability back. NYC tax (as nyc_income_tax, net
 # of NYC refundable credits) and, from 2.173.0, Indiana county tax already reach
@@ -515,9 +516,8 @@ def salt_income_tax_paid(
     subtracts state refundable credits, less any local credit the swept system still
     counts in them. Floored at zero.
 
-    It inherits the engine aggregate's entries: Mississippi's is before
-    nonrefundable credits (ms_income_tax_before_credits_unit), and Washington's
-    adds its capital gains and millionaires taxes.
+    It inherits the engine aggregate's entries; Washington's, for example, adds its
+    capital gains and millionaires taxes.
     """
     amount = ctx.total(simulation, output_scope.STATE_AGGREGATE)
     for name in ctx.engine.aggregate_local_components:
@@ -683,10 +683,14 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             "The income-tax line of the federal SALT deduction is "
             "state_withheld_income_tax plus local_income_tax, and it counts when it "
             "exceeds general sales tax. state_withheld_income_tax adds per-state "
-            "*_withheld_income_tax formulas on each person's federal AGI "
-            "(parameters/gov/states/household/state_withheld_income_tax.yaml); "
-            "Maryland's includes a county estimate. On 2.173.0 the CO, IA, MO, MT, "
-            "OR, UT and VT formulas read it, and more states' formulas read SALT."
+            "*_withheld_income_tax estimates from federal AGI "
+            "(parameters/gov/states/household/state_withheld_income_tax.yaml). "
+            "Most estimate each person's tax from their own AGI; Montana's taxes "
+            "the tax unit's AGI on its filing-status schedule and splits the "
+            "result by AGI share, and Maryland's adds a county estimate (Anne "
+            "Arundel and Frederick on bracketed schedules). On 2.173.0 the CO, "
+            "IA, MO, MT, OR, UT and VT formulas read it, and more states' "
+            "formulas read SALT."
         ),
         why_unlisted=(
             "No prompt states state income tax withheld or paid during the year "
@@ -812,10 +816,16 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                 id="each_county",
                 kind=ALTERNATIVE,
                 description=(
-                    "Each other county of the household's state. A county that "
-                    "switches on a locality flag (living in NYC or San Francisco) "
-                    "makes an unlisted fact true, which the prompt's rule makes "
-                    "false; its moves are marked prompt_rules_out."
+                    "Each county of the household's state, supplied explicitly; "
+                    "the default county is supplied too, since some formulas "
+                    "(sales-tax geography among them) treat a supplied county "
+                    "differently from the default. A county that switches on a "
+                    "locality flag (living in NYC or San Francisco) makes an "
+                    "unlisted fact true, which the prompt's rule makes false, so "
+                    "each moved output is recomputed in that county with the "
+                    "flags held false: a move that disappears is marked "
+                    "prompt_rules_out, and one that survives (a county-level "
+                    "program rule such as a SNAP region) stays scored."
                 ),
                 plan=_each_county,
             ),
@@ -857,7 +867,11 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
         engine_behavior=(
             "An origination year of 0 (the default) takes the post-TCJA "
             "acquisition-debt cap ($750,000; $375,000 married filing separately) "
-            "for the mortgage interest deduction."
+            "for the mortgage interest deduction. A year in or before 2017 "
+            "(pre_tcja_origination_year) takes the $1,000,000 cap ($500,000 "
+            "married filing separately), and one in or before 1987 is "
+            "grandfathered. The Hawaii and New York mortgage interest "
+            "deductions read the same origination years."
         ),
         why_unlisted=(
             "Prompts list mortgage balances and interest, never when the mortgage "
@@ -869,8 +883,11 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                 id="pre_tcja",
                 kind=ALTERNATIVE,
                 description=(
-                    "The mortgage originated in or before the engine's pre-TCJA "
-                    "origination year (2017), so the $1,000,000 cap applies."
+                    "Each mortgage with a positive balance originated in 2017, "
+                    "the engine's last pre-TCJA origination year, so the "
+                    "$1,000,000 cap ($500,000 married filing separately) applies "
+                    "federally and the Hawaii and New York deductions see a "
+                    "pre-TCJA loan."
                 ),
                 plan=_pre_tcja_mortgage,
             ),

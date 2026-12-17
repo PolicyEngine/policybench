@@ -30,11 +30,14 @@ those lists:
 outputs; on 2.173.0 it removes ``ca_sf_wftc`` and guards against the others
 returning. Only the lists change; no formula or amount does.
 
-Every one of these is zero for every frozen household: ``in_nyc`` is true only in
-the five NYC counties and ``in_san_francisco`` only in San Francisco County, and a
-household with no county takes its state's alphabetically first county (Albany
-County for New York, Alameda County for California). ``scope_violations`` is the
-check: it returns each listed local entry that is nonzero in a simulation.
+The New York City and San Francisco entries are zero for every frozen household,
+so removing them changes no reference: ``in_nyc`` is true only in the five NYC
+counties and ``in_san_francisco`` only in San Francisco County, and a household
+with no county takes its state's alphabetically first county (Albany County for New
+York, Alameda County for California). Maryland county tax is not: every Maryland
+county taxes income, which is why the 2026-09-28 reference system removed it from
+the state output before the engine did. ``scope_violations`` is the check: it
+returns each listed local entry that is nonzero in a simulation.
 """
 
 from __future__ import annotations

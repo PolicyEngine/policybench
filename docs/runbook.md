@@ -69,9 +69,10 @@ uv run python -m policybench.cli reference-outputs \
 The published US references are not a bare `reference-outputs` run. They come
 from a reference system: a fix module that composes the newest policyengine-us
 with the pre-freeze publication conventions and the output-definition adapters
-(currently `reference_audit/2026-09-28/fixes/latest_final.py`, built by
-`reference_audit/2026-09-28/scripts/build_references_latest.py`; see that
-directory's README). Before a reference build is published, it must pass every
+(currently `reference_audit/2026-09-28/fixes/latest_final.py` with the
+September 22 sales tax tables, which the December 6 build,
+`reference_audit/2026-12-06-engine-upgrade/scripts/build_references_upgrade.py`,
+composes on policyengine-us 2.173.0; see that directory's README). Before a reference build is published, it must pass every
 gate below. The September 29 build applied gates 1 and 2. Gates 3 and 4 follow
 the October 5 audit, which found references resting on engine estimates of
 inputs no prompt lists.
@@ -134,8 +135,9 @@ inputs no prompt lists.
      reading), "reading" (optional), "status", "note"}]}`.
 
    `reference_audit/unlisted_input_acknowledged.json` lists the scored moves on
-   the current references that await a ruling, each with its decision id. It
-   is empty while none is pending. Remove an entry when the release that rules
+   the current references that await a ruling, each with a status naming what
+   it waits on (`pending d1234` for a decision, or `pending PolicyBench hub`
+   while the hub has not yet filed one). It is empty while none is pending. Remove an entry when the release that rules
    on it lands; a test fails once its output is excluded. A move on an excluded
    output whose record does not name the estimate's input (by engine name or by
    one of the estimate's `record_phrases`) is `excluded_other_reason`, and the
