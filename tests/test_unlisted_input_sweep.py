@@ -1691,6 +1691,62 @@ def test_command_writes_every_artifact_and_gates_on_scored_moves(
     main()
 
 
+def test_command_resumes_from_the_households_a_stopped_run_saved(tmp_path, monkeypatch):
+    from policybench.cli import main
+
+    engine = make_engine()
+    scenarios = [
+        make_scenario(
+            "scenario_a", "MD", tax_unit_inputs={"real_estate_taxes": 4_000.0}
+        ),
+        make_scenario("scenario_b", "TX", income=40_000.0),
+    ]
+    run = write_run(tmp_path, scenarios, engine)
+    monkeypatch.setattr(sweep, "_county_count", lambda state: 3)
+    out = tmp_path / "out"
+    argv = [
+        "policybench",
+        "unlisted-input-sweep",
+        "--run-dir",
+        str(run),
+        "--out-dir",
+        str(out),
+        "--workers",
+        "1",
+    ]
+    monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
+    monkeypatch.setattr("sys.argv", argv)
+    main()
+    saved = sorted(p.name for p in (out / "households").iterdir())
+    assert saved == ["_fingerprint.json", "scenario_a.json", "scenario_b.json"]
+    first = pd.read_csv(out / "moves.csv")
+
+    # A stopped run left one household: the resume runs only the other.
+    (out / "households" / "scenario_b.json").unlink()
+    built = []
+
+    def counting_build(config):
+        built.append(config)
+        return engine, None
+
+    monkeypatch.setattr(sweep, "build_engine", counting_build)
+    monkeypatch.setattr("sys.argv", argv + ["--resume"])
+    main()
+    assert len(built) == 1
+    pd.testing.assert_frame_equal(pd.read_csv(out / "moves.csv"), first)
+
+    # Everything saved: nothing runs, not even a system build.
+    built.clear()
+    main()
+    assert built == []
+    pd.testing.assert_frame_equal(pd.read_csv(out / "moves.csv"), first)
+
+    # Other options than the saved run's are refused.
+    monkeypatch.setattr("sys.argv", argv + ["--resume", "--estimate", "county"])
+    with pytest.raises(SystemExit, match="different run"):
+        main()
+
+
 def test_command_fails_when_a_reference_row_is_not_recomputed(
     tmp_path, monkeypatch, capsys
 ):

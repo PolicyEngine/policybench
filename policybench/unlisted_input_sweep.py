@@ -49,6 +49,7 @@ Usage (``docs/runbook.md``, "Reference-build gates"):
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import importlib.util
 import json
@@ -1278,6 +1279,8 @@ def run_jobs(
     Results come back in completion order; ``evaluate`` sorts them.
     """
     results = []
+    if not jobs:
+        return results
 
     def collect(result: dict[str, Any]) -> None:
         results.append(result)
@@ -1789,14 +1792,29 @@ def assemble_fix_dir(fix: Path, support: Sequence[Path], destination: Path) -> P
     return destination / fix.name
 
 
+@functools.lru_cache(maxsize=1)
+def _county_states() -> dict[str, int]:
+    """How many counties the installed engine's County enum has per state.
+
+    Read from the enum's source with a pattern, so the parent process, which only
+    orders the jobs, never imports policyengine_us (about 1 GB). Each worker
+    enumerates the counties from its own system (``Engine.counties``).
+    """
+    spec = importlib.util.find_spec("policyengine_us")
+    if spec is None or not spec.submodule_search_locations:
+        return {}
+    root = Path(next(iter(spec.submodule_search_locations)))
+    path = root / "variables/household/demographic/geographic/county/county_enum.py"
+    if not path.exists():  # pragma: no cover - the engine moved the enum
+        return {}
+    counts: dict[str, int] = {}
+    for match in re.finditer(r'= "[^"\n]*, ([A-Z]{2})"', path.read_text("utf-8")):
+        counts[match.group(1)] = counts.get(match.group(1), 0) + 1
+    return counts
+
+
 def _county_count(state: str) -> int:
-    try:
-        from policyengine_us.variables.household.demographic.geographic.county.county_enum import (  # noqa: E501
-            County,
-        )
-    except ImportError:  # pragma: no cover - the engine moved the enum
-        return 0
-    return sum(1 for c in County if str(c.value).endswith(f", {state}"))
+    return _county_states().get(state, 0)
 
 
 def build_jobs(
@@ -1837,6 +1855,49 @@ def build_jobs(
         )
     jobs.sort(key=lambda item: (-item[0], item[1]))
     return [job for _, _, job in jobs]
+
+
+class Checkpoint:
+    """Each finished household's result, saved as it arrives, for ``--resume``.
+
+    A sweep of every county takes the better part of an hour on a shared host; a
+    stopped or timed-out run keeps the households it finished. A resume reuses
+    them only when the run's fingerprint (engine versions, fix files, scenarios,
+    estimates and options) matches.
+    """
+
+    def __init__(self, folder: Path, fingerprint: dict[str, Any]):
+        self.folder = Path(folder)
+        self.fingerprint = fingerprint
+
+    def _fingerprint_path(self) -> Path:
+        return self.folder / "_fingerprint.json"
+
+    def save(self, result: dict[str, Any]) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        fp = self._fingerprint_path()
+        if not fp.exists():
+            fp.write_text(json.dumps(self.fingerprint, sort_keys=True), "utf-8")
+        target = self.folder / f"{result['scenario_id']}.json"
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(result, default=_json_default), "utf-8")
+        os.replace(tmp, target)
+
+    def load(self) -> dict[str, dict[str, Any]]:
+        fp = self._fingerprint_path()
+        if not fp.exists():
+            return {}
+        saved = json.loads(fp.read_text("utf-8"))
+        if saved != json.loads(json.dumps(self.fingerprint, sort_keys=True)):
+            raise SystemExit(
+                f"{self.folder} holds households from a different run "
+                "(engine, fix files, scenarios, estimates or options differ); "
+                "use a fresh --out-dir or drop --resume"
+            )
+        return {
+            path.stem: json.loads(path.read_text("utf-8"))
+            for path in sorted(self.folder.glob("scenario_*.json"))
+        }
 
 
 def _resolve(run_dir: Path, explicit: str | None, name: str) -> Path:
@@ -1930,12 +1991,34 @@ def run(args) -> int:
             output_scope_adapter=not args.no_output_scope_adapter,
             county_states=tuple(sorted(county_states)) if county_states else None,
         )
+        checkpoint = Checkpoint(
+            out_dir / "households",
+            {
+                "policyengine_us": _package_version("policyengine-us"),
+                "policyengine_core": _package_version("policyengine-core"),
+                "fix_files_sha256": fix_files,
+                "scenarios_sha256": _sha256(scenarios_path),
+                "output_scope_adapter": not args.no_output_scope_adapter,
+                "estimates": [e.id for e in estimates],
+                "county_states": sorted(county_states) if county_states else "all",
+                "combined": not args.no_combined,
+                "tolerance": args.tolerance,
+            },
+        )
+        done = checkpoint.load() if args.resume else {}
+        todo = [j for j in jobs if json.loads(j.scenario_json)["id"] not in done]
         print(
             f"policyengine-us {_package_version('policyengine-us')}; "
-            f"{len(jobs)} households; {len(estimates)} estimates; {workers} workers",
+            f"{len(jobs)} households ({len(done)} resumed); {len(estimates)} "
+            f"estimates; {workers} workers",
             flush=True,
         )
-        results = run_jobs(jobs, config, workers)
+
+        def progress(count: int, total: int, result: dict[str, Any]) -> None:
+            checkpoint.save(result)
+            _print_progress(count, total, result)
+
+        results = list(done.values()) + run_jobs(todo, config, workers, progress)
     scope = scope_lists(results)
 
     report = evaluate(results, reference, exclusions, acknowledgements, args.tolerance)
@@ -2117,6 +2200,12 @@ def add_arguments(parser) -> None:
         "--no-output-scope-adapter",
         action="store_true",
         help="Sweep the fix module's system without policybench.output_scope",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Reuse the households a stopped run with the same inputs saved under "
+        "<out-dir>/households/",
     )
     parser.add_argument(
         "--no-combined",
