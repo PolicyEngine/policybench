@@ -628,7 +628,11 @@ def test_acknowledged_moves_are_scored_outputs_awaiting_a_ruling():
         assert (sid, variable) in outputs
         assert (sid, variable) not in excluded, (sid, variable)
         assert estimate == "*" or estimate in sweep.ESTIMATES_BY_ID
-        assert re.fullmatch(r"pending d\d+", entry["status"]), entry["status"]
+        # Each names who rules: a decision id, or the PolicyBench hub.
+        assert re.match(r"pending (d\d+|PolicyBench hub)\b", entry["status"]), entry[
+            "status"
+        ]
+        assert entry.get("note"), (sid, variable)
 
 
 def test_registered_person_inputs_never_reach_a_prompt():
