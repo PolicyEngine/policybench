@@ -1,0 +1,236 @@
+{
+  "slug": "2026-12-17-web-search-and-a-calculator",
+  "date": "2026-12-17",
+  "title": "A PolicyEngine calculator tool raises six AI models' average agreement on nonzero household amounts from 72% to 92%",
+  "paragraphs": [
+    "We tested six AI models through their providers' APIs: the models on the free plans of ChatGPT, Claude and Gemini, and each provider's flagship model. We assigned each the same 120 US households and asked for each household's 2026 taxes, credits and benefits in two conversations. In one they had web search, and in the other web search plus a calculator, a tool that runs PolicyEngine's US tax and benefit engine. Gemini 4 Neon reached its spend cap before it finished five households, so figures that include Neon are approximate. Of the 115 households where all six models had both conversations, 105 had a nonzero amount to score. Over those 105, the six models answered an average of 71.7% of a household's nonzero amounts within $1 of PolicyEngine's with web search alone. With the calculator they averaged 92.2%, a gain of 20.5 percentage points (95% interval 17.2 to 23.9). The free-plan models gained 27.0 points on average and the flagship models 13.0. Among taxes and benefits with more than 100 nonzero amounts across the six models, the models gained most on SNAP food benefits and on income taxes before refundable credits."
+  ],
+  "blocks": [
+    {
+      "kind": "table",
+      "caption": "Average share of a household's nonzero amounts within $1 of PolicyEngine's, on each conversation's final attempt, with the number of households that had a nonzero amount to score.",
+      "columns": [
+        "Model",
+        "Web search",
+        "Web search + calculator",
+        "Gain (points)",
+        "Households"
+      ],
+      "rows": [
+        {
+          "cells": [
+            "All six models, average†",
+            "71.7%",
+            "92.2%",
+            "20.5",
+            "105"
+          ],
+          "strong": true
+        },
+        {
+          "cells": [
+            "Free-plan models, average",
+            "67.6%",
+            "94.5%",
+            "27.0",
+            "110"
+          ],
+          "strong": true
+        },
+        {
+          "cells": [
+            "Claude Sonnet 5.5",
+            "64.6%",
+            "97.3%",
+            "32.7",
+            "110"
+          ]
+        },
+        {
+          "cells": [
+            "GPT-6 Luna",
+            "63.5%",
+            "93.8%",
+            "30.3",
+            "110"
+          ]
+        },
+        {
+          "cells": [
+            "Gemini 4 Hydrogen",
+            "74.7%",
+            "92.5%",
+            "17.9",
+            "110"
+          ]
+        },
+        {
+          "cells": [
+            "Flagship models, average†",
+            "75.7%",
+            "88.7%",
+            "13.0",
+            "105"
+          ],
+          "strong": true
+        },
+        {
+          "cells": [
+            "Claude Opus 5.5",
+            "71.7%",
+            "98.5%",
+            "26.8",
+            "110"
+          ]
+        },
+        {
+          "cells": [
+            "GPT-6.2 Sol",
+            "75.1%",
+            "79.5%",
+            "4.4",
+            "110"
+          ]
+        },
+        {
+          "cells": [
+            "Gemini 4 Neon†",
+            "79.9%",
+            "87.7%",
+            "7.9",
+            "105"
+          ]
+        }
+      ],
+      "footnote": "Gains come from unrounded shares. Final attempts include the calculator conversations we reran after an API error ended them: all eight of Hydrogen's and 13 of Neon's, one of which still failed. On first attempts, Hydrogen scored 85.9% with the calculator and Neon 77.7%, and the free-plan models gained 24.7 points, the comparison we registered in advance. † Approximate, because Neon reached its spend cap before it finished five households."
+    },
+    {
+      "kind": "heading",
+      "text": "Experiment design"
+    },
+    {
+      "kind": "paragraph",
+      "lead": "The comparison.",
+      "text": "We scheduled two conversations per model and household, back to back in a random order, and reran some of them hours or a day later. Each provider supplied its own web search, and the calculator runs PolicyEngine on a household the model describes. We did not test the calculator without web search."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "The households.",
+      "text": "Each household held one family, and the prompt told the model to assume it files taxes. Some households had partnership, rental or farm income, and each prompt stated the facts in labels close to PolicyEngine's."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "The models.",
+      "text": "We called each model through its provider's API. On December 8 we tested the free-plan models: Claude Sonnet 5.5, GPT-6 Luna and Gemini 4 Hydrogen, which Google offers free users through automatic model selection. From December 10 to 13 we tested the flagship models: Claude Opus 5.5, GPT-6.2 Sol and Gemini 4 Neon."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "The scoring.",
+      "text": "For each household, we took the share of its nonzero amounts that the model answered within $1 of PolicyEngine's, and averaged those shares. To check PolicyEngine's answers, we first had three models without tools answer every household. We rounded each answer to whole dollars and flagged the 103 outputs where at least two of them gave the same wrong answer. For an amount, a wrong answer falls more than $1 from PolicyEngine's; for eligibility, it differs from PolicyEngine's. GPT-6.1 Sol, which we did not test here, judged each flagged output against the law, and Claude Opus 5.5 reviewed those it did not uphold. They excluded 2 outputs and left 36 disputed. We score a disputed output against PolicyEngine's answer unless we exclude it for another reason. Without the disputed outputs, the six models gained about 18.5 points over the 104 households that remain, and Opus 24.1 over 109."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "Failed conversations.",
+      "text": "Google attached a signature to some Gemini messages and rejected requests that sent those messages back without it. The library we use to call Gemini left some signatures off, which ended eight of Hydrogen's calculator conversations and 13 of Neon's. We reran them, and one of Neon's still failed after four reruns. Neon also reached its spend cap before we could send the first request in nine of its conversations, so we dropped the five households they belonged to."
+    },
+    {
+      "kind": "heading",
+      "text": "Detailed results"
+    },
+    {
+      "kind": "paragraph",
+      "lead": "By model.",
+      "text": "Claude Opus 5.5 scored highest with the calculator and GPT-6.2 Sol lowest, though we did not test differences between models. Of the free-plan models, Hydrogen scored highest with web search alone and lowest with the calculator. On first attempts, before the reruns, Hydrogen gained 11.2 points rather than 17.9, and Neon scored about 2.1 points lower with the calculator (95% interval about −9.0 to +4.5) rather than about 7.9 higher. The six models gained about 17.6 points on first attempts rather than 20.5."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "By output.",
+      "text": "Six outputs had more than 100 nonzero amounts across the six models, counting each model's amount for each household. The models already answered nearly all payroll and self-employment tax amounts with web search alone, and gained most on SNAP and income taxes."
+    },
+    {
+      "kind": "table",
+      "caption": "Share of nonzero amounts within $1 of PolicyEngine's, by output, on final attempts over the same 105 households. Each model's amount for each household counts once, so SNAP's 126 amounts come from 21 households.",
+      "columns": [
+        "Output",
+        "Amounts",
+        "Web search",
+        "Web search + calculator",
+        "Gain (points)"
+      ],
+      "rows": [
+        {
+          "cells": [
+            "SNAP",
+            "126",
+            "38.1%",
+            "81.7%",
+            "43.7"
+          ]
+        },
+        {
+          "cells": [
+            "State income tax before refundable credits",
+            "366",
+            "58.5%",
+            "90.7%",
+            "32.2"
+          ]
+        },
+        {
+          "cells": [
+            "Federal income tax before refundable credits",
+            "462",
+            "61.0%",
+            "89.6%",
+            "28.6"
+          ]
+        },
+        {
+          "cells": [
+            "Federal refundable credits",
+            "120",
+            "91.7%",
+            "96.7%",
+            "5.0"
+          ]
+        },
+        {
+          "cells": [
+            "Payroll tax",
+            "510",
+            "96.7%",
+            "99.2%",
+            "2.5"
+          ]
+        },
+        {
+          "cells": [
+            "Self-employment tax",
+            "120",
+            "100.0%",
+            "99.2%",
+            "−0.8"
+          ]
+        }
+      ],
+      "footnote": "A missing answer counts as a miss, and because Neon reached its spend cap, we treat every figure in this table as approximate. With the calculator, Opus answered all 21 of its nonzero SNAP amounts within $1, up from 5, while Sol answered 11 with and without it."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "Time and cost.",
+      "text": "With the calculator, every model averaged fewer searches per household and finished faster at the median. GPT-6 Luna's median time per household fell from 52.4 seconds to 19.6, and Claude Sonnet 5.5's from 46.4 to 20.9. At December 2026 list prices, the mean cost of a household's final conversation fell for Luna, Sonnet, Hydrogen and Opus; all 120 of Luna's calculator conversations cost $0.47 together. Sol's stayed at $0.22 per household, a change of less than a cent, and Neon's rose from about $0.93 to about $1.01. We counted each conversation's final attempt, over the households with a final record of both conversations: 120 for each other model and 115 for Neon. We priced every OpenAI search-tool action as a search, so we may overstate OpenAI's search costs."
+    },
+    {
+      "kind": "heading",
+      "text": "Conclusion"
+    },
+    {
+      "kind": "paragraph",
+      "text": "When we gave the six models a calculator that runs PolicyEngine, their average agreement with PolicyEngine rose about 20.5 points. Every model also averaged fewer searches with it and finished faster at the median. PolicyEngine computes both the references and the calculator's answers, so this gain measures agreement with PolicyEngine, not with the law. The results describe these models on prompts that spell out each household's facts. The consumer apps add their own instructions, tools and limits, and people describing their own circumstances to a chatbot may leave out facts the calculator needs."
+    }
+  ],
+  "facts": {},
+  "data": [],
+  "boardSnapshot": "2026-12-06",
+  "release": "dashboard-data-20261206"
+}

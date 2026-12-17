@@ -1,3 +1,4 @@
+import webSearchAndACalculator from "./2026-12-17-web-search-and-a-calculator.json";
 import amazonErgoJoinsTheBoard from "./2026-12-06-amazon-ergo-joins-the-board.json";
 import fiveModelsJoinTheBoard from "./2026-12-04-five-models-join-the-board.json";
 import claudeFable52JoinsTheBoard from "./2026-11-13-claude-fable-5-2-joins-the-board.json";
@@ -57,6 +58,7 @@ export type PolicyBenchNote = {
 };
 
 export const notes = [
+  webSearchAndACalculator,
   amazonErgoJoinsTheBoard,
   fiveModelsJoinTheBoard,
   claudeFable52JoinsTheBoard,
