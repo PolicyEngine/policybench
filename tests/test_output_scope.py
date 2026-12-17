@@ -25,11 +25,18 @@ def test_known_local_taxes_are_recognized():
         assert not output_scope.is_local_component(name)
     assert output_scope.is_local_component("pa_philadelphia_wage_tax")
     assert output_scope.is_local_component("in_local_income_tax_before_credits")
+    assert output_scope.is_local_component("in_county_tax")
     assert output_scope.is_local_component("ca_sf_wftc")
     # SALT variables carry "state_and_local" and are state entries.
     assert not output_scope.is_local_component(
         "va_capped_state_and_local_sales_or_income_tax"
     )
+
+
+def test_both_installed_local_aggregates_are_recognized_without_name_hints(monkeypatch):
+    monkeypatch.setattr(output_scope, "LOCAL_NAME_FRAGMENTS", ())
+    assert output_scope.is_local_component("nyc_income_tax")  # SALT aggregate only
+    assert output_scope.is_local_component("ny_yonkers_income_tax")  # pre-refund only
 
 
 @settings(max_examples=200, deadline=None)
@@ -175,37 +182,68 @@ def test_installed_engine_lists_no_local_entry_the_adapter_misses(path):
     assert not output_scope.local_components(output_scope.scoped_components(entries))
 
 
+def test_aggregates_read_from_a_parameter_path_are_recognized(monkeypatch):
+    """An upgrade that moves an aggregate's list into a parameter file still works."""
+    monkeypatch.setattr(output_scope, "variable_adds", lambda source: "gov.local.list")
+    monkeypatch.setattr(
+        output_scope, "installed_parameter_list", lambda path: ["some_town_levy"]
+    )
+    components = output_scope._installed_local_components.__wrapped__()
+    assert components == {"some_town_levy"}
+    monkeypatch.setattr(output_scope, "variable_adds", lambda source: None)
+    with pytest.raises(ValueError, match="no adds list"):
+        output_scope._installed_local_components.__wrapped__()
+
+
+def test_a_parameter_that_is_not_a_list_is_refused():
+    cap = "gov.irs.deductions.itemized.interest.mortgage.pre_tcja_origination_year"
+    with pytest.raises(TypeError, match="not a list"):
+        output_scope.installed_parameter_list(cap)
+
+
 def test_no_other_state_list_carries_a_local_entry():
-    """Every list feeding the two state outputs is scoped: the state income tax and
-    state refundable credit lists, and each state's refundable list they add."""
-    import importlib.util
-    from pathlib import Path
-
-    import yaml
-
-    spec = importlib.util.find_spec("policyengine_us")
-    root = Path(next(iter(spec.submodule_search_locations))) / "parameters"
-    scoped = {path.replace(".", "/") + ".yaml" for path in output_scope.SCOPED_LISTS}
-    hits = {}
-    for path in root.glob("gov/states/**/*.yaml"):
-        relative = str(path.relative_to(root))
-        data = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        if not isinstance(data, dict) or not isinstance(data.get("values"), dict):
+    """No list that can feed the two state outputs names an unscoped local entry:
+    neither a credit or income tax parameter list nor a variable's inline adds."""
+    root = output_scope.installed_engine_root()
+    parameters = root / "parameters"
+    lists = {}
+    for path in parameters.glob("gov/states/**/*.yaml"):
+        key = ".".join(path.relative_to(parameters).with_suffix("").parts)
+        # Formulas read some credit lists directly, so take every one by name. The
+        # household-level state_non_refundable_credits total feeds neither output.
+        if "refundable" not in key or key.endswith(".state_non_refundable_credits"):
             continue
         try:
-            in_force = output_scope.value_in_force(data["values"])
-        except ValueError:
+            entries = output_scope.installed_parameter_list(key)
+        except (KeyError, TypeError, ValueError):
+            continue  # a rate, an amount or a list not yet in force in 2026
+        lists[key] = entries
+
+    # Follow the variables those lists name, and every credit total, through adds.
+    sources = {p.stem: p for p in (root / "variables/gov/states").rglob("*.py")}
+    feeders = {name for entries in lists.values() for name in entries}
+    feeders.update(name for name in sources if "refundable" in name)
+    feeders.discard("state_non_refundable_credits")
+    while feeders:
+        name = feeders.pop()
+        source = sources.pop(name, None)
+        if source is None or output_scope.is_local_component(name):
             continue
-        if not isinstance(in_force, list):
-            continue
-        local = output_scope.local_components(str(x) for x in in_force)
-        # Refundable lists feed state_refundable_credits and each state's
-        # nonrefundable list reduces its income tax before refundable credits. The
-        # household-level state_non_refundable_credits aggregate feeds no output.
-        feeds_output = (
-            "refundable" in relative or "income_tax_before_refundable" in relative
-        ) and not relative.endswith("household/state_non_refundable_credits.yaml")
-        if local and feeds_output:
-            hits["gov/" + relative.split("gov/", 1)[-1]] = local
-    unscoped = {k: v for k, v in hits.items() if k not in scoped}
-    assert not unscoped, unscoped
+        key, adds = name, output_scope.variable_adds(source)
+        if isinstance(adds, str):
+            key, adds = adds, output_scope.installed_parameter_list(adds)
+        if adds:
+            lists[key] = adds
+            feeders.update(adds)
+
+    # One list of each kind: both aggregates, a named list and two inline ones.
+    assert output_scope.SCOPED_LISTS.keys() <= lists.keys()
+    assert "gov.states.ks.tax.income.credits.nonrefundable_before_eitc" in lists
+    assert "nj_property_tax_credit" in lists["nj_refundable_credits"]
+    assert "wa_capital_gains_tax" in lists["wa_income_tax_before_refundable_credits"]
+    unscoped = {
+        key: output_scope.local_components(entries)
+        for key, entries in lists.items()
+        if key not in output_scope.SCOPED_LISTS
+    }
+    assert not any(unscoped.values()), {k: v for k, v in unscoped.items() if v}

@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 
 TOLERANCE = 1.0
 BASELINE_TOLERANCE = 1e-3
-NOOP_TOLERANCE = 1e-9
+VALUE_TOLERANCE = 1e-9
 FIXED_POINT_TOLERANCE = 0.005
 MAX_FIXED_POINT_ITERATIONS = 25
 LITERAL = "literal"
@@ -262,9 +262,8 @@ class UnlistedEstimate:
     why_unlisted: str
     found_in: str
     readings: tuple[Reading, ...]
-    # Phrases an exclusion record's prose ``unlisted_input`` uses for this input,
-    # so a record that names it in words still counts as naming it.
-    record_phrases: tuple[str, ...] = ()
+    # Exact first clauses of frozen prose ``unlisted_input`` records.
+    record_texts: tuple[str, ...] = ()
 
     def reading(self, reading_id: str) -> Reading:
         for reading in self.readings:
@@ -280,7 +279,7 @@ class UnlistedEstimate:
             "engine_behavior": self.engine_behavior,
             "why_unlisted": self.why_unlisted,
             "found_in": self.found_in,
-            "record_phrases": list(self.record_phrases),
+            "record_texts": list(self.record_texts),
             "readings": [
                 {"id": r.id, "kind": r.kind, "description": r.description}
                 for r in self.readings
@@ -429,25 +428,39 @@ class HouseholdContext:
         value = values[index]
         return value if isinstance(value, str) else float(value)
 
-    def is_noop(self, override: Override) -> bool:
-        """Whether every value ``override`` sets equals the reference's own value.
-
-        Setting an input to the value the engine computes for it leaves every
-        output unchanged, so such a reading needs no simulation.
-        """
+    def matches_reference(self, override: Override) -> bool:
+        """Whether every override value equals the supplied or computed baseline."""
         for entity, person, variable, value in override.items():
             current = self._baseline_value(entity, person, variable)
             if isinstance(current, str) or isinstance(value, str):
                 if str(current) != str(value):
                     return False
-            elif abs(float(current) - float(value)) > NOOP_TOLERANCE:
+            elif abs(float(current) - float(value)) > VALUE_TOLERANCE:
+                return False
+        return True
+
+    def is_noop(self, override: Override) -> bool:
+        """Skip simulation only when the situation already supplies every setting.
+
+        Some formulas, including sales-tax geography, distinguish an explicit
+        input from a calculated default even when their values match.
+        """
+        for entity, person, variable, value in override.items():
+            if entity == "person":
+                unit = self.situation["people"][person]
+            else:
+                (unit,) = self.situation[_GROUPS[entity]].values()
+            supplied = unit.get(variable, {})
+            if self.period not in supplied or not _same_value(
+                supplied[self.period], value
+            ):
                 return False
         return True
 
     def simulate(self, override: Override, *, cache: bool = True) -> Any:
         """The household under ``override``. Kept for reuse unless ``cache`` is off
         (the county reading's hundreds of variants keep only their outputs)."""
-        if override.is_empty() or self.is_noop(override):
+        if self.is_noop(override):
             return self.baseline
         key = override.key()
         if key in self._cache:
@@ -633,17 +646,8 @@ def _is_disabled(ctx: HouseholdContext) -> dict[str, bool]:
 
 
 def _pre_tcja_mortgage(ctx: HouseholdContext) -> list[ReadingPlan]:
-    # deductible_mortgage_interest_tax_unit is the only variable that reads the
-    # origination years; it is interest times a deductible share, min(1, capped
-    # balance / balance), which raising a cap cannot lower. Where the share is
-    # already 1 (deductible equals interest), every output is unchanged, so no
-    # simulation is needed. Testing the share, not non-deductible interest, keeps
-    # this exact for negative interest too.
-    interest = ctx.total(ctx.baseline, "home_mortgage_interest_tax_unit")
-    deductible = ctx.total(ctx.baseline, "deductible_mortgage_interest_tax_unit")
-    capped = interest - deductible
-    if abs(capped) <= NOOP_TOLERANCE:
-        return []
+    # The federal share applies to interest plus points. Hawaii and New York
+    # also read the years directly, so try every positive-balance mortgage.
     year = int(
         ctx.engine.parameter(
             "gov.irs.deductions.itemized.interest.mortgage.pre_tcja_origination_year",
@@ -656,6 +660,7 @@ def _pre_tcja_mortgage(ctx: HouseholdContext) -> list[ReadingPlan]:
             values[f"{prefix}_home_mortgage_origination_year"] = year
     if not values:
         return []
+    capped = ctx.total(ctx.baseline, "non_deductible_mortgage_interest_tax_unit")
     return [
         ReadingPlan(
             Override(tax_unit=values),
@@ -697,7 +702,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             "(26 U.S.C. 164(a)(3), (b)(5))."
         ),
         found_in="reference_audit 2026-10-05 (PR #191)",
-        record_phrases=("state income tax withheld or paid",),
+        record_texts=("state income tax withheld or paid during 2026",),
         readings=(
             Reading(
                 id="zero",
@@ -772,7 +777,9 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             "prompt says not to infer unlisted expenses or health coverage."
         ),
         found_in="reference_audit 2026-10-05 (variants.py no_part_b)",
-        record_phrases=("Medicare Part B premium", "Medicare enrollment"),
+        record_texts=(
+            "Medicare enrollment and a Medicare Part B premium paid during 2026",
+        ),
         readings=(
             Reading(
                 id="zero",
@@ -810,7 +817,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
         found_in=(
             "reference_audit 2026-09-28 (latest_md_local_output_scope) and 2026-10-05"
         ),
-        record_phrases=("county of residence",),
+        record_texts=("county of residence (Indiana county income tax)",),
         readings=(
             Reading(
                 id="each_county",
@@ -987,9 +994,9 @@ def select_estimates(ids: Sequence[str] | None) -> tuple[UnlistedEstimate, ...]:
 def combined_literal_plan(
     ctx: HouseholdContext, estimates: Sequence[UnlistedEstimate]
 ) -> list[ReadingPlan]:
-    """Every literal reading at once: the household exactly as the prompt lists it.
+    """Combine literal readings when at least two change baseline input values.
 
-    Some estimates only matter together; the federal SALT deduction falls back to
+    Some estimates only matter together. The federal SALT deduction falls back to
     the local sales tax estimate only once the withholding estimate is gone.
     """
     override = Override()
@@ -1004,7 +1011,7 @@ def combined_literal_plan(
                     f"literal reading {estimate.id}/{reading.id} must be one override"
                 )
             for plan in plans:
-                if ctx.is_noop(plan.override):
+                if ctx.matches_reference(plan.override):
                     continue
                 override = override.merged(plan.override)
                 parts.append(f"{estimate.id}/{reading.id}")
@@ -1039,6 +1046,19 @@ class HouseholdJob:
     estimate_ids: tuple[str, ...]
     combined: bool = True
     tolerance: float = TOLERANCE
+
+    @property
+    def scenario_id(self) -> str:
+        return json.loads(self.scenario_json)["id"]
+
+    def checkpoint_spec(self) -> dict[str, Any]:
+        """The requested work, in the same form it takes on disk."""
+        return {
+            "estimate_ids": list(self.estimate_ids),
+            "combined": self.combined,
+            "tolerance": self.tolerance,
+            "variables": list(self.variables),
+        }
 
 
 def _reading_record(
@@ -1118,22 +1138,23 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         locality's own rules. One that still moves (NY SNAP's utility allowance
         region reads the county directly) depends on the county itself.
         """
-        if any(engine.variable_entity(f) != "household" for f in switched_on):
+        if not switched_on or any(
+            engine.variable_entity(f) != "household" for f in switched_on
+        ):
+            return []
+        changed = [v for v, value in values.items() if moved(v, value)]
+        if not changed:
             return []
         held = override.merged(Override(household={f: False for f in switched_on}))
         held_values = ctx.outputs(ctx.simulate(held, cache=False))
-        return sorted(
-            variable
-            for variable, value in values.items()
-            if moved(variable, value) and not moved(variable, held_values[variable])
-        )
+        return sorted(v for v in changed if not moved(v, held_values[v]))
 
     estimates = [ESTIMATES_BY_ID[i] for i in job.estimate_ids]
     readings = []
     output_cache: dict[str, tuple[dict[str, float], list[str], list[str]]] = {}
 
     def record_reading(estimate_id: str, reading_id: str, kind: str, plan: ReadingPlan):
-        noop = plan.override.is_empty() or ctx.is_noop(plan.override)
+        noop = ctx.is_noop(plan.override)
         outputs = None
         localities: list[str] = []
         locality_outputs: list[str] = []
@@ -1146,7 +1167,7 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
                 values = ctx.outputs(simulation)
                 switched_on = sorted(localities_on(simulation) - baseline_localities)
                 only = locality_only(plan.override, switched_on, values)
-                output_cache[key] = (values, switched_on, only if switched_on else [])
+                output_cache[key] = (values, switched_on, only)
             outputs, localities, locality_outputs = output_cache[key]
         readings.append(
             _reading_record(
@@ -1350,22 +1371,21 @@ def reproduces(reference: float, value: float, *, binary: bool) -> bool:
 
 
 def exclusion_names_inputs(
-    record: dict | None, inputs: Iterable[str], phrases: Iterable[str] = ()
+    record: dict | None, inputs: Iterable[str], record_texts: Iterable[str] = ()
 ) -> bool:
     """Whether an exclusion record's ``unlisted_input`` names an estimate's input.
 
-    An engine name matches as a whole identifier, so ``county`` does not match
-    ``county_fips``. Records written in prose ("state income tax withheld or paid
-    during 2026") match one of the estimate's ``record_phrases``, ignoring case.
+    A name containing an underscore can appear as a token anywhere in the
+    record. A bare name such as ``county`` must be the entire field. For prose,
+    match the clause before the first comma exactly against ``record_texts``.
     """
     if not record:
         return False
     text = str(record.get("unlisted_input") or "")
-    tokens = set(re.findall(r"[A-Za-z0-9_]+", text))
-    if any(name in tokens for name in inputs):
+    if text.partition(",")[0] in record_texts:
         return True
-    lowered = text.lower()
-    return any(phrase.lower() in lowered for phrase in phrases)
+    tokens = set(re.findall(r"[A-Za-z0-9_]+", text))
+    return any(text == name or ("_" in name and name in tokens) for name in inputs)
 
 
 def _acknowledgement_key(entry: dict) -> tuple[str, str, str, str]:
@@ -1418,14 +1438,14 @@ def _acknowledgement_for(
 def _estimate_inputs(
     estimate_id: str, parts: Sequence[str] = ()
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """An estimate's engine inputs and record phrases (every part's, if combined)."""
+    """An estimate's engine inputs and record texts (every part's, if combined)."""
     if estimate_id == COMBINED_ESTIMATE:
         estimates = [ESTIMATES_BY_ID[part.split("/")[0]] for part in parts]
     else:
         estimates = [ESTIMATES_BY_ID[estimate_id]]
     inputs = tuple(name for e in estimates for name in e.engine_inputs)
-    phrases = tuple(phrase for e in estimates for phrase in e.record_phrases)
-    return inputs, phrases
+    record_texts = tuple(text for e in estimates for text in e.record_texts)
+    return inputs, record_texts
 
 
 @dataclass
@@ -1437,6 +1457,16 @@ class SweepReport:
     summary: dict[str, Any]
 
 
+BASELINE_COLUMNS = [
+    "scenario_id",
+    "state",
+    "variable",
+    "reference",
+    "baseline",
+    "reproduces",
+    "scored",
+    "excluded_reason",
+]
 MOVE_COLUMNS = [
     "scenario_id",
     "state",
@@ -1501,10 +1531,13 @@ def evaluate(
         for reading in result["readings"]:
             moved_here = 0
             parts = reading["detail"].get("parts", ())
-            inputs, phrases = _estimate_inputs(reading["estimate"], parts)
+            inputs, record_texts = _estimate_inputs(reading["estimate"], parts)
             outputs = reading["outputs"]
             if outputs is not None:
                 for variable, value in sorted(outputs.items()):
+                    if variable not in result["baseline"]:
+                        # The coverage gate reports the missing comparison.
+                        continue
                     base = result["baseline"][variable]
                     value_rows.append(
                         {
@@ -1525,7 +1558,7 @@ def evaluate(
                     moved_here += 1
                     key = (sid, variable)
                     record = exclusions.get(key)
-                    names_input = exclusion_names_inputs(record, inputs, phrases)
+                    names_input = exclusion_names_inputs(record, inputs, record_texts)
                     ack = _acknowledgement_for(
                         acknowledgements,
                         sid,
@@ -1585,7 +1618,7 @@ def evaluate(
                 }
             )
 
-    baseline = pd.DataFrame(baseline_rows)
+    baseline = pd.DataFrame(baseline_rows, columns=BASELINE_COLUMNS)
     moves = pd.DataFrame(move_rows, columns=MOVE_COLUMNS)
     readings = pd.DataFrame(reading_rows)
     values = pd.DataFrame(value_rows)
@@ -1600,7 +1633,7 @@ def summarize(
     readings: pd.DataFrame,
 ) -> dict[str, Any]:
 
-    mismatched = baseline[~baseline["reproduces"] & baseline["scored"]]
+    mismatched = baseline.loc[~baseline["reproduces"] & baseline["scored"]]
     scope = [
         {"scenario_id": r["scenario_id"], "local_taxes": r["local_taxes"]}
         for r in results
@@ -1874,47 +1907,68 @@ def build_jobs(
     return [job for _, _, job in jobs]
 
 
+def _package_sha256() -> str:
+    """One digest of the policybench package: its code and output specs.
+
+    The household builder, the output mapping and the readings all live here, so a
+    household saved before a change to any of them is simulated again.
+    """
+    folder = Path(__file__).parent
+    digest = hashlib.sha256()
+    for path in sorted([*folder.rglob("*.py"), *folder.rglob("*.json")]):
+        digest.update(f"{path.relative_to(folder)} {_sha256(path)}\n".encode())
+    return digest.hexdigest()
+
+
 class Checkpoint:
     """Each finished household's result, saved as it arrives, for ``--resume``.
 
-    A sweep of every county takes the better part of an hour on a shared host; a
-    stopped or timed-out run keeps the households it finished. A resume reuses
-    them only when the run's fingerprint (engine versions, fix files, scenarios,
-    estimates and options) matches.
+    A directory can hold households from several runs, so each file carries the
+    fingerprint of the run and the spec of the job that produced it, and a resume
+    reuses only the files whose both match. ``_fingerprint.json`` records the latest
+    run for inspection; nothing reads it back.
     """
 
-    def __init__(self, folder: Path, fingerprint: dict[str, Any]):
-        self.folder = Path(folder)
+    def __init__(
+        self, folder: Path, fingerprint: dict[str, Any], jobs: Sequence[HouseholdJob]
+    ):
+        self.folder = folder
         self.fingerprint = fingerprint
-
-    def _fingerprint_path(self) -> Path:
-        return self.folder / "_fingerprint.json"
-
-    def save(self, result: dict[str, Any]) -> None:
+        self.jobs = {job.scenario_id: job.checkpoint_spec() for job in jobs}
         self.folder.mkdir(parents=True, exist_ok=True)
-        fp = self._fingerprint_path()
-        if not fp.exists():
-            fp.write_text(json.dumps(self.fingerprint, sort_keys=True), "utf-8")
-        target = self.folder / f"{result['scenario_id']}.json"
+        self._write("_fingerprint", fingerprint)
+
+    def _metadata(self, sid: str) -> dict[str, Any]:
+        return {"fingerprint": self.fingerprint, "job": self.jobs[sid]}
+
+    def _write(self, name: str, data: dict[str, Any]) -> None:
+        target = self.folder / f"{name}.json"
         tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(result, default=_json_default), "utf-8")
+        tmp.write_text(json.dumps(data, default=_json_default), "utf-8")
         os.replace(tmp, target)
 
+    def save(self, result: dict[str, Any]) -> None:
+        sid = result["scenario_id"]
+        self._write(sid, {**self._metadata(sid), "result": result})
+
     def load(self) -> dict[str, dict[str, Any]]:
-        fp = self._fingerprint_path()
-        if not fp.exists():
-            return {}
-        saved = json.loads(fp.read_text("utf-8"))
-        if saved != json.loads(json.dumps(self.fingerprint, sort_keys=True)):
-            raise SystemExit(
-                f"{self.folder} holds households from a different run "
-                "(engine, fix files, scenarios, estimates or options differ); "
-                "use a fresh --out-dir or drop --resume"
-            )
-        return {
-            path.stem: json.loads(path.read_text("utf-8"))
-            for path in sorted(self.folder.glob("scenario_*.json"))
-        }
+        done = {}
+        for sid in self.jobs:
+            path = self.folder / f"{sid}.json"
+            try:
+                saved = json.loads(path.read_text("utf-8"))
+            except (FileNotFoundError, json.JSONDecodeError):
+                continue
+            if not isinstance(saved, dict):
+                continue
+            result = saved.pop("result", None)
+            if (
+                saved == self._metadata(sid)
+                and isinstance(result, dict)
+                and result.get("scenario_id") == sid
+            ):
+                done[sid] = result
+        return done
 
 
 def _resolve(run_dir: Path, explicit: str | None, name: str) -> Path:
@@ -1979,17 +2033,6 @@ def run(args) -> int:
         combined=not args.no_combined,
         tolerance=args.tolerance,
     )
-    # Every reference row of the swept households must be recomputed, or the
-    # baseline gate would pass over the rows a program expansion dropped.
-    swept = set(scenarios["scenario_id"])
-    expected = {key for key in reference.index if key[0] in swept}
-    planned = {
-        (json.loads(job.scenario_json)["id"], variable)
-        for job in jobs
-        for variable in job.variables
-    }
-    not_recomputed = sorted(expected - planned)
-
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     fix = Path(args.fix) if args.fix else None
@@ -2013,6 +2056,8 @@ def run(args) -> int:
             {
                 "policyengine_us": _package_version("policyengine-us"),
                 "policyengine_core": _package_version("policyengine-core"),
+                "policybench_sha256": _package_sha256(),
+                "fix": fix.name if fix else None,
                 "fix_files_sha256": fix_files,
                 "scenarios_sha256": _sha256(scenarios_path),
                 "output_scope_adapter": not args.no_output_scope_adapter,
@@ -2021,9 +2066,10 @@ def run(args) -> int:
                 "combined": not args.no_combined,
                 "tolerance": args.tolerance,
             },
+            jobs,
         )
         done = checkpoint.load() if args.resume else {}
-        todo = [j for j in jobs if json.loads(j.scenario_json)["id"] not in done]
+        todo = [job for job in jobs if job.scenario_id not in done]
         print(
             f"policyengine-us {_package_version('policyengine-us')}; "
             f"{len(jobs)} households ({len(done)} resumed); {len(estimates)} "
@@ -2040,7 +2086,13 @@ def run(args) -> int:
 
     report = evaluate(results, reference, exclusions, acknowledgements, args.tolerance)
     summary = report.summary
-    summary["reference_rows_not_recomputed"] = [list(key) for key in not_recomputed]
+    # Count only actual baseline values, including those restored from disk.
+    swept = set(scenarios["scenario_id"])
+    expected = {key for key in reference.index if key[0] in swept}
+    actual = set(zip(report.baseline["scenario_id"], report.baseline["variable"]))
+    summary["reference_rows_not_recomputed"] = [
+        list(key) for key in sorted(expected - actual)
+    ]
     summary["run"] = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "policyengine_us": _package_version("policyengine-us"),
@@ -2227,5 +2279,5 @@ def add_arguments(parser) -> None:
     parser.add_argument(
         "--no-combined",
         action="store_true",
-        help="Skip the reading that applies every literal reading at once",
+        help="Skip the reading that combines literal changes to baseline values",
     )

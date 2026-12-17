@@ -240,6 +240,9 @@ class FakeSimulation:
 
     def _v_local_sales_tax(self):
         share = 0.0 if self.state in NO_LOCAL_SALES_TAX_STATES else 0.2
+        # NY switches from a statewide rate to a county rate for supplied counties.
+        if self.state == "NY" and "county" in self.household:
+            share = 0.1
         return self._unit(
             self.tax_unit,
             "local_sales_tax",
@@ -273,17 +276,27 @@ class FakeSimulation:
             self.tax_unit, "second_home_mortgage_origination_year", lambda: 0
         )
 
+    def _mortgage_interest_and_points(self):
+        return (
+            self._sum("home_mortgage_interest_tax_unit")
+            + self._person("home_mortgage_points", 0).sum()
+            + self._person("second_residence_mortgage_points", 0).sum()
+        )
+
     def _v_deductible_mortgage_interest_tax_unit(self):
-        interest = self._sum("home_mortgage_interest_tax_unit")
-        balance = self._sum("first_home_mortgage_balance")
-        year = self._sum("first_home_mortgage_origination_year")
-        cap = 1_000_000.0 if 0 < year <= 2017 else 750_000.0
+        balance = pre_tcja = 0.0
+        for prefix in ("first", "second"):
+            loan = self._sum(f"{prefix}_home_mortgage_balance")
+            balance += loan
+            if 0 < self._sum(f"{prefix}_home_mortgage_origination_year") <= 2017:
+                pre_tcja += loan
+        cap = max(750_000.0, min(pre_tcja, 1_000_000.0))
         share = min(1.0, cap / balance) if balance > 0 else 1.0
-        return np.array([interest * share])
+        return np.array([self._mortgage_interest_and_points() * share])
 
     def _v_non_deductible_mortgage_interest_tax_unit(self):
-        interest = self._sum("home_mortgage_interest_tax_unit")
-        return np.array([interest - self._sum("deductible_mortgage_interest_tax_unit")])
+        deductible = self._sum("deductible_mortgage_interest_tax_unit")
+        return np.array([max(0.0, self._mortgage_interest_and_points() - deductible)])
 
     def _v_income_tax_before_refundable_credits(self):
         # The federal output's engine variable.
@@ -319,7 +332,9 @@ class FakeSimulation:
 
     def _v_home_mortgage_interest_tax_unit(self):
         # As in the engine since #9605: the person-level input carries the interest.
-        return np.array([self._sum("home_mortgage_interest")])
+        total = self._sum("home_mortgage_interest")
+        total += self._person("second_residence_mortgage_interest", 0).sum()
+        return np.array([total])
 
     def _v_home_mortgage_interest(self):
         return self._person("home_mortgage_interest", 0)
@@ -343,7 +358,11 @@ class FakeSimulation:
         return np.array([max(0.0, amount)])
 
     def _v_state_refundable_credits(self):
-        return self._unit(self.tax_unit, "state_refundable_credits", lambda: 0)
+        # Toy renter's credit of 10% of rent with a qualifying CRP.
+        credit = 0.0
+        if self.state == "MN" and self._sum("mn_renters_credit_qualifying_crp"):
+            credit = 0.1 * self._sum("pre_subsidy_rent")
+        return self._unit(self.tax_unit, "state_refundable_credits", lambda: credit)
 
     # benefits
     def _v_snap(self):
@@ -734,10 +753,10 @@ def test_a_diverging_fixed_point_is_reported_not_hidden():
     )
 
 
-def test_readings_that_change_nothing_are_not_simulated():
-    # Texas has no income tax: the withholding estimate is already 0, and so is
-    # the liability, so all three withholding readings are no-ops.
-    scenario = make_scenario(state="TX")
+def test_readings_that_repeat_supplied_values_are_not_simulated():
+    scenario = make_scenario(
+        state="TX", tax_unit_inputs={"state_withheld_income_tax": 0}
+    )
     result = sweep.sweep_household(
         make_job(scenario, ["state_withheld_income_tax"], combined=False),
         make_engine(),
@@ -748,15 +767,35 @@ def test_readings_that_change_nothing_are_not_simulated():
     assert result["simulations"] == 1
 
 
-def test_local_sales_tax_reading_is_a_noop_where_the_engine_already_has_none():
+def test_computed_zero_local_sales_tax_still_needs_a_simulation():
     ct = sweep.sweep_household(
         make_job(make_scenario(state="CT"), ["local_sales_tax"]), make_engine()
     )
-    md = sweep.sweep_household(
-        make_job(make_scenario(state="MD"), ["local_sales_tax"]), make_engine()
+    (reading,) = readings_of(ct, "local_sales_tax")
+    assert not reading["noop"]
+    assert reading["outputs"] == ct["baseline"]
+    assert ct["simulations"] == 2
+
+
+@settings(max_examples=60, deadline=None)
+@given(income=amounts, supplied=st.booleans(), changed=st.booleans())
+def test_matching_the_reference_only_allows_skipping_supplied_inputs(
+    income, supplied, changed
+):
+    scenario = make_scenario(income=income)
+    situation = scenario.to_pe_household()
+    if supplied:
+        situation["households"]["household"]["county"] = {YEAR: FIRST_COUNTY["MD"]}
+    engine = make_engine()
+    ctx = sweep.HouseholdContext(
+        scenario, situation, [], engine, baseline=engine.simulate(situation)
     )
-    assert readings_of(ct, "local_sales_tax")[0]["noop"]
-    assert not readings_of(md, "local_sales_tax")[0]["noop"]
+    override = sweep.Override(
+        people={"head": {"employment_income": income + int(changed)}},
+        household={"county": FIRST_COUNTY["MD"]},
+    )
+    assert ctx.matches_reference(override) == (not changed)
+    assert ctx.is_noop(override) == (supplied and not changed)
 
 
 def test_part_b_reading_zeroes_only_people_with_a_modeled_premium():
@@ -794,14 +833,10 @@ def test_forty_hours_applies_only_to_people_without_stated_hours():
     assert reading["outputs"]["snap"] == 1_200.0
 
 
-def test_pre_tcja_reading_runs_only_where_the_cap_binds():
+def test_pre_tcja_reading_changes_deductible_interest_when_the_cap_binds():
     capped = make_scenario(
         head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": 45_000.0},
         tax_unit_inputs={"first_home_mortgage_balance": 900_000.0},
-    )
-    under = make_scenario(
-        head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": 15_000.0},
-        tax_unit_inputs={"first_home_mortgage_balance": 300_000.0},
     )
     result = sweep.sweep_household(
         make_job(capped, ["mortgage_origination_year"]), make_engine()
@@ -822,16 +857,72 @@ def test_pre_tcja_reading_runs_only_where_the_cap_binds():
     moved = sweep.sweep_household(
         make_job(negative, ["mortgage_origination_year"]), make_engine()
     )
-    assert len(readings_of(moved, "mortgage_origination_year")) == 1
+    (negative_reading,) = readings_of(moved, "mortgage_origination_year")
+    assert negative_reading["detail"]["capped_interest"] == 0
     base = result["baseline"]["federal_income_tax_before_refundable_credits"]
     assert reading["outputs"]["federal_income_tax_before_refundable_credits"] < base
-    none = sweep.sweep_household(
-        make_job(under, ["mortgage_origination_year"]), make_engine()
+
+
+@pytest.mark.parametrize(
+    "first, second, expected",
+    [
+        (0, 0, {}),
+        (300_000, 0, {"first_home_mortgage_origination_year": 2017}),
+        (0, 100_000, {"second_home_mortgage_origination_year": 2017}),
+        (
+            300_000,
+            100_000,
+            {
+                "first_home_mortgage_origination_year": 2017,
+                "second_home_mortgage_origination_year": 2017,
+            },
+        ),
+    ],
+)
+def test_pre_tcja_sets_every_positive_balance_even_below_the_cap(
+    first, second, expected
+):
+    scenario = make_scenario(
+        tax_unit_inputs={
+            "first_home_mortgage_balance": first,
+            "second_home_mortgage_balance": second,
+        },
     )
-    assert readings_of(none, "mortgage_origination_year") == []
+    result = sweep.sweep_household(
+        make_job(scenario, ["mortgage_origination_year"]), make_engine()
+    )
+    readings = readings_of(result, "mortgage_origination_year")
+    if expected:
+        (reading,) = readings
+        assert reading["override"] == {"tax_unit": expected}
+        assert not reading["noop"]
+    else:
+        assert readings == []
 
 
-def test_county_reading_tries_every_other_county_of_the_state():
+def test_pre_tcja_moves_tax_when_points_mask_the_interest_cap():
+    # A 75% share of interest plus points equals the interest alone.
+    scenario = make_scenario(
+        head_inputs={
+            "is_tax_unit_head": True,
+            "home_mortgage_interest": 30_000.0,
+            "home_mortgage_points": 10_000.0,
+        },
+        tax_unit_inputs={"first_home_mortgage_balance": 1_000_000.0},
+    )
+    deduction = "deductible_mortgage_interest_tax_unit"
+    result = sweep.sweep_household(
+        make_job(scenario, ["mortgage_origination_year"], programs=[FED, deduction]),
+        make_engine(),
+    )
+    (reading,) = readings_of(result, "mortgage_origination_year")
+    assert result["baseline"][deduction] == 30_000
+    assert reading["detail"]["capped_interest"] == 10_000
+    assert reading["outputs"][deduction] == 40_000
+    assert reading["outputs"][FED] == result["baseline"][FED] - 2_000
+
+
+def test_each_unflagged_county_is_simulated_exactly_once():
     engine = make_engine()
     assert engine.counties("MD") == [
         "ALLEGANY_COUNTY_MD",
@@ -842,9 +933,26 @@ def test_county_reading_tries_every_other_county_of_the_state():
     result = sweep.sweep_household(make_job(scenario, ["county"]), engine)
     readings = readings_of(result, "county")
     assert [r["variant"] for r in readings] == engine.counties("MD")
-    by_county = {r["variant"]: r for r in readings}
-    assert by_county["ALLEGANY_COUNTY_MD"]["noop"]
-    assert not by_county["WORCESTER_COUNTY_MD"]["noop"]
+    assert all(not reading["noop"] for reading in readings)
+    assert result["simulations"] == FakeSimulation.instances == 4  # baseline + 3
+
+
+def test_supplying_the_default_county_changes_sales_tax_for_an_itemizer():
+    scenario = make_scenario(
+        state="NY",
+        head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": 20_000},
+    )
+    result = sweep.sweep_household(
+        make_job(scenario, ["county"], programs=[FED]), make_engine()
+    )
+    default = readings_of(result, "county")[0]
+    assert default["variant"] == FIRST_COUNTY["NY"]
+    assert not default["noop"]
+    # Local tax drops from 20% to 10% of $800, raising federal tax by 20% of $80.
+    assert default["outputs"][FED] == result["baseline"][FED] + 16
+    report = sweep.evaluate([result], frame([result]), {})
+    moves = report.moves.set_index("variant")
+    assert moves.loc[FIRST_COUNTY["NY"], "status"] == "scored"
 
 
 def test_county_states_limits_the_county_reading():
@@ -890,10 +998,12 @@ def test_only_moves_the_locality_alone_explains_are_labeled_prompt_rules_out():
 
 def test_crp_reading_applies_only_to_minnesota_renters():
     renter = {"is_tax_unit_head": True, "pre_subsidy_rent": 18_000.0}
+    credit = "state_refundable_credits"
     mn = sweep.sweep_household(
         make_job(
             make_scenario(state="MN", head_inputs=renter),
             ["mn_renters_credit_qualifying_crp"],
+            programs=[credit],
         ),
         make_engine(),
     )
@@ -901,7 +1011,21 @@ def test_crp_reading_applies_only_to_minnesota_renters():
     assert reading["override"] == {
         "tax_unit": {"mn_renters_credit_qualifying_crp": True}
     }
+    assert reading["kind"] == sweep.ALTERNATIVE
     assert reading["detail"] == {"pre_subsidy_rent": 18_000.0}
+    assert mn["baseline"][credit] == 0
+    assert reading["outputs"][credit] == 1_800
+    record = {
+        "reason_code": "reference_depends_on_unlisted_input",
+        "unlisted_input": (
+            "a qualifying Certificate of Rent Paid (mn_renters_credit_qualifying_crp)"
+        ),
+    }
+    key = (mn["scenario_id"], credit)
+    for exclusions, status in (({key: record}, "excluded_same_input"), ({}, "scored")):
+        report = sweep.evaluate([mn], frame([mn]), exclusions)
+        assert report.moves["status"].tolist() == [status]
+        assert report.moves["delta"].tolist() == [1_800]
     for scenario in (
         make_scenario(state="MN"),
         make_scenario(state="WI", head_inputs=renter),
@@ -939,9 +1063,11 @@ def test_ssdi_and_ssi_alternatives_target_the_right_people():
     head = {
         "is_tax_unit_head": True,
         "social_security_disability": 12_000.0,
-        "is_disabled": True,
     }
-    scenario = make_scenario(head_inputs=head, income=0.0)
+    spouse = Person(
+        "spouse", 45, 0.0, {"is_tax_unit_spouse": True, "is_disabled": True}
+    )
+    scenario = make_scenario(head_inputs=head, income=0.0, spouse=spouse)
     result = sweep.sweep_household(
         make_job(
             scenario,
@@ -953,9 +1079,15 @@ def test_ssdi_and_ssi_alternatives_target_the_right_people():
         make_engine(),
     )
     months = readings_of(result, "months_receiving_social_security_disability")[0]
+    assert months["override"] == {
+        "people": {"head": {"months_receiving_social_security_disability": 24}}
+    }
     assert months["outputs"]["head_medicare_eligible"] == 1.0
     assert result["baseline"]["head_medicare_eligible"] == 0.0
     ssi = readings_of(result, "meets_ssi_disability_criteria")[0]
+    assert ssi["override"] == {
+        "people": {"spouse": {"meets_ssi_disability_criteria": True}}
+    }
     assert ssi["outputs"]["ssi"] == 5_000.0
 
 
@@ -1276,7 +1408,9 @@ def test_evaluate_flags_baseline_mismatches_on_scored_outputs_only():
     assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 0
 
 
-def test_scope_violations_and_unconverged_fixed_points_fail_the_run():
+@pytest.mark.parametrize("failure", ["scope_violations", "unconverged"])
+def test_scope_and_convergence_gates_fail_independently(failure):
+    local_taxes = {"nyc_income_tax_before_refundable_credits": 250.0}
     results = [
         result_for(
             "s1",
@@ -1286,22 +1420,28 @@ def test_scope_violations_and_unconverged_fixed_points_fail_the_run():
                     "state_withheld_income_tax",
                     "liability",
                     {FED: 1.0},
-                    converged=False,
+                    converged=failure != "unconverged",
                 )
             ],
-            local_taxes={"nyc_income_tax_before_refundable_credits": 250.0},
+            local_taxes=local_taxes if failure == "scope_violations" else {},
         )
     ]
     summary = sweep.evaluate(results, frame(results), {}).summary
-    assert summary["scope_violations"][0]["scenario_id"] == "s1"
-    assert summary["unconverged"] == [
-        {
-            "scenario_id": "s1",
-            "estimate": "state_withheld_income_tax",
-            "reading": "liability",
-        }
-    ]
-    assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 1
+    if failure == "scope_violations":
+        assert summary["scope_violations"] == [
+            {"scenario_id": "s1", "local_taxes": local_taxes}
+        ]
+        assert summary["unconverged"] == []
+    else:
+        assert summary["scope_violations"] == []
+        assert summary["unconverged"] == [
+            {
+                "scenario_id": "s1",
+                "estimate": "state_withheld_income_tax",
+                "reading": "liability",
+            }
+        ]
+    assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=False) == 1
 
 
 def test_exclusion_names_inputs_matches_the_record_text():
@@ -1309,50 +1449,74 @@ def test_exclusion_names_inputs_matches_the_record_text():
     assert sweep.exclusion_names_inputs(record, ["weekly_hours_worked_before_lsr"])
     assert not sweep.exclusion_names_inputs(record, ["county"])
     assert not sweep.exclusion_names_inputs(None, ["county"])
-    # Whole identifiers only: county_fips does not name county.
+    assert sweep.exclusion_names_inputs({"unlisted_input": "county"}, ["county"])
     fips = {"unlisted_input": "county_fips"}
     assert not sweep.exclusion_names_inputs(fips, ["county"])
     assert not sweep.exclusion_names_inputs(record, ["weekly_hours_worked"])
-    # A prose record matches an estimate's record phrase, ignoring case.
-    prose = {"unlisted_input": "State income tax withheld or paid during 2026, ..."}
-    salt = sweep.ESTIMATES_BY_ID["state_withheld_income_tax"]
-    assert sweep.exclusion_names_inputs(prose, salt.engine_inputs, salt.record_phrases)
-    assert not sweep.exclusion_names_inputs(prose, salt.engine_inputs)
+    prose = {"unlisted_input": "state income tax withheld or paid during 2026, ..."}
+    inputs, texts = sweep._estimate_inputs("state_withheld_income_tax")
+    assert sweep.exclusion_names_inputs(prose, inputs, texts)
+    assert not sweep.exclusion_names_inputs(prose, inputs)
 
 
-def test_every_unlisted_input_record_the_registry_covers_names_its_estimate():
-    """Each current reference_depends_on_unlisted_input record either names a
-    registered estimate (by engine name or record phrase) or is one of the
-    readings the registry does not cover: treatments of listed inputs and
-    output definitions, which need reforms, not input overrides."""
+@pytest.mark.parametrize(
+    "estimate, text",
+    [
+        ("medicare_part_b_premium", "Medicare enrollment date"),
+        ("county", "county sales tax rate"),
+        ("county", "county of residence (Indiana county income tax) rate"),
+        ("state_withheld_income_tax", "state income tax withheld or paid during 2025"),
+    ],
+)
+def test_exclusion_rejects_partial_prose_matches(estimate, text):
+    assert not sweep.exclusion_names_inputs(
+        {"unlisted_input": text}, *sweep._estimate_inputs(estimate)
+    )
+
+
+def test_exact_estimates_named_by_frozen_exclusions():
+    """Check all records, including those naming multiple estimates or none."""
     root = Path(__file__).resolve().parents[1]
     run = root / sweep.DEFAULT_RUN_DIR
     records = json.loads((run / "reference_exclusions.json").read_text())["exclusions"]
-    not_registrable = (
-        "survivor_benefits",
-        "relationship of an adult tax dependent",
-        "net investment income tax",
-        "employer deducts the employee share",
-        "which return",
-        "every return",
-        "occupies",
-        "prior-year deduction",
-        "who paid for the coverage",
-    )
-    for record in records:
-        if record["reason_code"] != "reference_depends_on_unlisted_input":
-            continue
-        named = [
+    assert len(records) == 50
+    named = {
+        (record["scenario_id"], record["variable"]): {
             e.id
             for e in sweep.ESTIMATES
-            if sweep.exclusion_names_inputs(record, e.engine_inputs, e.record_phrases)
-        ]
-        text = str(record.get("unlisted_input"))
-        assert named or any(phrase in text for phrase in not_registrable), (
-            record["scenario_id"],
-            record["variable"],
-            text,
-        )
+            if sweep.exclusion_names_inputs(record, *sweep._estimate_inputs(e.id))
+        }
+        for record in records
+    }
+    ssdi = "months_receiving_social_security_disability"
+    ssi = "meets_ssi_disability_criteria"
+    hours = "weekly_hours_worked_before_lsr"
+    withheld = "state_withheld_income_tax"
+    premium = "medicare_part_b_premium"
+    crp = "mn_renters_credit_qualifying_crp"
+    assert {key: ids for key, ids in named.items() if ids} == {
+        ("scenario_007", "head_medicare_eligible"): {ssdi},
+        ("scenario_073", "head_medicare_eligible"): {ssdi},
+        ("scenario_074", "head_medicare_eligible"): {ssdi},
+        ("scenario_079", "head_medicare_eligible"): {ssdi},
+        ("scenario_084", "head_medicare_eligible"): {ssdi},
+        ("scenario_023", "snap"): {ssi},
+        ("scenario_057", "snap"): {ssi},
+        ("scenario_100", "snap"): {ssi},
+        ("scenario_057", "ssi"): {ssi},
+        ("scenario_064", "ssi"): {ssi},
+        ("scenario_067", "ssi"): {ssi},
+        ("scenario_023", "head_medicaid_eligible"): {ssi},
+        ("scenario_056", "snap"): {hours},
+        ("scenario_112", "snap"): {hours},
+        ("scenario_022", FED): {withheld},
+        ("scenario_081", FED): {withheld},
+        ("scenario_114", FED): {withheld, premium},
+        ("scenario_114", STATE): {premium},
+        ("scenario_015", "local_income_tax"): {"county"},
+        ("scenario_067", "local_income_tax"): {"county"},
+        ("scenario_122", "state_refundable_credits"): {crp},
+    }
 
 
 def test_acknowledgements_require_the_key_fields(tmp_path):
@@ -1615,6 +1779,19 @@ def write_run(tmp_path, scenarios, engine, exclusions=()):
     return run
 
 
+def sweep_command(run, out):
+    return [
+        "policybench",
+        "unlisted-input-sweep",
+        "--run-dir",
+        str(run),
+        "--out-dir",
+        str(out),
+        "--workers",
+        "1",
+    ]
+
+
 def test_command_writes_every_artifact_and_gates_on_scored_moves(
     tmp_path, monkeypatch, capsys
 ):
@@ -1631,16 +1808,7 @@ def test_command_writes_every_artifact_and_gates_on_scored_moves(
     monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
     monkeypatch.setattr(sweep, "_county_count", lambda state: 3)
     out = tmp_path / "out"
-    argv = [
-        "policybench",
-        "unlisted-input-sweep",
-        "--run-dir",
-        str(run),
-        "--out-dir",
-        str(out),
-        "--workers",
-        "1",
-    ]
+    argv = sweep_command(run, out)
     monkeypatch.setattr("sys.argv", argv)
     main()
     for name in (
@@ -1695,6 +1863,83 @@ def test_command_writes_every_artifact_and_gates_on_scored_moves(
     main()
 
 
+def test_resume_after_a_different_run_preserves_the_scored_move(tmp_path, monkeypatch):
+    from policybench.cli import main
+
+    engine = make_engine()
+    scenario = make_scenario(
+        "scenario_007",
+        "ID",
+        head_inputs={"is_tax_unit_head": True, "social_security_disability": 12_000.0},
+    )
+    run = write_run(tmp_path, [scenario], engine)
+    monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
+    out = tmp_path / "out"
+    argv = sweep_command(run, out) + ["--strict", "--estimate"]
+    ssdi = argv + ["months_receiving_social_security_disability"]
+    monkeypatch.setattr("sys.argv", ssdi)
+    with pytest.raises(SystemExit) as fresh:
+        main()
+    assert fresh.value.code == 2
+    artifacts = {
+        name: pd.read_csv(out / name)
+        for name in ("baseline.csv", "readings.csv", "values.csv.gz", "moves.csv")
+    }
+    assert artifacts["moves.csv"]["variable"].tolist() == ["head_medicare_eligible"]
+
+    # Overwrite the same household with a different job that finds no move.
+    monkeypatch.setattr("sys.argv", argv + ["local_sales_tax"])
+    main()
+    assert pd.read_csv(out / "moves.csv").empty
+
+    monkeypatch.setattr("sys.argv", ssdi + ["--resume"])
+    with pytest.raises(SystemExit) as resumed:
+        main()
+    assert resumed.value.code == 2
+    for name, expected in artifacts.items():
+        pd.testing.assert_frame_equal(pd.read_csv(out / name), expected)
+
+
+def test_checkpoint_requires_both_the_fingerprint_and_job(tmp_path):
+    job = make_job(make_scenario("scenario_a"), ["county"], combined=False)
+    checkpoint = sweep.Checkpoint(tmp_path, {"policybench_sha256": "current"}, [job])
+    result = result_for("scenario_a", {FED: 10}, [])
+    checkpoint.save(result)
+    assert checkpoint.load() == {"scenario_a": result}
+    path = tmp_path / "scenario_a.json"
+    saved = json.loads(path.read_text())
+    assert saved["job"] == {
+        "estimate_ids": ["county"],
+        "combined": False,
+        "tolerance": sweep.TOLERANCE,
+        "variables": list(job.variables),
+    }
+    # The directory fingerprint stays current in all three cases.
+    for stale in (
+        {**saved, "fingerprint": {"policybench_sha256": "old"}},
+        {**saved, "job": {**saved["job"], "combined": True}},
+        result,  # Legacy files have no metadata.
+    ):
+        path.write_text(json.dumps(stale))
+        assert checkpoint.load() == {}
+
+
+def test_package_digest_changes_with_any_code_or_spec_file(tmp_path, monkeypatch):
+    package = tmp_path / "policybench"
+    package.mkdir()
+    for name in ("unlisted_input_sweep.py", "scenarios.py", "benchmark_specs.json"):
+        (package / name).write_text("{}")
+    monkeypatch.setattr(sweep, "__file__", str(package / "unlisted_input_sweep.py"))
+    digests = [sweep._package_sha256()]
+    assert digests == [sweep._package_sha256()]
+    for name in ("scenarios.py", "benchmark_specs.json"):
+        (package / name).write_text("{ }")
+        digests.append(sweep._package_sha256())
+    (package / "new.py").write_text("")
+    digests.append(sweep._package_sha256())
+    assert len(set(digests)) == 4
+
+
 def test_command_resumes_from_the_households_a_stopped_run_saved(tmp_path, monkeypatch):
     from policybench.cli import main
 
@@ -1708,21 +1953,18 @@ def test_command_resumes_from_the_households_a_stopped_run_saved(tmp_path, monke
     run = write_run(tmp_path, scenarios, engine)
     monkeypatch.setattr(sweep, "_county_count", lambda state: 3)
     out = tmp_path / "out"
-    argv = [
-        "policybench",
-        "unlisted-input-sweep",
-        "--run-dir",
-        str(run),
-        "--out-dir",
-        str(out),
-        "--workers",
-        "1",
-    ]
+    fixes = tmp_path / "fixes"
+    fixes.mkdir()
+    for name in ("one.py", "two.py"):
+        (fixes / name).write_text("reform = None\n")
+    argv = sweep_command(run, out) + ["--fix", str(fixes / "one.py")]
     monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
     monkeypatch.setattr("sys.argv", argv)
     main()
     saved = sorted(p.name for p in (out / "households").iterdir())
     assert saved == ["_fingerprint.json", "scenario_a.json", "scenario_b.json"]
+    household = json.loads((out / "households/scenario_a.json").read_text())
+    assert household["fingerprint"]["policybench_sha256"] == sweep._package_sha256()
     first = pd.read_csv(out / "moves.csv")
 
     # A stopped run left one household: the resume runs only the other.
@@ -1745,48 +1987,92 @@ def test_command_resumes_from_the_households_a_stopped_run_saved(tmp_path, monke
     assert built == []
     pd.testing.assert_frame_equal(pd.read_csv(out / "moves.csv"), first)
 
-    # Other options than the saved run's are refused.
-    monkeypatch.setattr("sys.argv", argv + ["--resume", "--estimate", "county"])
-    with pytest.raises(SystemExit, match="different run"):
-        main()
+    # Narrowing the selection reuses only the selected household.
+    monkeypatch.setattr("sys.argv", argv + ["--resume", "--scenario", "scenario_b"])
+    main()
+    assert built == []
+    assert set(pd.read_csv(out / "baseline.csv")["scenario_id"]) == {"scenario_b"}
+    assert json.loads((out / "summary.json").read_text())["households"] == 1
+
+    # Both modules were copied in both runs, so the file hashes are identical.
+    argv = sweep_command(run, out) + ["--fix", str(fixes / "two.py"), "--resume"]
+    monkeypatch.setattr("sys.argv", argv)
+    main()
+    assert len(built) == 1
+    assert Path(built.pop().fix_path).name == "two.py"
+
+    # A new requested output must be simulated and appear in the baseline.
+    reference = run / "reference_outputs.csv"
+    extra = {"scenario_id": "scenario_a", "variable": "local_income_tax", "value": 0}
+    pd.concat([pd.read_csv(reference), pd.DataFrame([extra])]).to_csv(
+        reference, index=False
+    )
+    (run / "reference_outputs.csv.meta.json").write_text(
+        json.dumps({"programs": PROGRAMS + ["local_income_tax"]})
+    )
+    main()
+    assert len(built) == 1
+    baseline = pd.read_csv(out / "baseline.csv").set_index(["scenario_id", "variable"])
+    assert baseline.loc[("scenario_a", "local_income_tax"), "baseline"] == 0
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["reference_rows_not_recomputed"] == []
 
 
+@pytest.mark.parametrize("source", ["unplanned", "worker", "empty"])
 def test_command_fails_when_a_reference_row_is_not_recomputed(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, source
 ):
     from policybench.cli import main
 
     engine = make_engine()
     run = write_run(tmp_path, [make_scenario("scenario_a", "TX")], engine)
     reference = pd.read_csv(run / "reference_outputs.csv")
-    extra = {"scenario_id": "scenario_a", "variable": "tanf", "value": 0.0}
-    pd.concat([reference, pd.DataFrame([extra])]).to_csv(
-        run / "reference_outputs.csv", index=False
-    )
+    missing = "tanf" if source == "unplanned" else "snap"
+    if source == "unplanned":
+        extra = {"scenario_id": "scenario_a", "variable": missing, "value": 0.0}
+        pd.concat([reference, pd.DataFrame([extra])]).to_csv(
+            run / "reference_outputs.csv", index=False
+        )
+    else:
+        if source == "empty":
+            reference[reference["variable"] == missing].to_csv(
+                run / "reference_outputs.csv", index=False
+            )
+        # The job requests SNAP, but the worker returns no SNAP baseline.
+        sweep_household = sweep.sweep_household
+
+        def incomplete_household(job, engine, patch):
+            result = sweep_household(job, engine, patch)
+            del result["baseline"][missing]
+            if source == "worker":
+                for reading in result["readings"]:
+                    if reading["outputs"] is not None:
+                        del reading["outputs"][missing]
+            return result
+
+        monkeypatch.setattr(sweep, "sweep_household", incomplete_household)
     monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
     monkeypatch.setattr(sweep, "_county_count", lambda state: 0)
     out = tmp_path / "out"
-    monkeypatch.setattr(
-        "sys.argv",
-        [
-            "policybench",
-            "unlisted-input-sweep",
-            "--run-dir",
-            str(run),
-            "--out-dir",
-            str(out),
-            "--workers",
-            "1",
-            "--estimate",
-            "local_sales_tax",
-        ],
-    )
+    argv = sweep_command(run, out) + ["--estimate", "local_sales_tax"]
+    monkeypatch.setattr("sys.argv", argv)
     with pytest.raises(SystemExit) as raised:
         main()
     assert raised.value.code == 1
     summary = json.loads((out / "summary.json").read_text())
-    assert summary["reference_rows_not_recomputed"] == [["scenario_a", "tanf"]]
+    assert summary["reference_rows_not_recomputed"] == [["scenario_a", missing]]
+    assert not summary["baseline_scored_mismatches"]
+    assert not summary["scope_violations"]
+    assert not summary["unconverged"]
+    assert not summary["counts"]["scored"]
     assert "Every reference row recomputed: NO" in capsys.readouterr().out
+    if source == "worker":
+        monkeypatch.setattr("sys.argv", argv + ["--resume"])
+        monkeypatch.setattr(sweep, "build_engine", lambda _: pytest.fail("recomputed"))
+        with pytest.raises(SystemExit) as resumed:
+            main()
+        assert resumed.value.code == 1
+        assert "Every reference row recomputed: NO" in capsys.readouterr().out
 
 
 def test_command_refuses_scenarios_outside_the_scoped_year(tmp_path, monkeypatch):
@@ -1853,8 +2139,8 @@ def real_engine(tmp_path_factory):
 @pytest.mark.slow
 def test_real_engine_reproduces_the_recorded_unlisted_input_exclusions(real_engine):
     """On the published reference system the sweep reproduces every scored
-    reference of these households and finds the recorded weekly-hours and SSDI
-    exclusions as excluded for the same input."""
+    reference of these households and finds the recorded weekly-hours, SSDI
+    and renter's credit exclusions as excluded for the same input."""
     engine, patch = real_engine
     # The fix module removes Maryland county tax itself, so the adapter removes the
     # other local entries the installed engine lists for 2026.
@@ -1873,7 +2159,9 @@ def test_real_engine_reproduces_the_recorded_unlisted_input_exclusions(real_engi
     run = ROOT / sweep.DEFAULT_RUN_DIR
     scenarios = pd.read_csv(run / "scenarios.csv")
     scenarios = scenarios[
-        scenarios["scenario_id"].isin(["scenario_007", "scenario_056", "scenario_068"])
+        scenarios["scenario_id"].isin(
+            ["scenario_007", "scenario_056", "scenario_068", "scenario_122"]
+        )
     ]
     reference = pd.read_csv(run / "reference_outputs.csv").set_index(
         ["scenario_id", "variable"]
@@ -1898,6 +2186,13 @@ def test_real_engine_reproduces_the_recorded_unlisted_input_exclusions(real_engi
     }
     assert moved[("scenario_007", "head_medicare_eligible")] == "excluded_same_input"
     assert moved[("scenario_056", "snap")] == "excluded_same_input"
+    crp = report.moves[
+        (report.moves["scenario_id"] == "scenario_122")
+        & (report.moves["variable"] == "state_refundable_credits")
+        & (report.moves["reading"] == "holds_crp")
+    ]
+    assert crp["status"].tolist() == ["excluded_same_input"]
+    assert crp["delta"].tolist() == pytest.approx([1_921], abs=0.01)
     county = [r for r in results if r["scenario_id"] == "scenario_068"][0]
     assert len(readings_of(county, "county")) == 24
 

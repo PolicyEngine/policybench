@@ -107,7 +107,10 @@ inputs no prompt lists.
    a second on an idle machine and over a second under load. The county
    reading tries every county of every household's state, about 9,000
    simulations for the 100-household run; `--county-states MD` limits it.
-   `--estimate` and `--scenario` restrict a run for a quick check.
+   `--estimate` and `--scenario` restrict a run for a quick check. Each
+   finished household is saved under `<out-dir>/households/`, and `--resume`
+   reuses the ones saved by the same engine, code, fix module, scenarios and
+   options; the rest are simulated again.
 
    The command fixes nothing. It exits 1 when the sweep cannot be trusted (and
    on a configuration error or a worker crash):
@@ -137,17 +140,25 @@ inputs no prompt lists.
    `reference_audit/unlisted_input_acknowledged.json` lists the scored moves on
    the current references that await a ruling, each with a status naming what
    it waits on (`pending d1234` for a decision, or `pending PolicyBench hub`
-   while the hub has not yet filed one). It is empty while none is pending. Remove an entry when the release that rules
-   on it lands; a test fails once its output is excluded. A move on an excluded
-   output whose record does not name the estimate's input (by engine name or by
-   one of the estimate's `record_phrases`) is `excluded_other_reason`, and the
-   next release should add a note to that record.
+   while the hub has not yet filed one). It is empty while none is pending.
+   Remove an entry when the release that rules on it lands; a test fails once
+   its output is excluded.
+
+   A move on an excluded output is `excluded_same_input` when the record's
+   `unlisted_input` names the estimate's input, and `excluded_other_reason`
+   otherwise; the next release should add a note to the second kind's record.
+   An engine name with an underscore counts wherever it appears as a whole
+   word. A one-word name such as `county` must be the whole field. For prose,
+   the clause before the first comma must equal one of the estimate's
+   `record_texts`.
 
    The out directory holds `report.md` (the gates and every moved output),
    `moves.csv` (one row per output and reading that moved, marked `scored`,
    `acknowledged`, `prompt_rules_out`, `excluded_same_input` or
    `excluded_other_reason`),
-   `readings.csv` (what each reading set in each household),
+   `readings.csv` (what each reading set in each household, with `noop` true
+   only when the reference situation already supplied every setting at the
+   same value),
    `values.csv.gz` (every simulated value), `baseline.csv` (the recomputed
    reference against the CSV), `households.json` (overrides, fixed-point
    traces and the local taxes checked) and `summary.json` (provenance:
@@ -158,11 +169,16 @@ inputs no prompt lists.
    (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
    (zero, liability and net readings), the local sales tax rate, the modeled
    Medicare Part B premium (zero) and Medicare enrollment (not enrolled), the
-   county (Allegany for Maryland), weekly hours for people with none stated,
-   the mortgage origination year, months of SSDI receipt, SSI's disability
-   criterion and Minnesota's Certificate of Rent Paid, plus one reading that
-   applies every literal reading at once. Each is an engine input a reading
-   can set. Readings of a listed input's treatment or of an output's
+   county (every county in the state, including the default), weekly hours
+   for people with none stated, the mortgage origination year, months of SSDI
+   receipt, SSI's disability criterion and Minnesota's Certificate of Rent
+   Paid. Each is an engine input a reading can set. Individual readings
+   simulate an omitted input even if its value matches the engine's default.
+   For example, explicitly supplying the default county can change the sales
+   tax rate. When at least two literal readings change baseline input values,
+   the sweep also applies those readings together.
+
+   Readings of a listed input's treatment or of an output's
    definition (who paid for disability coverage, the survivor benefits'
    source, the employer's payroll deduction, which returns the tax outputs
    cover) need reforms, not input overrides, and stay with their audits. A

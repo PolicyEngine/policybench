@@ -42,7 +42,11 @@ returns each listed local entry that is nonzero in a simulation.
 
 from __future__ import annotations
 
+import ast
+import importlib.util
 from collections.abc import Iterable, Sequence
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 STATE_AGGREGATE = "state_income_tax_before_refundable_credits"
@@ -103,14 +107,54 @@ DESCRIPTION = (
 )
 
 
+def installed_engine_root() -> Path:
+    """Locate the installed sources without importing policyengine_us."""
+    spec = importlib.util.find_spec("policyengine_us")
+    if spec is None or not spec.submodule_search_locations:
+        raise ModuleNotFoundError("policyengine_us is not installed")
+    return Path(next(iter(spec.submodule_search_locations)))
+
+
+def variable_adds(source: Path) -> list[str] | str | None:
+    """Read a variable's literal adds list or parameter path without importing it."""
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef) or node.name != source.stem:
+            continue
+        for statement in node.body:
+            match statement:
+                case ast.Assign(targets=[ast.Name(id="adds")], value=value):
+                    return ast.literal_eval(value)
+                case ast.AnnAssign(target=ast.Name(id="adds"), value=value):
+                    return ast.literal_eval(value)
+    return None
+
+
+@cache
+def _installed_local_components() -> frozenset[str]:
+    """The SALT and pre-refundable aggregates cover different local taxes."""
+    income = installed_engine_root() / "variables/gov/local/tax/income"
+    components = set()
+    for name in ("local_income_tax", "local_income_tax_before_refundable_credits"):
+        adds = variable_adds(income / f"{name}.py")
+        if isinstance(adds, str):
+            adds = installed_parameter_list(adds)
+        if not adds:
+            raise ValueError(f"policyengine-us's {name} has no adds list to read")
+        components.update(adds)
+    return frozenset(components)
+
+
 def is_local_component(name: str) -> bool:
     """Whether a list entry names a local (county or city) tax or credit.
 
     "state_and_local" (as in the SALT variables) is a state entry, not a local one.
     """
     stripped = name.replace("state_and_local", "")
-    return name in LOCAL_COMPONENTS or any(
-        fragment in stripped for fragment in LOCAL_NAME_FRAGMENTS
+    return (
+        name in LOCAL_COMPONENTS
+        or name in _installed_local_components()
+        or any(fragment in stripped for fragment in LOCAL_NAME_FRAGMENTS)
     )
 
 
@@ -172,19 +216,16 @@ def installed_parameter_list(
     a tax-benefit system (about 40 seconds), so a test can check every engine
     upgrade for a new local entry.
     """
-    import importlib.util
-    from pathlib import Path
-
     import yaml
 
-    spec = importlib.util.find_spec("policyengine_us")
-    if spec is None or not spec.submodule_search_locations:
-        raise ModuleNotFoundError("policyengine_us is not installed")
-    root = Path(next(iter(spec.submodule_search_locations)))
+    root = installed_engine_root()
     path_on_disk = root / "parameters" / (path.replace(".", "/") + ".yaml")
     # BaseLoader keeps the 0000-01-01 key a string; the default loader rejects it.
     data = yaml.load(path_on_disk.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-    return list(value_in_force(data["values"], instant))
+    value = value_in_force(data["values"], instant)
+    if not isinstance(value, list):
+        raise TypeError(f"{path} is not a list parameter")
+    return value
 
 
 def value_in_force(values: dict[str, Any], instant: str = SCOPE_INSTANT) -> Any:
