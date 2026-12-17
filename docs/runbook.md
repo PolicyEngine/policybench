@@ -154,7 +154,7 @@ inputs no prompt lists.
 
    `policybench/unlisted_input_sweep.py` registers the estimates
    (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
-   (zero, liability and net readings), the 20% local sales tax, the modeled
+   (zero, liability and net readings), the local sales tax rate, the modeled
    Medicare Part B premium (zero) and Medicare enrollment (not enrolled), the
    county (Allegany for Maryland), weekly hours for people with none stated,
    the mortgage origination year, months of SSDI receipt, SSI's disability

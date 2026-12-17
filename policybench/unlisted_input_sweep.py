@@ -684,8 +684,8 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             "exceeds general sales tax. state_withheld_income_tax adds per-state "
             "*_withheld_income_tax formulas on each person's federal AGI "
             "(parameters/gov/states/household/state_withheld_income_tax.yaml); "
-            "Maryland's includes a county estimate. CO and MO formulas read it, and "
-            "HI, VA, SC, NM, ID, UT and AZ formulas read SALT."
+            "Maryland's includes a county estimate. On 2.173.0 the CO, IA, MO, MT, "
+            "OR, UT and VT formulas read it, and more states' formulas read SALT."
         ),
         why_unlisted=(
             "No prompt states state income tax withheld or paid during the year "
@@ -728,12 +728,15 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
         engine_inputs=("local_sales_tax",),
         entity="tax_unit",
         engine_behavior=(
-            "local_sales_tax is 0.2 times state_sales_tax (the optional state sales "
-            "tax table amount; for 2026 the reference system holds the 2025 IRS "
-            "table) outside CT, DC, IN, KY, MA, MD, ME, MI, NJ and RI, an "
-            "approximation of the locality's tax "
-            "(variables/gov/local/tax/sales/local_sales_tax.py). Federal SALT and "
-            "Hawaii's SALT deduction read it."
+            "local_sales_tax follows the IRS sales tax worksheet with "
+            "local_sales_tax_rate, the combined rate where the household lives less "
+            "the state rate. On 2.15.17 it was 0.2 times state_sales_tax. On "
+            "2.173.0, in New York, Virginia and the Streamlined Sales Tax states "
+            "with local taxes, a household with no county or place takes the "
+            "state's population-weighted combined rate, an estimate of its "
+            "locality; elsewhere the local rate is 0. CT, DC, IN, KY, MA, MD, ME, "
+            "MI, NJ and RI have no local sales tax "
+            "(variables/gov/local/tax/sales/)."
         ),
         why_unlisted="No prompt states a locality or a local sales tax rate.",
         found_in="reference_audit 2026-10-05 (variants.py no_local_sales)",
@@ -752,10 +755,12 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
         entity="person",
         engine_behavior=(
             "takes_up_medicare_if_eligible defaults to true, so every "
-            "Medicare-eligible person is medicare_enrolled and is charged a modeled "
-            "medicare_part_b_premium, net of Medicare Savings Program coverage. "
-            "medical_expense_health_insurance_premiums adds it unless a direct "
-            "health_insurance_premiums input is set, which no frozen household does."
+            "Medicare-eligible person is medicare_enrolled and, on 2.173.0, "
+            "medicare_part_b_enrolled, and is charged a modeled "
+            "medicare_part_b_premium, net of Medicare Savings Program or Medicaid "
+            "buy-in coverage. medical_expense_health_insurance_premiums adds it "
+            "unless a direct health_insurance_premiums input is set, which no "
+            "frozen household does."
         ),
         why_unlisted=(
             "No prompt states Medicare enrollment or a Part B premium, and the "
@@ -820,11 +825,12 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
         engine_inputs=("weekly_hours_worked_before_lsr",),
         entity="person",
         engine_behavior=(
-            "SNAP's work rules and the TANF rules of HI, MA, MT, DC and OK read "
-            "weekly_hours_worked_before_lsr (some through weekly_hours_worked). "
-            "Stated usual hours reach it through PE_INPUT_ALIASES; otherwise the "
-            "2.15.17 default is 0 (the literal reading; it was 40 before upstream "
-            "#9261)."
+            "SNAP's work rules read weekly_hours_worked_before_lsr, and on 2.173.0 "
+            "so do TANF rules in HI, MA, MT, DC and OK (some through "
+            "weekly_hours_worked), Georgia's overtime deduction, Hawaii's "
+            "temporary disability insurance and state child care rules. Stated "
+            "usual hours reach it through PE_INPUT_ALIASES; otherwise the default "
+            "is 0 (the literal reading; it was 40 before upstream #9261)."
         ),
         why_unlisted="Most prompts list no hours worked.",
         found_in="reference_audit 2026-09-22 root cause r14 (weekly hours)",
