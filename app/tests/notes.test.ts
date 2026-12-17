@@ -44,8 +44,15 @@ describe("notes", () => {
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
     expect(markup).toContain("from 72% to 92%");
-    expect(markup).toContain("Gemini 4 Neon");
-    expect(markup).toContain("<table");
+    // Both tables render, each with a row only it carries.
+    expect(markup.split("<table").length - 1).toBe(2);
+    expect(markup).toContain("Free-plan models, average");
+    expect(markup).toContain("State income tax before refundable credits");
+    // A study note names the study, not the board release it did not use.
+    expect(note.metaLabel).toBeTruthy();
+    expect(markup).toContain(note.metaLabel as string);
+    expect(markup).not.toContain("Data release linked to this note");
+    expect(markup).not.toContain("board snapshot");
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
     expect(markup).not.toContain("**");
   });

@@ -314,15 +314,21 @@ function NoteMeta({ note }: { note: PolicyBenchNote }) {
         {formatNoteDate(note.date)}
       </time>
       <MetaDot />
-      <a
-        href={releaseHref(note.release)}
-        title="Data release linked to this note"
-        className="underline decoration-border underline-offset-[3px] transition-colors hover:text-primary-strong hover:decoration-primary-strong"
-      >
-        release {note.release}
-      </a>
-      <MetaDot />
-      <span>board snapshot {note.boardSnapshot}</span>
+      {note.metaLabel ? (
+        <span>{note.metaLabel}</span>
+      ) : (
+        <>
+          <a
+            href={releaseHref(note.release)}
+            title="Data release linked to this note"
+            className="underline decoration-border underline-offset-[3px] transition-colors hover:text-primary-strong hover:decoration-primary-strong"
+          >
+            release {note.release}
+          </a>
+          <MetaDot />
+          <span>board snapshot {note.boardSnapshot}</span>
+        </>
+      )}
     </div>
   );
 }
@@ -466,7 +472,7 @@ function NoteCard({ note }: { note: PolicyBenchNote }) {
           {formatNoteDate(note.date)}
         </time>
         <MetaDot />
-        <span>release {note.release}</span>
+        <span>{note.metaLabel ?? `release ${note.release}`}</span>
       </div>
       <h3 className="mt-2.5 text-balance font-[family-name:var(--font-display)] text-xl leading-snug tracking-tight text-text transition-colors group-hover:text-primary-strong sm:text-2xl">
         <Link
