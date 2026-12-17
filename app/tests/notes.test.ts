@@ -43,7 +43,7 @@ describe("notes", () => {
     const markup = renderToStaticMarkup(
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
-    expect(markup).toContain("from 72% to 92%");
+    expect(markup).toContain("from 71.5% to 91.5%");
     // Both tables render, each with a row only it carries.
     expect(markup.split("<table").length - 1).toBe(2);
     expect(markup).toContain("Free-plan models, average");
