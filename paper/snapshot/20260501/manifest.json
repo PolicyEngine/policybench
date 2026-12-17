@@ -168,7 +168,7 @@
   "rendered_paper_artifacts": {
     "pdf": {
       "path": "app/public/paper/policybench.pdf",
-      "sha256": "6671a1d0a34df94e74f2b794e744a3be86286548a905afbdef1e2d57ef9e6f76"
+      "sha256": "150ee16e485552fb7e5720b3b20c896c926fe4664369ad45ec9fd7e5fa5dac43"
     },
     "web": {
       "files": {
