@@ -496,7 +496,7 @@ describe("notes", () => {
       "not as board rows, since on the board it scores models answering alone. The tool also makes the result circular",
     );
     expect(markup).toContain(
-      "Of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, a model can turn 1,065 into the name of the household input each label sets by lowercasing the label and replacing its spaces with underscores.",
+      "For 1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, a model can recover the household input&#x27;s name by lowercasing the label and replacing its spaces with underscores.",
     );
     expect(markup).toContain(
       'href="https://github.com/PolicyEngine/policybench/blob/main/notes/data/tool_pilot_20261015.csv"',
@@ -942,7 +942,7 @@ describe("notes", () => {
       "2026-09-22-gpt-6-sol-debuts-first": [
         "Claude Opus 5.5&#x27;s API rejects forced tool calls, as Claude Fable 5.1&#x27;s does, so Claude Opus 5.5 answers as a JSON object and reasons at the provider default.",
         "On its board row, Claude Opus 5 answers through the forced tool call without thinking and scores 83.4%; in a tool_choice auto re-run, where it reasons, it scores 89.3%.",
-        "The two Opus rows differ in serving shape as well as in model, so the 9.6-point gap between them does not measure the model change alone.",
+        "The two Opus rows differ in serving shape as well as in model, so PolicyBench cannot attribute the 9.6-point gap between them to the model change alone.",
         "PolicyBench scores every model on 1,932 of its 1,984 requested outputs and excludes the other 52.",
         "In this release, PolicyBench also regenerated 26 references; the reference audit note explains the regenerations and the exclusions.",
         "In its next board version, PolicyBench moves every model to tool_choice auto, so each model runs at its provider&#x27;s default reasoning setting under a request shape PolicyBench records (policybench#139).",
@@ -1005,7 +1005,7 @@ describe("notes", () => {
         "When PolicyBench probed the model with that request, the API returned no thinking block; for a request without the forced tool, it returned one.",
         "Claude Haiku 5.5 therefore answers without extended thinking, as Claude Opus 5 does on its board row.",
         "In a re-run with tool_choice: auto, Claude Haiku 5.5 gets 89.2% and would rank #10.",
-        "In this release, PolicyBench also moves its references from policyengine-us 2.15.17 to 2.38.6, a version in which PolicyEngine fixed the engine defects behind 18 outputs.",
+        "In this release, PolicyBench also moves its references from policyengine-us 2.15.17 to 2.38.6, which includes PolicyEngine&#x27;s fixes for the engine defects behind 18 outputs.",
         "PolicyBench had excluded 14 of them in the previous release, and it scores them again at the new version&#x27;s values.",
         "The other four come from the engine defects behind the October 6 rulings below, and PolicyBench keeps scoring them at the new version&#x27;s values.",
         "For each of the 18, the new version returns a value within $1 of the corrected amount PolicyBench computed in its audits.",
@@ -1013,7 +1013,8 @@ describe("notes", () => {
         "PolicyBench still builds each reference from the stated facts and from law that governments published before it froze the references on 2026-07-03, under the same publication conventions.",
         "PolicyBench also applies two rulings of October 6.",
         "On the adversary&#x27;s findings, PolicyBench ruled to exclude eight outputs.",
-        "Four of them, in Arizona, Ohio, Colorado and New York, came from engine defects that PolicyEngine fixed in the new version, so PolicyBench keeps scoring those four instead.",
+        "Four of them, in Arizona, Ohio, Colorado and New York, came from engine defects.",
+        "The new version includes PolicyEngine&#x27;s fixes for those defects, so PolicyBench keeps scoring those four outputs instead.",
         "The other four cover federal and state income tax for one household in Pennsylvania and one in Missouri.",
         "In each household, a dependent earns $45,000 of wages and must file their own return.",
         "The output definitions do not say whether the household&#x27;s income tax includes that return, so PolicyBench stops scoring those four.",
@@ -1032,7 +1033,7 @@ describe("notes", () => {
         "PolicyBench again scores nine of the outputs it excluded in the previous release, at the new version&#x27;s values.",
         "For each, the new version returns a value within $1 of the corrected amount PolicyBench computed in its audits.",
         "The upstream fixes behind the nine cover Idaho&#x27;s subtraction for health insurance premiums (policyengine-us #10023; two outputs), Wisconsin&#x27;s retirement income exclusion before refundable credits and Wisconsin&#x27;s capital gain subtraction for distributions (policyengine-us #10026; two outputs), the IRA deduction&#x27;s active-participant phase-out, California&#x27;s itemized deduction conformity and California&#x27;s educator expense addback (policyengine-us #10032, #10034, #10052) and elective deferrals in the earned income behind the EITC and the refundable child tax credit (policyengine-us #10030; four outputs).",
-        "In the new version, PolicyEngine also fixed the heat-and-eat utility allowance defect behind one household&#x27;s SNAP output, but PolicyBench keeps that output excluded because the household&#x27;s SNAP amount does not follow from the stated facts.",
+        "The new version also includes PolicyEngine&#x27;s fix for the heat-and-eat utility allowance defect behind one household&#x27;s SNAP output, but PolicyBench keeps that output excluded because the household&#x27;s SNAP amount does not follow from the stated facts.",
         "No reference PolicyBench already scored changes, and PolicyBench excludes no new output.",
         "It now scores every model on 1,935 of its 1,984 requested outputs and excludes the other 49.",
         "The earlier models fall because few models get the nine restored outputs right.",
@@ -1065,7 +1066,7 @@ describe("notes", () => {
         "Only GPT-6 Sol turned right answers wrong, two of them.",
         "The tool applies the conventions PolicyBench uses for its references, so a model that describes a household exactly as PolicyBench does for the reference gets the reference&#x27;s answer.",
         "A model can also describe a household more easily from these prompts than from a filer&#x27;s documents.",
-        "Of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, a model can turn 1,065 into the name of the household input each label sets by lowercasing the label and replacing its spaces with underscores.",
+        "For 1,065 of the 1,632 input labels in the prompts, excluding state, tax year, ages and wages, a model can recover the household input&#x27;s name by lowercasing the label and replacing its spaces with underscores.",
         "The data below give each model&#x27;s answers with the tool, its calculations and cost per household, the remaining misses with the inputs behind them, and the script that scores the answers the board&#x27;s way.",
         "All three models cost more with the tool.",
       ],

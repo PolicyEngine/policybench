@@ -5455,9 +5455,10 @@ def test_release_20261013_note_claims() -> None:
             for entry in entries.values()
         )
     assert facts["scoredOutputs"] == facts["totalOutputs"] - facts["excluded"]
-    # "In the new version, PolicyEngine also fixed the heat-and-eat utility
-    # allowance defect ... but PolicyBench keeps that output excluded because
-    # the household's SNAP amount does not follow from the stated facts": one
+    # "The new version also includes PolicyEngine's fix for the heat-and-eat
+    # utility allowance defect ... but PolicyBench keeps that output excluded
+    # because the household's SNAP amount does not follow from the stated
+    # facts": one
     # SNAP record lands on its corrected value and its recheck finds it
     # indeterminate on the stated facts; it is still excluded.
     from policybench.paper_results import INDETERMINATE
