@@ -230,7 +230,12 @@
     }
   ],
   "facts": {},
-  "data": [],
+  "data": [
+    {
+      "label": "PolicyEngine's US tax and benefit engine, which the calculator runs",
+      "href": "https://github.com/PolicyEngine/policyengine-us"
+    }
+  ],
   "boardSnapshot": "2026-12-06",
   "release": "dashboard-data-20261206"
 }

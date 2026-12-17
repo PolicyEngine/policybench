@@ -397,7 +397,6 @@ export function NoteArticle({
         </p>
       ) : null}
 
-      {note.data.length > 0 ? (
       <section
         aria-labelledby={`${note.slug}-data`}
         className="card mt-10 px-5 py-5 sm:px-6"
@@ -434,7 +433,6 @@ export function NoteArticle({
           })}
         </ul>
       </section>
-      ) : null}
     </article>
   );
 }
