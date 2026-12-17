@@ -37,13 +37,15 @@ with no county takes its state's alphabetically first county (Albany County for 
 York, Alameda County for California). Maryland county tax is not: every Maryland
 county taxes income, which is why the 2026-09-28 reference system removed it from
 the state output before the engine did. ``scope_violations`` is the check: it
-returns each listed local entry that is nonzero in a simulation.
+returns each listed local entry with a nonfinite amount or a magnitude above
+the tolerance in a simulation.
 """
 
 from __future__ import annotations
 
 import ast
 import importlib.util
+import math
 from collections.abc import Iterable, Sequence
 from functools import cache
 from pathlib import Path
@@ -77,6 +79,7 @@ SCOPED_LISTS = {
         "keeps": ("ca_eitc",),
     },
 }
+LOCAL_AGGREGATES = ("local_income_tax", "local_income_tax_before_refundable_credits")
 LOCAL_INCOME_TAX_COMPONENTS = SCOPED_LISTS[STATE_AGGREGATE_PARAMETER]["local"]
 LOCAL_COMPONENTS = tuple(
     name for spec in SCOPED_LISTS.values() for name in spec["local"]
@@ -135,7 +138,7 @@ def _installed_local_components() -> frozenset[str]:
     """The SALT and pre-refundable aggregates cover different local taxes."""
     income = installed_engine_root() / "variables/gov/local/tax/income"
     components = set()
-    for name in ("local_income_tax", "local_income_tax_before_refundable_credits"):
+    for name in LOCAL_AGGREGATES:
         adds = variable_adds(income / f"{name}.py")
         if isinstance(adds, str):
             adds = installed_parameter_list(adds)
@@ -152,7 +155,8 @@ def is_local_component(name: str) -> bool:
     """
     stripped = name.replace("state_and_local", "")
     return (
-        name in LOCAL_COMPONENTS
+        name in LOCAL_AGGREGATES
+        or name in LOCAL_COMPONENTS
         or name in _installed_local_components()
         or any(fragment in stripped for fragment in LOCAL_NAME_FRAGMENTS)
     )
@@ -245,11 +249,11 @@ def scope_violations(
     period: int | str,
     tolerance: float = 0.005,
 ) -> dict[str, float]:
-    """Each listed local entry that is nonzero in ``simulation``, with its amount."""
+    """Local entries with nonfinite amounts or magnitudes above tolerance."""
     violations = {}
     for name in components:
         amount = float(simulation.calculate(name, period).sum())
-        if abs(amount) > tolerance:
+        if not math.isfinite(amount) or abs(amount) > tolerance:
             violations[name] = amount
     return violations
 

@@ -109,16 +109,31 @@ inputs no prompt lists.
    simulations for the 100-household run; `--county-states MD` limits it.
    `--estimate` and `--scenario` restrict a run for a quick check. Each
    finished household is saved under `<out-dir>/households/`, and `--resume`
-   reuses the ones saved by the same engine, code, fix module, scenarios and
-   options; the rest are simulated again.
+   reuses the ones saved by the same engine (its version and the content of
+   its installed files), code, fix module, scenarios and options; the rest,
+   and any household with a nonfinite value, are simulated again.
 
-   The command fixes nothing. It exits 1 when the sweep cannot be trusted (and
-   on a configuration error or a worker crash):
+   The command fixes nothing. It refuses to start (exit 1) on a repeated
+   scenario id, a row whose id differs from its `scenario_json` id or a
+   repeated (scenario id, variable) pair in `reference_outputs.csv`, even
+   outside a `--scenario` selection, and on a `--scenario` id or a
+   `--county-states` state that `scenarios.csv` lacks, or an empty state list.
+   `--tolerance` must be finite and nonnegative; like any other argument
+   error, an invalid one exits 2 before anything runs and writes no
+   `report.md`.
+
+   The command exits 1 when the sweep cannot be trusted (and on a
+   configuration error or a worker crash):
    - its recomputed reference differs from any scored published reference
      (the wrong reference system, or a changed engine; pass
      `--allow-baseline-mismatch` only to preview a new engine);
-   - a reference row of a swept household was not recomputed;
-   - a local tax or credit is nonzero in a state output (gate 4);
+   - a reference row was not recomputed (with `--scenario`, only rows of
+     the selected households count);
+   - a calculation returns a nonfinite value, including a reading's input,
+     an excluded output or a local tax or credit, even with
+     `--allow-baseline-mismatch`;
+   - a local tax or credit checked in gate 4 is missing or exceeds $0.005
+     in magnitude;
    - a reading's fixed point did not converge.
 
    With `--strict` it exits 2 when a scored output moves. One kind of move is
@@ -164,8 +179,8 @@ inputs no prompt lists.
    simulations of a fixed point or a held-flag rerun), `baseline.csv` (the
    recomputed reference against the CSV), `households.json` (overrides,
    fixed-point traces and the local taxes checked) and `summary.json`
-   (provenance: engine versions and the sha256 of the fix files, scenarios,
-   references and exclusions).
+   (provenance: engine versions, digests of the installed engine packages and
+   the sha256 of the fix files, scenarios, references and exclusions).
 
    `policybench/unlisted_input_sweep.py` registers the estimates
    (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
@@ -200,8 +215,9 @@ inputs no prompt lists.
    sweep adds `policybench/output_scope.py`'s adapter, which removes every
    local entry from the engine's lists, and checks that each one it removes is
    zero for every household, so the adapter changes no published reference.
-   `tests/test_output_scope.py` fails when a policyengine-us upgrade adds a
-   local entry the adapter does not name.
+   `tests/test_output_scope.py` checks for recognized local names in the
+   scoped lists, state credit lists, and the `adds` lists and formula string
+   literals it reaches through state income tax and credit variables.
 
 ## 3. Run Claude Separately
 

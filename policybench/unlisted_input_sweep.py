@@ -48,6 +48,7 @@ Usage (``docs/runbook.md``, "Reference-build gates"):
 
 from __future__ import annotations
 
+import argparse
 import copy
 import functools
 import hashlib
@@ -398,6 +399,7 @@ class HouseholdContext:
     baseline: Any = None
     simulations: int = 0
     _cache: dict[str, Any] = field(default_factory=dict)
+    nonfinite_inputs: dict[str, str] = field(default_factory=dict)
 
     @property
     def year(self) -> int:
@@ -411,13 +413,22 @@ class HouseholdContext:
     def person_names(self) -> list[str]:
         return list(self.situation["people"])
 
+    def _input(self, variable: str, value: float) -> float:
+        # A comparison or a boolean conversion can hide a bad planning input.
+        if not math.isfinite(value):
+            self.nonfinite_inputs[variable] = str(value)
+        return value
+
     def total(self, simulation: Any, variable: str) -> float:
-        return float(simulation.calculate(variable, self.year).sum())
+        return self._input(
+            variable, float(simulation.calculate(variable, self.year).sum())
+        )
 
     def by_person(self, simulation: Any, variable: str) -> dict[str, float]:
         values = simulation.calculate(variable, self.year)
         return {
-            name: float(values[index]) for index, name in enumerate(self.person_names)
+            name: self._input(variable, float(values[index]))
+            for index, name in enumerate(self.person_names)
         }
 
     def _baseline_value(self, entity: str, person: str | None, variable: str) -> Any:
@@ -426,7 +437,7 @@ class HouseholdContext:
             values = values.decode_to_str()
         index = self.person_names.index(person) if entity == "person" else 0
         value = values[index]
-        return value if isinstance(value, str) else float(value)
+        return value if isinstance(value, str) else self._input(variable, float(value))
 
     def matches_reference(self, override: Override) -> bool:
         """Whether every override value equals the supplied or computed baseline."""
@@ -473,6 +484,7 @@ class HouseholdContext:
 
     def outputs(self, simulation: Any) -> dict[str, float]:
         from policybench.ground_truth import (
+            _aggregation_for_output,
             _extract_person_value,
             _pe_variable_for_output,
         )
@@ -480,12 +492,18 @@ class HouseholdContext:
         values = {}
         for variable in self.variables:
             pe_variable = _pe_variable_for_output(variable, self.scenario.country)
+            calculated = simulation.calculate(pe_variable, self.year)
+            # The any_positive aggregation would turn a nonfinite sum into 0 or 1.
+            if (
+                _aggregation_for_output(variable, self.scenario.country)
+                == "any_positive"
+            ):
+                amount = float(calculated.sum())
+                if not math.isfinite(amount):
+                    values[variable] = amount
+                    continue
             values[variable] = float(
-                _extract_person_value(
-                    simulation.calculate(pe_variable, self.year),
-                    self.scenario,
-                    variable,
-                )
+                _extract_person_value(calculated, self.scenario, variable)
             )
         return values
 
@@ -542,7 +560,7 @@ def salt_income_tax_paid(
         amount -= ctx.total(simulation, "state_refundable_credits")
         for name in ctx.engine.remaining_local_credits:
             amount += ctx.total(simulation, name)
-    return max(0.0, amount)
+    return max(0.0, amount) if math.isfinite(amount) else amount
 
 
 def _withholding_fixed_point(
@@ -554,10 +572,12 @@ def _withholding_fixed_point(
         trace = []
         converged = False
         override = Override(tax_unit={"state_withheld_income_tax": withheld})
-        simulation = ctx.baseline
+        simulation = None
         # A state's tax can read federal tax or the federal SALT deduction, so the
         # amount paid is iterated until it reproduces itself.
         for _ in range(MAX_FIXED_POINT_ITERATIONS):
+            if not math.isfinite(withheld):
+                break
             override = Override(tax_unit={"state_withheld_income_tax": withheld})
             simulation = ctx.simulate(override)
             implied = salt_income_tax_paid(ctx, simulation, net=net)
@@ -982,6 +1002,7 @@ ESTIMATES_BY_ID = {estimate.id: estimate for estimate in ESTIMATES}
 def select_estimates(ids: Sequence[str] | None) -> tuple[UnlistedEstimate, ...]:
     if not ids:
         return ESTIMATES
+    ids = tuple(dict.fromkeys(ids))
     unknown = [i for i in ids if i not in ESTIMATES_BY_ID]
     if unknown:
         raise SystemExit(
@@ -1108,7 +1129,7 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         engine.removed_local_components + engine.remaining_local_components
     )
     local_taxes = {
-        name: ctx.total(ctx.baseline, name)
+        name: float(ctx.baseline.calculate(name, ctx.year).sum())
         for name in scope_components
         if engine.has_variable(name)
     }
@@ -1119,6 +1140,7 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         }
 
     baseline_localities = localities_on(ctx.baseline)
+    nonfinite_held = []
 
     def moved(variable: str, value: float) -> bool:
         return output_moved(
@@ -1129,7 +1151,7 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         )
 
     def locality_only(
-        override: Override, switched_on: Sequence[str], values: dict[str, float]
+        plan: ReadingPlan, switched_on: Sequence[str], values: dict[str, float]
     ) -> list[str]:
         """Outputs whose move is the switched-on locality's doing alone.
 
@@ -1145,8 +1167,13 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         changed = [v for v, value in values.items() if moved(v, value)]
         if not changed:
             return []
-        held = override.merged(Override(household={f: False for f in switched_on}))
+        held = plan.override.merged(Override(household={f: False for f in switched_on}))
         held_values = ctx.outputs(ctx.simulate(held, cache=False))
+        for name, value in held_values.items():
+            if not math.isfinite(value):
+                nonfinite_held.append(
+                    {"variable": name, "value": str(value), "variant": plan.variant}
+                )
         return sorted(v for v in changed if not moved(v, held_values[v]))
 
     estimates = [ESTIMATES_BY_ID[i] for i in job.estimate_ids]
@@ -1158,7 +1185,8 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         outputs = None
         localities: list[str] = []
         locality_outputs: list[str] = []
-        if not noop:
+        # No simulation exists if the initial fixed-point input was nonfinite.
+        if not noop and (plan.converged or plan.simulation is not None):
             key = plan.override.key()
             if key not in output_cache:
                 simulation = plan.simulation or ctx.simulate(
@@ -1166,7 +1194,7 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
                 )
                 values = ctx.outputs(simulation)
                 switched_on = sorted(localities_on(simulation) - baseline_localities)
-                only = locality_only(plan.override, switched_on, values)
+                only = locality_only(plan, switched_on, values)
                 output_cache[key] = (values, switched_on, only)
             outputs, localities, locality_outputs = output_cache[key]
         readings.append(
@@ -1195,6 +1223,8 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         "state": scenario.state,
         "baseline": baseline_outputs,
         "local_taxes": local_taxes,
+        "nonfinite_inputs": ctx.nonfinite_inputs,
+        "nonfinite_held": nonfinite_held,
         "baseline_localities": sorted(baseline_localities),
         "readings": readings,
         "simulations": 1 + ctx.simulations,
@@ -1359,12 +1389,16 @@ def output_moved(
     baseline: float, value: float, *, binary: bool, tolerance: float = TOLERANCE
 ) -> bool:
     """A flag moves when it flips; an amount when it moves past the tolerance."""
+    if not math.isfinite(baseline) or not math.isfinite(value):
+        return True
     if binary:
         return round(baseline) != round(value)
     return abs(value - baseline) > tolerance
 
 
 def reproduces(reference: float, value: float, *, binary: bool) -> bool:
+    if not math.isfinite(reference) or not math.isfinite(value):
+        return False
     if binary:
         return round(reference) == round(value)
     return abs(value - reference) <= BASELINE_TOLERANCE
@@ -1489,6 +1523,41 @@ MOVE_COLUMNS = [
 ]
 
 
+def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
+    """Invalid calculations, including those in a restored household."""
+    for name, value in result.get("nonfinite_inputs", {}).items():
+        yield {"source": "input", "variable": name, "value": value}
+    for entry in result.get("nonfinite_held", ()):
+        yield {"source": "held_flags", **entry}
+    for source, values in (
+        ("baseline", result["baseline"]),
+        ("scope", result["local_taxes"]),
+    ):
+        for name, value in values.items():
+            if not math.isfinite(value):
+                yield {"source": source, "variable": name, "value": str(value)}
+    for reading in result["readings"]:
+        context = {k: reading[k] for k in ("estimate", "reading", "variant")}
+        for name, value in (reading["outputs"] or {}).items():
+            if not math.isfinite(value):
+                yield {
+                    "source": "reading",
+                    "variable": name,
+                    "value": str(value),
+                    **context,
+                }
+        if "paid" in reading["detail"]:
+            payment = reading["detail"]["paid"]
+            for amount in [payment, *(step["implied"] for step in reading["trace"])]:
+                if not math.isfinite(amount):
+                    yield {
+                        "source": "fixed_point",
+                        "variable": "state_withheld_income_tax",
+                        "value": str(amount),
+                        **context,
+                    }
+
+
 def evaluate(
     results: Sequence[dict[str, Any]],
     reference: pd.Series,
@@ -1550,6 +1619,9 @@ def evaluate(
                             "value": value,
                         }
                     )
+                    if not math.isfinite(base) or not math.isfinite(value):
+                        # A failed calculation provides no measurable change.
+                        continue
                     binary = is_binary_output(variable)
                     if not output_moved(
                         base, value, binary=binary, tolerance=tolerance
@@ -1609,12 +1681,13 @@ def evaluate(
                     "kind": reading["kind"],
                     "variant": reading["variant"],
                     "noop": reading["noop"],
+                    "has_outputs": outputs is not None,
                     "converged": reading["converged"],
                     "iterations": reading["iterations"],
                     "outputs_moved": moved_here,
                     "localities": ";".join(reading["localities"]),
                     "override": reading["override_text"],
-                    "detail": json.dumps(reading["detail"], sort_keys=True),
+                    "detail": json.dumps(_json_safe(reading["detail"]), sort_keys=True),
                 }
             )
 
@@ -1634,17 +1707,35 @@ def summarize(
 ) -> dict[str, Any]:
 
     mismatched = baseline.loc[~baseline["reproduces"] & baseline["scored"]]
-    scope = [
-        {"scenario_id": r["scenario_id"], "local_taxes": r["local_taxes"]}
-        for r in results
-        if any(abs(v) > 0.005 for v in r["local_taxes"].values())
-    ]
+    scope = []
+    scope_details = []
+    for result in results:
+        amounts = result["local_taxes"]
+        components = (
+            result["removed_local_components"] + result["remaining_local_components"]
+        )
+        failed = False
+        for name in sorted(set(components).union(amounts)):
+            amount = amounts.get(name)
+            if amount == 0:
+                continue
+            scope_details.append(
+                {
+                    "scenario_id": result["scenario_id"],
+                    "component": name,
+                    "amount": amount,
+                }
+            )
+            if amount is None or not math.isfinite(amount) or abs(amount) > 0.005:
+                failed = True
+        if failed:
+            scope.append({"scenario_id": result["scenario_id"], "local_taxes": amounts})
     unconverged = readings[~readings["converged"]] if not readings.empty else readings
     per_reading = []
     if not readings.empty:
         grouped = readings.groupby(["estimate", "reading", "kind"], sort=True)
         for (estimate, reading, kind), frame in grouped:
-            active = frame[~frame["noop"]]
+            active = frame[frame["has_outputs"]]
             these = moves[
                 (moves["estimate"] == estimate) & (moves["reading"] == reading)
             ]
@@ -1707,6 +1798,17 @@ def summarize(
         if len(baseline)
         else 0,
         "scope_violations": scope,
+        "scope_details": scope_details,
+        "nonfinite_values": [
+            {"scenario_id": result["scenario_id"], **entry}
+            for result in results
+            for entry in _nonfinite_values(result)
+        ],
+        "fixed_points": sum(
+            "paid" in reading["detail"]
+            for result in results
+            for reading in result["readings"]
+        ),
         "unconverged": unconverged[["scenario_id", "estimate", "reading"]].to_dict(
             "records"
         )
@@ -1743,40 +1845,88 @@ def _strongest_status(statuses: Iterable[str]) -> str:
 
 def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
     meta = summary["run"]
+    matching = summary["baseline_scored_matching"]
+    mismatched = len(summary["baseline_scored_mismatches"])
+    missing = len(summary["baseline_scored_missing"])
+    reproduction = "yes" if matching else "none expected"
+    if mismatched or missing:
+        reproduction = "NO"
+    coverage = "yes" if summary["outputs"] else "none expected"
+    if summary["reference_rows_not_recomputed"] or any(
+        v["source"] == "baseline" for v in summary["nonfinite_values"]
+    ):
+        coverage = "NO"
+    convergence = "yes" if summary["fixed_points"] else "none attempted"
+    if summary["unconverged"]:
+        convergence = "NO"
+    removed = ", ".join(meta["removed_local_components"]) or "none"
+    remaining = ", ".join(meta["remaining_local_components"]) or "none"
+    scope = "no local components listed or removed"
+    if meta["removed_local_components"] or meta["remaining_local_components"]:
+        scope = "zero in every household"
+        if summary["scope_details"]:
+            scope = "see amounts below"
+        if summary["scope_violations"]:
+            scope = "FAILED"
+    selected = ", ".join(e["id"] for e in summary["estimates"])
+    scenarios = ", ".join(meta["scenario_ids"] or []) or "all"
+    states = meta["county_states"]
+
+    def work(prefix):
+        households = meta[f"{prefix}_households"]
+        simulations = meta[f"{prefix}_simulations"]
+        return (
+            f"{households} household{'s' if households != 1 else ''}, "
+            f"{simulations} simulation{'s' if simulations != 1 else ''}"
+        )
+
     lines = [
         "# Unlisted-input sweep",
         "",
         f"- Engine: policyengine-us {meta['policyengine_us']} "
         f"(policyengine-core {meta['policyengine_core']})",
-        f"- Reference system: `{meta['fix_id']}`"
+        f"- Swept system: `{meta['fix_id']}`"
         + (" + `policybench_output_scope`" if meta["output_scope_adapter"] else ""),
-        f"- Run: {meta['scenarios']} ({summary['households']} households, "
-        f"{summary['outputs']} outputs, {summary['scored_outputs']} scored)",
-        f"- Simulations: {summary['simulations']} in {meta['seconds']:.0f} s "
-        f"on {meta['workers']} workers",
-        f"- Tolerance: ${meta['tolerance']:g} for amounts; flags move when they flip",
+        f"- Manifest: {meta['scenarios']}",
+        f"- Selected scenarios: {scenarios}",
+        f"- Selected estimates: {selected}",
+        f"- County filter: {states if states == 'all' else ', '.join(states)}",
+        f"- Combined literal reading enabled: {meta['combined_literal_reading']}",
+        f"- Baseline rows returned: {summary['outputs']} "
+        f"({summary['scored_outputs']} scored)",
+        f"- This invocation: {work('fresh')} ({meta['seconds']:.1f} s elapsed, "
+        f"worker limit {meta['workers']})",
+        f"- Restored from checkpoints: {work('restored')}",
+        f"- Movement threshold: more than ${meta['tolerance']:g} for amounts, "
+        "a flip for flags",
         "",
         "## Gates",
         "",
-        f"- Baseline reproduces every scored reference: "
-        f"{'yes' if not summary['baseline_scored_mismatches'] else 'NO'} "
-        f"({len(summary['baseline_scored_mismatches'])} mismatches)",
-        f"- Local taxes and credits in the state outputs: "
-        f"{'none' if not summary['scope_violations'] else 'FOUND'}"
-        f" (removed by the adapter and zero in every household: "
-        f"{', '.join(meta['removed_local_components']) or 'none'}; "
-        f"still listed: {', '.join(meta['remaining_local_components']) or 'none'})",
-        f"- Every reference row recomputed: "
-        f"{'yes' if not summary.get('reference_rows_not_recomputed') else 'NO'}",
-        f"- Fixed points converged: {'yes' if not summary['unconverged'] else 'NO'}",
-        f"- Scored outputs that move: {summary['counts']['scored']}",
-        f"- Outputs that move only where a reading puts the household in a "
-        f"locality (prompt_rules_out): {summary['counts']['prompt_rules_out']}",
+        f"- Baseline reproduces every scored reference: {reproduction} "
+        f"({matching} matching, {mismatched} mismatched, {missing} missing)",
+        f"- Every reference row recomputed: {coverage} (within the selection, "
+        "including restored results)",
+        f"- Nonfinite values: {len(summary['nonfinite_values']) or 'none'}",
+        f"- Fixed points converged: {convergence}",
+        f"- Local taxes and credits at baseline: {scope} (tolerance $0.005)",
+        f"  - Removed by the adapter: {removed}",
+        f"  - Still listed: {remaining}",
+    ]
+    for entry in summary["scope_details"]:
+        amount = entry["amount"] if entry["amount"] is not None else "missing"
+        lines.append(f"  - {entry['scenario_id']} {entry['component']} = {amount}")
+    lines += [
+        f"- Scored outputs that move without an acknowledgement or a "
+        f"prompt exception: {summary['counts']['scored']}",
+        f"- Status prompt_rules_out: {summary['counts']['prompt_rules_out']} outputs",
+        f"- Strict mode: {meta['strict']}",
+        f"- Baseline mismatch allowed: {meta['allow_baseline_mismatch']}",
+        f"- Exit code: {summary['exit_code']}",
         "",
         "## Readings",
         "",
-        "| Estimate | Reading | Kind | Households changed | Simulations | "
-        "Outputs moved | Scored |",
+        "| Estimate | Reading | Kind | Households with results | "
+        "Variants with results | Outputs moved | Status scored |",
         "|---|---|---|---:|---:|---:|---:|",
     ]
     for row in summary["per_reading"]:
@@ -1787,11 +1937,11 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
         )
     lines += ["", "## Outputs that move", ""]
     if not summary["moved_outputs"]:
-        lines.append("None.")
+        lines.append("No moves observed in the available finite comparisons.")
     else:
         lines += [
-            "| Output | Status | Published | Recomputed | Range under readings "
-            "| Readings |",
+            "| Output | Strongest status | Published | Recomputed | "
+            "Range of moved values | Readings that moved the output |",
             "|---|---|---:|---:|---|---|",
         ]
         for row in summary["moved_outputs"]:
@@ -1816,7 +1966,8 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
 
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _package_version(name: str) -> str:
@@ -1907,17 +2058,31 @@ def build_jobs(
     return [job for _, _, job in jobs]
 
 
-def _package_sha256() -> str:
-    """One digest of the policybench package: its code and output specs.
-
-    The household builder, the output mapping and the readings all live here, so a
-    household saved before a change to any of them is simulated again.
-    """
-    folder = Path(__file__).parent
+def _folder_sha256(folder: Path) -> str:
+    """Hash relative paths and file contents, excluding Python's bytecode caches."""
     digest = hashlib.sha256()
-    for path in sorted([*folder.rglob("*.py"), *folder.rglob("*.json")]):
-        digest.update(f"{path.relative_to(folder)} {_sha256(path)}\n".encode())
+
+    def visit(directory: Path) -> None:
+        for path in sorted(directory.iterdir()):
+            if path.is_dir():
+                if path.name != "__pycache__":
+                    visit(path)
+            else:
+                digest.update(path.relative_to(folder).as_posix().encode() + b"\0")
+                digest.update(_sha256(path).encode())
+
+    visit(folder)
     return digest.hexdigest()
+
+
+@functools.cache
+def _package_sha256(name: str = "policybench") -> str:
+    """Identify the installed code and data without importing the engine."""
+    spec = importlib.util.find_spec(name)
+    if spec is None or len(spec.submodule_search_locations or ()) != 1:
+        raise SystemExit(f"Cannot identify a single package folder for {name}")
+    (folder,) = spec.submodule_search_locations
+    return _folder_sha256(Path(folder))
 
 
 class Checkpoint:
@@ -1949,7 +2114,11 @@ class Checkpoint:
 
     def save(self, result: dict[str, Any]) -> None:
         sid = result["scenario_id"]
-        self._write(sid, {**self._metadata(sid), "result": result})
+        # Keep diagnostics for failed calculations without reusing them as jobs.
+        if invalid := list(_nonfinite_values(result)):
+            self._write(sid, {**self._metadata(sid), "nonfinite_values": invalid})
+        else:
+            self._write(sid, {**self._metadata(sid), "result": result})
 
     def load(self) -> dict[str, dict[str, Any]]:
         done = {}
@@ -1975,10 +2144,50 @@ def _resolve(run_dir: Path, explicit: str | None, name: str) -> Path:
     return Path(explicit) if explicit else run_dir / name
 
 
-def run(args) -> int:
-    """The ``unlisted-input-sweep`` command. Returns the process exit code."""
+def _load_inputs(
+    scenarios_path: Path, reference_path: Path
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Validate household and output identities across the full run before filtering."""
     import pandas as pd
 
+    scenarios = pd.read_csv(scenarios_path, dtype={"scenario_id": str})
+    reference = pd.read_csv(reference_path, dtype={"scenario_id": str, "variable": str})
+    for path, rows, keys in (
+        (scenarios_path, scenarios, ["scenario_id"]),
+        (reference_path, reference, ["scenario_id", "variable"]),
+    ):
+        if rows[keys].isna().any().any():
+            raise SystemExit(f"Missing {', '.join(keys)} in {path}")
+        duplicates = rows.duplicated(keys)
+        if duplicates.any():
+            key = tuple(rows.loc[duplicates, keys].iloc[0])
+            raise SystemExit(f"Duplicate {', '.join(keys)} in {path}: {key}")
+
+    if scenarios["scenario_json"].isna().any():
+        raise SystemExit(f"Missing scenario_json in {scenarios_path}")
+    scenarios["data"] = scenarios["scenario_json"].map(json.loads)
+    for sid, data in zip(scenarios["scenario_id"], scenarios["data"]):
+        if sid != data.get("id"):
+            raise SystemExit(
+                f"Scenario manifest row id mismatch: expected {sid}, "
+                f"found {data.get('id')} in scenario_json."
+            )
+    return scenarios, reference.set_index(["scenario_id", "variable"])["value"]
+
+
+def _tolerance(raw: str | float) -> float:
+    value = float(raw)
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError("tolerance must be finite and nonnegative")
+    return value
+
+
+def run(args) -> int:
+    """The ``unlisted-input-sweep`` command. Returns the process exit code."""
+    try:
+        args.tolerance = _tolerance(args.tolerance)
+    except (argparse.ArgumentTypeError, TypeError, ValueError) as exc:
+        raise SystemExit(f"Invalid --tolerance: {exc}") from exc
     started = time.perf_counter()
     run_dir = Path(args.run_dir)
     scenarios_path = _resolve(run_dir, args.scenarios, "scenarios.csv")
@@ -1990,9 +2199,7 @@ def run(args) -> int:
             raise SystemExit(f"Missing {path}")
 
     programs = json.loads(meta_path.read_text(encoding="utf-8"))["programs"]
-    reference = pd.read_csv(reference_path).set_index(["scenario_id", "variable"])[
-        "value"
-    ]
+    scenarios, reference = _load_inputs(scenarios_path, reference_path)
     exclusions = {}
     if exclusions_path.exists():
         for record in json.loads(exclusions_path.read_text(encoding="utf-8"))[
@@ -2000,18 +2207,25 @@ def run(args) -> int:
         ]:
             exclusions[(record["scenario_id"], record["variable"])] = record
     acknowledgements = load_acknowledgements(args.acknowledged)
-    scenarios = pd.read_csv(scenarios_path)
+    county_states = None
+    if args.county_states not in (None, "all"):
+        county_states = frozenset(
+            s.strip().upper() for s in args.county_states.split(",")
+        )
+        if "" in county_states:
+            raise SystemExit("--county-states requires a nonempty state code or 'all'")
+        unknown = county_states - {data["state"] for data in scenarios["data"]}
+        if unknown:
+            raise SystemExit(f"Unknown --county-states: {', '.join(sorted(unknown))}")
     if args.scenario:
+        unknown = set(args.scenario) - set(scenarios["scenario_id"])
+        if unknown:
+            raise SystemExit(f"Unknown scenario ids: {', '.join(sorted(unknown))}")
         scenarios = scenarios[scenarios["scenario_id"].isin(args.scenario)]
-        if scenarios.empty:
-            raise SystemExit("No scenarios match --scenario")
     if (scenarios["country"] != "us").any():
         raise SystemExit("The unlisted-input sweep covers US scenarios only")
     scope_year = int(output_scope.SCOPE_INSTANT[:4])
-    years = {
-        int(json.loads(raw).get("year", scope_year))
-        for raw in scenarios["scenario_json"]
-    }
+    years = {int(data.get("year", scope_year)) for data in scenarios["data"]}
     if years != {scope_year}:
         raise SystemExit(
             f"Scenario years {sorted(years)}: the output-scope adapter rewrites the "
@@ -2019,11 +2233,6 @@ def run(args) -> int:
         )
 
     estimates = select_estimates(args.estimate)
-    county_states = (
-        None
-        if args.county_states in (None, "all")
-        else frozenset(s.strip().upper() for s in args.county_states.split(","))
-    )
     jobs = build_jobs(
         scenarios,
         reference,
@@ -2051,11 +2260,16 @@ def run(args) -> int:
             output_scope_adapter=not args.no_output_scope_adapter,
             county_states=tuple(sorted(county_states)) if county_states else None,
         )
+        engine_digests = {
+            f"{name}_sha256": _package_sha256(name)
+            for name in ("policyengine_us", "policyengine_core")
+        }
         checkpoint = Checkpoint(
             out_dir / "households",
             {
                 "policyengine_us": _package_version("policyengine-us"),
                 "policyengine_core": _package_version("policyengine-core"),
+                **engine_digests,
                 "policybench_sha256": _package_sha256(),
                 "fix": fix.name if fix else None,
                 "fix_files_sha256": fix_files,
@@ -2070,10 +2284,11 @@ def run(args) -> int:
         )
         done = checkpoint.load() if args.resume else {}
         todo = [job for job in jobs if job.scenario_id not in done]
+        worker_limit = min(max(1, workers), len(todo))
         print(
             f"policyengine-us {_package_version('policyengine-us')}; "
-            f"{len(jobs)} households ({len(done)} resumed); {len(estimates)} "
-            f"estimates; {workers} workers",
+            f"households to simulate: {len(todo)}, restored: {len(done)}; "
+            f"estimates selected: {len(estimates)}; worker limit: {worker_limit}",
             flush=True,
         )
 
@@ -2081,28 +2296,40 @@ def run(args) -> int:
             checkpoint.save(result)
             _print_progress(count, total, result)
 
-        results = list(done.values()) + run_jobs(todo, config, workers, progress)
+        fresh = run_jobs(todo, config, workers, progress)
+        results = list(done.values()) + fresh
     scope = scope_lists(results)
 
     report = evaluate(results, reference, exclusions, acknowledgements, args.tolerance)
     summary = report.summary
     # Count only actual baseline values, including those restored from disk.
-    swept = set(scenarios["scenario_id"])
-    expected = {key for key in reference.index if key[0] in swept}
+    expected = set(reference.index)
+    if args.scenario:
+        selected = set(args.scenario)
+        expected = {key for key in expected if key[0] in selected}
     actual = set(zip(report.baseline["scenario_id"], report.baseline["variable"]))
-    summary["reference_rows_not_recomputed"] = [
-        list(key) for key in sorted(expected - actual)
+    missing = sorted(expected - actual)
+    summary["reference_rows_not_recomputed"] = [list(key) for key in missing]
+    summary["baseline_scored_missing"] = [
+        list(key) for key in missing if key not in exclusions
     ]
+    summary["baseline_scored_matching"] = summary["scored_outputs"] - len(
+        summary["baseline_scored_mismatches"]
+    )
     summary["run"] = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "policyengine_us": _package_version("policyengine-us"),
         "policyengine_core": _package_version("policyengine-core"),
+        **engine_digests,
         "fix": str(fix) if fix else None,
         "fix_id": fix.stem if fix else "baseline",
         "fix_files_sha256": fix_files,
         "output_scope_adapter": not args.no_output_scope_adapter,
         **scope,
         "scenarios": str(scenarios_path),
+        "scenario_ids": args.scenario,
+        "strict": args.strict,
+        "allow_baseline_mismatch": args.allow_baseline_mismatch,
         "scenarios_sha256": _sha256(scenarios_path),
         "reference": str(reference_path),
         "reference_sha256": _sha256(reference_path),
@@ -2114,35 +2341,54 @@ def run(args) -> int:
         "tolerance": args.tolerance,
         "county_states": sorted(county_states) if county_states else "all",
         "combined_literal_reading": not args.no_combined,
-        "workers": workers,
+        "fresh_households": len(fresh),
+        "fresh_simulations": sum(r["simulations"] for r in fresh),
+        "restored_households": len(done),
+        "restored_simulations": sum(r["simulations"] for r in done.values()),
+        "workers": worker_limit,
         "seconds": round(time.perf_counter() - started, 1),
     }
     summary["estimates"] = [e.describe() for e in estimates]
+    summary["exit_code"] = exit_code(
+        summary,
+        strict=args.strict,
+        allow_baseline_mismatch=args.allow_baseline_mismatch,
+    )
 
     report.moves.to_csv(out_dir / "moves.csv", index=False)
     report.readings.to_csv(out_dir / "readings.csv", index=False)
     report.baseline.to_csv(out_dir / "baseline.csv", index=False)
     report.values.to_csv(out_dir / "values.csv.gz", index=False)
     (out_dir / "summary.json").write_text(
-        json.dumps(summary, indent=1, sort_keys=True, default=_json_default) + "\n",
+        json.dumps(
+            _json_safe(summary),
+            indent=1,
+            sort_keys=True,
+            default=_json_default,
+            allow_nan=False,
+        )
+        + "\n",
         encoding="utf-8",
     )
     (out_dir / "households.json").write_text(
         json.dumps(
-            [
-                {k: v for k, v in r.items() if k != "readings"}
-                | {
-                    "readings": [
-                        {k: v for k, v in reading.items() if k != "outputs"}
-                        for reading in r["readings"]
-                        if not reading["noop"]
-                    ]
-                }
-                for r in sorted(results, key=lambda r: r["scenario_id"])
-            ],
+            _json_safe(
+                [
+                    {k: v for k, v in r.items() if k != "readings"}
+                    | {
+                        "readings": [
+                            {k: v for k, v in reading.items() if k != "outputs"}
+                            for reading in r["readings"]
+                            if not reading["noop"]
+                        ]
+                    }
+                    for r in sorted(results, key=lambda r: r["scenario_id"])
+                ]
+            ),
             indent=1,
             sort_keys=True,
             default=_json_default,
+            allow_nan=False,
         )
         + "\n",
         encoding="utf-8",
@@ -2150,11 +2396,7 @@ def run(args) -> int:
     markdown = render_markdown(summary, report.moves)
     (out_dir / "report.md").write_text(markdown, encoding="utf-8")
     print(markdown)
-    return exit_code(
-        summary,
-        strict=args.strict,
-        allow_baseline_mismatch=args.allow_baseline_mismatch,
-    )
+    return summary["exit_code"]
 
 
 SCOPE_KEYS = (
@@ -2183,7 +2425,11 @@ def exit_code(
     """1 when the sweep itself fails a gate; 2 when --strict finds scored moves."""
     if summary["baseline_scored_mismatches"] and not allow_baseline_mismatch:
         return 1
-    if summary["scope_violations"] or summary["unconverged"]:
+    if (
+        summary["scope_violations"]
+        or summary["unconverged"]
+        or summary["nonfinite_values"]
+    ):
         return 1
     if summary.get("reference_rows_not_recomputed"):
         return 1
@@ -2192,9 +2438,18 @@ def exit_code(
     return 0
 
 
+def _json_safe(value: Any) -> Any:
+    """Keep failed calculations legible in JSON without emitting NaN or Infinity."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(v) for v in value]
+    return value
+
+
 def _json_default(value: Any) -> Any:
-    if isinstance(value, float) and math.isnan(value):
-        return None
     if hasattr(value, "item"):
         return value.item()
     raise TypeError(f"not JSON serializable: {type(value).__name__}")
@@ -2247,7 +2502,7 @@ def add_arguments(parser) -> None:
         "or a comma-separated list such as MD",
     )
     parser.add_argument("--workers", type=int, default=None)
-    parser.add_argument("--tolerance", type=float, default=TOLERANCE)
+    parser.add_argument("--tolerance", type=_tolerance, default=TOLERANCE)
     parser.add_argument(
         "--acknowledged",
         default=None,

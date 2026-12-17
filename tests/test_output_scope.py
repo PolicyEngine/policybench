@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+
 import numpy as np
 import pytest
 from hypothesis import given, settings
@@ -31,6 +33,14 @@ def test_known_local_taxes_are_recognized():
     assert not output_scope.is_local_component(
         "va_capped_state_and_local_sales_or_income_tax"
     )
+
+
+def test_only_local_aggregates_are_local_components():
+    assert output_scope.is_local_component("local_income_tax")
+    assert output_scope.is_local_component("local_income_tax_before_refundable_credits")
+    assert not output_scope.is_local_component("state_income_tax")
+    assert not output_scope.is_local_component(output_scope.STATE_AGGREGATE)
+    assert not output_scope.is_local_component("state_refundable_credits")
 
 
 def test_both_installed_local_aggregates_are_recognized_without_name_hints(monkeypatch):
@@ -146,6 +156,13 @@ def test_scope_violations_lists_each_nonzero_local_tax():
     ) == {"nyc_income_tax_before_refundable_credits": 1_234.5}
 
 
+@pytest.mark.parametrize("amount", [float("nan"), float("inf"), -float("inf")])
+def test_scope_violations_keeps_nonfinite_amounts(amount):
+    name = "ca_sf_wftc"
+    violations = output_scope.scope_violations(Sim({name: amount}), [name], 2026)
+    np.testing.assert_equal(violations[name], amount)
+
+
 def test_reform_is_a_policyengine_reform_built_on_first_use():
     from policyengine_core.reforms import Reform
 
@@ -201,9 +218,56 @@ def test_a_parameter_that_is_not_a_list_is_refused():
         output_scope.installed_parameter_list(cap)
 
 
+def _formula_variables(source):
+    """Literal variable names include entity calls and lists passed to add()."""
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    return [
+        node.value
+        for method in ast.walk(tree)
+        if isinstance(method, ast.FunctionDef) and method.name.startswith("formula")
+        for node in ast.walk(method)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.isidentifier()
+    ]
+
+
+def _check_state_entries(sources, parameter_lists):
+    """Check lists and formula literals, following state tax and credit totals."""
+    lists = dict(parameter_lists)
+    sources = dict(sources)
+    sources.pop("state_non_refundable_credits", None)
+    feeders = {name for entries in lists.values() for name in entries}
+    feeders.update(name for name in sources if "refundable" in name)
+    while feeders:
+        name = feeders.pop()
+        source = sources.pop(name, None)
+        if source is None or output_scope.is_local_component(name):
+            continue
+        adds = output_scope.variable_adds(source)
+        if isinstance(adds, str):
+            if adds not in lists:
+                lists[adds] = output_scope.installed_parameter_list(adds)
+            feeders.update(lists[adds])
+        elif adds:
+            lists[name] = adds
+            feeders.update(adds)
+        if variables := _formula_variables(source):
+            lists.setdefault(name, []).extend(variables)
+            feeders.update(
+                var for var in variables if "income_tax" in var or "refundable" in var
+            )
+
+    unscoped = {
+        key: output_scope.local_components(entries)
+        for key, entries in lists.items()
+        if key not in output_scope.SCOPED_LISTS
+    }
+    assert not any(unscoped.values()), {k: v for k, v in unscoped.items() if v}
+    return lists
+
+
 def test_no_other_state_list_carries_a_local_entry():
-    """No list that can feed the two state outputs names an unscoped local entry:
-    neither a credit or income tax parameter list nor a variable's inline adds."""
     root = output_scope.installed_engine_root()
     parameters = root / "parameters"
     lists = {}
@@ -219,31 +283,44 @@ def test_no_other_state_list_carries_a_local_entry():
             continue  # a rate, an amount or a list not yet in force in 2026
         lists[key] = entries
 
-    # Follow the variables those lists name, and every credit total, through adds.
-    sources = {p.stem: p for p in (root / "variables/gov/states").rglob("*.py")}
-    feeders = {name for entries in lists.values() for name in entries}
-    feeders.update(name for name in sources if "refundable" in name)
-    feeders.discard("state_non_refundable_credits")
-    while feeders:
-        name = feeders.pop()
-        source = sources.pop(name, None)
-        if source is None or output_scope.is_local_component(name):
-            continue
-        key, adds = name, output_scope.variable_adds(source)
-        if isinstance(adds, str):
-            key, adds = adds, output_scope.installed_parameter_list(adds)
-        if adds:
-            lists[key] = adds
-            feeders.update(adds)
+    # Deductions can legitimately read local taxes when computing taxable income.
+    sources = {
+        p.stem: p
+        for p in (root / "variables/gov/states").rglob("*.py")
+        if not {"taxable_income", "deductions", "exemptions"}.intersection(p.parts)
+    }
+    lists = _check_state_entries(sources, lists)
 
-    # One list of each kind: both aggregates, a named list and two inline ones.
     assert output_scope.SCOPED_LISTS.keys() <= lists.keys()
     assert "gov.states.ks.tax.income.credits.nonrefundable_before_eitc" in lists
     assert "nj_property_tax_credit" in lists["nj_refundable_credits"]
     assert "wa_capital_gains_tax" in lists["wa_income_tax_before_refundable_credits"]
-    unscoped = {
-        key: output_scope.local_components(entries)
-        for key, entries in lists.items()
-        if key not in output_scope.SCOPED_LISTS
-    }
-    assert not any(unscoped.values()), {k: v for k, v in unscoped.items() if v}
+    assert "ny_main_income_tax" in lists["ny_income_tax_before_credits"]
+    mo_entries = lists["mo_income_tax_before_refundable_credits"]
+    assert "mo_income_tax_before_credits" in mo_entries
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'adds = "gov.states.ny.tax.income.credits.refundable"',
+        'adds = ["nyc_income_tax"]',
+        'def formula(unit, period, p): return unit("nyc_income_tax", period)',
+        'def formula(unit, period, p): return add(unit, period, ["nyc_income_tax"])',
+    ],
+    ids=["parameter", "inline-adds", "entity-call", "literal-add"],
+)
+def test_state_guard_rejects_a_local_entry(tmp_path, monkeypatch, statement):
+    parent = tmp_path / "ny_income_tax_before_refundable_credits.py"
+    parent.write_text(
+        f"class {parent.stem}:\n"
+        "    def formula(unit, period, parameters):\n"
+        '        return unit("ny_income_tax_before_credits", period)\n'
+    )
+    child = tmp_path / "ny_income_tax_before_credits.py"
+    child.write_text(f"class {child.stem}:\n    {statement}\n")
+    monkeypatch.setattr(
+        output_scope, "installed_parameter_list", lambda path: ["nyc_income_tax"]
+    )
+    with pytest.raises(AssertionError, match="nyc_income_tax"):
+        _check_state_entries({parent.stem: parent, child.stem: child}, {})
