@@ -55,6 +55,9 @@ export type PolicyBenchNote = {
   // note keeps its own release when later releases move the board.
   boardSnapshot: string;
   release: string;
+  // A note on a separate study, not on the board: the header shows this label
+  // in place of the board release and snapshot, which the study did not use.
+  metaLabel?: string;
 };
 
 export const notes = [
