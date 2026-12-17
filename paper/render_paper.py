@@ -108,15 +108,19 @@ def koma_script_refusal(class_text: str, class_file: str) -> str | None:
 
 
 def _exists(path: Path) -> bool:
-    """Path.exists, but False when the check itself fails, as in Quarto.
+    """Answer whether path exists as Quarto's safeExistsSync does.
 
-    Quarto's safeExistsSync returns false where Path.exists raises, for one
-    when a parent directory can't be read.
+    Quarto stats the path, following symlinks (existsSync in Deno's std/fs).
+    A permission error means something is there that it may not read, so it
+    counts as present; any other error counts as absent.
     """
     try:
-        return path.exists()
-    except OSError:
+        path.stat()
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
         return False
+    return True
 
 
 def tinytex_bin_dir() -> Path | None:
@@ -163,17 +167,16 @@ def quarto_tinytex_bin_dir() -> Path | None:
 def quarto_tex_bin_dir(env: dict[str, str]) -> Path | None:
     """Return the directory of the LaTeX engine Quarto runs for the PDF.
 
-    That is TinyTeX's bin directory when Quarto prefers TinyTeX, and
-    otherwise the directory where the first lualatex on the PATH that main()
-    hands Quarto really lives. Quarto and LaTeX run in paper/, so a relative
-    or empty PATH entry names a directory there. Kpathsea finds its files
-    from the engine's own location, through any symlink, so a shared bin
-    directory of links doesn't decide the installation. None means Quarto
-    would find no engine.
+    Quarto runs TinyTeX's lualatex when it prefers TinyTeX, and otherwise the
+    first lualatex on the PATH that main() hands Quarto. Quarto and LaTeX run
+    in paper/, so a relative or empty PATH entry names a directory there.
+    Kpathsea finds its files from where the engine really lives, through any
+    symlink, so this returns that directory, not the one holding the link.
+    None means Quarto would find no engine.
     """
     tinytex = quarto_tinytex_bin_dir()
     if tinytex is not None:
-        return tinytex
+        return (tinytex / QUARTO_PDF_ENGINE).resolve().parent
     search = os.pathsep.join(
         str(PAPER_DIR / entry) for entry in env.get("PATH", "").split(os.pathsep)
     )
@@ -213,7 +216,7 @@ def koma_script_problem(bin_dir: Path, env: dict[str, str]) -> tuple[str | None,
     except OSError as error:
         return f"Could not read {class_file}: {error}", "update"
     refusal = koma_script_refusal(class_text, str(class_file))
-    if refusal is not None and PAPER_DIR.resolve() in class_file.resolve().parents:
+    if refusal is not None and class_file.parent.resolve() == PAPER_DIR.resolve():
         refusal += (
             " LaTeX loads this copy in paper/ ahead of the installed class, "
             "so remove or update it; updating TeX alone leaves it in place."

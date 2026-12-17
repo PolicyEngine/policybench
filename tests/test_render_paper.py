@@ -303,6 +303,21 @@ def test_names_only_a_copy_in_paper_as_a_copy_to_remove(tmp_path, isolated):
     assert "remove or update it" not in _refusal({"PATH": str(bin_dir)})
 
 
+def test_names_a_linked_copy_in_paper_as_a_copy_to_remove(tmp_path, isolated):
+    """paper/scrartcl.cls shadows the installed class even as a symlink to a
+    file elsewhere, so the advice goes by where LaTeX finds it."""
+    bin_dir = _fake_tex(tmp_path / "tex" / "bin", _class_text("3.49.3"))
+    stale = tmp_path / "stale" / "scrartcl.cls"
+    stale.parent.mkdir()
+    stale.write_text(_class_text("3.49.2"))
+    (isolated.paper / "scrartcl.cls").symlink_to(stale)
+
+    message = _refusal({"PATH": str(bin_dir)})
+
+    assert f"{isolated.paper / 'scrartcl.cls'} is KOMA-Script 3.49.2" in message
+    assert "remove or update it" in message
+
+
 @pytest.mark.parametrize(
     ("in_paper", "in_cwd", "refused"),
     [("3.49.2", "3.49.3", True), ("3.49.3", "3.49.2", False)],
@@ -323,7 +338,10 @@ def test_reads_relative_path_entries_from_paper(
     if not refused:
         assert render_paper.check_koma_script(env) is None
         return
-    assert f"{in_paper_bin / 'tlmgr'} update koma-script\n" in _refusal(env)
+    message = _refusal(env)
+    assert f"{in_paper_bin / 'tlmgr'} update koma-script\n" in message
+    # An installation under paper/ isn't a copy of the class to remove.
+    assert "remove or update it" not in message
 
 
 @pytest.mark.parametrize(
@@ -531,27 +549,77 @@ def test_counts_a_tinytex_whose_tlmgr_exists_but_cannot_run(
     assert "is KOMA-Script 3.49.2" in _refusal(env)
 
 
-def test_treats_a_tinytex_it_cannot_look_at_as_absent(
-    tmp_path, isolated, quarto_platform, monkeypatch
+@pytest.mark.parametrize(
+    ("tinytex", "on_path", "refused"),
+    [("3.49.2", "3.49.3", True), ("3.49.3", "3.49.2", False)],
+)
+def test_counts_a_tinytex_tlmgr_it_may_not_stat_as_present(
+    tmp_path, isolated, quarto_platform, tinytex, on_path, refused
 ):
-    """Quarto's safeExistsSync counts an error as absence, as when a parent
-    directory can't be read, so the TeX on PATH decides."""
+    """Quarto's existsSync answers true when stat is denied permission: the
+    tlmgr is there, though it can't be read. TinyTeX's tlmgr is a symlink
+    into texmf-dist, so a directory there that can't be read does this."""
+    tinytex_bin = _fake_tex(
+        isolated.home / TINYTEX_BIN[quarto_platform], _class_text(tinytex)
+    )
+    locked = tmp_path / "locked"
+    _script(locked / "tlmgr.pl", "exit 0")
+    (tinytex_bin / "tlmgr").unlink()
+    (tinytex_bin / "tlmgr").symlink_to(locked / "tlmgr.pl")
+    path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text(on_path))
+    env = {"PATH": str(path_bin)}
+
+    locked.chmod(0)
+    try:
+        assert render_paper.quarto_tinytex_bin_dir() == tinytex_bin
+        if refused:
+            message = _refusal(env)
+            assert f"{tinytex_bin / 'tlmgr'} update koma-script\n" in message
+        else:
+            assert render_paper.check_koma_script(env) is None
+    finally:
+        locked.chmod(0o755)
+
+
+def test_treats_a_tinytex_tlmgr_that_loops_as_absent(
+    tmp_path, isolated, quarto_platform
+):
+    """Any stat error but a permission error counts as absence in Quarto."""
     tinytex_bin = _fake_tex(
         isolated.home / TINYTEX_BIN[quarto_platform], _class_text("3.49.2")
     )
+    (tinytex_bin / "tlmgr").unlink()
+    (tinytex_bin / "tlmgr").symlink_to(tinytex_bin / "tlmgr")
     path_bin = _fake_tex(tmp_path / "texlive" / "bin", _class_text("3.49.3"))
-    exists = Path.exists
-
-    def unreadable(path, *args, **kwargs):
-        if path.is_relative_to(tinytex_bin.parent):
-            raise PermissionError(13, "Permission denied", str(path))
-        return exists(path, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "exists", unreadable)
     env = {"PATH": str(path_bin)}
 
     assert render_paper.quarto_tinytex_bin_dir() is None
     assert render_paper.check_koma_script(env) is None
+
+
+@pytest.mark.parametrize(
+    ("linked_engine", "tinytex_kpsewhich", "refused"),
+    [("3.49.2", "3.49.3", True), ("3.49.3", "3.49.2", False)],
+)
+def test_reads_the_installation_a_tinytex_lualatex_links_to(
+    tmp_path, isolated, quarto_platform, linked_engine, tinytex_kpsewhich, refused
+):
+    """Quarto runs TinyTeX's lualatex by its path, and kpathsea follows it
+    through any symlink, as for a lualatex on PATH."""
+    tinytex_bin = _fake_tex(
+        isolated.home / TINYTEX_BIN[quarto_platform], _class_text(tinytex_kpsewhich)
+    )
+    other = _fake_tex(tmp_path / "other" / "bin", _class_text(linked_engine))
+    (tinytex_bin / "lualatex").unlink()
+    (tinytex_bin / "lualatex").symlink_to(other / "lualatex")
+    env = {"PATH": str(tmp_path / "home")}
+
+    assert render_paper.quarto_tinytex_bin_dir() == tinytex_bin
+    assert render_paper.quarto_tex_bin_dir(env) == other
+    if not refused:
+        assert render_paper.check_koma_script(env) is None
+        return
+    assert f"{other / 'tlmgr'} update koma-script\n" in _refusal(env)
 
 
 def test_ignores_a_tinytex_without_tlmgr(tmp_path, isolated, quarto_platform):
