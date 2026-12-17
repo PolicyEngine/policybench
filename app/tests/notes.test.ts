@@ -31,6 +31,25 @@ function blockText(block: NoteBlock): string[] {
 }
 
 describe("notes", () => {
+  // The web search and calculator study note sits outside the board's release
+  // sequence; the positional checks below cover the board notes.
+  const studySlug = "2026-12-17-web-search-and-a-calculator";
+  const boardNotes = notes.filter((note) => note.slug !== studySlug);
+
+  test("the web search and calculator note leads and renders its tables", () => {
+    const note = notes[0];
+    expect(note.slug).toBe(studySlug);
+    expect(note.slug.startsWith(note.date)).toBe(true);
+    const markup = renderToStaticMarkup(
+      createElement(NoteArticle, { note, titleLevel: "h1" }),
+    );
+    expect(markup).toContain("from 72% to 92%");
+    expect(markup).toContain("Gemini 4 Neon");
+    expect(markup).toContain("<table");
+    expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
+    expect(markup).not.toContain("**");
+  });
+
   // The score definition and the weighting close each release note's opening.
   const closing =
     "PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches. It weights each answer by household impact.";
@@ -130,49 +149,49 @@ describe("notes", () => {
 
   test("the newest note is the frozen release's, ahead of the December 4 one", () => {
     // The live pointer names the frozen release (src/data.artifact.json).
-    expect(notes[0].slug).toBe("2026-12-06-amazon-ergo-joins-the-board");
-    expect(notes[0].release).toBe(artifact.tag);
-    expect(notes[0].boardSnapshot).toBe(paperSnapshot.snapshotDate);
-    expect(notes[0].slug.startsWith(notes[0].date)).toBe(true);
+    expect(boardNotes[0].slug).toBe("2026-12-06-amazon-ergo-joins-the-board");
+    expect(boardNotes[0].release).toBe(artifact.tag);
+    expect(boardNotes[0].boardSnapshot).toBe(paperSnapshot.snapshotDate);
+    expect(boardNotes[0].slug.startsWith(boardNotes[0].date)).toBe(true);
     // The December 4 release note keeps release 20261203 and its board
     // snapshot.
-    expect(notes[1].slug).toBe("2026-12-04-five-models-join-the-board");
-    expect(notes[1].release).toBe("dashboard-data-20261203");
-    expect(notes[1].boardSnapshot).toBe("2026-12-03");
-    expect(notes[1].slug.startsWith(notes[1].date)).toBe(true);
+    expect(boardNotes[1].slug).toBe("2026-12-04-five-models-join-the-board");
+    expect(boardNotes[1].release).toBe("dashboard-data-20261203");
+    expect(boardNotes[1].boardSnapshot).toBe("2026-12-03");
+    expect(boardNotes[1].slug.startsWith(boardNotes[1].date)).toBe(true);
     // The November 13 release note keeps release 20261111 and its board
     // snapshot.
-    expect(notes[2].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
-    expect(notes[2].release).toBe("dashboard-data-20261111");
-    expect(notes[2].boardSnapshot).toBe("2026-11-11");
-    expect(notes[2].slug.startsWith(notes[2].date)).toBe(true);
+    expect(boardNotes[2].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
+    expect(boardNotes[2].release).toBe("dashboard-data-20261111");
+    expect(boardNotes[2].boardSnapshot).toBe("2026-11-11");
+    expect(boardNotes[2].slug.startsWith(boardNotes[2].date)).toBe(true);
     // The October 31 release note keeps release 20261027 and its board
     // snapshot.
-    expect(notes[3].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
-    expect(notes[3].release).toBe("dashboard-data-20261027");
-    expect(notes[3].boardSnapshot).toBe("2026-10-27");
-    expect(notes[3].slug.startsWith(notes[3].date)).toBe(true);
+    expect(boardNotes[3].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
+    expect(boardNotes[3].release).toBe("dashboard-data-20261027");
+    expect(boardNotes[3].boardSnapshot).toBe("2026-10-27");
+    expect(boardNotes[3].slug.startsWith(boardNotes[3].date)).toBe(true);
     // The October 20 tool-pilot note, the October 19 America.gov note and the
     // October 14 release note keep release 20261014 and its board snapshot.
-    expect(notes[4].slug).toBe(
+    expect(boardNotes[4].slug).toBe(
       "2026-10-20-given-a-policyengine-tool-three-models-score-above-99",
     );
-    expect(notes[5].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
-    expect(notes[6].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
-    for (const note of notes.slice(4, 7)) {
+    expect(boardNotes[5].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
+    expect(boardNotes[6].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
+    for (const note of boardNotes.slice(4, 7)) {
       expect(note.release).toBe("dashboard-data-20261014");
       expect(note.boardSnapshot).toBe("2026-10-14");
       expect(note.slug.startsWith(note.date)).toBe(true);
     }
     // The October 13 and October 10 notes keep their own releases and board
     // snapshots.
-    expect(notes[7].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
-    expect(notes[7].release).toBe("dashboard-data-20261013");
-    expect(notes[7].boardSnapshot).toBe("2026-10-13");
-    expect(notes[8].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
-    expect(notes[8].release).toBe("dashboard-data-20261010");
-    expect(notes[8].boardSnapshot).toBe("2026-10-10");
-    expect(notes[9].slug).toBe(
+    expect(boardNotes[7].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
+    expect(boardNotes[7].release).toBe("dashboard-data-20261013");
+    expect(boardNotes[7].boardSnapshot).toBe("2026-10-13");
+    expect(boardNotes[8].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
+    expect(boardNotes[8].release).toBe("dashboard-data-20261010");
+    expect(boardNotes[8].boardSnapshot).toBe("2026-10-10");
+    expect(boardNotes[9].slug).toBe(
       "2026-10-06-policybench-stops-scoring-eight-tax-outputs",
     );
   });
@@ -744,7 +763,7 @@ describe("notes", () => {
   test("a words placeholder spells out whole numbers under ten", () => {
     // Any note serves as the template; its facts and paragraphs are replaced.
     const note = {
-      ...notes[0],
+      ...boardNotes[0],
       facts: { small: 4, large: 12, zero: 0, cents: "4.50" },
       paragraphs: [
         "{small:words} and {large:words} and {zero:words} and {cents:words} and {small}.",
