@@ -52,6 +52,7 @@ describe("notes", () => {
     expect(note.metaLabel).toBeTruthy();
     expect(markup).toContain(note.metaLabel as string);
     expect(markup).not.toContain("Data release linked to this note");
+    expect(markup).not.toContain(note.release);
     expect(markup).not.toContain("board snapshot");
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
     expect(markup).not.toContain("**");
@@ -98,9 +99,18 @@ describe("notes", () => {
 
   test("the notes index lists every note and links its page", () => {
     const markup = renderToStaticMarkup(createElement(NotesPageContent));
+    // Read each card on its own: two notes can share a release.
+    const cards = markup.split("<article").slice(1);
+    expect(cards.length).toBe(notes.length);
     for (const note of notes) {
-      expect(markup).toContain(`href="/notes/${note.slug}"`);
-      expect(markup).toContain(`release ${note.release}`);
+      const card = cards.find((c) => c.includes(`href="/notes/${note.slug}"`));
+      expect(card, note.slug).toBeDefined();
+      if (note.metaLabel) {
+        expect(card).toContain(note.metaLabel);
+        expect(card).not.toContain(note.release);
+      } else {
+        expect(card).toContain(`release ${note.release}`);
+      }
     }
     // Each card's excerpt is the note's first paragraph, as plain text.
     expect(markup).toContain(
