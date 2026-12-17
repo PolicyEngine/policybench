@@ -124,9 +124,21 @@ def outline_entries(pdf: Path) -> list[dict]:
 
 def checked_outline(pdf: Path) -> list[dict]:
     """The bookmarks, once they name the manuscript's headings, each once and in
-    order. The navigation checks take their headings from here, so a missing,
-    repeated or stray bookmark fails them instead of dropping out of the check."""
+    order, and each opens further down the paper than the one before. The
+    navigation checks take their headings from here, so a missing, repeated or
+    stray bookmark fails them instead of dropping out of the check, and two
+    bookmarks can't share one heading (such as a wrapped "United States
+    leaderboard" serving "United States" too)."""
     entries = outline_entries(pdf)
+    backwards = [
+        f"{before['title']!r} (page {before['page']}, y={before['top']:.1f}) "
+        f"then {after['title']!r} (page {after['page']}, y={after['top']:.1f})"
+        for before, after in zip(entries, entries[1:])
+        if (after["page"], -after["top"]) <= (before["page"], -before["top"])
+    ]
+    assert not backwards, "bookmarks that don't move down the paper:\n" + "\n".join(
+        backwards
+    )
     titles = [entry["title"] for entry in entries]
     expected = qmd_headings()
     assert expected, f"found no headings in {PAPER_QMD}"
@@ -255,7 +267,14 @@ def toc_mismatches(pdf: Path) -> list[str]:
         str(pdf),
         "-",
     )
-    lines = [_words(line) for line in front.splitlines()]
+    lines = [_words(line) for line in front.splitlines() if line.strip()]
+    # An entry whose title wraps prints on two or three lines, its page number
+    # on the last; so each line is tried alone and joined with the next ones,
+    # and the shortest join that reads as a whole entry counts.
+    joins = [
+        [" ".join(lines[i : i + n]) for n in (1, 2, 3) if i + n <= len(lines)]
+        for i in range(len(lines))
+    ]
     problems = []
     for entry in entries:
         pattern = re.compile(
@@ -263,7 +282,11 @@ def toc_mismatches(pdf: Path) -> list[str]:
             + re.escape(entry["title"])
             + r"(?:\s*\.)*\s+(\d+)$"
         )
-        printed = [int(m.group(1)) for m in map(pattern.match, lines) if m]
+        printed = []
+        for candidates in joins:
+            match = next(filter(None, map(pattern.match, candidates)), None)
+            if match:
+                printed.append(int(match.group(1)))
         if len(printed) != 1:
             problems.append(f"{entry['title']!r}: {len(printed)} contents lines")
             continue
@@ -386,7 +409,9 @@ def test_pdf_text_has_no_missing_glyphs():
     """pdftotext returns U+FFFD where the PDF set a character its font lacks,
     such as a "≤" set in Latin Modern Roman. A sign the PDF dropped without
     a U+FFFD would still be missing, so each formula with a "≤" in the
-    manuscript must also print whole."""
+    manuscript must also print whole, as a whole token ("|pred| ≤ 1" is not
+    found in "|pred| ≤ 10"), and the PDF must print as many "≤" as the
+    manuscript holds."""
     text = _run(_tool("pdftotext"), str(PAPER_PDF), "-")
     assert text.strip(), "pdftotext found no text in the PDF"
     missing = [line for line in text.splitlines() if "�" in line]
@@ -394,8 +419,19 @@ def test_pdf_text_has_no_missing_glyphs():
     formulas = qmd_le_formulas()
     assert formulas, f'found no inline formula with a "≤" in {PAPER_QMD}'
     flat = _words(text)
-    absent = [formula for formula in formulas if formula not in flat]
+    absent = [
+        formula
+        for formula in formulas
+        if not re.search(r"(?<!\w)" + re.escape(formula) + r"(?!\w|\.\d)", flat)
+    ]
     assert not absent, f"formulas missing from the PDF text: {absent}"
+    # Counted over the whole manuscript, code included, so a "≤" that a code
+    # cell prints counts on both sides.
+    in_manuscript = PAPER_QMD.read_text(encoding="utf-8").count("≤")
+    assert text.count("≤") == in_manuscript, (
+        f'the PDF prints {text.count("≤")} "≤" and {PAPER_QMD.name} holds '
+        f"{in_manuscript}: the PDF is stale, or a sign is lost"
+    )
 
 
 def test_pdf_figure_is_the_committed_web_figure(tmp_path):
