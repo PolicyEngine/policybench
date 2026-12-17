@@ -100,12 +100,13 @@ inputs no prompt lists.
 
    `--fix-support` copies a data file the fix module reads from its own
    directory (the 2026-09-28 sales tax convention reads the September 22 IRS
-   table). Each worker process builds the reference system once (about 40
-   seconds); a household simulation takes about half a second on an idle
-   machine and over a second under load. The county reading tries every county
-   of every household's state, about 9,000 simulations for the 100-household
-   run (23 minutes on 12 workers on a loaded machine); `--county-states MD`
-   limits it. `--estimate` and `--scenario` restrict a run for a quick check.
+   table). The sweep runs four worker processes by default (`--workers`
+   changes it), and each builds the reference system once, taking about 40
+   seconds and 1 to 2.5 GB of memory. A household simulation takes about half
+   a second on an idle machine and over a second under load. The county
+   reading tries every county of every household's state, about 9,000
+   simulations for the 100-household run; `--county-states MD` limits it.
+   `--estimate` and `--scenario` restrict a run for a quick check.
 
    The command fixes nothing. It exits 1 when the sweep cannot be trusted (and
    on a configuration error or a worker crash):
@@ -133,10 +134,12 @@ inputs no prompt lists.
      reading), "reading" (optional), "status", "note"}]}`.
 
    `reference_audit/unlisted_input_acknowledged.json` lists the scored moves on
-   the current references that await Max's rulings (d963, d974). Remove an
-   entry when its release lands. A move on an excluded output whose record does
-   not name the estimate's input is `excluded_other_reason`, and the next
-   release should add a note to that record.
+   the current references that await a ruling, each with its decision id. It
+   is empty while none is pending. Remove an entry when the release that rules
+   on it lands; a test fails once its output is excluded. A move on an excluded
+   output whose record does not name the estimate's input (by engine name or by
+   one of the estimate's `record_phrases`) is `excluded_other_reason`, and the
+   next release should add a note to that record.
 
    The out directory holds `report.md` (the gates and every moved output),
    `moves.csv` (one row per output and reading that moved, marked `scored`,
@@ -153,20 +156,26 @@ inputs no prompt lists.
    (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
    (zero, liability and net readings), the 20% local sales tax, the modeled
    Medicare Part B premium (zero) and Medicare enrollment (not enrolled), the
-   county (Allegany for Maryland), weekly hours
-   for people with none stated, the mortgage origination year, months of SSDI
-   receipt, and SSI's disability criterion, plus one reading that applies
-   every literal reading at once. When an audit finds another estimate,
-   register it there, with a test, before the next build.
+   county (Allegany for Maryland), weekly hours for people with none stated,
+   the mortgage origination year, months of SSDI receipt, SSI's disability
+   criterion and Minnesota's Certificate of Rent Paid, plus one reading that
+   applies every literal reading at once. Each is an engine input a reading
+   can set. Readings of a listed input's treatment or of an output's
+   definition (who paid for disability coverage, the survivor benefits'
+   source, the employer's payroll deduction, which returns the tax outputs
+   cover) need reforms, not input overrides, and stay with their audits. When
+   an audit finds another engine estimate of an unlisted input, register it
+   there, with a test, before the next build.
 4. **Output scope.** The state income tax and state refundable credit outputs
-   are state-only. policyengine-us 2.15.17 adds Maryland county tax and New
+   are state-only. policyengine-us 2.15.17 added Maryland county tax and New
    York City tax into its state income tax, and New York City's refundable
    credits and San Francisco's Working Families Tax Credit into its state
-   refundable credits. The sweep adds `policybench/output_scope.py`'s adapter,
-   which removes each of them from the engine's lists, and checks that each one
-   it removes is zero for every household, so the adapter changes no published
-   reference. `tests/test_output_scope.py` fails when a policyengine-us upgrade
-   adds a local entry the adapter does not name.
+   refundable credits; by 2.173.0 only San Francisco's credit is left. The
+   sweep adds `policybench/output_scope.py`'s adapter, which removes every
+   local entry from the engine's lists, and checks that each one it removes is
+   zero for every household, so the adapter changes no published reference.
+   `tests/test_output_scope.py` fails when a policyengine-us upgrade adds a
+   local entry the adapter does not name.
 
 ## 3. Run Claude Separately
 

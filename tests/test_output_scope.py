@@ -148,17 +148,30 @@ def test_reform_is_a_policyengine_reform_built_on_first_use():
         output_scope.no_such_attribute  # noqa: B018
 
 
+def test_value_in_force_reads_the_benchmark_year_not_the_latest_key():
+    values = {
+        "0000-01-01": ["a"],
+        "2022-01-01": ["a", "b"],
+        "2027-01-01": ["a"],
+    }
+    assert output_scope.value_in_force(values) == ["a", "b"]
+    assert output_scope.value_in_force(values, "2027-06-01") == ["a"]
+    with pytest.raises(ValueError):
+        output_scope.value_in_force({"2030-01-01": []})
+
+
 @pytest.mark.parametrize("path", list(output_scope.SCOPED_LISTS))
 def test_installed_engine_lists_no_local_entry_the_adapter_misses(path):
     """Guards every policyengine-us upgrade: a new local entry in a state list must
-    be named here, and every state entry the adapter keeps must still be listed."""
+    be named here, and every state entry the adapter keeps must still be listed. A
+    named local entry the engine has since dropped (NYC tax, on 2.173.0) is fine:
+    the adapter then guards against its return."""
     entries = output_scope.installed_parameter_list(path)
     spec = output_scope.SCOPED_LISTS[path]
     for name in spec["keeps"]:
         assert name in entries
     local = output_scope.local_components(entries)
-    assert local == [e for e in entries if e in spec["local"]], local
-    assert set(spec["local"]) <= set(local)
+    assert set(local) <= set(spec["local"]), local
     assert not output_scope.local_components(output_scope.scoped_components(entries))
 
 
@@ -179,10 +192,13 @@ def test_no_other_state_list_carries_a_local_entry():
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         if not isinstance(data, dict) or not isinstance(data.get("values"), dict):
             continue
-        latest = data["values"][sorted(data["values"])[-1]]
-        if not isinstance(latest, list):
+        try:
+            in_force = output_scope.value_in_force(data["values"])
+        except ValueError:
             continue
-        local = output_scope.local_components(str(x) for x in latest)
+        if not isinstance(in_force, list):
+            continue
+        local = output_scope.local_components(str(x) for x in in_force)
         # Refundable lists feed state_refundable_credits and each state's
         # nonrefundable list reduces its income tax before refundable credits. The
         # household-level state_non_refundable_credits aggregate feeds no output.

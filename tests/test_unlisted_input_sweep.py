@@ -22,6 +22,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from policybench import output_scope
 from policybench import unlisted_input_sweep as sweep
 from policybench.scenarios import (
     Person,
@@ -273,9 +274,7 @@ class FakeSimulation:
         )
 
     def _v_deductible_mortgage_interest_tax_unit(self):
-        interest = float(
-            self.tax_unit.get("first_home_mortgage_interest", {YEAR: 0})[YEAR]
-        )
+        interest = self._sum("home_mortgage_interest_tax_unit")
         balance = self._sum("first_home_mortgage_balance")
         year = self._sum("first_home_mortgage_origination_year")
         cap = 1_000_000.0 if 0 < year <= 2017 else 750_000.0
@@ -283,9 +282,7 @@ class FakeSimulation:
         return np.array([interest * share])
 
     def _v_non_deductible_mortgage_interest_tax_unit(self):
-        interest = float(
-            self.tax_unit.get("first_home_mortgage_interest", {YEAR: 0})[YEAR]
-        )
+        interest = self._sum("home_mortgage_interest_tax_unit")
         return np.array([interest - self._sum("deductible_mortgage_interest_tax_unit")])
 
     def _v_income_tax_before_refundable_credits(self):
@@ -309,13 +306,23 @@ class FakeSimulation:
             self.household, "in_ny_mctd_zone_2", lambda: county in MCTD_ZONE_2
         )
 
+    def _v_pre_subsidy_rent(self):
+        return self._person("pre_subsidy_rent", 0)
+
+    def _v_mn_renters_credit_qualifying_crp(self):
+        return self._unit(
+            self.tax_unit, "mn_renters_credit_qualifying_crp", lambda: False
+        )
+
     def _v_takes_up_medicare_if_eligible(self):
         return self._person("takes_up_medicare_if_eligible", True).astype(bool)
 
     def _v_home_mortgage_interest_tax_unit(self):
-        return np.array(
-            [float(self.tax_unit.get("first_home_mortgage_interest", {YEAR: 0})[YEAR])]
-        )
+        # As in the engine since #9605: the person-level input carries the interest.
+        return np.array([self._sum("home_mortgage_interest")])
+
+    def _v_home_mortgage_interest(self):
+        return self._person("home_mortgage_interest", 0)
 
     def _v_md_local_income_tax_before_refundable_credits(self):
         if self.state != "MD":
@@ -552,6 +559,7 @@ REQUIRED = {
     "county",
     "weekly_hours_worked_before_lsr",
     "mortgage_origination_year",
+    "mn_renters_credit_qualifying_crp",
 }
 
 
@@ -607,7 +615,6 @@ def test_acknowledged_moves_are_scored_outputs_awaiting_a_ruling():
     root = Path(__file__).resolve().parents[1]
     path = root / "reference_audit/unlisted_input_acknowledged.json"
     acknowledgements = sweep.load_acknowledgements(path)
-    assert acknowledgements
     run = root / sweep.DEFAULT_RUN_DIR
     reference = pd.read_csv(run / "reference_outputs.csv")
     outputs = set(zip(reference["scenario_id"], reference["variable"]))
@@ -647,10 +654,8 @@ def test_select_estimates_rejects_unknown_ids():
 
 def test_household_baseline_and_withholding_readings_move_federal_tax():
     scenario = make_scenario(
-        tax_unit_inputs={
-            "real_estate_taxes": 4_000.0,
-            "first_home_mortgage_interest": 20_000.0,
-        }
+        head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": 20_000.0},
+        tax_unit_inputs={"real_estate_taxes": 4_000.0},
     )
     result = sweep.sweep_household(
         make_job(scenario, ["state_withheld_income_tax"]), make_engine()
@@ -787,16 +792,12 @@ def test_forty_hours_applies_only_to_people_without_stated_hours():
 
 def test_pre_tcja_reading_runs_only_where_the_cap_binds():
     capped = make_scenario(
-        tax_unit_inputs={
-            "first_home_mortgage_balance": 900_000.0,
-            "first_home_mortgage_interest": 45_000.0,
-        }
+        head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": 45_000.0},
+        tax_unit_inputs={"first_home_mortgage_balance": 900_000.0},
     )
     under = make_scenario(
-        tax_unit_inputs={
-            "first_home_mortgage_balance": 300_000.0,
-            "first_home_mortgage_interest": 15_000.0,
-        }
+        head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": 15_000.0},
+        tax_unit_inputs={"first_home_mortgage_balance": 300_000.0},
     )
     result = sweep.sweep_household(
         make_job(capped, ["mortgage_origination_year"]), make_engine()
@@ -809,10 +810,8 @@ def test_pre_tcja_reading_runs_only_where_the_cap_binds():
         45_000 * (1 - 750_000 / 900_000)
     )
     negative = make_scenario(
-        tax_unit_inputs={
-            "first_home_mortgage_balance": 900_000.0,
-            "first_home_mortgage_interest": -9_000.0,
-        }
+        head_inputs={"is_tax_unit_head": True, "home_mortgage_interest": -9_000.0},
+        tax_unit_inputs={"first_home_mortgage_balance": 900_000.0},
     )
     # Negative interest: nothing is non-deductible, yet the share is below 1,
     # so the pre-TCJA cap still changes the deduction and must be simulated.
@@ -883,6 +882,30 @@ def test_only_moves_the_locality_alone_explains_are_labeled_prompt_rules_out():
     assert report.summary["counts"]["prompt_rules_out"] == 1
     summary = report.summary
     assert sweep.exit_code(summary, strict=True, allow_baseline_mismatch=False) == 2
+
+
+def test_crp_reading_applies_only_to_minnesota_renters():
+    renter = {"is_tax_unit_head": True, "pre_subsidy_rent": 18_000.0}
+    mn = sweep.sweep_household(
+        make_job(
+            make_scenario(state="MN", head_inputs=renter),
+            ["mn_renters_credit_qualifying_crp"],
+        ),
+        make_engine(),
+    )
+    (reading,) = readings_of(mn, "mn_renters_credit_qualifying_crp")
+    assert reading["override"] == {
+        "tax_unit": {"mn_renters_credit_qualifying_crp": True}
+    }
+    assert reading["detail"] == {"pre_subsidy_rent": 18_000.0}
+    for scenario in (
+        make_scenario(state="MN"),
+        make_scenario(state="WI", head_inputs=renter),
+    ):
+        other = sweep.sweep_household(
+            make_job(scenario, ["mn_renters_credit_qualifying_crp"]), make_engine()
+        )
+        assert readings_of(other, "mn_renters_credit_qualifying_crp") == []
 
 
 def test_medicare_not_enrolled_reading_turns_take_up_off_for_eligible_people():
@@ -973,24 +996,26 @@ def test_identical_overrides_are_simulated_once():
     assert FakeSimulation.instances == result["simulations"]
 
 
-def test_reference_situation_renames_and_patches_as_the_builder_did():
+def test_reference_situation_uses_the_engine_names_and_the_fix_patch():
+    """Scenario.to_pe_household renames manifest inputs to the engine's names and
+    leaves out deleted ones; the fix module's patch runs on the result."""
     head = {"is_tax_unit_head": True, "partnership_se_income": 5_000.0}
-    scenario = make_scenario(head_inputs=head)
-    engine = make_engine()
+    scenario = make_scenario(
+        head_inputs=head, tax_unit_inputs={"first_home_mortgage_interest": 1.0}
+    )
 
     def patch(situation, scenario):
         situation["tax_units"]["tax_unit"]["patched"] = {YEAR: 1}
         return situation
 
-    situation = sweep.build_reference_situation(scenario, engine, patch)
+    situation = sweep.build_reference_situation(scenario, make_engine(), patch)
     head_inputs = situation["people"]["head"]
     assert "partnership_se_income" not in head_inputs
     assert head_inputs["partnership_self_employment_net_earnings"] == {YEAR: 5_000.0}
-    assert situation["tax_units"]["tax_unit"]["patched"] == {YEAR: 1}
-
-    engine.system.variables["partnership_se_income"] = SimpleNamespace()
-    kept = sweep.build_reference_situation(scenario, engine)
-    assert "partnership_se_income" in kept["people"]["head"]
+    tax_unit = situation["tax_units"]["tax_unit"]
+    assert "first_home_mortgage_interest" not in tax_unit
+    assert tax_unit["patched"] == {YEAR: 1}
+    assert situation == patch(scenario.to_pe_household(), scenario)
 
 
 def test_household_reports_local_taxes_for_the_scope_check():
@@ -1284,6 +1309,46 @@ def test_exclusion_names_inputs_matches_the_record_text():
     fips = {"unlisted_input": "county_fips"}
     assert not sweep.exclusion_names_inputs(fips, ["county"])
     assert not sweep.exclusion_names_inputs(record, ["weekly_hours_worked"])
+    # A prose record matches an estimate's record phrase, ignoring case.
+    prose = {"unlisted_input": "State income tax withheld or paid during 2026, ..."}
+    salt = sweep.ESTIMATES_BY_ID["state_withheld_income_tax"]
+    assert sweep.exclusion_names_inputs(prose, salt.engine_inputs, salt.record_phrases)
+    assert not sweep.exclusion_names_inputs(prose, salt.engine_inputs)
+
+
+def test_every_unlisted_input_record_the_registry_covers_names_its_estimate():
+    """Each current reference_depends_on_unlisted_input record either names a
+    registered estimate (by engine name or record phrase) or is one of the
+    readings the registry does not cover: treatments of listed inputs and
+    output definitions, which need reforms, not input overrides."""
+    root = Path(__file__).resolve().parents[1]
+    run = root / sweep.DEFAULT_RUN_DIR
+    records = json.loads((run / "reference_exclusions.json").read_text())["exclusions"]
+    not_registrable = (
+        "survivor_benefits",
+        "relationship of an adult tax dependent",
+        "net investment income tax",
+        "employer deducts the employee share",
+        "which return",
+        "every return",
+        "occupies",
+        "prior-year deduction",
+        "who paid for the coverage",
+    )
+    for record in records:
+        if record["reason_code"] != "reference_depends_on_unlisted_input":
+            continue
+        named = [
+            e.id
+            for e in sweep.ESTIMATES
+            if sweep.exclusion_names_inputs(record, e.engine_inputs, e.record_phrases)
+        ]
+        text = str(record.get("unlisted_input"))
+        assert named or any(phrase in text for phrase in not_registrable), (
+            record["scenario_id"],
+            record["variable"],
+            text,
+        )
 
 
 def test_acknowledgements_require_the_key_fields(tmp_path):
@@ -1731,11 +1796,17 @@ def test_real_engine_reproduces_the_recorded_unlisted_input_exclusions(real_engi
     reference of these households and finds the recorded weekly-hours and SSDI
     exclusions as excluded for the same input."""
     engine, patch = real_engine
-    assert engine.removed_local_components == (
-        "nyc_income_tax_before_refundable_credits",
-        "nyc_refundable_credits",
-        "ca_sf_wftc",
-    )
+    # The fix module removes Maryland county tax itself, so the adapter removes the
+    # other local entries the installed engine lists for 2026.
+    installed = [
+        name
+        for path in output_scope.SCOPED_LISTS
+        for name in output_scope.local_components(
+            output_scope.installed_parameter_list(path)
+        )
+        if name != "md_local_income_tax_before_refundable_credits"
+    ]
+    assert list(engine.removed_local_components) == installed
     assert engine.aggregate_local_components == ()
     assert engine.remaining_local_components == ()
     assert {"in_nyc", "in_san_francisco"} <= set(engine.locality_flags)

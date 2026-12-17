@@ -83,25 +83,21 @@ ALTERNATIVE = "alternative"
 COMBINED_ESTIMATE = "all_literal_readings"
 COMBINED_READING = "all_literal"
 
-# Inputs the references were built under another name. The frozen manifest stores
-# partnership_se_income; policyengine-us 2.15.17 calls it
-# partnership_self_employment_net_earnings. The 2026-09-28 reference builder
-# (reference_audit/2026-09-28/scripts/build_references_latest.py) builds households
-# with sweep.py's build_situation, which renames it.
-REFERENCE_INPUT_RENAMES = {
-    "partnership_se_income": "partnership_self_employment_net_earnings"
-}
-
 # Local income taxes whose only route to the federal SALT deduction is the
-# withholding estimate. In policyengine-us 2.15.17 the income-tax line of SALT is
-# state_withheld_income_tax plus local_income_tax. md_withheld_income_tax carries an
-# AGI-based estimate of Maryland county tax (the county's rate times AGI less the
-# largest single standard deduction); local_income_tax adds no Maryland entry, and
-# the county liability variable feeds no SALT variable. Replacing the withholding
-# estimate with what the household paid therefore has to add the county liability
-# back. NYC tax already reaches SALT through local_income_tax (as nyc_income_tax,
-# net of NYC refundable credits), so it is not added.
+# withholding estimate. In policyengine-us (2.15.17 through at least 2.173.0) the
+# income-tax line of SALT is state_withheld_income_tax plus local_income_tax.
+# md_withheld_income_tax carries an AGI-based estimate of Maryland county tax (the
+# county's rate times AGI less the largest single standard deduction);
+# local_income_tax adds no Maryland entry, and the county liability variable feeds
+# no SALT variable. Replacing the withholding estimate with what the household paid
+# therefore has to add the county liability back. NYC tax (as nyc_income_tax, net
+# of NYC refundable credits) and, from 2.173.0, Indiana county tax already reach
+# SALT through local_income_tax, so they are not added.
 SALT_VIA_WITHHOLDING_ONLY = ("md_local_income_tax_before_refundable_credits",)
+
+# Each worker holds a tax-benefit system (1-2.5 GB). Four is the shared host's cap
+# for local multi-process runs; pass --workers to change it.
+DEFAULT_WORKERS = 4
 
 DEFAULT_RUN_DIR = Path(
     "paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace"
@@ -264,6 +260,9 @@ class UnlistedEstimate:
     why_unlisted: str
     found_in: str
     readings: tuple[Reading, ...]
+    # Phrases an exclusion record's prose ``unlisted_input`` uses for this input,
+    # so a record that names it in words still counts as naming it.
+    record_phrases: tuple[str, ...] = ()
 
     def reading(self, reading_id: str) -> Reading:
         for reading in self.readings:
@@ -279,6 +278,7 @@ class UnlistedEstimate:
             "engine_behavior": self.engine_behavior,
             "why_unlisted": self.why_unlisted,
             "found_in": self.found_in,
+            "record_phrases": list(self.record_phrases),
             "readings": [
                 {"id": r.id, "kind": r.kind, "description": r.description}
                 for r in self.readings
@@ -612,6 +612,20 @@ def _is_medicare_eligible(ctx: HouseholdContext) -> dict[str, bool]:
     return {name: bool(value) for name, value in values.items()}
 
 
+def _mn_renter_holds_crp(ctx: HouseholdContext) -> list[ReadingPlan]:
+    if ctx.scenario.state != "MN":
+        return []
+    rent = sum(ctx.by_person(ctx.baseline, "pre_subsidy_rent").values())
+    if rent <= 0:
+        return []
+    return [
+        ReadingPlan(
+            Override(tax_unit={"mn_renters_credit_qualifying_crp": True}),
+            detail={"pre_subsidy_rent": rent},
+        )
+    ]
+
+
 def _is_disabled(ctx: HouseholdContext) -> dict[str, bool]:
     values = ctx.by_person(ctx.baseline, "is_disabled")
     return {name: bool(value) for name, value in values.items()}
@@ -678,6 +692,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             "(26 U.S.C. 164(a)(3), (b)(5))."
         ),
         found_in="reference_audit 2026-10-05 (PR #191)",
+        record_phrases=("state income tax withheld or paid",),
         readings=(
             Reading(
                 id="zero",
@@ -747,6 +762,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             "prompt says not to infer unlisted expenses or health coverage."
         ),
         found_in="reference_audit 2026-10-05 (variants.py no_part_b)",
+        record_phrases=("Medicare Part B premium", "Medicare enrollment"),
         readings=(
             Reading(
                 id="zero",
@@ -784,6 +800,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
         found_in=(
             "reference_audit 2026-09-28 (latest_md_local_output_scope) and 2026-10-05"
         ),
+        record_phrases=("county of residence",),
         readings=(
             Reading(
                 id="each_county",
@@ -901,6 +918,31 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
             ),
         ),
     ),
+    UnlistedEstimate(
+        id="mn_renters_credit_qualifying_crp",
+        engine_inputs=("mn_renters_credit_qualifying_crp",),
+        entity="tax_unit",
+        engine_behavior=(
+            "Minnesota's renter's credit requires a qualifying Certificate of Rent "
+            "Paid; the tax-unit input defaults to false (the literal reading), so "
+            "no Minnesota renter gets the credit."
+        ),
+        why_unlisted=(
+            "Prompts list rent, never whether the landlord furnished a CRP "
+            "(Minn. Stat. 290.0693 subd. 4)."
+        ),
+        found_in="reference_audit 2026-10-29-mn-renters-crp (decision d2180)",
+        readings=(
+            Reading(
+                id="holds_crp",
+                kind=ALTERNATIVE,
+                description=(
+                    "A Minnesota household that lists rent holds a qualifying CRP."
+                ),
+                plan=_mn_renter_holds_crp,
+            ),
+        ),
+    ),
 )
 
 ESTIMATES_BY_ID = {estimate.id: estimate for estimate in ESTIMATES}
@@ -953,16 +995,14 @@ def combined_literal_plan(
 
 
 def build_reference_situation(scenario, engine: Engine, patch=None) -> dict:
-    """The situation the reference builder simulates for ``scenario``."""
+    """The situation the reference builder simulates for ``scenario``.
+
+    ``Scenario.to_pe_household`` passes each input under the engine's name
+    (``PE_INPUT_RENAMES``) and leaves out the inputs the engine deleted
+    (``PE_DROPPED_INPUTS``), as the reference builder's households do; the fix
+    module's ``patch``, if any, runs on the result.
+    """
     situation = scenario.to_pe_household()
-    for person in situation["people"].values():
-        for old, new in REFERENCE_INPUT_RENAMES.items():
-            if (
-                old in person
-                and not engine.has_variable(old)
-                and engine.has_variable(new)
-            ):
-                person[new] = person.pop(old)
     if patch is not None:
         situation = patch(copy.deepcopy(situation), scenario)
     return situation
@@ -1283,17 +1323,23 @@ def reproduces(reference: float, value: float, *, binary: bool) -> bool:
     return abs(value - reference) <= BASELINE_TOLERANCE
 
 
-def exclusion_names_inputs(record: dict | None, inputs: Iterable[str]) -> bool:
-    """Whether an exclusion record's ``unlisted_input`` names one of ``inputs``.
+def exclusion_names_inputs(
+    record: dict | None, inputs: Iterable[str], phrases: Iterable[str] = ()
+) -> bool:
+    """Whether an exclusion record's ``unlisted_input`` names an estimate's input.
 
-    Matched as whole identifiers, so ``county`` does not match ``county_fips``. The
-    field is prose in some records, so a word such as ``county`` still matches
-    prose that uses it.
+    An engine name matches as a whole identifier, so ``county`` does not match
+    ``county_fips``. Records written in prose ("state income tax withheld or paid
+    during 2026") match one of the estimate's ``record_phrases``, ignoring case.
     """
     if not record:
         return False
-    tokens = set(re.findall(r"[A-Za-z0-9_]+", str(record.get("unlisted_input") or "")))
-    return any(name in tokens for name in inputs)
+    text = str(record.get("unlisted_input") or "")
+    tokens = set(re.findall(r"[A-Za-z0-9_]+", text))
+    if any(name in tokens for name in inputs):
+        return True
+    lowered = text.lower()
+    return any(phrase.lower() in lowered for phrase in phrases)
 
 
 def _acknowledgement_key(entry: dict) -> tuple[str, str, str, str]:
@@ -1343,13 +1389,17 @@ def _acknowledgement_for(
     return None
 
 
-def _estimate_inputs(estimate_id: str, parts: Sequence[str] = ()) -> tuple[str, ...]:
+def _estimate_inputs(
+    estimate_id: str, parts: Sequence[str] = ()
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """An estimate's engine inputs and record phrases (every part's, if combined)."""
     if estimate_id == COMBINED_ESTIMATE:
-        names = []
-        for part in parts:
-            names.extend(ESTIMATES_BY_ID[part.split("/")[0]].engine_inputs)
-        return tuple(names)
-    return ESTIMATES_BY_ID[estimate_id].engine_inputs
+        estimates = [ESTIMATES_BY_ID[part.split("/")[0]] for part in parts]
+    else:
+        estimates = [ESTIMATES_BY_ID[estimate_id]]
+    inputs = tuple(name for e in estimates for name in e.engine_inputs)
+    phrases = tuple(phrase for e in estimates for phrase in e.record_phrases)
+    return inputs, phrases
 
 
 @dataclass
@@ -1425,7 +1475,7 @@ def evaluate(
         for reading in result["readings"]:
             moved_here = 0
             parts = reading["detail"].get("parts", ())
-            inputs = _estimate_inputs(reading["estimate"], parts)
+            inputs, phrases = _estimate_inputs(reading["estimate"], parts)
             outputs = reading["outputs"]
             if outputs is not None:
                 for variable, value in sorted(outputs.items()):
@@ -1449,7 +1499,7 @@ def evaluate(
                     moved_here += 1
                     key = (sid, variable)
                     record = exclusions.get(key)
-                    names_input = exclusion_names_inputs(record, inputs)
+                    names_input = exclusion_names_inputs(record, inputs, phrases)
                     ack = _acknowledgement_for(
                         acknowledgements,
                         sid,
@@ -1860,7 +1910,7 @@ def run(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     fix = Path(args.fix) if args.fix else None
     support = [Path(p) for p in args.fix_support or []]
-    workers = args.workers or max(1, min(16, (os.cpu_count() or 2) - 2))
+    workers = args.workers or DEFAULT_WORKERS
     with tempfile.TemporaryDirectory(prefix="unlisted_input_sweep_fix_") as tmp:
         fix_files = {}
         fix_path = None
