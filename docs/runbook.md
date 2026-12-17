@@ -129,7 +129,8 @@ inputs no prompt lists.
    at their reference values, and a move that this undoes is marked
    `prompt_rules_out` (flag in the `localities` column). A move that survives,
    such as New York SNAP's utility allowance region, which reads the county
-   itself, stays `scored`.
+   itself, is classified like any other: `scored` unless an exclusion or an
+   acknowledgement covers its output.
 
    Each scored move needs one of:
    - an exclusion record with reason `reference_depends_on_unlisted_input`;
@@ -159,21 +160,22 @@ inputs no prompt lists.
    `readings.csv` (what each reading set in each household, with `noop` true
    only when the reference situation already supplied every setting at the
    same value),
-   `values.csv.gz` (every simulated value), `baseline.csv` (the recomputed
-   reference against the CSV), `households.json` (overrides, fixed-point
-   traces and the local taxes checked) and `summary.json` (provenance:
-   engine versions and the sha256 of the fix files, scenarios, references and
-   exclusions).
+   `values.csv.gz` (every output under each reading, without the intermediate
+   simulations of a fixed point or a held-flag rerun), `baseline.csv` (the
+   recomputed reference against the CSV), `households.json` (overrides,
+   fixed-point traces and the local taxes checked) and `summary.json`
+   (provenance: engine versions and the sha256 of the fix files, scenarios,
+   references and exclusions).
 
    `policybench/unlisted_input_sweep.py` registers the estimates
    (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
-   (zero, liability and net readings), the local sales tax rate, the modeled
-   Medicare Part B premium (zero) and Medicare enrollment (not enrolled), the
-   county (every county in the state, including the default), weekly hours
-   for people with none stated, the mortgage origination year, months of SSDI
-   receipt, SSI's disability criterion and Minnesota's Certificate of Rent
-   Paid. Each is an engine input a reading can set. Individual readings
-   simulate an omitted input even if its value matches the engine's default.
+   (zero, liability and net readings), the local sales tax amount (zero), the
+   modeled Medicare Part B premium (zero, for each person charged one) and
+   Medicare enrollment (not enrolled), the county (every county in the state,
+   including the default), weekly hours for people with none stated, the
+   mortgage origination year, months of SSDI receipt, SSI's disability
+   criterion and Minnesota's Certificate of Rent Paid. Each is an engine input
+   a reading can set. Individual readings simulate an omitted input even if its value matches the engine's default.
    For example, explicitly supplying the default county can change the sales
    tax rate. When at least two literal readings change baseline input values,
    the sweep also applies those readings together.

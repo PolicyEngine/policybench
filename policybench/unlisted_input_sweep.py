@@ -1233,8 +1233,8 @@ def compose_reform(fix_reform, adapter: bool):
     """The fix module's reform, then the output-scope adapter.
 
     Returns the composed Reform subclass and a dict that receives, when the system
-    is built, the local taxes the fix leaves in the state aggregate (the ones the
-    adapter removes).
+    is built, the local entries of every scoped list as the fix leaves them. They
+    are recorded before the adapter runs, and also when it is disabled.
     """
     from policyengine_core.reforms import Reform
 
