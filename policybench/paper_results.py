@@ -3801,9 +3801,10 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # today" in the Gemini API and the Gemini app), both read 2026-11-13.
     "gemini-4-hydrogen": "2026-11-12",
     # Google lists Gemini Helium as generally available on 2026-12-18
-    # (https://aistudio.google.com/docs/changelog) and announces the API
-    # rollout that day in "Introducing Gemini Helium" (https://blog.google/).
-    # Both read 2026-12-18.
+    # (aistudio.google.com/docs/changelog) and announced its rollout that day
+    # in "Introducing Gemini Helium" (blog.google/innovation-and-ai/
+    # models-and-research/gemini-models/introducing-gemini-helium), both read
+    # 2026-12-18.
     "gemini-helium": "2026-12-18",
     # aistudio.google.com/docs/changelog ("November 18, 2026": Gemini 4 Neon,
     # gemini-4-neon, generally available, on the paid tier) and blog.google/
