@@ -24,7 +24,15 @@
  * outputs are generated and gitignored; the serving configuration refreshes
  * a tracked fallback used when a deployment sees only app/.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -113,13 +121,14 @@ function prepareServingConfiguration(): void {
   );
 }
 
+function cacheFilename(pointer: ArtifactPointer): string {
+  return `dashboard-data-${pointer.sha256.slice(0, 16)}.json`;
+}
+
 async function fetchFromPointer(
   pointer: ArtifactPointer,
 ): Promise<{ bytes: Buffer; origin: string }> {
-  const cachePath = path.join(
-    cacheDir,
-    `dashboard-data-${pointer.sha256.slice(0, 16)}.json`,
-  );
+  const cachePath = path.join(cacheDir, cacheFilename(pointer));
 
   if (existsSync(cachePath)) {
     const cached = readFileSync(cachePath);
@@ -152,9 +161,10 @@ async function fetchFromPointer(
   return { bytes, origin: pointer.url };
 }
 
-/** Resolve the live pointer (src/data.artifact.json) to a verified payload. */
-function resolveLivePointer(): ArtifactPointer {
+function resolvePointer(version: DataVersion, local: boolean): ArtifactPointer | null {
+  if (!isLivePointerRef(version.artifact)) return version.artifact;
   if (!existsSync(pointerPath)) {
+    if (local) return null;
     throw new Error(
       `prepare-data: version uses {"pointer": "live"} but ${pointerPath} ` +
         "is missing.",
@@ -163,26 +173,14 @@ function resolveLivePointer(): ArtifactPointer {
   return parseArtifactPointer(JSON.parse(readFileSync(pointerPath, "utf8")));
 }
 
-async function resolveVersionSource(
-  version: DataVersion,
-  isDefault: boolean,
-) {
-  // A local export stands in for the live/default data only. Archived versions
-  // always resolve through their pinned artifact so their hashes stay honest.
-  if (isDefault && existsSync(sourcePath)) {
-    return { bytes: readFileSync(sourcePath), origin: sourcePath, pointer: null };
-  }
-  const pointer = isLivePointerRef(version.artifact)
-    ? resolveLivePointer()
-    : version.artifact;
-  return { ...(await fetchFromPointer(pointer)), pointer };
-}
-
 async function buildVersion(
   version: DataVersion,
   isDefault: boolean,
+  pointer: ArtifactPointer | null,
 ): Promise<string> {
-  const { bytes, origin, pointer } = await resolveVersionSource(version, isDefault);
+  const { bytes, origin } = pointer
+    ? await fetchFromPointer(pointer)
+    : { bytes: readFileSync(sourcePath), origin: sourcePath };
   const bundle: unknown = JSON.parse(bytes.toString("utf8"), (key, value) => {
     if (typeof value === "number" && !Number.isFinite(value)) {
       throw new Error(`${origin}: non-finite number at key "${key}"`);
@@ -229,6 +227,17 @@ async function buildVersion(
   );
 }
 
+function pruneFiles(dir: string, pattern: RegExp, keep: Set<string>): void {
+  // Only unlink regular files in this directory. Never follow a symlink.
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !pattern.test(entry.name) || keep.has(entry.name)) continue;
+    const file = path.join(dir, entry.name);
+    unlinkSync(file);
+    console.log(`prepare-data: removed ${file}`);
+  }
+}
+
 const registry = parseDataVersionRegistry(
   JSON.parse(readFileSync(registryPath, "utf8")),
 );
@@ -240,7 +249,19 @@ const ordered = [...registry.versions].sort((a, b) =>
   a.id === registry.default ? -1 : b.id === registry.default ? 1 : 0,
 );
 
+const cacheFiles = new Set<string>();
+const summaries = new Set<string>();
 for (const version of ordered) {
-  const line = await buildVersion(version, version.id === registry.default);
+  const isDefault = version.id === registry.default;
+  const local = isDefault && existsSync(sourcePath);
+  // Keep the registered release in cache even when a local export overrides it.
+  const pointer = resolvePointer(version, local);
+  if (pointer) cacheFiles.add(cacheFilename(pointer));
+  summaries.add(`data-summary.${versionSlug(version.id)}.json`);
+
+  const line = await buildVersion(version, isDefault, local ? null : pointer);
   console.log(line);
 }
+
+pruneFiles(cacheDir, /^dashboard-data-[0-9a-f]{16}\.json$/, cacheFiles);
+pruneFiles(srcDir, /^data-summary\.[^.]+\.json$/, summaries);

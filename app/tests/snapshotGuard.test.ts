@@ -3,15 +3,17 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import fixture from "./fixtures/dashboard-missing-predictions.json";
@@ -84,7 +86,7 @@ function prepare() {
   return execFileSync(
     process.execPath,
     ["--preload", "./offline.js", "scripts/prepare-data.ts"],
-    { cwd: root, encoding: "utf8" },
+    { cwd: root, encoding: "utf8", stdio: "pipe" },
   );
 }
 
@@ -114,4 +116,51 @@ test("a local export identifies its own bytes and has no release tag", () => {
   const { source } = JSON.parse(readFileSync(join(src, "data-summary.json"), "utf8"));
   expect(source.artifactSha256).toBe(createHash("sha256").update(local).digest("hex"));
   expect(source.artifactTag).toBeNull();
+  expect(existsSync(cached(live))).toBe(true);
+  expect(existsSync(cached(archive))).toBe(true);
+});
+
+test("removing a version prunes its cache and summary on the next build", () => {
+  const summary = join(src, "data-summary.1_0.json");
+  const unrelated = join(cache, "dashboard-data-not-a-hash.json");
+  const outside = join(root, basename(cached(archive)));
+  writeFileSync(unrelated, "{}");
+  writeFileSync(outside, "{}");
+  prepare();
+  expect(existsSync(summary)).toBe(true);
+  expect(existsSync(cached(archive))).toBe(true);
+
+  writeFileSync(
+    join(src, "data.versions.json"),
+    JSON.stringify({ ...registry, versions: [registry.versions[0]] }),
+  );
+  const log = prepare();
+  expect(log).toContain(basename(cached(archive)));
+  expect(existsSync(cached(archive))).toBe(false);
+  expect(existsSync(summary)).toBe(false);
+  expect(existsSync(cached(live))).toBe(true);
+  expect(existsSync(join(src, "data-summary.json"))).toBe(true);
+  expect(existsSync(unrelated)).toBe(true);
+  expect(existsSync(outside)).toBe(true);
+});
+
+test("a failed archive build leaves stale files alone", () => {
+  const stale = join(cache, "dashboard-data-1234567890abcdef.json");
+  const summary = join(src, "data-summary.0_9.json");
+  writeFileSync(stale, "{}");
+  writeFileSync(summary, "{}");
+  rmSync(cached(archive));
+  expect(prepare).toThrow("unexpected fetch");
+  expect(existsSync(stale)).toBe(true);
+  expect(existsSync(summary)).toBe(true);
+});
+
+test("cache cleanup never follows a directory symlink", () => {
+  const other = join(root, "other");
+  renameSync(cache, other);
+  symlinkSync(other, cache, "dir");
+  const stale = join(other, "dashboard-data-1234567890abcdef.json");
+  writeFileSync(stale, "{}");
+  prepare();
+  expect(existsSync(stale)).toBe(true);
 });
