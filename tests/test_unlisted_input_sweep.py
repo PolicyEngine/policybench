@@ -14,6 +14,7 @@ import copy
 import gzip
 import hashlib
 import json
+import os
 import re
 from enum import Enum
 from pathlib import Path
@@ -2600,6 +2601,7 @@ def test_resume_after_a_different_run_preserves_the_scored_move(tmp_path, monkey
         ("seconds", "1e999"),
         ("snap", "1e999"),
         ("withheld", "1e999"),
+        ("withheld", "1" + "0" * 309),
     ],
 )
 def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, field, token):
@@ -2734,6 +2736,25 @@ def test_digest_records_link_text_and_target_contents(tmp_path, directory):
     assert sweep._folder_sha256(package) != relinked
 
 
+def test_digest_records_direct_and_linked_fifos_without_reading(tmp_path, monkeypatch):
+    package = tmp_path / "package"
+    package.mkdir()
+    # Fail immediately instead of blocking on a FIFO if the guard regresses.
+    monkeypatch.setattr(sweep, "_sha256", lambda path: pytest.fail(f"Reading {path}"))
+    empty = sweep._folder_sha256(package)
+    os.mkfifo(package / "pipe")
+    direct = sweep._folder_sha256(package)
+    assert direct != empty
+
+    target = tmp_path / "external"
+    os.mkfifo(target)
+    (package / "link").symlink_to(target)
+    both = sweep._folder_sha256(package)
+    assert both != direct
+    assert both != empty
+    assert sweep._folder_sha256(package) == both
+
+
 @pytest.mark.parametrize("target", [".", "loop"])
 def test_digest_terminates_on_directory_link_cycles(tmp_path, target):
     package = tmp_path / "package"
@@ -2851,6 +2872,11 @@ def test_package_change_during_run_invalidates_fresh_checkpoints(
     package_digests[package] = original
     monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
     first = FakeSimulation.instances
+    with pytest.raises(SystemExit, match="fresh process"):
+        sweep.run(args)
+    assert FakeSimulation.instances == first
+
+    monkeypatch.setattr(sweep, "_LOADED_PACKAGE_DIGESTS", None)
     assert sweep.run(args) == 0
     assert FakeSimulation.instances - first == 4
     meta = json.loads((out / "summary.json").read_text())["run"]

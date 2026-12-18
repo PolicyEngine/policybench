@@ -61,6 +61,7 @@ import multiprocessing
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -2180,7 +2181,8 @@ def _folder_sha256(folder: Path) -> str:
                     raise
                 digest.update(b"cycle\0")
                 return
-        if path.is_dir():
+        mode = os.stat(path).st_mode
+        if stat.S_ISDIR(mode):
             # Only ancestors are cycles. Walk a shared target under each alias.
             if path in active:
                 digest.update(b"cycle\0")
@@ -2190,9 +2192,11 @@ def _folder_sha256(folder: Path) -> str:
                 if child.name != "__pycache__":
                     visit(child, relative / child.name)
             active.remove(path)
-        else:
+        elif stat.S_ISREG(mode):
             digest.update(b"file\0" + os.fsencode(relative) + b"\0")
             digest.update(_sha256(path).encode())
+        else:
+            digest.update(b"special\0" + os.fsencode(relative) + b"\0")
 
     # The package folder itself may be a link (an editable or linked install).
     visit(folder.resolve(strict=True), Path())
@@ -2224,6 +2228,11 @@ def _check_loaded_packages(current: dict[str, str]) -> None:
     if _LOADED_PACKAGE_DIGESTS is None:
         _LOADED_PACKAGE_DIGESTS = current.copy()
         return
+    if not _LOADED_PACKAGE_DIGESTS:
+        raise SystemExit(
+            "Package verification failed during a previous sweep. "
+            "Run the sweep in a fresh process."
+        )
     changed = [
         key.removesuffix("_sha256")
         for key, digest in current.items()
@@ -2259,6 +2268,15 @@ def _reject_constant(value: str) -> None:
 def _parse_finite_float(text: str) -> float:
     value = float(text)
     if not math.isfinite(value):
+        _reject_constant(text)
+    return value
+
+
+def _parse_finite_int(text: str) -> int:
+    value = int(text)
+    try:
+        float(value)
+    except OverflowError:
         _reject_constant(text)
     return value
 
@@ -2313,6 +2331,7 @@ class Checkpoint:
                     path.read_text("utf-8"),
                     parse_constant=_reject_constant,
                     parse_float=_parse_finite_float,
+                    parse_int=_parse_finite_int,
                 )
             except (FileNotFoundError, ValueError):
                 continue
@@ -2410,6 +2429,7 @@ def _tolerance(raw: str | float) -> float:
 
 def run(args) -> int:
     """The ``unlisted-input-sweep`` command. Returns the process exit code."""
+    global _LOADED_PACKAGE_DIGESTS
     try:
         args.tolerance = _tolerance(args.tolerance)
     except (argparse.ArgumentTypeError, TypeError, ValueError) as exc:
@@ -2528,6 +2548,8 @@ def run(args) -> int:
         finally:
             # Also check partial work if a worker failed after some saves.
             if error := _package_change_error(package_digests):
+                # Restoring the files cannot undo imports made during this sweep.
+                _LOADED_PACKAGE_DIGESTS = {}
                 for result in fresh:
                     checkpoint.save(result, error=error)
                 print(error, file=sys.stderr)
