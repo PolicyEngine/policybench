@@ -1,0 +1,40 @@
+{
+  "note": "UTC. The PyPI read immediately before installation selected the newest non-yanked wheel. The follow-up read checks for intervening releases. The dist-info directory and computed.csv birth times date the install and first sweep output.",
+  "pypi": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-12T07:22:55Z",
+    "newest_at_read": "2.222.7",
+    "wheel_uploaded_at_utc": {
+      "2.222.7": "2026-12-12T04:38:22.259853Z"
+    },
+    "yanked_newer": {}
+  },
+  "reference_sweep": {
+    "engine": "2.222.7",
+    "engine_installed_at_utc": "2026-12-12T07:22:58Z",
+    "engine_installed_evidence": ".venv/lib/python3.12/site-packages/policyengine_us-2.222.7.dist-info",
+    "engine_install": {
+      "version": "2.222.7",
+      "files_verified": 18116,
+      "editable": false,
+      "imported_from_package": true,
+      "fresh_bytecode_cache": true
+    },
+    "script": "reference_audit/2026-12-12-engine-upgrade/scripts/build_references_upgrade.py (first pass, empty actions)",
+    "first_output_at_utc": "2026-12-12T07:35:08Z",
+    "first_output": "reference_audit/2026-12-12-engine-upgrade/reference-build/computed.csv",
+    "first_output_sha256": "d090b0886066c9487bfed096ecf60bd1c293bde76c6b4d9f656910581752c702",
+    "builder_sha256": "ee3fad00281426a46ec7adb4b1df9e4e187dd1c9de3a432b63c4b26406b3a883",
+    "exit_code": 1,
+    "exit_code_note": "The builder wrote computed.csv and refused unreviewed moves with empty draft actions."
+  },
+  "pypi_after_sweep": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-12T07:36:35Z",
+    "newest_at_read": "2.222.7",
+    "wheel_uploaded_at_utc": {
+      "2.222.7": "2026-12-12T04:38:22.259853Z"
+    },
+    "yanked_newer": {}
+  }
+}
