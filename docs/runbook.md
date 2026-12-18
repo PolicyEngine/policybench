@@ -64,6 +64,179 @@ uv run python -m policybench.cli reference-outputs \
   --output "$RUN_DIR/us/reference_outputs.csv"
 ```
 
+## 2b. Reference-Build Gates
+
+The published US references are not a bare `reference-outputs` run. They come
+from a reference system: a fix module that composes the newest policyengine-us
+with the pre-freeze publication conventions and the output-definition adapters
+(currently `reference_audit/2026-09-28/fixes/latest_final.py` with the
+September 22 sales tax tables, which the December 6 build,
+`reference_audit/2026-12-06-engine-upgrade/scripts/build_references_upgrade.py`,
+composes on policyengine-us 2.173.0; see that directory's README). Before a reference build is published, it must pass every
+gate below. The September 29 build applied gates 1 and 2. Gates 3 and 4 follow
+the October 5 audit, which found references resting on engine estimates of
+inputs no prompt lists.
+
+1. **Newest release.** The references come from the newest policyengine-us
+   release when the sweep begins, and the newest release on PyPI must give the
+   same values before publishing (rule 1 of
+   `reference_audit/2026-09-28/README.md`).
+2. **Reviewed moves.** The reference builder refuses any scored output that
+   moves without a reviewed action, a listed action the engine does not
+   reproduce, and any excluded output that moves without a recheck.
+3. **Unlisted-input sweep.** Recompute every output with each engine estimate
+   of an unlisted input replaced by the prompt's literal reading (unlisted
+   numbers 0, unlisted facts false) or a documented alternative, and list
+   every output that moves:
+
+   ```bash
+   uv run policybench unlisted-input-sweep \
+     --fix reference_audit/2026-09-28/fixes/latest_final.py \
+     --fix-support reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json \
+     --run-dir paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace \
+     --out-dir results/local/unlisted_input_sweep \
+     --acknowledged reference_audit/unlisted_input_acknowledged.json \
+     --strict
+   ```
+
+   `--fix-support` copies a data file the fix module reads from its own
+   directory (the 2026-09-28 sales tax convention reads the September 22 IRS
+   table). The sweep runs four worker processes by default (`--workers`
+   changes it), and each builds the reference system once, taking about 40
+   seconds and 1 to 2.5 GB of memory. A household simulation takes about half
+   a second on an idle machine and over a second under load. The county
+   reading tries every county of every household's state, about 9,000
+   simulations for the 100-household run; `--county-states MD` limits it.
+   `--estimate` and `--scenario` restrict a run for a quick check. Each
+   finished household is saved under `<out-dir>/households/`, and `--resume`
+   reuses the ones saved by the same engine (its version and the content of
+   its installed files), code, fix module, scenarios, references, household
+   and options; the rest, and any household with a nonfinite value, are
+   simulated again.
+
+   The command fixes nothing. It refuses to start (exit 1) on a missing or
+   blank scenario id or variable, a repeated scenario id, a row whose id
+   differs from its `scenario_json` id or a repeated (scenario id, variable)
+   pair in `reference_outputs.csv`, even outside a `--scenario` selection,
+   and on a `--scenario` id or a `--county-states` state that
+   `scenarios.csv` lacks, or an empty state list.
+   `--tolerance` must be finite and nonnegative; like any other argument
+   error, an invalid one exits 2 before anything runs and writes no
+   `report.md`.
+
+   The command exits 1 when the sweep cannot be trusted (and on a
+   configuration error or a worker crash):
+   - policybench, policyengine-us or policyengine-core changed on disk
+     while it ran (it checks their digests again at the end), in which case
+     `--resume` reuses none of the households it simulated.
+     The sweep compares package contents at the start and end, so a change
+     made and undone between those checks goes unseen.
+   - its recomputed reference differs from any scored published reference
+     (the wrong reference system, or a changed engine; pass
+     `--allow-baseline-mismatch` only to preview a new engine);
+   - a reference row was not recomputed (with `--scenario`, only rows of
+     the selected households count);
+   - a calculation returns a nonfinite value, including a reading's input,
+     an excluded output or a local tax or credit, even with
+     `--allow-baseline-mismatch`;
+   - a local tax or credit checked in gate 4 is missing or exceeds $0.005
+     in magnitude;
+   - a reading's fixed point did not converge.
+
+   With `--strict` it exits 2 when a scored output moves. One kind of move is
+   reported but not gated. A county can switch on one of the engine's locality
+   flags (`in_nyc`, `in_san_francisco`, `in_ny_mctd_zone_2` and its other
+   `in_*` variables), which makes an unlisted household fact true. The prompt's
+   rule makes such facts false. The sweep reruns that county with the flags held
+   at their reference values, and a move that this undoes is marked
+   `prompt_rules_out` (flag in the `localities` column), with exclusions
+   taking precedence over `prompt_rules_out`. A move that survives,
+   such as New York SNAP's utility allowance region, which reads the county
+   itself, is classified like any other: `scored` unless an exclusion or an
+   acknowledgement covers its output.
+
+   Each scored move needs an exclusion record with reason
+   `reference_depends_on_unlisted_input` or an entry in the `--acknowledged`
+   file. Use an entry while the move awaits a ruling or the release that
+   implements an accepted ruling. The file format is
+   `{"acknowledged": [{"scenario_id", "variable", "estimate" ("*" for every
+   reading), "reading" (optional), "status", "note"}]}`.
+
+   `reference_audit/unlisted_input_acknowledged.json` lists pending moves
+   on the current references. Use the status that matches each move.
+
+   - `pending d1234` for a decision with a known ID
+   - `pending PolicyBench hub` while the hub has yet to file a decision
+   - `pending PolicyBench hub release` when the hub has accepted the move
+     but the release implementing its ruling has yet to land
+
+   Remove the entry when that release lands or the ruling keeps the reference
+   unchanged. A test fails once the output is excluded.
+
+   A move on an excluded output is `excluded_same_input` when the record's
+   `unlisted_input` names the estimate's input, and `excluded_other_reason`
+   otherwise; the next release should add a note to the second kind's record.
+   An engine name with an underscore counts wherever it appears as a whole
+   word. A one-word name such as `county` must be the whole field. For prose,
+   the clause before the first comma must equal one of the estimate's
+   `record_texts`.
+
+   The out directory holds `report.md` (the gates and every moved output),
+   `moves.csv` (one row per output and reading that moved, marked `scored`,
+   `acknowledged`, `prompt_rules_out`, `excluded_same_input` or
+   `excluded_other_reason`),
+   `readings.csv` (what each reading set in each household, with `noop` true
+   only when the reference situation already supplied every setting at the
+   same value),
+   `values.csv.gz` (each simulated reading's final outputs paired with the
+   recomputed baselines that exist), `baseline.csv` (the recomputed reference
+   against the CSV), `households.json` (overrides, fixed-point traces for
+   simulated readings and the local taxes checked) and `summary.json`
+   (provenance: engine versions, digests of the installed engine packages and
+   the sha256 of the fix files, scenarios, references and exclusions).
+
+   `policybench/unlisted_input_sweep.py` registers the estimates
+   (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
+   (zero, liability and net readings), the local sales tax amount (zero), the
+   modeled Medicare Part B premium (zero, for each person charged one) and
+   Medicare enrollment (not enrolled, for eligible people the law does not
+   enroll in Part B automatically), the county (every county in the state,
+   including the default), weekly hours for people with none stated, the
+   mortgage origination year, months of SSDI receipt, SSI's disability
+   criterion and Minnesota's Certificate of Rent Paid. Each is an engine input
+   a reading can set. Individual readings simulate an omitted input even if its value matches the engine's default.
+   For example, explicitly supplying the default county can change the sales
+   tax rate. When at least two literal readings change baseline input values,
+   the sweep also applies those readings together.
+
+   Readings of a listed input's treatment or of an output's
+   definition (who paid for disability coverage, the survivor benefits'
+   source, the employer's payroll deduction, which returns the tax outputs
+   cover) need reforms, not input overrides, and stay with their audits. A
+   search of policyengine-us 2.173.0 on 2026-12-17 found more engine defaults
+   that no prompt states, among them citizenship and immigration status, the
+   Social Security number, K-12 enrollment, WIC nutritional risk and qualified
+   business income. Whether such a default counts as an unlisted input is a
+   methodology question; citizenship, the Social Security number and school
+   enrollment are open in `docs/fable52/wording_review.md`. When one is ruled
+   an unlisted input, or an audit finds another engine estimate, register it
+   in `ESTIMATES`, with a test, before the next build.
+4. **Output scope.** The state income tax and state refundable credit outputs
+   are state-only. policyengine-us 2.15.17 added Maryland county tax and New
+   York City tax into its state income tax, and New York City's refundable
+   credits and San Francisco's Working Families Tax Credit into its state
+   refundable credits; by 2.173.0 only San Francisco's credit is left. The
+   sweep adds `policybench/output_scope.py`'s adapter, which removes every
+   local entry from the engine's lists, and checks that each one it removes is
+   zero for every household, so the adapter changes no published reference.
+   `tests/test_output_scope.py` checks for recognized local entries in every
+   state list parameter in force in the benchmark year, including lists
+   nested within a parameter file. Starting from both
+   state outputs and their lists, it follows literal variable names and
+   `gov.` parameter paths throughout each reachable state variable module.
+   It permits local entries only in lists the adapter scopes and in specific
+   reads documented for deductions and credit limits.
+
 ## 3. Run Claude Separately
 
 Choose the models for each country before starting. The examples in Sections 3
