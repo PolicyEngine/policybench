@@ -487,6 +487,33 @@ def wire(monkeypatch) -> Wire:
     return sent
 
 
+def test_gemini_helium_forced_tool_body(wire, cache_keys):
+    from policybench.config import MODELS, get_programs
+    from policybench.scenarios import load_scenarios_from_manifest
+    from policybench.spec import expand_programs_for_scenario
+
+    root = Path(__file__).resolve().parents[1]
+    manifest = root / "paper/snapshot/20260501/us_scenarios.csv"
+    scenario = load_scenarios_from_manifest(manifest)[0]
+    variables = expand_programs_for_scenario(get_programs(scenario.country), scenario)
+    _request_predictions_once(scenario, variables, MODELS["gemini-helium"])
+
+    (request,) = wire
+    assert request["path"].endswith("/models/gemini-helium:generateContent")
+    body = request["body"]
+    print("keys", sorted(body))
+    print("generationConfig", json.dumps(body.get("generationConfig"), sort_keys=True))
+    assert set(body) == {"contents", "tools", "toolConfig", "generationConfig"}
+    assert body["generationConfig"] == {"max_output_tokens": 16_384}
+    assert _has_tool(body) == ANSWER_FUNCTION_NAME
+    assert body["toolConfig"] == {
+        "functionCallingConfig": {
+            "mode": "ANY",
+            "allowed_function_names": [ANSWER_FUNCTION_NAME],
+        }
+    }
+
+
 class CacheKeys:
     """The keys LiteLLM looked up and stored in one disk cache."""
 
