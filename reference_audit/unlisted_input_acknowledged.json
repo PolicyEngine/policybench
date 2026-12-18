@@ -1,5 +1,5 @@
 {
- "note": "Scored outputs of the current references that the unlisted-input sweep finds moving and that await a ruling. Pass this file to `policybench unlisted-input-sweep --acknowledged`. Each entry names who rules (a decision id, or the PolicyBench hub for a reference call). Remove an entry when the release that rules on it lands, or when the ruling keeps the reference as it is; tests/test_unlisted_input_sweep.py fails once its output is excluded.",
+ "note": "Scored outputs of the current references that move in the unlisted-input sweep. Pass this file to `policybench unlisted-input-sweep --acknowledged`. Each entry awaits a ruling or the release that implements an accepted ruling. Its status names the decision ID or the PolicyBench hub. Remove the entry when that release lands or the ruling keeps the reference unchanged. A test in tests/test_unlisted_input_sweep.py fails once the output is excluded.",
  "acknowledged": [
   {
    "scenario_id": "scenario_007",

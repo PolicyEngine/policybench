@@ -153,18 +153,23 @@ inputs no prompt lists.
    itself, is classified like any other: `scored` unless an exclusion or an
    acknowledgement covers its output.
 
-   Each scored move needs one of:
-   - an exclusion record with reason `reference_depends_on_unlisted_input`;
-   - an entry in the `--acknowledged` file while a ruling is pending:
-     `{"acknowledged": [{"scenario_id", "variable", "estimate" ("*" for every
-     reading), "reading" (optional), "status", "note"}]}`.
+   Each scored move needs an exclusion record with reason
+   `reference_depends_on_unlisted_input` or an entry in the `--acknowledged`
+   file. Use an entry while the move awaits a ruling or the release that
+   implements an accepted ruling. The file format is
+   `{"acknowledged": [{"scenario_id", "variable", "estimate" ("*" for every
+   reading), "reading" (optional), "status", "note"}]}`.
 
-   `reference_audit/unlisted_input_acknowledged.json` lists the scored moves on
-   the current references that await a ruling, each with a status naming what
-   it waits on (`pending d1234` for a decision, or `pending PolicyBench hub`
-   while the hub has not yet filed one). It is empty while none is pending.
-   Remove an entry when the release that rules on it lands; a test fails once
-   its output is excluded.
+   `reference_audit/unlisted_input_acknowledged.json` lists pending moves
+   on the current references. Use the status that matches each move.
+
+   - `pending d1234` for a decision with a known ID
+   - `pending PolicyBench hub` while the hub has yet to file a decision
+   - `pending PolicyBench hub release` when the hub has accepted the move
+     but the release implementing its ruling has yet to land
+
+   Remove the entry when that release lands or the ruling keeps the reference
+   unchanged. A test fails once the output is excluded.
 
    A move on an excluded output is `excluded_same_input` when the record's
    `unlisted_input` names the estimate's input, and `excluded_other_reason`

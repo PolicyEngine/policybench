@@ -1237,6 +1237,40 @@ def test_not_enrolled_tests_only_the_eligible_person_without_benefits():
     assert not_enrolled_override(scenario) == unenrolled("spouse")
 
 
+def test_not_enrolled_keeps_an_ssdi_recipient_enrolled_at_exactly_65():
+    scenario = older_couple(
+        {
+            "social_security_disability": 12_000.0,
+            "months_receiving_social_security_disability": 0,
+        },
+        head_age=65,
+        spouse_age=65,
+    )
+    assert not_enrolled_override(scenario) == unenrolled("spouse")
+
+
+def test_not_enrolled_tests_people_eligible_through_quarters_without_benefits():
+    class QuartersSimulation(FakeSimulation):
+        def _v_medicare_quarters_of_coverage(self):
+            return self._person("medicare_quarters_of_coverage", 0)
+
+        def _v_is_medicare_eligible(self):
+            # Neither person qualifies by age alone.
+            age = self.calculate("age", YEAR)
+            quarters = self.calculate("medicare_quarters_of_coverage", YEAR)
+            return (age >= 65) & (quarters >= 40)
+
+    scenario = older_couple(
+        {"medicare_quarters_of_coverage": 40},
+        {"medicare_quarters_of_coverage": 39},
+        head_age=67,
+        spouse_age=67,
+    )
+    engine = make_engine(QuartersSimulation)
+    engine.system.variables["medicare_quarters_of_coverage"] = SimpleNamespace()
+    assert not_enrolled_override(scenario, engine) == unenrolled("head")
+
+
 def test_not_enrolled_leaves_the_disability_route_enrolled():
     # 426(b): entitled after 24 months of disability benefits.
     disabled = {
@@ -1274,6 +1308,25 @@ def test_not_enrolled_reads_the_thresholds_from_the_engine():
     assert not_enrolled_override(scenario, engine) == unenrolled("head")
 
 
+@pytest.mark.parametrize(
+    "threshold", ["min_age", "min_months_receiving_social_security_disability"]
+)
+def test_nonfinite_threshold_fails_without_planning_not_enrolled(threshold):
+    scenario = older_couple(head_age=45, spouse_age=70)
+    engine = make_engine()
+    rules = engine.system.parameters.gov.hhs.medicare.eligibility
+    getattr(rules, threshold).update(YEAR, np.nan)
+    job = make_job(scenario, ["medicare_part_b_premium"], programs=["snap"])
+    result = sweep.sweep_household(job, engine)
+    assert not readings_of(result, "medicare_part_b_premium", "not_enrolled")
+    summary = sweep.evaluate([result], frame([result]), {}).summary
+    (invalid,) = summary["nonfinite_values"]
+    assert invalid["source"] == "input"
+    assert invalid["variable"] == f"gov.hhs.medicare.eligibility.{threshold}"
+    assert invalid["value"] == "nan"
+    assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 1
+
+
 def test_not_enrolled_leaves_the_als_route_enrolled_where_the_engine_models_it():
     class AlsSimulation(FakeSimulation):
         def _v_has_als(self):
@@ -1290,10 +1343,32 @@ def test_not_enrolled_leaves_the_als_route_enrolled_where_the_engine_models_it()
     engine = make_engine(AlsSimulation)
     engine.system.variables["has_als"] = SimpleNamespace()
     assert not_enrolled_override(scenario, engine) is None
-    # An engine without has_als models no ALS route, so the reading tests them.
-    assert not_enrolled_override(scenario, make_engine(AlsSimulation)) == unenrolled(
-        "head"
+    # Without an ALS route, zero months of SSDI leaves the head ineligible.
+    assert not_enrolled_override(scenario) is None
+
+
+def test_not_enrolled_tests_esrd_only_eligibility_despite_current_ssdi():
+    class EsrdSimulation(FakeSimulation):
+        def _v_meets_medicare_esrd_entitlement(self):
+            return self._person("meets_medicare_esrd_entitlement", False).astype(bool)
+
+        def _v_is_medicare_eligible(self):
+            return super()._v_is_medicare_eligible() | self.calculate(
+                "meets_medicare_esrd_entitlement", YEAR
+            )
+
+    scenario = older_couple(
+        {
+            "meets_medicare_esrd_entitlement": True,
+            "social_security_disability": 12_000.0,
+            "months_receiving_social_security_disability": 0,
+        },
+        head_age=50,
+        spouse_age=40,
     )
+    engine = make_engine(EsrdSimulation)
+    engine.system.variables["meets_medicare_esrd_entitlement"] = SimpleNamespace()
+    assert not_enrolled_override(scenario, engine) == unenrolled("head")
 
 
 def test_locality_flags_are_discovered_from_the_installed_engine():

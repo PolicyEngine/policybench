@@ -654,21 +654,26 @@ def _is_medicare_eligible(ctx: HouseholdContext) -> dict[str, bool]:
 
 
 def _not_enrolled_automatically(ctx: HouseholdContext) -> dict[str, bool]:
-    """Medicare-eligible people the law leaves to enroll on their own.
+    """Medicare-eligible people to test with take-up turned off.
 
-    A person the baseline entitles to Part A through Social Security or
-    Railroad Retirement benefits, at 65 (42 U.S.C. 426(a)) or after 24 months
-    of disability benefits (426(b); the ALS route in 426(h) waives the wait
-    where the engine models it), is enrolled in Part B automatically unless
-    they decline (42 CFR 407.17). The prompt says to assume take-up, so they
-    are not read as unenrolled.
+    The prompt assumes take-up, so keep people automatically enrolled in
+    Part B (42 CFR 407.17) if the baseline entitles them to Part A at 65 or
+    older while receiving Social Security or Railroad Retirement benefits
+    (42 U.S.C. 426(a)), or on SSDI after 24 months of receipt or with ALS
+    where modeled (426(b) and (h)). Test everyone else eligible, including
+    those who qualify through quarters of coverage without benefit payments.
     """
     instant = f"{ctx.period}-01-01"
-    rules = "gov.hhs.medicare.eligibility"
-    min_age = ctx.engine.parameter(f"{rules}.min_age", instant)
-    min_months = ctx.engine.parameter(
-        f"{rules}.min_months_receiving_social_security_disability", instant
-    )
+
+    def threshold(name: str) -> float:
+        path = f"gov.hhs.medicare.eligibility.{name}"
+        return ctx._input(path, float(ctx.engine.parameter(path, instant)))
+
+    min_age = threshold("min_age")
+    min_months = threshold("min_months_receiving_social_security_disability")
+    if not math.isfinite(min_age) or not math.isfinite(min_months):
+        return dict.fromkeys(ctx.person_names, False)
+
     age = ctx.by_person(ctx.baseline, "age")
     benefits = ctx.by_person(ctx.baseline, "social_security")
     railroad = ctx.by_person(ctx.baseline, "railroad_benefits")
@@ -855,15 +860,19 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                 id="not_enrolled",
                 kind=ALTERNATIVE,
                 description=(
-                    "A Medicare-eligible person the law does not enroll "
-                    "automatically is not enrolled, so nothing that reads "
-                    "medicare_enrolled applies. Anyone the baseline entitles to "
-                    "Part A through Social Security or Railroad Retirement "
-                    "benefits, at 65 or after 24 months of disability benefits "
-                    "(42 U.S.C. 426(a) and (b)), stays enrolled: 42 CFR 407.17 "
-                    "enrolls them in Part B unless they decline, and the prompt "
-                    "says to assume take-up (PolicyBench hub reference call, "
-                    "2026-12-18). The prompt lists no health coverage but also "
+                    "The reading sets takes_up_medicare_if_eligible to false for "
+                    "each person tested, so the engine treats them as not enrolled "
+                    "in Medicare (medicare_enrolled is false). People stay enrolled "
+                    "if the baseline entitles them to Part A at 65 or older while "
+                    "receiving Social Security or Railroad Retirement benefits "
+                    "(42 U.S.C. 426(a)), or on SSDI after 24 months of receipt or "
+                    "with ALS where the engine models it (426(b) and (h)). "
+                    "42 CFR 407.17 enrolls them in Part B unless they decline, "
+                    "and the prompt says to assume take-up (PolicyBench hub "
+                    "reference call, 2026-12-18). People eligible without benefit "
+                    "payments, for example through quarters of coverage, are not "
+                    "enrolled automatically, so the reading tests them. "
+                    "The prompt lists no health coverage but also "
                     "says to assume program take-up, so this is an alternative "
                     "reading, not the literal one."
                 ),
