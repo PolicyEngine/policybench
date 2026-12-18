@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import re
 from enum import Enum
@@ -32,6 +33,7 @@ from policybench.scenarios import (
     scenario_manifest,
     scenario_to_dict,
 )
+from policybench.unlisted_input_sweep import _package_sha256 as real_package_sha256
 
 YEAR = "2026"
 INCOME_TAX_STATES = {"MD", "CA"}
@@ -392,6 +394,20 @@ def _reset_counter():
     yield
 
 
+@pytest.fixture(autouse=True)
+def package_digests(monkeypatch):
+    """Fake engines need stable identities without hashing the installed packages."""
+    hashes = {
+        "policybench": "bench",
+        "policyengine_us": "us",
+        "policyengine_core": "core",
+    }
+    monkeypatch.setattr(
+        sweep, "_package_sha256", lambda name="policybench": hashes[name]
+    )
+    return hashes
+
+
 def make_engine(simulation_class=FakeSimulation, **kwargs):
     return sweep.Engine(
         system=FakeSystem(),
@@ -429,7 +445,7 @@ def make_scenario(
 def make_job(scenario, estimate_ids=None, programs=PROGRAMS, combined=True):
     from policybench.spec import expand_programs_for_scenario
 
-    ids = tuple(estimate_ids or sweep.ESTIMATES_BY_ID)
+    ids = tuple(sweep.ESTIMATES_BY_ID if estimate_ids is None else estimate_ids)
     return sweep.HouseholdJob(
         scenario_json=json.dumps(scenario_to_dict(scenario)),
         variables=tuple(expand_programs_for_scenario(programs, scenario)),
@@ -681,8 +697,10 @@ def test_select_estimates_rejects_unknown_ids():
 
 def test_repeated_estimates_keep_request_order_without_a_combined_reading():
     withholding = "state_withheld_income_tax"
-    selected = sweep.select_estimates(["county", withholding, "county", withholding])
-    assert [e.id for e in selected] == ["county", withholding]
+    for order in (["county", withholding], [withholding, "county"]):
+        options = [f"--estimate={name}" for name in order * 2]
+        selected = sweep.select_estimates(sweep_args("run", "out", *options).estimate)
+        assert [e.id for e in selected] == order
 
     repeated = sweep.select_estimates([withholding, withholding])
     job = make_job(make_scenario(), [e.id for e in repeated])
@@ -778,10 +796,13 @@ def test_a_diverging_fixed_point_is_reported_not_hidden():
 @pytest.mark.parametrize("initial", [True, False])
 def test_nonfinite_payment_stops_the_fixed_point_and_fails_the_gate(bad, initial):
     class InvalidCredit(FakeSimulation):
+        def __init__(self, tax_benefit_system, situation):
+            super().__init__(tax_benefit_system, situation)
+            if "state_withheld_income_tax" in self.tax_unit:
+                assert np.isfinite(self.tax_unit["state_withheld_income_tax"][YEAR])
+
         def _v_state_refundable_credits(self):
             supplied = "state_withheld_income_tax" in self.tax_unit
-            if supplied:
-                assert np.isfinite(self.tax_unit["state_withheld_income_tax"][YEAR])
             return np.array([bad if initial or supplied else 0.0])
 
     job = make_job(make_scenario(), ["state_withheld_income_tax"], programs=["snap"])
@@ -789,9 +810,15 @@ def test_nonfinite_payment_stops_the_fixed_point_and_fails_the_gate(bad, initial
     net = readings_of(result, "state_withheld_income_tax", "net")[0]
     assert not net["converged"]
     assert net["iterations"] == (0 if initial else 1)
-    summary = sweep.evaluate([result], frame([result]), {}).summary
+    assert (net["outputs"] is None) == initial
+    report = sweep.evaluate([result], frame([result]), {})
+    for detail in report.readings["detail"]:
+        json.loads(detail, parse_constant=pytest.fail)
+    summary = report.summary
     assert any(
-        v["variable"] == "state_withheld_income_tax" and v["reading"] == "net"
+        v["source"] == "fixed_point"
+        and v["variable"] == "state_withheld_income_tax"
+        and v["reading"] == "net"
         for v in summary["nonfinite_values"]
     )
     assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 1
@@ -944,6 +971,23 @@ def test_pre_tcja_sets_every_positive_balance_even_below_the_cap(
         assert readings == []
 
 
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_nonfinite_pre_tcja_year_fails_without_planning_a_mortgage_reading(bad):
+    scenario = make_scenario(tax_unit_inputs={"first_home_mortgage_balance": 100_000})
+    engine = make_engine()
+    mortgage = engine.system.parameters.gov.irs.deductions.itemized.interest.mortgage
+    mortgage.pre_tcja_origination_year.update(YEAR, bad)
+    job = make_job(scenario, ["mortgage_origination_year"], programs=["snap"])
+    result = sweep.sweep_household(job, engine)
+    assert not result["readings"]
+    summary = sweep.evaluate([result], frame([result]), {}).summary
+    (invalid,) = summary["nonfinite_values"]
+    assert invalid["source"] == "input"
+    assert invalid["variable"] == "pre_tcja_origination_year"
+    assert invalid["value"] == str(bad)
+    assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 1
+
+
 def test_pre_tcja_moves_tax_when_points_mask_the_interest_cap():
     # A 75% share of interest plus points equals the interest alone.
     scenario = make_scenario(
@@ -1055,6 +1099,12 @@ def test_only_moves_the_locality_alone_explains_are_labeled_prompt_rules_out():
     assert report.summary["counts"]["prompt_rules_out"] == 1
     summary = report.summary
     assert sweep.exit_code(summary, strict=True, allow_baseline_mismatch=False) == 2
+    exclusions = {
+        (scenario.id, name): {"reason_code": "reference_engine_defect"}
+        for name in ("local_income_tax", "snap")
+    }
+    excluded = sweep.evaluate([result], reference, exclusions)
+    assert set(excluded.moves["status"]) == {"excluded_other_reason"}
 
 
 def test_crp_reading_applies_only_to_minnesota_renters():
@@ -1495,7 +1545,11 @@ def test_nonfinite_outputs_always_fail_the_gate(bad, source, excluded, variable)
             )
         ],
     )
-    summary = sweep.evaluate([result], pd.Series({key: 0.0}), exclusions).summary
+    report = sweep.evaluate([result], pd.Series({key: 0.0}), exclusions)
+    assert report.moves.empty
+    assert report.readings["outputs_moved"].tolist() == [0]
+    summary = report.summary
+    assert not any(summary["counts"].values())
     (invalid,) = summary["nonfinite_values"]
     assert invalid["scenario_id"] == "s1"
     assert invalid["variable"] == variable
@@ -1506,6 +1560,19 @@ def test_nonfinite_outputs_always_fail_the_gate(bad, source, excluded, variable)
         assert invalid["reading"] == "zero"
     for allow in (True, False):
         assert sweep.exit_code(summary, strict=True, allow_baseline_mismatch=allow) == 1
+
+
+@pytest.mark.parametrize("amount", [np.inf, np.float32(np.inf)])
+def test_nonfinite_detail_identifies_the_nested_key_path(amount):
+    row = reading("local_sales_tax", "zero", {"snap": 0.0})
+    row["detail"] = {"nested": [{"rent": amount}]}
+    result = result_for("s1", {"snap": 0.0}, [row])
+    (invalid,) = sweep._nonfinite_values(result)
+    assert invalid["source"] == "detail"
+    assert invalid["variable"] == "nested.0.rent"
+    assert invalid["value"] == "inf"
+    assert invalid["estimate"] == "local_sales_tax"
+    assert invalid["reading"] == "zero"
 
 
 @pytest.mark.parametrize("failure", ["scope_violations", "unconverged"])
@@ -1857,13 +1924,13 @@ def test_composed_reform_runs_the_fix_then_removes_local_taxes():
 # ---------------------------------------------------------------------------
 
 
-def write_run(tmp_path, scenarios, engine, exclusions=()):
+def write_run(tmp_path, scenarios, engine, exclusions=(), *, programs=PROGRAMS):
     run = tmp_path / "run"
     run.mkdir()
     scenario_manifest(scenarios).to_csv(run / "scenarios.csv", index=False)
     rows = []
     for scenario in scenarios:
-        job = make_job(scenario, [], combined=False)
+        job = make_job(scenario, [], programs=programs, combined=False)
         result = sweep.sweep_household(job, engine)
         for variable, value in result["baseline"].items():
             rows.append(
@@ -1871,7 +1938,7 @@ def write_run(tmp_path, scenarios, engine, exclusions=()):
             )
     pd.DataFrame(rows).to_csv(run / "reference_outputs.csv", index=False)
     (run / "reference_outputs.csv.meta.json").write_text(
-        json.dumps({"programs": PROGRAMS})
+        json.dumps({"programs": programs})
     )
     (run / "reference_exclusions.json").write_text(
         json.dumps({"exclusions": list(exclusions)})
@@ -1890,6 +1957,12 @@ def sweep_command(run, out):
         "--workers",
         "1",
     ]
+
+
+def sweep_args(run, out, *options):
+    parser = argparse.ArgumentParser()
+    sweep.add_arguments(parser)
+    return parser.parse_args([*sweep_command(run, out)[2:], *options])
 
 
 @pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "-0.01"])
@@ -1913,31 +1986,47 @@ def test_report_describes_the_actual_scope_check(tmp_path, monkeypatch, amount):
     component = "nyc_income_tax_before_refundable_credits"
 
     class LocalTax(FakeSimulation):
+        def _v_local_income_tax(self):
+            return np.array([670.55])
+
         def _v_nyc_income_tax_before_refundable_credits(self):
             return np.array([amount])
 
     engine = make_engine(LocalTax, removed_local_components=[component])
     if amount is None:
         del engine.system.variables[component]
-    run = write_run(tmp_path, [make_scenario()], make_engine())
+    run = write_run(
+        tmp_path,
+        [make_scenario(state="IN")],
+        engine,
+        programs=PROGRAMS + ["local_income_tax"],
+    )
     monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
     out = tmp_path / "out"
-    parser = argparse.ArgumentParser()
-    sweep.add_arguments(parser)
-    args = parser.parse_args(
-        sweep_command(run, out)[2:]
-        + ["--estimate", "local_sales_tax", "--strict", "--allow-baseline-mismatch"]
+    args = sweep_args(
+        run,
+        out,
+        "--estimate",
+        "local_sales_tax",
+        "--strict",
+        "--allow-baseline-mismatch",
     )
     assert sweep.run(args) == (0 if amount == 0 else 1)
     text = (out / "report.md").read_text()
     summary = json.loads((out / "summary.json").read_text(), parse_constant=pytest.fail)
     assert "Baseline reproduces every scored reference: yes" in text
-    assert "5 matching, 0 mismatched, 0 missing" in text
+    assert "6 matching, 0 mismatched, 0 missing" in text
     assert "This invocation: 1 household, 2 simulations" in text
     assert "Restored from checkpoints: 0 households, 0 simulations" in text
     assert "Fixed points converged: none attempted" in text
     if amount == 0:
-        assert "zero in every household" in text
+        baseline = pd.read_csv(out / "baseline.csv").set_index("variable")
+        assert baseline.loc["local_income_tax", "baseline"] == 670.55
+        assert (
+            "Baseline amounts of local entries removed from or remaining in "
+            "the scoped state lists: zero in every household"
+        ) in text
+        assert "Local taxes and credits at baseline" not in text
         assert "No moves observed" in text
         assert not summary["scope_violations"]
     else:
@@ -1956,6 +2045,146 @@ def test_report_describes_the_actual_scope_check(tmp_path, monkeypatch, amount):
         assert invalid["value"] == str(amount)
 
 
+def test_empty_program_expansion_has_no_reading_results(tmp_path, monkeypatch):
+    class EarlyHeadStart(FakeSimulation):
+        def _v_is_early_head_start_eligible(self):
+            return self.calculate("age", YEAR) < 3
+
+    engine = make_engine(EarlyHeadStart)
+    scenarios = [
+        make_scenario("scenario_000"),
+        make_scenario("scenario_008", children=[Person("child1", 2, 0, {})]),
+    ]
+    run = write_run(
+        tmp_path, scenarios, engine, programs=["person_early_head_start_eligible"]
+    )
+    out = tmp_path / "out"
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    assert sweep.run(sweep_args(run, out, "--estimate", "local_sales_tax")) == 0
+    readings = pd.read_csv(out / "readings.csv").set_index("scenario_id")
+    assert readings["has_outputs"].to_dict() == {
+        "scenario_000": False,
+        "scenario_008": True,
+    }
+    (counts,) = json.loads((out / "summary.json").read_text())["per_reading"]
+    assert counts["households_planned"] == 2
+    assert counts["households_changed"] == counts["simulated_variants"] == 1
+    assert (
+        "| local_sales_tax | zero | literal | 1 | 1 |"
+        in (out / "report.md").read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    "tolerance, code, text",
+    [(129.0444, 2, "129.0444"), (129.04449, 0, "129.04449"), (1.0, 2, "1")],
+)
+def test_report_preserves_the_strict_threshold(
+    tmp_path, monkeypatch, capsys, tolerance, code, text
+):
+    class SmallMove(FakeSimulation):
+        def _v_snap(self):
+            return np.array(
+                [129.04443359375 if "local_sales_tax" in self.tax_unit else 0]
+            )
+
+    engine = make_engine(SmallMove)
+    run = write_run(tmp_path, [make_scenario()], engine, programs=["snap"])
+    out = tmp_path / "out"
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    args = sweep_args(
+        run,
+        out,
+        "--estimate",
+        "local_sales_tax",
+        "--strict",
+        "--tolerance",
+        str(tolerance),
+    )
+    assert sweep.run(args) == code
+    threshold = f"more than ${text} for amounts"
+    assert threshold in (out / "report.md").read_text()
+    assert threshold in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "estimate, variable, inputs",
+    [
+        (
+            "months_receiving_social_security_disability",
+            "social_security_disability",
+            {"head": np.nan, "spouse": -np.inf},
+        ),
+        ("mortgage_origination_year", "first_home_mortgage_balance", {None: np.nan}),
+        ("local_sales_tax", "local_sales_tax", {None: np.nan}),
+    ],
+)
+def test_nonfinite_planning_inputs_fail_and_are_retried_on_resume(
+    tmp_path, monkeypatch, estimate, variable, inputs
+):
+    scenario = make_scenario(
+        spouse=Person("spouse", 45, 0, {"is_tax_unit_spouse": True})
+    )
+    engine = make_engine()
+    run = write_run(tmp_path, [scenario], engine, programs=["snap"])
+    out = tmp_path / "out"
+    args = sweep_args(run, out, "--estimate", estimate, "--resume")
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    with monkeypatch.context() as bad:
+        bad.setattr(
+            FakeSimulation,
+            f"_v_{variable}",
+            lambda self: np.array(list(inputs.values())),
+        )
+        if variable == "local_sales_tax":
+            # Keep the reading detail finite. Only _baseline_value sees the NaN
+            # when the combined plan compares the override with the baseline.
+            bad.setattr(sweep.HouseholdContext, "total", lambda *args: 0.0)
+        assert sweep.run(args) == 1
+    summary = json.loads((out / "summary.json").read_text(), parse_constant=pytest.fail)
+    invalid = summary["nonfinite_values"]
+    assert len(invalid) == len(inputs)
+    assert all(v["source"] == "input" and v["variable"] == variable for v in invalid)
+    assert {v.get("person"): v["value"] for v in invalid} == {
+        person: str(value) for person, value in inputs.items()
+    }
+    assert f"Nonfinite values: {len(inputs)}" in (out / "report.md").read_text()
+    checkpoint = out / "households" / f"{scenario.id}.json"
+    saved = json.loads(checkpoint.read_text(), parse_constant=pytest.fail)
+    assert len(saved["nonfinite_values"]) == len(inputs)
+    before = FakeSimulation.instances
+    assert sweep.run(args) == 0
+    assert FakeSimulation.instances > before
+
+
+def test_overflowing_rent_detail_fails_and_is_saved_as_strict_json(
+    tmp_path, monkeypatch
+):
+    scenario = make_scenario(
+        state="MN", spouse=Person("spouse", 45, 0, {"is_tax_unit_spouse": True})
+    )
+    engine = make_engine()
+    run = write_run(tmp_path, [scenario], engine, programs=["snap"])
+    out = tmp_path / "out"
+    args = sweep_args(run, out, "--estimate", "mn_renters_credit_qualifying_crp")
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    monkeypatch.setattr(
+        FakeSimulation, "_v_pre_subsidy_rent", lambda self: np.array([1e308, 1e308])
+    )
+    assert sweep.run(args) == 1
+    summary = json.loads((out / "summary.json").read_text(), parse_constant=pytest.fail)
+    (invalid,) = summary["nonfinite_values"]
+    assert invalid["source"] == "detail"
+    assert invalid["variable"] == "pre_subsidy_rent"
+    assert invalid["value"] == "inf"
+    (detail,) = pd.read_csv(out / "readings.csv")["detail"]
+    assert json.loads(detail, parse_constant=pytest.fail) == {"pre_subsidy_rent": "inf"}
+    checkpoint = out / "households" / f"{scenario.id}.json"
+    assert "result" not in json.loads(
+        checkpoint.read_text(), parse_constant=pytest.fail
+    )
+
+
 @pytest.mark.parametrize("source", ["baseline", "reading"])
 def test_nonfinite_results_are_reported_and_retried_on_resume(
     tmp_path, monkeypatch, source
@@ -1967,11 +2196,13 @@ def test_nonfinite_results_are_reported_and_retried_on_resume(
     ]
     run = write_run(tmp_path, [scenario], engine, exclusions)
     out = tmp_path / "out"
-    parser = argparse.ArgumentParser()
-    sweep.add_arguments(parser)
-    args = parser.parse_args(
-        sweep_command(run, out)[2:]
-        + ["--estimate", "local_sales_tax", "--resume", "--allow-baseline-mismatch"]
+    args = sweep_args(
+        run,
+        out,
+        "--estimate",
+        "local_sales_tax",
+        "--resume",
+        "--allow-baseline-mismatch",
     )
     monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
     sweep_household = sweep.sweep_household
@@ -1990,7 +2221,12 @@ def test_nonfinite_results_are_reported_and_retried_on_resume(
     assert sweep.run(args) == 1
     summary = json.loads((out / "summary.json").read_text(), parse_constant=pytest.fail)
     assert summary["nonfinite_values"][0]["source"] == source
-    assert "Nonfinite values: 1" in (out / "report.md").read_text()
+    assert pd.read_csv(out / "moves.csv").empty
+    assert not any(summary["counts"].values())
+    report = (out / "report.md").read_text()
+    assert "Nonfinite values: 1" in report
+    if source == "baseline":
+        assert "Every reference row recomputed: NO" in report
     json.loads((out / "households.json").read_text(), parse_constant=pytest.fail)
     checkpoint = out / "households" / f"{scenario.id}.json"
     json.loads(checkpoint.read_text(), parse_constant=pytest.fail)
@@ -2011,7 +2247,12 @@ def test_command_writes_every_artifact_and_gates_on_scored_moves(
         make_scenario(
             "scenario_a", "MD", tax_unit_inputs={"real_estate_taxes": 4_000.0}
         ),
-        make_scenario("scenario_b", "TX", income=40_000.0),
+        make_scenario(
+            "scenario_b",
+            "TX",
+            income=40_000.0,
+            tax_unit_inputs={"state_withheld_income_tax": 0},
+        ),
     ]
     run = write_run(tmp_path, scenarios, engine)
     monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
@@ -2035,8 +2276,20 @@ def test_command_writes_every_artifact_and_gates_on_scored_moves(
     assert summary["counts"]["scored"] >= 1
     assert summary["run"]["fix_id"] == "baseline"
     assert {e["id"] for e in summary["estimates"]} == set(sweep.ESTIMATES_BY_ID)
+    # The supplied zero makes all three withholding readings no-ops in Texas.
+    readings = pd.read_csv(out / "readings.csv")
+    values = pd.read_csv(out / "values.csv.gz")
+    households = json.loads((out / "households.json").read_text())
+    texas = next(h for h in households if h["scenario_id"] == "scenario_b")
+    withholding = "state_withheld_income_tax"
+    texan = readings[readings["state"] == "TX"]
+    assert texan.loc[texan["estimate"] == withholding, "noop"].tolist() == [True] * 3
+    assert set(values.loc[values["estimate"] == withholding, "scenario_id"]) == {
+        "scenario_a"
+    }
+    assert all(r["estimate"] != withholding for r in texas["readings"])
     moves = pd.read_csv(out / "moves.csv")
-    # Texas has no withholding estimate; both households have no stated hours.
+    # Both households have no stated hours.
     assert set(
         moves[moves["estimate"] == "state_withheld_income_tax"]["scenario_id"]
     ) == {"scenario_a"}
@@ -2109,6 +2362,39 @@ def test_resume_after_a_different_run_preserves_the_scored_move(tmp_path, monkey
         pd.testing.assert_frame_equal(pd.read_csv(out / name), expected)
 
 
+@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, token):
+    scenario = make_scenario()
+    engine = make_engine()
+    run = write_run(tmp_path, [scenario], engine, programs=["snap"])
+    out = tmp_path / "out"
+    args = sweep_args(run, out, "--estimate", "local_sales_tax", "--resume")
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    assert sweep.run(args) == 0
+    checkpoint = out / "households" / f"{scenario.id}.json"
+    saved = json.loads(checkpoint.read_text())
+    if token == "1e999":
+        # Valid JSON, but it overflows when parsed as a float.
+        saved["result"]["baseline"]["snap"] = "broken"
+    else:
+        # Reject non-JSON constants even outside the calculated amounts.
+        saved["result"]["seconds"] = "broken"
+    checkpoint.write_text(json.dumps(saved).replace('"broken"', token))
+    before = FakeSimulation.instances
+    assert sweep.run(args) == 0
+    assert FakeSimulation.instances > before
+    json.loads(checkpoint.read_text(), parse_constant=pytest.fail)
+
+
+def test_checkpoint_write_rejects_nonfinite_metadata(tmp_path):
+    job = make_job(make_scenario())
+    checkpoint = sweep.Checkpoint(tmp_path, {}, [job])
+    result = result_for(job.scenario_id, {"snap": 0.0}, [])
+    result["seconds"] = np.nan
+    with pytest.raises(ValueError):
+        checkpoint.save(result)
+
+
 def test_checkpoint_requires_both_the_fingerprint_and_job(tmp_path):
     job = make_job(make_scenario("scenario_a"), ["county"], combined=False)
     checkpoint = sweep.Checkpoint(tmp_path, {"policybench_sha256": "current"}, [job])
@@ -2118,12 +2404,18 @@ def test_checkpoint_requires_both_the_fingerprint_and_job(tmp_path):
     path = tmp_path / "scenario_a.json"
     saved = json.loads(path.read_text())
     assert saved["job"] == {
+        "scenario_json_sha256": hashlib.sha256(job.scenario_json.encode()).hexdigest(),
         "estimate_ids": ["county"],
         "combined": False,
         "tolerance": sweep.TOLERANCE,
         "variables": list(job.variables),
     }
-    # The directory fingerprint stays current in all three cases.
+    # A different household with the same id is a different job even if the
+    # directory fingerprint matches.
+    changed = make_job(
+        make_scenario("scenario_a", income=0), ["county"], combined=False
+    )
+    assert sweep.Checkpoint(tmp_path, checkpoint.fingerprint, [changed]).load() == {}
     for stale in (
         {**saved, "fingerprint": {"policybench_sha256": "old"}},
         {**saved, "job": {**saved["job"], "combined": True}},
@@ -2161,21 +2453,55 @@ def test_engine_digest_covers_paths_and_data_but_skips_bytecode(tmp_path, monkey
     bytecode = cache / "code.pyc"
     bytecode.write_bytes(b"old")
     monkeypatch.syspath_prepend(str(tmp_path))
-    original = sweep._package_sha256("fake_engine")
+    original = real_package_sha256("fake_engine")
     bytecode.write_bytes(b"new")
     assert sweep._folder_sha256(engine) == original
     rate.write_text("rate: 2")
     changed = sweep._folder_sha256(engine)
     assert changed != original
     rate.rename(parameters / "other.yaml")
-    assert sweep._folder_sha256(engine) != changed
-    # A running process keeps the identity it started with.
-    assert sweep._package_sha256("fake_engine") == original
+    renamed = sweep._folder_sha256(engine)
+    assert renamed != changed
+    assert real_package_sha256("fake_engine") == renamed
 
 
-@pytest.mark.parametrize("package", ["policyengine_us", "policyengine_core"])
+@pytest.mark.parametrize("directory", [True, False])
+def test_digest_records_link_text_without_following_symlinks(tmp_path, directory):
+    package = tmp_path / "package"
+    package.mkdir()
+    entry = package / "entry"
+    if directory:
+        entry.mkdir()
+    source = entry / "formula.py" if directory else entry
+    source.write_text("x = 1")
+    original = sweep._folder_sha256(package)
+    target = entry.rename(tmp_path / "copy")
+    entry.symlink_to(target, target_is_directory=directory)
+    linked = sweep._folder_sha256(package)
+    assert linked != original
+    target.rename(tmp_path / "other")
+    assert sweep._folder_sha256(package) == linked  # even for a dangling link
+    entry.unlink()
+    entry.symlink_to(tmp_path / "other", target_is_directory=directory)
+    assert sweep._folder_sha256(package) != linked
+
+
+def test_digest_reads_through_a_linked_package_folder(tmp_path):
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "formula.py").write_text("x = 1")
+    linked = tmp_path / "linked"
+    linked.symlink_to(package, target_is_directory=True)
+    assert sweep._folder_sha256(linked) == sweep._folder_sha256(package)
+    (package / "formula.py").write_text("x = 2")
+    assert sweep._folder_sha256(linked) == sweep._folder_sha256(package)
+
+
+@pytest.mark.parametrize(
+    "package", ["policybench", "policyengine_us", "policyengine_core"]
+)
 def test_resume_recomputes_after_an_engine_digest_change(
-    tmp_path, monkeypatch, package
+    tmp_path, monkeypatch, package, package_digests
 ):
     from policybench.cli import main
 
@@ -2185,24 +2511,116 @@ def test_resume_recomputes_after_an_engine_digest_change(
     argv = sweep_command(run, out) + ["--estimate", "local_sales_tax", "--resume"]
     monkeypatch.setattr("sys.argv", argv)
     monkeypatch.setattr(sweep, "build_engine", lambda config: (engine, None))
-    hashes = {
-        "policybench": "bench",
-        "policyengine_us": "us",
-        "policyengine_core": "core",
-    }
-    monkeypatch.setattr(
-        sweep, "_package_sha256", lambda name="policybench": hashes[name]
-    )
     main()
     first = FakeSimulation.instances
     main()
     assert FakeSimulation.instances == first
-    hashes[package] = "changed"
+    package_digests[package] = "changed"
     main()
     assert FakeSimulation.instances > first
     summary = json.loads((out / "summary.json").read_text())
-    for name in ("policyengine_us", "policyengine_core"):
-        assert summary["run"][f"{name}_sha256"] == hashes[name]
+    for name, digest in package_digests.items():
+        assert summary["run"][f"{name}_sha256"] == digest
+
+
+@pytest.mark.parametrize(
+    "package", ["policybench", "policyengine_us", "policyengine_core"]
+)
+def test_package_change_during_run_invalidates_fresh_checkpoints(
+    tmp_path, monkeypatch, capsys, package, package_digests
+):
+    engine = make_engine()
+    run = write_run(tmp_path, [make_scenario(s) for s in ("a", "b", "c")], engine)
+    out = tmp_path / "out"
+    args = sweep_args(run, out, "--estimate", "local_sales_tax", "--resume")
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    args.scenario = ["a"]
+    assert sweep.run(args) == 0
+
+    original = package_digests[package]
+
+    def change_package(config):
+        package_digests[package] = "changed"
+        return engine, None
+
+    args.scenario = None
+    monkeypatch.setattr(sweep, "build_engine", change_package)
+    assert sweep.run(args) == 1
+    error = capsys.readouterr().err
+    assert package in error and "changed" in error
+    failure = json.loads((out / "summary.json").read_text())
+    assert failure["exit_code"] == 1
+    assert package in failure["error"]
+    assert failure["error"] in (out / "report.md").read_text()
+    for sid in ("b", "c"):
+        saved = json.loads((out / "households" / f"{sid}.json").read_text())
+        assert "result" not in saved
+        assert package in saved["error"]
+
+    package_digests[package] = original
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    first = FakeSimulation.instances
+    assert sweep.run(args) == 0
+    assert FakeSimulation.instances - first == 4
+    meta = json.loads((out / "summary.json").read_text())["run"]
+    assert meta["fresh_households"] == 2
+    assert meta["restored_households"] == 1
+
+
+def test_resume_uses_the_manifest_and_reference_bytes_that_were_parsed(
+    tmp_path, monkeypatch
+):
+    engine = make_engine()
+    run = write_run(
+        tmp_path, [make_scenario()], engine, programs=["person_medicare_eligible"]
+    )
+    manifest = run / "scenarios.csv"
+    reference = run / "reference_outputs.csv"
+    reference_bytes = reference.read_bytes()
+    exclusions = run / "reference_exclusions.json"
+    exclusions_digest = hashlib.sha256(exclusions.read_bytes()).hexdigest()
+    original = {
+        "scenarios_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+        "reference_sha256": hashlib.sha256(reference_bytes).hexdigest(),
+    }
+    changed = make_scenario(
+        head_inputs={"is_tax_unit_head": True, "social_security_disability": 12_000}
+    )
+    out = tmp_path / "out"
+    args = sweep_args(
+        run,
+        out,
+        "--estimate",
+        "months_receiving_social_security_disability",
+        "--resume",
+        "--strict",
+    )
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    build_jobs = sweep.build_jobs
+
+    def replace_files(*args, **kwargs):
+        jobs = build_jobs(*args, **kwargs)
+        scenario_manifest([changed]).to_csv(manifest, index=False)
+        reference.write_bytes(reference_bytes + b"\n")
+        exclusions.write_bytes(exclusions.read_bytes() + b"\n")
+        return jobs
+
+    monkeypatch.setattr(sweep, "build_jobs", replace_files)
+    assert sweep.run(args) == 0
+    meta = json.loads((out / "summary.json").read_text())["run"]
+    fingerprint = json.loads((out / "households/_fingerprint.json").read_text())
+    for key, digest in original.items():
+        assert meta[key] == fingerprint[key] == digest
+    assert meta["exclusions_sha256"] == exclusions_digest
+
+    monkeypatch.setattr(sweep, "build_jobs", build_jobs)
+    reference.write_bytes(reference_bytes)
+    first = FakeSimulation.instances
+    assert sweep.run(args) == 2
+    assert FakeSimulation.instances > first
+    assert pd.read_csv(out / "moves.csv")["variable"].tolist() == [
+        "head_medicare_eligible"
+    ]
 
 
 def test_command_resumes_from_the_households_a_stopped_run_saved(tmp_path, monkeypatch):
@@ -2365,11 +2783,47 @@ def test_command_fails_when_a_reference_row_is_not_recomputed(
 
 def test_frozen_manifest_and_reference_have_unique_matching_ids():
     run = ROOT / sweep.DEFAULT_RUN_DIR
-    scenarios, reference = sweep._load_inputs(
+    scenarios, reference, _ = sweep._load_inputs(
         run / "scenarios.csv", run / "reference_outputs.csv"
     )
     assert len(scenarios) == scenarios["scenario_id"].nunique() == 100
     assert set(scenarios["scenario_id"]) == set(reference.index.get_level_values(0))
+
+
+@pytest.mark.parametrize(
+    "filename, key",
+    [
+        ("scenarios.csv", "scenario_id"),
+        ("reference_outputs.csv", "scenario_id"),
+        ("reference_outputs.csv", "variable"),
+    ],
+)
+@pytest.mark.parametrize("value", ["", "  \t ", "NaN", None])
+def test_missing_or_blank_identity_is_refused(tmp_path, filename, key, value):
+    run = write_run(tmp_path, [make_scenario()], make_engine())
+    path = run / filename
+    rows = pd.read_csv(path)
+    if value is None:
+        del rows[key]
+    else:
+        rows.loc[0, key] = value
+        if filename == "scenarios.csv":
+            data = json.loads(rows.loc[0, "scenario_json"])
+            data["id"] = value
+            rows.loc[0, "scenario_json"] = json.dumps(data)
+    rows.to_csv(path, index=False)
+    with pytest.raises(SystemExit, match=f"Missing .*{key}"):
+        sweep._load_inputs(run / "scenarios.csv", run / "reference_outputs.csv")
+
+
+def test_numeric_looking_ids_stay_distinct(tmp_path, monkeypatch):
+    engine = make_engine()
+    run = write_run(tmp_path, [make_scenario("007"), make_scenario("7")], engine)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    assert sweep.run(sweep_args(run, out, "--estimate", "local_sales_tax")) == 0
+    baseline = pd.read_csv(out / "baseline.csv", dtype={"scenario_id": str})
+    assert set(baseline["scenario_id"]) == {"007", "7"}
 
 
 @pytest.mark.parametrize(
@@ -2408,7 +2862,12 @@ def test_command_checks_identity_before_selection(
     [
         (["--scenario", "x", "--scenario", "y"], "Unknown.*scenario.*x, y"),
         (["--county-states", "md,CA,TX"], "--county-states.*CA, TX"),
-        (["--county-states", ""], "--county-states"),
+        (["--county-states", ""], "--county-states requires a nonempty state code"),
+        (["--county-states", "  "], "--county-states requires a nonempty state code"),
+        (
+            ["--county-states", "MD,,TX"],
+            "--county-states requires a nonempty state code",
+        ),
     ],
 )
 def test_command_refuses_partial_or_empty_selections(
@@ -2422,6 +2881,25 @@ def test_command_refuses_partial_or_empty_selections(
     monkeypatch.setattr(sweep, "build_engine", lambda _: pytest.fail("built engine"))
     with pytest.raises(SystemExit, match=message):
         main()
+
+
+def test_county_selection_trims_and_uppercases_state_codes(tmp_path, monkeypatch):
+    engine = make_engine()
+    run = write_run(
+        tmp_path, [make_scenario("a", "MD"), make_scenario("b", "CA")], engine
+    )
+    out = tmp_path / "out"
+    args = sweep_args(run, out, "--estimate", "county", "--county-states", " md ")
+    monkeypatch.setattr(
+        sweep,
+        "build_engine",
+        lambda config: (make_engine(county_states=config.county_states), None),
+    )
+    assert sweep.run(args) == 0
+    assert set(pd.read_csv(out / "readings.csv")["state"]) == {"MD"}
+    assert json.loads((out / "summary.json").read_text())["run"]["county_states"] == [
+        "MD"
+    ]
 
 
 def test_missing_household_fails_only_the_unfiltered_sweep(tmp_path, monkeypatch):

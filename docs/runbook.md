@@ -110,20 +110,25 @@ inputs no prompt lists.
    `--estimate` and `--scenario` restrict a run for a quick check. Each
    finished household is saved under `<out-dir>/households/`, and `--resume`
    reuses the ones saved by the same engine (its version and the content of
-   its installed files), code, fix module, scenarios and options; the rest,
-   and any household with a nonfinite value, are simulated again.
+   its installed files), code, fix module, scenarios, references, household
+   and options; the rest, and any household with a nonfinite value, are
+   simulated again.
 
-   The command fixes nothing. It refuses to start (exit 1) on a repeated
-   scenario id, a row whose id differs from its `scenario_json` id or a
-   repeated (scenario id, variable) pair in `reference_outputs.csv`, even
-   outside a `--scenario` selection, and on a `--scenario` id or a
-   `--county-states` state that `scenarios.csv` lacks, or an empty state list.
+   The command fixes nothing. It refuses to start (exit 1) on a missing or
+   blank scenario id or variable, a repeated scenario id, a row whose id
+   differs from its `scenario_json` id or a repeated (scenario id, variable)
+   pair in `reference_outputs.csv`, even outside a `--scenario` selection,
+   and on a `--scenario` id or a `--county-states` state that
+   `scenarios.csv` lacks, or an empty state list.
    `--tolerance` must be finite and nonnegative; like any other argument
    error, an invalid one exits 2 before anything runs and writes no
    `report.md`.
 
    The command exits 1 when the sweep cannot be trusted (and on a
    configuration error or a worker crash):
+   - policybench, policyengine-us or policyengine-core changed on disk
+     while it ran (it checks their digests again at the end), in which case
+     `--resume` reuses none of the households it simulated;
    - its recomputed reference differs from any scored published reference
      (the wrong reference system, or a changed engine; pass
      `--allow-baseline-mismatch` only to preview a new engine);
@@ -142,7 +147,8 @@ inputs no prompt lists.
    `in_*` variables), which makes an unlisted household fact true. The prompt's
    rule makes such facts false. The sweep reruns that county with the flags held
    at their reference values, and a move that this undoes is marked
-   `prompt_rules_out` (flag in the `localities` column). A move that survives,
+   `prompt_rules_out` (flag in the `localities` column), with exclusions
+   taking precedence over `prompt_rules_out`. A move that survives,
    such as New York SNAP's utility allowance region, which reads the county
    itself, is classified like any other: `scored` unless an exclusion or an
    acknowledgement covers its output.
@@ -175,10 +181,10 @@ inputs no prompt lists.
    `readings.csv` (what each reading set in each household, with `noop` true
    only when the reference situation already supplied every setting at the
    same value),
-   `values.csv.gz` (every output under each reading, without the intermediate
-   simulations of a fixed point or a held-flag rerun), `baseline.csv` (the
-   recomputed reference against the CSV), `households.json` (overrides,
-   fixed-point traces and the local taxes checked) and `summary.json`
+   `values.csv.gz` (each simulated reading's final outputs paired with the
+   recomputed baselines that exist), `baseline.csv` (the recomputed reference
+   against the CSV), `households.json` (overrides, fixed-point traces for
+   simulated readings and the local taxes checked) and `summary.json`
    (provenance: engine versions, digests of the installed engine packages and
    the sha256 of the fix files, scenarios, references and exclusions).
 
@@ -215,9 +221,13 @@ inputs no prompt lists.
    sweep adds `policybench/output_scope.py`'s adapter, which removes every
    local entry from the engine's lists, and checks that each one it removes is
    zero for every household, so the adapter changes no published reference.
-   `tests/test_output_scope.py` checks for recognized local names in the
-   scoped lists, state credit lists, and the `adds` lists and formula string
-   literals it reaches through state income tax and credit variables.
+   `tests/test_output_scope.py` checks for recognized local entries in every
+   state list parameter in force in the benchmark year, including lists
+   nested within a parameter file. Starting from both
+   state outputs and their lists, it follows literal variable names and
+   `gov.` parameter paths throughout each reachable state variable module.
+   It permits local entries only in lists the adapter scopes and in specific
+   reads documented for deductions and credit limits.
 
 ## 3. Run Claude Separately
 

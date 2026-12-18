@@ -15,8 +15,8 @@ SALT withholding estimate and four others on 2026-10-05). ``ESTIMATES`` register
 them. ``run`` recomputes every output of a frozen run on the reference system that
 built its references (a fix module, as ``reference_audit/2026-09-28/scripts/
 sweep.py`` defines one), first as published and then under each registered reading,
-and reports every output that moves by more than the $1 exact-match tolerance or
-flips a flag. Each move is marked scored or already excluded.
+and reports every output that moves by more than the amount tolerance ($1 by
+default) or flips a flag.
 
 Every simulation runs on one tax-benefit system per worker process: building the
 2.15.17 system takes about 40 seconds and a household simulation about half a
@@ -30,9 +30,9 @@ published reference: each local entry it removes must be zero for every househol
 A county reading that switches on one of the engine's locality flags (in_nyc,
 in_san_francisco, ...) makes an unlisted household fact true, which the prompt's
 rule makes false. The county is simulated again with those flags held at their
-reference values; an output whose move that undoes is reported as
-``prompt_rules_out`` and does not fail ``--strict``. A move that survives depends
-on the county itself and stays scored.
+reference values. A move that disappears is marked ``prompt_rules_out`` unless
+an exclusion takes precedence. A surviving move is classified like any other.
+It is ``scored`` unless an exclusion or acknowledgement covers its output.
 
 Usage (``docs/runbook.md``, "Reference-build gates"):
 
@@ -53,6 +53,7 @@ import copy
 import functools
 import hashlib
 import importlib.util
+import io
 import json
 import math
 import multiprocessing
@@ -67,6 +68,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
+from numbers import Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -399,7 +401,7 @@ class HouseholdContext:
     baseline: Any = None
     simulations: int = 0
     _cache: dict[str, Any] = field(default_factory=dict)
-    nonfinite_inputs: dict[str, str] = field(default_factory=dict)
+    nonfinite_inputs: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def year(self) -> int:
@@ -413,10 +415,13 @@ class HouseholdContext:
     def person_names(self) -> list[str]:
         return list(self.situation["people"])
 
-    def _input(self, variable: str, value: float) -> float:
+    def _input(self, variable: str, value: float, person: str | None = None) -> float:
         # A comparison or a boolean conversion can hide a bad planning input.
         if not math.isfinite(value):
-            self.nonfinite_inputs[variable] = str(value)
+            entry = {"variable": variable, "value": str(value)}
+            if person is not None:
+                entry["person"] = person
+            self.nonfinite_inputs.append(entry)
         return value
 
     def total(self, simulation: Any, variable: str) -> float:
@@ -427,7 +432,7 @@ class HouseholdContext:
     def by_person(self, simulation: Any, variable: str) -> dict[str, float]:
         values = simulation.calculate(variable, self.year)
         return {
-            name: self._input(variable, float(values[index]))
+            name: self._input(variable, float(values[index]), name)
             for index, name in enumerate(self.person_names)
         }
 
@@ -437,7 +442,9 @@ class HouseholdContext:
             values = values.decode_to_str()
         index = self.person_names.index(person) if entity == "person" else 0
         value = values[index]
-        return value if isinstance(value, str) else self._input(variable, float(value))
+        if isinstance(value, str):
+            return value
+        return self._input(variable, float(value), person)
 
     def matches_reference(self, override: Override) -> bool:
         """Whether every override value equals the supplied or computed baseline."""
@@ -668,12 +675,13 @@ def _is_disabled(ctx: HouseholdContext) -> dict[str, bool]:
 def _pre_tcja_mortgage(ctx: HouseholdContext) -> list[ReadingPlan]:
     # The federal share applies to interest plus points. Hawaii and New York
     # also read the years directly, so try every positive-balance mortgage.
-    year = int(
-        ctx.engine.parameter(
-            "gov.irs.deductions.itemized.interest.mortgage.pre_tcja_origination_year",
-            f"{ctx.period}-01-01",
-        )
+    raw_year = ctx.engine.parameter(
+        "gov.irs.deductions.itemized.interest.mortgage.pre_tcja_origination_year",
+        f"{ctx.period}-01-01",
     )
+    if not math.isfinite(ctx._input("pre_tcja_origination_year", float(raw_year))):
+        return []
+    year = int(raw_year)
     values = {}
     for prefix in ("first", "second"):
         if ctx.total(ctx.baseline, f"{prefix}_home_mortgage_balance") > 0:
@@ -850,9 +858,11 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                     "locality flag (living in NYC or San Francisco) makes an "
                     "unlisted fact true, which the prompt's rule makes false, so "
                     "each moved output is recomputed in that county with the "
-                    "flags held false: a move that disappears is marked "
-                    "prompt_rules_out, and one that survives (a county-level "
-                    "program rule such as a SNAP region) stays scored."
+                    "flags held false. A move that disappears is marked "
+                    "prompt_rules_out unless an exclusion takes precedence. "
+                    "A surviving move, such as a change due to a SNAP region, "
+                    "is classified like any other. It is scored unless an "
+                    "exclusion or acknowledgement covers its output."
                 ),
                 plan=_each_county,
             ),
@@ -1075,6 +1085,9 @@ class HouseholdJob:
     def checkpoint_spec(self) -> dict[str, Any]:
         """The requested work, in the same form it takes on disk."""
         return {
+            "scenario_json_sha256": hashlib.sha256(
+                self.scenario_json.encode()
+            ).hexdigest(),
             "estimate_ids": list(self.estimate_ids),
             "combined": self.combined,
             "tolerance": self.tolerance,
@@ -1523,10 +1536,22 @@ MOVE_COLUMNS = [
 ]
 
 
+def _nonfinite_detail(value: Any, path: str = "") -> Iterable[tuple[str, float]]:
+    """Yield invalid amounts with their keys and list indices in a reading's detail."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _nonfinite_detail(item, f"{path}.{key}" if path else key)
+    elif isinstance(value, list | tuple):
+        for index, item in enumerate(value):
+            yield from _nonfinite_detail(item, f"{path}.{index}")
+    elif isinstance(value, Real) and not math.isfinite(value):
+        yield path, value
+
+
 def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
     """Invalid calculations, including those in a restored household."""
-    for name, value in result.get("nonfinite_inputs", {}).items():
-        yield {"source": "input", "variable": name, "value": value}
+    for entry in result.get("nonfinite_inputs", ()):
+        yield {"source": "input", **entry}
     for entry in result.get("nonfinite_held", ()):
         yield {"source": "held_flags", **entry}
     for source, values in (
@@ -1538,6 +1563,8 @@ def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
                 yield {"source": source, "variable": name, "value": str(value)}
     for reading in result["readings"]:
         context = {k: reading[k] for k in ("estimate", "reading", "variant")}
+        for path, value in _nonfinite_detail(reading["detail"]):
+            yield {"source": "detail", "variable": path, "value": str(value), **context}
         for name, value in (reading["outputs"] or {}).items():
             if not math.isfinite(value):
                 yield {
@@ -1602,7 +1629,7 @@ def evaluate(
             parts = reading["detail"].get("parts", ())
             inputs, record_texts = _estimate_inputs(reading["estimate"], parts)
             outputs = reading["outputs"]
-            if outputs is not None:
+            if outputs:
                 for variable, value in sorted(outputs.items()):
                     if variable not in result["baseline"]:
                         # The coverage gate reports the missing comparison.
@@ -1681,7 +1708,7 @@ def evaluate(
                     "kind": reading["kind"],
                     "variant": reading["variant"],
                     "noop": reading["noop"],
-                    "has_outputs": outputs is not None,
+                    "has_outputs": bool(outputs),
                     "converged": reading["converged"],
                     "iterations": reading["iterations"],
                     "outputs_moved": moved_here,
@@ -1843,6 +1870,12 @@ def _strongest_status(statuses: Iterable[str]) -> str:
     return ""
 
 
+def _exact(value: float) -> str:
+    """The shortest text that reads back as ``value`` (1, not 1.0; 129.0444)."""
+    text = f"{value:g}"
+    return text if float(text) == value else repr(value)
+
+
 def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
     meta = summary["run"]
     matching = summary["baseline_scored_matching"]
@@ -1897,7 +1930,7 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
         f"- This invocation: {work('fresh')} ({meta['seconds']:.1f} s elapsed, "
         f"worker limit {meta['workers']})",
         f"- Restored from checkpoints: {work('restored')}",
-        f"- Movement threshold: more than ${meta['tolerance']:g} for amounts, "
+        f"- Movement threshold: more than ${_exact(meta['tolerance'])} for amounts, "
         "a flip for flags",
         "",
         "## Gates",
@@ -1908,7 +1941,8 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
         "including restored results)",
         f"- Nonfinite values: {len(summary['nonfinite_values']) or 'none'}",
         f"- Fixed points converged: {convergence}",
-        f"- Local taxes and credits at baseline: {scope} (tolerance $0.005)",
+        "- Baseline amounts of local entries removed from or remaining in "
+        f"the scoped state lists: {scope} (tolerance $0.005)",
         f"  - Removed by the adapter: {removed}",
         f"  - Still listed: {remaining}",
     ]
@@ -2059,23 +2093,27 @@ def build_jobs(
 
 
 def _folder_sha256(folder: Path) -> str:
-    """Hash relative paths and file contents, excluding Python's bytecode caches."""
+    """Hash relative paths, file contents and link text, skipping bytecode caches."""
     digest = hashlib.sha256()
 
-    def visit(directory: Path) -> None:
-        for path in sorted(directory.iterdir()):
-            if path.is_dir():
-                if path.name != "__pycache__":
-                    visit(path)
-            else:
-                digest.update(path.relative_to(folder).as_posix().encode() + b"\0")
-                digest.update(_sha256(path).encode())
+    def visit(path: Path) -> None:
+        if path.is_symlink():
+            digest.update(b"link\0" + os.fsencode(path.relative_to(folder)) + b"\0")
+            digest.update(os.fsencode(os.readlink(path)) + b"\0")
+        elif path.is_dir():
+            if path.name != "__pycache__":
+                for child in sorted(path.iterdir()):
+                    visit(child)
+        else:
+            digest.update(b"file\0" + os.fsencode(path.relative_to(folder)) + b"\0")
+            digest.update(_sha256(path).encode())
 
-    visit(folder)
+    # The package folder itself may be a link (an editable or linked install).
+    for child in sorted(folder.iterdir()):
+        visit(child)
     return digest.hexdigest()
 
 
-@functools.cache
 def _package_sha256(name: str = "policybench") -> str:
     """Identify the installed code and data without importing the engine."""
     spec = importlib.util.find_spec(name)
@@ -2083,6 +2121,33 @@ def _package_sha256(name: str = "policybench") -> str:
         raise SystemExit(f"Cannot identify a single package folder for {name}")
     (folder,) = spec.submodule_search_locations
     return _folder_sha256(Path(folder))
+
+
+def _package_digests() -> dict[str, str]:
+    return {
+        f"{name}_sha256": _package_sha256(name)
+        for name in ("policybench", "policyengine_us", "policyengine_core")
+    }
+
+
+def _package_change_error(initial: dict[str, str]) -> str | None:
+    """A worker can load different files from the ones the parent fingerprinted."""
+    try:
+        final = _package_digests()
+    except (OSError, SystemExit) as exc:
+        return f"Could not verify packages after the sweep: {exc}"
+    changed = [
+        key.removesuffix("_sha256")
+        for key, digest in initial.items()
+        if final[key] != digest
+    ]
+    if changed:
+        return f"Packages changed during the sweep: {', '.join(changed)}"
+    return None
+
+
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON number: {value}")
 
 
 class Checkpoint:
@@ -2109,24 +2174,32 @@ class Checkpoint:
     def _write(self, name: str, data: dict[str, Any]) -> None:
         target = self.folder / f"{name}.json"
         tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, default=_json_default), "utf-8")
+        tmp.write_text(
+            json.dumps(data, default=_json_default, allow_nan=False), "utf-8"
+        )
         os.replace(tmp, target)
 
-    def save(self, result: dict[str, Any]) -> None:
+    def save(self, result: dict[str, Any], *, error: str | None = None) -> None:
         sid = result["scenario_id"]
+        saved = self._metadata(sid)
         # Keep diagnostics for failed calculations without reusing them as jobs.
+        if error:
+            saved["error"] = error
         if invalid := list(_nonfinite_values(result)):
-            self._write(sid, {**self._metadata(sid), "nonfinite_values": invalid})
-        else:
-            self._write(sid, {**self._metadata(sid), "result": result})
+            saved["nonfinite_values"] = invalid
+        elif not error:
+            saved["result"] = result
+        self._write(sid, saved)
 
     def load(self) -> dict[str, dict[str, Any]]:
         done = {}
         for sid in self.jobs:
             path = self.folder / f"{sid}.json"
             try:
-                saved = json.loads(path.read_text("utf-8"))
-            except (FileNotFoundError, json.JSONDecodeError):
+                saved = json.loads(
+                    path.read_text("utf-8"), parse_constant=_reject_constant
+                )
+            except (FileNotFoundError, ValueError):
                 continue
             if not isinstance(saved, dict):
                 continue
@@ -2135,6 +2208,7 @@ class Checkpoint:
                 saved == self._metadata(sid)
                 and isinstance(result, dict)
                 and result.get("scenario_id") == sid
+                and not any(_nonfinite_values(result))
             ):
                 done[sid] = result
         return done
@@ -2146,18 +2220,27 @@ def _resolve(run_dir: Path, explicit: str | None, name: str) -> Path:
 
 def _load_inputs(
     scenarios_path: Path, reference_path: Path
-) -> tuple[pd.DataFrame, pd.Series]:
-    """Validate household and output identities across the full run before filtering."""
+) -> tuple[pd.DataFrame, pd.Series, dict[str, str]]:
+    """Hash the bytes we parse and validate all identities before filtering."""
     import pandas as pd
 
-    scenarios = pd.read_csv(scenarios_path, dtype={"scenario_id": str})
-    reference = pd.read_csv(reference_path, dtype={"scenario_id": str, "variable": str})
+    manifest_bytes = scenarios_path.read_bytes()
+    reference_bytes = reference_path.read_bytes()
+    digests = {
+        "scenarios_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        "reference_sha256": hashlib.sha256(reference_bytes).hexdigest(),
+    }
+    scenarios = pd.read_csv(io.BytesIO(manifest_bytes), dtype={"scenario_id": str})
+    reference = pd.read_csv(
+        io.BytesIO(reference_bytes), dtype={"scenario_id": str, "variable": str}
+    )
     for path, rows, keys in (
         (scenarios_path, scenarios, ["scenario_id"]),
         (reference_path, reference, ["scenario_id", "variable"]),
     ):
-        if rows[keys].isna().any().any():
-            raise SystemExit(f"Missing {', '.join(keys)} in {path}")
+        for key in keys:
+            if key not in rows or rows[key].fillna("").str.strip().eq("").any():
+                raise SystemExit(f"Missing {key} in {path}")
         duplicates = rows.duplicated(keys)
         if duplicates.any():
             key = tuple(rows.loc[duplicates, keys].iloc[0])
@@ -2172,7 +2255,7 @@ def _load_inputs(
                 f"Scenario manifest row id mismatch: expected {sid}, "
                 f"found {data.get('id')} in scenario_json."
             )
-    return scenarios, reference.set_index(["scenario_id", "variable"])["value"]
+    return scenarios, reference.set_index(["scenario_id", "variable"])["value"], digests
 
 
 def _tolerance(raw: str | float) -> float:
@@ -2199,12 +2282,13 @@ def run(args) -> int:
             raise SystemExit(f"Missing {path}")
 
     programs = json.loads(meta_path.read_text(encoding="utf-8"))["programs"]
-    scenarios, reference = _load_inputs(scenarios_path, reference_path)
+    scenarios, reference, input_digests = _load_inputs(scenarios_path, reference_path)
     exclusions = {}
+    exclusions_digest = None
     if exclusions_path.exists():
-        for record in json.loads(exclusions_path.read_text(encoding="utf-8"))[
-            "exclusions"
-        ]:
+        exclusions_bytes = exclusions_path.read_bytes()
+        exclusions_digest = hashlib.sha256(exclusions_bytes).hexdigest()
+        for record in json.loads(exclusions_bytes)["exclusions"]:
             exclusions[(record["scenario_id"], record["variable"])] = record
     acknowledgements = load_acknowledgements(args.acknowledged)
     county_states = None
@@ -2233,6 +2317,7 @@ def run(args) -> int:
         )
 
     estimates = select_estimates(args.estimate)
+    package_digests = _package_digests()
     jobs = build_jobs(
         scenarios,
         reference,
@@ -2260,20 +2345,15 @@ def run(args) -> int:
             output_scope_adapter=not args.no_output_scope_adapter,
             county_states=tuple(sorted(county_states)) if county_states else None,
         )
-        engine_digests = {
-            f"{name}_sha256": _package_sha256(name)
-            for name in ("policyengine_us", "policyengine_core")
-        }
         checkpoint = Checkpoint(
             out_dir / "households",
             {
                 "policyengine_us": _package_version("policyengine-us"),
                 "policyengine_core": _package_version("policyengine-core"),
-                **engine_digests,
-                "policybench_sha256": _package_sha256(),
+                **package_digests,
+                **input_digests,
                 "fix": fix.name if fix else None,
                 "fix_files_sha256": fix_files,
-                "scenarios_sha256": _sha256(scenarios_path),
                 "output_scope_adapter": not args.no_output_scope_adapter,
                 "estimates": [e.id for e in estimates],
                 "county_states": sorted(county_states) if county_states else "all",
@@ -2292,11 +2372,29 @@ def run(args) -> int:
             flush=True,
         )
 
+        fresh = []
+
         def progress(count: int, total: int, result: dict[str, Any]) -> None:
             checkpoint.save(result)
+            fresh.append(result)
             _print_progress(count, total, result)
 
-        fresh = run_jobs(todo, config, workers, progress)
+        try:
+            run_jobs(todo, config, workers, progress)
+        finally:
+            # Also check partial work if a worker failed after some saves.
+            if error := _package_change_error(package_digests):
+                for result in fresh:
+                    checkpoint.save(result, error=error)
+                print(error, file=sys.stderr)
+                (out_dir / "report.md").write_text(
+                    f"# Sweep failed\n\n{error}\n", "utf-8"
+                )
+                (out_dir / "summary.json").write_text(
+                    json.dumps({"exit_code": 1, "error": error}) + "\n", "utf-8"
+                )
+        if error:
+            return 1
         results = list(done.values()) + fresh
     scope = scope_lists(results)
 
@@ -2320,7 +2418,8 @@ def run(args) -> int:
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "policyengine_us": _package_version("policyengine-us"),
         "policyengine_core": _package_version("policyengine-core"),
-        **engine_digests,
+        **package_digests,
+        **input_digests,
         "fix": str(fix) if fix else None,
         "fix_id": fix.stem if fix else "baseline",
         "fix_files_sha256": fix_files,
@@ -2330,13 +2429,9 @@ def run(args) -> int:
         "scenario_ids": args.scenario,
         "strict": args.strict,
         "allow_baseline_mismatch": args.allow_baseline_mismatch,
-        "scenarios_sha256": _sha256(scenarios_path),
         "reference": str(reference_path),
-        "reference_sha256": _sha256(reference_path),
-        "exclusions": str(exclusions_path) if exclusions_path.exists() else None,
-        "exclusions_sha256": _sha256(exclusions_path)
-        if exclusions_path.exists()
-        else None,
+        "exclusions": str(exclusions_path) if exclusions_digest else None,
+        "exclusions_sha256": exclusions_digest,
         "acknowledged": args.acknowledged,
         "tolerance": args.tolerance,
         "county_states": sorted(county_states) if county_states else "all",
@@ -2440,11 +2535,11 @@ def exit_code(
 
 def _json_safe(value: Any) -> Any:
     """Keep failed calculations legible in JSON without emitting NaN or Infinity."""
-    if isinstance(value, float) and not math.isfinite(value):
+    if isinstance(value, Real) and not math.isfinite(value):
         return str(value)
     if isinstance(value, dict):
         return {k: _json_safe(v) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, list | tuple):
         return [_json_safe(v) for v in value]
     return value
 

@@ -6,6 +6,7 @@ import ast
 
 import numpy as np
 import pytest
+import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -218,109 +219,269 @@ def test_a_parameter_that_is_not_a_list_is_refused():
         output_scope.installed_parameter_list(cap)
 
 
-def _formula_variables(source):
-    """Literal variable names include entity calls and lists passed to add()."""
+# These formulas use local amounts to compute deductions or credit limits.
+# Each exception applies only to the given variable and the named local tax.
+_DEDUCTION_READS = {
+    (
+        "ia_itemized_deductions_reduction",
+        "local_income_tax",
+    ): "Iowa tests the sales tax election to adjust its itemized deduction reduction.",
+    (
+        "or_itemized_deductions",
+        "local_income_tax",
+    ): "Oregon caps deductible local income and property taxes together.",
+    (
+        "ut_federal_deductions_for_taxpayer_credit",
+        "local_income_tax",
+    ): "Utah checks the sales tax election before subtracting deducted income tax.",
+    (
+        "vt_2017_itemized_deduction_addback",
+        "local_income_tax",
+    ): "Vermont caps the addback at itemized deductions above the standard amount.",
+    (
+        "mt_state_income_tax_itemized_add_back",
+        "local_income_tax",
+    ): "Montana subtracts other taxes from SALT to isolate deducted state income tax.",
+    (
+        "mt_salt_deduction",
+        "local_income_tax",
+    ): "Montana caps property tax plus the larger of local income and sales taxes.",
+    (
+        "mt_salt_deduction_indiv",
+        "pa_philadelphia_wage_tax_person",
+    ): "Montana assigns Philadelphia wage tax to the earner for the capped deduction.",
+    (
+        "mt_salt_deduction_indiv",
+        "mo_kansas_city_earnings_tax_person",
+    ): "Montana assigns Kansas City earnings tax to the earner for the deduction.",
+    (
+        "mt_salt_deduction_indiv",
+        "mo_st_louis_earnings_tax_person",
+    ): "Montana assigns St. Louis earnings tax to the earner for the deduction.",
+    (
+        "mt_salt_deduction_indiv",
+        "local_income_tax",
+    ): "Montana subtracts each earner's city taxes before splitting the remainder.",
+}
+
+
+def _parameter_lists(path, key):
+    """Each list in force in the benchmark year, including lists nested in the file."""
+    data = yaml.load(
+        path.read_bytes(), Loader=getattr(yaml, "CBaseLoader", yaml.BaseLoader)
+    )
+    found = {}
+
+    def visit(node, name):
+        if not isinstance(node, dict):
+            return
+        if isinstance(values := node.get("values"), dict):
+            try:
+                entries = output_scope.value_in_force(values)
+            except ValueError:
+                entries = None  # No value in force in the benchmark year.
+            if isinstance(entries, dict):
+                entries = entries.get("value")  # The {value, metadata} form.
+            if isinstance(entries, list):
+                found[name] = entries
+        for child, item in node.items():
+            if child not in ("values", "metadata"):
+                visit(item, f"{name}.{child}")
+
+    visit(data, key)
+    return found
+
+
+def _parameter_file_lists(parameters, name):
+    """Lists of the file holding parameter ``name``, which may be nested in it."""
+    parts = name.split(".")
+    for end in range(len(parts), 0, -1):
+        path = parameters.joinpath(*parts[:-1][: end - 1], parts[end - 1] + ".yaml")
+        if path.is_file():
+            return _parameter_lists(path, ".".join(parts[:end]))
+    return {}
+
+
+def _module_references(source):
+    """Include class attributes, all formula versions and module-level helpers."""
     tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
-    return [
+    return {
         node.value
-        for method in ast.walk(tree)
-        if isinstance(method, ast.FunctionDef) and method.name.startswith("formula")
-        for node in ast.walk(method)
+        for node in ast.walk(tree)
         if isinstance(node, ast.Constant)
         and isinstance(node.value, str)
-        and node.value.isidentifier()
-    ]
-
-
-def _check_state_entries(sources, parameter_lists):
-    """Check lists and formula literals, following state tax and credit totals."""
-    lists = dict(parameter_lists)
-    sources = dict(sources)
-    sources.pop("state_non_refundable_credits", None)
-    feeders = {name for entries in lists.values() for name in entries}
-    feeders.update(name for name in sources if "refundable" in name)
-    while feeders:
-        name = feeders.pop()
-        source = sources.pop(name, None)
-        if source is None or output_scope.is_local_component(name):
-            continue
-        adds = output_scope.variable_adds(source)
-        if isinstance(adds, str):
-            if adds not in lists:
-                lists[adds] = output_scope.installed_parameter_list(adds)
-            feeders.update(lists[adds])
-        elif adds:
-            lists[name] = adds
-            feeders.update(adds)
-        if variables := _formula_variables(source):
-            lists.setdefault(name, []).extend(variables)
-            feeders.update(
-                var for var in variables if "income_tax" in var or "refundable" in var
-            )
-
-    unscoped = {
-        key: output_scope.local_components(entries)
-        for key, entries in lists.items()
-        if key not in output_scope.SCOPED_LISTS
+        and (node.value.isidentifier() or node.value.startswith("gov."))
     }
-    assert not any(unscoped.values()), {k: v for k, v in unscoped.items() if v}
-    return lists
 
 
-def test_no_other_state_list_carries_a_local_entry():
-    root = output_scope.installed_engine_root()
+def _check_state_entries(root):
     parameters = root / "parameters"
     lists = {}
     for path in parameters.glob("gov/states/**/*.yaml"):
         key = ".".join(path.relative_to(parameters).with_suffix("").parts)
-        # Formulas read some credit lists directly, so take every one by name. The
-        # household-level state_non_refundable_credits total feeds neither output.
-        if "refundable" not in key or key.endswith(".state_non_refundable_credits"):
-            continue
-        try:
-            entries = output_scope.installed_parameter_list(key)
-        except (KeyError, TypeError, ValueError):
-            continue  # a rate, an amount or a list not yet in force in 2026
-        lists[key] = entries
+        lists.update(_parameter_lists(path, key))
 
-    # Deductions can legitimately read local taxes when computing taxable income.
-    sources = {
-        p.stem: p
-        for p in (root / "variables/gov/states").rglob("*.py")
-        if not {"taxable_income", "deductions", "exemptions"}.intersection(p.parts)
+    sources = {p.stem: p for p in (root / "variables/gov/states").rglob("*.py")}
+    pending = {
+        output_scope.STATE_AGGREGATE,
+        "state_refundable_credits",
+        output_scope.STATE_AGGREGATE_PARAMETER,
+        output_scope.STATE_REFUNDABLE_PARAMETER,
     }
-    lists = _check_state_entries(sources, lists)
+    references = {}
+    while pending:
+        name = pending.pop()
+        if name in references:
+            continue
+        if name.startswith("gov."):
+            # A state variable can also point at a list outside gov.states.
+            if name not in lists:
+                lists.update(_parameter_file_lists(parameters, name))
+                if name not in lists:
+                    continue
+            entries = lists[name]
+        elif name in sources:
+            entries = _module_references(sources[name])
+            for local in output_scope.local_components(entries):
+                assert (name, local) in _DEDUCTION_READS, (name, local)
+        else:
+            continue
+        references[name] = entries
+        pending.update(entries)
+    for key, entries in lists.items():
+        for local in output_scope.local_components(entries):
+            assert key in output_scope.SCOPED_LISTS, (key, local)
+            assert local in output_scope.SCOPED_LISTS[key]["local"], (key, local)
+    return lists, references
 
+
+def test_no_other_state_list_carries_a_local_entry():
+    lists, references = _check_state_entries(output_scope.installed_engine_root())
     assert output_scope.SCOPED_LISTS.keys() <= lists.keys()
     assert "gov.states.ks.tax.income.credits.nonrefundable_before_eitc" in lists
-    assert "nj_property_tax_credit" in lists["nj_refundable_credits"]
-    assert "wa_capital_gains_tax" in lists["wa_income_tax_before_refundable_credits"]
-    assert "ny_main_income_tax" in lists["ny_income_tax_before_credits"]
-    mo_entries = lists["mo_income_tax_before_refundable_credits"]
-    assert "mo_income_tax_before_credits" in mo_entries
+    assert "gov.states.pa.dhs.liheap.payment.regions.region_1" in lists  # Nested.
+    assert "nj_property_tax_credit" in references["nj_refundable_credits"]
+    assert (
+        "wa_capital_gains_tax" in references["wa_income_tax_before_refundable_credits"]
+    )
+    assert "ny_main_income_tax" in references["ny_income_tax_before_credits"]
+    assert (
+        "mo_income_tax_before_credits"
+        in references["mo_income_tax_before_refundable_credits"]
+    )
+    assert "in_agi" in references["in_agi_tax"]
+    assert "real_estate_taxes" in references["ny_real_property_tax_credit_potential"]
+    assert (
+        "de_non_refundable_eitc_potential"
+        in references["de_income_tax_before_refundable_credits_separate"]
+    )
+    assert "tax_unit_dependents" in references["ca_exemptions"]
+    for variable, local in _DEDUCTION_READS:
+        assert local in references[variable]
 
 
 @pytest.mark.parametrize(
-    "statement",
-    [
-        'adds = "gov.states.ny.tax.income.credits.refundable"',
-        'adds = ["nyc_income_tax"]',
-        'def formula(unit, period, p): return unit("nyc_income_tax", period)',
-        'def formula(unit, period, p): return add(unit, period, ["nyc_income_tax"])',
-    ],
-    ids=["parameter", "inline-adds", "entity-call", "literal-add"],
+    "value", ["[nyc_income_tax]", "\n    - nyc_income_tax", "*taxes"]
 )
-def test_state_guard_rejects_a_local_entry(tmp_path, monkeypatch, statement):
-    parent = tmp_path / "ny_income_tax_before_refundable_credits.py"
+def test_state_guard_rejects_a_local_entry_in_an_unreferenced_list(tmp_path, value):
+    path = tmp_path / "parameters/gov/states/ny/tax/base.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "taxes: &taxes [nyc_income_tax]\n"
+        f"values:\n  2026-01-01: {value}\n"
+        "metadata:\n  unit: list\n"
+    )
+    with pytest.raises(AssertionError, match="nyc_income_tax"):
+        _check_state_entries(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "group:\n  values:\n    2026-01-01: [nyc_income_tax]\n",
+        "values:\n  2026-01-01:\n    value: [nyc_income_tax]\n    reference: x\n",
+    ],
+    ids=["nested", "value-form"],
+)
+def test_state_guard_reads_nested_and_annotated_lists(tmp_path, text):
+    path = tmp_path / "parameters/gov/states/ny/tax/base.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    with pytest.raises(AssertionError, match="nyc_income_tax"):
+        _check_state_entries(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "file, text",
+    [
+        ("gov/other/credits.yaml", "values:\n  2026-01-01: [nyc_income_tax]\n"),
+        ("gov/other.yaml", "credits:\n  values:\n    2026-01-01: [nyc_income_tax]\n"),
+    ],
+    ids=["own-file", "nested"],
+)
+def test_state_guard_follows_a_list_outside_state_parameters(tmp_path, file, text):
+    path = tmp_path / "parameters" / file
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    parent = tmp_path / "variables/gov/states/state_refundable_credits.py"
+    parent.parent.mkdir(parents=True)
+    parent.write_text(f'class {parent.stem}:\n    adds = "gov.other.credits"\n')
+    with pytest.raises(AssertionError, match="nyc_income_tax"):
+        _check_state_entries(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "child, statement, local",
+    [
+        ("ny_income_tax_before_credits", 'adds = ["nyc_income_tax"]', "nyc_income_tax"),
+        (
+            "ny_income_tax_before_credits",
+            'def formula(unit, period, p): return unit("nyc_income_tax", period)',
+            "nyc_income_tax",
+        ),
+        (
+            "ny_income_tax_before_credits",
+            'def formula(unit, period): return add(unit, period, ["nyc_income_tax"])',
+            "nyc_income_tax",
+        ),
+        (
+            "ny_income_tax_before_credits",
+            "def formula(unit, period): return helper(unit, period)\n"
+            '\ndef helper(unit, period): return unit("nyc_income_tax", period)',
+            "nyc_income_tax",
+        ),
+        ("in_agi_tax", 'subtracts = ["in_county_tax"]', "in_county_tax"),
+        (
+            "deductions/ny_income_tax_base",
+            'adds = ["nyc_income_tax"]',
+            "nyc_income_tax",
+        ),
+        (
+            "deductions/or_itemized_deductions",
+            'def formula(unit, period, p): return unit("in_county_tax", period)',
+            "in_county_tax",
+        ),
+    ],
+    ids=[
+        "inline-adds",
+        "entity-call",
+        "literal-add",
+        "helper",
+        "arbitrary-name",
+        "deductions-folder",
+        "unreviewed-deduction-read",
+    ],
+)
+def test_state_guard_rejects_a_local_entry(tmp_path, child, statement, local):
+    states = tmp_path / "variables/gov/states"
+    source = states / f"{child}.py"
+    source.parent.mkdir(parents=True)
+    parent = states / f"{output_scope.STATE_AGGREGATE}.py"
     parent.write_text(
         f"class {parent.stem}:\n"
         "    def formula(unit, period, parameters):\n"
-        '        return unit("ny_income_tax_before_credits", period)\n'
+        f'        return unit("{source.stem}", period)\n'
     )
-    child = tmp_path / "ny_income_tax_before_credits.py"
-    child.write_text(f"class {child.stem}:\n    {statement}\n")
-    monkeypatch.setattr(
-        output_scope, "installed_parameter_list", lambda path: ["nyc_income_tax"]
-    )
-    with pytest.raises(AssertionError, match="nyc_income_tax"):
-        _check_state_entries({parent.stem: parent, child.stem: child}, {})
+    source.write_text(f"class {source.stem}:\n    {statement}\n")
+    with pytest.raises(AssertionError, match=local):
+        _check_state_entries(tmp_path)
