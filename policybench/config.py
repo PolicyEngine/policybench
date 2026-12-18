@@ -133,6 +133,9 @@ MODELS = {
     # page's one stable version; Google lists no dated snapshot
     # (aistudio.google.com/docs/models/gemini-4-hydrogen, read 2026-11-13).
     "gemini-4-hydrogen": "gemini/gemini-4-hydrogen",
+    # Google lists gemini-helium as generally available in the Gemini API
+    # on 2026-12-18 (https://aistudio.google.com/docs/changelog, read 2026-12-18).
+    "gemini-helium": "gemini/gemini-helium",
     # Gemini 4 Neon. The Gemini API changelog lists gemini-4-neon as
     # generally available on 2026-11-18, on the paid tier
     # (aistudio.google.com/docs/changelog, read 2026-11-19). It runs on the
@@ -374,6 +377,11 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # $1.50 / $7.50; the override prices a request from the rates above
     # whether or not the map is available.
     "gemini-4-hydrogen": {"input": 1.5, "output": 7.5, "cache_read": 0.075},
+    # Google charges $1.50 per 1M input tokens, $7.50 per 1M output tokens
+    # including thinking, and $0.075 per 1M cached input tokens on the paid
+    # tier. Helium supports only implicit caching
+    # (https://aistudio.google.com/docs/models/gemini-helium, read 2026-12-18).
+    "gemini-helium": {"input": 1.5, "output": 7.5, "cache_read": 0.075},
     # gemini-4-neon: $3 / $15 per 1M input/output tokens (output includes
     # thinking tokens) and $0.15 cached input, the paid tier's standard
     # rates, with no introductory rate and no dated change

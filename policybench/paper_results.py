@@ -750,6 +750,8 @@ MODEL_DISPLAY_NAMES = {
     "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash Lite Preview",
 }
 
+_PENDING_MODEL_NAMES = {"gemini-helium": "Gemini Helium"}
+
 # Human-readable labels for the amount outputs the prose names by hand. Person
 # eligibility flags and the remaining amount outputs fall back to a humanized
 # form of the variable id (see ``_humanize_variable``).
@@ -1682,7 +1684,9 @@ class PaperResults:
 
     # ----- model helpers -------------------------------------------------
     def model_name(self, model_id: str) -> str:
-        return MODEL_DISPLAY_NAMES.get(model_id, model_id)
+        return MODEL_DISPLAY_NAMES.get(
+            model_id, _PENDING_MODEL_NAMES.get(model_id, model_id)
+        )
 
     def _score_fmt(self, model_id: str) -> str:
         """Headline exact-match rate for a model, formatted to one decimal."""
@@ -3796,6 +3800,12 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # gemini-models/introducing-gemini-4-hydrogen (2026-11-12: "Starting
     # today" in the Gemini API and the Gemini app), both read 2026-11-13.
     "gemini-4-hydrogen": "2026-11-12",
+    # Google lists Gemini Helium as generally available on 2026-12-18
+    # (aistudio.google.com/docs/changelog) and announced its rollout that day
+    # in "Introducing Gemini Helium" (blog.google/innovation-and-ai/
+    # models-and-research/gemini-models/introducing-gemini-helium), both read
+    # 2026-12-18.
+    "gemini-helium": "2026-12-18",
     # aistudio.google.com/docs/changelog ("November 18, 2026": Gemini 4 Neon,
     # gemini-4-neon, generally available, on the paid tier) and blog.google/
     # innovation-and-ai/models-and-research/gemini-models/

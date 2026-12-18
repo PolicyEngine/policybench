@@ -1094,6 +1094,40 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "minutes per request. Google lists $1.50/$7.50 per 1M."
         ),
     ),
+    # Gemini Helium. Google documents the stable id, function calling and
+    # output default at https://aistudio.google.com/docs/models/gemini-helium
+    # and the synchronous limit, migration and thinking levels at
+    # https://aistudio.google.com/docs/whats-new-gemini-helium
+    # (both read 2026-12-18).
+    # - litellm_id uses Google's stable gemini-helium id on the Gemini API.
+    # - answer_contract keeps Hydrogen's forced answer tool. Google keeps
+    #   the same core request schema for this migration.
+    # - explanation_chunk_size stays unset for a whole-scenario request.
+    # - thinking_budget selects the thinking class. Google offers minimal,
+    #   low, medium, high (default) and xhigh. We send no thinking parameter.
+    # - request_timeout_seconds carries over Hydrogen's timeout pending
+    #   onboarding. This is a client choice.
+    # - completion_token_cap stays unset to use the Gemini starting budget.
+    # - provider_max_completion_tokens limits escalation to the per-request
+    #   default of 65,536 tokens. Longer outputs require background execution.
+    # - openrouter_provider and completion_budget_field stay unset for the
+    #   standard Gemini route and completion controls.
+    # - expected_cost_per_scenario_usd awaits a measured scenario cost.
+    "gemini/gemini-helium": ModelCard(
+        litellm_id="gemini/gemini-helium",
+        answer_contract="tool",
+        request_timeout_seconds=600,
+        thinking_budget=True,
+        provider_max_completion_tokens=65_536,
+        notes=(
+            "Written 2026-12-18 from Google's documentation. Gemini Helium "
+            "is not yet onboarded. The harness forces the answer tool for "
+            "the whole scenario and sends no thinking parameter. Google "
+            "lists minimal, low, medium, high (default) and xhigh. The "
+            "synchronous output cap is 65,536 tokens. We carry over "
+            "Hydrogen's 600-second timeout pending onboarding."
+        ),
+    ),
     # Gemini 4 Neon. This card was written from Google's documentation, read
     # 2026-11-19, the day after Google released the model, and from the Gemini
     # 4 Hydrogen card above, whose default thinking level, high, it shares. The
