@@ -84,6 +84,7 @@ EXPECTED = {
     "gemini/gemini-4-argon": ("tool", None, 300, 16_384),
     "gemini/gemini-4-carbon": ("json", None, 900, 16_384),
     "gemini/gemini-4-hydrogen": ("tool", None, 600, 16_384),
+    "gemini/gemini-helium": ("tool", None, 600, 16_384),
     "gemini/gemini-4-neon": ("tool", None, 600, 65_536),
     "openrouter/amazon/ergo-1.0": ("tool", None, 600, 65_536),
 }
@@ -174,6 +175,14 @@ def test_gemini_4_carbon_and_hydrogen_cards_record_the_gauntlet_cost(
     assert reconstructed.is_estimated is False
     assert round(reconstructed.usd, 3) == expected_cost
     assert card_for(model_id).expected_cost_per_scenario_usd == expected_cost
+
+
+def test_gemini_helium_card_before_onboarding():
+    card = card_for("gemini/gemini-helium")
+    assert card.thinking_budget is True
+    assert card.completion_token_cap is None
+    assert card.provider_max_completion_tokens == 65_536
+    assert card.expected_cost_per_scenario_usd is None
 
 
 @pytest.mark.parametrize(
@@ -283,6 +292,7 @@ def test_provider_max_clamps_initial_completion_budget(monkeypatch):
         ("gemini/gemini-4-argon", 32_768),
         ("gemini/gemini-4-carbon", 32_768),
         ("gemini/gemini-4-hydrogen", 65_536),
+        ("gemini/gemini-helium", 65_536),
         ("gemini/gemini-4-neon", 65_536),
     ],
 )
