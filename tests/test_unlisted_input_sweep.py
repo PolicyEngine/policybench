@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import gzip
 import hashlib
 import json
 import re
@@ -409,6 +410,11 @@ class DivergingSimulation(FakeSimulation):
 def _reset_counter():
     FakeSimulation.instances = 0
     yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_loaded_packages(monkeypatch):
+    monkeypatch.setattr(sweep, "_LOADED_PACKAGE_DIGESTS", None)
 
 
 @pytest.fixture(autouse=True)
@@ -832,12 +838,26 @@ def test_nonfinite_payment_stops_the_fixed_point_and_fails_the_gate(bad, initial
     for detail in report.readings["detail"]:
         json.loads(detail, parse_constant=pytest.fail)
     summary = report.summary
-    assert any(
-        v["source"] == "fixed_point"
-        and v["variable"] == "state_withheld_income_tax"
-        and v["reading"] == "net"
-        for v in summary["nonfinite_values"]
-    )
+    credit, payment = summary["nonfinite_values"]
+    assert credit["source"] == "input"
+    assert credit["variable"] == "state_refundable_credits"
+    assert payment["source"] == "fixed_point"
+    assert payment["variable"] == "state_withheld_income_tax"
+    assert payment["reading"] == "net"
+    assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 1
+
+
+def test_nonfinite_trace_withholding_is_reported_once():
+    job = make_job(make_scenario(), ["state_withheld_income_tax"], programs=["snap"])
+    result = sweep.sweep_household(job, make_engine())
+    net = readings_of(result, "state_withheld_income_tax", "net")[0]
+    net["trace"][0]["withheld"] = np.nan
+    summary = sweep.evaluate([result], frame([result]), {}).summary
+    (invalid,) = summary["nonfinite_values"]
+    assert invalid["source"] == "trace"
+    assert invalid["variable"] == "0.withheld"
+    assert invalid["reading"] == "net"
+    assert invalid["value"] == "nan"
     assert sweep.exit_code(summary, strict=False, allow_baseline_mismatch=True) == 1
 
 
@@ -2571,23 +2591,36 @@ def test_resume_after_a_different_run_preserves_the_scored_move(tmp_path, monkey
         pd.testing.assert_frame_equal(pd.read_csv(out / name), expected)
 
 
-@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e999"])
-def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, token):
+@pytest.mark.parametrize(
+    "field, token",
+    [
+        ("seconds", "NaN"),
+        ("seconds", "Infinity"),
+        ("seconds", "-Infinity"),
+        ("seconds", "1e999"),
+        ("snap", "1e999"),
+        ("withheld", "1e999"),
+    ],
+)
+def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, field, token):
     scenario = make_scenario()
     engine = make_engine()
     run = write_run(tmp_path, [scenario], engine, programs=["snap"])
     out = tmp_path / "out"
-    args = sweep_args(run, out, "--estimate", "local_sales_tax", "--resume")
+    args = sweep_args(run, out, "--estimate", "state_withheld_income_tax", "--resume")
     monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
     assert sweep.run(args) == 0
     checkpoint = out / "households" / f"{scenario.id}.json"
     saved = json.loads(checkpoint.read_text())
-    if token == "1e999":
-        # Valid JSON, but it overflows when parsed as a float.
-        saved["result"]["baseline"]["snap"] = "broken"
+    result = saved["result"]
+    if field == "withheld":
+        net = readings_of(result, "state_withheld_income_tax", "net")[0]
+        net["trace"][0]["withheld"] = "broken"
+    elif field == "snap":
+        result["baseline"]["snap"] = "broken"
     else:
-        # Reject non-JSON constants even outside the calculated amounts.
-        saved["result"]["seconds"] = "broken"
+        # Also reject overflow and invalid constants outside the scanned fields.
+        result["seconds"] = "broken"
     checkpoint.write_text(json.dumps(saved).replace('"broken"', token))
     before = FakeSimulation.instances
     assert sweep.run(args) == 0
@@ -2675,7 +2708,7 @@ def test_engine_digest_covers_paths_and_data_but_skips_bytecode(tmp_path, monkey
 
 
 @pytest.mark.parametrize("directory", [True, False])
-def test_digest_records_link_text_without_following_symlinks(tmp_path, directory):
+def test_digest_records_link_text_and_target_contents(tmp_path, directory):
     package = tmp_path / "package"
     package.mkdir()
     entry = package / "entry"
@@ -2688,11 +2721,39 @@ def test_digest_records_link_text_without_following_symlinks(tmp_path, directory
     entry.symlink_to(target, target_is_directory=directory)
     linked = sweep._folder_sha256(package)
     assert linked != original
-    target.rename(tmp_path / "other")
-    assert sweep._folder_sha256(package) == linked  # even for a dangling link
+    other = target.rename(tmp_path / "other")
+    missing = sweep._folder_sha256(package)
+    assert missing != linked
+    assert sweep._folder_sha256(package) == missing
     entry.unlink()
-    entry.symlink_to(tmp_path / "other", target_is_directory=directory)
-    assert sweep._folder_sha256(package) != linked
+    entry.symlink_to(other, target_is_directory=directory)
+    relinked = sweep._folder_sha256(package)
+    assert relinked != linked  # Same contents, different link text.
+    external = other / "formula.py" if directory else other
+    external.write_text("x = 2")
+    assert sweep._folder_sha256(package) != relinked
+
+
+@pytest.mark.parametrize("target", [".", "loop"])
+def test_digest_terminates_on_directory_link_cycles(tmp_path, target):
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "loop").symlink_to(target, target_is_directory=True)
+    first = sweep._folder_sha256(package)
+    assert sweep._folder_sha256(package) == first
+    (package / "formula.py").write_text("x = 1")
+    assert sweep._folder_sha256(package) != first
+
+
+def test_digest_tells_a_dangling_link_from_a_link_to_an_empty_folder(tmp_path):
+    package = tmp_path / "package"
+    package.mkdir()
+    target = tmp_path / "target"
+    target.mkdir()
+    (package / "entry").symlink_to(target, target_is_directory=True)
+    empty = sweep._folder_sha256(package)
+    target.rmdir()
+    assert sweep._folder_sha256(package) != empty
 
 
 def test_digest_reads_through_a_linked_package_folder(tmp_path):
@@ -2725,11 +2786,32 @@ def test_resume_recomputes_after_an_engine_digest_change(
     main()
     assert FakeSimulation.instances == first
     package_digests[package] = "changed"
+    # A fresh CLI process can load the changed package and recompute stale jobs.
+    monkeypatch.setattr(sweep, "_LOADED_PACKAGE_DIGESTS", None)
     main()
     assert FakeSimulation.instances > first
     summary = json.loads((out / "summary.json").read_text())
     for name, digest in package_digests.items():
         assert summary["run"][f"{name}_sha256"] == digest
+
+
+def test_serial_rerun_refuses_changed_packages(tmp_path, monkeypatch, package_digests):
+    engine = make_engine()
+    run = write_run(tmp_path, [make_scenario()], engine)
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+    options = ["--estimate", "local_sales_tax"]
+    assert sweep.run(sweep_args(run, tmp_path / "first", *options)) == 0
+    before = FakeSimulation.instances
+    package_digests["policyengine_us"] = "changed"
+    package_digests["policybench"] = "changed"
+    out = tmp_path / "second"
+    with pytest.raises(SystemExit, match="fresh process") as refused:
+        sweep.run(sweep_args(run, out, *options))
+    assert "policyengine_us" in str(refused.value)
+    assert "policybench" in str(refused.value)
+    assert "policyengine_core" not in str(refused.value)
+    assert FakeSimulation.instances == before
+    assert not out.exists()
 
 
 @pytest.mark.parametrize(
@@ -2997,6 +3079,47 @@ def test_frozen_manifest_and_reference_have_unique_matching_ids():
     )
     assert len(scenarios) == scenarios["scenario_id"].nunique() == 100
     assert set(scenarios["scenario_id"]) == set(reference.index.get_level_values(0))
+
+
+@pytest.mark.parametrize("scenarios_suffix", ["", ".gz"])
+@pytest.mark.parametrize("reference_suffix", ["", ".gz"])
+def test_csv_overrides_hash_the_original_bytes(
+    tmp_path, monkeypatch, scenarios_suffix, reference_suffix
+):
+    engine = make_engine()
+    run = write_run(tmp_path, [make_scenario()], engine)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+
+    def override(filename, suffix):
+        data = (run / filename).read_bytes()
+        path = tmp_path / (filename + suffix)
+        path.write_bytes(gzip.compress(data) if suffix else data)
+        return path
+
+    scenarios = override("scenarios.csv", scenarios_suffix)
+    reference = override("reference_outputs.csv", reference_suffix)
+    Path(f"{reference}.meta.json").write_bytes(
+        (run / "reference_outputs.csv.meta.json").read_bytes()
+    )
+    args = sweep_args(
+        run,
+        out,
+        "--scenarios",
+        str(scenarios),
+        "--reference",
+        str(reference),
+        "--estimate",
+        "local_sales_tax",
+    )
+    assert sweep.run(args) == 0
+    meta = json.loads((out / "summary.json").read_text())["run"]
+    assert (
+        meta["scenarios_sha256"] == hashlib.sha256(scenarios.read_bytes()).hexdigest()
+    )
+    assert (
+        meta["reference_sha256"] == hashlib.sha256(reference.read_bytes()).hexdigest()
+    )
 
 
 @pytest.mark.parametrize(

@@ -328,6 +328,8 @@ def _check_state_entries(root):
         output_scope.STATE_AGGREGATE_PARAMETER,
         output_scope.STATE_REFUNDABLE_PARAMETER,
     }
+    # Formulas can read a list as p.refundable without naming its path in a string.
+    pending.update(entry for entries in lists.values() for entry in entries)
     references = {}
     while pending:
         name = pending.pop()
@@ -427,6 +429,28 @@ def test_state_guard_follows_a_list_outside_state_parameters(tmp_path, file, tex
     parent.parent.mkdir(parents=True)
     parent.write_text(f'class {parent.stem}:\n    adds = "gov.other.credits"\n')
     with pytest.raises(AssertionError, match="nyc_income_tax"):
+        _check_state_entries(tmp_path)
+
+
+def test_state_guard_follows_members_of_a_list_read_by_attribute(tmp_path):
+    path = tmp_path / "parameters/gov/states/wi/tax/income/credits/refundable.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text("values:\n  2026-01-01: [wi_bonus]\n")
+    states = tmp_path / "variables/gov/states"
+    states.mkdir(parents=True)
+    (states / "state_refundable_credits.py").write_text(
+        'class state_refundable_credits:\n    adds = ["wi_refundable_credits"]\n'
+    )
+    (states / "wi_refundable_credits.py").write_text(
+        "class wi_refundable_credits:\n"
+        "    def formula(unit, period, parameters):\n"
+        "        p = parameters(period).gov.states.wi.tax.income.credits\n"
+        "        return add(unit, period, p.refundable)\n"
+    )
+    (states / "wi_bonus.py").write_text(
+        'class wi_bonus:\n    adds = ["local_income_tax"]\n'
+    )
+    with pytest.raises(AssertionError, match="wi_bonus.*local_income_tax"):
         _check_state_entries(tmp_path)
 
 

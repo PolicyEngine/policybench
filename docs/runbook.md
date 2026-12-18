@@ -128,7 +128,9 @@ inputs no prompt lists.
    configuration error or a worker crash):
    - policybench, policyengine-us or policyengine-core changed on disk
      while it ran (it checks their digests again at the end), in which case
-     `--resume` reuses none of the households it simulated;
+     `--resume` reuses none of the households it simulated.
+     The sweep compares package contents at the start and end, so a change
+     made and undone between those checks goes unseen.
    - its recomputed reference differs from any scored published reference
      (the wrong reference system, or a changed engine; pass
      `--allow-baseline-mismatch` only to preview a new engine);

@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import errno
 import functools
 import hashlib
 import importlib.util
@@ -1592,7 +1593,7 @@ MOVE_COLUMNS = [
 
 
 def _nonfinite_detail(value: Any, path: str = "") -> Iterable[tuple[str, float]]:
-    """Yield invalid amounts with their keys and list indices in a reading's detail."""
+    """Yield invalid amounts with their keys and list indices in a detail or trace."""
     if isinstance(value, dict):
         for key, item in value.items():
             yield from _nonfinite_detail(item, f"{path}.{key}" if path else key)
@@ -1618,8 +1619,21 @@ def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
                 yield {"source": source, "variable": name, "value": str(value)}
     for reading in result["readings"]:
         context = {k: reading[k] for k in ("estimate", "reading", "variant")}
+        # The fixed-point diagnostic below owns the payment and each implied amount.
         for path, value in _nonfinite_detail(reading["detail"]):
+            if path == "paid":
+                continue
             yield {"source": "detail", "variable": path, "value": str(value), **context}
+        for index, step in enumerate(reading["trace"]):
+            for path, value in _nonfinite_detail(step):
+                if path == "implied":
+                    continue
+                yield {
+                    "source": "trace",
+                    "variable": f"{index}.{path}",
+                    "value": str(value),
+                    **context,
+                }
         for name, value in (reading["outputs"] or {}).items():
             if not math.isfinite(value):
                 yield {
@@ -2148,24 +2162,40 @@ def build_jobs(
 
 
 def _folder_sha256(folder: Path) -> str:
-    """Hash relative paths, file contents and link text, skipping bytecode caches."""
+    """Hash package paths, file contents and both the text and targets of links."""
     digest = hashlib.sha256()
+    active: set[Path] = set()
 
-    def visit(path: Path) -> None:
+    def visit(path: Path, relative: Path) -> None:
         if path.is_symlink():
-            digest.update(b"link\0" + os.fsencode(path.relative_to(folder)) + b"\0")
+            digest.update(b"link\0" + os.fsencode(relative) + b"\0")
             digest.update(os.fsencode(os.readlink(path)) + b"\0")
-        elif path.is_dir():
-            if path.name != "__pycache__":
-                for child in sorted(path.iterdir()):
-                    visit(child)
+            try:
+                path = Path(os.path.realpath(path, strict=True))
+            except (FileNotFoundError, NotADirectoryError):
+                digest.update(b"missing\0")
+                return
+            except OSError as exc:
+                if exc.errno != errno.ELOOP:
+                    raise
+                digest.update(b"cycle\0")
+                return
+        if path.is_dir():
+            # Only ancestors are cycles. Walk a shared target under each alias.
+            if path in active:
+                digest.update(b"cycle\0")
+                return
+            active.add(path)
+            for child in sorted(path.iterdir()):
+                if child.name != "__pycache__":
+                    visit(child, relative / child.name)
+            active.remove(path)
         else:
-            digest.update(b"file\0" + os.fsencode(path.relative_to(folder)) + b"\0")
+            digest.update(b"file\0" + os.fsencode(relative) + b"\0")
             digest.update(_sha256(path).encode())
 
     # The package folder itself may be a link (an editable or linked install).
-    for child in sorted(folder.iterdir()):
-        visit(child)
+    visit(folder.resolve(strict=True), Path())
     return digest.hexdigest()
 
 
@@ -2183,6 +2213,27 @@ def _package_digests() -> dict[str, str]:
         f"{name}_sha256": _package_sha256(name)
         for name in ("policybench", "policyengine_us", "policyengine_core")
     }
+
+
+_LOADED_PACKAGE_DIGESTS: dict[str, str] | None = None
+
+
+def _check_loaded_packages(current: dict[str, str]) -> None:
+    """Imported modules can outlive a sweep, including serial engine runs."""
+    global _LOADED_PACKAGE_DIGESTS
+    if _LOADED_PACKAGE_DIGESTS is None:
+        _LOADED_PACKAGE_DIGESTS = current.copy()
+        return
+    changed = [
+        key.removesuffix("_sha256")
+        for key, digest in current.items()
+        if _LOADED_PACKAGE_DIGESTS[key] != digest
+    ]
+    if changed:
+        raise SystemExit(
+            f"Packages changed since the first sweep in this process: "
+            f"{', '.join(changed)}. Run the sweep in a fresh process."
+        )
 
 
 def _package_change_error(initial: dict[str, str]) -> str | None:
@@ -2203,6 +2254,13 @@ def _package_change_error(initial: dict[str, str]) -> str | None:
 
 def _reject_constant(value: str) -> None:
     raise ValueError(f"Invalid JSON number: {value}")
+
+
+def _parse_finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        _reject_constant(text)
+    return value
 
 
 class Checkpoint:
@@ -2252,7 +2310,9 @@ class Checkpoint:
             path = self.folder / f"{sid}.json"
             try:
                 saved = json.loads(
-                    path.read_text("utf-8"), parse_constant=_reject_constant
+                    path.read_text("utf-8"),
+                    parse_constant=_reject_constant,
+                    parse_float=_parse_finite_float,
                 )
             except (FileNotFoundError, ValueError):
                 continue
@@ -2273,6 +2333,28 @@ def _resolve(run_dir: Path, explicit: str | None, name: str) -> Path:
     return Path(explicit) if explicit else run_dir / name
 
 
+# BytesIO has no filename for pandas to inspect. Match compound suffixes first.
+_CSV_COMPRESSION = {
+    ".tar.gz": "tar",
+    ".tar.bz2": "tar",
+    ".tar.xz": "tar",
+    ".tar": "tar",
+    ".gz": "gzip",
+    ".bz2": "bz2",
+    ".zip": "zip",
+    ".xz": "xz",
+    ".zst": "zstd",
+}
+
+
+def _csv_compression(path: Path) -> str | None:
+    name = path.name.lower()
+    for suffix, method in _CSV_COMPRESSION.items():
+        if name.endswith(suffix):
+            return method
+    return None
+
+
 def _load_inputs(
     scenarios_path: Path, reference_path: Path
 ) -> tuple[pd.DataFrame, pd.Series, dict[str, str]]:
@@ -2285,9 +2367,15 @@ def _load_inputs(
         "scenarios_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "reference_sha256": hashlib.sha256(reference_bytes).hexdigest(),
     }
-    scenarios = pd.read_csv(io.BytesIO(manifest_bytes), dtype={"scenario_id": str})
+    scenarios = pd.read_csv(
+        io.BytesIO(manifest_bytes),
+        compression=_csv_compression(scenarios_path),
+        dtype={"scenario_id": str},
+    )
     reference = pd.read_csv(
-        io.BytesIO(reference_bytes), dtype={"scenario_id": str, "variable": str}
+        io.BytesIO(reference_bytes),
+        compression=_csv_compression(reference_path),
+        dtype={"scenario_id": str, "variable": str},
     )
     for path, rows, keys in (
         (scenarios_path, scenarios, ["scenario_id"]),
@@ -2373,6 +2461,7 @@ def run(args) -> int:
 
     estimates = select_estimates(args.estimate)
     package_digests = _package_digests()
+    _check_loaded_packages(package_digests)
     jobs = build_jobs(
         scenarios,
         reference,
