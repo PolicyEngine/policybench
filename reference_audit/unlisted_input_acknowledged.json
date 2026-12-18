@@ -5,16 +5,8 @@
    "scenario_id": "scenario_007",
    "variable": "state_income_tax_before_refundable_credits",
    "estimate": "months_receiving_social_security_disability",
-   "status": "pending PolicyBench hub (sent 2026-12-17)",
+   "status": "pending PolicyBench hub release (the hub accepted it on 2026-12-18 as a reason to drop the reference)",
    "note": "Found by the 2026-12-17 sweep on policyengine-us 2.173.0. With 24 months of SSDI receipt (the alternative reading behind the head's excluded Medicare flag), the head is on Medicare, the modeled Part B premium ($2,434.80) enters Idaho's deduction, and the output falls from $661.32 to $532.27 ($2,434.80 x 5.3%)."
-  },
-  {
-   "scenario_id": "scenario_031",
-   "variable": "head_medicaid_eligible",
-   "estimate": "medicare_part_b_premium",
-   "reading": "not_enrolled",
-   "status": "pending PolicyBench hub (sent 2026-12-17)",
-   "note": "Found by the 2026-12-17 sweep on policyengine-us 2.173.0: with the head not enrolled in Medicare, the output flips from 1 to 0. The prompt says to assume program take-up when required, which supports the reference's enrolled reading."
   }
  ]
 }

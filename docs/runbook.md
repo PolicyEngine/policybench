@@ -192,7 +192,8 @@ inputs no prompt lists.
    (`ESTIMATES`): the state income tax withheld in the federal SALT deduction
    (zero, liability and net readings), the local sales tax amount (zero), the
    modeled Medicare Part B premium (zero, for each person charged one) and
-   Medicare enrollment (not enrolled), the county (every county in the state,
+   Medicare enrollment (not enrolled, for eligible people the law does not
+   enroll in Part B automatically), the county (every county in the state,
    including the default), weekly hours for people with none stated, the
    mortgage origination year, months of SSDI receipt, SSI's disability
    criterion and Minnesota's Certificate of Rent Paid. Each is an engine input

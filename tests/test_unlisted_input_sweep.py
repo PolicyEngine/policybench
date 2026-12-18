@@ -104,6 +104,14 @@ def fake_parameters(
 ):
     return Node(
         gov=Node(
+            hhs=Node(
+                medicare=Node(
+                    eligibility=Node(
+                        min_age=Node(65),
+                        min_months_receiving_social_security_disability=Node(24),
+                    )
+                )
+            ),
             irs=Node(
                 deductions=Node(
                     itemized=Node(
@@ -187,6 +195,15 @@ class FakeSimulation:
 
     def _v_social_security_disability(self):
         return self._person("social_security_disability", 0)
+
+    def _v_social_security(self):
+        return sum(
+            self._person(f"social_security_{kind}", 0)
+            for kind in ("dependents", "disability", "retirement", "survivors")
+        )
+
+    def _v_railroad_benefits(self):
+        return self._person("railroad_benefits", 0)
 
     def _v_is_disabled(self):
         return self._person("is_disabled", False).astype(bool)
@@ -1160,6 +1177,123 @@ def test_medicare_not_enrolled_reading_turns_take_up_off_for_eligible_people():
         "people": {"spouse": {"takes_up_medicare_if_eligible": False}}
     }
     assert not_enrolled["outputs"] == zero["outputs"]
+
+
+def older_couple(head_inputs=None, spouse_inputs=None, *, head_age=70, spouse_age=68):
+    return Scenario(
+        id="scenario_test",
+        state="MD",
+        filing_status="joint",
+        adults=[
+            Person(
+                "head", head_age, 0.0, {"is_tax_unit_head": True, **(head_inputs or {})}
+            ),
+            Person(
+                "spouse",
+                spouse_age,
+                0.0,
+                {"is_tax_unit_spouse": True, **(spouse_inputs or {})},
+            ),
+        ],
+        children=[],
+        tax_unit_inputs={},
+        year=2026,
+    )
+
+
+def not_enrolled_override(scenario, engine=None):
+    result = sweep.sweep_household(
+        make_job(scenario, ["medicare_part_b_premium"]), engine or make_engine()
+    )
+    readings = readings_of(result, "medicare_part_b_premium", "not_enrolled")
+    assert len(readings) <= 1
+    return readings[0]["override"] if readings else None
+
+
+def unenrolled(*names):
+    return {
+        "people": {name: {"takes_up_medicare_if_eligible": False} for name in names}
+    }
+
+
+@pytest.mark.parametrize(
+    "benefit",
+    [
+        "social_security_retirement",
+        "social_security_survivors",
+        "social_security_dependents",
+        "railroad_benefits",
+    ],
+)
+def test_not_enrolled_leaves_benefit_recipients_at_65_enrolled(benefit):
+    # 42 U.S.C. 426(a) entitles them to Part A, 42 CFR 407.17 enrolls them in
+    # Part B unless they decline, and the prompt says to assume take-up.
+    scenario = older_couple({benefit: 9_000.0}, {benefit: 4_000.0})
+    assert not_enrolled_override(scenario) is None
+
+
+def test_not_enrolled_tests_only_the_eligible_person_without_benefits():
+    scenario = older_couple({"social_security_retirement": 9_000.0})
+    assert not_enrolled_override(scenario) == unenrolled("spouse")
+
+
+def test_not_enrolled_leaves_the_disability_route_enrolled():
+    # 426(b): entitled after 24 months of disability benefits.
+    disabled = {
+        "social_security_disability": 12_000.0,
+        "months_receiving_social_security_disability": 24,
+    }
+    scenario = older_couple(disabled, head_age=50, spouse_age=40)
+    assert not_enrolled_override(scenario) is None
+
+
+def test_not_enrolled_needs_current_disability_benefits_for_that_route():
+    # Months of past receipt keep no one enrolled without SSDI being paid now.
+    scenario = older_couple(
+        {"social_security_retirement": 9_000.0},
+        {"months_receiving_social_security_disability": 24},
+    )
+    assert not_enrolled_override(scenario) == unenrolled("spouse")
+
+
+def test_not_enrolled_reads_the_thresholds_from_the_engine():
+    engine = make_engine()
+    rules = engine.system.parameters.gov.hhs.medicare.eligibility
+    rules.min_age.update(YEAR, 69)
+    scenario = older_couple({"social_security_retirement": 9_000.0}, head_age=68)
+    assert not_enrolled_override(scenario, engine) == unenrolled("head", "spouse")
+
+    engine = make_engine()
+    rules = engine.system.parameters.gov.hhs.medicare.eligibility
+    rules.min_months_receiving_social_security_disability.update(YEAR, 36)
+    disabled = {
+        "social_security_disability": 12_000.0,
+        "months_receiving_social_security_disability": 24,
+    }
+    scenario = older_couple(disabled, head_age=50, spouse_age=40)
+    assert not_enrolled_override(scenario, engine) == unenrolled("head")
+
+
+def test_not_enrolled_leaves_the_als_route_enrolled_where_the_engine_models_it():
+    class AlsSimulation(FakeSimulation):
+        def _v_has_als(self):
+            return self._person("has_als", False).astype(bool)
+
+        def _v_is_medicare_eligible(self):
+            ssdi = self.calculate("social_security_disability", YEAR) > 0
+            return super()._v_is_medicare_eligible() | (
+                ssdi & self.calculate("has_als", YEAR)
+            )
+
+    als = {"social_security_disability": 12_000.0, "has_als": True}
+    scenario = older_couple(als, head_age=50, spouse_age=40)
+    engine = make_engine(AlsSimulation)
+    engine.system.variables["has_als"] = SimpleNamespace()
+    assert not_enrolled_override(scenario, engine) is None
+    # An engine without has_als models no ALS route, so the reading tests them.
+    assert not_enrolled_override(scenario, make_engine(AlsSimulation)) == unenrolled(
+        "head"
+    )
 
 
 def test_locality_flags_are_discovered_from_the_installed_engine():

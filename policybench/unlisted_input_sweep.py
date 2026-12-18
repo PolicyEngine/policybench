@@ -653,6 +653,42 @@ def _is_medicare_eligible(ctx: HouseholdContext) -> dict[str, bool]:
     return {name: bool(value) for name, value in values.items()}
 
 
+def _not_enrolled_automatically(ctx: HouseholdContext) -> dict[str, bool]:
+    """Medicare-eligible people the law leaves to enroll on their own.
+
+    A person the baseline entitles to Part A through Social Security or
+    Railroad Retirement benefits, at 65 (42 U.S.C. 426(a)) or after 24 months
+    of disability benefits (426(b); the ALS route in 426(h) waives the wait
+    where the engine models it), is enrolled in Part B automatically unless
+    they decline (42 CFR 407.17). The prompt says to assume take-up, so they
+    are not read as unenrolled.
+    """
+    instant = f"{ctx.period}-01-01"
+    rules = "gov.hhs.medicare.eligibility"
+    min_age = ctx.engine.parameter(f"{rules}.min_age", instant)
+    min_months = ctx.engine.parameter(
+        f"{rules}.min_months_receiving_social_security_disability", instant
+    )
+    age = ctx.by_person(ctx.baseline, "age")
+    benefits = ctx.by_person(ctx.baseline, "social_security")
+    railroad = ctx.by_person(ctx.baseline, "railroad_benefits")
+    disability = ctx.by_person(ctx.baseline, "social_security_disability")
+    months = ctx.by_person(ctx.baseline, "months_receiving_social_security_disability")
+    als = (
+        ctx.by_person(ctx.baseline, "has_als")
+        if ctx.engine.has_variable("has_als")
+        else {}
+    )
+    result = {}
+    for name, eligible in _is_medicare_eligible(ctx).items():
+        at_age = age[name] >= min_age and (benefits[name] > 0 or railroad[name] > 0)
+        on_disability = disability[name] > 0 and (
+            months[name] >= min_months or bool(als.get(name, False))
+        )
+        result[name] = eligible and not (at_age or on_disability)
+    return result
+
+
 def _mn_renter_holds_crp(ctx: HouseholdContext) -> list[ReadingPlan]:
     if ctx.scenario.state != "MN":
         return []
@@ -819,13 +855,20 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                 id="not_enrolled",
                 kind=ALTERNATIVE,
                 description=(
-                    "A Medicare-eligible person is not enrolled, so nothing that "
-                    "reads medicare_enrolled applies. The prompt lists no health "
-                    "coverage but also says to assume program take-up, so this is "
-                    "an alternative reading, not the literal one."
+                    "A Medicare-eligible person the law does not enroll "
+                    "automatically is not enrolled, so nothing that reads "
+                    "medicare_enrolled applies. Anyone the baseline entitles to "
+                    "Part A through Social Security or Railroad Retirement "
+                    "benefits, at 65 or after 24 months of disability benefits "
+                    "(42 U.S.C. 426(a) and (b)), stays enrolled: 42 CFR 407.17 "
+                    "enrolls them in Part B unless they decline, and the prompt "
+                    "says to assume take-up (PolicyBench hub reference call, "
+                    "2026-12-18). The prompt lists no health coverage but also "
+                    "says to assume program take-up, so this is an alternative "
+                    "reading, not the literal one."
                 ),
                 plan=_people_flag_alternative(
-                    "takes_up_medicare_if_eligible", False, _is_medicare_eligible
+                    "takes_up_medicare_if_eligible", False, _not_enrolled_automatically
                 ),
             ),
         ),
@@ -947,7 +990,10 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                 id="twenty_four_months",
                 kind=ALTERNATIVE,
                 description=(
-                    "A person with listed SSDI income has received it for 24 months."
+                    "A person with listed SSDI income has received it for 24 "
+                    "months. Take-up stays as the engine sets it, so a person "
+                    "this makes eligible is enrolled, as 42 CFR 407.17 enrolls "
+                    "them in Part B automatically."
                 ),
                 plan=_people_flag_alternative(
                     "months_receiving_social_security_disability", 24, _receives_ssdi
