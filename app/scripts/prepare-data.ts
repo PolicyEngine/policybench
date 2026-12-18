@@ -18,6 +18,8 @@
  *                        public/data/<slug>/explanations-*.json (lazy sidecars)
  *   - live board      -> src/model-serving-config.json        (bundled with app)
  *
+ * Check the live summary's source.artifactSha256 against sha256 in src/data.artifact.json.
+ *
  * Runs before `next dev` and `next build` (see package.json). Dashboard data
  * outputs are generated and gitignored; the serving configuration refreshes
  * a tracked fallback used when a deployment sees only app/.
@@ -164,23 +166,23 @@ function resolveLivePointer(): ArtifactPointer {
 async function resolveVersionSource(
   version: DataVersion,
   isDefault: boolean,
-): Promise<{ bytes: Buffer; origin: string }> {
+) {
   // A local export stands in for the live/default data only. Archived versions
   // always resolve through their pinned artifact so their hashes stay honest.
   if (isDefault && existsSync(sourcePath)) {
-    return { bytes: readFileSync(sourcePath), origin: sourcePath };
+    return { bytes: readFileSync(sourcePath), origin: sourcePath, pointer: null };
   }
   const pointer = isLivePointerRef(version.artifact)
     ? resolveLivePointer()
     : version.artifact;
-  return fetchFromPointer(pointer);
+  return { ...(await fetchFromPointer(pointer)), pointer };
 }
 
 async function buildVersion(
   version: DataVersion,
   isDefault: boolean,
 ): Promise<string> {
-  const { bytes, origin } = await resolveVersionSource(version, isDefault);
+  const { bytes, origin, pointer } = await resolveVersionSource(version, isDefault);
   const bundle: unknown = JSON.parse(bytes.toString("utf8"), (key, value) => {
     if (typeof value === "number" && !Number.isFinite(value)) {
       throw new Error(`${origin}: non-finite number at key "${key}"`);
@@ -200,7 +202,13 @@ async function buildVersion(
     : path.join(srcDir, `data-summary.${slug}.json`);
   const sidecarDir = isDefault ? sidecarRoot : path.join(sidecarRoot, slug);
 
-  const summaryJson = toAsciiJson(summary);
+  const source = {
+    versionId: version.id,
+    artifactSha256: pointer?.sha256 ?? (await sha256Hex(bytes)),
+    artifactTag: pointer?.tag ?? null,
+    generatedAt: new Date().toISOString(),
+  };
+  const summaryJson = toAsciiJson({ source, ...summary });
   writeFileSync(summaryPath, summaryJson);
   mkdirSync(sidecarDir, { recursive: true });
 
