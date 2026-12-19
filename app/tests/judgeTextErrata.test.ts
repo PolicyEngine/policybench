@@ -238,7 +238,7 @@ describe("judge-text errata data", () => {
       `# Errata for the judge's texts in release ${JUDGE_TEXT_ERRATA.release}`,
     );
     expect(JUDGE_TEXT_ERRATA.release).toBe("dashboard-data-20261111");
-    expect(artifact.tag).toBe("dashboard-data-20261206");
+    expect(artifact.tag).toBe("dashboard-data-20261219");
     const registry = parseDataVersionRegistry(registryJson);
     const live = registry.versions.find((v) => v.id === registry.default);
     expect(live && isLivePointerRef(live.artifact)).toBe(true);

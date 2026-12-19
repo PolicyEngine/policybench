@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "gpt63astra": {
+      "run": "gpt63-runs/astra/run",
+      "sha256": {
+        "predictions.csv": "12f6d415c1e014a37bcb5bdc3f132a21f316160b8016ef4c68c1544fdc29940d",
+        "run_state.json": "101a415c1349cc3e676ecc0f9bf2dc00a556053382bc325c8b97217991c2c551"
+      }
+    }
+  },
+  "note": "The sha256 of each new model's supervised run files as the run finished, written by scripts/finish_gpt63astra.py --step pin-inputs from the run directory. prepare copies them into the stage's inputs/<slug>/; export and the freeze refuse a staged copy that is not these bytes, and read this file as committed at HEAD."
+}

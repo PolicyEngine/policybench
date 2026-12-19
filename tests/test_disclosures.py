@@ -300,11 +300,11 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
     # counts from the payload (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 9_673,
-        "exact_misses": 9_669,
-        "annotated_exact_misses": 9_669,
-        "annotated_exact_hits": 4,
-        "unannotated_below_full_bounded_score": 3_014,
+        "annotated": 6_480,
+        "exact_misses": 6_477,
+        "annotated_exact_misses": 6_477,
+        "annotated_exact_hits": 3,
+        "unannotated_below_full_bounded_score": 2_090,
     }
 
     for path in (
@@ -910,10 +910,8 @@ def test_newest_engine_claims_are_anchored_to_a_time():
             assert any(phrase in window for phrase in anchored), (path.name, window)
 
 
-# The timing record of the move to the current engine (the 2026-12-06 audit's;
-# the 2026-12-03 audit timed the move to 2.165.7 that preceded it).
 OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-12-06-engine-upgrade/verification/sweep_timing.json"
+    ROOT / "reference_audit/2026-12-18-engine-upgrade/verification/sweep_timing.json"
 )
 
 
@@ -969,8 +967,7 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     assert (
         f"The {len(exclusions)} excluded outputs keep the values they were decided "
         f"on ({groups}), and PolicyBench re-reviewed the {recheck} of them that "
-        f"differ from their decided values by more than $1 on {engine} "
-        "(including two that moved by more than $1 from 2.165.7); "
+        f"differ from their decided values by more than $1 on {engine}; "
         f"all {recheck} stay excluded."
     ) in card
     # The 2026-09-29 move: the timing record's upload time of its engine. That
@@ -1000,7 +997,7 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     # The move to the current engine: its sweep's timing record, checked last
     # so that a missing record does not hide the checks above.
     assert OCTOBER_TIMING.is_file(), (
-        "record the sweep with reference_audit/2026-10-12-engine-upgrade/scripts/"
+        f"record the sweep with {r.engine_upgrade_audit_dir}/scripts/"
         "sweep_timing.py and state its times in the card"
     )
     october = json.loads(OCTOBER_TIMING.read_text())
@@ -1048,10 +1045,16 @@ def _sentence_number(n: int) -> str:
         return count_word(n).capitalize()
     if n < 20:
         return _TEENS[n - 10].capitalize()
-    tens, ones = divmod(n, 10)
-    assert n < 100, n
-    word = _TENS[tens] + (f"-{count_word(ones)}" if ones else "")
-    return word.capitalize()
+    if n < 100:
+        tens, ones = divmod(n, 10)
+        word = _TENS[tens] + (f"-{count_word(ones)}" if ones else "")
+        return word.capitalize()
+    assert n < 1000, n
+    hundreds, rem = divmod(n, 100)
+    prefix = f"{count_word(hundreds).capitalize()} hundred"
+    if rem == 0:
+        return prefix
+    return f"{prefix} {_sentence_number(rem).lower()}"
 
 
 def test_card_counts_follow_the_frozen_records():
@@ -1123,9 +1126,11 @@ def test_card_counts_follow_the_frozen_records():
         f"from {r.previous_policyengine_us_version} to {r.policyengine_us_version}"
         in current
     )
-    assert r.engine_upgrade_restored_count == r.engine_upgrade_new_exclusion_count == 0
+    assert r.engine_upgrade_restored_count == 0
+    assert r.engine_upgrade_new_exclusion_count == 93
     assert (
-        "The move returns no excluded output to scoring and removes none from scoring."
+        "The move returns no excluded output to scoring and removes 93 outputs "
+        "from scoring"
     ) in current
     assert (
         f"It changes {count_word(r.engine_upgrade_scored_change_count)} scored "

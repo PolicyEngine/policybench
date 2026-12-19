@@ -1,0 +1,2369 @@
+{
+ "note": "Release dashboard-data-20261219 retains the stage verdicts in cases. Each is bound by verdict.meta.json and the strict export receipt. The superseded_decisions section preserves earlier adjudications from 4246d1217d4a. The exclusion_decisions section records four decisions based on predictions alone. The developer resolved 077 SNAP and 095 refundable credits independently of the prior judge verdicts. See developer_resolutions for the review.",
+ "release": "dashboard-data-20261219",
+ "base_commit": "4246d1217d4a58cdf409789c03567c9a30a80fdd",
+ "cases": {
+  "us__scenario_005__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T08:10:26.969412+00:00",
+   "verdict_sha256": "462d9bfb4c9d8eaefcc382aaec53b12cd1a9c7feae77a501e597c4862cee3761"
+  },
+  "us__scenario_005__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:16:34.064515+00:00",
+   "verdict_sha256": "a0c4dc9af3263a19d42e569eb00467f71600929880e5c163e3b0c9a51a55a9b2"
+  },
+  "us__scenario_007__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:17:16.308174+00:00",
+   "verdict_sha256": "429efbf97c1e16dc0a883f576f13ec66f00291664edab661de53dc4cb87a72d6"
+  },
+  "us__scenario_007__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:19:08.570650+00:00",
+   "verdict_sha256": "ef5ce7d90e05d14cf91e8a0f010f4cb9da7138439a5b4255d97a0219ae490702"
+  },
+  "us__scenario_008__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_later_law",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:21:00.295328+00:00",
+   "verdict_sha256": "11bedfef2d3ad9f5247695c3027610ed27c3987bf92a184e39dfe5fb09aa6df6"
+  },
+  "us__scenario_015__local_income_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "prompt_ambiguity",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:23:53.069835+00:00",
+   "verdict_sha256": "9d94a839b99dd1f5648fc32949dcbe96e26e7ce6994e2d36228826f12309fdef"
+  },
+  "us__scenario_018__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:25:49.164643+00:00",
+   "verdict_sha256": "fb6c8ade6c1a1068db20fe9f64c7be9ea1961fb520b496586291f698feee29a0"
+  },
+  "us__scenario_020__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:50:44.842474+00:00",
+   "verdict_sha256": "f0c9b40c74d99ffcf2def42c94f29f985b44eb522e9f9e3dcd3efaaf72142382"
+  },
+  "us__scenario_022__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:53:47.050771+00:00",
+   "verdict_sha256": "0221006bdf3eb4826ac7d2993d7074306ddf40c0a809b5eb912af18015178ddb"
+  },
+  "us__scenario_022__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:35:27.347585+00:00",
+   "verdict_sha256": "da6b68aa374da210a3e1d5e68bf116d53315ab62323584523e3bfcfffb0aa0a9"
+  },
+  "us__scenario_023__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:37:20.028570+00:00",
+   "verdict_sha256": "1c140eb303bee4a9a22a3e5b130144fe15c0fb299dc3c4e0d9101b9e3dc2356e"
+  },
+  "us__scenario_023__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:40:07.406132+00:00",
+   "verdict_sha256": "618e8f7ba5408ccb2d6040f030dd6cf95476ebe3629f64fc0f637cd0ad66fc59"
+  },
+  "us__scenario_023__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:41:47.523964+00:00",
+   "verdict_sha256": "0da99a77ad6150385f526c5b9f7acf21c3be66e0838d89c1af5d2d07ff1622ff"
+  },
+  "us__scenario_028__federal_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:45:53.766406+00:00",
+   "verdict_sha256": "48947d40ac429a46404ef719838cbd30da344415cefd888fb6dce60275b6982c"
+  },
+  "us__scenario_030__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:48:26.776202+00:00",
+   "verdict_sha256": "c1b1a67655ad5c8d47c18882da9a40a0b4b651d143990e08d7de9a2181798fdf"
+  },
+  "us__scenario_033__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:52:51.646378+00:00",
+   "verdict_sha256": "f192a9a3196a388a3df31b7e771e0df6ddacf76b18b87bbab52aa24b5c359020"
+  },
+  "us__scenario_039__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:54:43.794977+00:00",
+   "verdict_sha256": "b4b8dcd723624729178ae1b016df52cf5f7ff0d1bd999f5ce62eee320c9f743a"
+  },
+  "us__scenario_042__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:56:51.025062+00:00",
+   "verdict_sha256": "d5f262268ad73747e27c87dec8ecd9109bfe6d79dd000b73e4a527017dc6ac44"
+  },
+  "us__scenario_045__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T08:58:15.342970+00:00",
+   "verdict_sha256": "ec7406b1db6196933b24a9e26ed3b9cfcab283d284ac748cc3f9021aa7ada7b0"
+  },
+  "us__scenario_046__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:01:18.843082+00:00",
+   "verdict_sha256": "caf124f55c4bae9a0e8cff32ccffe728148aeb8fdb43aa62e58a88784b4a62af"
+  },
+  "us__scenario_049__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:03:33.371936+00:00",
+   "verdict_sha256": "ec4fff6cd94cbab066c4b620e143bb4738f0f3b2538cc8b792ddbcdaad0be730"
+  },
+  "us__scenario_049__payroll_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "payroll_tax_base",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:04:43.218283+00:00",
+   "verdict_sha256": "59f6d0db102971f76c3a642f2ef573f77f3cbe03d3878b0c12d74ef7f22e2740"
+  },
+  "us__scenario_051__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:06:00.576809+00:00",
+   "verdict_sha256": "5d60a93d158a4f58b1784b30c2038b20752c0dc2b8dd56cc7af3fcc5c32b50c1"
+  },
+  "us__scenario_052__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_engine_defect",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T09:10:17.617062+00:00",
+   "verdict_sha256": "11f58874a5ec3fe0525fc935c6e8896423ccbc115ff685b54e5786f66383615c"
+  },
+  "us__scenario_053__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:11:46.618907+00:00",
+   "verdict_sha256": "ae5d160d0fa39694165ce272ccedd09ffc6a46a55b7dc90ff084628ab7715815"
+  },
+  "us__scenario_053__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:13:31.052858+00:00",
+   "verdict_sha256": "79a76df8af3edabe53c594620b8f715e84a39e241775d132880623f95804f0ff"
+  },
+  "us__scenario_056__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_engine_defect",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T09:17:47.717747+00:00",
+   "verdict_sha256": "fca4d2f6105a71e30290083fb84d89541fdd4739a358afd7f6dea88538a22e34"
+  },
+  "us__scenario_056__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_engine_defect",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T09:20:33.065369+00:00",
+   "verdict_sha256": "2ba51ec656ce39a650b9ca824705612d55c08fd1a62d3932f5455f3596ee2821"
+  },
+  "us__scenario_057__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:23:43.501710+00:00",
+   "verdict_sha256": "27388f7affcfe60fbd8f38377a353b3b894886c3fb043f3edbdbce3e74fb221f"
+  },
+  "us__scenario_057__ssi": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:26:05.705929+00:00",
+   "verdict_sha256": "afabc3dba13de4a3cc8c055020ef33414cb737c6f5fc77c397d9311963eef1df"
+  },
+  "us__scenario_064__ssi": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "prompt_ambiguity",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:27:19.645593+00:00",
+   "verdict_sha256": "0be39f80f4fd6136e96a512a96c609eb0762bfec8151c5ec68465ce1f1329e06"
+  },
+  "us__scenario_064__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:32:21.612292+00:00",
+   "verdict_sha256": "f2bc8c635ed2f2738340f16f6f7eda5c198c968788f576586698484e910cb394"
+  },
+  "us__scenario_067__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:34:15.908704+00:00",
+   "verdict_sha256": "27e13109df505abd43b409710fd58068e53891d58a887694a09cc29745bfcefe"
+  },
+  "us__scenario_067__local_income_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "prompt_ambiguity",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:35:30.267320+00:00",
+   "verdict_sha256": "d9b5edd1f98b1fbc721e37a5d6eb0e68e4d83387705cbb65a9605f6dde50cfeb"
+  },
+  "us__scenario_067__ssi": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_engine_defect",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T09:37:12.925473+00:00",
+   "verdict_sha256": "b357d1b4b6f7c2e8d9521fd06645859a4bdd52f1bbb6153d79d98cfb00691330"
+  },
+  "us__scenario_073__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:39:12.671733+00:00",
+   "verdict_sha256": "1d9d653458d7a48f1a6b2f0e2bd422fbc594a187aa474a0a805efd797d5b312a"
+  },
+  "us__scenario_074__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:39:59.315473+00:00",
+   "verdict_sha256": "2acbcbfbd4509ee7f3c57a43abba1e0df310014d363e8a273dcf62e84994d4b3"
+  },
+  "us__scenario_076__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:41:36.786838+00:00",
+   "verdict_sha256": "3511e394a4fc8536f66b42a6d5ecf63c50a136bbb74b21e930441b0c00ce3e8c"
+  },
+  "us__scenario_076__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:43:25.444413+00:00",
+   "verdict_sha256": "7899b7e493790587e9e27d4218431451bb193cdaa3ccaefc4219c3b90374a784"
+  },
+  "us__scenario_077__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:44:41.284956+00:00",
+   "verdict_sha256": "da510bf8f5077f867f1d8613ac30563649d91f45ba33e3c247702fb049330564"
+  },
+  "us__scenario_078__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:46:38.622333+00:00",
+   "verdict_sha256": "b4ff485bbdcdd3fb312ef774659361dde10fb343d552d9ee8da03fa5336ba59a"
+  },
+  "us__scenario_079__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:47:21.020830+00:00",
+   "verdict_sha256": "e24f42252b122b06de6e8c4be0fa274d9b85bb6807c0f12cbacb53ef66dceab1"
+  },
+  "us__scenario_080__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T09:51:58.949358+00:00",
+   "verdict_sha256": "84bba28c575cb2a97bceacea524b2e8f1f14496c81ffade0fc9712102e1db622"
+  },
+  "us__scenario_081__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T09:54:12.711959+00:00",
+   "verdict_sha256": "a1e84f1b8d55cae0f171092706fa180253aa79193ffec18c497514f991a890bc"
+  },
+  "us__scenario_081__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_model_issue_fixed",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T09:57:28.275656+00:00",
+   "verdict_sha256": "2d03dd9d2d997379b98fae26b9569ab53a90025aa3ad8fb1ba770af93923b02e"
+  },
+  "us__scenario_082__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:00:42.863322+00:00",
+   "verdict_sha256": "17495df5580762bba6c1023bc916af116f68c239eb78b346c5a7a5b35b777dab"
+  },
+  "us__scenario_082__payroll_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:02:42.423884+00:00",
+   "verdict_sha256": "d5841ad7767eafdc20ba6bb841e5568812d79d0d9ddb0c06ec24bc3204909c5f"
+  },
+  "us__scenario_084__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:10:07.792907+00:00",
+   "verdict_sha256": "9992154d3001a7640aeedabe79a91abede8fbf774f32eeb153e7289a1bbf92b3"
+  },
+  "us__scenario_086__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:13:46.895146+00:00",
+   "verdict_sha256": "096cbc7b4d29135fe22c9dee9ce5698f5588c53e830f34b632a00791a0c1dcf0"
+  },
+  "us__scenario_086__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:55:48.653340+00:00",
+   "verdict_sha256": "3cc1c3dd16f407a29a745e00d1e5e97ec8e546a83c976604c5840a84313f013f"
+  },
+  "us__scenario_089__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:18:46.964322+00:00",
+   "verdict_sha256": "09f386a7f588d91847b0ef2b4710e7c912d837117eeac024298d8fc43bfe6041"
+  },
+  "us__scenario_089__payroll_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "payroll_tax_base",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:19:33.884537+00:00",
+   "verdict_sha256": "49d5664525a2b57f99cd1a40e1e6bb819cb922bcd3c1ed52f50bfb108cc420ac"
+  },
+  "us__scenario_089__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:21:00.525469+00:00",
+   "verdict_sha256": "366afa39b1e9e488f316b123474d8cd77a9a62f16e92b3f153c125f2ab8d48a1"
+  },
+  "us__scenario_091__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:23:01.786057+00:00",
+   "verdict_sha256": "a17e02c53544851314da788377eb957a7dfb0a97e1f5ae4d29b6f01b6e08fcf4"
+  },
+  "us__scenario_093__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:25:06.832191+00:00",
+   "verdict_sha256": "b5a8f9aaf1609d1ebf5cc9f6da559086c78bd3f673967b5ec22d394b53e611b0"
+  },
+  "us__scenario_093__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:28:07.511763+00:00",
+   "verdict_sha256": "5b4f825348a3030c229a3775b0b4862fb520ba4230e486bb9646681325285261"
+  },
+  "us__scenario_099__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:34:11.454180+00:00",
+   "verdict_sha256": "7a1abf03baf354822f9fa43f9ff14e21135d5144a6c7f44e11ab1f54d17eed86"
+  },
+  "us__scenario_099__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:36:53.911279+00:00",
+   "verdict_sha256": "7f5bc32f2857e004c6bbd69048737ded13d8d9eb57fdb1c26cb4bd6cde249f59"
+  },
+  "us__scenario_100__federal_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:38:07.306386+00:00",
+   "verdict_sha256": "91bf3494afb4c086ae68c1dadbf3ef6fe338eb476f30ce5ddd2cfe419eccbe1f"
+  },
+  "us__scenario_100__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:41:12.720685+00:00",
+   "verdict_sha256": "0530fd80602bb0c78bf013f8db4d2c6ca3c641d14d275be0a72e690260375c9c"
+  },
+  "us__scenario_100__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:43:32.417356+00:00",
+   "verdict_sha256": "957af77e754e80ce74d2acb6be82ac4d8d47edb407da2cd79bb8cc6b78130075"
+  },
+  "us__scenario_108__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:46:37.417726+00:00",
+   "verdict_sha256": "cb41f8b1a718447e90168d537cf2234e2f676d0d3253939ba591b506c64fdcf0"
+  },
+  "us__scenario_110__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:50:11.617700+00:00",
+   "verdict_sha256": "d277521550e0e89f1f8a3df862fd6f42540fe37f1adb0497b889d896f974494b"
+  },
+  "us__scenario_110__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:52:07.748937+00:00",
+   "verdict_sha256": "1a502d42cbcf4f540b779e87dd2a78124244f09f41efc2594bbf01bf776cda45"
+  },
+  "us__scenario_114__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:54:34.999100+00:00",
+   "verdict_sha256": "836c9dacccb66b6ea3ede47c18f74bb6d50d911c66c9fcb6958babce93dce478"
+  },
+  "us__scenario_114__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "prompt_ambiguity",
+   "case_failure_subtype": "health_coverage",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T10:57:09.866621+00:00",
+   "verdict_sha256": "b86bf36152a0bf689c7562502c2873214dc4ced6f51170220d6cce73ed854086"
+  },
+  "us__scenario_117__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:02:01.474905+00:00",
+   "verdict_sha256": "6b0bae8d051971ff66de73fe50f0e8995cdabf5ad749042b0dc060589be713f0"
+  },
+  "us__scenario_118__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:09:00.941685+00:00",
+   "verdict_sha256": "97d419708400594537d5cf7ad3fb10f29eaf295dda89c2244c43490c3dc6a774"
+  },
+  "us__scenario_118__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-15T11:12:01.187122+00:00",
+   "verdict_sha256": "c99ddf73e17eca3a1f42ebc281ce515db4ca04a46ec86a021a121da145a2752a"
+  },
+  "us__scenario_119__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:13:42.593321+00:00",
+   "verdict_sha256": "9dd104b6403cdbe24fc044839d91fbbe6d28a160fd2b710de2151930d89f90e9"
+  },
+  "us__scenario_120__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:17:54.365427+00:00",
+   "verdict_sha256": "931dfa5cff6d83b8e45aa77f2ae4451fe27bd273dc19a60cf5da4e6ae4095c90"
+  },
+  "us__scenario_121__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:19:30.599584+00:00",
+   "verdict_sha256": "ed536422c0488a2acf69dc6fdcdd402bcaabb06a9ea44f5dae83ac4dc1358a12"
+  },
+  "us__scenario_122__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:21:51.627435+00:00",
+   "verdict_sha256": "d9cc2bdde78f5f72772a26aa8b8ab83e39a4833cf5a6b7be31ad7f0c08d47858"
+  },
+  "us__scenario_123__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:24:32.285174+00:00",
+   "verdict_sha256": "7309199f3d0a6bc177652d92da6613741a694fe042fd0f2ab7e971b8f3bede70"
+  },
+  "us__scenario_123__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-15T11:27:02.284790+00:00",
+   "verdict_sha256": "6b414f2bb9dc8960f970b8656ce7f32116ecd8eb130a775ea626c49c1210dfb8"
+  }
+ },
+ "superseded_decisions": {
+  "us__scenario_086__federal_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_086",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_on": "2026-09-22",
+    "adjudicator": "developer",
+    "judge_reference_suspect": true,
+    "reference_verdict": "affirmed",
+    "reference_basis": "26 U.S.C. 62(a)(2)(D), 62(d)(3); Rev. Proc. 2025-32 section 3.12",
+    "reasoning": "The 2026 educator expense cap is $350, so the head's $337.50 is fully deductible; the judge's $300 cap is not the law.",
+    "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the case's current verdict.json does not flag it",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-23"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-29",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-09"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-13"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-14",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-27",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-11-11",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-12-01",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-29T01:49:59.141201+00:00",
+     "verdict_sha256": "1c97c59a94e665898894b9350df34122ce8a9fdee7e32b4610da97aaf42a14f1"
+    },
+    "previous": {
+     "tree": "20260922c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "reference_suspect": true,
+     "judged_at_utc": "2026-09-23T00:27:13.186603+00:00",
+     "verdict_sha256": "617c4f301b69a07edff0c8241c0bab3d239ed42d64d1fdf8efc44bcd08776c2b"
+    },
+    "published": {
+     "release": "dashboard-data-20260922",
+     "commit": "56844e2fa795e7cedc04cd3c34cfb4e67e6f08b5",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "judged_on_utc": null
+    }
+   }
+  },
+  "us__scenario_076__state_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_076",
+    "variable": "state_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "thresholds_rates",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "state_local_rule",
+    "adjudicated_on": "2026-09-22",
+    "adjudicator": "developer",
+    "judge_reference_suspect": true,
+    "reference_verdict": "affirmed",
+    "reference_basis": "Idaho Code 63-3029L (taxable years 2018 through 2025); Idaho Administrative Bulletin, July 1, 2026, Docket 35-0101-2601",
+    "reasoning": "Idaho's $205 child tax credit applies only to taxable years beginning in 2018 through 2025, so it does not reduce 2026 tax; the judge's missing-credit hypothesis fails. The reference applies the Idaho zero-rate threshold held at its published 2025 amount.",
+    "judge_reference_suspect_source": "claude-opus-5-5 judge run adjudicated 2026-09-22",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-23"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-29",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-30",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-09",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-13",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-14",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-27",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-12-01",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-29T01:49:57.233243+00:00",
+     "verdict_sha256": "0ac03bfb2f41f7be5111665a1fc71dc29420482194f38a7f60131ecd70f6de57"
+    },
+    "previous": {
+     "tree": "20260922c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "reference_suspect": true,
+     "judged_at_utc": "2026-09-23T00:52:18.926418+00:00",
+     "verdict_sha256": "c5aad86673b9ba0ef2aa8e4f2b0a2f4a68503ab2cf8958e2bf8fa145e07bc2d1"
+    },
+    "published": {
+     "release": "dashboard-data-20260922",
+     "commit": "56844e2fa795e7cedc04cd3c34cfb4e67e6f08b5",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "judged_on_utc": null
+    }
+   }
+  },
+  "us__scenario_042__federal_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_042",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "household_unit_or_filing_status",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_on": "2026-09-22",
+    "adjudicator": "developer",
+    "judge_reference_suspect": true,
+    "reference_verdict": "regenerated",
+    "reference_basis": "26 U.S.C. 61(a)(3), 852(b)(3)(B); Form 1040 line 7",
+    "reasoning": "The frozen 1,979.16 is regenerated as 2,361.96: it corrects an engine defect fixed upstream (fixed in PolicyEngine/policyengine-us#8839 (issue #8828), after the reference freeze): Capital gain distributions are long-term capital gain in gross income and in the preferential-rate base.",
+    "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the case's current verdict.json does not flag it",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-23",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "household_unit_or_filing_status",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-29",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-09-30",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "household_unit_or_filing_status",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-08",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "household_unit_or_filing_status",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-13",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-13",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "household_unit_or_filing_status",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-27",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "household_unit_or_filing_status",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-11-11",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "household_unit_or_filing_status",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-12-01",
+      "judge_reference_suspect_source": "an earlier judge run in the 2026-09-22 wave (flagged_sept22_wave.json); the verdict dated here does not flag it"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "household_unit_or_filing_status",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-29T01:49:50.123690+00:00",
+     "verdict_sha256": "5170813b5e766e78fb652be695e0f32a0093105e1fb1c410eb710bc109d0055c"
+    },
+    "previous": {
+     "tree": "20260922c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-23T12:00:02.575294+00:00",
+     "verdict_sha256": "75201e341015414768b41fe25fc4abd4fb745ee6eef48120514ee309813cc460"
+    },
+    "published": {
+     "release": "dashboard-data-20260922",
+     "commit": "56844e2fa795e7cedc04cd3c34cfb4e67e6f08b5",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "judged_on_utc": null
+    }
+   }
+  },
+  "us__scenario_007__federal_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_007",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "thresholds_rates",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_on": "2026-09-29",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reasoning": "The judge labeled seven models' rows reference_later_law because they applied the pre-TCJA rules scheduled to return in 2026 (a smaller standard deduction, a personal exemption and a 15% second bracket). The reference applies the permanent TCJA parameters of P.L. 119-21, enacted July 4, 2025, before the July 3, 2026 reference freeze, and the benchmark scores law published before the freeze; the rows are model errors.",
+    "judged_on_utc": "2026-12-06",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-09-29"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-08"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-13"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-14"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-29T01:49:40.505506+00:00",
+     "verdict_sha256": "ae4f45e4c06169ac8062ba546969e25a0e2e25569b56143c4811d70c95867032"
+    },
+    "published": {
+     "release": "dashboard-data-20260929",
+     "commit": "d616e67c33b6f80dabf5cb7329f069f9a1de069d",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "judged_on_utc": "2026-09-29"
+    }
+   }
+  },
+  "us__scenario_008__state_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_008",
+    "variable": "state_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "reference_later_law",
+    "judge_failure_subtype": "state_local_rule",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "state_local_rule",
+    "adjudicated_on": "2026-09-29",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reasoning": "The judge labeled the case, and the rows of claude-opus-5.5 and gpt-6.1-sol, reference_later_law because those models applied New Jersey's pre-2026 child tax credit schedule. The reference applies P.L.2026, c.26, approved June 30, 2026, before the July 3, 2026 reference freeze, and the benchmark scores law published before the freeze; the rows are model errors.",
+    "judged_on_utc": "2026-12-06",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-09-29"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-09-30"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "reference_later_law",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-08"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "reference_later_law",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-13"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "reference_later_law",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-14"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "reference_later_law",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-10-27"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "reference_later_law",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-11-11"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "reference_later_law",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-12-01"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "state_local_rule",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-29T11:49:30.750595+00:00",
+     "verdict_sha256": "dbeadb80ba65622d9bb1ed2ff69529705926124f35e893d4223b9b35ecf2c72f"
+    },
+    "published": {
+     "release": "dashboard-data-20260929",
+     "commit": "d616e67c33b6f80dabf5cb7329f069f9a1de069d",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "state_local_rule",
+     "judged_on_utc": "2026-09-29"
+    }
+   }
+  },
+  "us__scenario_009__federal_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_009",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "thresholds_rates",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "thresholds_rates",
+    "adjudicated_on": "2026-10-14",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reasoning": "The judge labeled eight models' rows reference_later_law (deepseek-v4-pro-0813, deepseek-v4.1-flash, gemini-3.7-flash, gemini-4-argon, grok-4.5, grok-4.6, grok-4.7 and grok-build-0.1) because they applied the pre-TCJA rules scheduled to return in 2026 (a smaller standard deduction, personal exemptions and a 15% second bracket). The reference applies the permanent TCJA parameters of P.L. 119-21, enacted July 4, 2025, before the July 3, 2026 reference freeze, and the benchmark scores law published before the freeze; the rows are model errors, as the 2026-09-29 wave decided for the same rule in scenario_007's federal income tax.",
+    "judged_on_utc": "2026-10-13"
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-10-13T19:09:37.041751+00:00",
+     "verdict_sha256": "72a05641e920398bbc9226f62c6218c8c7e7d3c85cb61ede2e8ed7bf04ee6636"
+    },
+    "published": {
+     "release": "dashboard-data-20261014",
+     "commit": "bf845cbe4e92de495150c8660c35ea357d996a8c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "judged_on_utc": "2026-10-13"
+    }
+   }
+  },
+  "us__scenario_064__state_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_064",
+    "variable": "state_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "state_local_rule",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "state_local_rule",
+    "adjudicated_on": "2026-10-14",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reference_verdict": "affirmed",
+    "reference_basis": "Wis. Stat. 71.05(10)(c)2. (for taxable years beginning after December 31, 2022, a net capital loss offsets ordinary income up to $3,000, or $1,500 for married persons filing separately); 2025 Wisconsin Schedule WD, line 28",
+    "reasoning": "The judge flagged the reference on the hypothesis that Wisconsin limits the net capital loss deduction to $500, and labeled claude-opus-5.5's row reference_model_issue_fixed because it applied that limit. The $500 limit is Wis. Stat. 71.05(10)(c)1., which covers only taxable years beginning before January 1, 2023; for 2026, subd. 2. allows $3,000 on a joint return, the $3,000 the reference deducts, so Wisconsin adds nothing back and the reference's Wisconsin AGI of $114,421 stands. The rows are model errors.",
+    "judged_on_utc": "2026-12-06",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-14"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-10-27"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-11-11"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-12-01"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "state_local_rule",
+     "reference_suspect": true,
+     "judged_at_utc": "2026-10-14T00:30:26.806983+00:00",
+     "verdict_sha256": "724440358489b273096ef969de46a9974e853c6e0b360594ac3519d2e1271ef8"
+    },
+    "previous": {
+     "tree": "20260922c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-09-23T00:27:11.981428+00:00",
+     "verdict_sha256": "0ae103e79bef21843fef6e173d865f26761c33ed1648a8d6d9fe1877c0d11408"
+    },
+    "published": {
+     "release": "dashboard-data-20261014",
+     "commit": "bf845cbe4e92de495150c8660c35ea357d996a8c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "state_local_rule",
+     "judged_on_utc": "2026-10-14"
+    }
+   }
+  },
+  "us__scenario_100__state_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_100",
+    "variable": "state_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "state_local_rule",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "state_local_rule",
+    "adjudicated_on": "2026-11-11",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reference_verdict": "affirmed",
+    "reference_basis": "Mont. Code Ann. 15-30-2318(2) and (4) (2025), as amended by Ch. 227, Laws of 2025 (HB 337), secs. 3 and 6(1): a refundable credit of 20% of the federal earned income credit for the tax year beginning January 1, 2026; Mont. Code Ann. Title 15, ch. 30, part 23 (2025), which holds no child tax credit; minutes of the Montana House Appropriations Committee, February 23, 2023, which tabled HB 268",
+    "reasoning": "The judge flagged the reference on the hypothesis that Montana's HB 268 (2023) pays a refundable $1,200 credit for each child under 6. HB 268 never became law: the House Appropriations Committee tabled it on February 23, 2023, and it died there. No later act created a Montana child tax credit; Title 15, chapter 30, part 23 of the 2025 Montana Code has none, and the Department of Revenue's 2025 Form 2 instructions name only HB 129 and HB 337 among the changes for tax year 2026. For 2026 the household's one Montana refundable credit is the earned income tax credit, 20% of the federal credit: 40% of $2,055.72 (wages of $5,914.72 less $3,859 of traditional 401(k) deferrals) gives $822.29, and 20% of that gives $164.46, the reference. The rows are model errors.",
+    "judged_on_utc": "2026-12-06",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": true,
+      "judged_on": "2026-11-11"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "state_local_rule",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-12-01"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "reference_suspect": true,
+     "judged_at_utc": "2026-11-11T08:47:18.938932+00:00",
+     "verdict_sha256": "c1e29f191ed5f9bdb6e9baa1636b6360199c8974ccd642290e89325481142509"
+    },
+    "previous": {
+     "tree": "20260922c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "state_local_rule",
+     "reference_suspect": true,
+     "judged_at_utc": "2026-09-23T00:27:13.946521+00:00",
+     "verdict_sha256": "5e2b1f92b1f5072ebbd34a6baf2edb17d9de9616d9940ff6a0b79938072233fa"
+    },
+    "published": {
+     "release": "dashboard-data-20261111",
+     "commit": "e61eea4ca98eee51473e86990f5788410d3e028c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "judged_on_utc": "2026-11-11"
+    }
+   }
+  },
+  "us__scenario_101__federal_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_101",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "thresholds_rates",
+    "adjudicated_on": "2026-11-11",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reasoning": "The judge labeled eight models' rows reference_later_law (deepseek-v4-pro-0813, gemini-3-flash-preview, gemini-3.5-flash, gemini-3.6-flash, gemini-3.7-flash, gpt-5.5, grok-4.5 and grok-build-0.1) because they applied the pre-TCJA rules scheduled to return in 2026 (a smaller standard deduction, a personal exemption and a 15% second bracket). The reference applies the permanent TCJA parameters of P.L. 119-21, enacted July 4, 2025, before the July 3, 2026 reference freeze, at the 2026 single amounts of Rev. Proc. 2025-32, released October 9, 2025 (a $16,100 standard deduction, with the 12% rate starting at $12,400 and the 22% rate at $50,400), and the benchmark scores law published before the freeze; the rows are model errors, as the 2026-09-29 and 2026-10-14 waves decided for the same rule in scenario_007's and scenario_009's federal income tax.",
+    "judged_on_utc": "2026-12-06",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "thresholds_rates",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-11-11"
+     },
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-12-01"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-11-11T08:50:18.215563+00:00",
+     "verdict_sha256": "3b0a3590129fdc46508d9d7b36e7d342c0db8ac752bb7531bda9a18a4c06a238"
+    },
+    "published": {
+     "release": "dashboard-data-20261111",
+     "commit": "e61eea4ca98eee51473e86990f5788410d3e028c",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "thresholds_rates",
+     "judged_on_utc": "2026-11-11"
+    }
+   }
+  },
+  "us__scenario_122__state_income_tax_before_refundable_credits": {
+   "previous_adjudication": {
+    "country": "us",
+    "scenario_id": "scenario_122",
+    "variable": "state_income_tax_before_refundable_credits",
+    "judge_model": "claude-opus-5-5",
+    "judge_failure_source": "llm_error",
+    "judge_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_failure_source": "llm_error",
+    "adjudicated_failure_subtype": "taxable_income_or_deductions",
+    "adjudicated_on": "2026-12-03",
+    "adjudicator": "developer",
+    "judge_reference_suspect": false,
+    "reasoning": "The judge labeled 9 models' rows reference_later_law because they omitted Minnesota's 2026 1%-of-AGI floor on charitable contributions. Minnesota Laws 2026, chapter 128, article 1, section 4 (H.F. 2438, signed May 27, 2026, before the July 3, 2026 reference freeze) amended Minn. Stat. \u00a7 290.0122, subd. 4(a) to limit Minnesota charitable deductions to contributions exceeding 1% of the contribution base starting in tax year 2026. For this single 73-year-old blind Minnesota filer with $70,646.18 AGI and $10,807.59 of charitable contributions, the 1% floor reduces mn_charitable_deduction to $10,101.13 and the 50%-above-$500 non-itemizer subtraction to $4,800.56, giving $19,345.62 in taxable income and $1,034.99 in state income tax before refundable credits at 5.35%. The benchmark scores law published before the freeze, so the rows are model errors, as the 2026-09-29, 2026-10-14 and 2026-11-11 waves decided for pre-freeze statutory changes.",
+    "judged_on_utc": "2026-12-06",
+    "judge_rejudged_on": "2026-12-06",
+    "judge_previous": [
+     {
+      "judge_model": "claude-opus-5-5",
+      "judge_failure_source": "llm_error",
+      "judge_failure_subtype": "taxable_income_or_deductions",
+      "judge_reference_suspect": false,
+      "judged_on": "2026-12-03"
+     }
+    ]
+   },
+   "previous_evidence": {
+    "current": {
+     "tree": "stage",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "reference_suspect": false,
+     "judged_at_utc": "2026-12-03T22:33:10.542342+00:00",
+     "verdict_sha256": "73b9b6164fd606bf08b1e0c4075f6976c4f0e4c02aa6e8a32f578d54e7406399"
+    },
+    "published": {
+     "release": "dashboard-data-20261203",
+     "commit": "b49840595777eadeeddacbb59c5d95596d77c149",
+     "judge_model": "claude-opus-5-5",
+     "case_failure_source": "llm_error",
+     "case_failure_subtype": "taxable_income_or_deductions",
+     "judged_on_utc": "2026-12-03"
+    }
+   }
+  }
+ },
+ "exclusion_decisions": [
+  {
+   "country": "us",
+   "scenario_id": "scenario_072",
+   "variable": "state_refundable_credits",
+   "decision": "d4418",
+   "ruling_key": "3becd14d",
+   "decided_on": "2026-12-18",
+   "decided_by": "developer",
+   "excluded_from_scoring": true,
+   "reference_verdict": "unlisted_input",
+   "evidence": "all_correct",
+   "correct_models": 59,
+   "missing_models": [],
+   "exclusion_sha256": "aa3447094607167af6e612b9a37f4248eef311d0252ab3f6185c740a72d5e9e9",
+   "grid_sha256": "96f827d2dce9773ee6e610f7a8644f56c6dea5d0e67d8c1a6023bee2c6ed405d"
+  },
+  {
+   "country": "us",
+   "scenario_id": "scenario_073",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "decision": "d4418",
+   "ruling_key": "3becd14d",
+   "decided_on": "2026-12-18",
+   "decided_by": "developer",
+   "excluded_from_scoring": true,
+   "reference_verdict": "unlisted_input",
+   "evidence": "all_correct",
+   "correct_models": 59,
+   "missing_models": [],
+   "exclusion_sha256": "752d887b83a3e0408ba6d113256fd759d068a927f1a54f2f5bc5b7a8b3ad5819",
+   "grid_sha256": "96f827d2dce9773ee6e610f7a8644f56c6dea5d0e67d8c1a6023bee2c6ed405d"
+  },
+  {
+   "country": "us",
+   "scenario_id": "scenario_074",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "decision": "d4418",
+   "ruling_key": "3becd14d",
+   "decided_on": "2026-12-18",
+   "decided_by": "developer",
+   "excluded_from_scoring": true,
+   "reference_verdict": "unlisted_input",
+   "evidence": "parse_only",
+   "correct_models": 58,
+   "missing_models": [
+    "kimi-k2.6"
+   ],
+   "exclusion_sha256": "a013fc7c8621ac5219b55861721fec8f85e80194214c1757a5967fdacb72ab0f",
+   "grid_sha256": "c0390749b56b6964253cfe1b1f629d00988b9cc312e544d7ba1b8fc5e4b6352c"
+  },
+  {
+   "country": "us",
+   "scenario_id": "scenario_102",
+   "variable": "spouse_medicaid_eligible",
+   "decision": "d4418",
+   "ruling_key": "3becd14d",
+   "decided_on": "2026-12-18",
+   "decided_by": "developer",
+   "excluded_from_scoring": true,
+   "reference_verdict": "unlisted_input",
+   "evidence": "all_correct",
+   "correct_models": 59,
+   "missing_models": [],
+   "exclusion_sha256": "acd1a20bb7d4f3fedee36eaad3d214ddef3e69e8ccdfc49d6ae82ac823e76e1b",
+   "grid_sha256": "96f827d2dce9773ee6e610f7a8644f56c6dea5d0e67d8c1a6023bee2c6ed405d"
+  }
+ ],
+ "developer_resolutions": {
+  "schema_version": 1,
+  "resolutions": {
+   "us__scenario_077__snap": {
+    "decision": "d4418",
+    "ruling_key": "3becd14d",
+    "decided_on": "2026-12-18",
+    "reference": 288.0,
+    "case_failure_subtype": "categorical_eligibility",
+    "rationale": "This one-person Louisiana household qualifies for SNAP under Louisiana's TANF non-cash Broad-Based Categorical Eligibility (BBCE), which sets a 200% FPL gross income limit ($2,608.33/month Jan-Sep and $2,660/month Oct-Dec) with no net-income test; monthly gross wages are $2,167.18 and countable assets are $320 (vehicle excluded). Although 30% of countable monthly net income ($1,525, giving a $458 expected contribution) exceeds the $298 one-person maximum allotment, categorically eligible one- and two-person households receive the $24/month minimum allotment under the held FY2026 schedule, or $288 for 2026 (PolicyEngine US #11908).",
+    "decided_by": "developer",
+    "supersedes": {
+     "reference": 0.0,
+     "prompt_sha256": "42cd315c4574a478c9f5ad080d0c1020c3900f0706793796c24be4bd13691110",
+     "judged_at_utc": "2026-08-22T16:33:48.610178+00:00",
+     "sha256": {
+      "prompt.md": "42cd315c4574a478c9f5ad080d0c1020c3900f0706793796c24be4bd13691110",
+      "verdict.json": "a9c625950a6df86d4d71c926ed932aa92f4a86f3d272012e9242f57ce95998d5",
+      "verdict.meta.json": "655012b9e5b2b10324079497dc335ce6a68b2c81c9d7e76c1b53a4ae8537bd17"
+     },
+     "wrong_models": [
+      "claude-opus-4.8",
+      "claude-sonnet-5",
+      "gemini-3.7-flash",
+      "grok-4.3",
+      "grok-4.6"
+     ]
+    },
+    "prompt_sha256": "b11ee7dbef101ae61f65396bcf7918da8351328a4895c32e79b1225ccbd6806d",
+    "wrong_models": [
+     "claude-fable-5",
+     "claude-fable-5.1",
+     "claude-fable-5.2",
+     "claude-haiku-4.5",
+     "claude-haiku-5.5",
+     "claude-opus-4.7",
+     "claude-opus-4.8",
+     "claude-opus-5",
+     "claude-opus-5.5",
+     "claude-sonnet-4.6",
+     "claude-sonnet-5",
+     "claude-sonnet-5.5",
+     "deepseek-v4-flash-0731",
+     "deepseek-v4-pro",
+     "deepseek-v4-pro-0813",
+     "deepseek-v4.1-flash",
+     "ergo-1.0",
+     "gemini-3-flash-preview",
+     "gemini-3.1-flash-lite-preview",
+     "gemini-3.1-pro-preview",
+     "gemini-3.5-flash",
+     "gemini-3.5-flash-lite",
+     "gemini-3.6-flash",
+     "gemini-3.7-flash",
+     "gemini-3.8-flash",
+     "gemini-4-argon",
+     "gemini-4-carbon",
+     "gemini-4-hydrogen",
+     "gemini-4-neon",
+     "glm-5.2",
+     "glm-5.3",
+     "gpt-5.4-mini",
+     "gpt-5.4-nano",
+     "gpt-5.5",
+     "gpt-5.6-luna",
+     "gpt-5.6-sol",
+     "gpt-5.6-terra",
+     "gpt-6-astra",
+     "gpt-6-luna",
+     "gpt-6-sol",
+     "gpt-6.1-sol",
+     "gpt-6.1-terra",
+     "gpt-6.2-astra",
+     "gpt-6.2-sol",
+     "gpt-6.3-astra",
+     "grok-4.3",
+     "grok-4.5",
+     "grok-4.6",
+     "grok-4.7",
+     "grok-build-0.1",
+     "inkling",
+     "kimi-k2.6",
+     "kimi-k3",
+     "minimax-m3",
+     "muse-spark-1.3",
+     "muse-wonder",
+     "ox-alpha",
+     "qwen-3.7-max",
+     "qwen3.8-max"
+    ],
+    "case_failure_source": "llm_error",
+    "models": [
+     {
+      "model": "claude-fable-5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected the household at the 130% FPL gross income limit and stated that Louisiana does not use BBCE to raise the gross test; Louisiana's TANF non-cash BBCE sets a 200% FPL gross limit ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec) with no net-income test, qualifying this one-person unit ($2,167.18/month gross) for the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-fable-5.1",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-fable-5.2",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-haiku-4.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-haiku-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-opus-4.7",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected the household at the 130% FPL gross income limit and stated that Louisiana BBCE leaves the gross limit at 130% FPL; Louisiana's TANF non-cash BBCE sets a 200% FPL gross limit ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec) with no net-income test, qualifying this one-person unit ($2,167.18/month gross) for the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-opus-4.8",
+      "failure_source": "llm_error",
+      "failure_subtype": "taxable_income_or_deductions",
+      "diagnosis": "Recognized Louisiana's 200% FPL BBCE, but inferred unlisted shelter costs from a mortgage balance and applied medical and dependent-care deductions unavailable to a non-elderly, non-disabled 37-year-old with no dependents, then output $4,218/year ($351.50/month), above the $298/month one-person maximum allotment; with $1,525/month countable net income, only the $24/month FY2026 minimum allotment ($288/year) applies."
+     },
+     {
+      "model": "claude-opus-5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-opus-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-sonnet-4.6",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "claude-sonnet-5",
+      "failure_source": "llm_error",
+      "failure_subtype": "taxable_income_or_deductions",
+      "diagnosis": "Reduced countable SNAP earned income by offsetting wages with -$7,968 in capital losses to estimate $1,656/year ($138/month); SNAP does not deduct capital losses from earned income, leaving $1,525/month countable net income and only the $24/month FY2026 minimum allotment ($288/year) under Louisiana's 200% FPL BBCE."
+     },
+     {
+      "model": "claude-sonnet-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE."
+     },
+     {
+      "model": "deepseek-v4-flash-0731",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "deepseek-v4-pro",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Returned $0 because countable net income ($1,525/month) exceeds the 100% FPL net limit and 30% of net income ($458) exceeds the $298 maximum allotment; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "deepseek-v4-pro-0813",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE."
+     },
+     {
+      "model": "deepseek-v4.1-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "ergo-1.0",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-3-flash-preview",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Recognized that monthly gross income ($2,167.18) passes the 200% FPL gross test, then disqualified the household under the 100% FPL net-income limit; Louisiana's TANF non-cash BBCE waives the net-income test and grants categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-3.1-flash-lite-preview",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-3.1-pro-preview",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-3.5-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-3.5-flash-lite",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-3.6-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE."
+     },
+     {
+      "model": "gemini-3.7-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "other",
+      "diagnosis": "Submitted $276/year (matching FY2025's $23/month minimum allotment instead of FY2026's $24/month, $288/year) while its explanation contradicted the numeric value and concluded value = 0 by applying a net-income eligibility cutoff that Louisiana's 200% FPL TANF non-cash BBCE waives."
+     },
+     {
+      "model": "gemini-3.8-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Returned $0 because countable net income ($1,525/month) exceeds the 100% FPL net limit and 30% of net income ($458) exceeds the $298 maximum allotment; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-4-argon",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-4-carbon",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected the household under the federal 130% FPL gross limit, the 100% FPL net-income limit, and the benefit phase-out threshold; Louisiana's TANF non-cash BBCE uses a 200% FPL gross limit with no net-income test, qualifying this one-person unit ($2,167.18/month gross) for the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-4-hydrogen",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gemini-4-neon",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "glm-5.2",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE."
+     },
+     {
+      "model": "glm-5.3",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-5.4-mini",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-5.4-nano",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-5.6-luna",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-5.6-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-5.6-terra",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6-astra",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6-luna",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE."
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6.1-terra",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6.2-astra",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "gpt-6.3-astra",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "grok-4.3",
+      "failure_source": "llm_error",
+      "failure_subtype": "other",
+      "diagnosis": "Asserted a $2,400/year ($200/month) SNAP benefit without applying SNAP deductions or the allotment formula; after the 20% earned-income and standard deductions, countable net income is $1,525/month (30% = $458 > $298 maximum allotment), so this Louisiana BBCE one-person unit receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "grok-4.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "grok-4.6",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Applied Louisiana's 200% FPL BBCE and the one-person minimum SNAP allotment correctly, but used FY2025's $23/month minimum ($276/year) instead of the held FY2026 $24/month minimum allotment ($288/year)."
+     },
+     {
+      "model": "grok-4.7",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Returned $0 because countable net income ($1,525/month) exceeds the 100% FPL net limit and 30% of net income ($458) exceeds the $298 maximum allotment; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "grok-build-0.1",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "inkling",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "kimi-k2.6",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "kimi-k3",
+      "failure_source": "llm_error",
+      "failure_subtype": "thresholds_rates",
+      "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE."
+     },
+     {
+      "model": "minimax-m3",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Disqualified the household using an outdated $1,255/month gross limit and falsely stated that $320 in bank assets exceeded a $2,000 asset limit; under Louisiana's 200% FPL TANF non-cash BBCE (vehicle excluded, $320 bank assets, $2,167.18/month gross below $2,608.33-$2,660/month), this one-person unit qualifies for the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "muse-spark-1.3",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "muse-wonder",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "ox-alpha",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "qwen-3.7-max",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year)."
+     },
+     {
+      "model": "qwen3.8-max",
+      "failure_source": "llm_error",
+      "failure_subtype": "categorical_eligibility",
+      "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year)."
+     }
+    ]
+   },
+   "us__scenario_095__state_refundable_credits": {
+    "decision": "d4254",
+    "ruling_key": "5a3402ee",
+    "decided_on": "2026-12-16",
+    "reference": 265.6000061035156,
+    "case_failure_subtype": "state_local_rule",
+    "rationale": "This 73-year-old childless filer qualifies for New Jersey's Earned Income Tax Credit. N.J.S.A. 54A:4-7(a)(4) (as amended by P.L. 2021, c.130) removes the federal age-65 upper cap for childless filers aged 18+ and bases the state credit on the federal maximum for a childless worker. With $3,901.89 in net earned income and $15,286.89 in federal AGI (under the $19,540 limit), New Jersey pays 40% of $664, giving $265.60 in refundable credits.",
+    "decided_by": "developer",
+    "supersedes": {
+     "reference": 0.0,
+     "prompt_sha256": "f0062402776b9de1fe5843ecb1f9852905e82ac012c67bb754d8211172867bea",
+     "judged_at_utc": "2026-12-15T10:30:25.980861+00:00",
+     "sha256": {
+      "verdict.json": "58f0a32cb8f3d740f2fec1892b13f02df419d584ea377d733bd943b37b95e19a",
+      "verdict.meta.json": "fd04182d02dc423945a01f3f3dbb0f8321e84a1f2fb4e8b3842d419b4df0b733",
+      "claude.transcript.jsonl": "5cee89355c788ed8a9c9443ca935eea1fc373facfa435c6185603622e3c81731"
+     },
+     "wrong_models": [
+      "claude-fable-5.2",
+      "deepseek-v4-pro",
+      "gemini-4-hydrogen",
+      "gemini-4-neon",
+      "gpt-6-astra",
+      "gpt-6.1-sol",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gpt-6.3-astra",
+      "kimi-k2.6"
+     ]
+    },
+    "prompt_sha256": "c9d196f6722b3a414efca5fec188ea84fef9bece80bc65f7750f0eeaf3f2d162",
+    "wrong_models": [
+     "claude-fable-5",
+     "claude-fable-5.1",
+     "claude-fable-5.2",
+     "claude-haiku-4.5",
+     "claude-haiku-5.5",
+     "claude-opus-4.7",
+     "claude-opus-4.8",
+     "claude-opus-5",
+     "claude-opus-5.5",
+     "claude-sonnet-4.6",
+     "claude-sonnet-5",
+     "claude-sonnet-5.5",
+     "deepseek-v4-flash-0731",
+     "deepseek-v4-pro",
+     "deepseek-v4-pro-0813",
+     "deepseek-v4.1-flash",
+     "ergo-1.0",
+     "gemini-3-flash-preview",
+     "gemini-3.1-flash-lite-preview",
+     "gemini-3.1-pro-preview",
+     "gemini-3.5-flash",
+     "gemini-3.5-flash-lite",
+     "gemini-3.6-flash",
+     "gemini-3.7-flash",
+     "gemini-3.8-flash",
+     "gemini-4-argon",
+     "gemini-4-carbon",
+     "gemini-4-hydrogen",
+     "gemini-4-neon",
+     "glm-5.2",
+     "glm-5.3",
+     "gpt-5.4-mini",
+     "gpt-5.4-nano",
+     "gpt-5.5",
+     "gpt-5.6-luna",
+     "gpt-5.6-sol",
+     "gpt-5.6-terra",
+     "gpt-6-astra",
+     "gpt-6-luna",
+     "gpt-6-sol",
+     "gpt-6.1-sol",
+     "gpt-6.1-terra",
+     "gpt-6.2-astra",
+     "gpt-6.2-sol",
+     "gpt-6.3-astra",
+     "grok-4.3",
+     "grok-4.5",
+     "grok-4.6",
+     "grok-4.7",
+     "grok-build-0.1",
+     "inkling",
+     "kimi-k2.6",
+     "kimi-k3",
+     "minimax-m3",
+     "muse-spark-1.3",
+     "muse-wonder",
+     "ox-alpha",
+     "qwen-3.7-max",
+     "qwen3.8-max"
+    ],
+    "case_failure_source": "llm_error",
+    "models": [
+     {
+      "model": "claude-fable-5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-fable-5.1",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-fable-5.2",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "claude-haiku-4.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "credit_phaseout",
+      "diagnosis": "Included nontaxable Social Security benefits ($14,022) in a $29,605 total-income figure and concluded EITC phased out; federal AGI excludes those benefits ($15,286.89, below the $19,540 childless limit), and N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) pays eligible childless filers aged 18+ 40% of the $664 federal maximum, or $265.60."
+     },
+     {
+      "model": "claude-haiku-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-opus-4.7",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-opus-4.8",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-opus-5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-opus-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-sonnet-4.6",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-sonnet-5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Included nontaxable Social Security ($14,022) in the EITC phase-out test and applied the federal age-65 upper cap to New Jersey's credit; federal AGI is $15,286.89 (below $19,540), and N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) eliminates the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "claude-sonnet-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "deepseek-v4-flash-0731",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "deepseek-v4-pro",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC ($265.60 under N.J.S.A. 54A:4-7(a)(4), 40% of the $664 federal childless maximum) and instead awarded $1,500 under the NJ ANCHOR homeowner property-tax program, inferring homeownership and property-tax eligibility from a $31,000 mortgage balance despite $0 in listed property taxes and treating ANCHOR as an NJ-1040 refundable income-tax credit."
+     },
+     {
+      "model": "deepseek-v4-pro-0813",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "deepseek-v4.1-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "ergo-1.0",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3-flash-preview",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.1-flash-lite-preview",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.1-pro-preview",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.5-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.5-flash-lite",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.6-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.7-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-3.8-flash",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-4-argon",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-4-carbon",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gemini-4-hydrogen",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "gemini-4-neon",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "glm-5.2",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "glm-5.3",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-5.4-mini",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-5.4-nano",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-5.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-5.6-luna",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-5.6-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-5.6-terra",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-6-astra",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "gpt-6-luna",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-6-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "gpt-6.1-terra",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "gpt-6.2-astra",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "gpt-6.3-astra",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60."
+     },
+     {
+      "model": "grok-4.3",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "grok-4.5",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "grok-4.6",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "grok-4.7",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "grok-build-0.1",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "inkling",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "kimi-k2.6",
+      "failure_source": "parse_contract_failure",
+      "failure_subtype": "missing_output",
+      "diagnosis": "The response omitted a value for refundable credits."
+     },
+     {
+      "model": "kimi-k3",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "minimax-m3",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "muse-spark-1.3",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "muse-wonder",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "ox-alpha",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Treated New Jersey's EITC as 30% of an actual federal EITC (combining an outdated state match rate with the federal age-65 eligibility bar); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum, yielding $265.60."
+     },
+     {
+      "model": "qwen-3.7-max",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     },
+     {
+      "model": "qwen3.8-max",
+      "failure_source": "llm_error",
+      "failure_subtype": "state_local_rule",
+      "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60)."
+     }
+    ]
+   }
+  },
+  "review": {
+   "approved": true,
+   "candidate_sha256": "123dc8702186b81a64e03a7decaec3ffa79223ea707a7995d954b90adb38921a",
+   "independent": true,
+   "reviewed_by": "Gemini 4 Carbon High",
+   "reviewed_on": "2026-12-19"
+  }
+ }
+}

@@ -142,6 +142,8 @@ def _judge(meta: dict) -> str:
     reported = meta.get("judge_model_reported") or []
     if requested in {"opus", "claude-opus-5"} and "claude-opus-5" in reported:
         return "claude-opus-5"
+    if requested == "default" and len(reported) == 1:
+        return reported[0]
     return requested
 
 

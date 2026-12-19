@@ -230,7 +230,7 @@ export default function Methodology({
         <SectionCard title="Reference outputs">
           {country === "uk"
             ? "PolicyEngine-UK computes the PolicyEngine reference output for every household-variable pair in UK fiscal year 2026-27. The displayed variables define the benchmark scope for this snapshot."
-            : `PolicyEngine-US${referenceEngineVersion ? ` (policyengine-us ${referenceEngineVersion})` : ""} computes each scored PolicyEngine reference output in tax year 2026.${excludedOutputsSentence ? ` ${excludedOutputsSentence}` : ""} The displayed variables define the benchmark scope for this snapshot.`}
+            : `PolicyEngine-US${referenceEngineVersion ? ` (policyengine-us ${referenceEngineVersion})` : ""} computes each scored PolicyEngine reference output in tax year 2026.${excludedOutputsSentence ? ` ${excludedOutputsSentence}` : ""} Income tax references follow the rate schedules: federal tax applies the section 1 schedules, which the questions name, and state tax applies each state's rate schedule. Because the questions name only the federal schedules, a state income tax output is not scored where the state's printed tax table and its rate schedule differ by more than $1. The displayed variables define the benchmark scope for this snapshot.`}
         </SectionCard>
 
         <SectionCard title="Output selection">

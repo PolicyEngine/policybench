@@ -198,6 +198,9 @@ SUPERSEDED_RELEASES = {
     # Superseded by dashboard-data-20261206, which adds Amazon Ergo 1.0 and
     # moves the US references to policyengine-us 2.173.0.
     "dashboard-data-20261203": "2026-12-03",
+    # Superseded by dashboard-data-20261219, which adds GPT-6.3 Astra, moves
+    # the US references to policyengine-us 2.238.19, and excludes 93 outputs.
+    "dashboard-data-20261206": "2026-12-06",
 }
 # The frozen release's board snapshot is its manifest's snapshot date.
 CURRENT_RELEASE_SNAPSHOT = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())[

@@ -11,7 +11,7 @@
       "policyengine_version": "6.1.2",
       "bundled_policyengine_version": "6.1.2",
       "model_package": "policyengine-us",
-      "model_version": "2.173.0",
+      "model_version": "2.238.19",
       "model_direct_url": null,
       "bundled_model_version": "2.2.1",
       "model_version_source": "installed package",
@@ -60,7 +60,7 @@
   "split": "public",
   "split_seed": 1042,
   "task": "reference_outputs",
-  "reference_csv_sha256": "8da32dae825e9feca9e41ffd8f142532ffb817be7f6e2dcef798b9ea32fbdbc4",
+  "reference_csv_sha256": "39e61ad6d01947e2ff4b7f1cde59e8c494aeaebc3cec1ca2e73bf3be8b4cdc3e",
   "revisions": [
     {
       "date": "2026-09-22",
@@ -3586,7 +3586,1029 @@
           "basis": "Wis. Stat. \u00a7 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6, pre-freeze law) allows Wisconsin filers to subtract 100% of after-tax medical care insurance premiums they pay, excluding employer-paid and pre-tax payroll premiums. PolicyEngine/policyengine-us#11695 adds wi_medical_care_insurance_subtraction and includes it in wi_income_subtractions. On policyengine-us 2.173.0, this single Wisconsin filer subtracts $1,800.00 of after-tax health insurance premiums in addition to the $351.00 capital gain exclusion ($2,151.00 total subtractions), lowering Wisconsin AGI from $35,831.56 to $34,031.56, raising the sliding-scale standard deduction from $12,074.61 to $12,290.61, lowering Wisconsin taxable income from $23,056.95 to $21,040.95 (after the $700.00 personal exemption), and reducing state income tax before refundable credits from $878.52 on policyengine-us 2.165.7 to $789.81."
         }
       ]
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "engine_upgrade",
+      "root_cause": "engine_upgrade_policyengine_us_2_238_19",
+      "outputs": "every scored output",
+      "rule": "A scored reference follows from the stated facts and from law published before the 2026-07-03 reference freeze. References come from the newest policyengine-us release when PolicyBench begins the reference sweep; at publication PolicyBench checks that the newest release gives the same values. Max, 2026-09-28: 'we should be using the latest pe for this always!'; and 2026-10-09, on waiting for the release that fixes the engine defects behind PolicyBench's exclusions: 'yes i want to wait for hte fixed engine'. An excluded output whose engine defect the new release fixes, landing on its audited corrected value, is regenerated and its exclusion record removed (the #178 precedent); every other excluded output keeps the value it was decided on.",
+      "engine_version": "policyengine-us 2.238.19",
+      "previous_engine_version": "policyengine-us 2.173.0",
+      "policyengine_py": "policyengine 6.1.2, provenance only: its certified US bundle is policyengine-us 2.2.1",
+      "fix_modules": [
+        {
+          "module": "latest_c_ca_hold_2025.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_ca_hold_2025.py",
+          "sha256": "f19a47b9583032a0602a31e52f995eee824a427a76e87a9d4257d6682a016fa2"
+        },
+        {
+          "module": "latest_c_irs_sales_tax_2025.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_irs_sales_tax_2025.py",
+          "sha256": "7f7fd235b29c45d1d5cceded0c3391aceb38740518dfda770e3aebcc3003228e"
+        },
+        {
+          "module": "latest_c_wi_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_wi_published_2026.py",
+          "sha256": "4edf4c714c05d300e6fa32c4b56879aad8aa0de1d9ddd9a77987eefe3b06acce"
+        },
+        {
+          "module": "latest_c_id_hold_2025.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_id_hold_2025.py",
+          "sha256": "39fb99292691600cd273a1c6ef3c90847453e21e4d7b872603bcaac71727f8a5"
+        },
+        {
+          "module": "latest_c_mn_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_mn_published_2026.py",
+          "sha256": "02a8ccc1fce71485fc9411d4a55f33226de4c8de09cf6375f99866b79da70522"
+        },
+        {
+          "module": "latest_c_md_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_md_2026.py",
+          "sha256": "8111c77ffd2e43d434d083994a7e8506ba42461a0845b33ac47ce0df988c2c76"
+        },
+        {
+          "module": "latest_c_mi_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_mi_published_2026.py",
+          "sha256": "787cf837422e0bdf331a8e01a6fa8e8f2e3b78c35c248a4da83f3b2dbfa9ef9e"
+        },
+        {
+          "module": "latest_c_mo_published_2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_mo_published_2026.py",
+          "sha256": "0474524c83a7eb0c8440abf06bbeee38d4394e08260464d0dacb195ed3a8d916"
+        },
+        {
+          "module": "latest_c_snap_hold_fy2026.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_c_snap_hold_fy2026.py",
+          "sha256": "3a8709ef36582af2248e460136db618fd319d490b7aeed94adbd6143ad9c07dd"
+        },
+        {
+          "module": "latest_conventions.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_conventions.py",
+          "sha256": "4155ed4a0be72c907815b33e2b3603cf0b5ea3eca351ad7509f8bd9ea5bb8ddb"
+        },
+        {
+          "module": "latest_md_local_output_scope.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_md_local_output_scope.py",
+          "sha256": "53a6de3cd9b149467e5d86a5bb1fcc258e859478a7c16b7d3df951c713e423dd"
+        },
+        {
+          "module": "latest_final.py",
+          "path": "reference_audit/2026-09-28/fixes/latest_final.py",
+          "sha256": "dbbdd228b99933c6f336af97970821c25c863a18606285e8d6d9ffb3bc9af78e"
+        },
+        {
+          "module": "r19_irs_sales_tax_2025.json",
+          "path": "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json",
+          "sha256": "7cf93799aad6a8c3a6fc70e7df4acc6043202a1ecc083f2c3101f76b87a85eae"
+        }
+      ],
+      "parameter_holds": [
+        {
+          "parameter": "gov.states.mn.tax.income.credits.marriage.minimum_taxable_income",
+          "period": "2026",
+          "value": 48000,
+          "basis": "verification/fix_ports.md"
+        },
+        {
+          "parameter": "gov.usda.snap.income.deductions.excess_medical_expense.standard.AZ",
+          "period": "2026-10-01/2026-12-31",
+          "value": 145,
+          "basis": "verification/fix_ports.md"
+        },
+        {
+          "parameter": "gov.usda.snap.income.deductions.utility.standard.main.CA",
+          "period": "2026-10-01/2026-12-31",
+          "value": 663,
+          "basis": "verification/fix_ports.md"
+        }
+      ],
+      "builder": "reference_audit/2026-12-18-engine-upgrade/scripts/build_references_upgrade.py; households from policybench.scenarios.Scenario.to_pe_household through reference_audit/2026-09-28/scripts/sweep.py build_situation, as in the 2026-09-29 upgrade",
+      "provenance": {
+        "builder_sha256": "46537c4c72915131dce3d9982a16adc4b03c931f88159a707991013d605e6d78",
+        "harness": "reference_audit/2026-09-28/scripts/sweep.py",
+        "harness_sha256": "f4c7783453a473a1bedcf64ef554c3a2fc29f9d663626948d920ed3ef2ea2b69",
+        "actions_sha256": "f74cebf3294fb7412d7c3040ac84a2a6ee79260d2bfcb4732a24816d3195944e",
+        "decisions_sha256": "c952463b42f73ffb9b0fd26ba9dabdc1a4c7ede66874460b8d690072087d66b1",
+        "importer_sha256": "ffa3ea73d16a7ec420ae2c9694ef20d54172f59760f57f636e36aed09267e689",
+        "base_commit": "4246d1217d4a58cdf409789c03567c9a30a80fdd",
+        "policyengine_core": "3.42.0"
+      },
+      "excluded_outputs_untouched": true,
+      "excluded_outputs_rechecked": [
+        {
+          "scenario_id": "scenario_002",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_238_19": 1890.300048828125,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it. The engine gives $1,890.30, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+        },
+        {
+          "scenario_id": "scenario_005",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 106505.8984375,
+          "value_on_2_238_19": 108525.578125,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle. The engine gives $108,525.58, unchanged from policyengine-us 2.173.0, and the record keeps its decided $106,505.90."
+        },
+        {
+          "scenario_id": "scenario_020",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 68056.7109375,
+          "value_on_2_238_19": 68334.734375,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on whether federal income tax before refundable credits includes the net investment income tax, which the output's definition does not say (reference_depends_on_unlisted_input). The engine gives $68,334.73, unchanged from policyengine-us 2.173.0, and the record keeps its decided $68,056.71."
+        },
+        {
+          "scenario_id": "scenario_023",
+          "variable": "snap",
+          "kept_value": 461.3397216796875,
+          "value_on_2_238_19": 408.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle. The engine gives $408.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $461.34."
+        },
+        {
+          "scenario_id": "scenario_052",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 104211.40625,
+          "value_on_2_238_19": 104225.2578125,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle. The engine gives $104,225.26, unchanged from policyengine-us 2.173.0, and the record keeps its decided $104,211.41."
+        },
+        {
+          "scenario_id": "scenario_056",
+          "variable": "snap",
+          "kept_value": 1140.0,
+          "value_on_2_238_19": 95.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on weekly_hours_worked_before_lsr and whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input). The engine gives $95.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $1,140.00."
+        },
+        {
+          "scenario_id": "scenario_057",
+          "variable": "snap",
+          "kept_value": 2669.217041015625,
+          "value_on_2_238_19": 2628.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input). The engine gives $2,628.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $2,669.22."
+        },
+        {
+          "scenario_id": "scenario_080",
+          "variable": "snap",
+          "kept_value": 3596.039794921875,
+          "value_on_2_238_19": 3240.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the engine value is the record's corrected value, so its defect (r30_snap_heat_and_eat_sua) stays fixed, but the 2026-09-29 recheck found the output indeterminate on the stated facts, a second reason that a new engine does not settle. The engine gives $3,240.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $3,596.04."
+        },
+        {
+          "scenario_id": "scenario_081",
+          "variable": "state_income_tax_before_refundable_credits",
+          "kept_value": 8238.40625,
+          "value_on_2_238_19": 8232.900390625,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the record still names a second unlisted-input reason (r23_ma_interest_source) that an engine release does not settle. The engine gives $8,232.90, unchanged from policyengine-us 2.173.0, and the record keeps its decided $8,238.41."
+        },
+        {
+          "scenario_id": "scenario_093",
+          "variable": "state_income_tax_before_refundable_credits",
+          "kept_value": 3388.24560546875,
+          "value_on_2_238_19": 3341.24560546875,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference still depends on household_scope_dependent_returns (whether the income tax outputs cover only the head and spouse's return or also the dependent's own MO-1040; reference_depends_on_unlisted_input, d1022). The engine gives $3,341.25, unchanged from policyengine-us 2.173.0, and the record keeps its decided $3,388.25."
+        },
+        {
+          "scenario_id": "scenario_100",
+          "variable": "snap",
+          "kept_value": 8625.8896484375,
+          "value_on_2_238_19": 6924.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input). The engine gives $6,924.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $8,625.89."
+        },
+        {
+          "scenario_id": "scenario_107",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_238_19": 211.232421875,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $211.23, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+        },
+        {
+          "scenario_id": "scenario_108",
+          "variable": "state_refundable_credits",
+          "kept_value": 271.3916015625,
+          "value_on_2_238_19": 442.5094299316406,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference still depends on the unlisted source and taxability of survivor benefits other than Social Security (reference_depends_on_unlisted_input). The engine gives $442.51, unchanged from policyengine-us 2.173.0, and the record keeps its decided $271.39."
+        },
+        {
+          "scenario_id": "scenario_112",
+          "variable": "snap",
+          "kept_value": 287.68316650390625,
+          "value_on_2_238_19": 0.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference still depends on weekly_hours_worked_before_lsr (reference_depends_on_unlisted_input). The engine gives $0.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $287.68."
+        },
+        {
+          "scenario_id": "scenario_118",
+          "variable": "snap",
+          "kept_value": 2903.9404296875,
+          "value_on_2_238_19": 2400.0,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference depends on whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input). The engine gives $2,400.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $2,903.94."
+        },
+        {
+          "scenario_id": "scenario_120",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 40021.81640625,
+          "value_on_2_238_19": 40330.20703125,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the record still names unlisted-input reasons (r25_niit_in_federal_output and the state income tax withheld reading for Connecticut SALT) that an engine release does not settle. The engine gives $40,330.21, unchanged from policyengine-us 2.173.0, and the record keeps its decided $40,021.82."
+        },
+        {
+          "scenario_id": "scenario_121",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_238_19": 886.3175659179688,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $886.32, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+        },
+        {
+          "scenario_id": "scenario_121",
+          "variable": "state_income_tax_before_refundable_credits",
+          "kept_value": 0.0,
+          "value_on_2_238_19": 212.23350524902344,
+          "reason": "Stays excluded on policyengine-us 2.238.19: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $212.23, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+        }
+      ],
+      "regenerated_exclusions": [],
+      "new_exclusions": [
+        {
+          "scenario_id": "scenario_005",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 36044.0,
+          "alternative_value": 35896.25,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_005",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 40975.25390625,
+          "alternative_value": 41923.33984375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_007",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3707.695068359375,
+          "alternative_value": 7235.6953125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_007",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 661.3170166015625,
+          "alternative_value": 551.0770263671875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_008",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 264.80999755859375,
+          "alternative_value": 262.2662048339844,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_008",
+          "variable": "state_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 5842.39990234375,
+          "alternative_value": 5792.39990234375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_009",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 8348.0,
+          "alternative_value": 10388.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_009",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4590.0,
+          "alternative_value": 4570.875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_009",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2190.510009765625,
+          "alternative_value": 2180.53515625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_015",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2969.1259765625,
+          "alternative_value": 2719.52587890625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_015",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3442.5,
+          "alternative_value": 3283.3798828125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_015",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1236.3267822265625,
+          "alternative_value": 1174.966796875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_018",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 5211.05078125,
+          "alternative_value": 4131.05078125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_018",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 5202.38232421875,
+          "alternative_value": 4513.88232421875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_018",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1137.30224609375,
+          "alternative_value": 1048.8697509765625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_022",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1968.805419921875,
+          "alternative_value": 2462.2099609375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_023",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 643.43359375,
+          "alternative_value": 613.43359375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_023",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1561.1168212890625,
+          "alternative_value": 1534.266845703125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_023",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 12.776718139648438,
+          "alternative_value": 6.7767181396484375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_023",
+          "variable": "state_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 95.15400695800781,
+          "alternative_value": 97.90766143798828,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_025",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 7031.03564453125,
+          "alternative_value": 10232.9755859375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_025",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1916.606201171875,
+          "alternative_value": 1737.856201171875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_028",
+          "variable": "federal_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3274.927978515625,
+          "alternative_value": 2202.927734375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_036",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4926.39990234375,
+          "alternative_value": 10848.400390625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_036",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1724.155029296875,
+          "alternative_value": 1673.5679931640625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_037",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1649.2513427734375,
+          "alternative_value": 1287.2513427734375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_037",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3208.668701171875,
+          "alternative_value": 3009.768798828125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_037",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1148.69921875,
+          "alternative_value": 1044.959228515625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_042",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2361.96484375,
+          "alternative_value": 2377.712890625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_046",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 499.71484375,
+          "alternative_value": 0.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_046",
+          "variable": "federal_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 670.1494140625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_046",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 7038.0,
+          "alternative_value": 6120.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_046",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2739.135009765625,
+          "alternative_value": 1761.295166015625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_049",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 30702.58984375,
+          "alternative_value": 29646.58984375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_049",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 15134.5,
+          "alternative_value": 15037.900390625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_051",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2620.0,
+          "alternative_value": 2260.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_051",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3060.0,
+          "alternative_value": 2830.5,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_052",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 20939.0,
+          "alternative_value": 20821.5,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_053",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 5903.109375,
+          "alternative_value": 5256.24169921875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_053",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 5123.10400390625,
+          "alternative_value": 4740.60400390625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_053",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2186.05712890625,
+          "alternative_value": 1921.0570068359375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_055",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 25238.578125,
+          "alternative_value": 25478.578125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_062",
+          "variable": "self_employment_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 677.2210693359375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_064",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4441.455078125,
+          "alternative_value": 6441.455078125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_064",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 7443.0673828125,
+          "alternative_value": 7323.7275390625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_064",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4499.41259765625,
+          "alternative_value": 5505.13671875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_070",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1979.9605712890625,
+          "alternative_value": 1943.9605712890625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_070",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2907.0,
+          "alternative_value": 2884.0498046875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_070",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1650.561279296875,
+          "alternative_value": 1635.7113037109375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_072",
+          "variable": "state_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 381.81134033203125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_073",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 74.1100082397461,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_074",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 38.400001525878906,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_076",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 19611.80078125,
+          "alternative_value": 23354.80078125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_076",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 6828.34423828125,
+          "alternative_value": 7509.97705078125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_082",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 9579.767578125,
+          "alternative_value": 9564.9169921875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_086",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3255.5478515625,
+          "alternative_value": 4933.837890625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_086",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4743.0,
+          "alternative_value": 4623.66015625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_086",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2078.958740234375,
+          "alternative_value": 2001.11474609375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_088",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 186.1999969482422,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_089",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 6819.7119140625,
+          "alternative_value": 6747.7119140625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_089",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 5039.91015625,
+          "alternative_value": 4994.01025390625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_089",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3219.935302734375,
+          "alternative_value": 3195.995361328125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_091",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1349.998779296875,
+          "alternative_value": 1133.998779296875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_091",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2065.5,
+          "alternative_value": 1927.800048828125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_091",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 790.9827270507812,
+          "alternative_value": 701.2227783203125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_093",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 12469.5,
+          "alternative_value": 12393.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_099",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 10711.484375,
+          "alternative_value": 9551.4853515625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_099",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 14767.5,
+          "alternative_value": 14320.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_099",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4615.48388671875,
+          "alternative_value": 4373.85986328125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_100",
+          "variable": "federal_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 822.2882690429688,
+          "alternative_value": 596.6882934570312,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_100",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 452.47613525390625,
+          "alternative_value": 409.33013916015625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_100",
+          "variable": "state_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 164.45765686035156,
+          "alternative_value": 119.33766174316406,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_101",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 13418.599609375,
+          "alternative_value": 12996.2001953125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_101",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 7879.5,
+          "alternative_value": 7732.6201171875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_102",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 6104.09619140625,
+          "alternative_value": 6056.09619140625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_102",
+          "variable": "head_medicaid_eligible",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 1.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_102",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 6670.7998046875,
+          "alternative_value": 6640.19970703125,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_102",
+          "variable": "spouse_medicaid_eligible",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 1.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_102",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 2461.869873046875,
+          "alternative_value": 2445.909912109375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_110",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 25747.7734375,
+          "alternative_value": 25387.7734375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_110",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 7650.0,
+          "alternative_value": 7535.25,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_110",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4236.8076171875,
+          "alternative_value": 4263.04296875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_112",
+          "variable": "federal_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 453.09600830078125,
+          "alternative_value": 589.5992431640625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_112",
+          "variable": "self_employment_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 271.287353515625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_119",
+          "variable": "federal_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 3366.07373046875,
+          "alternative_value": 2094.07373046875,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_119",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4207.5,
+          "alternative_value": 4054.5,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_119",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1756.681396484375,
+          "alternative_value": 1557.44140625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_120",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 13496.1552734375,
+          "alternative_value": 13417.9150390625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_120",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 11919.0576171875,
+          "alternative_value": 11948.0869140625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_121",
+          "variable": "payroll_tax",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1963.3724365234375,
+          "alternative_value": 1795.072509765625,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_121",
+          "variable": "snap",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 0.0,
+          "alternative_value": 3420.0,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_122",
+          "variable": "federal_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 4746.66162109375,
+          "alternative_value": 4866.66162109375,
+          "decided_on": "2026-12-18"
+        },
+        {
+          "scenario_id": "scenario_122",
+          "variable": "state_income_tax_before_refundable_credits",
+          "reason_code": "reference_depends_on_unlisted_input",
+          "frozen_value": 1034.990478515625,
+          "alternative_value": 1143.243408203125,
+          "decided_on": "2026-12-18"
+        }
+      ],
+      "changed": [
+        {
+          "scenario_id": "scenario_064",
+          "variable": "state_income_tax_before_refundable_credits",
+          "frozen": 4605.9970703125,
+          "previous": 4500.5888671875,
+          "regenerated": 4499.41259765625,
+          "cause": "wi_standard_deduction_11879",
+          "basis": "PolicyEngine/policyengine-us#11879 (Compute the Wisconsin standard deduction from the Department of Revenue's table) computes wi_standard_deduction the way Wisconsin's Form 1 Standard Deduction Table does: from the midpoint of the filer's $500 income band, rounded to whole dollars, where earlier engines applied the phase-out to exact income. Wisconsin's 2025 Form 1 instructions (line 8, page 15) send most filers to that table (page 35). On policyengine-us 2.238.19, this married-filing-jointly household's Wisconsin income of $112,861.41 falls in the $112,500 to under $113,000 band, so its standard deduction rises from $9,261.80 on policyengine-us 2.173.0 to $9,284, the amount the Department's 2026 Standard Deduction Table lists for that band (2026 Form 1 instructions, page 36), lowering Wisconsin taxable income from $100,099.60 to $100,077.41 and state income tax before refundable credits from $4,500.59 to $4,499.41. d4067 authorizes this correction."
+        },
+        {
+          "scenario_id": "scenario_077",
+          "variable": "snap",
+          "frozen": 0.0,
+          "previous": 0.0,
+          "regenerated": 288.0,
+          "cause": "la_snap_11908",
+          "basis": "PolicyEngine/policyengine-us#11908 changes Louisiana SNAP for this single adult. The earlier engine gave $0. On policyengine-us 2.238.19 the annual benefit is $288 ($24 a month for twelve months). Max approved scoring the corrected value in d4418 on 2026-12-18. The benchmark retains its FY2026 SNAP parameter holds."
+        },
+        {
+          "scenario_id": "scenario_091",
+          "variable": "state_income_tax_before_refundable_credits",
+          "frozen": 843.6614990234375,
+          "previous": 789.811767578125,
+          "regenerated": 790.9827270507812,
+          "cause": "wi_standard_deduction_11879",
+          "basis": "PolicyEngine/policyengine-us#11879 (Compute the Wisconsin standard deduction from the Department of Revenue's table) computes wi_standard_deduction the way Wisconsin's Form 1 Standard Deduction Table does: from the midpoint of the filer's $500 income band, rounded to whole dollars, where earlier engines applied the phase-out to exact income. Wisconsin's 2025 Form 1 instructions (line 8, page 15) send most filers to that table (page 35). On policyengine-us 2.238.19, this single filer's Wisconsin income of $34,031.56 falls in the $34,000 to under $34,500 band, so the standard deduction falls from $12,290.61 on policyengine-us 2.173.0 to $12,264, the amount the Department's 2026 Standard Deduction Table lists for that band (2026 Form 1 instructions, page 35), raising Wisconsin taxable income from $21,040.95 to $21,067.56 and state income tax before refundable credits from $789.81 to $790.98. d4067 authorizes this correction."
+        },
+        {
+          "scenario_id": "scenario_095",
+          "variable": "state_refundable_credits",
+          "frozen": 0.0,
+          "previous": 0.0,
+          "regenerated": 265.6000061035156,
+          "cause": "nj_childless_eitc_10525",
+          "basis": "PolicyEngine/policyengine-us#10525 (Apply federal EITC rules to Maryland, Maine, and New Jersey and correct New Jersey's match) removes a second income test from nj_eitc. N.J.S.A. 54A:4-7(a)(4), as amended by P.L. 2021, c.130, pays a filer with no qualifying child who meets every federal requirement except age a credit based on the federal maximum for such filers. Earlier engines also required the filer's phased-in federal credit to exceed its phase-out. This 73-year-old filer's phased-in credit of $298.49 is below the $338.66 phase-out, so policyengine-us 2.173.0 gave $0. On policyengine-us 2.238.19 the credit is 40% of the $664 federal maximum for a filer with no qualifying child, $265.60. The law was in force before the July 3, 2026 freeze, so the $0 was an engine defect. The owner approved the change on 2026-12-16. d4254 authorizes this correction."
+        }
+      ]
     }
   ],
-  "regenerated_at_utc": "2026-12-06T22:03:06.533785+00:00"
+  "regenerated_at_utc": "2026-12-19T16:51:30.628008+00:00"
 }

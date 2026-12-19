@@ -1,0 +1,907 @@
+{
+  "resolutions": {
+    "us__scenario_077__snap": {
+      "case_failure_source": "llm_error",
+      "case_failure_subtype": "categorical_eligibility",
+      "decided_by": "developer",
+      "decided_on": "2026-12-18",
+      "decision": "d4418",
+      "models": [
+        {
+          "diagnosis": "Rejected the household at the 130% FPL gross income limit and stated that Louisiana does not use BBCE to raise the gross test; Louisiana's TANF non-cash BBCE sets a 200% FPL gross limit ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec) with no net-income test, qualifying this one-person unit ($2,167.18/month gross) for the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-fable-5"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-fable-5.1"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-fable-5.2"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-haiku-4.5"
+        },
+        {
+          "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-haiku-5.5"
+        },
+        {
+          "diagnosis": "Rejected the household at the 130% FPL gross income limit and stated that Louisiana BBCE leaves the gross limit at 130% FPL; Louisiana's TANF non-cash BBCE sets a 200% FPL gross limit ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec) with no net-income test, qualifying this one-person unit ($2,167.18/month gross) for the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-opus-4.7"
+        },
+        {
+          "diagnosis": "Recognized Louisiana's 200% FPL BBCE, but inferred unlisted shelter costs from a mortgage balance and applied medical and dependent-care deductions unavailable to a non-elderly, non-disabled 37-year-old with no dependents, then output $4,218/year ($351.50/month), above the $298/month one-person maximum allotment; with $1,525/month countable net income, only the $24/month FY2026 minimum allotment ($288/year) applies.",
+          "failure_source": "llm_error",
+          "failure_subtype": "taxable_income_or_deductions",
+          "model": "claude-opus-4.8"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-opus-5"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-opus-5.5"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "claude-sonnet-4.6"
+        },
+        {
+          "diagnosis": "Reduced countable SNAP earned income by offsetting wages with -$7,968 in capital losses to estimate $1,656/year ($138/month); SNAP does not deduct capital losses from earned income, leaving $1,525/month countable net income and only the $24/month FY2026 minimum allotment ($288/year) under Louisiana's 200% FPL BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "taxable_income_or_deductions",
+          "model": "claude-sonnet-5"
+        },
+        {
+          "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "claude-sonnet-5.5"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "deepseek-v4-flash-0731"
+        },
+        {
+          "diagnosis": "Returned $0 because countable net income ($1,525/month) exceeds the 100% FPL net limit and 30% of net income ($458) exceeds the $298 maximum allotment; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "deepseek-v4-pro"
+        },
+        {
+          "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "deepseek-v4-pro-0813"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "deepseek-v4.1-flash"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "ergo-1.0"
+        },
+        {
+          "diagnosis": "Recognized that monthly gross income ($2,167.18) passes the 200% FPL gross test, then disqualified the household under the 100% FPL net-income limit; Louisiana's TANF non-cash BBCE waives the net-income test and grants categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-3-flash-preview"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-3.1-flash-lite-preview"
+        },
+        {
+          "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-3.1-pro-preview"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-3.5-flash"
+        },
+        {
+          "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "gemini-3.6-flash"
+        },
+        {
+          "diagnosis": "Submitted $276/year (matching FY2025's $23/month minimum allotment instead of FY2026's $24/month, $288/year) while its explanation contradicted the numeric value and concluded value = 0 by applying a net-income eligibility cutoff that Louisiana's 200% FPL TANF non-cash BBCE waives.",
+          "failure_source": "llm_error",
+          "failure_subtype": "other",
+          "model": "gemini-3.7-flash"
+        },
+        {
+          "diagnosis": "Returned $0 because countable net income ($1,525/month) exceeds the 100% FPL net limit and 30% of net income ($458) exceeds the $298 maximum allotment; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-3.8-flash"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-4-argon"
+        },
+        {
+          "diagnosis": "Rejected the household under the federal 130% FPL gross limit, the 100% FPL net-income limit, and the benefit phase-out threshold; Louisiana's TANF non-cash BBCE uses a 200% FPL gross limit with no net-income test, qualifying this one-person unit ($2,167.18/month gross) for the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-4-carbon"
+        },
+        {
+          "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-4-hydrogen"
+        },
+        {
+          "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gemini-4-neon"
+        },
+        {
+          "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "glm-5.2"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "glm-5.3"
+        },
+        {
+          "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-5.4-mini"
+        },
+        {
+          "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-5.4-nano"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-5.5"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-5.6-luna"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-5.6-sol"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-5.6-terra"
+        },
+        {
+          "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6-astra"
+        },
+        {
+          "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6-luna"
+        },
+        {
+          "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "gpt-6-sol"
+        },
+        {
+          "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6.1-sol"
+        },
+        {
+          "diagnosis": "Disqualified the household under the 100% FPL SNAP net-income limit after deductions; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6.2-astra"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6.2-sol"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "gpt-6.3-astra"
+        },
+        {
+          "diagnosis": "Asserted a $2,400/year ($200/month) SNAP benefit without applying SNAP deductions or the allotment formula; after the 20% earned-income and standard deductions, countable net income is $1,525/month (30% = $458 > $298 maximum allotment), so this Louisiana BBCE one-person unit receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "other",
+          "model": "grok-4.3"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "grok-4.5"
+        },
+        {
+          "diagnosis": "Applied Louisiana's 200% FPL BBCE and the one-person minimum SNAP allotment correctly, but used FY2025's $23/month minimum ($276/year) instead of the held FY2026 $24/month minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "grok-4.6"
+        },
+        {
+          "diagnosis": "Returned $0 because countable net income ($1,525/month) exceeds the 100% FPL net limit and 30% of net income ($458) exceeds the $298 maximum allotment; Louisiana's 200% FPL TANF non-cash BBCE waives the net-income test and pays categorically eligible one-person units the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "grok-4.7"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "grok-build-0.1"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "inkling"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "kimi-k2.6"
+        },
+        {
+          "diagnosis": "Returned $0 after finding that 30% of countable net income ($1,525/month, $458 expected contribution) exceeds the $298/month one-person maximum allotment, omitting the held FY2026 $24/month minimum allotment ($288/year) paid to categorically eligible one- and two-person households under Louisiana's 200% FPL TANF non-cash BBCE.",
+          "failure_source": "llm_error",
+          "failure_subtype": "thresholds_rates",
+          "model": "kimi-k3"
+        },
+        {
+          "diagnosis": "Disqualified the household using an outdated $1,255/month gross limit and falsely stated that $320 in bank assets exceeded a $2,000 asset limit; under Louisiana's 200% FPL TANF non-cash BBCE (vehicle excluded, $320 bank assets, $2,167.18/month gross below $2,608.33-$2,660/month), this one-person unit qualifies for the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "minimax-m3"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "muse-spark-1.3"
+        },
+        {
+          "diagnosis": "Rejected eligibility under the federal 130% FPL gross and 100% FPL net income tests instead of applying Louisiana's 200% FPL TANF non-cash BBCE (no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "muse-wonder"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "ox-alpha"
+        },
+        {
+          "diagnosis": "Rejected eligibility at the federal 130% FPL gross income limit instead of applying Louisiana's 200% FPL TANF non-cash BBCE ($2,608.33/month Jan-Sep, $2,660/month Oct-Dec, no net-income test), under which this one-person unit ($2,167.18/month gross) receives the $24/month FY2026 minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "qwen-3.7-max"
+        },
+        {
+          "diagnosis": "Defaulted to $0 without applying Louisiana's 200% FPL TANF non-cash BBCE ($2,167.18/month gross vs. $2,608.33-$2,660/month limit, no net-income test, $320 countable assets) or the held FY2026 $24/month one-person minimum allotment ($288/year).",
+          "failure_source": "llm_error",
+          "failure_subtype": "categorical_eligibility",
+          "model": "qwen3.8-max"
+        }
+      ],
+      "prompt_sha256": "b11ee7dbef101ae61f65396bcf7918da8351328a4895c32e79b1225ccbd6806d",
+      "rationale": "This one-person Louisiana household qualifies for SNAP under Louisiana's TANF non-cash Broad-Based Categorical Eligibility (BBCE), which sets a 200% FPL gross income limit ($2,608.33/month Jan-Sep and $2,660/month Oct-Dec) with no net-income test; monthly gross wages are $2,167.18 and countable assets are $320 (vehicle excluded). Although 30% of countable monthly net income ($1,525, giving a $458 expected contribution) exceeds the $298 one-person maximum allotment, categorically eligible one- and two-person households receive the $24/month minimum allotment under the held FY2026 schedule, or $288 for 2026 (PolicyEngine US #11908).",
+      "reference": 288.0,
+      "ruling_key": "3becd14d",
+      "supersedes": {
+        "judged_at_utc": "2026-08-22T16:33:48.610178+00:00",
+        "prompt_sha256": "42cd315c4574a478c9f5ad080d0c1020c3900f0706793796c24be4bd13691110",
+        "reference": 0.0,
+        "sha256": {
+          "prompt.md": "42cd315c4574a478c9f5ad080d0c1020c3900f0706793796c24be4bd13691110",
+          "verdict.json": "a9c625950a6df86d4d71c926ed932aa92f4a86f3d272012e9242f57ce95998d5",
+          "verdict.meta.json": "655012b9e5b2b10324079497dc335ce6a68b2c81c9d7e76c1b53a4ae8537bd17"
+        },
+        "wrong_models": [
+          "claude-opus-4.8",
+          "claude-sonnet-5",
+          "gemini-3.7-flash",
+          "grok-4.3",
+          "grok-4.6"
+        ]
+      },
+      "wrong_models": [
+        "claude-fable-5",
+        "claude-fable-5.1",
+        "claude-fable-5.2",
+        "claude-haiku-4.5",
+        "claude-haiku-5.5",
+        "claude-opus-4.7",
+        "claude-opus-4.8",
+        "claude-opus-5",
+        "claude-opus-5.5",
+        "claude-sonnet-4.6",
+        "claude-sonnet-5",
+        "claude-sonnet-5.5",
+        "deepseek-v4-flash-0731",
+        "deepseek-v4-pro",
+        "deepseek-v4-pro-0813",
+        "deepseek-v4.1-flash",
+        "ergo-1.0",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.1-pro-preview",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-4-argon",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "glm-5.2",
+        "glm-5.3",
+        "gpt-5.4-mini",
+        "gpt-5.4-nano",
+        "gpt-5.5",
+        "gpt-5.6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-6-astra",
+        "gpt-6-luna",
+        "gpt-6-sol",
+        "gpt-6.1-sol",
+        "gpt-6.1-terra",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "grok-4.3",
+        "grok-4.5",
+        "grok-4.6",
+        "grok-4.7",
+        "grok-build-0.1",
+        "inkling",
+        "kimi-k2.6",
+        "kimi-k3",
+        "minimax-m3",
+        "muse-spark-1.3",
+        "muse-wonder",
+        "ox-alpha",
+        "qwen-3.7-max",
+        "qwen3.8-max"
+      ]
+    },
+    "us__scenario_095__state_refundable_credits": {
+      "case_failure_source": "llm_error",
+      "case_failure_subtype": "state_local_rule",
+      "decided_by": "developer",
+      "decided_on": "2026-12-16",
+      "decision": "d4254",
+      "models": [
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-fable-5"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-fable-5.1"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-fable-5.2"
+        },
+        {
+          "diagnosis": "Included nontaxable Social Security benefits ($14,022) in a $29,605 total-income figure and concluded EITC phased out; federal AGI excludes those benefits ($15,286.89, below the $19,540 childless limit), and N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) pays eligible childless filers aged 18+ 40% of the $664 federal maximum, or $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "credit_phaseout",
+          "model": "claude-haiku-4.5"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-haiku-5.5"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-opus-4.7"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-opus-4.8"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-opus-5"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-opus-5.5"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-sonnet-4.6"
+        },
+        {
+          "diagnosis": "Included nontaxable Social Security ($14,022) in the EITC phase-out test and applied the federal age-65 upper cap to New Jersey's credit; federal AGI is $15,286.89 (below $19,540), and N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) eliminates the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-sonnet-5"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "claude-sonnet-5.5"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "deepseek-v4-flash-0731"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC ($265.60 under N.J.S.A. 54A:4-7(a)(4), 40% of the $664 federal childless maximum) and instead awarded $1,500 under the NJ ANCHOR homeowner property-tax program, inferring homeownership and property-tax eligibility from a $31,000 mortgage balance despite $0 in listed property taxes and treating ANCHOR as an NJ-1040 refundable income-tax credit.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "deepseek-v4-pro"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "deepseek-v4-pro-0813"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "deepseek-v4.1-flash"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "ergo-1.0"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3-flash-preview"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.1-flash-lite-preview"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.1-pro-preview"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.5-flash"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.6-flash"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.7-flash"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-3.8-flash"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-4-argon"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-4-carbon"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-4-hydrogen"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gemini-4-neon"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "glm-5.2"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "glm-5.3"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-5.4-mini"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-5.4-nano"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-5.5"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-5.6-luna"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-5.6-sol"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-5.6-terra"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6-astra"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6-luna"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6-sol"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6.1-sol"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6.2-astra"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6.2-sol"
+        },
+        {
+          "diagnosis": "Recognized that New Jersey removes the federal upper age limit for childless EITC filers, but calculated 40% of a hypothetical federal phased-in credit (7.65% of net self-employment earnings) instead of 40% of the $664 federal childless maximum mandated by N.J.S.A. 54A:4-7(a)(4), which yields $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "gpt-6.3-astra"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "grok-4.3"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "grok-4.5"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "grok-4.6"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "grok-4.7"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "grok-build-0.1"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "inkling"
+        },
+        {
+          "diagnosis": "The response omitted a value for refundable credits.",
+          "failure_source": "parse_contract_failure",
+          "failure_subtype": "missing_output",
+          "model": "kimi-k2.6"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "kimi-k3"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "minimax-m3"
+        },
+        {
+          "diagnosis": "Tied New Jersey EITC strictly to actual federal EITC eligibility (which is $0 at age 73 with no qualifying child); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC independently to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "muse-spark-1.3"
+        },
+        {
+          "diagnosis": "Applied the federal childless EITC age-65 upper cap to deny New Jersey EITC to this 73-year-old filer; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) removes the upper age cap for childless NJ EITC filers aged 18+ and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "muse-wonder"
+        },
+        {
+          "diagnosis": "Treated New Jersey's EITC as 30% of an actual federal EITC (combining an outdated state match rate with the federal age-65 eligibility bar); N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum, yielding $265.60.",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "ox-alpha"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "qwen-3.7-max"
+        },
+        {
+          "diagnosis": "Omitted New Jersey's childless EITC, returning $0 in state refundable credits; N.J.S.A. 54A:4-7(a)(4) (P.L. 2021, c.130) extends childless NJ EITC to filers aged 18+ with no upper age cap and pays 40% of the $664 federal maximum ($265.60).",
+          "failure_source": "llm_error",
+          "failure_subtype": "state_local_rule",
+          "model": "qwen3.8-max"
+        }
+      ],
+      "prompt_sha256": "c9d196f6722b3a414efca5fec188ea84fef9bece80bc65f7750f0eeaf3f2d162",
+      "rationale": "This 73-year-old childless filer qualifies for New Jersey's Earned Income Tax Credit. N.J.S.A. 54A:4-7(a)(4) (as amended by P.L. 2021, c.130) removes the federal age-65 upper cap for childless filers aged 18+ and bases the state credit on the federal maximum for a childless worker. With $3,901.89 in net earned income and $15,286.89 in federal AGI (under the $19,540 limit), New Jersey pays 40% of $664, giving $265.60 in refundable credits.",
+      "reference": 265.6000061035156,
+      "ruling_key": "5a3402ee",
+      "supersedes": {
+        "judged_at_utc": "2026-12-15T10:30:25.980861+00:00",
+        "prompt_sha256": "f0062402776b9de1fe5843ecb1f9852905e82ac012c67bb754d8211172867bea",
+        "reference": 0.0,
+        "sha256": {
+          "claude.transcript.jsonl": "5cee89355c788ed8a9c9443ca935eea1fc373facfa435c6185603622e3c81731",
+          "verdict.json": "58f0a32cb8f3d740f2fec1892b13f02df419d584ea377d733bd943b37b95e19a",
+          "verdict.meta.json": "fd04182d02dc423945a01f3f3dbb0f8321e84a1f2fb4e8b3842d419b4df0b733"
+        },
+        "wrong_models": [
+          "claude-fable-5.2",
+          "deepseek-v4-pro",
+          "gemini-4-hydrogen",
+          "gemini-4-neon",
+          "gpt-6-astra",
+          "gpt-6.1-sol",
+          "gpt-6.2-astra",
+          "gpt-6.2-sol",
+          "gpt-6.3-astra",
+          "kimi-k2.6"
+        ]
+      },
+      "wrong_models": [
+        "claude-fable-5",
+        "claude-fable-5.1",
+        "claude-fable-5.2",
+        "claude-haiku-4.5",
+        "claude-haiku-5.5",
+        "claude-opus-4.7",
+        "claude-opus-4.8",
+        "claude-opus-5",
+        "claude-opus-5.5",
+        "claude-sonnet-4.6",
+        "claude-sonnet-5",
+        "claude-sonnet-5.5",
+        "deepseek-v4-flash-0731",
+        "deepseek-v4-pro",
+        "deepseek-v4-pro-0813",
+        "deepseek-v4.1-flash",
+        "ergo-1.0",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.1-pro-preview",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
+        "gemini-4-argon",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "glm-5.2",
+        "glm-5.3",
+        "gpt-5.4-mini",
+        "gpt-5.4-nano",
+        "gpt-5.5",
+        "gpt-5.6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-6-astra",
+        "gpt-6-luna",
+        "gpt-6-sol",
+        "gpt-6.1-sol",
+        "gpt-6.1-terra",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "grok-4.3",
+        "grok-4.5",
+        "grok-4.6",
+        "grok-4.7",
+        "grok-build-0.1",
+        "inkling",
+        "kimi-k2.6",
+        "kimi-k3",
+        "minimax-m3",
+        "muse-spark-1.3",
+        "muse-wonder",
+        "ox-alpha",
+        "qwen-3.7-max",
+        "qwen3.8-max"
+      ]
+    }
+  },
+  "review": {
+    "approved": true,
+    "candidate_sha256": "123dc8702186b81a64e03a7decaec3ffa79223ea707a7995d954b90adb38921a",
+    "independent": true,
+    "reviewed_by": "Gemini 4 Carbon High",
+    "reviewed_on": "2026-12-19"
+  },
+  "schema_version": 1
+}

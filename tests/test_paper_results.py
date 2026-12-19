@@ -40,11 +40,12 @@ from tests.second_engine_upgrade import (
 )
 
 
-def test_frozen_roster_has_58_display_names_and_release_dates():
+def test_frozen_roster_has_display_names_and_release_dates():
     roster = {row["model"] for row in r.model_stats}
-
-    assert len(roster) == 58
+    assert len(roster) == 59
+    assert "gpt-6.3-astra" in roster
     assert set(MODEL_DISPLAY_NAMES) == roster
+    assert MODEL_DISPLAY_NAMES["gpt-6.3-astra"] == "GPT-6.3 Astra"
     assert roster <= set(MODEL_RELEASE_DATES)
     assert MODEL_DISPLAY_NAMES["ergo-1.0"] == "Ergo 1.0"
     assert MODEL_RELEASE_DATES["ergo-1.0"] == "2026-12-01"
@@ -208,17 +209,17 @@ def test_parse_contract_failure_counts_come_from_frozen_dashboard():
     # there: 668.
     assert r.parse_contract_failure_counts == Counter(
         {
-            "kimi-k2.6": 396,
-            "glm-5.2": 136,
-            "glm-5.3": 75,
-            "kimi-k3": 61,
+            "kimi-k2.6": 331,
+            "glm-5.2": 124,
+            "glm-5.3": 69,
+            "kimi-k3": 52,
         }
     )
-    assert r.parse_contract_failure_count == 668
-    assert r.parse_contract_failure_count_fmt == "668"
-    # 668 of the 58-model board's 112,172 scored answers (58 x 1,934).
-    assert r.n_canonical_rows == 112_172
-    assert r.parse_contract_failure_pct_fmt == "0.6"
+    assert r.parse_contract_failure_count == 576
+    assert r.parse_contract_failure_count_fmt == "576"
+    # 576 of the 59-model board's 108,619 scored answers (59 x 1,841).
+    assert r.n_canonical_rows == 108_619
+    assert r.parse_contract_failure_pct_fmt == "0.5"
 
 
 def test_audit_universe_counts_come_from_frozen_rows_and_annotations():
@@ -240,21 +241,21 @@ def test_audit_universe_counts_come_from_frozen_rows_and_annotations():
     # bounded score below full, and its exclusion of scenario_122's state
     # refundable credits (decision d2180) takes out that output's 9 annotated
     # misses: 9,132, 9,128 and 2,497.
-    assert r.audit_annotated_row_count == 9_673
-    assert r.audit_annotated_row_count_fmt == "9,673"
+    assert r.audit_annotated_row_count == 6_480
+    assert r.audit_annotated_row_count_fmt == "6,480"
     assert r.audit_selection_rule == ("rows whose legacy threshold score is below 1")
-    assert r.exact_match_miss_count == 9_669
-    assert r.exact_match_miss_count_fmt == "9,669"
-    assert r.annotated_exact_miss_count == 9_669
-    assert r.annotated_exact_miss_count_fmt == "9,669"
-    assert r.annotated_exact_hit_count == 4
-    assert r.annotated_exact_hit_count_fmt == "4"
-    assert r.unannotated_below_full_bounded_score_count == 3_014
-    assert r.unannotated_below_full_bounded_score_count_fmt == "3,014"
+    assert r.exact_match_miss_count == 6_477
+    assert r.exact_match_miss_count_fmt == "6,477"
+    assert r.annotated_exact_miss_count == 6_477
+    assert r.annotated_exact_miss_count_fmt == "6,477"
+    assert r.annotated_exact_hit_count == 3
+    assert r.annotated_exact_hit_count_fmt == "3"
+    assert r.unannotated_below_full_bounded_score_count == 2_090
+    assert r.unannotated_below_full_bounded_score_count_fmt == "2,090"
 
 
 def test_contract_violations_are_counted_both_ways():
-    """668 scored rows never parsed a number (rows on excluded outputs are outside
+    """576 scored rows never parsed a number (rows on excluded outputs are outside
     every count); 59 more parsed a number but carry no explanation.
     The manuscript reports both, not just the first."""
     assert dict(r.explanation_missing_counts) == {
@@ -263,7 +264,7 @@ def test_contract_violations_are_counted_both_ways():
         "claude-haiku-4.5": 1,
     }
     assert r.explanation_missing_count_fmt == "59"
-    assert r.contract_violation_count_fmt == "727"
+    assert r.contract_violation_count_fmt == "635"
     assert r.explanation_missing_breakdown_fmt == (
         "Grok 4.3 (55), Kimi K2.6 (3), and Claude Haiku 4.5 (1)"
     )
@@ -364,16 +365,16 @@ def test_serving_evidence_caption_comes_from_frozen_configuration():
     # Muse Spark 1.3's, GPT-6.1 Terra's and Claude Fable 5.2's supervised runs
     # fingerprint all four fields, and their reasoning setup and timeouts.
     assert r.serving_evidence_pinned_counts == {
-        "answer contract": 29,
-        "request shape": 29,
-        "tool choice": 28,
-        "completion ceiling": 29,
+        "answer contract": 30,
+        "request shape": 30,
+        "tool choice": 29,
+        "completion ceiling": 30,
     }
-    assert summary == {"registry": 29, "run_state": 29}
+    assert summary == {"registry": 29, "run_state": 30}
     assert r.serving_evidence_caption == (
         "Supervised-run fingerprints pin answer contract, request shape, "
-        "and completion ceiling for 29 rows; tool choice for 28 rows; reasoning "
-        "setup and timeouts for 19 rows. Reasoning setup and timeouts for the "
+        "and completion ceiling for 30 rows; tool choice for 29 rows; reasoning "
+        "setup and timeouts for 20 rows. Reasoning setup and timeouts for the "
         "other ten fingerprinted rows, and all fields for the other "
         f"{summary['registry']} rows, are the harness registry as frozen in the "
         "snapshot's serving-configuration file."
@@ -385,50 +386,52 @@ def test_serving_evidence_counts_exclude_legacy_or_unrecorded_fields():
     results.serving_config = deepcopy(r.serving_config)
     fable_evidence = results.serving_config["models"]["claude-fable-5.1"]["evidence"]
 
-    assert results.serving_evidence_pinned_counts["tool choice"] == 28
-    del fable_evidence["legacy_tool_choice_label"]
     assert results.serving_evidence_pinned_counts["tool choice"] == 29
+    del fable_evidence["legacy_tool_choice_label"]
+    assert results.serving_evidence_pinned_counts["tool choice"] == 30
     del fable_evidence["treatment_fingerprint"]["answer_contract"]
-    assert results.serving_evidence_pinned_counts["answer contract"] == 28
+    assert results.serving_evidence_pinned_counts["answer contract"] == 29
 
 
 def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
     table = r.federal_state_joint_accuracy.set_index("Model")
 
-    # Release 20261013's restored outputs include two households' federal and
-    # state refundable credits (scenario_100 and scenario_119), which few
-    # models get jointly right. Release 20261111 excludes scenario_122's state
-    # refundable credits (decision d2180), so the table leaves that household
-    # out: 98 households, down from 99.
-    assert table.loc["Claude Fable 5.1"].tolist() == [100.0, 91.8, 91.8]
-    assert table.loc["Claude Opus 5.5"].tolist() == [100.0, 91.8, 91.8]
-    assert table.loc["GPT-6 Astra"].tolist() == [99.0, 88.8, 88.8]
-    assert table.loc["Muse Wonder"].tolist() == [99.0, 87.8, 87.8]
-    assert table.loc["GPT-6 Sol"].tolist() == [96.9, 86.7, 86.7]
-    assert table.loc["Grok 4.7"].tolist() == [96.9, 87.8, 86.7]
-    assert table.loc["GPT-5.6 Sol"].tolist() == [96.9, 87.8, 86.7]
-    assert table.loc["GPT-6.1 Sol"].tolist() == [98.0, 92.9, 92.9]
-    assert table.loc["Claude Fable 5.2"].tolist() == [100.0, 93.9, 93.9]
+    assert table.loc["Claude Fable 5.1"].tolist() == [100.0, 94.4, 94.4]
+    assert table.loc["Claude Opus 5.5"].tolist() == [100.0, 92.2, 92.2]
+    assert table.loc["GPT-6 Astra"].tolist() == [100.0, 91.1, 91.1]
+    assert table.loc["Muse Wonder"].tolist() == [100.0, 90.0, 90.0]
+    assert table.loc["GPT-6 Sol"].tolist() == [100.0, 90.0, 90.0]
+    assert table.loc["Grok 4.7"].tolist() == [100.0, 88.9, 88.9]
+    assert table.loc["GPT-5.6 Sol"].tolist() == [98.9, 90.0, 90.0]
+    assert table.loc["GPT-6.1 Sol"].tolist() == [100.0, 94.4, 94.4]
+    assert table.loc["Claude Fable 5.2"].tolist() == [100.0, 95.6, 95.6]
+    assert table.loc["GPT-6.3 Astra"].tolist() == [100.0, 94.4, 94.4]
     assert r.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
         "Gemini 4 Neon",
-        "GPT-6.2 Astra",
-        "GPT-6.1 Sol",
         "Claude Fable 5.1",
-        "Claude Opus 5.5",
-        "Gemini 4 Carbon",
+        "GPT-6.1 Sol",
+        "GPT-6.2 Astra",
+        "GPT-6.3 Astra",
         "Gemini 4 Hydrogen",
         "GPT-6.2 Sol",
+        "Claude Opus 5.5",
+        "Gemini 4 Carbon",
         "GPT-6 Astra",
-        "Muse Wonder",
+        "GPT-5.6 Sol",
         "GPT-6 Sol",
+        "Muse Wonder",
+        "Grok 4.7",
+        "GPT-6.1 Terra",
+        "Claude Sonnet 5.5",
     ]
     assert r.joint_credit_accuracy_note == (
         "The joint hit rate can be no higher than either marginal and is "
         "strictly lower than both for every model except Claude Fable 5.2, "
-        "Gemini 4 Neon, GPT-6.2 Astra, GPT-6.1 Sol, Claude Fable 5.1, "
-        "Claude Opus 5.5, Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, "
-        "GPT-6 Astra, Muse Wonder, and GPT-6 Sol."
+        "Gemini 4 Neon, Claude Fable 5.1, GPT-6.1 Sol, GPT-6.2 Astra, "
+        "GPT-6.3 Astra, Gemini 4 Hydrogen, GPT-6.2 Sol, Claude Opus 5.5, "
+        "Gemini 4 Carbon, GPT-6 Astra, GPT-5.6 Sol, GPT-6 Sol, Muse Wonder, "
+        "Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5."
     )
     other_models = table.drop(index=r.joint_credit_accuracy_exceptions)
     assert (other_models["Joint within 10%"] < other_models["Federal within 10%"]).all()
@@ -448,20 +451,27 @@ def test_joint_credit_accuracy_prose_tracks_changed_table_exceptions():
     assert results.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
         "Gemini 4 Neon",
-        "GPT-6.2 Astra",
         "GPT-6.1 Sol",
-        "Claude Opus 5.5",
-        "Gemini 4 Carbon",
+        "GPT-6.2 Astra",
+        "GPT-6.3 Astra",
         "Gemini 4 Hydrogen",
         "GPT-6.2 Sol",
+        "Claude Opus 5.5",
+        "Gemini 4 Carbon",
         "GPT-6 Astra",
-        "Muse Wonder",
+        "GPT-5.6 Sol",
         "GPT-6 Sol",
+        "Muse Wonder",
+        "Grok 4.7",
+        "GPT-6.1 Terra",
+        "Claude Sonnet 5.5",
     ]
     assert (
-        "except Claude Fable 5.2, Gemini 4 Neon, GPT-6.2 Astra, GPT-6.1 Sol, "
-        "Claude Opus 5.5, Gemini 4 Carbon, Gemini 4 Hydrogen, GPT-6.2 Sol, "
-        "GPT-6 Astra, Muse Wonder, and GPT-6 Sol." in results.joint_credit_accuracy_note
+        "except Claude Fable 5.2, Gemini 4 Neon, GPT-6.1 Sol, GPT-6.2 Astra, "
+        "GPT-6.3 Astra, Gemini 4 Hydrogen, GPT-6.2 Sol, Claude Opus 5.5, "
+        "Gemini 4 Carbon, GPT-6 Astra, GPT-5.6 Sol, GPT-6 Sol, Muse Wonder, "
+        "Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5."
+        in results.joint_credit_accuracy_note
     )
     assert "Claude Fable 5.1" not in results.joint_credit_accuracy_note
 
@@ -499,7 +509,7 @@ def test_judge_provenance_is_frozen_in_the_manifest():
     # adjudication keeps the replaced verdict under judge_previous.
     assert prov["by_judge"]["claude-opus-5"]["cases"] == 82
     assert prov["by_judge"]["claude-opus-5"]["judged_on_utc"] == ["2026-09-05"]
-    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 347
+    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 346
     assert "2026-09-30" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-09" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-10-13" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
@@ -508,50 +518,43 @@ def test_judge_provenance_is_frozen_in_the_manifest():
     assert "2026-11-11" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-12-01" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
     assert "2026-12-06" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 253
-    assert r.audit_case_count_fmt == "682"
+    assert "2026-12-15" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
+    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 252
+    assert r.audit_case_count_fmt == "680"
     assert r.audit_opus_judged_case_count_fmt == "82"
-    assert r.audit_opus55_judged_case_count_fmt == "347"
-    assert r.audit_sol_judged_case_count_fmt == "253"
+    assert r.audit_opus55_judged_case_count_fmt == "346"
+    assert r.audit_sol_judged_case_count_fmt == "252"
 
 
 def test_joint_credit_table_orders_ties_deterministically():
     table = r.federal_state_joint_accuracy
     joint = table["Joint within 10%"].tolist()
     assert joint == sorted(joint, reverse=True)
-    # Ties break by model id: claude-fable-5.1 before claude-opus-5.5,
-    # gpt-6-luna before muse-wonder, and gpt-5.6-sol before gpt-6-sol before
-    # grok-4.7.
-    tied = table[table["Joint within 10%"] == 91.8]["Model"].tolist()
-    assert tied == ["Claude Fable 5.1", "Claude Opus 5.5", "Gemini 4 Carbon"]
-    tied = table[table["Joint within 10%"] == 87.8]["Model"].tolist()
-    assert tied == ["GPT-6 Luna", "Muse Wonder"]
-    tied = table[table["Joint within 10%"] == 86.7]["Model"].tolist()
-    assert tied == ["GPT-5.6 Sol", "GPT-6 Sol", "Grok 4.7"]
+    # Ties break by model id: claude-fable-5.1 before gpt-6.1-sol before
+    # gpt-6.2-astra before gpt-6.3-astra, and gpt-5.6-sol before gpt-6-sol
+    # before muse-wonder.
+    tied = table[table["Joint within 10%"] == 94.4]["Model"].tolist()
+    assert tied == [
+        "Claude Fable 5.1",
+        "GPT-6.1 Sol",
+        "GPT-6.2 Astra",
+        "GPT-6.3 Astra",
+    ]
+    tied = table[table["Joint within 10%"] == 92.2]["Model"].tolist()
+    assert tied == ["Claude Opus 5.5", "Gemini 4 Carbon"]
+    tied = table[table["Joint within 10%"] == 90.0]["Model"].tolist()
+    assert tied == ["GPT-5.6 Sol", "GPT-6 Sol", "Muse Wonder"]
 
 
 def test_excluded_outputs_are_outside_the_scored_audit_universe():
-    # Release 20260930's 56 outputs in 39 households plus the 2026-10-05
-    # review's eight (in scenario_022, 032, 043, 081, 082 and 114; 022, 081
-    # and 082 already had one): 64 in 42 households in release 20261006.
-    # Release 20261010 adds the six ruled records its engine upgrade keeps
-    # and the two Indiana county records, and returns 14 of release 20261006's
-    # excluded outputs to scoring: 58 in 42 households. Release 20261013's
-    # 2.41.0 upgrade returns nine engine-defect outputs, in seven households,
-    # to scoring; five of those households have no other excluded output: 49
-    # in 37 households, five of them engine-defect records kept for an
-    # unstated input, one of them SNAP (scenario_080). Release 20261111 adds
-    # decision d2180's unlisted-input record on scenario_122's state
-    # refundable credits, a household with no other excluded output: 50 in 38
-    # households.
-    assert r.excluded_output_count == 50
-    assert r.excluded_output_phrase == "50 outputs"
-    assert r.excluded_output_households_phrase == "38 households"
-    assert r.unlisted_input_exclusion_count == 43
+    assert r.excluded_output_count == 143
+    assert r.excluded_output_phrase == "143 outputs"
+    assert r.excluded_output_households_phrase == "62 households"
+    assert r.unlisted_input_exclusion_count == 136
     assert r.engine_defect_exclusion_count == 5
     assert r.engine_defect_root_cause_count == 3
     assert r.snap_engine_defect_exclusion_count == 1
-    assert r.engine_defect_unflagged_count == 1
+    assert r.engine_defect_unflagged_count == 0
     # The September 22 regenerations, made on policyengine-us 1.755.4; the
     # engine upgrade's own changes are counted separately below.
     assert r.regenerated_reference_count == 26
@@ -595,7 +598,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
         ]
         == 1
     )
-    assert r.scored_outputs_per_model_fmt == "1,934"
+    assert r.scored_outputs_per_model_fmt == "1,841"
     assert r.total_outputs_per_model_fmt == "1,984"
     # Release 20260930's 2,111 rows on excluded outputs plus the 333 annotated
     # rows on the review's eight outputs (2,444 in release 20261006), moved by
@@ -604,8 +607,9 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     # Wonder's rows (1,843), then by Gemini 4 Argon's 35 and Muse Spark
     # 1.3's 37 rows on the same 49 outputs (1,915), then by GPT-6.1 Terra's 34
     # (1,949), then by Claude Fable 5.2's 31 and the 9 annotated rows on the
-    # output decision d2180 excludes.
-    assert r.excluded_output_annotation_row_count == 2206
+    # output decision d2180 excludes, then Ergo 1.0 (2,206), then release
+    # 20261219's GPT-6.3 Astra and 93 additional unlisted-input exclusions (5,599).
+    assert r.excluded_output_annotation_row_count == 5599
     # Release 20260930's 820 plus the review's 325 relabeled llm_error rows
     # (135 SALT, 45 Part B, 145 payroll); its eight parse failures stay.
     # 1,145 in release 20261006; 1,481 in release 20261013. Release 20261014
@@ -615,9 +619,12 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     # rows on the output decision d2180 excludes; Kimi K2.6's parse failure
     # there stays, the 39th excluded-output row without a descriptive class.
     # Release 20261206 adds Ergo 1.0's 29 unlisted-input rows (1,777).
-    assert r.prompt_ambiguity_row_count == 1777
+    # Release 20261219 adds GPT-6.3 Astra and 93 unlisted-input exclusions
+    # (5,057 prompt_ambiguity rows; 148 excluded rows without a descriptive
+    # class: 131 parse_contract_failure + 17 budget_exhausted_at_ceiling).
+    assert r.prompt_ambiguity_row_count == 5057
     assert (
-        r.excluded_output_annotation_row_count - r.excluded_descriptive_row_count == 42
+        r.excluded_output_annotation_row_count - r.excluded_descriptive_row_count == 148
     )
     # No scored row carries a descriptive class; every excluded-output row
     # carries its exclusion's class unless it never parsed or hit ceiling.
@@ -638,7 +645,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
             "budget_exhausted_at_ceiling",
         }
     for stats in r.model_stats:
-        assert stats["n"] == 1934
+        assert stats["n"] == 1841
 
 
 # The reference records, as committed and with a synthetic second upgrade
@@ -1803,18 +1810,44 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
             assert CHANGE_CAUSE_LABELS[change["cause"]] in (
                 view.engine_upgrade_scored_change_sentence
             )
-        added = {
-            (c["scenario_id"], c["variable"]) for c in last.partition["new_exclusions"]
-        }
+        if "decisions_sha256" in last.revision.get("provenance", {}):
+            added = {
+                (c["scenario_id"], c["variable"])
+                for c in last.revision["new_exclusions"]
+            }
+        else:
+            added = {
+                (c["scenario_id"], c["variable"])
+                for c in last.partition["new_exclusions"]
+            } | {
+                (c["scenario_id"], c["variable"])
+                for c in last.revision.get("unchanged_exclusions", [])
+            }
         records = [
             e
             for e in view.reference_exclusions
             if (e["scenario_id"], e["variable"]) in added
         ]
         assert len(records) == view.engine_upgrade_new_exclusion_count == len(added)
-        for record in records:
+        if "decisions_sha256" in last.revision.get("provenance", {}):
+            moved = len(last.partition["new_exclusions"])
+            unchanged = view.engine_upgrade_new_exclusion_count - moved
             assert (
-                record["unlisted_input"] in view.engine_upgrade_new_exclusion_sentence
+                f"excludes two outputs whose values changed and "
+                f"{unchanged} whose values stayed the same"
+                in view.engine_upgrade_new_exclusion_sentence
+            )
+        elif not last.revision.get("unchanged_exclusions"):
+            for record in records:
+                assert (
+                    record["unlisted_input"]
+                    in view.engine_upgrade_new_exclusion_sentence
+                )
+        else:
+            assert (
+                f"excludes two outputs whose values changed and "
+                f"{len(last.revision['unchanged_exclusions'])} whose values stayed "
+                "the same" in view.engine_upgrade_new_exclusion_sentence
             )
         for accessor in (
             "engine_upgrade_change_summary_sentence",
@@ -1823,7 +1856,7 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
         ):
             assert getattr(view, accessor) in view.engine_upgrade_change_details
     # Each kind is exercised: the views between them restore, change and add.
-    assert [view.engine_upgrade_new_exclusion_count for view in views] == [2, 0, 0, 0]
+    assert [view.engine_upgrade_new_exclusion_count for view in views] == [2, 0, 0, 93]
     assert [view.engine_upgrade_restored_count for view in views] == [18, 9, 0, 0]
     assert [view.engine_upgrade_scored_change_count for view in views] == [1, 0, 4, 2]
     assert [view.engine_upgrade_restored_ruled_count for view in views] == [4, 0, 0, 0]
@@ -2250,11 +2283,20 @@ def test_an_unnamed_root_cause_or_change_stops_the_sentence():
         _with_restored(unnamed).engine_upgrade_restored_sentence
     with pytest.raises(ValueError, match="names no upstream pull request"):
         _with_restored(unfiled).engine_upgrade_restored_sentence
-    # The last move's scored changes (2.60.0): a cause with no name stops both
+    # The last move's scored changes: a cause with no name stops both
     # the sentence and the details that carry it.
     results = PaperResults()
     results.reference_revisions = deepcopy(r.reference_revisions)
-    results.reference_revisions[-1]["changed"][0]["cause"] = "MOCK_unnamed_change"
+    scored_keys = {
+        (c["scenario_id"], c["variable"])
+        for c in results.last_engine_upgrade.partition["scored_changes"]
+    }
+    first_scored = next(
+        entry
+        for entry in results.reference_revisions[-1]["changed"]
+        if (entry["scenario_id"], entry["variable"]) in scored_keys
+    )
+    first_scored["cause"] = "MOCK_unnamed_change"
     for accessor in (
         "engine_upgrade_scored_change_sentence",
         "engine_upgrade_change_details",
@@ -2525,7 +2567,7 @@ def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
         if (e["scenario_id"], e["variable"]) not in built
     ]
     assert since == []
-    assert check["scored_outputs"] == r.scored_outputs_per_model == 1934
+    assert check["scored_outputs"] == r.scored_outputs_per_model == 1841
     assert r.engine_upgrade_check_scope_sentence == ""
     assert r.engine_upgrade_publication_sentence == r.engine_upgrade_timing_sentence
     assert r.engine_upgrade_publication_sentence != ""
@@ -2538,8 +2580,10 @@ _EXPECTED_RENDERED_UPGRADE_STRINGS = (
     "policyengine-us 2.60.0 to 2.165.7",
     "On 2026-12-06 PolicyBench moved the references from "
     "policyengine-us 2.165.7 to 2.173.0",
-    "policyengine-us 2.175.0, the newest release when PolicyBench checked "
-    "PyPI on 2026-12-07 at 00:15 UTC",
+    "On 2026-12-19 PolicyBench moved the references from "
+    "policyengine-us 2.173.0 to 2.238.19",
+    "It was still the newest release when PolicyBench checked PyPI on "
+    "2026-12-19 at 20:39 UTC",
 )
 
 
@@ -2751,14 +2795,14 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
 ):
     """defect_still_fixed_evidence classifies scenario_120 as fixed-but-moved
     only when defect_present is False, engine_value matches the recheck's
-    2.165.7 value, root_cause matches the exclusion's basis, and generator_sha256
+    frozen value, root_cause matches the exclusion's basis, and generator_sha256
     matches the committed generator script."""
     import policybench.paper_results as pr_mod
     from policybench.paper_results import PaperResults
 
     key = ("scenario_120", "federal_income_tax_before_refundable_credits")
-    audit = "reference_audit/2026-12-06-engine-upgrade"
-    ev_rel = f"{audit}/evidence/pe2.173.0_defect_check.json"
+    audit = r.engine_upgrade_audit_dir
+    ev_rel = f"{audit}/evidence/pe{r.policyengine_us_version}_defect_check.json"
     gen_rel = f"{audit}/scripts/check_defect_still_fixed.py"
     base_ev = json.loads((ROOT / ev_rel).read_text())
 

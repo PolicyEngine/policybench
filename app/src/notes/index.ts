@@ -1,3 +1,4 @@
+import gpt63AstraAndCorrectedKey from "./2026-12-19-gpt-6-3-astra-and-corrected-key.json";
 import webSearchAndACalculator from "./2026-12-17-web-search-and-a-calculator.json";
 import amazonErgoJoinsTheBoard from "./2026-12-06-amazon-ergo-joins-the-board.json";
 import fiveModelsJoinTheBoard from "./2026-12-04-five-models-join-the-board.json";
@@ -61,6 +62,7 @@ export type PolicyBenchNote = {
 };
 
 export const notes = [
+  gpt63AstraAndCorrectedKey,
   webSearchAndACalculator,
   amazonErgoJoinsTheBoard,
   fiveModelsJoinTheBoard,

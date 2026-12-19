@@ -83,24 +83,26 @@ traces.
 ## Reference outputs
 
 PolicyBench computes each scored US reference by running
-`policyengine_us.Simulation` from policyengine-us 2.173.0, the newest release
-when PolicyBench began sweeping the references on 2026-12-06 (uploaded
-21:21 UTC). policyengine-us 2.175.0, the newest release when PolicyBench checked PyPI on
-2026-12-07 at 00:15 UTC, gives the same value as 2.173.0 for all 1,984 outputs
-under the same conventions and adapter. The 50
-excluded outputs keep the values they were decided on (29 computed with
-policyengine-us 1.755.4, 18 with 2.15.17, 2 with 2.38.6, 1 with 2.60.0), and PolicyBench
-re-reviewed the 18 of them that differ from their decided values by more than $1 on
-2.173.0 (including two that moved by more than $1 from 2.165.7); all 18 stay excluded. The
-manifest also records policyengine.py 6.1.2 for provenance. Its certified US
-bundle carries policyengine-us 2.2.1, and policyengine.py does not load beside
-2.173.0.
+`policyengine_us.Simulation` from policyengine-us 2.238.19, the newest release
+when PolicyBench began sweeping the references on 2026-12-19 (uploaded
+11:28 UTC). It was still the newest release when PolicyBench checked PyPI on
+2026-12-19 at 20:39 UTC. The 143 excluded outputs keep the values they were
+decided on (29 computed with policyengine-us 1.755.4, 18 with 2.15.17, 2 with
+2.38.6, 1 with 2.60.0, 93 with 2.238.19), and PolicyBench re-reviewed the 18
+of them that differ from their decided values by more than $1 on 2.238.19;
+all 18 stay excluded. The manifest also records policyengine.py 6.1.2 for
+provenance. Its certified US bundle carries policyengine-us 2.2.1, and
+policyengine.py does not load beside 2.238.19.
 
 Federal income tax references apply the section 1 rate schedule to taxable
 income, to the cent, at every income, and not the IRS Tax Table, which the Form
 1040 instructions direct filers with taxable income under $100,000 to use. The
 two can differ by a few dollars, so an answer that follows the Tax Table can
 miss the $1 tolerance on those outputs (`reference_audit/2026-10-10-tax-table/`).
+State income tax references apply each state's rate schedule in the same way;
+because the questions name only the federal schedules, a state income tax
+output is not scored where the state's printed tax table and its rate schedule
+differ by more than $1.
 
 A scored reference follows from the stated facts and from law published before
 PolicyBench froze the references on 2026-07-03. Where policyengine-us projects
@@ -238,33 +240,54 @@ by more than $1 (two of which moved by more than $1 from 2.165.7); all stay
 excluded. `reference_audit/2026-12-06-engine-upgrade/` holds the builder, its
 evidence and the reviewed actions.
 
+On 2026-12-19 PolicyBench moved the references a seventh time, from 2.173.0 to
+2.238.19, the newest release when it began sweeping the references, and
+recomputed every output under the same conventions and adapter. The move
+returns no excluded output to scoring and removes 93 outputs from scoring
+because their references depend on facts the prompts leave open (91 whose
+values stayed the same and two Wisconsin Form 1 table changes under #11879).
+It changes two scored references, each for law in force before the freeze:
+Louisiana's 200% FPL SNAP broad-based categorical eligibility and $24/month
+minimum allotment ($288/year, #11908) and New Jersey's childless earned income
+tax credit for filers over 64 under N.J.S.A. 54A:4-7(a)(4) ($265.60, #10525).
+PolicyBench re-reviewed the 18 excluded outputs whose 2.238.19 values differ
+from their decided values by more than $1 (none moved by more than $1 from
+2.173.0); all stay excluded. `reference_audit/2026-12-18-engine-upgrade/` holds
+the builder, its evidence and the reviewed actions.
+
 ## Audit scope
 
-The frozen US annotations cover 9,673 scored rows selected because their
-legacy threshold score is below 1 (2,206 further annotated rows sit on the 50
+The frozen US annotations cover 6,480 scored rows selected because their
+legacy threshold score is below 1 (5,599 further annotated rows sit on the 143
 excluded outputs, as description outside the audit). This audit universe contains
-9,669 of the snapshot's 9,669 exact-match misses and four exact hits. Another
-3,014 scored rows have a bounded score below 100 but fall outside the
+6,477 of the snapshot's 6,477 exact-match misses and three exact hits. Another
+2,090 scored rows have a bounded score below 100 but fall outside the
 legacy-threshold selection and have no audit annotation. Three judge models
 produced the verdicts, all of them board rows: GPT-5.6 Sol through the Codex
-CLI for 253 cases, Claude Opus 5 through the Claude Code CLI for the 82 cases
+CLI for 252 cases, Claude Opus 5 through the Claude Code CLI for the 82 cases
 the September 5 additions joined that no later judge re-judged, and Claude Opus
-5.5 for 347 cases: those the September 22, September 29, September 30, October 9,
-October 13, October 14, October 27, November 11, December 3 and December 6 additions joined or a reference revision changed, and five whose
+5.5 for 346 cases: those the September 22, September 29, September 30, October 9,
+October 13, October 14, October 27, November 11, December 3, December 6 and
+December 15 additions joined or a reference revision changed, and five whose
 earlier verdicts an audit of the judges' transcripts could not show came from a
 judge that saw only its prompt
 (docs/judge_isolation_2026-09-30/REPORT.md); the
 manifest's audit_annotation_artifacts.judge_provenance block carries the tally.
+Two further cases whose references changed in the seventh upgrade (Louisiana
+SNAP in one household and New Jersey refundable credits in another) carry
+independently reviewed developer resolutions pinned separately in
+`docs/gpt63astra/developer_resolutions.json`.
 Verdicts change no score. A judge verdict outside the final classes, and every
 reference-suspect flag, is resolved by a recorded developer adjudication
 (annotations/.../us_adjudications.json), which keeps the judge's
 verdict (the case's current verdict.json; a flag an earlier judge run raised is
 kept and says so) beside the decision and the reasoning. This snapshot carries
-69: one for each excluded output, one for each flagged reference the
-adjudication affirmed or replaced with a regenerated reference, and seven for
-cases whose misses the judge attributed to the reference applying later law;
-the adjudication records them as model errors because that law predates the
-freeze.
+150: one for each of the 139 excluded outputs backed by substantive judge
+verdicts (plus four excluded outputs with no substantive judge misses backed
+directly by prediction grids), one for each flagged reference the adjudication
+affirmed or replaced with a regenerated reference, and nine for cases whose
+misses the judge attributed to the reference applying later law; the
+adjudication records them as model errors because that law predates the freeze.
 
 The September 22 audit implemented each defect it confirmed in policyengine-us
 1.755.4 as a sandbox fix on that engine version and recomputed every
@@ -282,19 +305,19 @@ gain fix as first built also applied Wisconsin's capital gain exclusion to the
 distributions, which the upstream fix did not; that part was recorded as its
 own defect, which policyengine-us fixed later (#10026).
 
-Fifty outputs in 38 households are excluded from scoring for every model
+One hundred forty-three outputs in 62 households are excluded from scoring for every model
 (`reference_exclusions.json` beside the frozen references, pinned by the
 manifest). The September 22 audit recomputed every reference on
 policyengine-us 1.755.4 under each defect's sandbox fix and excluded every
 output a defect not fixed upstream moved by more than a dollar. Of those
-records, 5 remain as engine-defect exclusions. policyengine-us 2.173.0 computes
+records, 5 remain as engine-defect exclusions. policyengine-us 2.238.19 computes
 four of them at their corrected values and keeps the recorded defect fixed on
 one more whose total moved under another unlisted-input rule; all five stay
 excluded because each also moves under an input the prompt does not state. An output such a defect moves that was
 already excluded for an unstated input keeps that record. On each later
 engine these outputs keep the value they were decided on: the engine gives the
 same value, or it moved and a re-review found the exclusion still holds.
-Forty-three depend on an input the prompt never states, such as whether a
+One hundred thirty-six depend on an input the prompt never states, such as whether a
 person meets SSI's definition of disability, months of SSDI receipt, weekly
 hours worked, the type of survivor benefits, who paid for the coverage behind a
 disability benefit, whether an adult tax dependent is the filers' child,
@@ -309,11 +332,15 @@ employer deducts the employee share of a state paid-leave or disability
 premium that the law lets it deduct but does not require, whether a household's
 income tax covers only the head and spouse's return or every return its members
 must file, the county of residence, which decides Indiana's county income
-tax, or whether a Minnesota renter holds a qualifying Certificate of Rent Paid,
-which decides Minnesota's renter's credit; each was recomputed under the other reading a careful reader could take,
+tax, whether a Minnesota renter holds a qualifying Certificate of Rent Paid,
+which decides Minnesota's renter's credit, or the 93 unlisted inputs excluded on
+2026-12-18 (such as pre-tax employer health-insurance premiums, separate
+medical-premium lines, early-distribution tax exceptions, head-of-household
+qualification, California employee expenses, and two North Carolina working-disabled
+Medicaid flags under NCGS 108A-66.1); each was recomputed under the other reading a careful reader could take,
 on the engine version that produced its reference, and it moved. The other two
 are Louisiana households' state income tax, whose reference rests on a standard
-deduction amount Louisiana published after the freeze. One of the forty-three, a California household head's Medicaid eligibility, moved
+deduction amount Louisiana published after the freeze. One of the one hundred thirty-six, a California household head's Medicaid eligibility, moved
 only once the engine read SSI's definition of disability where the law does.
 The head's income is above the limit for the adult expansion group, so only a
 disability pathway leads to Medi-Cal, and California's Working Disabled Program
@@ -322,10 +349,11 @@ requires SSI's definition of disability (42 CFR 435.540(a)). policyengine-us
 reading; with the program's test reading SSI's definition of disability, the
 head qualifies only by meeting it.
 Exclusion is symmetric: rows that matched the frozen reference leave the score
-with rows that did not, so every model is scored on 1,934 of its 1,984
+with rows that did not, so every model is scored on 1,841 of its 1,984
 requested outputs. The rows on those outputs stay annotated as description:
-each carries its exclusion's class, except the 39 answers that never parsed,
-which stay parse_contract_failure; no scored row carries a descriptive class.
+each carries its exclusion's class, except the 131 answers that never parsed
+(which stay parse_contract_failure) and 17 budget-exhausted answers (which stay
+budget_exhausted_at_ceiling); no scored row carries a descriptive class.
 The prompt states disability as one general fact
 (any of the six Current Population Survey disability-difficulty items); SSI,
 SNAP, Medicare and the tax code each apply their own determination, which no
@@ -502,7 +530,7 @@ Discipline for private files:
   holding the private households, by default to `app/src/data.json`, so send that
   to a private path with `--app-data-output`. `--sample-weights` writes no payload,
   but its scores use different weights from the leaderboard's.
-- Activation is a snapshot decision: the current 2026-12-06 snapshot scores
+- Activation is a snapshot decision: the current 2026-12-19 snapshot scores
   100 public households whose scenario manifest was generated on 2026-06-12
   from a 125-household request split with seed 1042. It does not report
   protected scores. The first snapshot that reports protected scores should

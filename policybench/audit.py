@@ -630,6 +630,8 @@ def _load_manifest(audit_dir: Path) -> dict[str, dict]:
     for line in manifest.read_text().splitlines():
         if line.strip():
             row = json.loads(line)
+            if row["case_id"] in rows:
+                raise ValueError(f"duplicate audit case: {row['case_id']}")
             rows[row["case_id"]] = row
     return rows
 
@@ -697,6 +699,14 @@ def collect_audit(country_dir: Path, audit_dir: Path) -> dict[str, pd.DataFrame]
     cases_root = audit_dir / "cases"
     country = country_dir.name
 
+    # The d4418 board has two reviewed corrections. They enter only through
+    # this exact inventory, never through a verdict.json or a judge sidecar.
+    from policybench import developer_resolutions
+
+    resolved = {}
+    if (audit_dir / developer_resolutions.CANDIDATE).exists():
+        resolved = developer_resolutions.reviewed(audit_dir, manifest)["resolutions"]
+
     row_records: list[dict] = []
     case_records: list[dict] = []
     missing: list[str] = []
@@ -744,7 +754,9 @@ def collect_audit(country_dir: Path, audit_dir: Path) -> dict[str, pd.DataFrame]
                 }
             )
             continue
-        verdict = parse_verdict(cases_root / case_id / "verdict.json")
+        verdict = resolved.get(case_id) or parse_verdict(
+            cases_root / case_id / "verdict.json"
+        )
         if verdict is None:
             missing.append(case_id)
             continue

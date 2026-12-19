@@ -1,0 +1,36 @@
+{
+  "about": "Portable copy of the hub's December 18 d4418 evidence. The two North Carolina Medicaid flags are additions. The California 022 employee-expense row confirms the sweep exclusion. State tax tables remain open under d4425.",
+  "additions": [
+    {
+      "scenario_id": "scenario_102",
+      "variable": "head_medicaid_eligible",
+      "mechanism": "nc_working_disabled_medicaid",
+      "reading": "both spouses qualify for NC Health Coverage for Workers with Disabilities (NCGS 108A-66.1; DHB MA-2180): no earned-income ceiling, unearned-income limit, age 16-64, wages above minimum wage",
+      "evidence": "board-card-102/OUT.md (lane 20261218-122544)",
+      "study_decision": "decisions-r5e nc_working_disabled_medicaid (drop, mc_183)",
+      "ruling": "d4418 (ruling key 3becd14d)",
+      "alternative_value": 1.0
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "spouse_medicaid_eligible",
+      "mechanism": "nc_working_disabled_medicaid",
+      "reading": "both spouses qualify for NC Health Coverage for Workers with Disabilities (NCGS 108A-66.1; DHB MA-2180): no earned-income ceiling, unearned-income limit, age 16-64, wages above minimum wage",
+      "evidence": "board-card-102/OUT.md (lane 20261218-122544)",
+      "study_decision": "decisions-r5e nc_working_disabled_medicaid (drop, mc_183)",
+      "ruling": "d4418 (ruling key 3becd14d)",
+      "alternative_value": 1.0
+    }
+  ],
+  "sweep_confirmation": {
+    "scenario_id": "scenario_022",
+    "variable": "state_income_tax_before_refundable_credits",
+    "mechanism": "ca_employee_expenses",
+    "reading": "California deducts the allowable Form 2106 amount; the prompt lists $8,350.54 of unreimbursed employee business expense but does not say whether any of it was reimbursable or is a meal deductible at 50%. All reimbursable gives $2,462.21; half ordinary costs plus half meals at 50% gives $2,135.82; the reference is $1,968.81.",
+    "alternative_value": 2462.2099609375,
+    "reference_value": 1968.805419921875,
+    "evidence": "key-board-release-r5f-run/out/moves.json (ca_employee_expenses), reviewed build 768b4a5 (runs/board-builds-review-20261218)",
+    "study_decision": "decisions-r5e ca_employee_expenses (drop; mc_119, mc_145, mc_186)",
+    "ruling": "d4418 (ruling key 3becd14d)"
+  }
+}

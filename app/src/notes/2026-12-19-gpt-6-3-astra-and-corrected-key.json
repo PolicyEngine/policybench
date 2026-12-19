@@ -1,0 +1,137 @@
+{
+  "slug": "2026-12-19-gpt-6-3-astra-and-corrected-key",
+  "date": "2026-12-19",
+  "title": "GPT-6.3 Astra joins the board as PolicyBench rescores all 59 models on policyengine-us 2.238.19 and a corrected answer key",
+  "paragraphs": [
+    "PolicyBench added OpenAI's GPT-6.3 Astra to its {snapshotDate} snapshot and rescored all {nModels} models on policyengine-us {engineVersion} with a corrected answer key that excludes {newExclusions} more outputs whose references depend on facts omitted from the prompts. GPT-6.3 Astra gets {astra63Exact}% of scored answers right and debuts at #{astra63Rank} of {nModels}, reaching #{astra63Within1Rank} within 1% ({astra63Within1}%) and #{astra63BoundedRank} on the bounded score ({astra63Bounded}). Across the common {scoredOutputs}-output denominator ({excluded} exclusions across {excludedHouseholds} households), GPT-6 Sol moves into first place at {solExact}% (up from {solPrevExact}%, #{solPrevRank}), edging Gemini 4 Hydrogen ({hydrogenExact}%, up from {hydrogenPrevExact}%, #{hydrogenPrevRank}) by {solLeadHydrogen} percentage points, ahead of GPT-6.2 Astra ({astra62Exact}%, #{astra62Rank}), GPT-6.3 Astra ({astra63Exact}%, #{astra63Rank}), GPT-6.2 Sol ({sol62Exact}%, #{sol62Rank}) and Claude Opus 5.5 ({opusExact}%, #{opusRank}). Every one of the {priorModels} incumbent models retains all {totalOutputs} of its original predictions and rises on the cleaner denominator (median gain {incumbentMedianGain} percentage points, ranging from {incumbentMinGain} to {incumbentMaxGain}). PolicyBench counts a dollar amount as right when it falls within $1 of the reference PolicyEngine computes, and an eligibility answer as right when it matches. It weights each answer by household impact.",
+    "OpenAI released GPT-6.3 Astra on {astra63ReleasedOn}. PolicyBench ran GPT-6.3 Astra on {astra63RunOn} directly through OpenAI's Responses API across all {households} households using the forced tool contract and strict schema, starting at {astra63StartBudget} output tokens with a {astra63Ceiling}-token ceiling and no reasoning or sampling overrides. Every household completed on its initial live call with {astra63Repairs:words} repairs, {astra63Escalated:words} budget escalations, {astra63Blanks:words} blanks and {astra63Responses} distinct response IDs. At OpenAI's list rates (${astra63InputPrice}/${astra63OutputPrice} per million input/output tokens, ${astra63CacheReadPrice} cached read, ${astra63CacheWritePrice} cache write), the {households} households cost ${astra63Cost} (${astra63CostPerHh} per household) across {astra63PromptTokens} prompt tokens and {astra63CompletionTokens} completion tokens, with a median household latency of {astra63MedianSeconds} seconds (compared with ${astra62Cost} and {astra62MedianSeconds} seconds for GPT-6.2 Astra). On the {scoredOutputs} scored outputs, GPT-6.3 Astra hits {astra63ExactHits} exactly and misses {astra63Misses}: {astra63MissStateCredits:words} state refundable credits, {astra63MissFedTax:words} federal income tax rows, {astra63MissStateTax:words} state income tax rows, {astra63MissSnap:words} SNAP rows, {astra63MissSchoolMeals:words} free school meal flags and one each in SSI, federal refundable credits, Medicaid eligibility and TANF.",
+    "PolicyBench moved US scored references from policyengine-us {previousEngine} to {engineVersion}, the newest release when PolicyBench began sweeping the references on {upgradedOn} (uploaded {uploadedUtc}), and verified that {engineVersion} was still the newest release when PolicyBench checked PyPI on {checkedOn} at {checkedUtc}. The release removes {newExclusions} outputs from scoring whose references depend on inputs the prompts leave open, bringing total exclusions from {priorExcluded} to {excluded} ({scoredOutputs} scored outputs per model). Eighty-nine unchanged outputs (plus the two moved Wisconsin outputs below, 91 in all) come from {readingRuns} audited alternative readings (including pre-tax employer health-insurance premiums, two-premium-line medical deductions, over-the-counter medical costs and California employee expenses; the separate state-tax-table check moved only a California output already excluded under California employee expenses), and two further unchanged exclusions are North Carolina Medicaid flags added by reviewed legal reading under NCGS 108A-66.1. Two additional Wisconsin state income tax outputs moved under Wisconsin's Form 1 standard deduction table (policyengine-us #11879, from ${wi1Prev} to ${wi1New} and from ${wi2Prev} to ${wi2New}) and are excluded because the prompt leaves their state-tax inputs open. Going forward, PolicyBench states explicitly that state income tax references follow each state's rate schedule just as federal references follow the section 1 schedules, and any state income tax output whose printed tax table differs from its rate schedule by more than $1 is excluded from scoring.",
+    "Two scored references changed beyond $1 on {engineVersion}, both under law in force before the reference freeze. A one-person Louisiana household's annual SNAP benefit moved from $0 to ${laSnapNew} (${laSnapMonthly} per month under the held FY2026 schedule, policyengine-us #11908) because Louisiana's TANF non-cash broad-based categorical eligibility uses a 200% FPL gross limit with no net-income test and pays the $24 monthly minimum allotment. A 73-year-old childless New Jersey filer's state refundable credits moved from $0 to ${njCreditNew} (policyengine-us #10525) because N.J.S.A. 54A:4-7(a)(4), as amended by P.L. 2021, c.130, removes the federal age-65 cap and pays 40% of the $664 federal childless maximum. All {nModels} models missed both revised references on their original predictions (Kimi K2.6's blank New Jersey answer remains a parse failure). PolicyBench also re-reviewed the {excludedRechecked} historical excluded outputs whose {engineVersion} values differ from their decided values by more than $1; none moved by more than $1 from {previousEngine}, and all {excludedRechecked} stay excluded.",
+    "The frozen audit carries {carriedJudgments} seed judgments from earlier waves and {retainedAstraJudgments} retained Claude Opus 5.5 verdicts for cases GPT-6.3 Astra joined on {judgedOn} (including Claude Opus 5.5's own rows), while the two revised references (${laSnapNew} Louisiana SNAP and ${njCreditNew} New Jersey refundable credits) carry independently reviewed developer resolutions kept separate from judge provenance. Across the {nModels}-model board, PolicyBench records {adjudications} developer adjudications and zero standing reference-suspect flags. An agent on Google's Gemini 4 Neon (#{neonRank}) completed the {engineVersion} build, unlisted-input verification, export, freeze, paper refresh and release note; an agent on Google's Gemini 4 Carbon (#{carbonRank}) independently reviewed the {engineVersion} evidence transfer, all 118 per-model developer resolution diagnoses and the final release artifacts before publication."
+  ],
+  "facts": {
+    "snapshotDate": "2026-12-19",
+    "nModels": 59,
+    "engineVersion": "2.238.19",
+    "previousEngine": "2.173.0",
+    "newExclusions": 93,
+    "priorExcluded": 50,
+    "excluded": 143,
+    "excludedHouseholds": 62,
+    "scoredOutputs": 1841,
+    "totalOutputs": 1984,
+    "priorModels": 58,
+    "astra63Exact": 97.9,
+    "astra63Rank": 4,
+    "astra63Within1": 98.2,
+    "astra63Within1Rank": 3,
+    "astra63Bounded": "99.0",
+    "astra63BoundedRank": 3,
+    "solExact": 98.2,
+    "solPrevExact": 95.2,
+    "solPrevRank": 2,
+    "hydrogenExact": 98.2,
+    "hydrogenPrevExact": 95.3,
+    "hydrogenPrevRank": 1,
+    "solLeadHydrogen": "0.01",
+    "astra62Exact": 98.0,
+    "astra62Rank": 3,
+    "sol62Exact": 97.6,
+    "sol62Rank": 5,
+    "opusExact": 97.3,
+    "opusRank": 6,
+    "incumbentMedianGain": "+7.10",
+    "incumbentMinGain": "+2.06",
+    "incumbentMaxGain": "+11.06",
+    "astra63ReleasedOn": "December 11",
+    "astra63RunOn": "2026-12-12",
+    "households": 100,
+    "astra63StartBudget": 16384,
+    "astra63Ceiling": 128000,
+    "astra63Repairs": 0,
+    "astra63Escalated": 0,
+    "astra63Blanks": 0,
+    "astra63Responses": 100,
+    "astra63InputPrice": "8.00",
+    "astra63OutputPrice": "40.00",
+    "astra63CacheReadPrice": "0.40",
+    "astra63CacheWritePrice": "10.00",
+    "astra63Cost": "5.89",
+    "astra63CostPerHh": "0.0589",
+    "astra63PromptTokens": "248,923",
+    "astra63CompletionTokens": "95,826",
+    "astra63MedianSeconds": "13.2",
+    "astra62Cost": "7.22",
+    "astra62MedianSeconds": "27.8",
+    "astra63ExactHits": 1812,
+    "astra63Misses": 29,
+    "astra63MissStateCredits": 7,
+    "astra63MissFedTax": 5,
+    "astra63MissStateTax": 5,
+    "astra63MissSnap": 5,
+    "astra63MissSchoolMeals": 3,
+    "upgradedOn": "2026-12-19",
+    "uploadedUtc": "11:28 UTC",
+    "checkedOn": "2026-12-19",
+    "checkedUtc": "20:39 UTC",
+    "readingRuns": 56,
+    "wi1Prev": "4,500.59",
+    "wi1New": "4,499.41",
+    "wi2Prev": "789.81",
+    "wi2New": "790.98",
+    "laSnapNew": "288",
+    "laSnapMonthly": "24",
+    "njCreditNew": "265.60",
+    "excludedRechecked": 18,
+    "carriedJudgments": 584,
+    "retainedAstraJudgments": 96,
+    "judgedOn": "2026-12-15",
+    "adjudications": 150,
+    "neonRank": 17,
+    "carbonRank": 14
+  },
+  "data": [
+    {
+      "label": "Dashboard data release",
+      "href": "https://github.com/PolicyEngine/policybench/releases/tag/dashboard-data-20261219"
+    },
+    {
+      "label": "Release design note",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/gpt63astra/design.md"
+    },
+    {
+      "label": "Engine upgrade record (policyengine-us 2.238.19)",
+      "href": "https://github.com/PolicyEngine/policybench/tree/main/reference_audit/2026-12-18-engine-upgrade"
+    },
+    {
+      "label": "Publication timing check (policyengine-us 2.238.19)",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/reference_audit/2026-12-18-engine-upgrade/verification/sweep_timing.json"
+    },
+    {
+      "label": "Exclusion record",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace/reference_exclusions.json"
+    },
+    {
+      "label": "Developer adjudications",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json"
+    },
+    {
+      "label": "Independently reviewed developer resolutions",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/gpt63astra/developer_resolutions.json"
+    },
+    {
+      "label": "Judge provenance for the retained Astra cases",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/gpt63astra/judge_provenance.json"
+    },
+    {
+      "label": "GPT-6.3 Astra model page",
+      "href": "/model/gpt-6.3-astra"
+    },
+    {
+      "label": "Previous board release note (December 6)",
+      "href": "/notes/2026-12-06-amazon-ergo-joins-the-board"
+    }
+  ],
+  "boardSnapshot": "2026-12-19",
+  "release": "dashboard-data-20261219"
+}

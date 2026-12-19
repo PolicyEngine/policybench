@@ -1,0 +1,2254 @@
+{
+  "schema_version": 1,
+  "authority": {
+    "d4067": {
+      "by": "Max",
+      "date": "2026-12-12",
+      "key": "561cce56",
+      "scope": "064 and 091 Wisconsin value changes"
+    },
+    "d4254": {
+      "by": "Max",
+      "date": "2026-12-16",
+      "key": "5a3402ee",
+      "scope": "095 New Jersey refundable credits"
+    },
+    "d4418": {
+      "by": "Max",
+      "date": "2026-12-18",
+      "key": "3becd14d",
+      "scope": "The ruled r5f drops including California employee expenses, both NC 102 exclusions and 077 Louisiana SNAP",
+      "ruling": "yes new pb releases always use the latest pe version!",
+      "addition_mechanisms": {
+        "ca_employee_expenses": [
+          "scenario_022|state_income_tax_before_refundable_credits"
+        ],
+        "nc_working_disabled_medicaid": [
+          "scenario_102|head_medicaid_eligible",
+          "scenario_102|spouse_medicaid_eligible"
+        ]
+      },
+      "sweep_mechanisms": [
+        "ca_employee_expenses",
+        "early_distribution_tax",
+        "farm_operating_loss_participation",
+        "farm_rent_se_participation",
+        "head_of_household",
+        "material_or_active_participation",
+        "nj_rental_property_tax_status",
+        "nonitemizer_charity_recipient",
+        "otc_costs",
+        "pretax_esi_premiums",
+        "reit_ptp_bdc_label",
+        "snap_disability_payer",
+        "state_tax_refund_income",
+        "tax_exempt_interest_source",
+        "two_premium_lines"
+      ]
+    }
+  },
+  "additions_sha256": "a65bbb4b73b11e2398661e83f4070d6cd421967d57179ac16bc33d0a0f102289",
+  "public_text_sha256": "2d891cafe8253ad7096d77a6dacb302e9f37d7bc9316253f5645758c5ef97b89",
+  "sweep": {
+    "sha256": {
+      "base.json": "b6450d7c8f5b270cebb644c95765efaee2aec9ea7df623f5076f18eaa6b1d310",
+      "moves.json": "d6a9489730af6f726bdcb54bc8747dca98fadf21d4f9284e10bca58427a3a8d4",
+      "drops.json": "f8d12d5213e9ee39db00dc609af8b24393a7d4445ec781128ff9304274737879",
+      "engine-moves.json": "b8812fb23b9994fd35103a8151f4fe67365330f6fcb815086fea8784eaefeeb9",
+      "summary.md": "d3338e55cf9a70024a4cb1dfa0ff505d9525f7271da518120a29888a9da86546",
+      "decisions-r5e.json": "620bb13485b59e93bc4c4489b4f197f087631bb04a0ac80ee6527f0a6d766538",
+      "board-card-102/OUT.md": "83c76d21260ef6e23c83c59fa71fd7451fdb325ae799c69e7bd29abec9931cfa"
+    },
+    "versions": {
+      "policyengine-us": "2.238.11",
+      "policyengine-core": "3.49.18"
+    },
+    "base_sha256": "cb53da81540980e46747a1e1a866bf8bef85cf06fe4c8ea84cc6b3e01a73329d",
+    "exceptions": [
+      [
+        "farm_operating_loss_participation",
+        "scenario_064",
+        "self_employment_tax"
+      ],
+      [
+        "ssi_state_supplement_scope",
+        "scenario_118",
+        "ssi"
+      ]
+    ],
+    "evidence": {
+      "scenario_005|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          35896.25
+        ]
+      ],
+      "scenario_005|state_income_tax_before_refundable_credits": [
+        [
+          "tax_exempt_interest_source",
+          "tax-exempt interest is from another state's bonds",
+          41923.33984375
+        ],
+        [
+          "state_tax_refund_income",
+          "tax refund not income",
+          40920.40234375
+        ],
+        [
+          "ca_employee_expenses",
+          "ca_employee_expenses",
+          41252.98046875
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          40812.59375
+        ]
+      ],
+      "scenario_007|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% additional tax on early pension distributions",
+          7235.6953125
+        ]
+      ],
+      "scenario_007|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          551.0770263671875
+        ],
+        [
+          "months_receiving_social_security_disability",
+          "24 months of SSDI receipt bring the head onto Medicare. The $2,434.80 Part B premium enters Idaho’s deduction. Source #196, published engine, rounded dollars.",
+          532.27
+        ]
+      ],
+      "scenario_008|state_income_tax_before_refundable_credits": [
+        [
+          "otc_costs",
+          "over-the-counter costs counted as medical expenses",
+          262.2662048339844
+        ]
+      ],
+      "scenario_008|state_refundable_credits": [
+        [
+          "nj_rental_property_tax_status",
+          "building pays no property tax",
+          5792.39990234375
+        ]
+      ],
+      "scenario_009|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% additional tax on early pension distributions",
+          10388.0
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          8318.0
+        ]
+      ],
+      "scenario_009|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4570.875
+        ]
+      ],
+      "scenario_009|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2180.53515625
+        ]
+      ],
+      "scenario_015|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2719.52587890625
+        ]
+      ],
+      "scenario_015|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          3283.3798828125
+        ]
+      ],
+      "scenario_015|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1174.966796875
+        ]
+      ],
+      "scenario_018|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4131.05078125
+        ]
+      ],
+      "scenario_018|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4513.88232421875
+        ]
+      ],
+      "scenario_018|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          1048.8697509765625
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          912.30224609375
+        ]
+      ],
+      "scenario_022|state_income_tax_before_refundable_credits": [
+        [
+          "ca_employee_expenses",
+          "ca_employee_expenses",
+          2462.2099609375
+        ],
+        [
+          "ca_employee_expenses",
+          "ca_employee_expenses",
+          2135.816162109375
+        ],
+        [
+          "state_tax_tables",
+          "state_tax_tables",
+          1966.0
+        ]
+      ],
+      "scenario_023|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          613.43359375
+        ]
+      ],
+      "scenario_023|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1534.266845703125
+        ]
+      ],
+      "scenario_023|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          6.7767181396484375
+        ]
+      ],
+      "scenario_023|state_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          97.90766143798828
+        ]
+      ],
+      "scenario_025|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% additional tax on early pension distributions",
+          10232.9755859375
+        ]
+      ],
+      "scenario_025|state_income_tax_before_refundable_credits": [
+        [
+          "otc_costs",
+          "over-the-counter costs counted as medical expenses",
+          1915.231201171875
+        ],
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          1737.856201171875
+        ]
+      ],
+      "scenario_028|federal_refundable_credits": [
+        [
+          "head_of_household",
+          "files single, not head of household",
+          2202.927734375
+        ]
+      ],
+      "scenario_036|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% additional tax on early pension distributions",
+          10848.400390625
+        ]
+      ],
+      "scenario_036|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          1673.5679931640625
+        ]
+      ],
+      "scenario_037|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1287.2513427734375
+        ]
+      ],
+      "scenario_037|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          3009.768798828125
+        ]
+      ],
+      "scenario_037|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1044.959228515625
+        ]
+      ],
+      "scenario_042|federal_income_tax_before_refundable_credits": [
+        [
+          "reit_ptp_bdc_label",
+          "BDC income is on top of other income",
+          2377.712890625
+        ],
+        [
+          "farm_operating_loss_participation",
+          "farm operating loss is passive",
+          2612.223876953125
+        ]
+      ],
+      "scenario_046|federal_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          0.0
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          0.0
+        ]
+      ],
+      "scenario_046|federal_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          670.1494140625
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          940.285400390625
+        ]
+      ],
+      "scenario_046|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          6120.0
+        ]
+      ],
+      "scenario_046|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          1761.295166015625
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2199.135009765625
+        ]
+      ],
+      "scenario_049|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          29646.58984375
+        ],
+        [
+          "nonitemizer_charity_recipient",
+          "cash gift to a donor-advised fund",
+          30830.138671875
+        ]
+      ],
+      "scenario_049|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          15037.900390625
+        ]
+      ],
+      "scenario_051|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2260.0
+        ]
+      ],
+      "scenario_051|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2830.5
+        ]
+      ],
+      "scenario_052|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          20821.5
+        ]
+      ],
+      "scenario_053|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          5256.24169921875
+        ]
+      ],
+      "scenario_053|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4740.60400390625
+        ]
+      ],
+      "scenario_053|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          1921.0570068359375
+        ]
+      ],
+      "scenario_055|federal_income_tax_before_refundable_credits": [
+        [
+          "nonitemizer_charity_recipient",
+          "cash gift to a donor-advised fund",
+          25478.578125
+        ]
+      ],
+      "scenario_062|self_employment_tax": [
+        [
+          "farm_rent_se_participation",
+          "farm rent under a production agreement",
+          677.2210693359375
+        ]
+      ],
+      "scenario_064|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% early distribution tax inside the answer",
+          6441.455078125
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4254.2548828125
+        ],
+        [
+          "farm_operating_loss_participation",
+          "farm operating loss is passive",
+          5959.302734375
+        ]
+      ],
+      "scenario_064|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          7323.7275390625
+        ]
+      ],
+      "scenario_064|state_income_tax_before_refundable_credits": [
+        [
+          "farm_operating_loss_participation",
+          "farm operating loss is passive",
+          5505.13671875
+        ]
+      ],
+      "scenario_070|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1943.9605712890625
+        ]
+      ],
+      "scenario_070|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2884.0498046875
+        ]
+      ],
+      "scenario_070|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1635.7113037109375
+        ]
+      ],
+      "scenario_072|state_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          381.81134033203125
+        ]
+      ],
+      "scenario_073|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% additional tax on early pension distributions",
+          74.1100082397461
+        ]
+      ],
+      "scenario_074|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% early distribution tax inside the answer",
+          38.400001525878906
+        ]
+      ],
+      "scenario_076|federal_income_tax_before_refundable_credits": [
+        [
+          "head_of_household",
+          "files single, not head of household",
+          23354.80078125
+        ]
+      ],
+      "scenario_076|state_income_tax_before_refundable_credits": [
+        [
+          "head_of_household",
+          "files single, not head of household",
+          7509.97705078125
+        ]
+      ],
+      "scenario_082|federal_income_tax_before_refundable_credits": [
+        [
+          "state_tax_refund_income",
+          "tax refund not income",
+          9564.9169921875
+        ],
+        [
+          "nonitemizer_charity_recipient",
+          "cash gift to a donor-advised fund",
+          9733.767578125
+        ]
+      ],
+      "scenario_086|federal_income_tax_before_refundable_credits": [
+        [
+          "head_of_household",
+          "files single, not head of household",
+          4933.837890625
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          3068.34765625
+        ]
+      ],
+      "scenario_086|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4623.66015625
+        ]
+      ],
+      "scenario_086|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2001.11474609375
+        ]
+      ],
+      "scenario_088|federal_income_tax_before_refundable_credits": [
+        [
+          "early_distribution_tax",
+          "10% additional tax on early pension distributions",
+          186.1999969482422
+        ]
+      ],
+      "scenario_089|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          6747.7119140625
+        ]
+      ],
+      "scenario_089|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4994.01025390625
+        ]
+      ],
+      "scenario_089|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          3195.995361328125
+        ]
+      ],
+      "scenario_091|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1133.998779296875
+        ]
+      ],
+      "scenario_091|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1927.800048828125
+        ]
+      ],
+      "scenario_091|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          701.2227783203125
+        ]
+      ],
+      "scenario_093|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          12393.0
+        ]
+      ],
+      "scenario_099|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          9551.4853515625
+        ],
+        [
+          "nonitemizer_charity_recipient",
+          "cash gift to a donor-advised fund",
+          11151.484375
+        ]
+      ],
+      "scenario_099|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          14320.0
+        ]
+      ],
+      "scenario_099|state_income_tax_before_refundable_credits": [
+        [
+          "two_premium_lines",
+          "both premium lines are separate premiums",
+          4373.85986328125
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4215.48388671875
+        ]
+      ],
+      "scenario_100|federal_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          596.6882934570312
+        ]
+      ],
+      "scenario_100|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          409.33013916015625
+        ]
+      ],
+      "scenario_100|state_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          119.33766174316406
+        ]
+      ],
+      "scenario_101|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          12996.2001953125
+        ]
+      ],
+      "scenario_101|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          7732.6201171875
+        ]
+      ],
+      "scenario_102|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          6056.09619140625
+        ]
+      ],
+      "scenario_102|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          6640.19970703125
+        ]
+      ],
+      "scenario_102|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          2445.909912109375
+        ]
+      ],
+      "scenario_110|federal_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          25387.7734375
+        ],
+        [
+          "nonitemizer_charity_recipient",
+          "cash gift to a donor-advised fund",
+          25840.765625
+        ]
+      ],
+      "scenario_110|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          7535.25
+        ]
+      ],
+      "scenario_110|state_income_tax_before_refundable_credits": [
+        [
+          "tax_exempt_interest_source",
+          "tax-exempt interest is from another state's bonds",
+          4263.04296875
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4195.5576171875
+        ]
+      ],
+      "scenario_112|federal_refundable_credits": [
+        [
+          "farm_rent_se_participation",
+          "farm rent under a production agreement",
+          589.5992431640625
+        ]
+      ],
+      "scenario_112|self_employment_tax": [
+        [
+          "farm_rent_se_participation",
+          "farm rent under a production agreement",
+          271.287353515625
+        ]
+      ],
+      "scenario_119|federal_refundable_credits": [
+        [
+          "head_of_household",
+          "files single, not head of household",
+          2094.07373046875
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4027.2734375
+        ]
+      ],
+      "scenario_119|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          4054.5
+        ]
+      ],
+      "scenario_119|state_income_tax_before_refundable_credits": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1557.44140625
+        ]
+      ],
+      "scenario_120|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          13417.9150390625
+        ]
+      ],
+      "scenario_120|state_income_tax_before_refundable_credits": [
+        [
+          "material_or_active_participation",
+          "passive losses suspended",
+          11948.0869140625
+        ],
+        [
+          "tax_exempt_interest_source",
+          "tax-exempt interest is from another state's bonds",
+          12194.43359375
+        ],
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          11856.658203125
+        ]
+      ],
+      "scenario_121|payroll_tax": [
+        [
+          "pretax_esi_premiums",
+          "listed premiums paid before tax through the employer",
+          1795.072509765625
+        ]
+      ],
+      "scenario_121|snap": [
+        [
+          "snap_disability_payer",
+          "disability benefits make the person SNAP-disabled",
+          3420.0
+        ]
+      ],
+      "scenario_122|federal_income_tax_before_refundable_credits": [
+        [
+          "nonitemizer_charity_recipient",
+          "cash gift to a donor-advised fund",
+          4866.66162109375
+        ]
+      ],
+      "scenario_122|state_income_tax_before_refundable_credits": [
+        [
+          "tax_exempt_interest_source",
+          "tax-exempt interest is from another state's bonds",
+          1143.243408203125
+        ]
+      ]
+    }
+  },
+  "review": {
+    "engine": "policyengine-us 2.238.19",
+    "reviewer": "Antigravity (Gemini 4 Carbon High)",
+    "date": "2026-12-19",
+    "basis": "Full 56-reading rerun of the board alternative-readings sweep from scratch on the release environment (policyengine-us 2.238.19, policyengine-core 3.42.0) reproduced all 1,984 baseline outputs, all 91 distinct drops (complete=true), all 56 readings' moves (0 errors), scans, engine-moves, and unapplied entries identically against the 2.238.11 r5f sweep; applies.json differed solely on 54 null-to-int checkpoint-resume counts while both non-null r5f entries (ca_employee_expenses=3, state_tax_tables=12) matched identically.",
+    "applicable": true,
+    "sweep_sha256": "cc7352c1de7a67f9b0426c903b628087e691d88494e14ab5be41d9f4ad1d8a1a",
+    "evidence_sha256": "e93f9293a0f353a76fa3351873e8ed681e58ed45522e5b3794ae7fc1e3e8b9de"
+  },
+  "held_drops": [],
+  "ruled_exclusions": [
+    {
+      "scenario_id": "scenario_005",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 36044.0,
+      "alternative_value": 35896.25,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_005",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "tax_exempt_interest_source",
+      "unlisted_input": "which state issued the bonds behind the listed tax-exempt interest",
+      "alternative_reading": "States generally tax interest on other states' bonds, and the prompt does not say who issued the bonds behind the listed tax-exempt interest. This reading treats the interest as coming from another state's bonds.",
+      "frozen_value": 40975.25390625,
+      "alternative_value": 41923.33984375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_007",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59½, less the medical expense exception.",
+      "frozen_value": 3707.695068359375,
+      "alternative_value": 7235.6953125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_007",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 661.3170166015625,
+      "alternative_value": 551.0770263671875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_008",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "otc_costs",
+      "unlisted_input": "whether the listed over-the-counter health costs count as medical expenses",
+      "alternative_reading": "Some over-the-counter health costs count as medical expenses, such as medical supplies, and others do not, such as drugs bought without a prescription; SNAP counts them only with a practitioner's approval. The prompt does not say which these are. This reading counts them as medical expenses.",
+      "frozen_value": 264.80999755859375,
+      "alternative_value": 262.2662048339844,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_008",
+      "variable": "state_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "nj_rental_property_tax_status",
+      "unlisted_input": "whether the tenant's building pays property tax",
+      "alternative_reading": "New Jersey's property tax credit for tenants requires a building that pays property tax; a tax-exempt building that makes payments in lieu of taxes does not qualify, and the prompt does not say which applies. This reading treats the building as paying no property tax.",
+      "frozen_value": 5842.39990234375,
+      "alternative_value": 5792.39990234375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_009",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59½, less the medical expense exception.",
+      "frozen_value": 8348.0,
+      "alternative_value": 10388.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_009",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 4590.0,
+      "alternative_value": 4570.875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_009",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2190.510009765625,
+      "alternative_value": 2180.53515625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_015",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2969.1259765625,
+      "alternative_value": 2719.52587890625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_015",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 3442.5,
+      "alternative_value": 3283.3798828125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_015",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1236.3267822265625,
+      "alternative_value": 1174.966796875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_018",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 5211.05078125,
+      "alternative_value": 4131.05078125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_018",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 5202.38232421875,
+      "alternative_value": 4513.88232421875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_018",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 1137.30224609375,
+      "alternative_value": 1048.8697509765625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_022",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "ca_employee_expenses",
+      "unlisted_input": "whether any of the listed unreimbursed employee business expense was reimbursable or is a meal deductible at 50%",
+      "alternative_reading": "The prompt lists $8,350.54 of unreimbursed employee business expense, which California deducts on Form 2106, without saying whether any of it was reimbursable or is a meal deductible at 50%; treating half as ordinary costs and half as meals gives $2,135.82. This reading treats all of it as reimbursable, so none is deductible.",
+      "frozen_value": 1968.805419921875,
+      "alternative_value": 2462.2099609375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 643.43359375,
+      "alternative_value": 613.43359375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1561.1168212890625,
+      "alternative_value": 1534.266845703125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 12.776718139648438,
+      "alternative_value": 6.7767181396484375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "state_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 95.15400695800781,
+      "alternative_value": 97.90766143798828,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_025",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59½, less the medical expense exception.",
+      "frozen_value": 7031.03564453125,
+      "alternative_value": 10232.9755859375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_025",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 1916.606201171875,
+      "alternative_value": 1737.856201171875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11",
+      "note": "The October 13 review kept this output scored, but the corrected key for the December 18, 2026 board release drops it because the prompt leaves unclear whether the two premium amounts are separate and whether the over-the-counter costs count as medical expenses."
+    },
+    {
+      "scenario_id": "scenario_028",
+      "variable": "federal_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "head_of_household",
+      "unlisted_input": "whether the filer pays more than half the cost of keeping up the home",
+      "alternative_reading": "Head of household status requires the filer to pay more than half the cost of keeping up the home (26 U.S.C. 2(b)(1)). The prompt lists no housing or upkeep cost, so the stated facts do not show that the filer does. This reading has the filer file as single.",
+      "frozen_value": 3274.927978515625,
+      "alternative_value": 2202.927734375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_036",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59½, less the medical expense exception.",
+      "frozen_value": 4926.39990234375,
+      "alternative_value": 10848.400390625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_036",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 1724.155029296875,
+      "alternative_value": 1673.5679931640625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_037",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1649.2513427734375,
+      "alternative_value": 1287.2513427734375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_037",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 3208.668701171875,
+      "alternative_value": 3009.768798828125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_037",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1148.69921875,
+      "alternative_value": 1044.959228515625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_042",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "reit_ptp_bdc_label",
+      "unlisted_input": "whether the listed business development company income is already part of the listed dividends",
+      "alternative_reading": "The prompt lists income from a business development company without saying whether it is already part of the listed dividends. This reading counts it on top of them.",
+      "frozen_value": 2361.96484375,
+      "alternative_value": 2377.712890625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_046",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 499.71484375,
+      "alternative_value": 0.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_046",
+      "variable": "federal_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 0.0,
+      "alternative_value": 670.1494140625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_046",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 7038.0,
+      "alternative_value": 6120.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_046",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 2739.135009765625,
+      "alternative_value": 1761.295166015625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_049",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 30702.58984375,
+      "alternative_value": 29646.58984375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_049",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 15134.5,
+      "alternative_value": 15037.900390625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_051",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2620.0,
+      "alternative_value": 2260.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_051",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 3060.0,
+      "alternative_value": 2830.5,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_052",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 20939.0,
+      "alternative_value": 20821.5,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_053",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 5903.109375,
+      "alternative_value": 5256.24169921875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_053",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 5123.10400390625,
+      "alternative_value": 4740.60400390625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_053",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 2186.05712890625,
+      "alternative_value": 1921.0570068359375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_055",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "nonitemizer_charity_recipient",
+      "unlisted_input": "which organization received the listed cash gift to charity",
+      "alternative_reading": "A cash gift to a donor-advised fund or a supporting organization can be itemized but does not qualify for the charitable deduction allowed to filers who do not itemize (26 U.S.C. 170(p)), and the prompt does not name the recipient. This reading treats the gift as going to a donor-advised fund.",
+      "frozen_value": 25238.578125,
+      "alternative_value": 25478.578125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_062",
+      "variable": "self_employment_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "farm_rent_se_participation",
+      "unlisted_input": "whether the listed farm rent comes from a production arrangement in which the owner materially participates",
+      "alternative_reading": "Farm rent is self-employment income when it comes from an arrangement under which the owner materially participates in production (26 U.S.C. 1402(a)(1)), and the prompt does not say whether that holds. This reading treats the farm rent as self-employment income.",
+      "frozen_value": 0.0,
+      "alternative_value": 677.2210693359375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_064",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether the 10% additional tax on early retirement distributions (26 U.S.C. 72(t)) belongs in the federal income tax answer. This reading includes it for members under age 59½.",
+      "frozen_value": 4441.455078125,
+      "alternative_value": 6441.455078125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_064",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 7443.0673828125,
+      "alternative_value": 7323.7275390625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_064",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "farm_operating_loss_participation",
+      "unlisted_input": "whether the filer materially participates in the farm",
+      "alternative_reading": "Whether a farm loss can offset other income depends on whether the filer materially participates in the farm (26 U.S.C. 469), which the prompt does not state. This reading treats the listed farm operating loss as passive.",
+      "frozen_value": 4499.41259765625,
+      "alternative_value": 5505.13671875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_070",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1979.9605712890625,
+      "alternative_value": 1943.9605712890625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_070",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2907.0,
+      "alternative_value": 2884.0498046875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_070",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1650.561279296875,
+      "alternative_value": 1635.7113037109375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_072",
+      "variable": "state_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 0.0,
+      "alternative_value": 381.81134033203125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_073",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59½, less the medical expense exception.",
+      "frozen_value": 0.0,
+      "alternative_value": 74.1100082397461,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_074",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether the 10% additional tax on early retirement distributions (26 U.S.C. 72(t)) belongs in the federal income tax answer. This reading includes it for members under age 59½.",
+      "frozen_value": 0.0,
+      "alternative_value": 38.400001525878906,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_076",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "head_of_household",
+      "unlisted_input": "whether the filer pays more than half the cost of keeping up the home",
+      "alternative_reading": "Head of household status requires the filer to pay more than half the cost of keeping up the home (26 U.S.C. 2(b)(1)). The prompt lists no housing or upkeep cost, so the stated facts do not show that the filer does. This reading has the filer file as single.",
+      "frozen_value": 19611.80078125,
+      "alternative_value": 23354.80078125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_076",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "head_of_household",
+      "unlisted_input": "whether the filer pays more than half the cost of keeping up the home",
+      "alternative_reading": "Head of household status requires the filer to pay more than half the cost of keeping up the home (26 U.S.C. 2(b)(1)). The prompt lists no housing or upkeep cost, so the stated facts do not show that the filer does. This reading has the filer file as single.",
+      "frozen_value": 6828.34423828125,
+      "alternative_value": 7509.97705078125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_082",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "state_tax_refund_income",
+      "unlisted_input": "whether last year's refunded state tax was deducted, and which state paid the refund",
+      "alternative_reading": "The prompt lists a state or local tax refund without saying whether the refunded tax was deducted the year before or which state paid it, and both decide whether the refund counts as income. This reading does not count it as income.",
+      "frozen_value": 9579.767578125,
+      "alternative_value": 9564.9169921875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_086",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "head_of_household",
+      "unlisted_input": "whether the filer pays more than half the cost of keeping up the home",
+      "alternative_reading": "Head of household status requires the filer to pay more than half the cost of keeping up the home (26 U.S.C. 2(b)(1)). The prompt lists no housing or upkeep cost, so the stated facts do not show that the filer does. This reading has the filer file as single.",
+      "frozen_value": 3255.5478515625,
+      "alternative_value": 4933.837890625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_086",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 4743.0,
+      "alternative_value": 4623.66015625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_086",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2078.958740234375,
+      "alternative_value": 2001.11474609375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_088",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "early_distribution_tax",
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59½, less the medical expense exception.",
+      "frozen_value": 0.0,
+      "alternative_value": 186.1999969482422,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_089",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 6819.7119140625,
+      "alternative_value": 6747.7119140625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_089",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 5039.91015625,
+      "alternative_value": 4994.01025390625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_089",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 3219.935302734375,
+      "alternative_value": 3195.995361328125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_091",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1349.998779296875,
+      "alternative_value": 1133.998779296875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_091",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2065.5,
+      "alternative_value": 1927.800048828125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_091",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 790.9827270507812,
+      "alternative_value": 701.2227783203125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_093",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 12469.5,
+      "alternative_value": 12393.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_099",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 10711.484375,
+      "alternative_value": 9551.4853515625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_099",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 14767.5,
+      "alternative_value": 14320.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_099",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "two_premium_lines",
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums.",
+      "frozen_value": 4615.48388671875,
+      "alternative_value": 4373.85986328125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "federal_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 822.2882690429688,
+      "alternative_value": 596.6882934570312,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 452.47613525390625,
+      "alternative_value": 409.33013916015625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "state_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 164.45765686035156,
+      "alternative_value": 119.33766174316406,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_101",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 13418.599609375,
+      "alternative_value": 12996.2001953125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_101",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 7879.5,
+      "alternative_value": 7732.6201171875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 6104.09619140625,
+      "alternative_value": 6056.09619140625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "head_medicaid_eligible",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "nc_working_disabled_medicaid",
+      "unlisted_input": "whether each spouse meets the disability, resource and employment requirements of NC Health Coverage for Workers with Disabilities",
+      "alternative_reading": "North Carolina's Health Coverage for Workers with Disabilities has disability, resource and employment requirements that the stated facts do not settle. This reading has both spouses qualify.",
+      "frozen_value": 0.0,
+      "alternative_value": 1.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "reviewed legal reading",
+      "law": "NCGS 108A-66.1"
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 6670.7998046875,
+      "alternative_value": 6640.19970703125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "spouse_medicaid_eligible",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "nc_working_disabled_medicaid",
+      "unlisted_input": "whether each spouse meets the disability, resource and employment requirements of NC Health Coverage for Workers with Disabilities",
+      "alternative_reading": "North Carolina's Health Coverage for Workers with Disabilities has disability, resource and employment requirements that the stated facts do not settle. This reading has both spouses qualify.",
+      "frozen_value": 0.0,
+      "alternative_value": 1.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "reviewed legal reading",
+      "law": "NCGS 108A-66.1"
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 2461.869873046875,
+      "alternative_value": 2445.909912109375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_110",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 25747.7734375,
+      "alternative_value": 25387.7734375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_110",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 7650.0,
+      "alternative_value": 7535.25,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_110",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "tax_exempt_interest_source",
+      "unlisted_input": "which state issued the bonds behind the listed tax-exempt interest",
+      "alternative_reading": "States generally tax interest on other states' bonds, and the prompt does not say who issued the bonds behind the listed tax-exempt interest. This reading treats the interest as coming from another state's bonds.",
+      "frozen_value": 4236.8076171875,
+      "alternative_value": 4263.04296875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_112",
+      "variable": "federal_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "farm_rent_se_participation",
+      "unlisted_input": "whether the listed farm rent comes from a production arrangement in which the owner materially participates",
+      "alternative_reading": "Farm rent is self-employment income when it comes from an arrangement under which the owner materially participates in production (26 U.S.C. 1402(a)(1)), and the prompt does not say whether that holds. This reading treats the farm rent as self-employment income.",
+      "frozen_value": 453.09600830078125,
+      "alternative_value": 589.5992431640625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_112",
+      "variable": "self_employment_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "farm_rent_se_participation",
+      "unlisted_input": "whether the listed farm rent comes from a production arrangement in which the owner materially participates",
+      "alternative_reading": "Farm rent is self-employment income when it comes from an arrangement under which the owner materially participates in production (26 U.S.C. 1402(a)(1)), and the prompt does not say whether that holds. This reading treats the farm rent as self-employment income.",
+      "frozen_value": 0.0,
+      "alternative_value": 271.287353515625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_119",
+      "variable": "federal_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "head_of_household",
+      "unlisted_input": "whether the filer pays more than half the cost of keeping up the home",
+      "alternative_reading": "Head of household status requires the filer to pay more than half the cost of keeping up the home (26 U.S.C. 2(b)(1)). The prompt lists no housing or upkeep cost, so the stated facts do not show that the filer does. This reading has the filer file as single.",
+      "frozen_value": 3366.07373046875,
+      "alternative_value": 2094.07373046875,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_119",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 4207.5,
+      "alternative_value": 4054.5,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_119",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1756.681396484375,
+      "alternative_value": 1557.44140625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_120",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 13496.1552734375,
+      "alternative_value": 13417.9150390625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_120",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "material_or_active_participation",
+      "unlisted_input": "whether the filer materially or actively participates in the listed business or rental activity",
+      "alternative_reading": "Losses from a passive activity can offset only passive income (26 U.S.C. 469), and the prompt does not say whether the filer materially or actively participates. This reading treats the listed losses as passive, so they are suspended.",
+      "frozen_value": 11919.0576171875,
+      "alternative_value": 11948.0869140625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "payroll_tax",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "pretax_esi_premiums",
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax.",
+      "frozen_value": 1963.3724365234375,
+      "alternative_value": 1795.072509765625,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "snap",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "snap_disability_payer",
+      "unlisted_input": "whether a government program pays the listed disability benefits",
+      "alternative_reading": "SNAP treats a person as disabled when certain government programs pay their disability benefits (7 CFR 271.2), and the prompt does not say who pays the listed benefits. This reading counts the person as disabled for SNAP.",
+      "frozen_value": 0.0,
+      "alternative_value": 3420.0,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_122",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "nonitemizer_charity_recipient",
+      "unlisted_input": "which organization received the listed cash gift to charity",
+      "alternative_reading": "A cash gift to a donor-advised fund or a supporting organization can be itemized but does not qualify for the charitable deduction allowed to filers who do not itemize (26 U.S.C. 170(p)), and the prompt does not name the recipient. This reading treats the gift as going to a donor-advised fund.",
+      "frozen_value": 4746.66162109375,
+      "alternative_value": 4866.66162109375,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    },
+    {
+      "scenario_id": "scenario_122",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason_code": "reference_depends_on_unlisted_input",
+      "mechanism": "tax_exempt_interest_source",
+      "unlisted_input": "which state issued the bonds behind the listed tax-exempt interest",
+      "alternative_reading": "States generally tax interest on other states' bonds, and the prompt does not say who issued the bonds behind the listed tax-exempt interest. This reading treats the interest as coming from another state's bonds.",
+      "frozen_value": 1034.990478515625,
+      "alternative_value": 1143.243408203125,
+      "engine_version": "policyengine-us 2.238.19",
+      "decided_on": "2026-12-18",
+      "decided_by": "developer",
+      "decision": "d4418",
+      "alternative_source": "policyengine-us 2.238.11"
+    }
+  ]
+}

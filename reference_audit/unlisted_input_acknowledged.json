@@ -1,12 +1,4 @@
 {
  "note": "Scored outputs of the current references that move in the unlisted-input sweep. Pass this file to `policybench unlisted-input-sweep --acknowledged`. Each entry awaits a ruling or the release that implements an accepted ruling. Its status names the decision ID or the PolicyBench hub. Remove the entry when that release lands or the ruling keeps the reference unchanged. A test in tests/test_unlisted_input_sweep.py fails once the output is excluded.",
- "acknowledged": [
-  {
-   "scenario_id": "scenario_007",
-   "variable": "state_income_tax_before_refundable_credits",
-   "estimate": "months_receiving_social_security_disability",
-   "status": "pending PolicyBench hub release (the hub accepted it on 2026-12-18 as a reason to drop the reference)",
-   "note": "Found by the 2026-12-17 sweep on policyengine-us 2.173.0. With 24 months of SSDI receipt (the alternative reading behind the head's excluded Medicare flag), the head is on Medicare, the modeled Part B premium ($2,434.80) enters Idaho's deduction, and the output falls from $661.32 to $532.27 ($2,434.80 x 5.3%)."
-  }
- ]
+ "acknowledged": []
 }

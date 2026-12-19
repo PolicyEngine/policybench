@@ -30,8 +30,10 @@ AUDIT_DATES = ("2026-09-22", "2026-09-24")
 # (d1022, d994), the 2026-10-10 engine upgrade's Indiana county records
 # (reference_audit/2026-10-09-engine-upgrade), and the 2026-11-01 ruling on
 # scenario_122's Minnesota renter's credit (d2180,
-# reference_audit/2026-10-29-mn-renters-crp).
-LATER_DATES = ("2026-09-29", "2026-10-05", "2026-10-06", "2026-11-01")
+# reference_audit/2026-10-29-mn-renters-crp), and the 2026-12-18 ruled
+# unlisted-input exclusions (d4418 / d4067,
+# reference_audit/2026-12-18-engine-upgrade).
+LATER_DATES = ("2026-09-29", "2026-10-05", "2026-10-06", "2026-11-01", "2026-12-18")
 R33 = "r33_snap_child_support_treatment"
 # policyengine-us#9586, squash-merged on 2026-09-24.
 R33_MERGE_COMMIT = "d9e801df417352b8246a4c292a19ec082a518790"
@@ -196,10 +198,12 @@ def test_every_regeneration_names_a_committed_fix():
         for e in _exclusions()
         if e["decided_on"] > AUDIT_DATES[-1]
     }
-    assert set(excluded_later) == excluded - excluded_then
     # An output the wave saw excluded that a later engine upgrade regenerated
-    # is scored at that upgrade's value, not the wave's.
+    # is scored at that upgrade's value, not the wave's; a later unlisted-input
+    # ruling (2026-12-18) may subsequently re-exclude a restored output.
     restored = set(_regenerated_by_upgrade())
+    assert set(excluded_later) - excluded_then == excluded - excluded_then
+    assert set(excluded_later) & excluded_then <= restored
     superseded_by_exclusion = set()
     swept = {}
     for row in _moves():
@@ -252,13 +256,17 @@ def test_every_regeneration_names_a_committed_fix():
             if k not in excluded_then or k in superseded
         }
         assert moved == set(changed), source
-    # The 2026-10-05 SALT audit's scenario_022 federal income tax, and two
-    # 2026-10-06 ruled records: Louisiana's scenario_051 (d994) and
-    # Missouri's scenario_093 scope cell (d1022).
+    # The 2026-10-05 SALT audit's scenario_022 federal income tax, two
+    # 2026-10-06 ruled records (Louisiana scenario_051 d994 and Missouri
+    # scenario_093 d1022), and three 2026-12-18 ruled unlisted-input
+    # exclusions (d4418).
     later = {
         ("scenario_022", "federal_income_tax_before_refundable_credits"): "2026-10-05",
         ("scenario_051", "state_income_tax_before_refundable_credits"): "2026-10-06",
         ("scenario_093", "state_income_tax_before_refundable_credits"): "2026-10-06",
+        ("scenario_023", "state_income_tax_before_refundable_credits"): "2026-12-18",
+        ("scenario_023", "state_refundable_credits"): "2026-12-18",
+        ("scenario_042", "federal_income_tax_before_refundable_credits"): "2026-12-18",
     }
     assert superseded_by_exclusion == set(later)
     for key, date in later.items():
@@ -372,20 +380,25 @@ def test_records_after_the_wave_carry_their_root_cause_date():
     A record a later audit added (2026-09-29 or 2026-10-05) carries that
     audit's date, and so does its adjudication."""
     causes = _causes()
-    adjudications = _load(
+    adjudication_doc = _load(
         ROOT
         / "annotations"
         / "us_full_run_20260612_policyengine_4_16_1_populace"
         / "us_adjudications.json"
-    )["adjudications"]
+    )
+    adjudications = adjudication_doc["adjudications"]
     adjudicated_on = {
         (e["scenario_id"], e["variable"]): e["adjudicated_on"] for e in adjudications
+    }
+    exclusion_decisions = {
+        (e["scenario_id"], e["variable"]): e
+        for e in adjudication_doc.get("exclusion_decisions", [])
     }
     # Records dated 2026-09-29 belong to the 2026-09-29 engine upgrade,
     # records dated 2026-10-05 to the 2026-10-05 audits, 2026-10-06 to that
     # day's rulings (less the ones the 2026-10-10 upgrade regenerated),
-    # 2026-10-10 to that upgrade's county records and 2026-11-01 to that day's
-    # ruling.
+    # 2026-10-10 to that upgrade's county records, 2026-11-01 to that day's
+    # ruling, and 2026-12-18 to d4418 / d4067's ruled unlisted-input exclusions.
     later = [e for e in _exclusions() if e["decided_on"] in _later_dates()]
     assert Counter(e["decided_on"] for e in later) == Counter(
         {
@@ -394,11 +407,17 @@ def test_records_after_the_wave_carry_their_root_cause_date():
             "2026-10-06": 6,
             "2026-10-10": 2,
             "2026-11-01": 1,
+            "2026-12-18": 93,
         }
     )
     for entry in later:
         key = (entry["scenario_id"], entry["variable"])
-        assert adjudicated_on[key] == entry["decided_on"], key
+        if key in adjudicated_on:
+            assert adjudicated_on[key] == entry["decided_on"], key
+        else:
+            assert key in exclusion_decisions and entry["decided_on"] == "2026-12-18", (
+                key
+            )
     audit = [
         e
         for e in _exclusions()
@@ -515,7 +534,12 @@ def test_frozen_narratives_state_the_frozen_path():
     upgraded = _upgrade_narratives()
     for key in regen.FROZEN_NARRATIVES:
         if key in restored:
-            assert key not in excluded, key
+            if key in excluded:
+                assert (
+                    excluded[key]["reason_code"]
+                    == "reference_depends_on_unlisted_input"
+                )
+                assert excluded[key]["decided_on"] > "2026-10-13"
             assert explanations[key] == upgraded[key], key
             continue
         assert key in excluded, key

@@ -1,0 +1,144 @@
+{
+  "note": "The December 6 board gains GPT-6.3 Astra. All 59 models retain 1,984 predictions each. The corrected key adds 93 exclusions to the original 50, leaving 1,841 scored outputs before further rulings. The hub sets the latest wheel in the new audit at build time.",
+  "release_tag": "dashboard-data-20261219",
+  "base_tag": "dashboard-data-20261206",
+  "base_sha256": "b23b720c33b684a8c09060568396c9f022ae3a460a87ff30ca987bd9aa6d801b",
+  "snapshot_date": "2026-12-19",
+  "rulings": {
+    "engine": "Max, 2026-09-28: 'we should be using the latest pe for this always!' The release rechecks PyPI at publication.",
+    "d4061": "Max, 2026-12-11, 'yes' to running GPT-6.3 Astra and publishing its board release. All Astra spend is capped at $25, with $15 for the board run.",
+    "d4067": "Max, 2026-12-12T10:26Z, 'yes' (561cce56) to the two Wisconsin changes in this release. PolicyEngine/policyengine-us#11879 applies the Form 1 standard deduction table. For state_income_tax_before_refundable_credits, scenario_064 moves from 4500.5888671875 to 4499.41259765625 and scenario_091 from 789.811767578125 to 790.9827270507812.",
+    "d3310": "Max, 2026-11-25, publish each model when ready.",
+    "d3413": "Max, 2026-11-27, publish each new model on the release gates.",
+    "d4254": "Max (5a3402ee) approved the scenario_095 New Jersey refundable credit of $265.60 under PolicyEngine/policyengine-us#10525.",
+    "d4418": "Max, 2026-12-18 (3becd14d), 'yes new pb releases always use the latest pe version!' Use the latest wheel, accept scenario_077 Louisiana SNAP at $288, and exclude the 91 ruled r5f drops plus the two NC Medicaid flags."
+  },
+  "runs": {
+    "gpt63astra": {
+      "model": "gpt-6.3-astra",
+      "run": "gpt63-runs/astra/run",
+      "head": "84f4f47c24bdb11b0e847f1876bc3494a43cc313",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 16384,
+      "completion_budget_ceiling": 128000,
+      "input_ceiling_tokens": 922000,
+      "budget_usd": 15.0,
+      "workers": 2,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 5.8921,
+      "ledger_live_usd": 5.892142,
+      "ledger_records": 100,
+      "repairs": 0,
+      "response_ids": 100,
+      "provider_errors_without_model": 0,
+      "priced_calls": 100,
+      "unknown_cost_calls": 0,
+      "repriced_total_usd": 5.892142,
+      "rates_per_1m": {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.4
+      },
+      "cache_write_per_1m": 10.0,
+      "escalations": 0,
+      "empty_responses": 0,
+      "responses_with_text": 0,
+      "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
+      "ruling": "d4061",
+      "sources": {
+        "head": "supervisor.log shows one clean start at 2026-12-12T02:17:05Z and clean exit at 02:31:15Z on the same head, rc 0.",
+        "contract_and_budgets": "run_state.json and supervisor.log give the budget and worker count. The version 3 treatment fingerprint records the forced tool and completion budgets.",
+        "input_ceiling_tokens": "policybench/eval_no_tools.py GPT_RESPONSES_MAX_INPUT_TOKENS for gpt-6.3-astra",
+        "figures": "The 100 scenarios/*.csv.spend.jsonl files each contain one initial, live, successful call with its own response ID. predictions.csv has 100 distinct IDs, no errors, no missing predictions and no estimated costs. The row and ledger totals round to run_state.spent_usd at four decimals.",
+        "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M and policybench/eval_no_tools.py _gpt_responses_cache_rates. The ledger records 248,923 prompt tokens including 42,055 reads and 193,668 writes, and 95,826 completion tokens including 15,017 reasoning tokens. The largest input has 6,293 tokens."
+      }
+    }
+  },
+  "caps": {
+    "d4061": {
+      "cap_usd": 25.0,
+      "models": [
+        "gpt63astra"
+      ],
+      "outside_runs_usd": 1.4544,
+      "verified_bound_usd": null,
+      "sources": {
+        "outside_runs_usd": "The owner's $1.36 bound covers the two onboarding calls with no reported cost or separate ledger. The two-household smoke reported $0.0944 in the owner's onboarding record."
+      }
+    }
+  },
+  "triage_adjudications": [
+    {
+      "scenario_id": "scenario_045",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "adjudicated_failure_source": "llm_error",
+      "adjudicated_failure_subtype": "taxable_income_or_deductions",
+      "adjudicated_on": "2026-12-18",
+      "reference_verdict": null,
+      "reference_basis": null,
+      "reasoning": "P.L. 119-21 was enacted on July 4, 2025, before the July 3, 2026 freeze. Applying expired pre-2018 rules for 2026 is a model error."
+    },
+    {
+      "scenario_id": "scenario_067",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "adjudicated_failure_source": "llm_error",
+      "adjudicated_failure_subtype": "taxable_income_or_deductions",
+      "adjudicated_on": "2026-12-18",
+      "reference_verdict": null,
+      "reference_basis": null,
+      "reasoning": "P.L. 119-21 was enacted on July 4, 2025, before the July 3, 2026 freeze. Applying expired pre-2018 rules for 2026 is a model error."
+    }
+  ],
+  "triage_decided_on": "2026-12-18",
+  "triage_adjudications_written_on": "2026-12-19",
+  "ruled_exclusions": "reference_audit/2026-12-18-engine-upgrade/decisions.json",
+  "ruled_decided_on": "2026-12-18",
+  "ruled_adjudications_written_on": "2026-12-19",
+  "restated_adjudications": [
+    {
+      "scenario_id": "scenario_086",
+      "variable": "federal_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_076",
+      "variable": "state_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_042",
+      "variable": "federal_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_007",
+      "variable": "federal_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_008",
+      "variable": "state_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_009",
+      "variable": "federal_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_064",
+      "variable": "state_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "state_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_101",
+      "variable": "federal_income_tax_before_refundable_credits"
+    },
+    {
+      "scenario_id": "scenario_122",
+      "variable": "state_income_tax_before_refundable_credits"
+    }
+  ]
+}

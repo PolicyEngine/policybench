@@ -3,7 +3,7 @@
   "sensitivity_model_id": "claude-haiku-5.5-thinking",
   "condition": "answer tool declared, tool_choice auto (POLICYBENCH_TOOL_CHOICE=auto), whole scenario; the board row forces the tool, which leaves Claude's extended thinking off",
   "run_date": "2026-10-08",
-  "release": "dashboard-data-20261206",
+  "release": "dashboard-data-20261219",
   "source": "results/local/haiku55-stage/auto-run (run_state treatment_fingerprint: answer_contract tool, tool_choice_mode auto, thinking provider_default); the model column renamed claude-haiku-5.5-thinking",
   "assets": {
     "sensitivity-claude-haiku-5-5-thinking-predictions.csv.gz": {
@@ -11,27 +11,27 @@
       "bytes": 171655
     },
     "sensitivity-claude-haiku-5-5-thinking-by-variable.csv.gz": {
-      "sha256": "d3fc7fce8c147254ad23a44999a80795e1fd5c165bc16fbba9962a3b8cf2318c",
-      "bytes": 898
+      "sha256": "b4ead7fd8e0237cb6fd953d40891a63a04a406db75b6f92a8e6de1080d7a0037",
+      "bytes": 881
     }
   },
   "board": {
-    "exact": 79.193,
-    "within1pct": 80.265,
-    "score": 85.887,
-    "n": 1934,
-    "n_parsed": 1934
+    "exact": 88.79,
+    "within1pct": 89.321,
+    "score": 91.32,
+    "n": 1841,
+    "n_parsed": 1841
   },
   "sensitivity": {
-    "exact": 88.755,
-    "within1pct": 90.31,
-    "score": 94.395,
-    "would_rank": 18,
+    "exact": 93.562,
+    "within1pct": 94.056,
+    "score": 95.149,
+    "would_rank": 27,
     "n": 1984,
     "n_parsed": 1984,
     "cost_usd": 0.2702,
     "cost_per_household": 0.002702
   },
-  "delta_exact": 9.562,
-  "scored_against": "the frozen 58-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 50 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,934 scored outputs); exact, within-1% and the bounded score all on that universe"
+  "delta_exact": 4.772,
+  "scored_against": "the frozen 59-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 143 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,841 scored outputs); exact, within-1% and the bounded score all on that universe"
 }
