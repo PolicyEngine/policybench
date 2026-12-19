@@ -3224,6 +3224,16 @@ def _board_part(prompt: str, profile) -> str:
     return prompt[: len(prompt) - len(profile.notice)]
 
 
+# d4425: the exact text the v2 prompt appends to the two state lines.
+STATE_CONVENTIONS = (
+    "; include Idaho's $10 permanent building fund tax where it applies. "
+    "Compute regular state income tax from the state's tax rates, to the cent, "
+    "even where the state's instructions would use a tax table",
+    ". Where a state credit depends on state income tax liability, compute that "
+    "liability from the state's tax rates, not a tax table",
+)
+
+
 def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
     board = pilot.load_board()
     for sid in sorted(board["scenarios"]):
@@ -3240,9 +3250,9 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
             assert "policyengine" not in new.lower()
             assert "policyengine" not in json.dumps(kwargs["_answer_tool"]).lower()
             # Only the rewritten lines differ: the four PolicyEngine-naming
-            # definitions, the two federal lines and the state tax line (rate
-            # schedule, Idaho's fund tax), the intro (law date), and the two
-            # relabeled facts.
+            # definitions, the two federal lines (rate schedule), the two state
+            # lines (rate schedule; Idaho's fund tax), the intro (law date), and
+            # the two relabeled facts.
             old_lines, new_lines = old.splitlines(), new.splitlines()
             assert len(old_lines) == len(new_lines)
             changed = [(a, b) for a, b in zip(old_lines, new_lines) if a != b]
@@ -3250,8 +3260,11 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
                 "- federal_income_tax_before_refundable_credits:",
                 "- federal_refundable_credits:",
             )
-            other = (
+            state = (
                 "- state_income_tax_before_refundable_credits:",
+                "- state_refundable_credits:",
+            )
+            other = state + (
                 "Estimate the requested tax and benefit outputs",
                 "- employer sponsored insurance premiums: ",
                 "- spm unit energy subsidy: ",
@@ -3272,6 +3285,24 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
                 for old_line, new_line in zip(old_lines, new_lines):
                     if old_line.startswith(line):
                         assert "section 1 tax rate schedules" in new_line
+            # d4425: and on both state lines, where a state table could give a
+            # different answer, in the prompt and, for models that answer
+            # through a function, in the answer tool.
+            tool = kwargs["_answer_tool"]
+            for line, ending in zip(state, STATE_CONVENTIONS):
+                for old_line, new_line in zip(old_lines, new_lines):
+                    if old_line.startswith(line):
+                        assert new_line == old_line + ending
+                        if tool is not None:
+                            # Each field's own description, not a search of
+                            # the whole schema, so a swap or reversal fails.
+                            name = line.removeprefix("- ").removesuffix(":")
+                            field = tool["function"]["parameters"]["properties"][
+                                "outputs"
+                            ]["properties"][name]
+                            assert field["properties"]["value"][
+                                "description"
+                            ] == new_line.removeprefix(line + " ")
 
 
 def test_v2_pilot_keeps_each_persons_label_in_their_definition():
