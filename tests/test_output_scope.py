@@ -262,6 +262,39 @@ _DEDUCTION_READS = {
         "mt_salt_deduction_indiv",
         "local_income_tax",
     ): "Montana subtracts each earner's city taxes before splitting the remainder.",
+    (
+        "ny_itemizes",
+        "nyc_income_tax_before_refundable_credits",
+    ): (
+        "New York compares state plus city tax when electing itemized "
+        "deductions over the college tuition credit (N.Y. Tax Law 615(a), (d)(4))."
+    ),
+    (
+        "ny_itemizes",
+        "nyc_income_tax_elimination_credit",
+    ): (
+        "New York compares state plus city tax net of city credits when "
+        "electing itemized deductions over the college tuition credit."
+    ),
+    (
+        "ny_itemizes",
+        "nyc_school_tax_credit",
+    ): (
+        "New York compares state plus city tax net of city credits when "
+        "electing itemized deductions over the college tuition credit."
+    ),
+}
+
+# State parameter lists that feed an income-base addback rather than summing a
+# local tax or credit directly into state tax or state refundable credits.
+_BASE_ADDBACK_LIST_ENTRIES = {
+    (
+        "gov.states.ny.tax.income.agi.additions.sources",
+        "nyc_pass_through_entity_tax_credit",
+    ): (
+        "New York adds the NYC pass-through entity tax credit back to state "
+        "AGI (N.Y. Tax Law 612(b)(43-a); Form IT-225 A-222)."
+    ),
 }
 
 
@@ -283,7 +316,15 @@ def _parameter_lists(path, key):
             if isinstance(entries, dict):
                 entries = entries.get("value")  # The {value, metadata} form.
             if isinstance(entries, list):
-                found[name] = entries
+                flat = []
+                stack = list(entries)
+                while stack:
+                    item = stack.pop()
+                    if isinstance(item, list):
+                        stack.extend(item)
+                    elif isinstance(item, str):
+                        flat.append(item)
+                found[name] = flat
         for child, item in node.items():
             if child not in ("values", "metadata"):
                 visit(item, f"{name}.{child}")
@@ -352,6 +393,8 @@ def _check_state_entries(root):
         pending.update(entries)
     for key, entries in lists.items():
         for local in output_scope.local_components(entries):
+            if (key, local) in _BASE_ADDBACK_LIST_ENTRIES:
+                continue
             assert key in output_scope.SCOPED_LISTS, (key, local)
             assert local in output_scope.SCOPED_LISTS[key]["local"], (key, local)
     return lists, references

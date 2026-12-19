@@ -1,0 +1,64 @@
+[
+  {
+    "country": "us",
+    "scenario_id": "scenario_072",
+    "variable": "state_refundable_credits",
+    "decision": "d4418",
+    "ruling_key": "3becd14d",
+    "decided_on": "2026-12-18",
+    "decided_by": "developer",
+    "excluded_from_scoring": true,
+    "reference_verdict": "unlisted_input",
+    "evidence": "all_correct",
+    "correct_models": 59,
+    "missing_models": [],
+    "grid_sha256": "96f827d2dce9773ee6e610f7a8644f56c6dea5d0e67d8c1a6023bee2c6ed405d"
+  },
+  {
+    "country": "us",
+    "scenario_id": "scenario_073",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "decision": "d4418",
+    "ruling_key": "3becd14d",
+    "decided_on": "2026-12-18",
+    "decided_by": "developer",
+    "excluded_from_scoring": true,
+    "reference_verdict": "unlisted_input",
+    "evidence": "all_correct",
+    "correct_models": 59,
+    "missing_models": [],
+    "grid_sha256": "96f827d2dce9773ee6e610f7a8644f56c6dea5d0e67d8c1a6023bee2c6ed405d"
+  },
+  {
+    "country": "us",
+    "scenario_id": "scenario_074",
+    "variable": "federal_income_tax_before_refundable_credits",
+    "decision": "d4418",
+    "ruling_key": "3becd14d",
+    "decided_on": "2026-12-18",
+    "decided_by": "developer",
+    "excluded_from_scoring": true,
+    "reference_verdict": "unlisted_input",
+    "evidence": "parse_only",
+    "correct_models": 58,
+    "missing_models": [
+      "kimi-k2.6"
+    ],
+    "grid_sha256": "c0390749b56b6964253cfe1b1f629d00988b9cc312e544d7ba1b8fc5e4b6352c"
+  },
+  {
+    "country": "us",
+    "scenario_id": "scenario_102",
+    "variable": "spouse_medicaid_eligible",
+    "decision": "d4418",
+    "ruling_key": "3becd14d",
+    "decided_on": "2026-12-18",
+    "decided_by": "developer",
+    "excluded_from_scoring": true,
+    "reference_verdict": "unlisted_input",
+    "evidence": "all_correct",
+    "correct_models": 59,
+    "missing_models": [],
+    "grid_sha256": "96f827d2dce9773ee6e610f7a8644f56c6dea5d0e67d8c1a6023bee2c6ed405d"
+  }
+]

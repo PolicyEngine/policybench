@@ -1,0 +1,31 @@
+{
+  "kind": "defect_still_fixed_evidence",
+  "engine": "policyengine-us 2.238.19",
+  "computed_at_utc": "2026-12-19T15:10:21.254783+00:00",
+  "generator": "reference_audit/2026-12-18-engine-upgrade/scripts/check_defect_still_fixed.py",
+  "generator_sha256": "ae7d15c592ef715feb285f4b3ea8cfe72f5cc026fca2a0763222a23218d88f54",
+  "builder_sha256": "46537c4c72915131dce3d9982a16adc4b03c931f88159a707991013d605e6d78",
+  "base_commit": "4246d1217d4a58cdf409789c03567c9a30a80fdd",
+  "conventions": "reference_audit/2026-09-28/fixes/latest_final.py",
+  "conventions_sha256": "dbbdd228b99933c6f336af97970821c25c863a18606285e8d6d9ffb3bc9af78e",
+  "note": "The household contributes to a workplace 401(k) and a traditional IRA. Check that it still receives no IRA deduction at its high AGI. Track NIIT separately from this defect.",
+  "items": [
+    {
+      "scenario_id": "scenario_120",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "root_cause": "r02_ira_219g",
+      "defect_present": false,
+      "engine_value": 40330.20703125,
+      "previous_engine_value_2_173_0": 40330.20703125,
+      "adjusted_gross_income": 234414.203125,
+      "traditional_401k_contributions": 617.4400024414062,
+      "income_tax_main_rates": 40259.77734375,
+      "traditional_ira_contributions": 28.851200103759766,
+      "traditional_ira_deduction": 0.0,
+      "farm_rent_income": -2446.588134765625,
+      "net_investment_income": 1853.411865234375,
+      "net_investment_income_tax": 70.42964935302734,
+      "farm_rent_niit_effect": -92.97034912109375
+    }
+  ]
+}

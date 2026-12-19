@@ -1,0 +1,237 @@
+{
+  "previous_engine": "policyengine-us 2.173.0",
+  "r5e_sha256": {
+    "base.json": "b6450d7c8f5b270cebb644c95765efaee2aec9ea7df623f5076f18eaa6b1d310",
+    "moves.json": "9ad1f42d0b9ea6127a178b29311aac41305fde66b864e08a096d1fb8e745662f",
+    "drops.json": "160eed9b5e48cbd49e6102a99aa2e79ef71c9eecc197c93ea70e91bc9b59b7ba",
+    "engine-moves.json": "b8812fb23b9994fd35103a8151f4fe67365330f6fcb815086fea8784eaefeeb9",
+    "summary.md": "f2e95663eca06e07640c874751b2e6dc7ee74d91501eebd51ed9858dd27af8a9",
+    "decisions-r5e.json": "620bb13485b59e93bc4c4489b4f197f087631bb04a0ac80ee6527f0a6d766538",
+    "board-card-102/OUT.md": "83c76d21260ef6e23c83c59fa71fd7451fdb325ae799c69e7bd29abec9931cfa"
+  },
+  "sha256": {
+    "base.json": "b6450d7c8f5b270cebb644c95765efaee2aec9ea7df623f5076f18eaa6b1d310",
+    "moves.json": "d6a9489730af6f726bdcb54bc8747dca98fadf21d4f9284e10bca58427a3a8d4",
+    "drops.json": "f8d12d5213e9ee39db00dc609af8b24393a7d4445ec781128ff9304274737879",
+    "engine-moves.json": "b8812fb23b9994fd35103a8151f4fe67365330f6fcb815086fea8784eaefeeb9",
+    "summary.md": "d3338e55cf9a70024a4cb1dfa0ff505d9525f7271da518120a29888a9da86546",
+    "decisions-r5e.json": "620bb13485b59e93bc4c4489b4f197f087631bb04a0ac80ee6527f0a6d766538",
+    "board-card-102/OUT.md": "83c76d21260ef6e23c83c59fa71fd7451fdb325ae799c69e7bd29abec9931cfa"
+  },
+  "hub_additions_sha256": "c1698cb4f219af1d1d86b4cc14c185e03e1f79843fef8f58901f87338c44e2f7",
+  "public_text_sha256": "2d891cafe8253ad7096d77a6dacb302e9f37d7bc9316253f5645758c5ef97b89",
+  "authority": {
+    "d4067": {
+      "by": "Max",
+      "date": "2026-12-12",
+      "key": "561cce56",
+      "scope": "064 and 091 Wisconsin value changes"
+    },
+    "d4254": {
+      "by": "Max",
+      "date": "2026-12-16",
+      "key": "5a3402ee",
+      "scope": "095 New Jersey refundable credits"
+    },
+    "d4418": {
+      "by": "Max",
+      "date": "2026-12-18",
+      "key": "3becd14d",
+      "scope": "The ruled r5f drops including California employee expenses, both NC 102 exclusions and 077 Louisiana SNAP",
+      "ruling": "yes new pb releases always use the latest pe version!",
+      "addition_mechanisms": {
+        "ca_employee_expenses": [
+          "scenario_022|state_income_tax_before_refundable_credits"
+        ],
+        "nc_working_disabled_medicaid": [
+          "scenario_102|head_medicaid_eligible",
+          "scenario_102|spouse_medicaid_eligible"
+        ]
+      },
+      "sweep_mechanisms": [
+        "ca_employee_expenses",
+        "early_distribution_tax",
+        "farm_operating_loss_participation",
+        "farm_rent_se_participation",
+        "head_of_household",
+        "material_or_active_participation",
+        "nj_rental_property_tax_status",
+        "nonitemizer_charity_recipient",
+        "otc_costs",
+        "pretax_esi_premiums",
+        "reit_ptp_bdc_label",
+        "snap_disability_payer",
+        "state_tax_refund_income",
+        "tax_exempt_interest_source",
+        "two_premium_lines"
+      ]
+    }
+  },
+  "exceptions": [
+    [
+      "farm_operating_loss_participation",
+      "scenario_064",
+      "self_employment_tax"
+    ],
+    [
+      "ssi_state_supplement_scope",
+      "scenario_118",
+      "ssi"
+    ]
+  ],
+  "additional_evidence": {
+    "scenario_007|state_income_tax_before_refundable_credits": [
+      "months_receiving_social_security_disability",
+      "24 months of SSDI receipt bring the head onto Medicare. The $2,434.80 Part B premium enters Idaho’s deduction. Source #196, published engine, rounded dollars.",
+      532.27
+    ]
+  },
+  "primary_mechanisms": {
+    "scenario_025|state_income_tax_before_refundable_credits": "two_premium_lines"
+  },
+  "nc_ruling": [
+    {
+      "scenario_id": "scenario_102",
+      "variable": "head_medicaid_eligible",
+      "mechanism": "nc_working_disabled_medicaid",
+      "reading": "both spouses qualify for NC Health Coverage for Workers with Disabilities",
+      "alternative_value": 1.0,
+      "decision": "d4418",
+      "law": "NCGS 108A-66.1",
+      "source": "reviewed legal reading"
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "spouse_medicaid_eligible",
+      "mechanism": "nc_working_disabled_medicaid",
+      "reading": "both spouses qualify for NC Health Coverage for Workers with Disabilities",
+      "alternative_value": 1.0,
+      "decision": "d4418",
+      "law": "NCGS 108A-66.1",
+      "source": "reviewed legal reading"
+    }
+  ],
+  "approved": [
+    {
+      "scenario_id": "scenario_064",
+      "variable": "state_income_tax_before_refundable_credits",
+      "value": 4499.41259765625,
+      "cause": "wi_standard_deduction_11879",
+      "basis": "PolicyEngine/policyengine-us#11879 (Compute the Wisconsin standard deduction from the Department of Revenue's table) computes wi_standard_deduction the way Wisconsin's Form 1 Standard Deduction Table does: from the midpoint of the filer's $500 income band, rounded to whole dollars, where earlier engines applied the phase-out to exact income. Wisconsin's 2025 Form 1 instructions (line 8, page 15) send most filers to that table (page 35). On {engine}, this married-filing-jointly household's Wisconsin income of $112,861.41 falls in the $112,500 to under $113,000 band, so its standard deduction rises from $9,261.80 on policyengine-us 2.173.0 to $9,284, the amount the Department's 2026 Standard Deduction Table lists for that band (2026 Form 1 instructions, page 36), lowering Wisconsin taxable income from $100,099.60 to $100,077.41 and state income tax before refundable credits from $4,500.59 to $4,499.41. d4067 authorizes this correction."
+    },
+    {
+      "scenario_id": "scenario_091",
+      "variable": "state_income_tax_before_refundable_credits",
+      "value": 790.9827270507812,
+      "cause": "wi_standard_deduction_11879",
+      "basis": "PolicyEngine/policyengine-us#11879 (Compute the Wisconsin standard deduction from the Department of Revenue's table) computes wi_standard_deduction the way Wisconsin's Form 1 Standard Deduction Table does: from the midpoint of the filer's $500 income band, rounded to whole dollars, where earlier engines applied the phase-out to exact income. Wisconsin's 2025 Form 1 instructions (line 8, page 15) send most filers to that table (page 35). On {engine}, this single filer's Wisconsin income of $34,031.56 falls in the $34,000 to under $34,500 band, so the standard deduction falls from $12,290.61 on policyengine-us 2.173.0 to $12,264, the amount the Department's 2026 Standard Deduction Table lists for that band (2026 Form 1 instructions, page 35), raising Wisconsin taxable income from $21,040.95 to $21,067.56 and state income tax before refundable credits from $789.81 to $790.98. d4067 authorizes this correction."
+    },
+    {
+      "scenario_id": "scenario_095",
+      "variable": "state_refundable_credits",
+      "value": 265.6000061035156,
+      "cause": "nj_childless_eitc_10525",
+      "basis": "PolicyEngine/policyengine-us#10525 (Apply federal EITC rules to Maryland, Maine, and New Jersey and correct New Jersey's match) removes a second income test from nj_eitc. N.J.S.A. 54A:4-7(a)(4), as amended by P.L. 2021, c.130, pays a filer with no qualifying child who meets every federal requirement except age a credit based on the federal maximum for such filers. Earlier engines also required the filer's phased-in federal credit to exceed its phase-out. This 73-year-old filer's phased-in credit of $298.49 is below the $338.66 phase-out, so policyengine-us 2.173.0 gave $0. On {engine} the credit is 40% of the $664 federal maximum for a filer with no qualifying child, $265.60. The law was in force before the July 3, 2026 freeze, so the $0 was an engine defect. The owner approved the change on 2026-12-16. d4254 authorizes this correction."
+    },
+    {
+      "scenario_id": "scenario_077",
+      "variable": "snap",
+      "value": 288.0,
+      "cause": "la_snap_11908",
+      "basis": "PolicyEngine/policyengine-us#11908 changes Louisiana SNAP for this single adult. The earlier engine gave $0. On {engine} the annual benefit is $288 ($24 a month for twelve months). Max approved scoring the corrected value in d4418 on 2026-12-18. The benchmark retains its FY2026 SNAP parameter holds."
+    }
+  ],
+  "excluded_rechecked": [
+    {
+      "scenario_id": "scenario_002",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it. The engine gives $1,890.30, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_005",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle. The engine gives $108,525.58, unchanged from policyengine-us 2.173.0, and the record keeps its decided $106,505.90."
+    },
+    {
+      "scenario_id": "scenario_020",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference depends on whether federal income tax before refundable credits includes the net investment income tax, which the output's definition does not say (reference_depends_on_unlisted_input). The engine gives $68,334.73, unchanged from policyengine-us 2.173.0, and the record keeps its decided $68,056.71."
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle. The engine gives $408.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $461.34."
+    },
+    {
+      "scenario_id": "scenario_052",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle. The engine gives $104,225.26, unchanged from policyengine-us 2.173.0, and the record keeps its decided $104,211.41."
+    },
+    {
+      "scenario_id": "scenario_056",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the reference depends on weekly_hours_worked_before_lsr and whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input). The engine gives $95.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $1,140.00."
+    },
+    {
+      "scenario_id": "scenario_057",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input). The engine gives $2,628.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $2,669.22."
+    },
+    {
+      "scenario_id": "scenario_080",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the engine value is the record's corrected value, so its defect (r30_snap_heat_and_eat_sua) stays fixed, but the 2026-09-29 recheck found the output indeterminate on the stated facts, a second reason that a new engine does not settle. The engine gives $3,240.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $3,596.04."
+    },
+    {
+      "scenario_id": "scenario_081",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the record still names a second unlisted-input reason (r23_ma_interest_source) that an engine release does not settle. The engine gives $8,232.90, unchanged from policyengine-us 2.173.0, and the record keeps its decided $8,238.41."
+    },
+    {
+      "scenario_id": "scenario_093",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference still depends on household_scope_dependent_returns (whether the income tax outputs cover only the head and spouse's return or also the dependent's own MO-1040; reference_depends_on_unlisted_input, d1022). The engine gives $3,341.25, unchanged from policyengine-us 2.173.0, and the record keeps its decided $3,388.25."
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input). The engine gives $6,924.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $8,625.89."
+    },
+    {
+      "scenario_id": "scenario_107",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $211.23, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_108",
+      "variable": "state_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference still depends on the unlisted source and taxability of survivor benefits other than Social Security (reference_depends_on_unlisted_input). The engine gives $442.51, unchanged from policyengine-us 2.173.0, and the record keeps its decided $271.39."
+    },
+    {
+      "scenario_id": "scenario_112",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the reference still depends on weekly_hours_worked_before_lsr (reference_depends_on_unlisted_input). The engine gives $0.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $287.68."
+    },
+    {
+      "scenario_id": "scenario_118",
+      "variable": "snap",
+      "reason": "Stays excluded on {engine}: the reference depends on whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input). The engine gives $2,400.00, unchanged from policyengine-us 2.173.0, and the record keeps its decided $2,903.94."
+    },
+    {
+      "scenario_id": "scenario_120",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the record still names unlisted-input reasons (r25_niit_in_federal_output and the state income tax withheld reading for Connecticut SALT) that an engine release does not settle. The engine gives $40,330.21, unchanged from policyengine-us 2.173.0, and the record keeps its decided $40,021.82."
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $886.32, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on {engine}: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $212.23, unchanged from policyengine-us 2.173.0, and the record keeps its decided $0.00."
+    }
+  ],
+  "portable_additions_sha256": "a65bbb4b73b11e2398661e83f4070d6cd421967d57179ac16bc33d0a0f102289"
+}

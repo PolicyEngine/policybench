@@ -1,0 +1,66 @@
+{
+  "note": "When PolicyBench began sweeping the references for the 2026-12-18 move, which policyengine-us release was the newest then and at publication, and the publication check. Times are UTC. The PyPI upload times were read from the PyPI JSON API; the install and first-output times are filesystem birth times (st_birthtime) of the engine's dist-info directory and of the first file the sweep wrote. pypi_after_sweep is the initial read and pypi is the latest publication read.",
+  "pypi_after_sweep": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-19T15:10:01Z",
+    "newest_at_read": "2.238.19",
+    "wheel_uploaded_at_utc": {
+      "2.238.19": "2026-12-19T11:28:19.748542Z"
+    },
+    "yanked_newer": {}
+  },
+  "reference_sweep": {
+    "engine": "2.238.19",
+    "builder_sha256": "46537c4c72915131dce3d9982a16adc4b03c931f88159a707991013d605e6d78",
+    "exit_code": 1,
+    "engine_installed_at_utc": "2026-12-19T15:08:07Z",
+    "engine_installed_evidence": ".venv/lib/python3.12/site-packages/policyengine_us-2.238.19.dist-info",
+    "engine_install": {
+      "version": "2.238.19",
+      "files_verified": 18396,
+      "editable": false,
+      "imported_from_package": true,
+      "fresh_bytecode_cache": true
+    },
+    "script": "reference_audit/2026-12-18-engine-upgrade/scripts/build_references_upgrade.py (first pass, empty actions)",
+    "first_output_at_utc": "2026-12-19T15:09:54Z",
+    "first_output": "reference_audit/2026-12-18-engine-upgrade/reference-build/computed.csv",
+    "first_output_sha256": "3d2d049399b0b81451d74cb186e2ffd11f8f25c4f449310b0e800578d5f51e32"
+  },
+  "final_build": {
+    "engine": "2.238.19",
+    "started_at_utc": "2026-12-19T16:49:44Z",
+    "ended_at_utc": "2026-12-19T16:51:33Z",
+    "builder_sha256": "46537c4c72915131dce3d9982a16adc4b03c931f88159a707991013d605e6d78",
+    "actions_sha256": "f74cebf3294fb7412d7c3040ac84a2a6ee79260d2bfcb4732a24816d3195944e",
+    "build_sha256": {
+      "computed.csv": "3d2d049399b0b81451d74cb186e2ffd11f8f25c4f449310b0e800578d5f51e32",
+      "reference_outputs.csv": "39e61ad6d01947e2ff4b7f1cde59e8c494aeaebc3cec1ca2e73bf3be8b4cdc3e",
+      "reference_outputs.csv.meta.json": "8243efbb3ce97bb3355c9d929bb5e6f487e26a39f16831f2fb15e980774d60f8",
+      "reference_exclusions.json": "f8232cc2374bbe9e80a07a2fa381d61a7a08f81e1a8dbce6e4f4356a305209c0",
+      "reference_traces.json": "d39c4b08e73cbd2ac1765f108925d9a6d47977c40419820bae31464faf91bafe"
+    }
+  },
+  "pypi": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-19T20:39:19Z",
+    "newest_at_read": "2.238.19",
+    "wheel_uploaded_at_utc": {
+      "2.238.19": "2026-12-19T11:28:19.748542Z"
+    },
+    "yanked_newer": {}
+  },
+  "publication_check": {
+    "engine": "2.238.19",
+    "result": "policyengine-us 2.238.19, the reference engine, was still the newest release when PolicyBench read PyPI",
+    "build": "reference_audit/2026-12-18-engine-upgrade/reference-build",
+    "build_sha256": {
+      "computed.csv": "3d2d049399b0b81451d74cb186e2ffd11f8f25c4f449310b0e800578d5f51e32",
+      "reference_outputs.csv": "39e61ad6d01947e2ff4b7f1cde59e8c494aeaebc3cec1ca2e73bf3be8b4cdc3e",
+      "reference_outputs.csv.meta.json": "8243efbb3ce97bb3355c9d929bb5e6f487e26a39f16831f2fb15e980774d60f8",
+      "reference_exclusions.json": "f8232cc2374bbe9e80a07a2fa381d61a7a08f81e1a8dbce6e4f4356a305209c0",
+      "builder": "46537c4c72915131dce3d9982a16adc4b03c931f88159a707991013d605e6d78"
+    },
+    "scored_outputs": 1841
+  }
+}

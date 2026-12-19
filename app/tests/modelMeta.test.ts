@@ -35,6 +35,7 @@ describe("model metadata", () => {
     ["gemini-4-argon", "Gemini 4 Argon", "google"],
     ["claude-fable-5.2", "Claude Fable 5.2", "anthropic"],
     ["ergo-1.0", "Ergo 1.0", "amazon"],
+    ["gpt-6.3-astra", "GPT-6.3 Astra", "openai"],
   ] as const)("maps %s to its label and provider", (model, label, provider) => {
     expect(MODEL_LABELS[model]).toBe(label);
     expect(getProviderForModel(model)).toBe(provider);

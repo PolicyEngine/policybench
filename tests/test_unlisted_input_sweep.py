@@ -1876,7 +1876,7 @@ def test_exact_estimates_named_by_frozen_exclusions():
     root = Path(__file__).resolve().parents[1]
     run = root / sweep.DEFAULT_RUN_DIR
     records = json.loads((run / "reference_exclusions.json").read_text())["exclusions"]
-    assert len(records) == 50
+    assert len(records) == 143
     named = {
         (record["scenario_id"], record["variable"]): {
             e.id
@@ -3334,7 +3334,7 @@ def test_command_rejects_a_run_without_its_reference(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 ROOT = Path(__file__).resolve().parents[1]
-FIX = ROOT / "reference_audit/2026-09-28/fixes/latest_final.py"
+FIX = ROOT / "reference_audit/2026-12-18-engine-upgrade/fixes/board_release.py"
 SALES_TABLE = ROOT / "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json"
 
 

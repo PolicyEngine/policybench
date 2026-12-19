@@ -1,0 +1,82 @@
+{
+  "about": "Public wording for the 93 exclusions the December 18, 2026 board release adds under d4418. Written by the PolicyBench hub (Claude 792a28), 2026-12-18, from each mechanism's rule in decisions-r5f.json and the board sweep's reading code (key-board-sweep8 768b4a5). Keyed by 'mechanism|sweep reading label'. The site renders: 'This output is scored for no model: the reference depends on an input the household facts never listed (<unlisted_input>).' then '<alternative_reading> Under that reading the reference is $X; the frozen value is $Y.' Every alternative_reading ends with a sentence that starts 'This reading', so 'that reading' in the site's next sentence has one referent.",
+  "text": {
+    "pretax_esi_premiums|listed premiums paid before tax through the employer": {
+      "unlisted_input": "whether the listed health insurance premiums were paid before tax through an employer plan",
+      "alternative_reading": "The prompt lists the wage earner's health insurance premiums without saying whether they were paid before tax through an employer plan under 26 U.S.C. 125 or paid after tax. This reading treats them as paid before tax."
+    },
+    "two_premium_lines|both premium lines are separate premiums": {
+      "unlisted_input": "whether two listed premium amounts are the same payment",
+      "alternative_reading": "The prompt lists two health insurance premium amounts that may overlap without saying whether they are the same payment. This reading counts them as separate premiums."
+    },
+    "early_distribution_tax|10% additional tax on early pension distributions": {
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions applies and belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether an exception to the 10% additional tax on early retirement distributions applies (26 U.S.C. 72(t)), or whether that tax belongs in the federal income tax answer. This reading adds the tax on pension, IRA and 401(k) distributions to members under age 59\u00bd, less the medical expense exception."
+    },
+    "early_distribution_tax|10% early distribution tax inside the answer": {
+      "unlisted_input": "whether the 10% additional tax on early retirement distributions belongs in federal income tax",
+      "alternative_reading": "The prompt does not say whether the 10% additional tax on early retirement distributions (26 U.S.C. 72(t)) belongs in the federal income tax answer. This reading includes it for members under age 59\u00bd."
+    },
+    "head_of_household|files single, not head of household": {
+      "unlisted_input": "whether the filer pays more than half the cost of keeping up the home",
+      "alternative_reading": "Head of household status requires the filer to pay more than half the cost of keeping up the home (26 U.S.C. 2(b)(1)). The prompt lists no housing or upkeep cost, so the stated facts do not show that the filer does. This reading has the filer file as single."
+    },
+    "tax_exempt_interest_source|tax-exempt interest is from another state's bonds": {
+      "unlisted_input": "which state issued the bonds behind the listed tax-exempt interest",
+      "alternative_reading": "States generally tax interest on other states' bonds, and the prompt does not say who issued the bonds behind the listed tax-exempt interest. This reading treats the interest as coming from another state's bonds."
+    },
+    "farm_rent_se_participation|farm rent under a production agreement": {
+      "unlisted_input": "whether the listed farm rent comes from a production arrangement in which the owner materially participates",
+      "alternative_reading": "Farm rent is self-employment income when it comes from an arrangement under which the owner materially participates in production (26 U.S.C. 1402(a)(1)), and the prompt does not say whether that holds. This reading treats the farm rent as self-employment income."
+    },
+    "otc_costs|over-the-counter costs counted as medical expenses": {
+      "unlisted_input": "whether the listed over-the-counter health costs count as medical expenses",
+      "alternative_reading": "Some over-the-counter health costs count as medical expenses, such as medical supplies, and others do not, such as drugs bought without a prescription; SNAP counts them only with a practitioner's approval. The prompt does not say which these are. This reading counts them as medical expenses."
+    },
+    "nonitemizer_charity_recipient|cash gift to a donor-advised fund": {
+      "unlisted_input": "which organization received the listed cash gift to charity",
+      "alternative_reading": "A cash gift to a donor-advised fund or a supporting organization can be itemized but does not qualify for the charitable deduction allowed to filers who do not itemize (26 U.S.C. 170(p)), and the prompt does not name the recipient. This reading treats the gift as going to a donor-advised fund."
+    },
+    "nc_working_disabled_medicaid|both spouses qualify for NC Health Coverage for Workers with Disabilities": {
+      "unlisted_input": "whether each spouse meets the disability, resource and employment requirements of NC Health Coverage for Workers with Disabilities",
+      "alternative_reading": "North Carolina's Health Coverage for Workers with Disabilities has disability, resource and employment requirements that the stated facts do not settle. This reading has both spouses qualify."
+    },
+    "nj_rental_property_tax_status|building pays no property tax": {
+      "unlisted_input": "whether the tenant's building pays property tax",
+      "alternative_reading": "New Jersey's property tax credit for tenants requires a building that pays property tax; a tax-exempt building that makes payments in lieu of taxes does not qualify, and the prompt does not say which applies. This reading treats the building as paying no property tax."
+    },
+    "reit_ptp_bdc_label|BDC income is on top of other income": {
+      "unlisted_input": "whether the listed business development company income is already part of the listed dividends",
+      "alternative_reading": "The prompt lists income from a business development company without saying whether it is already part of the listed dividends. This reading counts it on top of them."
+    },
+    "farm_operating_loss_participation|farm operating loss is passive": {
+      "unlisted_input": "whether the filer materially participates in the farm",
+      "alternative_reading": "Whether a farm loss can offset other income depends on whether the filer materially participates in the farm (26 U.S.C. 469), which the prompt does not state. This reading treats the listed farm operating loss as passive."
+    },
+    "state_tax_refund_income|tax refund not income": {
+      "unlisted_input": "whether last year's refunded state tax was deducted, and which state paid the refund",
+      "alternative_reading": "The prompt lists a state or local tax refund without saying whether the refunded tax was deducted the year before or which state paid it, and both decide whether the refund counts as income. This reading does not count it as income."
+    },
+    "material_or_active_participation|passive losses suspended": {
+      "unlisted_input": "whether the filer materially or actively participates in the listed business or rental activity",
+      "alternative_reading": "Losses from a passive activity can offset only passive income (26 U.S.C. 469), and the prompt does not say whether the filer materially or actively participates. This reading treats the listed losses as passive, so they are suspended."
+    },
+    "snap_disability_payer|disability benefits make the person SNAP-disabled": {
+      "unlisted_input": "whether a government program pays the listed disability benefits",
+      "alternative_reading": "SNAP treats a person as disabled when certain government programs pay their disability benefits (7 CFR 271.2), and the prompt does not say who pays the listed benefits. This reading counts the person as disabled for SNAP."
+    },
+    "ca_employee_expenses|hub wording (scenario_022 state income tax)": {
+      "unlisted_input": "whether any of the listed unreimbursed employee business expense was reimbursable or is a meal deductible at 50%",
+      "alternative_reading": "The prompt lists $8,350.54 of unreimbursed employee business expense, which California deducts on Form 2106, without saying whether any of it was reimbursable or is a meal deductible at 50%; treating half as ordinary costs and half as meals gives $2,135.82. This reading treats all of it as reimbursable, so none is deductible."
+    }
+  },
+  "records": {
+    "scenario_025|state_income_tax_before_refundable_credits": {
+      "primary_mechanism": "two_premium_lines",
+      "why": "Review fix1 P2: the note gives the premium ground, and the premium reading moves the reference most ($1,916.61 to $1,737.86; the over-the-counter reading moves it $1.38).",
+      "note": "The October 13 review kept this output scored, but the corrected key for the December 18, 2026 board release drops it because the prompt leaves unclear whether the two premium amounts are separate and whether the over-the-counter costs count as medical expenses."
+    },
+    "scenario_102|head_medicaid_eligible": {"note": null, "why": "The new reading sentence states what the note said."},
+    "scenario_102|spouse_medicaid_eligible": {"note": null, "why": "The new reading sentence states what the note said."}
+  }
+}

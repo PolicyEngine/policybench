@@ -918,7 +918,12 @@ def test_every_renderer_call_names_its_version():
 
 # Where Python code may read a version off a prompt: only to check a tree.
 # (The runners' embedded Python also records what a judge read.)
-TEMPLATE_VERSION_OF_CALLERS = {("policybench/audit.py", "template_version_problems")}
+# developer_resolutions._resolution reads the prompt's version solely to check
+# that a resolved prompt uses template v2 and never renders prompts.
+TEMPLATE_VERSION_OF_CALLERS = {
+    ("policybench/audit.py", "template_version_problems"),
+    ("policybench/developer_resolutions.py", "_resolution"),
+}
 
 
 def test_only_the_tree_check_reads_a_version_off_a_prompt():

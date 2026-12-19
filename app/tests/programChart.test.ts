@@ -21,7 +21,7 @@ describe("program bars", () => {
     const federal = bars.find(
       (b) => b.variable === "federal_income_tax_before_refundable_credits",
     )!;
-    expect(federal.exact).toBeCloseTo(79.76, 1);
+    expect(federal.exact).toBeCloseTo(92.73, 1);
     expect(federal.weightShare).toBeCloseTo(0.191, 2);
     const total = bars.reduce((sum, b) => sum + (b.weightShare ?? 0), 0);
     expect(total).toBeCloseTo(1, 3);
@@ -37,10 +37,10 @@ describe("program bars", () => {
     );
     expect(html.match(/<li /g)?.length).toBe(18);
     expect(html).toContain("Federal tax before refundable credits");
-    expect(html).toContain(">79.8%<");
+    expect(html).toContain(">92.7%<");
     expect(html).toContain(">19%<");
-    expect(html).toContain("79.8% exact");
-    expect(html).toContain("width:79.76190476190477%");
+    expect(html).toContain("92.7% exact");
+    expect(html).toContain("width:92.72727272727272%");
   });
 
   test("a child-only group's share precedes household rescaling", () => {
@@ -72,7 +72,7 @@ describe("program bars", () => {
     const html = renderToStaticMarkup(
       createElement(ProgramBars, { bars, country: "us" }),
     );
-    expect(html).toContain(">79.8%<");
+    expect(html).toContain(">92.7%<");
     expect(html).not.toContain("population weights");
     expect(html).not.toContain("headline weight");
   });

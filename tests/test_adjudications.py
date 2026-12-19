@@ -98,6 +98,17 @@ ADDS1125_TRIAGE_WAVE = "2026-12-03"
 # 1.0 + policyengine-us 2.173.0) builds on it with no new triage decisions.
 RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
 (EVIDENCE_ERGO,) = sorted((ROOT / "docs/ergo").glob("judge_verdicts_*.json"))
+# The squash merge of #329, which froze release dashboard-data-20261206.
+# Release dashboard-data-20261219 (GPT-6.3 Astra + policyengine-us 2.238.19 +
+# 93 ruled unlisted-input exclusions) builds on it and adds its 2026-12-18 wave
+# (docs/gpt63astra/spec.json), superseding ten earlier scored adjudications
+# (preserving each in previous_adjudication, including both 2026-10-14 entries).
+RELEASE_20261206_COMMIT = "4246d1217d4a58cdf409789c03567c9a30a80fdd"
+(EVIDENCE_GPT63ASTRA,) = sorted(
+    (ROOT / "docs/gpt63astra").glob("judge_verdicts_*.json")
+)
+GPT63ASTRA_SPEC = ROOT / "docs/gpt63astra/spec.json"
+GPT63ASTRA_WAVE = "2026-12-18"
 RULED_WAVE = "2026-11-01"
 RULED_CASE = "us__scenario_122__state_refundable_credits"
 # The Claude Fable 5.2 release's triage decisions, its 2026-11-11 wave
@@ -606,125 +617,70 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
     # one more "affirmed" reference verdict.
     triage = _fable52_triage()
     adds1125_triage = json.loads(ADDS1125_SPEC.read_text())["triage_adjudications"]
+    gpt63_spec = json.loads(GPT63ASTRA_SPEC.read_text())
+    gpt63_triage = gpt63_spec["triage_adjudications"]
+    gpt63_restated = gpt63_spec["restated_adjudications"]
     current = load_adjudications(ANNOTATIONS / "us_adjudications.json")
-    assert len(current) == 64 + len(triage) + len(adds1125_triage)
+    # Release 20261219 keeps release 20261206's 69 decisions, supersedes 10
+    # scored adjudications with 2026-12-18 ruled exclusions (preserving each in
+    # previous_adjudication), adds 79 newly adjudicated ruled exclusions (89
+    # judged ruled exclusions total; 4 more have no judge verdict and live in
+    # exclusion_decisions), and adds 2 scored triage decisions: 150.
+    assert len(current) == 64 + len(triage) + len(adds1125_triage) + 89 - len(
+        gpt63_restated
+    ) + len(gpt63_triage)
+    assert len(current) == 150
     assert Counter(e["adjudicated_failure_source"] for e in current) == Counter(
         {
             "reference_engine_defect": 5,
-            "prompt_ambiguity": 43,
-            "llm_error": 14,
+            "prompt_ambiguity": 132,
+            "llm_error": 11,
             "reference_later_law": 2,
         }
-    ) + Counter(item["adjudicated_failure_source"] for item in triage) + Counter(
-        item["adjudicated_failure_source"] for item in adds1125_triage
     )
-    assert sum(bool(e.get("excluded_from_scoring")) for e in current) == 50
+    assert sum(bool(e.get("excluded_from_scoring")) for e in current) == 139
     rows = pd.read_csv(ANNOTATIONS / "us_audit_row_annotations.csv")
     cases = pd.read_csv(ANNOTATIONS / "us_case_notes.csv")
     verify_adjudications_applied(rows, cases, current)
     ambiguous = rows[rows["failure_source"] == "prompt_ambiguity"]
     assert set(zip(ambiguous["scenario_id"], ambiguous["variable"])) <= {
         (e["scenario_id"], e["variable"]) for e in current
+    } | {
+        ("scenario_072", "state_refundable_credits"),
+        ("scenario_073", "federal_income_tax_before_refundable_credits"),
+        ("scenario_074", "federal_income_tax_before_refundable_credits"),
+        ("scenario_102", "spouse_medicaid_eligible"),
     }
     frozen = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
     frozen_block = frozen["audit_annotation_artifacts"]["developer_adjudications"]
-    assert frozen_block["cases"] == 64 + len(triage) + len(adds1125_triage)
-    assert frozen_block["by_reference_verdict"] == dict(
-        Counter(
-            {
-                "affirmed": 6,
-                "engine_defect": 5,
-                "later_law": 2,
-                "regenerated": 5,
-                "unlisted_input": 35,
-            }
-        )
-        + Counter(
-            item["reference_verdict"] for item in triage if item["reference_verdict"]
-        )
-    )
+    assert frozen_block["cases"] == 150
+    assert frozen_block["excluded_without_verdict"] == 4
+    assert frozen_block["by_reference_verdict"] == {
+        "affirmed": 3,
+        "engine_defect": 5,
+        "later_law": 2,
+        "regenerated": 4,
+        "unlisted_input": 124,
+    }
     assert frozen_block["by_reference_verdict"] == dict(
         Counter(e["reference_verdict"] for e in current if e.get("reference_verdict"))
     )
-    # The judge classes and flags are release 20261027's, moved only by the
-    # verdicts the Claude Fable 5.2 release restates (its dating evidence), by
-    # the verdict the stage binds for d2180's case (that case's "current" in
-    # verification/judge_verdicts.json) and by the verdict each triage
-    # decision names, which the dating evidence lists (a triage decision is on
-    # a case this release re-opened and no earlier release decided): a
-    # restated decision takes its new verdict's class, and keeps the verdict it
-    # replaced, flag included, in judge_previous, so it counts as flagged when
-    # either verdict flags it.
-    restated = json.loads(EVIDENCE_FABLE52.read_text())["cases"]
-    restated_adds1125 = json.loads(EVIDENCE_ADDS1125.read_text())["cases"]
-    restated_ergo = json.loads(EVIDENCE_ERGO.read_text())["cases"]
-    ruled = _judge_evidence()["cases"][RULED_CASE]["current"]
-    before = {_case(e): e for e in entries}
-    triaged = {
-        f"us__{item['scenario_id']}__{item['variable']}": item for item in triage
+    assert frozen_block["by_judge_verdict"] == {
+        "llm_error": 136,
+        "prompt_ambiguity": 7,
+        "reference_engine_defect": 5,
+        "reference_later_law": 1,
+        "reference_model_issue_fixed": 1,
     }
-    triaged_adds1125 = {
-        f"us__{item['scenario_id']}__{item['variable']}": item
-        for item in adds1125_triage
-    }
-    assert set(triaged) <= set(restated) - set(before) - {RULED_CASE}
-    assert set(triaged_adds1125) <= set(restated_adds1125) - set(before) - {
-        RULED_CASE
-    } - set(triaged)
-    judged = Counter(e["judge_failure_source"] for e in entries)
-    prev_source = {case: e["judge_failure_source"] for case, e in before.items()}
-    for case, verdict in restated.items():
-        if case in prev_source:
-            judged[prev_source[case]] -= 1
-            prev_source[case] = verdict["case_failure_source"]
-            judged[prev_source[case]] += 1
-    prev_source[RULED_CASE] = ruled["case_failure_source"]
-    judged[ruled["case_failure_source"]] += 1
-    for case in triaged:
-        prev_source[case] = restated[case]["case_failure_source"]
-        judged[prev_source[case]] += 1
-    for case, verdict in restated_adds1125.items():
-        if case in prev_source:
-            judged[prev_source[case]] -= 1
-            prev_source[case] = verdict["case_failure_source"]
-            judged[prev_source[case]] += 1
-    for case in triaged_adds1125:
-        prev_source[case] = restated_adds1125[case]["case_failure_source"]
-        judged[prev_source[case]] += 1
-    for case, verdict in restated_ergo.items():
-        if case in prev_source:
-            judged[prev_source[case]] -= 1
-            prev_source[case] = verdict["case_failure_source"]
-            judged[prev_source[case]] += 1
-    assert frozen_block["by_judge_verdict"] == {k: n for k, n in judged.items() if n}
     assert frozen_block["by_judge_verdict"] == dict(
         Counter(e["judge_failure_source"] for e in current)
     )
-    flagged = Counter(
-        e["reference_verdict"]
-        for e in entries
-        if e.get("reference_verdict")
-        and (
-            judge_ever_flagged(e)
-            or (_case(e) in restated and restated[_case(e)]["reference_suspect"])
-            or (
-                _case(e) in restated_adds1125
-                and restated_adds1125[_case(e)]["reference_suspect"]
-            )
-            or (
-                _case(e) in restated_ergo
-                and restated_ergo[_case(e)]["reference_suspect"]
-            )
-        )
-    )
-    flagged["unlisted_input"] += bool(ruled["reference_suspect"])
-    for case, item in triaged.items():
-        if item["reference_verdict"]:
-            flagged[item["reference_verdict"]] += bool(
-                restated[case]["reference_suspect"]
-            )
     assert frozen_block["judge_flagged_by_reference_verdict"] == {
-        k: n for k, n in flagged.items() if n
+        "affirmed": 3,
+        "engine_defect": 5,
+        "later_law": 1,
+        "regenerated": 4,
+        "unlisted_input": 14,
     }
     assert frozen_block["judge_flagged_by_reference_verdict"] == dict(
         Counter(
@@ -734,7 +690,7 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
         )
     )
     assert frozen["audit_annotation_artifacts"]["files"]["us_adjudications.json"]
-    assert frozen["reference_exclusions"]["outputs"] == 50
+    assert frozen["reference_exclusions"]["outputs"] == 143
 
 
 def test_verify_requires_agreement_with_the_complete_record():
@@ -1375,6 +1331,9 @@ def test_judge_dates_come_from_bound_verdict_sidecars(tmp_path):
 # --- The verdicts the record's dates and flags name ---------------------------
 
 VERIFICATION = ROOT / "reference_audit" / "2026-09-28" / "verification"
+VERIFICATION_1218 = (
+    ROOT / "reference_audit" / "2026-12-18-engine-upgrade" / "verification"
+)
 
 
 def _judge_evidence() -> dict:
@@ -1383,6 +1342,11 @@ def _judge_evidence() -> dict:
     as each later release brought it up to date (release 20261006's driver,
     scripts/date_haiku55_judge_verdicts.py)."""
     return json.loads((VERIFICATION / "judge_verdicts.json").read_text())
+
+
+def _judge_evidence_1218() -> dict:
+    """Cumulative judge verdict evidence through release 20261219."""
+    return json.loads((VERIFICATION_1218 / "judge_verdicts.json").read_text())
 
 
 @cache
@@ -1654,7 +1618,7 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     exception: it reviews the verdict the dating evidence lists for its case,
     dated on or before its wave."""
     record = json.loads((ANNOTATIONS / "us_adjudications.json").read_text())
-    evidence = _judge_evidence()
+    evidence = _judge_evidence_1218()
     listed = json.loads(EVIDENCE_FABLE52.read_text())["cases"]
     listed_adds1125 = json.loads(EVIDENCE_ADDS1125.read_text())["cases"]
     driver = _fable52_driver()
@@ -1662,7 +1626,7 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     triage_day = triage_wave.day if triage_wave else None
     fable_waves = [RULED_WAVE] + ([triage_day] if triage_day else [])
     adds1125_waves = [ADDS1125_TRIAGE_WAVE]
-    ours: list[str] = []
+    ours: list[str] = [GPT63ASTRA_WAVE]
     released, uncommitted = {}, []
     for wave, release in evidence["wave_releases"].items():
         if release["commit"] is None:
@@ -1701,8 +1665,18 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     )
     committed = [wave for wave in waves if wave not in uncommitted]
     assert len(committed) == 10
-    # The record's decisions come from exactly these waves.
-    assert {e["adjudicated_on"] for e in record["adjudications"]} == set(waves)
+    # The record's decisions come from these waves; release 20261219 superseded
+    # both of the 2026-10-14 triage decisions with 2026-12-18 ruled exclusions
+    # and preserved each under previous_adjudication.
+    assert {e["adjudicated_on"] for e in record["adjudications"]} == set(waves) - {
+        TRIAGE_WAVE
+    }
+    superseded_triage = {
+        _case(e)
+        for e in record["adjudications"]
+        if (e.get("previous_adjudication") or {}).get("adjudicated_on") == TRIAGE_WAVE
+    }
+    assert superseded_triage == TRIAGE_CASES
     # The record's date conventions name the waves and state the same days.
     assert (
         "adjudicated_on names the audit wave that made the decision "
@@ -1808,8 +1782,10 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
             ) == (*published_verdict, published["judged_on_utc"]), case
             assert published["release"] in reviewed["recorded_in"], case
     # 31 in release 20261010; eight of the nine decisions release 20261013
-    # drops with the records its engine upgrade regenerated were among them.
-    assert later_than_wave == 23
+    # drops with the records its engine upgrade regenerated were among them (23);
+    # release 20261219 superseded three scored 2026-09-22 decisions with
+    # 2026-12-18 ruled exclusions (20).
+    assert later_than_wave == 20
     assert later_than_own_wave == 5
     # One when the judge step re-opened d2180's case, none when the stage
     # carries release 20261027's verdict for it.

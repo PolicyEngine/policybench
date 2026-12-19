@@ -38,7 +38,18 @@ export default function ExclusionNote({
   const unlistedInput =
     isDefect || isLaterLaw
       ? undefined
-      : (exclusion?.unlistedInput ?? pred.excludedInput);
+      : (exclusion?.unlistedInput ?? pred.excludedInput)
+          ?.trim()
+          .replace(/\.$/, "")
+          .trimEnd();
+  const inputLabel =
+    unlistedInput && /^[a-z0-9_]+$/.test(unlistedInput) ? (
+      <code className="font-[family-name:var(--font-mono)] text-[12px]">
+        {unlistedInput}
+      </code>
+    ) : (
+      unlistedInput
+    );
   const reason = describeExclusionReason(reasonCode);
   return (
     <section
@@ -50,16 +61,7 @@ export default function ExclusionNote({
       </div>
       <p className="mt-2 text-sm text-text-secondary leading-relaxed">
         This output is scored for no model: {reason}
-        {unlistedInput ? (
-          <>
-            {" "}
-            (
-            <code className="font-[family-name:var(--font-mono)] text-[12px]">
-              {unlistedInput}
-            </code>
-            )
-          </>
-        ) : null}
+        {inputLabel ? <> ({inputLabel})</> : null}
         . The prediction above is shown for inspection and counts neither for
         nor against this model.
       </p>
@@ -122,8 +124,9 @@ export default function ExclusionNote({
             .
           </p>
           <p className="mt-2 text-xs text-text-muted leading-relaxed">
-            Both values recomputed with {exclusion.engineVersion}; excluded by
-            the developers on {exclusion.decidedOn}.
+            The frozen value comes from {exclusion.engineVersion}.{" "}
+            {exclusion.law ? `The alternative follows ${exclusion.law}. ` : ""}
+            The developers excluded this output on {exclusion.decidedOn}.
             {exclusion.note ? ` ${exclusion.note}` : ""}
           </p>
         </>

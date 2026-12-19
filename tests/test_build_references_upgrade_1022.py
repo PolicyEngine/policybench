@@ -1132,12 +1132,16 @@ def test_the_snapshot_holds_the_base_or_this_build():
     built = [build.sha256(BUILD / n) for n in names]
     if on_disk in (base, built):
         return
-    # A later engine upgrade (2026-12-03 policyengine-us 2.165.7, or
-    # 2026-12-06 policyengine-us 2.173.0) supersedes 2.60.0 while keeping this
-    # build's sidecar revision intact.
-    for folder in ("2026-12-03-engine-upgrade", "2026-12-06-engine-upgrade"):
+    # A later completed build must keep this build's sidecar revision intact.
+    for folder in (
+        "2026-12-03-engine-upgrade",
+        "2026-12-06-engine-upgrade",
+        "2026-12-12-engine-upgrade",
+        "2026-12-17-engine-upgrade",
+        "2026-12-18-engine-upgrade",
+    ):
         later_build = ROOT / "reference_audit" / folder / "reference-build"
-        if later_build.exists() and on_disk == [
+        if all((later_build / n).is_file() for n in names) and on_disk == [
             build.sha256(later_build / n) for n in names
         ]:
             built_meta = json.loads((BUILD / names[1]).read_text())

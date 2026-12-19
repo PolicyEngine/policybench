@@ -1,0 +1,46 @@
+{
+  "caps": {
+    "d4061": {
+      "bound_usd": 7.346542,
+      "cap_usd": 25.0,
+      "gate": "pass",
+      "models": [
+        "gpt63astra"
+      ],
+      "outside_runs_usd": 1.4544,
+      "runs_repriced_usd": 5.892142,
+      "unknown_calls_at_ceiling_usd": 0.0,
+      "verified_bound_usd": null
+    }
+  },
+  "manifest_sha256": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
+  "note": "The eleven run-folder gates of the release, written by scripts/finish_gpt63astra.py --step run-gates from each run folder and docs/gpt63astra/spec.json. prepare runs the gates again and requires this record as committed; export requires it to pass on the run files docs/gpt63astra/input_pins.json pins.",
+  "runs": {
+    "gpt63astra": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "12f6d415c1e014a37bcb5bdc3f132a21f316160b8016ef4c68c1544fdc29940d",
+        "run_state.json": "101a415c1349cc3e676ecc0f9bf2dc00a556053382bc325c8b97217991c2c551",
+        "scenarios": "944659f1896fa3fdffee58f03aa5c1c0eb6d194c5f490798ed4182f8486a5c52",
+        "supervisor.log": "8419f4a6f105811d8fe0cb417dfb68712d0b648b590ac54c0f65c60b69acff9c"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gpt-6.3-astra",
+      "repriced_usd": 5.892142,
+      "run": "gpt63-runs/astra/run",
+      "spec_block_sha256": "4b71459a01366148ea932c534b708f8d7b41b85888cf2ca3c2e4788f1c9c4d29",
+      "unknown_calls_at_ceiling_usd": 0.0
+    }
+  }
+}

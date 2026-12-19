@@ -675,21 +675,25 @@ def test_snapshot_deviation_audit_annotations_are_complete_and_final():
     # of the universe (8 LLM errors and 1 parse failure; no other row on that
     # output was below full bounded score); release 20261027: 9,050
     # annotated, 11,457 below full bounded score, llm_error 8,381.
+    # Release 20261219: GPT-6.3 Astra joins (59 models), references move to
+    # policyengine-us 2.238.19 (077 LA SNAP -> $288, 095 NJ credits -> $265.60),
+    # and 93 additional outputs are excluded from scoring (143 total, 1,841
+    # scored outputs per model).
     expected_audit_counts = {
         "us": {
-            "annotated": 9_673,
-            "exact_misses": 9_669,
-            "annotated_exact_misses": 9_669,
-            "annotated_exact_hits": 4,
-            "below_full_bounded_score": 12_687,
-            "unannotated_below_full_bounded_score": 3_014,
+            "annotated": 6_480,
+            "exact_misses": 6_477,
+            "annotated_exact_misses": 6_477,
+            "annotated_exact_hits": 3,
+            "below_full_bounded_score": 8_570,
+            "unannotated_below_full_bounded_score": 2_090,
         }
     }
     expected_sources = {
         "us": {
-            "llm_error": 8_910,
-            "parse_contract_failure": 668,
-            "budget_exhausted_at_ceiling": 95,
+            "llm_error": 5_823,
+            "parse_contract_failure": 576,
+            "budget_exhausted_at_ceiling": 81,
         },
     }
 

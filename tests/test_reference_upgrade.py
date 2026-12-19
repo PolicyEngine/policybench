@@ -324,9 +324,16 @@ def test_every_later_upgrade_change_is_explained(tree):
             elif key in upgrade.excluded:
                 record = records[key]
                 assert key not in upgrade.excluded_before, key
-                assert record["decided_on"] == revision["date"], key
+                if "decisions_sha256" in revision.get("provenance", {}):
+                    assert record["decided_on"] <= revision["date"], key
+                    assert change["cause"] in {
+                        f"excluded_{record['reason_code']}",
+                        "wi_standard_deduction_11879",
+                    }, key
+                else:
+                    assert record["decided_on"] == revision["date"], key
+                    assert change["cause"] == f"excluded_{record['reason_code']}", key
                 assert record["engine_version"] == revision["engine_version"], key
-                assert change["cause"] == f"excluded_{record['reason_code']}", key
                 assert beyond, key
             else:
                 assert key not in upgrade.excluded_before, key
@@ -356,7 +363,12 @@ def test_an_exclusion_leaves_the_record_only_through_a_listed_restoration(tree):
         for entry in revision.get("regenerated_exclusions", [])
     }
     assert set(before) - set(now) <= set(restored)
-    assert not set(restored) & set(now)
+    for key in set(restored) & set(now):
+        # Outputs restored from earlier engine defects may be re-excluded by a
+        # later unlisted-input ruling (2026-12-18 d4418 / d4067), never by the
+        # old engine-defect record returning.
+        assert now[key]["reason_code"] == "reference_depends_on_unlisted_input", key
+        assert now[key]["decided_on"] > "2026-10-13", key
     for key, entry in restored.items():
         record = entry["record"]
         assert (record["scenario_id"], record["variable"]) == key

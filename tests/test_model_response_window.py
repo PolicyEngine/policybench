@@ -264,8 +264,10 @@ def test_the_real_manifest_builder_publishes_the_window_it_is_given(monkeypatch)
     used, and require it in ``model_response_date`` and in both notes that
     state the window. The two blocks that read the local audit tree are
     stubbed; nothing is written."""
+    # The blocks that read the local audit tree are stubbed; nothing is written.
     monkeypatch.setattr(freezer, "developer_adjudications_block", lambda: {})
     monkeypatch.setattr(freezer, "audit_judge_provenance", lambda: {})
+    monkeypatch.setattr(freezer, "reference_exclusions_block", lambda: {})
     manifest_path = freezer.SNAPSHOT_DIR / "manifest.json"
     committed = json.loads(manifest_path.read_text())
     run_files = committed["source_run_artifacts"][freezer.RUN_LABEL]["files"]

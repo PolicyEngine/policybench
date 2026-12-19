@@ -83,19 +83,17 @@ FURTHER_DEFECT = "rests on a further engine defect"
 # excluded for an input the prompt does not state.
 INDETERMINATE = "indeterminate on the stated facts"
 
-# The October 2026 engine moves' audits, oldest first: each holds its builder,
-# its fix-module evidence, and the timing record and publication check
-# scripts/sweep_timing.py writes there. The timing accessors read the newest
-# one, whose builder made the last upgrade (the 2026-10-22 audit moved the
-# references from 2.41.0 to 2.60.0, after the 2026-10-12 audit's move from
-# 2.38.6 to 2.41.0 and the 2026-10-09 audit's move to 2.38.6); a view of an
-# earlier move reads its own audit's record.
+# Known audits, oldest first. The snapshot sidecar's last engine_upgrade
+# selects the published builder and timing record, even with a newer draft.
 OCTOBER_UPGRADE_AUDITS = (
     "reference_audit/2026-10-09-engine-upgrade",
     "reference_audit/2026-10-12-engine-upgrade",
     "reference_audit/2026-10-22-engine-upgrade",
     "reference_audit/2026-12-03-engine-upgrade",
     "reference_audit/2026-12-06-engine-upgrade",
+    "reference_audit/2026-12-12-engine-upgrade",
+    "reference_audit/2026-12-17-engine-upgrade",
+    "reference_audit/2026-12-18-engine-upgrade",
 )
 OCTOBER_UPGRADE_AUDIT = OCTOBER_UPGRADE_AUDITS[-1]
 OCTOBER_SWEEP_TIMING = (
@@ -178,6 +176,12 @@ CHANGE_CAUSE_LABELS = {
     "wi_medical_care_insurance_subtraction_11695": (
         "Wisconsin's 100 percent medical care insurance subtraction under "
         "Wis. Stat. 71.05(6)(b)19, 35, 38, and 42 (Schedule SB line 6)"
+    ),
+    # The December 17 audit carries forward both Wisconsin approvals.
+    "wi_standard_deduction_11879": "Wisconsin's Form 1 standard deduction table",
+    "la_snap_11908": "Louisiana SNAP eligibility and minimum benefit",
+    "nj_childless_eitc_10525": (
+        "New Jersey's earned income tax credit for childless filers over 64"
     ),
 }
 UPSTREAM_PR = re.compile(r"policyengine-us#(\d+)")
@@ -610,6 +614,10 @@ class EngineUpgrade:
 
     @property
     def new_exclusion_count(self) -> int:
+        # The changed partition counts only exclusions whose values moved.
+        # A ruled reading can also remove a completely unchanged reference.
+        if "decisions_sha256" in self.revision.get("provenance", {}):
+            return len(self.revision["new_exclusions"])
         return len(self.partition["new_exclusions"])
 
     @property
@@ -647,15 +655,21 @@ def engine_upgrades_from(
             )
         )
 
-    upgrades = [
-        EngineUpgrade(
-            revision,
-            excluded_before=in_place(revision["date"], False),
-            excluded=in_place(revision["date"], True),
-        )
-        for revision in revisions
-        if revision.get("kind") == "engine_upgrade"
-    ]
+    upgrades = []
+    for revision in revisions:
+        if revision.get("kind") != "engine_upgrade":
+            continue
+        before = in_place(revision["date"], False)
+        after = in_place(revision["date"], True)
+        if "decisions_sha256" in revision.get("provenance", {}):
+            # A ruling may predate the final sweep. Its release boundary is
+            # the revision that first applies it, even on a later UTC day.
+            records = revision["new_exclusions"]
+            added = {_key(item) for item in records}
+            if len(added) != len(records) or not added <= after:
+                raise ValueError("invalid ruled exclusion inventory")
+            before = before - added
+        upgrades.append(EngineUpgrade(revision, before, after))
     for before, after in zip(upgrades, upgrades[1:]):
         if after.previous_engine_version != before.engine_version:
             raise ValueError(
@@ -733,6 +747,7 @@ MODEL_DISPLAY_NAMES = {
     "gemini-4-hydrogen": "Gemini 4 Hydrogen",
     "gemini-4-neon": "Gemini 4 Neon",
     "gpt-6.2-astra": "GPT-6.2 Astra",
+    "gpt-6.3-astra": "GPT-6.3 Astra",
     "gpt-6.2-sol": "GPT-6.2 Sol",
     "grok-build-0.1": "Grok Build 0.1",
     "claude-opus-4.8": "Claude Opus 4.8",
@@ -2173,7 +2188,8 @@ class PaperResults:
     @property
     def engine_upgrade_new_exclusion_count(self) -> int:
         """Outputs scored before the last upgrade that it removed from scoring."""
-        return len(self.engine_upgrade_partition["new_exclusions"])
+        last = self.last_engine_upgrade
+        return 0 if last is None else last.new_exclusion_count
 
     @property
     def engine_upgrade_restored_count(self) -> int:
@@ -2615,6 +2631,14 @@ class PaperResults:
         """One sentence naming the inputs behind the outputs the last upgrade
         removed from scoring."""
         last = self.last_engine_upgrade
+        if last and "decisions_sha256" in last.revision.get("provenance", {}):
+            moved = len(last.partition["new_exclusions"])
+            unchanged = last.new_exclusion_count - moved
+            return (
+                f"The release excludes {count_word(moved)} outputs whose values "
+                f"changed and {count_word(unchanged)} whose values stayed the same. "
+                "Their references depend on facts the prompts leave open."
+            )
         if last is None or not last.partition["new_exclusions"]:
             return ""
         added = {_key(change) for change in last.partition["new_exclusions"]}
@@ -2881,7 +2905,11 @@ class PaperResults:
     @property
     def ruled_regenerated_count(self) -> int:
         """Ruled records a later engine upgrade regenerated."""
-        current = {_key(record) for record in self.reference_exclusions}
+        current = {
+            _key(record)
+            for record in self.reference_exclusions
+            if record.get("decided_on") == RULING_DATE
+        }
         return sum(_key(record) not in current for record in self.ruled_records)
 
     @property

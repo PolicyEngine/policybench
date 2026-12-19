@@ -1731,3 +1731,28 @@ def test_plan_text_has_short_commits_subject_and_reason(scratch):
     line = rt._plan_line(plan, str(scratch.root))
     assert line.split()[:6] == [T1, "move", "tag", "1" * 12, "board", board[:12]]
     assert line.endswith(f"  point at {T1}  (reason)")
+
+
+def test_gpt63astra_base_is_the_board_that_published_its_payload():
+    from scripts import finish_gpt63astra as driver
+
+    pointer = json.loads(driver.base_commit_blob(Path(rt.POINTER_PATH)))
+    assert pointer["tag"] == driver.BASE_TAG
+    assert pointer["sha256"] == driver.BASE_SHA256
+    before = subprocess.run(
+        [
+            "git",
+            "-c",
+            "gc.auto=0",
+            "--no-optional-locks",
+            "-C",
+            str(ROOT),
+            "show",
+            f"{driver.BASE_COMMIT}^:{rt.POINTER_PATH}",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    assert json.loads(before.stdout)["tag"] != driver.BASE_TAG
+    assert driver.RELEASE_TAG == driver.load_spec()["release_tag"]
+    assert driver.RELEASE_TAG > driver.BASE_TAG

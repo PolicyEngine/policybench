@@ -62,10 +62,10 @@ describe("serving sensitivity", () => {
       }),
     );
     expect(rank).toBe(14);
-    expect(html).toContain("auto 91.4 · #14");
+    expect(html).toContain("auto 95.9 · #14");
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
     expect(html).toContain("would rank #14");
-    expect(html).toContain("(+8.1 against its 83.3% on the unfiltered board)");
+    expect(html).toContain("(+5.8 against its 90.1% on the unfiltered board)");
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");
     expect(html).toContain("issues/139");
   });
@@ -82,13 +82,12 @@ describe("serving sensitivity", () => {
         wouldRank: rank,
       }),
     );
-    // The would-rank comes from the unrounded score: 91.678 sits between
-    // GPT-6 Astra's 91.728 and Claude Sonnet 5.5's 91.666, which rounds level
-    // with it.
+    // The would-rank comes from the unrounded score: 96.253 sits between
+    // GPT-6 Astra's 96.514 and GPT-6 Luna's 96.128.
     expect(rank).toBe(fable51Summary.sensitivity.would_rank);
-    expect(rank).toBe(12);
-    expect(html).toContain("auto 91.7 · #12");
-    expect(html).toContain("(+0.8 against its 90.8% on the unfiltered board)");
+    expect(rank).toBe(11);
+    expect(html).toContain("auto 96.3 · #11");
+    expect(html).toContain("(+0.7 against its 95.6% on the unfiltered board)");
     expect(html).toContain("rejects forced tool calls");
     expect(html).toContain("compares transports");
     expect(html).toContain('href="/notes/2026-09-01-claude-fable-5-1-added"');
@@ -107,10 +106,10 @@ describe("serving sensitivity", () => {
       }),
     );
     expect(rank).toBe(haiku55Summary.sensitivity.would_rank);
-    expect(rank).toBe(18);
-    expect(html).toContain("auto 88.8 · #18");
+    expect(rank).toBe(27);
+    expect(html).toContain("auto 93.6 · #27");
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
-    expect(html).toContain("(+9.6 against its 79.2% on the unfiltered board)");
+    expect(html).toContain("(+4.8 against its 88.8% on the unfiltered board)");
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");
   });
 
@@ -145,16 +144,16 @@ describe("serving sensitivity", () => {
     // 88.183 − 86.945 = 1.238 → +1.2; rounding first would have said +1.3.
     expect(formatDelta(88.183, 86.945)).toBe("+1.2");
     expect(formatDelta(88.2, 86.945)).toBe("+1.3");
-    // The pinned Fable 5.1 pair on the frozen board: 91.678 − 90.840 = 0.838.
+    // The pinned Fable 5.1 pair on the frozen board: 96.253 − 95.602 = 0.651.
     expect(
       formatDelta(fable51Summary.sensitivity.exact, fable51Summary.board.exact),
-    ).toBe("+0.8");
+    ).toBe("+0.7");
     expect(formatDelta(80.775, 80.8)).toBe("−0.0");
     const fable5 = Object.values(augustSummary.runs).find(
       (run) => run.model === "claude-fable-5",
     )!;
-    // 91.386 − 83.265 = 8.121 → +8.1.
-    expect(formatDelta(fable5.sensitivity.exact, fable5.board.exact)).toBe("+8.1");
+    // 95.918 − 90.091 = 5.827 → +5.8.
+    expect(formatDelta(fable5.sensitivity.exact, fable5.board.exact)).toBe("+5.8");
   });
 
   test("the open panel stays inside the viewport, horizontally and vertically", () => {

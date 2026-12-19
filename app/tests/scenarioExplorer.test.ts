@@ -338,12 +338,32 @@ describe("prediction detail for excluded outputs", () => {
     expect(html).not.toContain(">Error<");
     expect(html).toContain("None, for any model");
     expect(html).toContain("Excluded from scoring");
-    expect(html).toContain("meets_ssi_disability_criteria");
+    expect(html).toContain(
+      'never listed (<code class="font-[family-name:var(--font-mono)] text-[12px]">' +
+        "meets_ssi_disability_criteria</code>). The prediction above",
+    );
     expect(html).toContain("Under that reading the reference is");
     expect(html).toContain("$11,928");
     expect(html).toContain("policyengine-us 1.755.4");
     expect(html).toContain("Prompt ambiguity");
     expect(html).toContain("never the SSI disability criterion");
+  });
+
+  test("shows prose and mixed inputs in parentheses as plain text", () => {
+    const clause = "whether the SSI disability criterion is met";
+    const mixed = "taxability of survivor_benefits";
+    for (const [unlistedInput, expected] of [
+      [clause, clause],
+      [mixed, mixed],
+      [`${clause}.`, clause],
+      [`  ${mixed}.  `, mixed],
+    ]) {
+      const html = renderDetail(excludedRow(), {
+        exclusion: { ...SSI_EXCLUSION, unlistedInput },
+      });
+      expect(html).toContain(`never listed (${expected}). The prediction above`);
+      expect(html).not.toContain("<code");
+    }
   });
 
   test("an excluded answer matching the frozen value is not labeled Correct", () => {
@@ -499,4 +519,30 @@ describe("engine-defect exclusion note", () => {
     expect(html).not.toContain("never listed");
     expect(html).not.toContain("<code");
   });
+});
+
+test("credits a reviewed Medicaid alternative to the legal reading", async () => {
+  const { default: ExclusionNote } = await import("../src/components/ExclusionNote");
+  const html = renderToStaticMarkup(
+    createElement(ExclusionNote, {
+      pred: excludedRow({ groundTruth: 0, prediction: 1 }),
+      exclusion: {
+        scenarioId: "scenario_102",
+        variable: "head_medicaid_eligible",
+        reasonCode: "reference_depends_on_unlisted_input",
+        unlistedInput: "nc_working_disabled_medicaid",
+        alternativeReading: "Both spouses qualify.",
+        frozenValue: 0,
+        alternativeValue: 1,
+        engineVersion: "policyengine-us 2.238.11",
+        decidedOn: "2026-12-18",
+        law: "NCGS 108A-66.1",
+        note: "",
+      },
+      isBinary: true,
+      currencySymbol: "$",
+    }),
+  );
+  expect(html).toContain("NCGS 108A-66.1");
+  expect(html).not.toContain("Both values recomputed");
 });

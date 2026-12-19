@@ -59,10 +59,13 @@ import numpy as np
 import pandas as pd
 
 from policybench.adjudications import (
+    NO_VERDICT_KEYS,
+    AdjudicationError,
     excluded_case_keys,
     judge_ever_flagged,
     load_adjudications,
     unresolved_suspect_cases,
+    verified_exclusion_keys,
     verify_adjudications_applied,
     verify_annotation_csv_bytes,
 )
@@ -97,6 +100,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SNAPSHOT_DIR_NAME = "20260501"  # Stable id; reused across refreshes.
 SNAPSHOT_DATE = "2026-09-22"
+# A release driver with reviewed corrections supplies their bound provenance.
+# It is kept separate from the count and evidence for judge-produced verdicts.
+DEVELOPER_RESOLUTIONS: dict | None = None
 # The response window runs from the first wave to the last answer. The first
 # waves' rows carry no request timestamps, so the start is the run label's date
 # (us_full_run_20260612); the end is derived from the predictions
@@ -345,13 +351,19 @@ def audit_judge_provenance(
 
 
 def reference_exclusions_block() -> dict:
-    """Summarize the scoring exclusion record and check it against the
-    adjudication record: every excluded output must carry a developer
-    adjudication marked excluded_from_scoring, and vice versa."""
+    """Check every exclusion against its adjudication or verified grid evidence."""
     exclusions = load_reference_exclusions(RUN_DEST / EXCLUSIONS_NAME)
-    adjudications = load_adjudications(ANNOTATIONS_DEST / ADJUDICATIONS_NAME)
+    path = ANNOTATIONS_DEST / ADJUDICATIONS_NAME
     excluded = exclusion_keys(exclusions)
-    adjudicated = excluded_case_keys(adjudications)
+    adjudicated = excluded_case_keys(load_adjudications(path))
+    record = json.loads(path.read_text()) if path.exists() else {}
+    if excluded & NO_VERDICT_KEYS or "exclusion_decisions" in record:
+        try:
+            adjudicated = verified_exclusion_keys(record, RUN_DEST, AUDIT_CASES_DIR)
+        except AdjudicationError as exc:
+            raise SystemExit(
+                f"Exclusions and their grid evidence disagree: {exc}"
+            ) from exc
     if excluded != adjudicated:
         raise SystemExit(
             "reference_exclusions.json and us_adjudications.json disagree on the "
@@ -440,9 +452,15 @@ def developer_adjudications_block(cases_dir: Path = AUDIT_CASES_DIR) -> dict:
     path = ANNOTATIONS_DEST / ADJUDICATIONS_NAME
     entries = load_adjudications(path)
     verify_adjudications_keep_judge_verdicts(entries, cases_dir)
+    separate = (
+        json.loads(path.read_text()).get("exclusion_decisions")
+        if path.exists()
+        else None
+    )
     return {
         "file": ADJUDICATIONS_NAME if entries else None,
         "cases": len(entries),
+        **({"excluded_without_verdict": len(separate)} if separate else {}),
         "by_judge_verdict": dict(
             sorted(
                 pd.Series([e["judge_failure_source"] for e in entries])
@@ -1734,11 +1752,9 @@ UPGRADE_MODULE_PATHS = {
         "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json"
     ),
 }
-# Each later builder's note, oldest first: the 2026-10-10 upgrade's, the
-# 2026-10-12 one's, the 2026-10-22 one's, the 2026-12-03 one's, then the
-# 2026-12-06 one's. Each builds households as the 2026-09-29 upgrade did and
-# pins the same inherited setup; a sidecar keeps every upgrade's revision, so
-# each note must still read as a later builder's.
+# Each later builder's note, oldest first. Each builds households as the
+# 2026-09-29 upgrade did and pins the same inherited setup. The sidecar
+# retains all earlier revisions, so their notes must remain valid.
 UPGRADE_BUILDERS = tuple(
     f"reference_audit/{folder}/scripts/"
     "build_references_upgrade.py; households from "
@@ -1751,6 +1767,9 @@ UPGRADE_BUILDERS = tuple(
         "2026-10-22-engine-upgrade",
         "2026-12-03-engine-upgrade",
         "2026-12-06-engine-upgrade",
+        "2026-12-12-engine-upgrade",
+        "2026-12-17-engine-upgrade",
+        "2026-12-18-engine-upgrade",
     )
 )
 UPGRADE_BUILDER = UPGRADE_BUILDERS[-1]
@@ -2115,13 +2134,24 @@ def build_manifest(
                 f"annotations for the {annotation_row_count:,} prediction "
                 "rows selected because their legacy threshold score was below "
                 "1. This audit universe is not identical to the exact-match "
-                "or bounded-score miss sets. The annotations were produced "
-                "under the decisive-diagnosis contract "
-                "(per-model diagnoses grounded in engine facts; hedged "
-                "verdicts mechanically rejected and re-judged). Row-level "
-                "failure_source values are llm_error for substantive misses "
-                "and parse_contract_failure for missing or unparseable "
-                "answers; zero rows are reference-suspect. Case notes are "
+                "or bounded-score miss sets. "
+                + (
+                    "Judge-produced diagnoses cover unchanged substantive cases. "
+                    "The developer resolved 077 SNAP and 095 New Jersey refundable "
+                    "credits against corrected references under separate independent "
+                    "review. The four exclusions without substantive misses carry "
+                    "prediction-grid evidence in us_adjudications.json. Excluded "
+                    "misses retain annotations, including the parse failure for 074. "
+                    if DEVELOPER_RESOLUTIONS is not None
+                    else "The annotations were produced "
+                    "under the decisive-diagnosis contract "
+                    "(per-model diagnoses grounded in engine facts; hedged "
+                    "verdicts mechanically rejected and re-judged). Row-level "
+                    "failure_source values are llm_error for substantive misses "
+                    "and parse_contract_failure for missing or unparseable "
+                    "answers; zero rows are reference-suspect. "
+                )
+                + "Case notes are "
                 "stored as us_case_notes.csv with case_failure_sources / "
                 "case_failure_subtypes columns. Reference narratives the "
                 "judge and dashboard display are frozen as "
@@ -2131,6 +2161,11 @@ def build_manifest(
             "files": annotation_files,
             "judge_provenance": audit_judge_provenance(),
             "developer_adjudications": developer_adjudications_block(),
+            **(
+                {"developer_resolutions": DEVELOPER_RESOLUTIONS}
+                if DEVELOPER_RESOLUTIONS is not None
+                else {}
+            ),
         },
         "reference_exclusions": reference_exclusions_block(),
         "population_weight_artifact": {

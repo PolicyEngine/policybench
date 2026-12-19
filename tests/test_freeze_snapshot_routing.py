@@ -191,10 +191,12 @@ def test_validate_treatment_accepts_ergos_routed_run_and_refuses_another_routing
             validate(drifted)
 
 
+@pytest.mark.parametrize("model", [UNROUTED, "gpt-6.3-astra"])
 def test_validate_treatment_accepts_an_unrouted_run_and_refuses_a_routed_one(
+    model,
     tmp_path,
 ):
-    fingerprint = _supervised_fingerprint(UNROUTED, tmp_path)
+    fingerprint = _supervised_fingerprint(model, tmp_path)
     assert "openrouter_provider" not in fingerprint
     scenarios = _manifest(tmp_path / "scenarios.csv")
     path = tmp_path / "run_state.json"
@@ -202,7 +204,7 @@ def test_validate_treatment_accepts_an_unrouted_run_and_refuses_a_routed_one(
     def validate(treatment: dict) -> None:
         freeze_adds0928.validate_treatment(
             freezer,
-            {"model": UNROUTED, "treatment_fingerprint": treatment},
+            {"model": model, "treatment_fingerprint": treatment},
             path,
             scenarios,
         )
@@ -271,21 +273,23 @@ def test_the_serving_freeze_refuses_ergo_run_without_its_routing(tmp_path, monke
         _freeze_serving(monkeypatch, tmp_path, ERGO, fingerprint)
 
 
+@pytest.mark.parametrize("model", [UNROUTED, "gpt-6.3-astra"])
 def test_the_serving_freeze_expects_no_routing_for_an_unrouted_card(
-    tmp_path, monkeypatch
+    model, tmp_path, monkeypatch
 ):
-    fingerprint = _supervised_fingerprint(UNROUTED, tmp_path)
-    expected = _freeze_serving(monkeypatch, tmp_path, UNROUTED, fingerprint)
+    fingerprint = _supervised_fingerprint(model, tmp_path)
+    expected = _freeze_serving(monkeypatch, tmp_path, model, fingerprint)
     assert "openrouter_provider" not in expected
 
 
+@pytest.mark.parametrize("model", [UNROUTED, "gpt-6.3-astra"])
 def test_the_serving_freeze_refuses_a_routed_run_of_an_unrouted_card(
-    tmp_path, monkeypatch
+    model, tmp_path, monkeypatch
 ):
-    fingerprint = _supervised_fingerprint(UNROUTED, tmp_path)
+    fingerprint = _supervised_fingerprint(model, tmp_path)
     fingerprint["openrouter_provider"] = ERGO_ROUTING
     with pytest.raises(SystemExit, match="openrouter_provider"):
-        _freeze_serving(monkeypatch, tmp_path, UNROUTED, fingerprint)
+        _freeze_serving(monkeypatch, tmp_path, model, fingerprint)
 
 
 def _prediction_frame(model: str, prediction: float = 100.0) -> pd.DataFrame:

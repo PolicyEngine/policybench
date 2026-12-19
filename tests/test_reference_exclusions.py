@@ -225,12 +225,15 @@ def test_frozen_snapshot_carries_the_exclusion_record():
     # unlisted-input record on 2.60.0: scenario_122's Minnesota refundable
     # credits, whose renter's credit turns on a Certificate of Rent Paid no
     # prompt states (reference_audit/2026-10-29-mn-renters-crp).
-    assert len(exclusions) == 50
+    # The 2026-12-18 move to policyengine-us 2.238.19 (d4418 / d4067) added 93
+    # unlisted-input records (91 unchanged alternative readings + 2 Wisconsin
+    # Form 1 outputs under #11879).
+    assert len(exclusions) == 143
     reasons = Counter(e["reason_code"] for e in exclusions)
     assert reasons == Counter(
         {
             "reference_engine_defect": 5,
-            "reference_depends_on_unlisted_input": 43,
+            "reference_depends_on_unlisted_input": 136,
             "reference_law_published_after_freeze": 2,
         }
     )
@@ -240,6 +243,7 @@ def test_frozen_snapshot_carries_the_exclusion_record():
             "policyengine-us 2.15.17": 18,
             "policyengine-us 2.38.6": 2,
             "policyengine-us 2.60.0": 1,
+            "policyengine-us 2.238.19": 93,
         }
     )
     assert Counter(e["decided_on"] for e in exclusions) == Counter(
@@ -251,6 +255,7 @@ def test_frozen_snapshot_carries_the_exclusion_record():
             "2026-10-06": 6,
             "2026-10-10": 2,
             "2026-11-01": 1,
+            "2026-12-18": 93,
         }
     )
     inputs = {

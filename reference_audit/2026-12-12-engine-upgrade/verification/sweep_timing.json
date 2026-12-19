@@ -1,0 +1,112 @@
+{
+  "note": "UTC. `pypi` is the most recent publication check's read of PyPI; the first such check replaced the read taken immediately before the 2.222.7 installation. `pypi_after_sweep` is the read after the first sweep's output, which checks for intervening releases. The dist-info directory and computed.csv birth times date the install and first sweep output.",
+  "pypi": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-13T08:42:23Z",
+    "newest_at_read": "2.224.9",
+    "wheel_uploaded_at_utc": {
+      "2.222.7": "2026-12-12T04:38:22.259853Z",
+      "2.222.8": "2026-12-12T08:13:45.240560Z",
+      "2.222.9": "2026-12-12T09:39:47.031675Z",
+      "2.222.10": "2026-12-12T09:49:01.213391Z",
+      "2.222.11": "2026-12-12T11:21:12.936881Z",
+      "2.222.12": "2026-12-12T11:45:32.333255Z",
+      "2.222.13": "2026-12-12T13:00:51.974408Z",
+      "2.222.14": "2026-12-12T14:53:19.513456Z",
+      "2.223.0": "2026-12-12T22:43:25.337863Z",
+      "2.223.1": "2026-12-12T22:58:29.723334Z",
+      "2.224.0": "2026-12-13T05:18:04.981568Z",
+      "2.224.1": "2026-12-13T05:44:45.575877Z",
+      "2.224.2": "2026-12-13T05:57:04.466825Z",
+      "2.224.3": "2026-12-13T06:09:17.922375Z",
+      "2.224.4": "2026-12-13T06:48:32.004190Z",
+      "2.224.5": "2026-12-13T07:22:50.265934Z",
+      "2.224.6": "2026-12-13T07:39:44.536457Z",
+      "2.224.7": "2026-12-13T07:52:29.354396Z",
+      "2.224.8": "2026-12-13T07:55:22.629877Z",
+      "2.224.9": "2026-12-13T08:30:21.460275Z"
+    },
+    "yanked_newer": {}
+  },
+  "reference_sweep": {
+    "engine": "2.222.7",
+    "engine_installed_at_utc": "2026-12-12T07:22:58Z",
+    "engine_installed_evidence": ".venv/lib/python3.12/site-packages/policyengine_us-2.222.7.dist-info",
+    "engine_install": {
+      "version": "2.222.7",
+      "files_verified": 18116,
+      "editable": false,
+      "imported_from_package": true,
+      "fresh_bytecode_cache": true
+    },
+    "script": "reference_audit/2026-12-12-engine-upgrade/scripts/build_references_upgrade.py (first pass, empty actions)",
+    "first_output_at_utc": "2026-12-12T07:35:08Z",
+    "first_output": "reference_audit/2026-12-12-engine-upgrade/reference-build/computed.csv",
+    "first_output_sha256": "d090b0886066c9487bfed096ecf60bd1c293bde76c6b4d9f656910581752c702",
+    "builder_sha256": "ee3fad00281426a46ec7adb4b1df9e4e187dd1c9de3a432b63c4b26406b3a883",
+    "exit_code": 1,
+    "exit_code_note": "The builder wrote computed.csv and refused unreviewed moves with empty draft actions."
+  },
+  "pypi_after_sweep": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-12T07:36:35Z",
+    "newest_at_read": "2.222.7",
+    "wheel_uploaded_at_utc": {
+      "2.222.7": "2026-12-12T04:38:22.259853Z"
+    },
+    "yanked_newer": {}
+  },
+  "final_build": {
+    "engine": "2.222.7",
+    "started_at_utc": "2026-12-13T06:14:30Z",
+    "ended_at_utc": "2026-12-13T06:16:36Z",
+    "builder_sha256": "83b6419b980940f89a90b3bcdfe7fa7151964799aceed1b786dd0460894a2bb8",
+    "actions_sha256": "e1d14237129e218a63da0d6732fe779d3077e46024286595a3166a84d5a1a889",
+    "build_sha256": {
+      "computed.csv": "d090b0886066c9487bfed096ecf60bd1c293bde76c6b4d9f656910581752c702",
+      "reference_outputs.csv": "f72ff07967cd69cf84f297c19d3bc77240fdb38f6c1cf923fbfd955fb4698b78",
+      "reference_outputs.csv.meta.json": "1d3df924744e9029ef4ed3a06428cbe76edf9c1641736c9b67c25bb9e65a4ef1",
+      "reference_exclusions.json": "4f1aced41a17a7042e75b9e89da8d9e9f6012acc821cf176e03356e6a9d80847",
+      "reference_traces.json": "7f5e3fc6179922a080d4ae94341d86c085ff0633d8818941719f6fe5f917cc11"
+    }
+  },
+  "publication_check": {
+    "engine": "2.224.9",
+    "engine_installed_at_utc": "2026-12-13T08:37:53Z",
+    "engine_installed_evidence": "results/local/check-venvs/venv-check-2.224.9/lib/python3.12/site-packages/policyengine_us-2.224.9.dist-info",
+    "check_computed": "results/local/check-sweep-2.224.9-br4gp6uv/sweep/computed.csv",
+    "check_computed_sha256": "d090b0886066c9487bfed096ecf60bd1c293bde76c6b4d9f656910581752c702",
+    "check_sweep": {
+      "builder_sha256": "83b6419b980940f89a90b3bcdfe7fa7151964799aceed1b786dd0460894a2bb8",
+      "venv": "results/local/check-venvs/venv-check-2.224.9",
+      "command": "build_references_upgrade.py --actions <empty> --allow-draft",
+      "exit_code": 1,
+      "engine_install": {
+        "version": "2.224.9",
+        "files_verified": 18143,
+        "editable": false,
+        "imported_from_package": true,
+        "fresh_bytecode_cache": true
+      }
+    },
+    "output_at_utc": "2026-12-13T08:44:24Z",
+    "output": "reference_audit/2026-12-12-engine-upgrade/verification/publication_check_2_224_9.csv",
+    "output_sha256": "93c389e412b928fa96ba63de7e1af327179896074ef0e45738d55f92aff84ca8",
+    "build": "reference_audit/2026-12-12-engine-upgrade/reference-build",
+    "build_sha256": {
+      "computed.csv": "d090b0886066c9487bfed096ecf60bd1c293bde76c6b4d9f656910581752c702",
+      "reference_outputs.csv": "f72ff07967cd69cf84f297c19d3bc77240fdb38f6c1cf923fbfd955fb4698b78",
+      "reference_outputs.csv.meta.json": "1d3df924744e9029ef4ed3a06428cbe76edf9c1641736c9b67c25bb9e65a4ef1",
+      "reference_exclusions.json": "4f1aced41a17a7042e75b9e89da8d9e9f6012acc821cf176e03356e6a9d80847",
+      "builder": "83b6419b980940f89a90b3bcdfe7fa7151964799aceed1b786dd0460894a2bb8"
+    },
+    "scored_outputs": 1934,
+    "outputs": 1984,
+    "same": 1984,
+    "differ": [],
+    "scored_same": 1934,
+    "scored_differ": [],
+    "excluded_differ": [],
+    "max_abs_delta": 0.0
+  }
+}
