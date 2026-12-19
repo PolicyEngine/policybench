@@ -177,12 +177,40 @@ def test_gemini_4_carbon_and_hydrogen_cards_record_the_gauntlet_cost(
     assert card_for(model_id).expected_cost_per_scenario_usd == expected_cost
 
 
-def test_gemini_helium_card_before_onboarding():
-    card = card_for("gemini/gemini-helium")
+def test_gemini_helium_card_records_measured_full_run_cost():
+    """The 2026-12-19 100-household board run (157 live calls) used 549,086
+    prompt tokens (55,291 implicit-cache reads) and 2,677,412 completion tokens,
+    reconstructing to $20.825429 ($0.208/scenario rounded to three places) at
+    Google's paid-tier list rates ($1.50/$0.075 cached/$7.50 per 1M).
+    """
+    model_id = "gemini/gemini-helium"
+    card = card_for(model_id)
+    assert card.answer_contract == "tool"
+    assert card.request_timeout_seconds == 600
     assert card.thinking_budget is True
     assert card.completion_token_cap is None
     assert card.provider_max_completion_tokens == 65_536
-    assert card.expected_cost_per_scenario_usd is None
+
+    board_run = _reconstruct_token_cost(
+        model_name="gemini-helium",
+        model_id=model_id,
+        prompt_tokens=549_086,
+        completion_tokens=2_677_412,
+        cached_prompt_tokens=55_291,
+    )
+    assert board_run.is_estimated is False
+    assert board_run.usd == pytest.approx(20.825429)
+    assert round(board_run.usd / 100, 3) == 0.208
+    assert card.expected_cost_per_scenario_usd == 0.208
+
+    smoke = _reconstruct_token_cost(
+        model_name="gemini-helium",
+        model_id=model_id,
+        prompt_tokens=2_765 + 3_346,
+        completion_tokens=14_736 + 13_370,
+    )
+    assert smoke.is_estimated is False
+    assert smoke.usd == pytest.approx(0.2199615)
 
 
 @pytest.mark.parametrize(

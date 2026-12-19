@@ -1094,38 +1094,67 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "minutes per request. Google lists $1.50/$7.50 per 1M."
         ),
     ),
-    # Gemini Helium. Google documents the stable id, function calling and
-    # output default at https://aistudio.google.com/docs/models/gemini-helium
-    # and the synchronous limit, migration and thinking levels at
-    # https://aistudio.google.com/docs/whats-new-gemini-helium
-    # (both read 2026-12-18).
+    # Gemini Helium. Written 2026-12-18 from Google's documentation read that
+    # day (https://aistudio.google.com/docs/models/gemini-helium and
+    # https://aistudio.google.com/docs/whats-new-gemini-helium) and onboarded
+    # 2026-12-19: an identity probe, a two-household smoke and the full
+    # 100-household board run all passed under this card's request fields.
     # - litellm_id uses Google's stable gemini-helium id on the Gemini API.
+    #   The identity probe and before/after modelVersion probes all returned
+    #   HTTP 200 with modelVersion "gemini-helium" and no dated snapshot.
     # - answer_contract keeps Hydrogen's forced answer tool. Google keeps
-    #   the same core request schema for this migration.
+    #   the same core request schema for this migration. Both smoke households
+    #   (36/36 outputs) and all 100 board-run households (1,984/1,984 outputs)
+    #   parsed and explained every output through forced submit_outputs.
     # - explanation_chunk_size stays unset for a whole-scenario request.
     # - thinking_budget selects the thinking class. Google offers minimal,
-    #   low, medium, high (default) and xhigh. We send no thinking parameter.
-    # - request_timeout_seconds carries over Hydrogen's timeout pending
-    #   onboarding. This is a client choice.
-    # - completion_token_cap stays unset to use the Gemini starting budget.
+    #   low, medium, high (default) and xhigh. We send no thinking parameter;
+    #   every smoke call (13,207 and 11,467 reasoning tokens) and every
+    #   board-run row carried reasoning tokens (2,495,152 of 2,677,412
+    #   completion tokens, 93.2%).
+    # - request_timeout_seconds keeps Hydrogen's 600s client timeout. In the
+    #   100-household board run, the longest single request took 108.6s with
+    #   zero request timeouts.
+    # - completion_token_cap stays unset to use the Gemini 16,384-token
+    #   starting budget. The two-household smoke finished at 16,384 (14,736
+    #   and 13,370 completion tokens, no escalation); across 100 board-run
+    #   households (157 live calls), 56 escalated 16,384 -> 32,768 and 1
+    #   escalated 32,768 -> 65,536, with zero budget_exhausted_at_ceiling.
     # - provider_max_completion_tokens limits escalation to the per-request
     #   default of 65,536 tokens. Longer outputs require background execution.
     # - openrouter_provider and completion_budget_field stay unset for the
     #   standard Gemini route and completion controls.
-    # - expected_cost_per_scenario_usd awaits a measured scenario cost.
+    # - expected_cost_per_scenario_usd is 0.208, the measured mean per
+    #   household across the 100-household board run ($20.825429 total across
+    #   157 live calls: 549,086 prompt tokens including 55,291 implicit-cache
+    #   reads across 33 calls, and 2,677,412 completion tokens at $1.50 /
+    #   $0.075 cached / $7.50 per 1M; median $0.2513, max $0.5911). The
+    #   two-household smoke reconstructed to $0.2200 at the same rates.
     "gemini/gemini-helium": ModelCard(
         litellm_id="gemini/gemini-helium",
         answer_contract="tool",
         request_timeout_seconds=600,
         thinking_budget=True,
         provider_max_completion_tokens=65_536,
+        expected_cost_per_scenario_usd=0.208,
         notes=(
-            "Written 2026-12-18 from Google's documentation. Gemini Helium "
-            "is not yet onboarded. The harness forces the answer tool for "
-            "the whole scenario and sends no thinking parameter. Google "
-            "lists minimal, low, medium, high (default) and xhigh. The "
-            "synchronous output cap is 65,536 tokens. We carry over "
-            "Hydrogen's 600-second timeout pending onboarding."
+            "Onboarded 2026-12-19 (written 2026-12-18 from Google's "
+            "documentation). The harness forces the answer tool for the whole "
+            "scenario and sends no thinking parameter; Google lists minimal, "
+            "low, medium, high (default) and xhigh, and a 65,536-token "
+            "synchronous output cap. Identity and before/after probes returned "
+            "modelVersion gemini-helium with no dated snapshot. A two-household "
+            "smoke parsed and explained 36/36 outputs at the 16,384-token "
+            "start (14,736 and 13,370 completion tokens; 13,207 and 11,467 "
+            "reasoning; $0.2200 reconstructed at Google's paid-tier list "
+            "rates). The 100-household board run completed 100/100 households "
+            "(1,984/1,984 outputs parsed and explained, 0 errors, 0 "
+            "budget_exhausted_at_ceiling, 0 timeouts; longest single request "
+            "108.6s against the 600s timeout) in 157 live calls (56 escalated "
+            "to 32,768 and 1 to 65,536), using 549,086 prompt tokens (55,291 "
+            "implicit-cache reads) and 2,677,412 completion tokens (2,495,152 "
+            "reasoning, 93.2%) for $20.825429 ($0.2083 mean, $0.2513 median, "
+            "$0.5911 max per household) at $1.50/$7.50 ($0.075 cached) per 1M."
         ),
     ),
     # Gemini 4 Neon. This card was written from Google's documentation, read
