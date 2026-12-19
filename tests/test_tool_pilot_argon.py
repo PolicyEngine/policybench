@@ -3224,6 +3224,16 @@ def _board_part(prompt: str, profile) -> str:
     return prompt[: len(prompt) - len(profile.notice)]
 
 
+# d4425: the exact text the v2 prompt appends to the two state lines.
+STATE_CONVENTIONS = (
+    "; include Idaho's $10 permanent building fund tax where it applies. "
+    "Compute regular state income tax from the state's tax rates, to the cent, "
+    "even where the state's instructions would use a tax table",
+    ". Where a state credit depends on state income tax liability, compute that "
+    "liability from the state's tax rates, not a tax table",
+)
+
+
 def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
     board = pilot.load_board()
     for sid in sorted(board["scenarios"]):
@@ -3276,12 +3286,15 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
                     if old_line.startswith(line):
                         assert "section 1 tax rate schedules" in new_line
             # d4425: and on both state lines, where a state table could give a
-            # different answer.
-            for line in state:
+            # different answer, in the prompt and, for models that answer
+            # through a function, in the answer tool.
+            tool = kwargs["_answer_tool"]
+            for line, ending in zip(state, STATE_CONVENTIONS):
                 for old_line, new_line in zip(old_lines, new_lines):
                     if old_line.startswith(line):
-                        assert "state's rate schedule" in new_line
-                        assert "tax table" in new_line
+                        assert new_line == old_line + ending
+                        if tool is not None:
+                            assert json.dumps(tool).count(ending.lstrip(";. ")) == 1
 
 
 def test_v2_pilot_keeps_each_persons_label_in_their_definition():

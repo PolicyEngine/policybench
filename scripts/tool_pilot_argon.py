@@ -301,13 +301,14 @@ V2_PILOT_CONVENTIONS = (
         # below a ceiling and five offer one; policyengine-us computes from the
         # rates, and the questions named the schedule only for federal tax. A web
         # arm can find a state's printed table, as one found the IRS Tax Table,
-        # and a table answer can differ from the schedule by more than $1.
+        # and a table answer can differ from the rates by more than $1. "Tax
+        # rates" covers flat-rate states, which have no graduated schedule.
         re.compile(
             r"(state individual income tax after nonrefundable credits and before "
             r"refundable credits, excluding local income and payroll taxes)"
         ),
         "{who}; include Idaho's $10 permanent building fund tax where it applies. "
-        "Compute regular state income tax from the state's rate schedule, to the "
+        "Compute regular state income tax from the state's tax rates, to the "
         "cent, even where the state's instructions would use a tax table",
     ),
     (
@@ -315,7 +316,7 @@ V2_PILOT_CONVENTIONS = (
         # schedule choice too, as the federal refundable line above says.
         re.compile(r"(total refundable state individual income tax credits)"),
         "{who}. Where a state credit depends on state income tax liability, "
-        "compute that liability from the state's rate schedule, not a tax table",
+        "compute that liability from the state's tax rates, not a tax table",
     ),
     (
         # The reference rule (reference sidecar, quoted in each
