@@ -296,11 +296,26 @@ V2_PILOT_CONVENTIONS = (
         # list adds id_pbf for Idaho ("Form 40 permanent building fund tax,
         # added before refundable credits"); no other state adds such a tax.
         # GPT-6 Sol's tool answers for scenario_007 were $10 short without it.
+        # d4425 (Max, 2026-12-18): state the rate-schedule convention for state
+        # tax as d1263 does for federal. Thirteen states require a printed table
+        # below a ceiling and five offer one; policyengine-us computes from the
+        # rates, and the questions named the schedule only for federal tax. A web
+        # arm can find a state's printed table, as one found the IRS Tax Table,
+        # and a table answer can differ from the schedule by more than $1.
         re.compile(
             r"(state individual income tax after nonrefundable credits and before "
             r"refundable credits, excluding local income and payroll taxes)"
         ),
-        "{who}; include Idaho's $10 permanent building fund tax where it applies",
+        "{who}; include Idaho's $10 permanent building fund tax where it applies. "
+        "Compute regular state income tax from the state's rate schedule, to the "
+        "cent, even where the state's instructions would use a tax table",
+    ),
+    (
+        # d4425: a state credit that depends on state liability moves with the
+        # schedule choice too, as the federal refundable line above says.
+        re.compile(r"(total refundable state individual income tax credits)"),
+        "{who}. Where a state credit depends on state income tax liability, "
+        "compute that liability from the state's rate schedule, not a tax table",
     ),
     (
         # The reference rule (reference sidecar, quoted in each

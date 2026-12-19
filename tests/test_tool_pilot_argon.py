@@ -3240,9 +3240,9 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
             assert "policyengine" not in new.lower()
             assert "policyengine" not in json.dumps(kwargs["_answer_tool"]).lower()
             # Only the rewritten lines differ: the four PolicyEngine-naming
-            # definitions, the two federal lines and the state tax line (rate
-            # schedule, Idaho's fund tax), the intro (law date), and the two
-            # relabeled facts.
+            # definitions, the two federal lines (rate schedule), the two state
+            # lines (rate schedule; Idaho's fund tax), the intro (law date), and
+            # the two relabeled facts.
             old_lines, new_lines = old.splitlines(), new.splitlines()
             assert len(old_lines) == len(new_lines)
             changed = [(a, b) for a, b in zip(old_lines, new_lines) if a != b]
@@ -3250,8 +3250,11 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
                 "- federal_income_tax_before_refundable_credits:",
                 "- federal_refundable_credits:",
             )
-            other = (
+            state = (
                 "- state_income_tax_before_refundable_credits:",
+                "- state_refundable_credits:",
+            )
+            other = state + (
                 "Estimate the requested tax and benefit outputs",
                 "- employer sponsored insurance premiums: ",
                 "- spm unit energy subsidy: ",
@@ -3272,6 +3275,13 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
                 for old_line, new_line in zip(old_lines, new_lines):
                     if old_line.startswith(line):
                         assert "section 1 tax rate schedules" in new_line
+            # d4425: and on both state lines, where a state table could give a
+            # different answer.
+            for line in state:
+                for old_line, new_line in zip(old_lines, new_lines):
+                    if old_line.startswith(line):
+                        assert "state's rate schedule" in new_line
+                        assert "tax table" in new_line
 
 
 def test_v2_pilot_keeps_each_persons_label_in_their_definition():
