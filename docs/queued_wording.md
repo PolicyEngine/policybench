@@ -59,14 +59,14 @@ The tests read the live pointer, `app/src/data.artifact.json`.
   check every string, object keys included.
 - At every release, a queued case's reasoning holds one copy of the old text,
   one copy of the new text, or neither; its case note carries the decision's
-  adjudication sentence, as `verify_adjudications_applied` requires, and
-  agrees with the record on the old text; and only a queued case may hold a
-  queued old text.
+  adjudication sentence and agrees with the record on the old text; and only
+  a queued case may hold a queued old text.
 - The rule covers the queued texts. The rest of a case note's adjudication
   structure, such as a second adjudication block or the note of a decision
   that leaves the record, does not depend on them. The release driver treats
   it the same way for every case, queued or not: `verify_adjudications_applied`
-  checks that each decided case's note carries its sentence.
+  requires each decided case's note to hold exactly one adjudication block,
+  which starts with its sentence, and an undecided case's note to hold none.
 - A release that cannot apply the queue adds
   `{"release": "<its tag>", "reason": "<why>"}` to `deferred_by`. A deferral
   covers only the release it names.

@@ -13,6 +13,7 @@ applies the entries to the row annotations and case notes deterministically.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -159,13 +160,30 @@ def parse_adjudications(payload: dict, path: Path | str) -> list[dict]:
     return entries
 
 
-_ADJUDICATION_MARKER = " Developer adjudication ("
+_ADJUDICATION_MARKER = "Developer adjudication ("
+# Where an adjudication block starts: the marker at the start of a case note
+# or after any whitespace. apply_adjudications separates the block from the
+# note's prose with a space; a later note amendment may make that a newline,
+# a CRLF or other whitespace.
+_ADJUDICATION_BLOCK = re.compile(r"(?<!\S)" + re.escape(_ADJUDICATION_MARKER))
+
+
+def _adjudication_block_start(note: str) -> int:
+    """Where the first adjudication block of ``note`` starts, or -1."""
+    match = _ADJUDICATION_BLOCK.search(note)
+    return -1 if match is None else match.start()
 
 
 def _strip_adjudication_sentence(note: str) -> str:
-    """Drop a previously appended adjudication sentence so a revision replaces it."""
-    index = note.find(_ADJUDICATION_MARKER)
-    return note if index < 0 else note[:index]
+    """Drop a previously appended adjudication block so a revision replaces it.
+
+    The note loses its first block (:func:`_adjudication_block_start`),
+    everything after it, and the whitespace that separates it from the prose.
+    A note apply_adjudications wrote therefore loses exactly the sentence it
+    appended, leading space included.
+    """
+    start = _adjudication_block_start(note)
+    return note if start < 0 else note[:start].rstrip()
 
 
 _REFERENCE_VERDICT_PHRASES = {
@@ -196,6 +214,64 @@ def adjudication_sentence(entry: dict) -> str:
             f" {_REFERENCE_VERDICT_PHRASES[verdict]} ({entry['reference_basis']})."
         )
     return sentence
+
+
+def adjudication_note_problem(note: str, entry: dict | None) -> str | None:
+    """How a case note breaks the adjudication rule, or None if it keeps it.
+
+    ``entry`` is the record's decision on the note's case, or None when the
+    record decides no adjudication for it. A decided case's note holds
+    exactly one adjudication block, and that block starts with
+    ``adjudication_sentence(entry)``, reasoning included. Any whitespace may
+    separate the block from the prose before it, and a release's own note
+    amendment may add text after the sentence. An undecided case's note holds
+    no block, so the note of a decision that leaves the record cannot keep
+    its old one.
+
+    The marker (``Developer adjudication (``) may appear nowhere else in the
+    note: not in the prose, not after the sentence, and not glued to the text
+    before it. Only the current sentence itself may hold more than its own
+    header (its free-text reasoning or reference basis may quote the marker,
+    for example). So a second block, a stale one with an earlier date or
+    judge attribution, and a copy of the current one fail however they are
+    separated.
+
+    Limits: the marker is literal and case-sensitive, so a block reworded
+    away from it is not recognized. Text after the sentence that holds no
+    marker passes as amendment prose, so the tail of an older sentence of
+    which the current one is a prefix cannot be told apart from it. The rule
+    sees the note it is given: pandas' default CSV reader ends a field at a
+    NUL, so a caller that reads a published file must also refuse NULs
+    (:func:`verify_annotation_csv_bytes`).
+    """
+    if entry is None:
+        blocks = note.count(_ADJUDICATION_MARKER)
+        if blocks:
+            return (
+                f"holds {blocks} adjudication block(s), but the record decides "
+                "no adjudication for the case (a dropped decision's stale block?)"
+            )
+        return None
+    start = _adjudication_block_start(note)
+    sentence = adjudication_sentence(entry).strip()
+    if start < 0 or not note.startswith(sentence, start):
+        return (
+            "does not carry the recorded adjudication sentence as its first "
+            "adjudication block (revised record not re-applied, or a stale "
+            "block before it?)"
+        )
+    end = start + len(sentence)
+    stray = [
+        match.start()
+        for match in re.finditer(re.escape(_ADJUDICATION_MARKER), note)
+        if match.start() < start or match.end() > end
+    ]
+    if stray:
+        return (
+            f"holds {1 + len(stray)} adjudication blocks; only the recorded "
+            "adjudication sentence may carry one (a stale or competing block?)"
+        )
+    return None
 
 
 def _case_mask(frame: pd.DataFrame, entry: dict) -> pd.Series:
@@ -281,9 +357,13 @@ def verify_adjudications_applied(
     :data:`NON_SUBSTANTIVE_SOURCES` row, which apply_adjudications leaves
     alone) still carries the judge's non-final verdict, and every one carries
     the adjudicated source and subtype; the case note carries the adjudicated
-    source and subtype and the exact adjudication sentence, reasoning
-    included. A revised record therefore fails verification until it is
-    re-applied, and a record edited to disagree with the rows fails closed.
+    source and subtype, and exactly one adjudication block, which starts with
+    the exact adjudication sentence, reasoning included
+    (:func:`adjudication_note_problem`). Every other case's note holds no
+    adjudication block. A revised record therefore fails verification until
+    it is re-applied, a record edited to disagree with the rows fails closed,
+    and a case note cannot publish a stale or competing block, or keep the
+    block of a decision that left the record.
     """
     for entry in adjudications:
         key = [entry[c] for c in CASE_KEY]
@@ -347,13 +427,47 @@ def verify_adjudications_applied(
                         f"{label} of {key} still carry reference_suspect after "
                         "the reference verdict"
                     )
-        sentence = adjudication_sentence(entry).strip()
-        for note in cases.loc[case_mask, "case_annotation"].astype(str):
-            if sentence not in note:
-                raise AdjudicationError(
-                    f"case note for {key} does not carry the recorded adjudication "
-                    "sentence (revised record not re-applied?)"
-                )
+        for note in cases.loc[case_mask, "case_annotation"].map(_note_text):
+            problem = adjudication_note_problem(note, entry)
+            if problem:
+                raise AdjudicationError(f"case note for {key} {problem}")
+    # A frame with no case notes publishes no adjudication block.
+    if "case_annotation" not in cases.columns:
+        return
+    decided = {tuple(str(entry[c]) for c in CASE_KEY) for entry in adjudications}
+    for key, note in zip(
+        cases[CASE_KEY].astype(str).itertuples(index=False, name=None),
+        cases["case_annotation"].map(_note_text),
+    ):
+        if key in decided:
+            continue
+        problem = adjudication_note_problem(note, None)
+        if problem:
+            raise AdjudicationError(f"case note for {list(key)} {problem}")
+
+
+def verify_annotation_csv_bytes(path: Path) -> None:
+    """Raise if an annotation CSV holds a NUL byte.
+
+    pandas' default (C) CSV reader ends a field at a NUL, so the text after
+    one, such as a stale adjudication block, never reaches the frames that
+    verify_adjudications_applied checks, while the freeze publishes the file
+    byte for byte. No annotation CSV on main has held a NUL, so any NUL is
+    refused.
+    """
+    count = path.read_bytes().count(b"\x00")
+    if count:
+        raise AdjudicationError(
+            f"{path} holds {count} NUL byte(s); pandas' CSV reader would hide "
+            "the text after each from verify_adjudications_applied"
+        )
+
+
+def _note_text(value: object) -> str:
+    """A case note as text: an empty note that ``pd.read_csv`` read as missing
+    is empty. (Under pandas 3's string dtype, ``astype(str)`` keeps a missing
+    value as NaN rather than the string "nan".)"""
+    return "" if pd.isna(value) else str(value)
 
 
 def _truthy(value: object) -> bool:
