@@ -3294,7 +3294,15 @@ def test_the_v2_pilot_prompt_names_policyengine_nowhere_in_any_household():
                     if old_line.startswith(line):
                         assert new_line == old_line + ending
                         if tool is not None:
-                            assert json.dumps(tool).count(ending.lstrip(";. ")) == 1
+                            # Each field's own description, not a search of
+                            # the whole schema, so a swap or reversal fails.
+                            name = line.removeprefix("- ").removesuffix(":")
+                            field = tool["function"]["parameters"]["properties"][
+                                "outputs"
+                            ]["properties"][name]
+                            assert field["properties"]["value"][
+                                "description"
+                            ] == new_line.removeprefix(line + " ")
 
 
 def test_v2_pilot_keeps_each_persons_label_in_their_definition():
