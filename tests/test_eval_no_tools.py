@@ -3446,6 +3446,39 @@ def test_gemini_4_hydrogen_override_reconstructs_token_costs(
     assert reconstructed.is_estimated is False
 
 
+def test_gemini_helium_runs_first_party_at_googles_paid_rate():
+    assert MODELS["gemini-helium"] == "gemini/gemini-helium"
+    assert PRICE_OVERRIDES_PER_1M["gemini-helium"] == {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.075,
+    }
+
+
+@pytest.mark.parametrize(
+    ("prompt", "completion", "cached", "expected"),
+    [
+        (10_000, 0, 0, 0.015),
+        (0, 2_000, 0, 0.015),
+        (10_000, 0, 10_000, 0.00075),
+        (10_000, 2_000, 5_000, 0.022875),
+    ],
+)
+def test_gemini_helium_override_reconstructs_token_costs(
+    prompt, completion, cached, expected
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name="gemini-helium",
+        model_id="gemini/gemini-helium",
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        cached_prompt_tokens=cached,
+        cache_write_prompt_tokens=0,
+    )
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
 def test_gemini_4_neon_runs_first_party_at_googles_list_rate():
     """Gemini 4 Neon runs on the first-party Gemini API, like the other
     Gemini rows, at the paid-tier rate on Google's pricing page: $3 / $15 per
@@ -3489,27 +3522,28 @@ def test_gemini_4_neon_override_reconstructs_token_costs(
 # rates the page lists through 2026-11-30), written out here and not read from
 # PRICE_OVERRIDES_PER_1M, so the property below checks the override against
 # the page's figures.
-GEMINI_4_LISTED_RATES_PER_1M = {
+GEMINI_LISTED_RATES_PER_1M = {
     "gemini-4-carbon": (2.0, 0.10, 10.0),
     "gemini-4-hydrogen": (1.5, 0.075, 7.5),
+    "gemini-helium": (1.5, 0.075, 7.5),
     "gemini-4-neon": (3.0, 0.15, 15.0),
 }
 
 
 @given(
-    model=st.sampled_from(sorted(GEMINI_4_LISTED_RATES_PER_1M)),
+    model=st.sampled_from(sorted(GEMINI_LISTED_RATES_PER_1M)),
     prompt_tokens=st.integers(min_value=0, max_value=1_048_576),
     completion_tokens=st.integers(min_value=0, max_value=131_072),
     cached_share=st.floats(min_value=0.0, max_value=1.0),
 )
-def test_gemini_4_listed_rate_costs_are_linear_and_bounded_by_the_cache_rate(
+def test_gemini_listed_rate_costs_are_linear_and_bounded_by_the_cache_rate(
     model, prompt_tokens, completion_tokens, cached_share
 ):
     """Invariants of each override's reconstruction: the cost is the sum of
     uncached input, cached input and output at Google's listed rates; it is
     never negative; and it lies between the all-cached and the uncached cost
     of the same call."""
-    input_rate, cached_rate, output_rate = GEMINI_4_LISTED_RATES_PER_1M[model]
+    input_rate, cached_rate, output_rate = GEMINI_LISTED_RATES_PER_1M[model]
     cached = int(prompt_tokens * cached_share)
 
     def cost(cached_prompt_tokens):
@@ -3955,6 +3989,33 @@ def test_gemini_4_hydrogen_request_forces_the_answer_tool_and_sets_no_reasoning(
         assert reasoning_key not in kwargs
 
 
+def test_gemini_helium_probe_and_board_force_the_same_tool(mini_scenario):
+    from policybench.eval_no_tools import (
+        ANSWER_FUNCTION_NAME,
+        _chat_completion_request_kwargs,
+    )
+    from policybench.onboard import _probe_request
+
+    model_id = MODELS["gemini-helium"]
+    variables = ["income_tax"]
+    _, board = _chat_completion_request_kwargs(mini_scenario, variables, model_id)
+    _, probe, _ = _probe_request(mini_scenario, variables, model_id, "tool")
+
+    assert board == {**probe, "caching": True}
+    assert board["tool_choice"] == {
+        "type": "function",
+        "function": {"name": ANSWER_FUNCTION_NAME},
+    }
+    assert [tool["function"]["name"] for tool in board["tools"]] == [
+        ANSWER_FUNCTION_NAME
+    ]
+    assert board["timeout"] == 600
+    assert board["max_completion_tokens"] == 16_384
+    assert _thinking_configuration(model_id) == {"mode": "provider_default"}
+    for key in ("reasoning", "reasoning_effort", "thinking", "response_format"):
+        assert key not in board
+
+
 def test_gemini_4_neon_request_forces_the_answer_tool_and_sets_no_reasoning(
     mini_scenario,
 ):
@@ -4092,6 +4153,7 @@ GEMINI_FAMILY_STARTING_BUDGET_IDS = (
     "gemini/gemini-4-argon",
     "gemini/gemini-4-carbon",
     "gemini/gemini-4-hydrogen",
+    "gemini/gemini-helium",
 )
 CARDLESS_GEMINI_ID = "gemini/gemini-2.5-flash"
 

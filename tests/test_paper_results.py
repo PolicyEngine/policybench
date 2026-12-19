@@ -141,6 +141,11 @@ def test_gemini_4_hydrogen_release_date_is_recorded():
     assert MODEL_RELEASE_DATES["gemini-4-hydrogen"] == "2026-11-12"
 
 
+def test_gemini_helium_display_name_and_release_date():
+    assert r.model_name("gemini-helium") == "Gemini Helium"
+    assert MODEL_RELEASE_DATES["gemini-helium"] == "2026-12-18"
+
+
 def test_gemini_4_neon_release_date_is_recorded():
     """The Gemini API changelog lists Gemini 4 Neon as generally available on
     2026-11-18, on the paid tier, and Google's launch post, dated the same
