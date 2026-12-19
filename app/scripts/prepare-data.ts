@@ -206,7 +206,9 @@ async function buildVersion(
     artifactTag: pointer?.tag ?? null,
     generatedAt: new Date().toISOString(),
   };
-  const summaryJson = toAsciiJson({ source, ...summary });
+  const summaryJson = toAsciiJson(
+    Object.assign({ source }, summary, { source }),
+  );
   writeFileSync(summaryPath, summaryJson);
   mkdirSync(sidecarDir, { recursive: true });
 
@@ -257,7 +259,7 @@ for (const version of ordered) {
   // Keep the registered release in cache even when a local export overrides it.
   const pointer = resolvePointer(version, local);
   if (pointer) cacheFiles.add(cacheFilename(pointer));
-  summaries.add(`data-summary.${versionSlug(version.id)}.json`);
+  if (!isDefault) summaries.add(`data-summary.${versionSlug(version.id)}.json`);
 
   const line = await buildVersion(version, isDefault, local ? null : pointer);
   console.log(line);
