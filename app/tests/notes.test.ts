@@ -31,32 +31,22 @@ function blockText(block: NoteBlock): string[] {
 }
 
 describe("notes", () => {
-  // The web search and calculator study note sits outside the board's release
+  // Study notes (which carry a metaLabel) sit outside the board's release
   // sequence; the positional checks below cover the board notes.
-  const studySlug = "2026-12-17-web-search-and-a-calculator";
-  const boardNotes = notes.filter((note) => note.slug !== studySlug);
+  const boardNotes = notes.filter((note) => !note.metaLabel);
 
-  test("the web search and calculator note renders its tables", () => {
-    const note = notes.find((n) => n.slug === studySlug)!;
-    expect(note).toBeDefined();
-    expect(note.slug).toBe(studySlug);
-    expect(note.slug.startsWith(note.date)).toBe(true);
+  test("a study note with metaLabel shows its label instead of a board release", () => {
+    const studyNote: PolicyBenchNote = {
+      ...(fixture as PolicyBenchNote),
+      metaLabel: "study of 120 households, separate from the leaderboard",
+    };
     const markup = renderToStaticMarkup(
-      createElement(NoteArticle, { note, titleLevel: "h1" }),
+      createElement(NoteArticle, { note: studyNote, titleLevel: "h1" }),
     );
-    expect(markup).toContain("from 71.5% to 91.5%");
-    // Both tables render, each with a row only it carries.
-    expect(markup.split("<table").length - 1).toBe(2);
-    expect(markup).toContain("Free-plan models, average");
-    expect(markup).toContain("State income tax before refundable credits");
-    // A study note names the study, not the board release it did not use.
-    expect(note.metaLabel).toBeTruthy();
-    expect(markup).toContain(note.metaLabel as string);
+    expect(markup).toContain(studyNote.metaLabel as string);
     expect(markup).not.toContain("Data release linked to this note");
-    expect(markup).not.toContain(note.release);
+    expect(markup).not.toContain(studyNote.release);
     expect(markup).not.toContain("board snapshot");
-    expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
-    expect(markup).not.toContain("**");
   });
 
   // The score definition and the weighting close each release note's opening.

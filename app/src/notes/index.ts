@@ -1,6 +1,5 @@
 import geminiHeliumJoinsTheBoard from "./2026-12-20-gemini-helium-joins-the-board.json";
 import gpt63AstraAndCorrectedKey from "./2026-12-19-gpt-6-3-astra-and-corrected-key.json";
-import webSearchAndACalculator from "./2026-12-17-web-search-and-a-calculator.json";
 import amazonErgoJoinsTheBoard from "./2026-12-06-amazon-ergo-joins-the-board.json";
 import fiveModelsJoinTheBoard from "./2026-12-04-five-models-join-the-board.json";
 import claudeFable52JoinsTheBoard from "./2026-11-13-claude-fable-5-2-joins-the-board.json";
@@ -65,7 +64,6 @@ export type PolicyBenchNote = {
 export const notes = [
   geminiHeliumJoinsTheBoard,
   gpt63AstraAndCorrectedKey,
-  webSearchAndACalculator,
   amazonErgoJoinsTheBoard,
   fiveModelsJoinTheBoard,
   claudeFable52JoinsTheBoard,
