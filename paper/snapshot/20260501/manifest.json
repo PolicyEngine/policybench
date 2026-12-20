@@ -2,11 +2,12 @@
   "audit_annotation_artifacts": {
     "developer_adjudications": {
       "by_judge_verdict": {
-        "llm_error": 136,
-        "prompt_ambiguity": 7,
-        "reference_engine_defect": 5,
+        "llm_error": 138,
+        "prompt_ambiguity": 5,
+        "reference_data_issue_fixed": 1,
+        "reference_engine_defect": 3,
         "reference_later_law": 1,
-        "reference_model_issue_fixed": 1
+        "reference_model_issue_fixed": 2
       },
       "by_reference_verdict": {
         "affirmed": 3,
@@ -27,19 +28,11 @@
       },
       "note": "Judge verdicts outside the final classes (llm_error, parse_contract_failure) are resolved by a recorded developer adjudication that keeps the judge's verdict and reasoning beside the adjudicated class; applied to the bundle before export so the published payload and the frozen annotations agree. Every case the judge flagged reference-suspect carries a reference verdict (affirmed, regenerated, engine_defect, unlisted_input, later_law) that clears the flag; judge_reference_suspect records whether the case's current verdict flagged it, and judge_flagged_by_reference_verdict counts a case any recorded judge verdict flagged (the current one, a judge_previous item, or an earlier run its judge_reference_suspect_source names)."
     },
-    "developer_resolutions": {
-      "cases": [
-        "us__scenario_077__snap",
-        "us__scenario_095__state_refundable_credits"
-      ],
-      "path": "docs/gpt63astra/developer_resolutions.json",
-      "sha256": "3d4efe8f82626685b30101c7fd88424fb3d15400bc2ae36861df81bc21e5a635"
-    },
     "files": {
-      "us_adjudications.json": "82047c0a84d6bb3ce4a3140fa8c32a0a8157335ceb9c69d75795257250861445",
-      "us_audit_row_annotations.csv": "37401fb6611d231371dffb2b1fa029b597ff4003f5ef745b12f9570a25764ae0",
-      "us_case_notes.csv": "aeadbd17cfd26d9ecb4a83017adfbe4c32df854e626d9532d9ba335153006ba9",
-      "us_case_reference_explanations.csv": "0b80873ffc4b7365b570c1d5d6f3cbe115c30a098c1ac011935e877c5846ad71"
+      "us_adjudications.json": "c9de5a491275a9335099d5f32e35b043d6e73cd25c0198f8a1c80701916e4d4a",
+      "us_audit_row_annotations.csv": "85c1b1285aa8c788cccbf434a319aa0bab49f0028549fc84dd072c743a823d33",
+      "us_case_notes.csv": "973ba3cc5503e2b0f8bfb947bd9bfbf417b47c345f812d0e162e4aca0343d92b",
+      "us_case_reference_explanations.csv": "3f393d1feebe250dafb7ec8f239819c0dcc93e4e6b81aef7afd2dc0d62bf4f77"
     },
     "judge_provenance": {
       "by_judge": {
@@ -51,7 +44,7 @@
           "runner": "Claude Code CLI (scripts/run_audit_claude.sh)"
         },
         "claude-opus-5-5": {
-          "cases": 346,
+          "cases": 348,
           "judged_on_utc": [
             "2026-09-23",
             "2026-09-29",
@@ -64,7 +57,8 @@
             "2026-11-11",
             "2026-12-01",
             "2026-12-06",
-            "2026-12-15"
+            "2026-12-15",
+            "2026-12-20"
           ],
           "runner": "Claude Code CLI (scripts/run_audit_claude.sh) and Claude Code Workflow subagents (results/local/adds202609/judge_stages.py)"
         },
@@ -78,23 +72,23 @@
           "runner": "Codex CLI (scripts/run_audit_codex.sh)"
         }
       },
-      "cases_judged": 680,
+      "cases_judged": 682,
       "note": "Judge model per case: the verdict.meta.json sidecar bound to the case's verdict by sha256 (either runner), else, for a case with no sidecar, the codex.log model header when the log was written alongside the verdict (Codex runner before it wrote sidecars). Verdicts classify misses after scoring and change no score. Every judge model is also a board row."
     },
-    "note": "Model-assisted, developer-adjudicated row and case audit annotations for the 12,079 prediction rows selected because their legacy threshold score was below 1. This audit universe is not identical to the exact-match or bounded-score miss sets. Judge-produced diagnoses cover unchanged substantive cases. The developer resolved 077 SNAP and 095 New Jersey refundable credits against corrected references under separate independent review. The four exclusions without substantive misses carry prediction-grid evidence in us_adjudications.json. Excluded misses retain annotations, including the parse failure for 074. Case notes are stored as us_case_notes.csv with case_failure_sources / case_failure_subtypes columns. Reference narratives the judge and dashboard display are frozen as us_case_reference_explanations.csv. Judge provenance per case is tallied under judge_provenance.",
+    "note": "Model-assisted, developer-adjudicated row and case audit annotations for the 12,173 prediction rows selected because their legacy threshold score was below 1. This audit universe is not identical to the exact-match or bounded-score miss sets. The annotations were produced under the decisive-diagnosis contract (per-model diagnoses grounded in engine facts; hedged verdicts mechanically rejected and re-judged). Row-level failure_source values are llm_error for substantive misses and parse_contract_failure for missing or unparseable answers; zero rows are reference-suspect. Case notes are stored as us_case_notes.csv with case_failure_sources / case_failure_subtypes columns. Reference narratives the judge and dashboard display are frozen as us_case_reference_explanations.csv. Judge provenance per case is tallied under judge_provenance.",
     "path": "annotations/us_full_run_20260612_policyengine_4_16_1_populace"
   },
   "committed_snapshot_artifacts": {
-    "model_serving_config.json": "6e4f3c04acc94a02e2c23697527fcafac9c589ebeda61a02fbfe4c6923f181e9",
-    "us_impact_summary_by_model.csv": "0b38553b0d8b0d926ee84039d1678cc5e8c85505a69c2256fc22e322b49f2023",
-    "us_reference_outputs.csv": "39e61ad6d01947e2ff4b7f1cde59e8c494aeaebc3cec1ca2e73bf3be8b4cdc3e",
+    "model_serving_config.json": "9d53bc86ea5504940eb77bb606b5e3fccb6af79af4512a15e3cb369d5a47745e",
+    "us_impact_summary_by_model.csv": "976c5ad4c57170ec6f7328ffb011dd6b4abd8f93fd3827a0275d32503351cc73",
+    "us_reference_outputs.csv": "a8e559659222a625cf86ca8fd2b82119662ca1e7fe6efde229e02b76c7b440f4",
     "us_scenarios.csv": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a"
   },
-  "description": "The 2026-12-19 scored manuscript snapshot reports the household-impact-weighted exact-match rate as its headline metric.",
+  "description": "The 2026-12-20 scored manuscript snapshot reports the household-impact-weighted exact-match rate as its headline metric.",
   "files": [
     {
       "path": "runs/us_full_run_20260612_policyengine_4_16_1_populace/data.json.gz",
-      "sha256": "3083c8eaa407861fec29ac27794452bba425bf00acdf9a29ebf3f46679f6ee6c"
+      "sha256": "c284cdaa5115c54797fe2ef87687d84492afb8331402036a8a2318db9c5e141d"
     }
   ],
   "household_dataset": {
@@ -106,14 +100,14 @@
   },
   "live_dashboard_artifact": {
     "asset": "dashboard-data.json",
-    "bytes": 162386776,
+    "bytes": 164986426,
     "derivation": "At freeze time the live artifact equals the frozen published_dashboard_artifact: the combined export of the source-run data.json listed under source_run_artifacts. Annotation-class republishes may advance this entry ahead of the frozen pin without changing any score.",
-    "sha256": "f171d3fe0cd0e3cf633d9df572b72157fc655c88f6e927e8f45e2fdf8f46bd9e",
-    "tag": "dashboard-data-20261219",
-    "url": "https://github.com/PolicyEngine/policybench/releases/download/dashboard-data-20261219/dashboard-data.json"
+    "sha256": "f96945660c868328e476cbf75b499ab2989ddc4847b08bd4708b6950cb56618a",
+    "tag": "dashboard-data-20261220",
+    "url": "https://github.com/PolicyEngine/policybench/releases/download/dashboard-data-20261220/dashboard-data.json"
   },
   "live_dashboard_note": "The live dashboard payload is a published release asset; the committed pointer app/src/data.artifact.json must reference the artifact pinned under live_dashboard_artifact. The separate published_dashboard_artifact freezes the combined export of the source run data.json files listed under source_run_artifacts. A later publication may advance the live entry without changing the frozen pin.",
-  "model_response_date": "2026-06-12 to 2026-12-12",
+  "model_response_date": "2026-06-12 to 2026-12-19",
   "policy_period": {
     "us": "tax year 2026"
   },
@@ -124,10 +118,10 @@
   },
   "published_dashboard_artifact": {
     "asset": "dashboard-data.json",
-    "bytes": 162386776,
-    "sha256": "f171d3fe0cd0e3cf633d9df572b72157fc655c88f6e927e8f45e2fdf8f46bd9e",
-    "tag": "dashboard-data-20261219",
-    "url": "https://github.com/PolicyEngine/policybench/releases/download/dashboard-data-20261219/dashboard-data.json"
+    "bytes": 164986426,
+    "sha256": "f96945660c868328e476cbf75b499ab2989ddc4847b08bd4708b6950cb56618a",
+    "tag": "dashboard-data-20261220",
+    "url": "https://github.com/PolicyEngine/policybench/releases/download/dashboard-data-20261220/dashboard-data.json"
   },
   "reference_exclusions": {
     "by_engine_defect_root_cause": {
@@ -179,28 +173,28 @@
     "scored_outputs_per_model": 1841
   },
   "reference_output_refresh": {
-    "date": "2026-12-19",
+    "date": "2026-12-20",
     "generated_at_utc": "2026-07-03T04:21:31.815629+00:00",
     "policyengine_us_data_artifact_sha256": "6496cc4393d4d3c6574f76eca231de5898c803b9067645591fd5c4d3e65aee84",
     "policyengine_us_data_build_id": "populace-us-2024-spm-20260915",
     "policyengine_us_dataset": "populace_us_2024",
     "policyengine_us_dataset_uri": "hf://policyengine/populace-us/populace_us_2024.h5@populace-us-2024-spm-20260915",
-    "policyengine_us_version": "2.238.19",
+    "policyengine_us_version": "2.239.12",
     "policyengine_version": "6.1.2",
-    "reference_csv_sha256": "39e61ad6d01947e2ff4b7f1cde59e8c494aeaebc3cec1ca2e73bf3be8b4cdc3e",
-    "regenerated_at_utc": "2026-12-19T16:51:30.628008+00:00",
+    "reference_csv_sha256": "a8e559659222a625cf86ca8fd2b82119662ca1e7fe6efde229e02b76c7b440f4",
+    "regenerated_at_utc": "2026-12-20T14:49:10.183103+00:00",
     "row_count": 1984,
-    "snapshot_date": "2026-12-19"
+    "snapshot_date": "2026-12-20"
   },
   "rendered_paper_artifacts": {
     "pdf": {
       "path": "app/public/paper/policybench.pdf",
-      "sha256": "1fa1465f837710c7393464c90416aed2cfe2840f530370c1a7f4cd448825e26b"
+      "sha256": "1ba7086ed784b0df154e86a33fbdf6c9f8ec7fd496acefd6de7f6b5bf2473fbf"
     },
     "web": {
       "files": {
-        "figures/positive_zero_scatter.png": "a16d86456d2a5bf60a72c75f786caf3afea83dce03af8fb86c3891f3a918f8b3",
-        "index.html": "428c9fbacb57482741b1b91e201b5142148f5600e504d417770adfe71efdad2c",
+        "figures/positive_zero_scatter.png": "1614a7f1bc13a04a17597d3fffe0eb93f724c5ba3e337127f81d2279938dfa51",
+        "index.html": "b1289b758e58bf92737fcc012fd04b2f2ee8f577d712ac25dfebacbe231981fc",
         "pe-tokens.css": "8f24d8da26f583c8ffddffcdcd172b6d52cbecfec20eda55bd39d7aa829f41d8",
         "policybench-theme.css": "0e12c5fd615558259e5bce0167a38424e54f9ceb280666c4afd660d759cd1cb9",
         "site_libs/clipboard/clipboard.min.js": "e17a1d816e13c0826e0ed7febfabc3277f45571234bde0bf9120829a7169edc9",
@@ -222,11 +216,11 @@
   },
   "reproducibility_notes": [
     "The top-level scenario, reference-output, and impact-summary CSVs are byte-identical to the corresponding compact source-run artifacts copied under paper/snapshot/20260501/runs/.",
-    "Model responses were collected in waves between June 12 and December 12, 2026, as models were added to the board; each model's full 100-household run is a single consistent wave. PolicyBench computes each scored reference output with policyengine_us.Simulation from policyengine-us 2.238.19, using the household's own listed inputs, the nine publication conventions, the Maryland output-scope adapter and the scenario builder's stated-hours alias, as the reference sidecar's engine_upgrade revision pins them (fix_modules, builder); policyengine.py 6.1.2 is recorded for provenance only. The households were drawn from the certified PolicyEngine US populace dataset (populace-us-2024-5da5a95-20260611, populace_us_2024), as scenarios.csv.meta.json records (household_dataset); the reference_output_refresh dataset fields name the reference runtime's default dataset, which reference computation does not read.",
+    "Model responses were collected in waves between June 12 and December 19, 2026, as models were added to the board; each model's full 100-household run is a single consistent wave. PolicyBench computes each scored reference output with policyengine_us.Simulation from policyengine-us 2.239.12, using the household's own listed inputs, the nine publication conventions, the Maryland output-scope adapter and the scenario builder's stated-hours alias, as the reference sidecar's engine_upgrade revision pins them (fix_modules, builder); policyengine.py 6.1.2 is recorded for provenance only. The households were drawn from the certified PolicyEngine US populace dataset (populace-us-2024-5da5a95-20260611, populace_us_2024), as scenarios.csv.meta.json records (household_dataset); the reference_output_refresh dataset fields name the reference runtime's default dataset, which reference computation does not read.",
     "Canonical prediction files include parser recovery. Later waves ran under the resumable supervised runner, which retries failed or timed-out scenarios in bounded rounds; every model's canonical file covers all 100 households.",
     "Raw provider responses are retained in the compressed source-run predictions.csv.gz file wherever the transport exposed them; Claude Fable 5's rows, rebuilt from release dashboard-data-20260701 without their raw payloads (that release's claude-fable-5-predictions.csv.gz asset keeps them), and 64 Kimi K3 parse failures carry none. The separate LiteLLM cache remains local-only because it is a generated request cache, not the canonical snapshot artifact.",
     "The frozen scenarios.csv source_dataset column carries a stale enhanced_cps_2024 label from the pre-#77 scenario generator; the run metadata (scenarios.csv.meta.json) records the populace_us_2024 build actually loaded.",
-    "Model APIs and upstream model aliases may change after the recorded 2026-06-12 to 2026-12-12 response window, so exact reruns can diverge even with the committed household inputs, reference outputs, parsed dashboard export, and analysis summaries."
+    "Model APIs and upstream model aliases may change after the recorded 2026-06-12 to 2026-12-19 response window, so exact reruns can diverge even with the committed household inputs, reference outputs, parsed dashboard export, and analysis summaries."
   ],
   "response_retry_artifacts": {
     "files": {},
@@ -243,27 +237,27 @@
     "households": {
       "us": 100
     },
-    "models": 59,
+    "models": 60,
     "output_groups": {
       "us": 18
     }
   },
-  "snapshot_date": "2026-12-19",
+  "snapshot_date": "2026-12-20",
   "source_run_artifacts": {
     "note": "Compact copies of run outputs used to verify this snapshot. The run data.json retains parsed scenario predictions, explanations, summaries, heatmaps, and PolicyEngine runtime metadata used by the dashboard. predictions.csv.gz is a deterministic gzip of the run's raw provider responses.",
     "us_full_run_20260612_policyengine_4_16_1_populace": {
       "files": {
-        "analysis/impact_summary_by_model.csv": "0b38553b0d8b0d926ee84039d1678cc5e8c85505a69c2256fc22e322b49f2023",
-        "analysis/metrics.csv": "54fb3d804bfb5b86bb26da2c654f3b1957a2900de0d14881df3fdec8fdc37267",
-        "analysis/report.md": "31a8e9ee5dba685aedbb7d04121e99be0bf804c702af85804a51bbbb48f4a447",
-        "analysis/summary_by_model.csv": "c93971255fd78a47edcefeea3857491e40e5007bed7458eb3475d953f83e4e0e",
-        "analysis/summary_by_variable.csv": "4efb3d37c75e8119cebf8b98f296dd3ebd4239005bef682f280366e2040e729a",
-        "analysis/usage_summary.csv": "360695577b3e64d53e76a708942f98071939657e60d46c21a85e027eed336261",
-        "data.json.gz": "3083c8eaa407861fec29ac27794452bba425bf00acdf9a29ebf3f46679f6ee6c",
-        "predictions.csv.gz": "417b34975e9be16832c6eb0002f9215d63d8fb6eb4f707ae62614a09d6a08973",
-        "reference_exclusions.json": "f8232cc2374bbe9e80a07a2fa381d61a7a08f81e1a8dbce6e4f4356a305209c0",
-        "reference_outputs.csv": "39e61ad6d01947e2ff4b7f1cde59e8c494aeaebc3cec1ca2e73bf3be8b4cdc3e",
-        "reference_outputs.csv.meta.json": "8243efbb3ce97bb3355c9d929bb5e6f487e26a39f16831f2fb15e980774d60f8",
+        "analysis/impact_summary_by_model.csv": "976c5ad4c57170ec6f7328ffb011dd6b4abd8f93fd3827a0275d32503351cc73",
+        "analysis/metrics.csv": "e8f66a904ffb43f5f5c697e842ab395887a68ed82b9e3a19aab1b2ccd7301a48",
+        "analysis/report.md": "147fd9ff2f4b7468e2a0ec8f8489566a7978116b948e5acb529e3da9320a5744",
+        "analysis/summary_by_model.csv": "a366f881622b170fb78e839d7bb07c8b3cde14d4578a1c8e197c5baaf6e380fe",
+        "analysis/summary_by_variable.csv": "2bd34e768cb6481f1f4d1d136c78ed571a7e00020acd8c4c776e49a494401617",
+        "analysis/usage_summary.csv": "90abd0810ef4b62e21e27963017cea84b2c75a1ca54052cd0fc87dace88e86b8",
+        "data.json.gz": "c284cdaa5115c54797fe2ef87687d84492afb8331402036a8a2318db9c5e141d",
+        "predictions.csv.gz": "e1fc33690852a3727a4f24cda08f9859e89d1b34f427ffcc19ccaed6b758a94f",
+        "reference_exclusions.json": "908d781b1d529cc514d66a7abd7fb136f8834a92a96dca9922efd7f9d78a1bcd",
+        "reference_outputs.csv": "a8e559659222a625cf86ca8fd2b82119662ca1e7fe6efde229e02b76c7b440f4",
+        "reference_outputs.csv.meta.json": "60d3befefad474df0a3de66aa9cb51ff4f0140bfa3ed4fa41fce39a00f591fa2",
         "scenarios.csv": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
         "scenarios.csv.meta.json": "03a66e90b86e9bd0cc77f27520784bd581777762f749675dc716e24c1b8eaebb"
       },

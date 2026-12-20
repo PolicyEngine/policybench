@@ -28,12 +28,12 @@ def test_frozen_report_discloses_recorded_subtotal_and_published_total():
     # recorded $7.864, Gemini 4 Argon's recorded $2.789, Muse Spark 1.3's
     # recorded $2.059, GPT-6.1 Terra's recorded $1.253, Claude Fable 5.2's
     # recorded $31.686, release 20261203's five rows ($13.796, $19.187,
-    # $44.808, $2.848, $7.220), Ergo 1.0's recorded $12.546, and GPT-6.3
-    # Astra's recorded $5.892.
-    assert len(recorded) == 56
-    assert len(costs) == 59
-    assert subtotal == pytest.approx(602.7168, abs=0.0005)
-    assert total == pytest.approx(666.7962, abs=0.0005)
+    # $44.808, $2.848, $7.220), Ergo 1.0's recorded $12.546, GPT-6.3 Astra's
+    # recorded $5.892, and Gemini Helium's recorded $20.825.
+    assert len(recorded) == 57
+    assert len(costs) == 60
+    assert subtotal == pytest.approx(623.5422, abs=0.0005)
+    assert total == pytest.approx(687.6216, abs=0.0005)
     assert fallbacks == ["claude-fable-5", "gemini-3.6-flash", "grok-build-0.1"]
     report = (run / "analysis/report.md").read_text()
     assert (

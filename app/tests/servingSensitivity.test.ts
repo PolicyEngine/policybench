@@ -61,10 +61,10 @@ describe("serving sensitivity", () => {
         wouldRank: rank,
       }),
     );
-    expect(rank).toBe(14);
-    expect(html).toContain("auto 95.9 · #14");
+    expect(rank).toBe(15);
+    expect(html).toContain("auto 95.9 · #15");
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
-    expect(html).toContain("would rank #14");
+    expect(html).toContain("would rank #15");
     expect(html).toContain("(+5.8 against its 90.1% on the unfiltered board)");
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");
     expect(html).toContain("issues/139");
@@ -83,10 +83,10 @@ describe("serving sensitivity", () => {
       }),
     );
     // The would-rank comes from the unrounded score: 96.253 sits between
-    // GPT-6 Astra's 96.514 and GPT-6 Luna's 96.128.
+    // GPT-6 Astra's 96.517 and GPT-6 Luna's 96.128.
     expect(rank).toBe(fable51Summary.sensitivity.would_rank);
-    expect(rank).toBe(11);
-    expect(html).toContain("auto 96.3 · #11");
+    expect(rank).toBe(12);
+    expect(html).toContain("auto 96.3 · #12");
     expect(html).toContain("(+0.7 against its 95.6% on the unfiltered board)");
     expect(html).toContain("rejects forced tool calls");
     expect(html).toContain("compares transports");
@@ -106,8 +106,8 @@ describe("serving sensitivity", () => {
       }),
     );
     expect(rank).toBe(haiku55Summary.sensitivity.would_rank);
-    expect(rank).toBe(27);
-    expect(html).toContain("auto 93.6 · #27");
+    expect(rank).toBe(28);
+    expect(html).toContain("auto 93.6 · #28");
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
     expect(html).toContain("(+4.8 against its 88.8% on the unfiltered board)");
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");

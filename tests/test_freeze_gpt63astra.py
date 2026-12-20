@@ -24,12 +24,16 @@ def test_freeze_recognizes_the_builder_and_serving_path(monkeypatch):
     spec["triage_adjudications_written_on"] = spec["snapshot_date"]
     monkeypatch.setattr(d, "load_spec", lambda: spec)
     assert freeze.release_spec(d.RELEASE_TAG)["base_tag"] == d.BASE_TAG
-    assert freeze_snapshot.UPGRADE_BUILDER.startswith(f"{d.REFERENCE_AUDIT}/scripts/")
-    assert str(d.REFERENCE_AUDIT) == paper.OCTOBER_UPGRADE_AUDITS[-1]
+    assert any(
+        b.startswith(f"{d.REFERENCE_AUDIT}/scripts/")
+        for b in freeze_snapshot.UPGRADE_BUILDERS
+    )
+    assert str(d.REFERENCE_AUDIT) in paper.OCTOBER_UPGRADE_AUDITS
     assert [b.split("/scripts/")[0] for b in freeze_snapshot.UPGRADE_BUILDERS] == list(
         paper.OCTOBER_UPGRADE_AUDITS
     )
-    assert paper.OCTOBER_UPGRADE_AUDITS[-2].endswith("2026-12-17-engine-upgrade")
+    idx = paper.OCTOBER_UPGRADE_AUDITS.index(str(d.REFERENCE_AUDIT))
+    assert paper.OCTOBER_UPGRADE_AUDITS[idx - 1].endswith("2026-12-17-engine-upgrade")
     assert paper.CHANGE_CAUSE_LABELS["nj_childless_eitc_10525"] == (
         "New Jersey's earned income tax credit for childless filers over 64"
     )

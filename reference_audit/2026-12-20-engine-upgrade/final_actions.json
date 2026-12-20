@@ -1,0 +1,102 @@
+{
+  "engine": "policyengine-us 2.239.12",
+  "previous_engine": "policyengine-us 2.238.19",
+  "date": "2026-12-20",
+  "draft": false,
+  "note": "Eighth US engine upgrade (policyengine-us 2.238.19 -> 2.239.12). Zero scored outputs move beyond $1; one scored output (scenario_100 Montana TANF) moves within $1 (-$0.9995, $6,064.96 -> $6,063.96) under PolicyEngine/policyengine-us#11419 (Montana DPHHS TANF 001 published $725 monthly payment standard effective July 1, 2023). All 143 exclusions remain unchanged (1,841 scored outputs per model); the same 18 excluded outputs differing by >$1 from their decided values stay excluded.",
+  "approved": [],
+  "regenerated_exclusions": [],
+  "new_exclusions": [],
+  "excluded_rechecked": [
+    {
+      "scenario_id": "scenario_002",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on an input the prompt does not state (who paid for the coverage behind listed employment disability benefits, which decides whether they are taxable; reference_depends_on_unlisted_input), and an engine default does not settle it. The engine gives $1,890.30, unchanged from policyengine-us 2.238.19, and the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_005",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle. The engine gives $108,525.58, unchanged from policyengine-us 2.238.19, and the record keeps its decided $106,505.90."
+    },
+    {
+      "scenario_id": "scenario_020",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on whether federal income tax before refundable credits includes the net investment income tax, which the output's definition does not say (reference_depends_on_unlisted_input). The engine gives $68,334.73, unchanged from policyengine-us 2.238.19, and the record keeps its decided $68,056.71."
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input), which an engine release does not settle. The engine gives $408.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $461.34."
+    },
+    {
+      "scenario_id": "scenario_052",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the record still names a second unlisted-input reason (r25_niit_in_federal_output) that an engine release does not settle. The engine gives $104,225.26, unchanged from policyengine-us 2.238.19, and the record keeps its decided $104,211.41."
+    },
+    {
+      "scenario_id": "scenario_056",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on weekly_hours_worked_before_lsr and whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input). The engine gives $95.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $1,140.00."
+    },
+    {
+      "scenario_id": "scenario_057",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input). The engine gives $2,628.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $2,669.22."
+    },
+    {
+      "scenario_id": "scenario_080",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the engine value is the record's corrected value, so its defect (r30_snap_heat_and_eat_sua) stays fixed, but the 2026-09-29 recheck found the output indeterminate on the stated facts, a second reason that a new engine does not settle. The engine gives $3,240.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $3,596.04."
+    },
+    {
+      "scenario_id": "scenario_081",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the record still names a second unlisted-input reason (r23_ma_interest_source) that an engine release does not settle. The engine gives $8,232.90, unchanged from policyengine-us 2.238.19, and the record keeps its decided $8,238.41."
+    },
+    {
+      "scenario_id": "scenario_093",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference still depends on household_scope_dependent_returns (whether the income tax outputs cover only the head and spouse's return or also the dependent's own MO-1040; reference_depends_on_unlisted_input, d1022). The engine gives $3,341.25, unchanged from policyengine-us 2.238.19, and the record keeps its decided $3,388.25."
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on meets_ssi_disability_criteria (reference_depends_on_unlisted_input). The engine gives $6,924.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $8,625.89."
+    },
+    {
+      "scenario_id": "scenario_107",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $211.23, unchanged from policyengine-us 2.238.19, and the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_108",
+      "variable": "state_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference still depends on the unlisted source and taxability of survivor benefits other than Social Security (reference_depends_on_unlisted_input). The engine gives $442.51, unchanged from policyengine-us 2.238.19, and the record keeps its decided $271.39."
+    },
+    {
+      "scenario_id": "scenario_112",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference still depends on weekly_hours_worked_before_lsr (reference_depends_on_unlisted_input). The engine gives $0.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $287.68."
+    },
+    {
+      "scenario_id": "scenario_118",
+      "variable": "snap",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference depends on whether the listed home mortgage interest is on the home the SNAP household occupies (reference_depends_on_unlisted_input). The engine gives $2,400.00, unchanged from policyengine-us 2.238.19, and the record keeps its decided $2,903.94."
+    },
+    {
+      "scenario_id": "scenario_120",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the record still names unlisted-input reasons (r25_niit_in_federal_output and the state income tax withheld reading for Connecticut SALT) that an engine release does not settle. The engine gives $40,330.21, unchanged from policyengine-us 2.238.19, and the record keeps its decided $40,021.82."
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $886.32, unchanged from policyengine-us 2.238.19, and the record keeps its decided $0.00."
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "state_income_tax_before_refundable_credits",
+      "reason": "Stays excluded on policyengine-us 2.239.12: the reference still depends on who paid for the coverage behind listed employment disability benefits (reference_depends_on_unlisted_input). The engine gives $212.23, unchanged from policyengine-us 2.238.19, and the record keeps its decided $0.00."
+    }
+  ]
+}

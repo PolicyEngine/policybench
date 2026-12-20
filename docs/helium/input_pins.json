@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "helium": {
+      "run": "helium-runs/helium/run",
+      "sha256": {
+        "predictions.csv": "8f0a0600adcf4abaf54d1c54246b73c9b64a83dafae1d5b4c53b7cbaaa6c4ca5",
+        "run_state.json": "c0c0603796d0e7f94acd5af9fb246f8cb5c9b7fd886e3de7f5315d6d522a6d32"
+      }
+    }
+  },
+  "note": "The sha256 of each new model's supervised run files as the run finished, written by scripts/finish_helium.py --step pin-inputs from the run directory. prepare copies them into the stage's inputs/<slug>/; export and the freeze refuse a staged copy that is not these bytes, and read this file as committed at HEAD."
+}

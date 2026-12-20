@@ -1770,6 +1770,7 @@ UPGRADE_BUILDERS = tuple(
         "2026-12-12-engine-upgrade",
         "2026-12-17-engine-upgrade",
         "2026-12-18-engine-upgrade",
+        "2026-12-20-engine-upgrade",
     )
 )
 UPGRADE_BUILDER = UPGRADE_BUILDERS[-1]

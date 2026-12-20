@@ -165,58 +165,78 @@ describe("notes", () => {
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });
 
-  test("the newest note is the frozen release's, ahead of the December 6 one", () => {
+  test("the newest note is the frozen release's, ahead of the December 19 one", () => {
     // The live pointer names the frozen release (src/data.artifact.json).
-    expect(boardNotes[0].slug).toBe("2026-12-19-gpt-6-3-astra-and-corrected-key");
+    expect(boardNotes[0].slug).toBe("2026-12-20-gemini-helium-joins-the-board");
     expect(boardNotes[0].release).toBe(artifact.tag);
     expect(boardNotes[0].boardSnapshot).toBe(paperSnapshot.snapshotDate);
     expect(boardNotes[0].slug.startsWith(boardNotes[0].date)).toBe(true);
+    // The December 19 release note keeps release 20261219 and its board
+    // snapshot.
+    expect(boardNotes[1].slug).toBe("2026-12-19-gpt-6-3-astra-and-corrected-key");
+    expect(boardNotes[1].release).toBe("dashboard-data-20261219");
+    expect(boardNotes[1].boardSnapshot).toBe("2026-12-19");
+    expect(boardNotes[1].slug.startsWith(boardNotes[1].date)).toBe(true);
     // The December 6 release note keeps release 20261206 and its board
     // snapshot.
-    expect(boardNotes[1].slug).toBe("2026-12-06-amazon-ergo-joins-the-board");
-    expect(boardNotes[1].release).toBe("dashboard-data-20261206");
-    expect(boardNotes[1].boardSnapshot).toBe("2026-12-06");
-    expect(boardNotes[1].slug.startsWith(boardNotes[1].date)).toBe(true);
+    expect(boardNotes[2].slug).toBe("2026-12-06-amazon-ergo-joins-the-board");
+    expect(boardNotes[2].release).toBe("dashboard-data-20261206");
+    expect(boardNotes[2].boardSnapshot).toBe("2026-12-06");
+    expect(boardNotes[2].slug.startsWith(boardNotes[2].date)).toBe(true);
     // The December 4 release note keeps release 20261203 and its board
     // snapshot.
-    expect(boardNotes[2].slug).toBe("2026-12-04-five-models-join-the-board");
-    expect(boardNotes[2].release).toBe("dashboard-data-20261203");
-    expect(boardNotes[2].boardSnapshot).toBe("2026-12-03");
-    expect(boardNotes[2].slug.startsWith(boardNotes[2].date)).toBe(true);
+    expect(boardNotes[3].slug).toBe("2026-12-04-five-models-join-the-board");
+    expect(boardNotes[3].release).toBe("dashboard-data-20261203");
+    expect(boardNotes[3].boardSnapshot).toBe("2026-12-03");
+    expect(boardNotes[3].slug.startsWith(boardNotes[3].date)).toBe(true);
     // The November 13 release note keeps release 20261111 and its board
     // snapshot.
-    expect(boardNotes[3].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
-    expect(boardNotes[3].release).toBe("dashboard-data-20261111");
-    expect(boardNotes[3].boardSnapshot).toBe("2026-11-11");
-    expect(boardNotes[3].slug.startsWith(boardNotes[3].date)).toBe(true);
+    expect(boardNotes[4].slug).toBe("2026-11-13-claude-fable-5-2-joins-the-board");
+    expect(boardNotes[4].release).toBe("dashboard-data-20261111");
+    expect(boardNotes[4].boardSnapshot).toBe("2026-11-11");
+    expect(boardNotes[4].slug.startsWith(boardNotes[4].date)).toBe(true);
     // The October 31 release note keeps release 20261027 and its board
     // snapshot.
-    expect(boardNotes[4].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
-    expect(boardNotes[4].release).toBe("dashboard-data-20261027");
-    expect(boardNotes[4].boardSnapshot).toBe("2026-10-27");
-    expect(boardNotes[4].slug.startsWith(boardNotes[4].date)).toBe(true);
+    expect(boardNotes[5].slug).toBe("2026-10-31-gpt-6-1-terra-joins-the-board");
+    expect(boardNotes[5].release).toBe("dashboard-data-20261027");
+    expect(boardNotes[5].boardSnapshot).toBe("2026-10-27");
+    expect(boardNotes[5].slug.startsWith(boardNotes[5].date)).toBe(true);
     // The October 20 tool-pilot note, the October 19 America.gov note and the
     // October 14 release note keep release 20261014 and its board snapshot.
-    expect(boardNotes[5].slug).toBe(
+    expect(boardNotes[6].slug).toBe(
       "2026-10-20-given-a-policyengine-tool-three-models-score-above-99",
     );
-    expect(boardNotes[6].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
-    expect(boardNotes[7].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
-    for (const note of boardNotes.slice(5, 8)) {
+    expect(boardNotes[7].slug).toBe("2026-10-19-america-gov-scores-level-with-gpt-5-5");
+    expect(boardNotes[8].slug).toBe("2026-10-14-gemini-4-argon-joins-the-board");
+    for (const note of boardNotes.slice(6, 9)) {
       expect(note.release).toBe("dashboard-data-20261014");
       expect(note.boardSnapshot).toBe("2026-10-14");
       expect(note.slug.startsWith(note.date)).toBe(true);
     }
     // The October 13 and October 10 notes keep their own releases and board
     // snapshots.
-    expect(boardNotes[8].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
-    expect(boardNotes[8].release).toBe("dashboard-data-20261013");
-    expect(boardNotes[8].boardSnapshot).toBe("2026-10-13");
-    expect(boardNotes[9].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
-    expect(boardNotes[9].release).toBe("dashboard-data-20261010");
-    expect(boardNotes[9].boardSnapshot).toBe("2026-10-10");
-    expect(boardNotes[10].slug).toBe(
+    expect(boardNotes[9].slug).toBe("2026-10-13-muse-wonder-joins-the-board");
+    expect(boardNotes[9].release).toBe("dashboard-data-20261013");
+    expect(boardNotes[9].boardSnapshot).toBe("2026-10-13");
+    expect(boardNotes[10].slug).toBe("2026-10-10-claude-haiku-5-5-joins-the-board");
+    expect(boardNotes[10].release).toBe("dashboard-data-20261010");
+    expect(boardNotes[10].boardSnapshot).toBe("2026-10-10");
+    expect(boardNotes[11].slug).toBe(
       "2026-10-06-policybench-stops-scoring-eight-tax-outputs",
+    );
+  });
+
+  test("the December 20 Gemini Helium release note renders its figures", () => {
+    const note = notes.find(
+      (n) => n.slug === "2026-12-20-gemini-helium-joins-the-board",
+    )!;
+    const markup = renderToStaticMarkup(
+      createElement(NoteArticle, { note, titleLevel: "h1" }),
+    );
+    expect(markup).toContain("Gemini Helium gets 98.3% of scored answers right and debuts at #1 of 60");
+    expect(markup).toContain("policyengine-us 2.239.12");
+    expect(markup).toContain(
+      "Rewords one clause in the reasoning of twelve decisions on ambiguous outputs, so it states what the prompt_ambiguity class records. No score or rank changes.",
     );
   });
 

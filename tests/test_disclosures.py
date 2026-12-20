@@ -300,11 +300,11 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
     # counts from the payload (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 6_480,
-        "exact_misses": 6_477,
-        "annotated_exact_misses": 6_477,
+        "annotated": 6_512,
+        "exact_misses": 6_509,
+        "annotated_exact_misses": 6_509,
         "annotated_exact_hits": 3,
-        "unannotated_below_full_bounded_score": 2_090,
+        "unannotated_below_full_bounded_score": 2_147,
     }
 
     for path in (
@@ -911,7 +911,7 @@ def test_newest_engine_claims_are_anchored_to_a_time():
 
 
 OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-12-18-engine-upgrade/verification/sweep_timing.json"
+    ROOT / "reference_audit/2026-12-20-engine-upgrade/verification/sweep_timing.json"
 )
 
 
@@ -1117,27 +1117,44 @@ def test_card_counts_follow_the_frozen_records():
         "output from scoring."
     )
     assert v12.engine_upgrade_change_summary_sentence in october
-    # The October 23 move to the current engine: it restores and removes
-    # nothing, and changes four scored references for law in force before the
-    # freeze, each cause named with its pull request.
-    current = card[card.index("On 2026-10-23 PolicyBench moved the references") :]
+    # The December 19 move to 2.238.19 and the December 20 move to the current
+    # engine (2.239.12).
+    v19 = r.upgrade_view("2.238.19")
+    dec19 = card[card.index("On 2026-12-19 PolicyBench moved the references") :]
+    dec19 = dec19[: dec19.index("On 2026-12-20 PolicyBench moved")]
+    assert f"from {v19.previous_policyengine_us_version} to 2.238.19" in dec19
+    assert v19.engine_upgrade_restored_count == 0
+    assert v19.engine_upgrade_new_exclusion_count == 93
+    assert (
+        "The move returns no excluded output to scoring and removes 93 outputs "
+        "from scoring"
+    ) in dec19
+    assert (
+        f"It changes {count_word(v19.engine_upgrade_scored_change_count)} scored "
+        "references, each for law in force before the freeze"
+    ) in dec19
+    prs = re.findall(r"#(\d+)", v19.engine_upgrade_scored_change_sentence)
+    assert prs and all(f"#{pr}" in dec19 for pr in prs), prs
+    assert (
+        f"re-reviewed the {v19.engine_upgrade_rechecked_count} excluded outputs "
+        "whose 2.238.19 values differ from their decided "
+        "values by more than $1"
+    ) in dec19
+
+    current = card[card.index("On 2026-12-20 PolicyBench moved the references") :]
     current = current[: current.index("## ")]
     assert (
         f"from {r.previous_policyengine_us_version} to {r.policyengine_us_version}"
         in current
     )
     assert r.engine_upgrade_restored_count == 0
-    assert r.engine_upgrade_new_exclusion_count == 93
+    assert r.engine_upgrade_new_exclusion_count == 0
+    assert r.engine_upgrade_scored_change_count == 0
     assert (
-        "The move returns no excluded output to scoring and removes 93 outputs "
-        "from scoring"
+        "The move returns no excluded output to scoring, removes none from "
+        "scoring, and moves no scored output beyond $1"
     ) in current
-    assert (
-        f"It changes {count_word(r.engine_upgrade_scored_change_count)} scored "
-        "references, each for law in force before the freeze."
-    ) in current
-    prs = re.findall(r"#(\d+)", r.engine_upgrade_scored_change_sentence)
-    assert prs and all(f"#{pr}" in current for pr in prs), prs
+    assert "#11419" in current
     assert (
         f"re-reviewed the {r.engine_upgrade_rechecked_count} excluded outputs "
         f"whose {r.policyengine_us_version} values differ from their decided "

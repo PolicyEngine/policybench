@@ -52,7 +52,7 @@ The manifest at `paper/snapshot/20260501/manifest.json` lists:
   pinned release URL, byte count, and sha256 for each dashboard payload
 - `rendered_paper_artifacts`, with the rendered PDF and web bundle hashes
 - `reference_output_refresh`, with the policyengine-us version that computes
-  each scored reference (2.238.19 in this snapshot) and the policyengine.py
+  each scored reference (2.239.12 in this snapshot) and the policyengine.py
   version it records for provenance. Its dataset fields name the reference
   runtime's default dataset (build populace-us-2024-spm-20260915, from the
   policyengine.py 6.1.2 bundle), which reference computation does not read:
@@ -67,17 +67,16 @@ The manifest at `paper/snapshot/20260501/manifest.json` lists:
 - `population_weight_artifact`, with the committed scoring-weight path and
   sha256
 - `audit_annotation_artifacts`, with the row and case audit file hashes. The
-  frozen annotations cover 6,480 scored rows whose legacy threshold score is
-  below 1: 6,477 of 6,477 exact-match misses and 3 exact hits. Another 2,090
+  frozen annotations cover 6,512 scored rows whose legacy threshold score is
+  below 1: 6,509 of 6,509 exact-match misses and 3 exact hits. Another 2,147
   scored rows have bounded score below 100 but were outside that selection and
   are not annotated. A judge_provenance block tallies which judge model produced
-  each case verdict, and a developer_resolutions block pins the two
-  independently reviewed developer resolutions separately.
+  each case verdict.
 - `reference_exclusions`, with the outputs removed from scoring for every model
   because their reference rests on a reference-engine defect the audits found,
   depends on an input the prompt never states, or rests on an amount published
   after the reference freeze (143 in this snapshot, five of them engine-defect
-  records whose defect policyengine-us 2.238.19 fixes but which also move under an
+  records whose defect policyengine-us 2.239.12 fixes but which also move under an
   input the prompt does not state; 1,841 of 1,984 outputs per model are scored),
   the file's hash, and the tallies by unlisted input and by engine-defect root
   cause.

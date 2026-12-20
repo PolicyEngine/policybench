@@ -1,0 +1,72 @@
+{
+  "note": "Inputs of the Gemini Helium release after dashboard-data-20261219, read by scripts/finish_helium.py. The release adds one supervised run (Gemini Helium, gemini/gemini-helium) to release dashboard-data-20261219's 59-model board (60 models), upgrades US scored references from policyengine-us 2.238.19 to 2.239.12 (reference_audit/2026-12-20-engine-upgrade/; 0 moves beyond $1, 1 within-$1 move on scenario_100 Montana TANF from $6,064.96 to $6,063.96 via policyengine-us#11419; all 143 exclusions unchanged, 1,841 scored outputs per model), and applies the twelve queued wording-only amendments in docs/queued_wording.json.",
+  "release_tag": "dashboard-data-20261220",
+  "base_tag": "dashboard-data-20261219",
+  "base_sha256": "f171d3fe0cd0e3cf633d9df572b72157fc655c88f6e927e8f45e2fdf8f46bd9e",
+  "snapshot_date": "2026-12-20",
+  "rulings": {
+    "engine": "Max, 2026-09-28: 'we should be using the latest pe for this always!'. After the publication check on 2026-12-20 found that PyPI's newest policyengine-us 2.239.12 moves scenario_100 Montana TANF by -$0.9995 ($6,064.96 -> $6,063.96, policyengine-us#11419 adopting Montana DPHHS TANF 001's published $725 monthly payment standard), this release upgrades US scored references from 2.238.19 to 2.239.12 (reference_audit/2026-12-20-engine-upgrade/; 0 moves beyond $1, 1 within-$1 move, 0 new exclusions, 143 exclusions unchanged, 1,841 scored outputs per model).",
+    "d4438": "Max, 2026-12-18 ('yy', ruling key d8fa9f9c): $45 cap on all Gemini Helium spend, board run stops at $35; identity probe, two-household smoke, then 100-household board run; publish on the corrected key.",
+    "d3310": "Max, 2026-11-25: 'i want to publish new models as theyre ready rather than waitint to bundle'.",
+    "d3413": "Max, 2026-11-27: publish each new-model release on gates without a separate go."
+  },
+  "runs": {
+    "helium": {
+      "model": "gemini-helium",
+      "run": "helium-runs/helium/run",
+      "head": "0131507191ded853c07fe287eec163118dd5e780",
+      "answer_contract": "tool",
+      "initial_completion_budget_tokens": 16384,
+      "completion_budget_ceiling": 65536,
+      "input_ceiling_tokens": 1048576,
+      "households": 100,
+      "outputs": 1984,
+      "spent_usd": 20.8254,
+      "ledger_records": 157,
+      "provider_errors_without_model": 0,
+      "priced_calls": 157,
+      "unknown_cost_calls": 0,
+      "repriced_total_usd": 20.825429,
+      "rates_per_1m": {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.075
+      },
+      "escalations": 57,
+      "empty_responses": 57,
+      "responses_with_text": 0,
+      "exhausted_outputs": 0,
+      "blank_outputs": {
+        "budget_exhausted_at_ceiling": 0,
+        "unlabelled": 0
+      },
+      "ruling": "d4438",
+      "sources": {
+        "head": "supervisor.log start line (2026-12-19T01:06:54Z, head 0131507191ded853c07fe287eec163118dd5e780, tree clean checkout of gemini-helium-cards PR #423 before onboarded fields commit a79f3dde; request fields unchanged)",
+        "contract_and_budgets": "policybench/model_cards.py at 33efda5c (tool contract, forced tool_choice_mode, 16,384 initial completion budget, 65,536 ceiling, provider_default thinking, 600s timeout, 2 repair rounds)",
+        "input_ceiling_tokens": "Google AI Studio Gemini Helium model page (~/reviews/policybench-gemini-helium/docs-facts.md: unified 1,048,576-token context window)",
+        "spent_usd": "~/reviews/policybench-gemini-helium/SPEND.md and ~/reviews/policybench-gemini-helium/run-kit/check-on-run.txt (24 PASS, 0 FAIL): run_state.spent_usd $20.8254; exact sum across 157 live calls $20.825429325",
+        "ledger_records": "check-on-run.txt: 157 live calls (100 initial ok, 57 initial parse_error on length-truncated budgets, 0 provider errors, 0 cache replays)",
+        "rates_per_1m": "policybench/config.py PRICE_OVERRIDES_PER_1M['gemini-helium'] ($1.50 input / $7.50 output including thinking / $0.075 implicit cached input per 1M)",
+        "escalations_and_empty": "check-on-run.txt: 57 length-truncated empty responses escalated across 56 households (56 at 16,384 -> 32,768 and 1 at 32,768 -> 65,536 on scenario_120); 0 ceiling exhaustions, 0 blanks, 0 text beside tool calls"
+      }
+    }
+  },
+  "caps": {
+    "d4438": {
+      "cap_usd": 45.0,
+      "models": [
+        "helium"
+      ],
+      "outside_runs_usd": 0.3211115,
+      "verified_bound_usd": 21.146541,
+      "sources": {
+        "outside_runs_usd": "~/reviews/policybench-gemini-helium/SPEND.md: identity probe $0.033399 + two-household smoke $0.2199615 + before modelVersion probe $0.032132 + after modelVersion probe $0.035619 = $0.3211115",
+        "verified_bound_usd": "~/reviews/policybench-gemini-helium/SPEND.md: $0.3211115 outside-run probes/smoke + $20.825429325 board run = $21.146540825 ($23.8535 under the $45.00 d4438 cap)"
+      }
+    }
+  },
+  "triage_adjudications": [],
+  "triage_decided_on": null,
+  "triage_adjudications_written_on": null
+}

@@ -109,6 +109,12 @@ RELEASE_20261206_COMMIT = "4246d1217d4a58cdf409789c03567c9a30a80fdd"
 )
 GPT63ASTRA_SPEC = ROOT / "docs/gpt63astra/spec.json"
 GPT63ASTRA_WAVE = "2026-12-18"
+# The squash merge of #425, which froze release dashboard-data-20261219 and
+# committed its 2026-12-18 wave. Release dashboard-data-20261220 (Gemini
+# Helium + policyengine-us 2.239.12 + 12 queued wording amendments) builds on
+# it with no new adjudication wave.
+RELEASE_20261219_COMMIT = "842eaa57e44a49ad6f8a317e8b7829b9f0c9f950"
+(EVIDENCE_HELIUM,) = sorted((ROOT / "docs/helium").glob("judge_verdicts_*.json"))
 RULED_WAVE = "2026-11-01"
 RULED_CASE = "us__scenario_122__state_refundable_credits"
 # The Claude Fable 5.2 release's triage decisions, its 2026-11-11 wave
@@ -666,11 +672,12 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
         Counter(e["reference_verdict"] for e in current if e.get("reference_verdict"))
     )
     assert frozen_block["by_judge_verdict"] == {
-        "llm_error": 136,
-        "prompt_ambiguity": 7,
-        "reference_engine_defect": 5,
+        "llm_error": 138,
+        "prompt_ambiguity": 5,
+        "reference_data_issue_fixed": 1,
+        "reference_engine_defect": 3,
         "reference_later_law": 1,
-        "reference_model_issue_fixed": 1,
+        "reference_model_issue_fixed": 2,
     }
     assert frozen_block["by_judge_verdict"] == dict(
         Counter(e["judge_failure_source"] for e in current)
@@ -1245,7 +1252,10 @@ def test_judge_dates_follow_each_judge_release_and_each_other():
     # release 20261111's four decisions their first judge_previous item (62).
     # Release 20261206's restatements give release 20261203's two triage
     # decisions their first judge_previous item (64).
-    assert rejudged == 64
+    # Release 20261220's restatements across the cases Gemini Helium and the
+    # 2.239.12 upgrade re-opened give 23 more entries their first
+    # judge_previous item (87).
+    assert rejudged == 87
 
 
 def _write_case(root: Path, case: str, verdict: dict, meta: dict) -> None:
@@ -1626,7 +1636,8 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     triage_day = triage_wave.day if triage_wave else None
     fable_waves = [RULED_WAVE] + ([triage_day] if triage_day else [])
     adds1125_waves = [ADDS1125_TRIAGE_WAVE]
-    ours: list[str] = [GPT63ASTRA_WAVE]
+    gpt63astra_waves = [GPT63ASTRA_WAVE]
+    ours: list[str] = []
     released, uncommitted = {}, []
     for wave, release in evidence["wave_releases"].items():
         if release["commit"] is None:
@@ -1644,11 +1655,18 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     waves = list(released)
     assert waves == sorted(waves)
     assert uncommitted == ours
-    assert waves[-2 - len(fable_waves) - len(adds1125_waves) - len(ours) :] == [
+    assert waves[
+        -2
+        - len(fable_waves)
+        - len(adds1125_waves)
+        - len(gpt63astra_waves)
+        - len(ours) :
+    ] == [
         UPGRADE_WAVE,
         TRIAGE_WAVE,
         *fable_waves,
         *adds1125_waves,
+        *gpt63astra_waves,
         *ours,
     ]
     assert evidence["wave_releases"][TRIAGE_WAVE]["commit"] == RELEASE_20261014_COMMIT
@@ -1663,8 +1681,15 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
         evidence["wave_releases"][ADDS1125_TRIAGE_WAVE]["release"]
         == "dashboard-data-20261203"
     )
+    assert (
+        evidence["wave_releases"][GPT63ASTRA_WAVE]["commit"] == RELEASE_20261219_COMMIT
+    )
+    assert (
+        evidence["wave_releases"][GPT63ASTRA_WAVE]["release"]
+        == "dashboard-data-20261219"
+    )
     committed = [wave for wave in waves if wave not in uncommitted]
-    assert len(committed) == 10
+    assert len(committed) == 11
     # The record's decisions come from these waves; release 20261219 superseded
     # both of the 2026-10-14 triage decisions with 2026-12-18 ruled exclusions
     # and preserved each under previous_adjudication.
@@ -3048,9 +3073,12 @@ def test_the_fable52_release_restates_the_reopened_cases_and_adds_its_waves(
             f"annotations/{RUN_LABEL}/us_wording-amendments.json",
         )
     )["amendments"]
-    listed = json.loads((ANNOTATIONS / "us_wording-amendments.json").read_text())[
-        "amendments"
-    ]
+    listed = json.loads(
+        _file_at(
+            RELEASE_20261111_COMMIT,
+            f"annotations/{RUN_LABEL}/us_wording-amendments.json",
+        )
+    )["amendments"]
     assert listed[: len(earlier)] == earlier
     reasoning: dict[str, list[dict]] = {}
     for item in listed[len(earlier) :]:
