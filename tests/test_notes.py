@@ -3389,13 +3389,18 @@ def _release_20260929_facts() -> dict:
         "medicaidIncomePercent": round(100 * stated["medicaid_income_level"]),
         "expansionLimitPercent": int(expansion.group(1)),
     }
+    # Dated historical notes keep the display names used when written
+    # (docs/benchmark_card.md, "Model display names"); October 2026 notes
+    # predated the Flash-Lite hyphenation update.
+    historical_names = {
+        **MODEL_DISPLAY_NAMES,
+        "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash Lite Preview",
+    }
     for ordinal, (riser, passed) in zip(
         ("One", "Two", "Three", "Four", "Five"), risers, strict=True
     ):
-        derived[f"riser{ordinal}"] = MODEL_DISPLAY_NAMES[riser]
-        derived[f"riser{ordinal}Passed"] = _and(
-            [MODEL_DISPLAY_NAMES[m] for m in passed]
-        )
+        derived[f"riser{ordinal}"] = historical_names[riser]
+        derived[f"riser{ordinal}Passed"] = _and([historical_names[m] for m in passed])
     # Grok 4.7's card records the timeout its onboarding probe ran past.
     from policybench.model_cards import MODEL_CARDS
 
@@ -4133,11 +4138,15 @@ def _release_20261006_facts() -> dict:
     # are named from the facts.
     (first, first_passed), *others = risers
     assert (first, first_passed) == ("claude-sonnet-5.5", ["gpt-6-luna"])
+    # Dated historical notes keep the display names used when written
+    # (docs/benchmark_card.md, "Model display names").
+    historical_names = {
+        **MODEL_DISPLAY_NAMES,
+        "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash Lite Preview",
+    }
     for ordinal, (riser, passed) in zip(("Two", "Three", "Four"), others, strict=True):
-        derived[f"riser{ordinal}"] = MODEL_DISPLAY_NAMES[riser]
-        derived[f"riser{ordinal}Passed"] = _and(
-            [MODEL_DISPLAY_NAMES[m] for m in passed]
-        )
+        derived[f"riser{ordinal}"] = historical_names[riser]
+        derived[f"riser{ordinal}Passed"] = _and([historical_names[m] for m in passed])
     return derived
 
 
