@@ -310,10 +310,10 @@ def verify_frozen_bindings(manifest: dict) -> None:
 
 
 def verify_upgrade(stage: Path) -> dict:
-    """Re-gate the stage's installed 2026-12-03 engine upgrade (2.165.7).
+    """Re-gate the stage's installed 2026-12-20 engine upgrade (2.239.12).
 
     stage.json must record a release stage (early=False, partial=False) and the
-    pinned 2026-12-03 reference build (driver.stage_upgrade), and every staged
+    pinned 2026-12-20 reference build (driver.stage_upgrade), and every staged
     scoring file must match RELEASE_REFERENCE_SHA256.
     """
     prepared = read_json(stage / "stage.json")
@@ -350,7 +350,7 @@ def verify_held_references(source_us: Path) -> None:
 def reference_engine_setup(freezer, source_us: Path) -> dict:
     """Read the staged sidecar's engine setup with the freezer's own gates.
 
-    The staged sidecar is release 20261203's, whose last revision names the
+    The staged sidecar is release 20261219's, whose last revision names the
     2026-10-22 builder. The freezer at HEAD already lists that builder
     (freeze_snapshot.UPGRADE_BUILDERS), so this adds none, and every
     fix-module, dependency and regeneration-target check still runs. This
@@ -399,7 +399,7 @@ def verify_receipt(stage: Path, payload_path: Path, tag: str) -> dict:
         or receipt.get("base_sha256") != driver.BASE_SHA256
     ):
         raise SystemExit(
-            "Strict export receipt does not name release 20261203 as its base "
+            "Strict export receipt does not name release 20261219 as its base "
             f"({receipt.get('base_tag')!r}, {receipt.get('base_sha256')!r})"
         )
     if not receipt.get("files"):
@@ -669,8 +669,8 @@ def finalize(stage: Path, receipt: dict, freezer, snapshot_date: str) -> None:
 
 
 def verify_base_exclusions(stage: Path, receipt: dict, text: str) -> str:
-    """The stage scores on the 2026-12-03 upgrade's exclusion record (which
-    keeps release 20261203's exact 50 exclusion records unchanged).
+    """The stage scores on the 2026-12-20 upgrade's exclusion record (which
+    keeps release 20261219's exact 143 exclusion records unchanged).
 
     ``text`` is that record spelled by exclusions_text (pinned by
     driver.RELEASE_REFERENCE_SHA256[EXCLUSIONS]). The staged record must be
@@ -771,11 +771,11 @@ def dating_preview(record_path: Path, rejudged: frozenset[str]) -> str:
     Fable 5.2's review r2, N4 (G P3-2, R P3-4). The freeze commits the staged
     record byte for byte (verify_frozen), and verify_judge_provenance has
     held the provenance record's cases to ``rejudged``, so
-    date_ergo_judge_verdicts.restatements will read these decisions and
+    date_helium_judge_verdicts.restatements will read these decisions and
     these cases (dating.reopened_decisions). When the record holds none, that
     step stops at require(cases) before it writes either file, after the
     freeze has written. In this release the stop also leaves release
-    20261203's unfilled wave unfilled (review r1, r1-freeze-6). The dry run says
+    20261219's unfilled wave unfilled (review r1, r1-freeze-6). The dry run says
     so first, so the lead can rule on relaxing the stop before the freeze
     writes (docs/helium/design.md, By hand).
     """
@@ -785,7 +785,7 @@ def dating_preview(record_path: Path, rejudged: frozenset[str]) -> str:
             "Dating step: the record the freeze commits holds no decision on a "
             "re-opened case, and date_helium_judge_verdicts.py stops on that "
             '("no committed decision is on a re-opened case") before it writes '
-            "either file, so release 20261203's two waves stay unfilled; rule on "
+            "either file, so release 20261219's wave stays unfilled; rule on "
             "relaxing that stop before the freeze (docs/helium/design.md, "
             "By hand)"
         )
@@ -803,9 +803,9 @@ def verify_references(
     exclusions_sha256: str,
 ) -> None:
     """Staged references match RELEASE_REFERENCE_SHA256; committed snapshot
-    references and manifest pins are release 20261203's (before this freeze)
+    references and manifest pins are release 20261219's (before this freeze)
     or this release's upgraded pins (after this freeze). Scenarios and their
-    sidecar stay pinned to release 20261203."""
+    sidecar stay pinned to release 20261219."""
     pins = manifest["source_run_artifacts"][RUN]["files"]
 
     def matches(path: Path, allowed: set[str]) -> bool:
@@ -816,15 +816,15 @@ def verify_references(
         if name == EXCLUSIONS:
             staged, committed = {exclusions_sha256}, {base_pin, exclusions_sha256}
             reason = "it is not the release's record"
-            whose = "neither release 20261203's nor this release's"
+            whose = "neither release 20261219's nor this release's"
         elif name in driver.UPGRADED_REFERENCE_FILES:
             staged, committed = {release_pin}, {base_pin, release_pin}
             reason = f"it is not the {driver.RELEASE_ENGINE} upgrade's file"
-            whose = f"neither release 20261203's nor {driver.RELEASE_ENGINE}'s"
+            whose = f"neither release 20261219's nor {driver.RELEASE_ENGINE}'s"
         else:
             staged, committed = {base_pin}, {base_pin}
-            reason = "scenarios keep release 20261203's bytes"
-            whose = "not release 20261203's"
+            reason = "scenarios keep release 20261219's bytes"
+            whose = "not release 20261219's"
         if not matches(source_us / name, staged):
             raise SystemExit(f"Staged {name} changed: {reason}")
         if not matches(frozen_run / name, committed):
@@ -838,7 +838,7 @@ def verify_references(
     if not matches(frozen_run.parents[1] / "us_reference_outputs.csv", csv_allowed):
         raise SystemExit(
             "Committed us_reference_outputs.csv changed: it is neither release "
-            f"20261203's nor {driver.RELEASE_ENGINE}'s"
+            f"20261219's nor {driver.RELEASE_ENGINE}'s"
         )
     if (
         manifest["committed_snapshot_artifacts"].get("us_reference_outputs.csv")
@@ -846,7 +846,7 @@ def verify_references(
     ):
         raise SystemExit(
             "Manifest pin for us_reference_outputs.csv is neither release "
-            f"20261203's nor {driver.RELEASE_ENGINE}'s"
+            f"20261219's nor {driver.RELEASE_ENGINE}'s"
         )
     base_explanations = hashlib.sha256(
         driver.base_commit_blob(ANNOTATIONS / EXPLANATIONS)
@@ -885,10 +885,10 @@ def verify_adjudication_record(
     amendments: list[dict],
     cases_dir: Path,
 ) -> int:
-    """The staged record changes release 20261203's only as the release says.
+    """The staged record changes release 20261219's only as the release says.
 
     These are triage's own gates (driver.stage_adjudications), run again. The
-    baseline is release 20261203's record in git (BASE_COMMIT), never the
+    baseline is release 20261219's record in git (BASE_COMMIT), never the
     working-tree copy this freeze overwrites. This release rules no
     exclusion, so a new entry can only be a triage decision, exactly the
     spec's (driver.triage_items). A case the new models re-opened may
@@ -896,7 +896,7 @@ def verify_adjudication_record(
     reasoning exactly as the listed wording amendments say. Nothing else in
     any committed entry may change, and no entry may go. The record excludes
     exactly the outputs the staged exclusion record lists. The staged file's
-    bytes must be exactly its parsed content, with release 20261203's note,
+    bytes must be exactly its parsed content, with release 20261219's note,
     and its date conventions with the waves the release adds named
     (driver.release_date_conventions). Each wave the release adds was
     written on or after the day of every verdict its decisions record
@@ -931,7 +931,7 @@ def verify_adjudication_record(
         raise SystemExit(
             "Staged adjudications and the staged exclusion record disagree on "
             f"the excluded outputs: {sorted(decided ^ excluded)[:8]}; the release "
-            f"excludes release 20261203's {driver.BASE_EXCLUSIONS} and the "
+            f"excludes release 20261219's {driver.BASE_EXCLUSIONS} and the "
             f"spec's {driver.NEW_EXCLUSIONS}"
         )
     return added
@@ -985,14 +985,14 @@ def rebuild_payload(
     The receipt binds the payload only by a hash that sits beside it, so a
     payload edited after export (the additions' scores, an incumbent's cost, a
     case's classes) with its receipt rehashed passes every other gate.
-    Export's own build (driver.build_payload, against release 20261203 as
+    Export's own build (driver.build_payload, against release 20261219 as
     ``live``) runs again on a scratch copy of the bundle files the receipt
     binds, each checked against its receipt hash, and its bytes must equal the
     staged payload's. That build scores every model on the release's outputs
     and repeats export's checks, with the cases this release re-judged
     (driver.rejudged_cases) and the cases it decides (driver.decided_cases)
     as export passed them: every new row carries its cost, every incumbent's
-    modelStats is release 20261203's, byte for byte, and so is the rest of
+    modelStats is release 20261219's, byte for byte, and so is the rest of
     what the incumbents share with it, outside the annotation fields those
     cases let differ (driver.base_restoration_problems).
     The copy is the bundle's: export_full_run writes data.json, us/data.json
@@ -1031,7 +1031,7 @@ def rebuild_payload(
 
 
 def base_prediction_rows():
-    """Release 20261203's predictions, read from git at BASE_COMMIT.
+    """Release 20261219's predictions, read from git at BASE_COMMIT.
 
     Never the working-tree copy, which the freezer rewrites from the stage: a
     freeze that stopped partway would compare the staged rows with themselves.
@@ -1137,14 +1137,14 @@ def verify_annotation_amendments(
     annotations: Path, amendments: list[dict], audit: Path, rejudged: frozenset[str]
 ) -> None:
     """The staged row annotations and case notes are what triage builds from
-    the verdicts, release 20261203's published wording, the staged
+    the verdicts, release 20261219's published wording, the staged
     adjudications and the listed amendments, in every column.
 
     This rebuilds both frames as triage builds them (driver.annotation_frames):
     collect_audit folds each verdict into its rows (the model's failure class
     and diagnosis) and its case note (the case's classes, flag, hypothesis and
     rationale); review r3, Q1: each case outside ``rejudged`` then takes the
-    row annotations and case note release 20261203 published
+    row annotations and case note release 20261219 published
     (driver.carry_kept_wording); the staged adjudication record, whose
     reasoning verify_adjudication_record has already replayed, sets each
     decided case's classes and appends its sentence to the case note; and
@@ -1175,7 +1175,7 @@ def verify_annotation_amendments(
             differ = annotation_differences(text, annotations / name, ["country", *key])
             raise SystemExit(
                 f"Staged {name} is not what triage builds from the verdicts, "
-                "release 20261203's published wording, the staged adjudications "
+                "release 20261219's published wording, the staged adjudications "
                 "and the listed wording amendments; it "
                 f"differs at {differ or ['its row order or serialization']}; run "
                 "triage and export again"
@@ -1191,9 +1191,9 @@ def amendments_text(record: dict) -> str:
 def committed_amendments(stage: Path) -> bytes:
     """The wording amendments record this freeze commits.
 
-    Release 20261203's committed record (from git at BASE_COMMIT) lists the
+    Release 20261219's committed record (from git at BASE_COMMIT) lists the
     amendments earlier releases' re-opened cases needed, and this freeze
-    never replaces the record. (Review r3, Q8: release 20261203's committed
+    never replaces the record. (Review r3, Q8: release 20261219's committed
     files still show the old text of the 14 amendments it lists for release
     20261013b's five cases; the carry, driver.carry_kept_wording, keeps the
     files' text as they hold it.) With no stage list, or an empty one, the
@@ -1215,7 +1215,7 @@ def committed_amendments(stage: Path) -> bytes:
         "amendments",
     ]:
         raise SystemExit(
-            f"Release 20261203's {COMMITTED_AMENDMENTS} is not in its committed "
+            f"Release 20261219's {COMMITTED_AMENDMENTS} is not in its committed "
             "form; cannot append this release's wording amendments"
         )
     earlier = len(record["amendments"])
@@ -1266,7 +1266,7 @@ def serving_problems(
     """Where a serving configuration is not the release's.
 
     Its models are the incumbents and the addition. Every incumbent's row is
-    release 20261203's (``previous``), every field. Each new model's evidence
+    release 20261219's (``previous``), every field. Each new model's evidence
     is its run state and names its supervised run. The evidence summary is the
     tally of the rows' evidence kinds.
     """
@@ -1278,7 +1278,7 @@ def serving_problems(
     if set(models) != expected:
         problems.append(f"roster differs on {sorted(set(models) ^ expected)[:8]}")
     problems += [
-        f"{model} is not release 20261203's row"
+        f"{model} is not release 20261219's row"
         for model in sorted(set(incumbents) & set(models))
         if json.dumps(models[model], sort_keys=True)
         != json.dumps(previous["models"][model], sort_keys=True)
@@ -1309,7 +1309,7 @@ def merge_serving(
 ) -> dict:
     """The release's serving configuration, from the freezer's (``serving``).
 
-    The old rows already have frozen evidence. They are release 20261203's,
+    The old rows already have frozen evidence. They are release 20261219's,
     kept field for field after the incumbents' predictions were checked
     identical, instead of being silently downgraded when this checkout lacks
     the historical run directories. Each new model keeps the freezer's row,
@@ -1354,12 +1354,12 @@ def release_pointer(tag: str, payload_path: Path, payload_hash: str) -> dict:
 
 def count_exclusions(text: str, exclusions: list[dict]) -> str:
     """The live version's description with the exclusions counted by engine
-    and the reference engine upgraded from BASE_ENGINE (2.165.7) to
-    RELEASE_ENGINE (2.165.7).
+    and the reference engine upgraded from BASE_ENGINE (2.238.19) to
+    RELEASE_ENGINE (2.239.12).
 
-    Release 20261203's 50 exclusion records stay unchanged (decided on
-    1.755.4, 2.15.17, 2.38.6 and 2.60.0). The reference engine and the
-    re-review clause (16 excluded outputs that move on 2.165.7) update to
+    Release 20261219's 143 exclusion records stay unchanged (decided on
+    1.755.4, 2.15.17, 2.38.6, 2.60.0 and 2.238.19). The reference engine and
+    the re-review clause (18 excluded outputs that move on 2.239.12) update to
     RELEASE_ENGINE. Applying this to its own result changes nothing.
     """
     engines = list(RELEASE_EXCLUSION_ENGINES)
@@ -1434,9 +1434,9 @@ def release_versions(
     to its own result changes nothing.
 
     Review r1, M12: the description this writes starts from release
-    20261203's, read from git at BASE_COMMIT. Export binds the working tree's
+    20261219's, read from git at BASE_COMMIT. Export binds the working tree's
     data.versions.json only by hash, and verify_repository_inputs frees the
-    live description, so the working tree's must be release 20261203's text
+    live description, so the working tree's must be release 20261219's text
     or the text this function makes of it (a second freeze); a word added,
     dropped or changed anywhere else refuses the freeze.
     """
@@ -1453,7 +1453,7 @@ def release_versions(
     base = json.loads(driver.base_commit_blob(VERSIONS))
     original = [item for item in base["versions"] if item["id"] == base["default"]]
     if len(original) != 1 or original[0]["id"] != live[0]["id"]:
-        raise SystemExit("The live version is not release 20261203's live version")
+        raise SystemExit("The live version is not release 20261219's live version")
     description, changed = re.subn(
         r" - \d+ models$",
         f" - {BOARD_MODELS} models",
@@ -1463,8 +1463,8 @@ def release_versions(
         raise SystemExit("Live version description has an unexpected model-count shape")
     if live[0].get("description") not in (original[0]["description"], description):
         raise SystemExit(
-            "The live version description is neither release 20261203's nor "
-            "this release's; restore release 20261203's text in "
+            "The live version description is neither release 20261219's nor "
+            "this release's; restore release 20261219's text in "
             f"{VERSIONS} and export again"
         )
     live[0].update(description=description, snapshotLabel=f"Snapshot {snapshot_date}")
@@ -1476,7 +1476,7 @@ def manifest_problems(before: dict, after: dict) -> list[tuple]:
 
     A leaf may differ only under a MANIFEST_CHANGES path, and never at a
     MANIFEST_PINNED one: the pinned references and the reference explanations
-    keep release 20261203's hashes.
+    keep release 20261219's hashes.
     """
     return [
         path
@@ -1577,7 +1577,7 @@ def verify_frozen(
     )
     if (annotations / COMMITTED_AMENDMENTS).read_bytes() != committed_amendments(stage):
         raise SystemExit(
-            f"The frozen {COMMITTED_AMENDMENTS} is not release 20261203's "
+            f"The frozen {COMMITTED_AMENDMENTS} is not release 20261219's "
             "record with the stage's list appended"
         )
     serving = serving_problems(
@@ -1734,8 +1734,8 @@ def main(argv: list[str] | None = None) -> None:
     spec = release_spec(args.tag)
     verify_upgrade(stage)
     snapshot_date = spec["snapshot_date"]
-    # The release's exclusion record (the 2026-12-03 engine-upgrade build's
-    # file, keeping release 20261203's exact 50 exclusion records unchanged).
+    # The release's exclusion record (the 2026-12-20 engine-upgrade build's
+    # file, keeping release 20261219's exact 143 exclusion records unchanged).
     exclusions = driver.release_exclusion_record()
     exclusions_text = driver.exclusions_text(exclusions)
     exclusions_sha256 = verify_base_exclusions(stage, receipt, exclusions_text)
@@ -1765,7 +1765,7 @@ def main(argv: list[str] | None = None) -> None:
 
     snapshot = ROOT / SNAPSHOT
     frozen_run = snapshot / "runs" / RUN
-    # The incumbents' frozen serving evidence is release 20261203's, from git.
+    # The incumbents' frozen serving evidence is release 20261219's, from git.
     previous_serving = base_serving_config()
     incumbents = set(previous_serving["models"]) - set(NEW_MODELS.values())
     if len(incumbents) != driver.BASE_MODELS or model_names != incumbents | set(

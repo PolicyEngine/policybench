@@ -238,7 +238,7 @@ def bound_provenance(stage: Path) -> dict:
 
     Review r2, N4 (G P3-2): export writes the record's path and sha256 into
     the stage's release-ready.json ("judge_provenance"), and the freeze holds
-    the record to them (freeze_ergo.verify_judge_provenance). This step
+    the record to them (freeze_helium.verify_judge_provenance). This step
     reads the record from the working tree, so it holds the bytes it parses
     to the same sha256: a stale or edited record stops here, whatever cases
     it names. The freeze and finalize rewrite the receipt and keep that

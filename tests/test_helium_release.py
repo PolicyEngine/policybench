@@ -194,3 +194,64 @@ def test_run_gates_enforces_d4438_cap():
     bad["caps"]["d4438"]["cap_usd"] = 50.0
     with pytest.raises(gates.GateError):
         gates.validate_spec(bad, driver.MODELS, gates.RULING_CAPS)
+
+
+def test_manifest_and_freeze_snapshot_document_budget_exhausted_at_ceiling():
+    """Both scripts/freeze_snapshot.py and the committed snapshot manifest note
+    enumerate budget_exhausted_at_ceiling alongside llm_error and
+    parse_contract_failure."""
+    manifest = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
+    note = manifest["audit_annotation_artifacts"]["note"]
+    for label in (
+        "llm_error",
+        "parse_contract_failure",
+        "budget_exhausted_at_ceiling",
+    ):
+        assert label in note
+    generator = (ROOT / "scripts/freeze_snapshot.py").read_text()
+    assert "budget_exhausted_at_ceiling" in generator
+    assert (
+        "Row-level failure_source values are llm_error for substantive misses "
+        "and parse_contract_failure" not in note
+    )
+
+
+def test_20261220_upgrade_erratum_and_future_builder_within_basis_guard():
+    """The 2026-12-20 audit keeps its pinned builder/sidecar byte-exact and
+    documents the within_basis erratum in README.md; any future upgrade builder
+    is barred from claiming within-$1 moves cause no exact-match score changes."""
+    import hashlib
+
+    audit = ROOT / "reference_audit/2026-12-20-engine-upgrade"
+    builder_sha = hashlib.sha256(
+        (audit / "scripts/build_references_upgrade.py").read_bytes()
+    ).hexdigest()
+    meta_sha = hashlib.sha256(
+        (audit / "reference-build/reference_outputs.csv.meta.json").read_bytes()
+    ).hexdigest()
+    assert builder_sha == driver.REFERENCE_BUILDER_SHA256
+    assert (
+        meta_sha == driver.RELEASE_REFERENCE_SHA256["reference_outputs.csv.meta.json"]
+    )
+
+    readme = (audit / "README.md").read_text()
+    assert "## Erratum" in readme
+    for needle in (
+        "within_basis",
+        "claude-fable-5.2",
+        "gpt-6-astra",
+        "132efe07",
+        "60d3befe",
+    ):
+        assert needle in readme
+
+    # Any upgrade audit strictly newer than 2026-12-20 must not reuse the
+    # unconditional "no score changes at the exact-match tolerance" boilerplate.
+    for path in sorted(
+        (ROOT / "reference_audit").glob("*/scripts/build_references_upgrade.py")
+    ):
+        folder = path.parents[1].name
+        if folder > "2026-12-20-engine-upgrade":
+            assert (
+                "no score changes at the exact-match tolerance" not in path.read_text()
+            ), folder
