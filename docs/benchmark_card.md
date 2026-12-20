@@ -53,7 +53,7 @@ selects the tool transport, or the same fields returned as a JSON object where
 it selects JSON. For most JSON rows the card records that the provider rejects
 a forced tool call: Claude Fable 5.1, Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5,
 DeepSeek V4.1 Flash (whose card says the same of the V4 rows), Kimi K2.6, Kimi
-K3, Muse Spark 1.3, Muse Wonder, Qwen 3.7 Max and Qwen 3.8 Max. The cards of DeepSeek V4 Pro, Gemini 4 Carbon and GLM-5.2
+K3, Muse Spark 1.3, Muse Wonder, Qwen3.7-Max and Qwen3.8-Max. The cards of DeepSeek V4 Pro, Gemini Carbon and GLM-5.2
 select JSON without recording a rejection, and the older Gemini rows answer as
 JSON by the Gemini family default. The per-model transport is in the
 snapshot's `model_serving_config.json`.
@@ -612,7 +612,7 @@ timestamps and left no cache or ledger. Another 33 households replay their
 first recorded call and then reach the provider, so their times leave out that
 call.
 
-- Qwen3.7-max (93 households), GLM-5.2 (80), Kimi K2.6 (75) and MiniMax M3
+- Qwen3.7-Max (93 households), GLM-5.2 (80), Kimi K2.6 (75) and MiniMax M3
   (53) were finished over several passes, each of which replayed the earlier
   passes' successes. Their published medians, 0.003 to 0.033 seconds, are
   cache lookups that measure no model latency, and the paper shows them as a dash.
@@ -625,7 +625,7 @@ call.
   to 172.4 s).
 - The 33 partial replays are in GLM-5.3 (18), GLM-5.3-Flash (preview) (4),
   Kimi K2.6 (4), Claude Sonnet 5 (2), Kimi K3 (2), and GLM-5.2, MiniMax M3 and
-  Qwen3.7-max (1 each).
+  Qwen3.7-Max (1 each).
 
 The leaderboard does not display latency. Whether published medians should
 leave out replayed households is an open methodology decision.
@@ -711,6 +711,14 @@ Public prose should avoid:
 - `current best model` without a dated snapshot
 - `first public benchmark`
 - collapsing country scores into a universal model ranking
+
+### Model display names
+
+- **Artifact keys stay immutable:** Every model's canonical artifact key, API id record, and `/model/<id>` URL slug stay fixed as queried (for example, `gemini-4-hydrogen` or `ox-alpha`), so display-name updates never alter sealed release payloads or break links.
+- **Display names track current provider naming:** Leaderboard labels, charts, model pages, and the current manuscript use each model's current official display name from its provider's primary model or pricing documentation (for example, `Gemini Carbon`, `Gemini Hydrogen`, `Gemini Neon`, and `Gemini Helium`; `GLM-5.3-Flash (preview)` for `ox-alpha`).
+- **Retired models keep their last official name:** A model deprecated and removed before a provider rebranding retains its last official provider display name (for example, `Gemini 4 Argon`, shut down December 15, 2026).
+- **Historical notes stay as published:** Dated release notes (`app/src/notes/`) keep the names used when written.
+- **App and paper stay synced:** `app/src/modelMeta.ts` (`MODEL_LABELS`) and `policybench/paper_results.py` (`MODEL_DISPLAY_NAMES`) must agree on every board model (enforced in CI).
 
 ## Minimum reporting standard
 

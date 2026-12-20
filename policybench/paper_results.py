@@ -702,8 +702,11 @@ def references_as_of(
     return values
 
 
-# Human-readable model names for the frozen roster. Aliases that do not
-# appear here fall back to a humanized form of the PolicyBench id.
+# Human-readable model names for the frozen roster, following each model's
+# current official provider display name (retired models keep their last
+# official provider display name; immutable artifact keys never change).
+# Mirrors app/src/modelMeta.ts MODEL_LABELS; update both together. Aliases
+# that do not appear here fall back to a humanized form of the PolicyBench id.
 MODEL_DISPLAY_NAMES = {
     "gpt-6-astra": "GPT-6 Astra",
     "gpt-6-sol": "GPT-6 Sol",
@@ -737,16 +740,16 @@ MODEL_DISPLAY_NAMES = {
     "glm-5.3": "GLM-5.3",
     "glm-5.2": "GLM-5.2",
     "minimax-m3": "MiniMax M3",
-    "qwen-3.7-max": "Qwen3.7-max",
+    "qwen-3.7-max": "Qwen3.7-Max",
     "qwen3.8-max": "Qwen3.8-Max",
     "inkling": "Inkling",
     "muse-wonder": "Muse Wonder",
     "muse-spark-1.3": "Muse Spark 1.3",
     "ergo-1.0": "Ergo 1.0",
     "gemini-4-argon": "Gemini 4 Argon",
-    "gemini-4-carbon": "Gemini 4 Carbon",
-    "gemini-4-hydrogen": "Gemini 4 Hydrogen",
-    "gemini-4-neon": "Gemini 4 Neon",
+    "gemini-4-carbon": "Gemini Carbon",
+    "gemini-4-hydrogen": "Gemini Hydrogen",
+    "gemini-4-neon": "Gemini Neon",
     "gemini-helium": "Gemini Helium",
     "gpt-6.2-astra": "GPT-6.2 Astra",
     "gpt-6.3-astra": "GPT-6.3 Astra",
@@ -764,7 +767,7 @@ MODEL_DISPLAY_NAMES = {
     "gemini-3.1-pro-preview": "Gemini 3.1 Pro Preview",
     "gemini-3.5-flash": "Gemini 3.5 Flash",
     "gemini-3-flash-preview": "Gemini 3 Flash Preview",
-    "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash Lite Preview",
+    "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash-Lite Preview",
 }
 
 _PENDING_MODEL_NAMES: dict[str, str] = {}

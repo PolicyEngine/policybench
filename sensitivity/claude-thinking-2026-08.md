@@ -7,7 +7,7 @@ tool contract, with no reasoning-control parameters
 for any provider. Ten models answer in one- or three-output subsets per
 request. Rows whose model card or its family default selects JSON answer as a
 JSON object. For most of them the card records that the provider rejects a
-forced tool call; the cards of DeepSeek V4 Pro, Gemini 4 Carbon and GLM-5.2 select JSON without
+forced tool call; the cards of DeepSeek V4 Pro, Gemini Carbon and GLM-5.2 select JSON without
 recording a rejection, and the older Gemini rows answer as JSON by the Gemini
 family default. The per-model treatment is the manuscript's
 serving-configuration table. Claude Fable 5.1, a JSON-transport row, and
@@ -155,7 +155,7 @@ the API side. It rejects forced tool use with a 400 (`tool_choice` of type
 found in August: thinking is always on for the model, and a forced call
 would skip it. The leaderboard therefore cannot send it the forced-tool
 request. Its board row runs the JSON contract, the accommodation Kimi K3
-and Qwen 3.8 Max already have; under litellm that request carries the
+and Qwen3.8-Max already have; under litellm that request carries the
 prompt alone (`response_format: json_object` maps to no Anthropic
 parameter), so the board row reasons at the API default.
 

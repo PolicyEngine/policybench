@@ -100,7 +100,7 @@ duration. In GLM-5.3's scenario_007, for example, the ledger shows the replayed
 
 | Model | Full | Partial | Where the replayed responses came from | Published median (s) | Without sub-second households (s) |
 |---|---|---|---|---|---|
-| Qwen3.7-max | 93 | 1 | earlier passes of its run | 0.009 | 917.9 (7 households) |
+| Qwen3.7-Max | 93 | 1 | earlier passes of its run | 0.009 | 917.9 (7 households) |
 | GLM-5.2 | 80 | 1 | its JSON-contract smoke (scenario_000 and scenario_001); earlier passes of its run | 0.007 | 384.8 (20 households) |
 | Kimi K2.6 | 75 | 4 | its JSON-contract smoke (scenario_000 and scenario_001); earlier passes of its run | 0.033 | 1,194.2 (25 households) |
 | MiniMax M3 | 53 | 1 | earlier passes of its run | 0.003 | 10.7 (47 households) |
@@ -132,7 +132,7 @@ the last one.
 
 ### The four open-weight models: a multi-pass run
 
-Kimi K2.6, GLM-5.2, MiniMax M3 and Qwen3.7-max were added on 2026-07-05 to 07.
+Kimi K2.6, GLM-5.2, MiniMax M3 and Qwen3.7-Max were added on 2026-07-05 to 07.
 The run notes (`results/local/openweight_run_20260705.md`) record that
 concurrent long-lived requests exhausted the OpenRouter key's connections, so
 whole households errored and wrote no rows. `results/local/rerun_openweight.sh`
@@ -140,7 +140,7 @@ and `results/local/grind_model.sh` then re-ran each model's full range several
 times. Each pass deletes the part files and re-requests every household, and the
 cache answered the households earlier passes had completed. The board rows are
 each model's final pass. The notes record MiniMax M3's first pass at 53 of 100
-households, and 53 of its households are full replays. They record Qwen3.7-max
+households, and 53 of its households are full replays. They record Qwen3.7-Max
 at 93/100 in the round before its last, and 93 of its households are full
 replays. Kimi K2.6's
 scenario_109 shows a partial replay at work. In earlier rounds its first call
@@ -157,8 +157,8 @@ approximates a call's duration. It agrees with the recorded time to a median of
 0.5 s on live households. It times only the first call, though, the one whose
 id the rows keep, so it falls far short wherever a household made several
 calls. Applied to the replays it gives medians
-of about 133 s (Qwen3.7-max), 117 s (GLM-5.2), 294 s (Kimi K2.6) and 10 s
-(MiniMax M3). Qwen3.7-max, GLM-5.2 and Kimi K2.6 were served three outputs
+of about 133 s (Qwen3.7-Max), 117 s (GLM-5.2), 294 s (Kimi K2.6) and 10 s
+(MiniMax M3). Qwen3.7-Max, GLM-5.2 and Kimi K2.6 were served three outputs
 per request, so their households make several calls and the first one is only
 part of each household's time. It is a different quantity, and nothing
 publishes it.
@@ -169,7 +169,7 @@ publishes it.
   `dashboard-data.json`, the same values as the frozen `data.json.gz`) is the
   median of household sums with replays counted as calls. Every value
   reproduces from the frozen predictions except Fable 5's, which is carried
-  from its original rows. For Qwen3.7-max, GLM-5.2, Kimi K2.6 and MiniMax M3 it
+  from its original rows. For Qwen3.7-Max, GLM-5.2, Kimi K2.6 and MiniMax M3 it
   publishes 0.003 to 0.033 seconds, which is cache-lookup time and not latency. For the twelve
   other models with sub-second households it publishes medians lowered by up
   to 2.5 s (DeepSeek V4 Pro). Partial replays lower medians further, by an
@@ -178,7 +178,7 @@ publishes it.
 - **The leaderboard** shows no latency: the column was dropped on 2026-07-05
   (#100), and `latencySeconds` is not rendered anywhere in the app.
 - **The paper's cost-and-latency table** treats a sub-second or missing
-  median as unmeasured and falls back to `modelStats`. Qwen3.7-max, GLM-5.2,
+  median as unmeasured and falls back to `modelStats`. Qwen3.7-Max, GLM-5.2,
   Kimi K2.6, MiniMax M3 and GPT-5.5 therefore show a dash, and Fable 5 shows its carried
   98 s. The paragraph under the table used to attribute the dashes to "batch or
   asynchronous dispatch whose logged times reflect submission rather than
@@ -244,7 +244,7 @@ comments, and the tests that tie them to the data. The options:
   household made several calls.
 - **D. Re-time the four models.** Re-send their replayed households live with
   the cache off, for latency only, leaving their predictions alone. The full
-  replays' recorded cost suggests about $47 (Kimi K2.6 $28.38, Qwen3.7-max
+  replays' recorded cost suggests about $47 (Kimi K2.6 $28.38, Qwen3.7-Max
   $11.99, GLM-5.2 $6.23, MiniMax M3 $0.36). The timings would come
   from a later date than the board's answers.
 

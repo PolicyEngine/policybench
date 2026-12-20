@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from policybench.paper_results import MODEL_DISPLAY_NAMES
 from policybench.snapshot_payload import read_run_payload, run_payload_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,21 +46,11 @@ def _write_svg_and_png(filename: str, svg: str) -> dict[str, str]:
 
 
 def _model_label(model_id: str) -> str:
-    labels = {
-        "claude-haiku-4.5": "Claude Haiku 4.5",
-        "claude-opus-4.7": "Claude Opus 4.7",
-        "claude-sonnet-4.6": "Claude Sonnet 4.6",
-        "gemini-3-flash-preview": "Gemini 3 Flash Preview",
-        "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash Lite Preview",
-        "gemini-3.1-pro-preview": "Gemini 3.1 Pro Preview",
-        "gpt-5.4-mini": "GPT 5.4 mini",
-        "gpt-5.4-nano": "GPT 5.4 nano",
-        "gpt-5.5": "GPT 5.5",
+    legacy_labels = {
         "grok-4.1-fast": "Grok 4.1 fast",
         "grok-4.20": "Grok 4.20",
-        "grok-4.3": "Grok 4.3",
     }
-    return labels.get(model_id, model_id)
+    return MODEL_DISPLAY_NAMES.get(model_id, legacy_labels.get(model_id, model_id))
 
 
 def _variable_label(variable_id: str) -> str:

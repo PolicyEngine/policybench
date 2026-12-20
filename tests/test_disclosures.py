@@ -1328,7 +1328,7 @@ def test_card_latency_basis_matches_the_frozen_households():
     ]
     assert "(Grok 4.3's scenario_000 and Claude Haiku 4.5's scenario_009)" in text
     for model, label in (
-        ("qwen-3.7-max", "Qwen3.7-max"),
+        ("qwen-3.7-max", "Qwen3.7-Max"),
         ("glm-5.2", "GLM-5.2"),
         ("kimi-k2.6", "Kimi K2.6"),
         ("minimax-m3", "MiniMax M3"),
