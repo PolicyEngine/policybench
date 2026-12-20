@@ -2801,9 +2801,9 @@ def verify_reopened_by_predictions(
     the new model exactly when its prediction is wrong; any other case it
     gets wrong must be parse-failure-only as the manifest records it, so a
     kept case needs the new model's prediction right. The staged references
-    are release 20261219's (verify_reference_pins), and the rule scores every
-    output, an excluded one included, so the exclusion record changes no
-    case's wrong models.
+    are the verified 2026-12-20 upgrade references (verify_reference_pins),
+    and the rule scores every output, an excluded one included, so the
+    exclusion record changes no case's wrong models.
     """
     from policybench.audit import _case_id
 
@@ -3870,8 +3870,9 @@ BASE_RESTORED_SECTIONS = (
     "referenceExclusions",
 )
 
-# modelStats fields unchanged by the two moved scored references (0/57 models
-# hit within $1 of either old or new value on scenario_117 AR or scenario_122 MN).
+# modelStats fields unchanged by the 2026-12-20 engine upgrade on scenario_100
+# MT TANF, except ``exact`` for the two models in UPGRADE_EXACT_FLIP_SIGNS
+# (claude-fable-5.2 and gpt-6-astra, +0.003435 pp each).
 UPGRADE_STABLE_STATS = (
     "condition",
     "n",
@@ -3884,9 +3885,9 @@ UPGRADE_STABLE_STATS = (
     "totalTokens",
 )
 
-# scenarioPredictions cell fields that a moved scored reference (where no model
-# crosses the exact-match boundary) may change; prediction, scored, parsed,
-# exact, and explanation remain locked byte-for-byte.
+# scenarioPredictions cell fields that a moved scored reference may change;
+# prediction, scored, parsed, explanation, and exact (outside UPGRADE_FLIP_CELLS)
+# remain locked byte-for-byte.
 UPGRADE_VALUE_CELL_FIELDS = frozenset(
     {
         "groundTruth",
@@ -3924,9 +3925,10 @@ def base_restoration_problems(
     - ``decided`` (outside ``reopened``): CLASS_CELL_FIELDS | {"caseAnnotation"}
     - ``upgraded`` (moved scored references from the 2026-12-20 engine upgrade):
       policyengineBundles.us.model_version (2.238.19 -> 2.239.12), the heatmap row
-      metrics of upgraded variables (holding exact and n fixed), and the
-      upgraded cells' reference/error/score/annotation fields (holding
-      prediction, exact, scored and exclusion fields fixed).
+      metrics of upgraded variables (holding n fixed, and exact fixed outside
+      UPGRADE_EXACT_FLIP_SIGNS), and the upgraded cells'
+      reference/error/score/annotation fields (holding prediction, scored,
+      exclusion fields, and exact outside UPGRADE_FLIP_CELLS fixed).
     Every other case keeps every field byte-for-byte. At most ``limit``.
     """
     from release_20261006 import CLASS_CELL_FIELDS, TEXT_CELL_FIELDS
@@ -4180,18 +4182,20 @@ def _build_payload_in_scratch(
 ) -> dict:
     """The payload export writes, built from ``bundle``; the one definition.
 
-    export_full_run's US payload must hold all 57 models. For a release, its
-    roster must be the base's incumbents plus the five additions, Fable 5's
-    usage is carried from ``live`` (CARRIED_USAGE), every model is scored on
-    RELEASE_SCORED outputs, and every new model's row carries a cost
-    (require_new_model_costs). With ``upgraded`` (the 2026-12-20 engine
+    export_full_run's US payload must hold all BOARD_MODELS (60) models. For a
+    release, its roster must be the base's 59 incumbents plus the Gemini Helium
+    addition, Fable 5's usage is carried from ``live`` (CARRIED_USAGE), every
+    model is scored on RELEASE_SCORED outputs, and every new model's row carries
+    a cost (require_new_model_costs). With ``upgraded`` (the 2026-12-20 engine
     upgrade), putting release 20261219's references back reproduces every
-    incumbent's modelStats byte for byte (export_on_base_references), every
-    incumbent's UPGRADE_STABLE_STATS (exact, n, coverage, cost, tokens,
-    latency) stays identical on the upgraded references, and
-    base_restoration_problems holds every unaffected section, heatmap row, and
-    cell to release 20261219 byte for byte. Without ``upgraded``, every
-    incumbent's modelStats must equal release 20261219 byte for byte.
+    incumbent's modelStats byte for byte (export_on_base_references); on the
+    upgraded references, every incumbent's UPGRADE_STABLE_STATS (n, coverage,
+    cost, tokens, latency, and exact outside UPGRADE_EXACT_FLIP_SIGNS) stays
+    identical while claude-fable-5.2 and gpt-6-astra move upward on exact
+    (+0.003435 pp each), and base_restoration_problems holds every unaffected
+    section, heatmap row, and cell to release 20261219 byte for byte. Without
+    ``upgraded``, every incumbent's modelStats must equal release 20261219 byte
+    for byte.
     """
     from policybench.dashboard_schema import validate_dashboard_payload
     from policybench.full_run_export import export_full_run

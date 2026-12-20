@@ -196,20 +196,105 @@ def test_run_gates_enforces_d4438_cap():
         gates.validate_spec(bad, driver.MODELS, gates.RULING_CAPS)
 
 
+def _freeze_snapshot_audit_note(annotation_row_count: int) -> str:
+    """Evaluate the exact audit_annotation_artifacts.note expression in
+    scripts/freeze_snapshot.py for DEVELOPER_RESOLUTIONS=None."""
+    import ast
+
+    tree = ast.parse((ROOT / "scripts/freeze_snapshot.py").read_text())
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Dict):
+            continue
+        for key, value in zip(node.keys, node.values):
+            if (
+                isinstance(key, ast.Constant)
+                and key.value == "audit_annotation_artifacts"
+                and isinstance(value, ast.Dict)
+            ):
+                for subkey, subval in zip(value.keys, value.values):
+                    if isinstance(subkey, ast.Constant) and subkey.value == "note":
+                        expr = ast.Expression(subval)
+                        ast.fix_missing_locations(expr)
+                        return eval(
+                            compile(expr, "scripts/freeze_snapshot.py", "eval"),
+                            {"__builtins__": {}},
+                            {
+                                "annotation_row_count": annotation_row_count,
+                                "DEVELOPER_RESOLUTIONS": None,
+                            },
+                        )
+    raise AssertionError("audit_annotation_artifacts.note not found in freeze_snapshot")
+
+
+def _flatten_str_expr(node) -> str | None:
+    """Flatten a Python string literal, f-string, or ``+`` concatenation."""
+    import ast
+
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(
+            part.value
+            if isinstance(part, ast.Constant) and isinstance(part.value, str)
+            else "{}"
+            for part in node.values
+        )
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _flatten_str_expr(node.left), _flatten_str_expr(node.right)
+        if left is not None and right is not None:
+            return left + right
+    return None
+
+
+def _python_string_literals(path: Path) -> list[str]:
+    """Return every string constant, f-string, and literal ``+`` expression in
+    a Python module (including implicit adjacent literal concatenation)."""
+    import ast
+
+    tree = ast.parse(path.read_text())
+    strings: list[str] = []
+    for node in ast.walk(tree):
+        text = _flatten_str_expr(node)
+        if text is not None:
+            strings.append(text)
+    return strings
+
+
+def _has_unconditional_within_basis_boilerplate(path: Path) -> bool:
+    needle = "no score changes at the exact-match tolerance"
+    return any(
+        needle in " ".join(text.split()).lower()
+        for text in _python_string_literals(path)
+    )
+
+
 def test_manifest_and_freeze_snapshot_document_budget_exhausted_at_ceiling():
     """Both scripts/freeze_snapshot.py and the committed snapshot manifest note
-    enumerate budget_exhausted_at_ceiling alongside llm_error and
-    parse_contract_failure."""
+    match verbatim and enumerate all scored failure_source classes, the
+    excluded-output qualifier, and zero reference-suspect rows."""
+    import csv
+
     manifest = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
     note = manifest["audit_annotation_artifacts"]["note"]
-    for label in (
+    ann_path = (
+        ROOT
+        / manifest["audit_annotation_artifacts"]["path"]
+        / "us_audit_row_annotations.csv"
+    )
+    with ann_path.open() as fh:
+        row_count = sum(1 for _ in csv.DictReader(fh))
+    generated_note = _freeze_snapshot_audit_note(row_count)
+    assert note == generated_note
+
+    for needle in (
         "llm_error",
         "parse_contract_failure",
         "budget_exhausted_at_ceiling",
+        "excluded-output rows carry descriptive exclusion classes unless "
+        "unparsed or ceiling-exhausted",
+        "zero rows are reference-suspect",
     ):
-        assert label in note
-    generator = (ROOT / "scripts/freeze_snapshot.py").read_text()
-    assert "budget_exhausted_at_ceiling" in generator
+        assert needle in note
     assert (
         "Row-level failure_source values are llm_error for substantive misses "
         "and parse_contract_failure" not in note
@@ -223,9 +308,8 @@ def test_20261220_upgrade_erratum_and_future_builder_within_basis_guard():
     import hashlib
 
     audit = ROOT / "reference_audit/2026-12-20-engine-upgrade"
-    builder_sha = hashlib.sha256(
-        (audit / "scripts/build_references_upgrade.py").read_bytes()
-    ).hexdigest()
+    builder_path = audit / "scripts/build_references_upgrade.py"
+    builder_sha = hashlib.sha256(builder_path.read_bytes()).hexdigest()
     meta_sha = hashlib.sha256(
         (audit / "reference-build/reference_outputs.csv.meta.json").read_bytes()
     ).hexdigest()
@@ -245,6 +329,10 @@ def test_20261220_upgrade_erratum_and_future_builder_within_basis_guard():
     ):
         assert needle in readme
 
+    # Positive control: the AST-level detector MUST flag the pinned 2026-12-20
+    # builder (whose within_basis splits the phrase across adjacent literals).
+    assert _has_unconditional_within_basis_boilerplate(builder_path)
+
     # Any upgrade audit strictly newer than 2026-12-20 must not reuse the
     # unconditional "no score changes at the exact-match tolerance" boilerplate.
     for path in sorted(
@@ -252,6 +340,4 @@ def test_20261220_upgrade_erratum_and_future_builder_within_basis_guard():
     ):
         folder = path.parents[1].name
         if folder > "2026-12-20-engine-upgrade":
-            assert (
-                "no score changes at the exact-match tolerance" not in path.read_text()
-            ), folder
+            assert not _has_unconditional_within_basis_boilerplate(path), folder

@@ -350,8 +350,8 @@ def verify_held_references(source_us: Path) -> None:
 def reference_engine_setup(freezer, source_us: Path) -> dict:
     """Read the staged sidecar's engine setup with the freezer's own gates.
 
-    The staged sidecar is release 20261219's, whose last revision names the
-    2026-10-22 builder. The freezer at HEAD already lists that builder
+    The staged sidecar is the 2026-12-20 engine upgrade's, whose last revision
+    names the 2026-12-20 builder. The freezer at HEAD lists that builder
     (freeze_snapshot.UPGRADE_BUILDERS), so this adds none, and every
     fix-module, dependency and regeneration-target check still runs. This
     read-only preflight restores the freezer's input path afterwards.
@@ -990,11 +990,15 @@ def rebuild_payload(
     binds, each checked against its receipt hash, and its bytes must equal the
     staged payload's. That build scores every model on the release's outputs
     and repeats export's checks, with the cases this release re-judged
-    (driver.rejudged_cases) and the cases it decides (driver.decided_cases)
-    as export passed them: every new row carries its cost, every incumbent's
-    modelStats is release 20261219's, byte for byte, and so is the rest of
-    what the incumbents share with it, outside the annotation fields those
-    cases let differ (driver.base_restoration_problems).
+    (driver.rejudged_cases), the cases it decides (driver.decided_cases), the
+    reworded notes (driver.reworded_note_cases), and the upgraded reference
+    (driver.upgraded_cases) as export passed them: every new row carries its
+    cost, restoring release 20261219's references reproduces every incumbent's
+    modelStats byte for byte, on the upgraded 2.239.12 references incumbent
+    UPGRADE_STABLE_STATS stay identical except the two required exact-match
+    increases in UPGRADE_EXACT_FLIP_SIGNS (claude-fable-5.2 and gpt-6-astra),
+    and the rest of what the incumbents share with release 20261219 stays byte
+    for byte outside the exempt fields (driver.base_restoration_problems).
     The copy is the bundle's: export_full_run writes data.json, us/data.json
     and us/analysis/ into the bundle it reads, and its data.json lacks the
     carried usage, so a rebuild in place would rewrite the stage.
@@ -1475,8 +1479,10 @@ def manifest_problems(before: dict, after: dict) -> list[tuple]:
     """The manifest leaves that differ outside what the release may change.
 
     A leaf may differ only under a MANIFEST_CHANGES path, and never at a
-    MANIFEST_PINNED one: the pinned references and the reference explanations
-    keep release 20261219's hashes.
+    MANIFEST_PINNED one: the pinned scenario files (scenarios.csv and
+    scenarios.csv.meta.json) keep release 20261219's hashes, while the
+    2026-12-20 upgraded references and rewritten reference explanations update
+    under MANIFEST_CHANGES.
     """
     return [
         path
