@@ -364,22 +364,22 @@ def write_json(path: Path, value: object) -> None:
 
 
 def verify_base_reference_pins(directory: Path, label: str) -> None:
-    """Every reference file in ``directory`` must equal its 20261203 pin."""
+    """Every reference file in ``directory`` must equal its 20261219 base pin."""
     for name, pin in BASE_REFERENCE_SHA256.items():
         path = directory / name
         require(
             path.is_file() and digest(path) == pin,
-            f"{label} {name} does not match its 20261203 base pin",
+            f"{label} {name} does not match its 20261219 base pin",
         )
 
 
 def verify_reference_pins(directory: Path, label: str) -> None:
-    """Every reference file in ``directory`` must equal its 2026-12-03 pin.
+    """Every reference file in ``directory`` must equal its 2026-12-20 pin.
 
-    This release upgrades US scored references to policyengine-us 2.165.7
-    (reference_audit/2026-12-03-engine-upgrade/) and rules no exclusion (all
-    50 exclusion entries stay release 20261203's; the scenarios and their
-    sidecar keep release 20261203's bytes). Every post-install step holds
+    This release upgrades US scored references to policyengine-us 2.239.12
+    (reference_audit/2026-12-20-engine-upgrade/) and rules no exclusion (all
+    143 exclusion entries stay release 20261219's; the scenarios and their
+    sidecar keep release 20261219's bytes). Every post-install step holds
     every staged reference file to RELEASE_REFERENCE_SHA256."""
     for name, pin in RELEASE_REFERENCE_SHA256.items():
         path = directory / name
@@ -445,8 +445,8 @@ def run_paths(spec: dict | None = None) -> dict[str, Path]:
 def discover_new_models(runs_root: Path) -> list[NewRun]:
     """Require every named run to be completed and unstopped, as before.
 
-    Each run lives where the spec's run block says (run_paths), since the
-    five board runs were made in separate run roots."""
+    Each run lives where the spec's run block says (run_paths), since a
+    release's board run(s) may live in separate run roots."""
     found = []
     skipped = []
     paths = run_paths()
@@ -1065,7 +1065,7 @@ def validate_keys(frame, reference, model: str) -> None:
 
 
 def live_pointer() -> dict:
-    """The committed dashboard pointer (release 20261203 until the freeze)."""
+    """The committed dashboard pointer (release 20261219 until the freeze)."""
     return json.loads((ROOT / "app/src/data.artifact.json").read_text())
 
 
@@ -1115,7 +1115,7 @@ def resolve_base(args):
         require(
             csv_digest(args.base_predictions)
             == csv_digest(SNAPSHOT / "predictions.csv.gz"),
-            "base predictions differ from committed 20261111 snapshot",
+            "base predictions differ from committed 20261219 snapshot",
         )
     print("Reading pinned base predictions", flush=True)
     # Rehearsals do not need repeated raw provider transcripts for incumbents.
@@ -1151,7 +1151,7 @@ def resolve_base(args):
 
 
 def base_commit_blob(path: Path) -> bytes:
-    """A file as committed at BASE_COMMIT, whose tree holds release 20261203.
+    """A file as committed at BASE_COMMIT, whose tree holds release 20261219.
 
     The checkout must hold that commit: a shallow clone (CI's default) does
     not, so the CI test job checks out full history.
@@ -1169,7 +1169,7 @@ def base_commit_blob(path: Path) -> bytes:
 
 
 def verify_base_predictions(snapshot: Path) -> None:
-    """The snapshot's predictions are release 20261203's.
+    """The snapshot's predictions are release 20261219's.
 
     The pin is that release's own: the snapshot manifest as committed at
     BASE_COMMIT. The working tree's manifest could be edited together with
@@ -1181,12 +1181,12 @@ def verify_base_predictions(snapshot: Path) -> None:
     pin = manifest["source_run_artifacts"][RUN_NAME]["files"]["predictions.csv.gz"]
     require(
         digest(snapshot / "predictions.csv.gz") == pin,
-        "committed base predictions fail release 20261203's manifest hash",
+        "committed base predictions fail release 20261219's manifest hash",
     )
 
 
 def base_payload_from_commit() -> dict:
-    """Release 20261203's payload, read from BASE_COMMIT and checked."""
+    """Release 20261219's payload, read from BASE_COMMIT and checked."""
     blob = base_commit_blob((SNAPSHOT / "data.json.gz").relative_to(ROOT))
     live = {"countries": {"us": json.loads(gzip.decompress(blob))}}
     require(
@@ -1201,7 +1201,7 @@ def base_payload_from_commit() -> dict:
 
 
 def base_adjudication_record() -> dict:
-    """Release 20261203's adjudication record file, read from BASE_COMMIT.
+    """Release 20261219's adjudication record file, read from BASE_COMMIT.
 
     The working-tree copy is not a baseline: the freeze overwrites it, and a
     freeze that stops partway would leave the staged record in its place.
@@ -1211,7 +1211,7 @@ def base_adjudication_record() -> dict:
 
 
 def base_adjudications() -> list[dict]:
-    """Release 20261203's adjudication entries, read from BASE_COMMIT."""
+    """Release 20261219's adjudication entries, read from BASE_COMMIT."""
     from policybench.adjudications import parse_adjudications
 
     path = Path("annotations") / RUN_NAME / ADJUDICATIONS
@@ -1220,8 +1220,8 @@ def base_adjudications() -> list[dict]:
 
 # --- The spec, and triage decisions (no ruled exclusion in this release) -----
 
-# Release 20261203's date conventions: the waves they name (its own two,
-# 2026-12-03, last), and the end of the sentence on its last
+# Release 20261219's date conventions: the waves they name (2026-12-18
+# last), and the end of the sentence on its last
 # wave, after which a new wave's sentence goes.
 DATE_CONVENTIONS_BASE = (
     "adjudicated_on names the audit wave that made the decision (2026-09-05, "
@@ -1277,12 +1277,12 @@ def spec_key(item: dict) -> tuple[str, str]:
 
 
 def base_exclusion_record() -> dict:
-    """Release 20261203's exclusion record, read from BASE_COMMIT and pinned."""
+    """Release 20261219's exclusion record, read from BASE_COMMIT and pinned."""
     blob = base_commit_blob((SNAPSHOT / "reference_exclusions.json").relative_to(ROOT))
     require(
         hashlib.sha256(blob).hexdigest()
         == BASE_REFERENCE_SHA256["reference_exclusions.json"],
-        "release 20261203's exclusion record does not match its pin",
+        "release 20261219's exclusion record does not match its pin",
     )
     return json.loads(blob)
 
@@ -1541,14 +1541,14 @@ def utc_today() -> str:
 
 
 def release_date_conventions(conventions: str, wave: DecisionWave | None = None) -> str:
-    """Release 20261203's date conventions with this release's triage wave
+    """Release 20261219's date conventions with this release's triage wave
     named; the one definition the adjudicate step writes and the record gate
     expects.
 
     A wave is added for ``wave`` (decision_wave): this release's triage
     decisions, with the day the spec says they were written
     (triage_adjudications_written_on). With none, the conventions are release
-    20261111's, unchanged. A written day that is not a real day spelled
+    20261219's, unchanged. A written day that is not a real day spelled
     YYYY-MM-DD (utc_day), or that falls before the wave's own day, stops
     here: the record would state it. So does a wave day the base already
     names. finish_fable52's ruled wave (decided_on, wave_sentence,
@@ -1557,7 +1557,7 @@ def release_date_conventions(conventions: str, wave: DecisionWave | None = None)
     require(
         conventions.count(DATE_CONVENTIONS_BASE) == 1
         and conventions.count(DATE_CONVENTIONS_ANCHOR) == 1,
-        "the record's date conventions are not release 20261203's",
+        "the record's date conventions are not release 20261219's",
     )
     if wave is None:
         return conventions
@@ -1663,7 +1663,7 @@ def adjudicate(args) -> None:
     (verify_written_days); when it fails, the step writes nothing. A record
     that already holds a triage decision is refused (triage_adjudications),
     so a later spec change is applied by putting the staged record back to
-    release 20261203's, restating it again and rerunning this step, as
+    release 20261219's, restating it again and rerunning this step, as
     docs/helium/design.md says. With no triage decision the step writes the
     record back unchanged. finish_fable52's adjudicate-exclusions also decided
     the ruled outputs; this release rules none.
@@ -1688,7 +1688,7 @@ def record_text(record: dict) -> str:
 
 def verify_record_form(text: str, base: dict, wave: DecisionWave | None = None) -> None:
     """The staged record's bytes are exactly its parsed content, and its top
-    level other than the entries is release 20261203's, with this release's
+    level other than the entries is release 20261219's, with this release's
     waves named in its date conventions (release_date_conventions).
 
     Duplicate keys, or any other bytes a parser drops, would ship in the
@@ -1729,7 +1729,7 @@ def verify_restatements(
 ) -> None:
     """A re-opened entry's judge fields must be the restate script's.
 
-    Where they differ from release 20261203's, the entry must name the case's
+    Where they differ from release 20261219's, the entry must name the case's
     current Opus 5.5 verdict (bound by its sidecar) as its judge, date it by
     that sidecar's UTC day, and keep the base entry's judge_previous with
     exactly one item appended: the replaced verdict, which is the one the base
@@ -1803,7 +1803,7 @@ def decided_cases(spec: dict | None = None) -> frozenset[str]:
     and its case note gains the adjudication sentence. Review r3, Q1: on a
     case a new model re-opened, it applies the decision to the rows and note
     collect_audit builds from the stage's new verdict; on a case the release
-    keeps, to release 20261203's published rows and case note, which triage
+    keeps, to release 20261219's published rows and case note, which triage
     carries first (carry_kept_wording).
     """
     spec = load_spec() if spec is None else spec
@@ -1983,7 +1983,7 @@ def verify_adjudication_changes(
     *,
     triage: list[dict] | tuple = (),
 ) -> int:
-    """A staged record differs from 20261111's only where it has a reason to.
+    """A staged record differs from 20261219's only where it has a reason to.
 
     Only a case a new model re-opened (``rejudged``) may change, and only in
     its judge fields (the restate script's JUDGE_FIELDS) and in the reasoning
@@ -2085,7 +2085,7 @@ def stage_adjudications(
 ) -> list[dict]:
     """The staged record, with its listed reasoning amendments applied.
 
-    Checked in memory against release 20261203's record (from git) and the
+    Checked in memory against release 20261219's record (from git) and the
     stage's verdicts; written back only when an amendment was not applied yet.
     ``triage`` lists the spec's triage decisions (triage_items).
     """
@@ -2173,14 +2173,14 @@ def annotation_csv_text(frame) -> str:
 
 
 # Review r3, Q1: the two annotation files triage writes, under the names
-# release 20261203 committed them, and the keys of their rows and notes.
+# release 20261219 committed them, and the keys of their rows and notes.
 ANNOTATION_CSV_NAMES = ("us_audit_row_annotations.csv", "us_case_notes.csv")
 ROW_KEY = ["country", *KEY, "model"]
 NOTE_KEY = ["country", *KEY]
 
 
 def base_annotation_frames():
-    """Release 20261203's row annotations and case notes as committed at
+    """Release 20261219's row annotations and case notes as committed at
     BASE_COMMIT: the text it published for each verdict, its wording
     amendments applied.
 
@@ -2223,12 +2223,12 @@ def _frame_case_ids(frame) -> list[str]:
 
 def carry_kept_wording(rows, cases, rejudged: frozenset[str]):
     """collect_audit's ``rows`` and ``cases`` (triage's column names), each
-    case this release keeps carrying release 20261203's published wording.
+    case this release keeps carrying release 20261219's published wording.
 
     Review r3, Q1. collect_audit writes a row's annotation from its verdict's
     diagnosis and a case note from its rationale. A case outside
     ``rejudged`` keeps the seed's verdict byte for byte, and release
-    20261111's committed files hold that verdict's text with the last 1,578
+    20261219's committed files hold that verdict's text with the last 1,578
     wording amendments its committed us_wording-amendments.json lists,
     Terra's, applied (their 1,566 text amendments reword 1,406 rows and 76
     case notes on 117 cases; the other 12 name the reasoning field). So on
@@ -2278,7 +2278,7 @@ def annotation_frames(collected: dict, rejudged: frozenset[str], decisions, amen
     """The row annotations and case notes triage writes and the freeze
     rebuilds (verify_annotation_amendments), from collect_audit's output.
 
-    Review r3, Q1: each kept case first takes release 20261203's published
+    Review r3, Q1: each kept case first takes release 20261219's published
     wording (carry_kept_wording). apply_adjudications then gives each case
     ``decisions`` names its classes and its sentence, and amend_annotations
     replays the stage's listed amendments, which name re-opened cases only,
@@ -2305,9 +2305,9 @@ def kept_annotation_problems(
     rows, cases, rejudged: frozenset[str], decisions, *, limit: int = 8
 ) -> list[str]:
     """Where a case this release keeps does not carry the rows and case note
-    release 20261203 published, beside this release's decisions.
+    release 20261219 published, beside this release's decisions.
 
-    Review r3, Q1. Every case release 20261203's committed files hold
+    Review r3, Q1. Every case release 20261219's committed files hold
     (base_annotation_frames) outside ``rejudged`` is a kept case. Its case
     note and each row the files hold must equal theirs once this release's
     decisions on the kept cases are applied to them (apply_adjudications),
@@ -2338,7 +2338,7 @@ def kept_annotation_problems(
         if list(got.columns) != list(want.columns):
             return [
                 f"the {name}' columns {list(got.columns)} are not release "
-                f"20261111's {list(want.columns)}"
+                f"20261219's {list(want.columns)}"
             ]
 
     def grouped(frame, key) -> dict[tuple, list[dict]]:
@@ -2360,7 +2360,7 @@ def kept_annotation_problems(
         if key[3] in new_models and len(found) == 1:
             added[case] = added.get(case, 0) + 1
         else:
-            problems.append(f"{case} {key[3]}: a row release 20261203 does not hold")
+            problems.append(f"{case} {key[3]}: a row release 20261219 does not hold")
     for key, (want, *_) in want_r.items():
         case, found = "__".join(key[:3]), got_r.get(key, [])
         if len(found) != 1:
@@ -2392,13 +2392,13 @@ def kept_annotation_problems(
 
 def verify_kept_annotations(rows, cases, rejudged: frozenset[str], decisions) -> None:
     """Refuse unless every case this release keeps carries release
-    20261111's published rows and case note beside this release's decisions
+    20261219's published rows and case note beside this release's decisions
     (kept_annotation_problems)."""
     problems = kept_annotation_problems(rows, cases, rejudged, decisions)
     require(
         not problems,
         "a case this release keeps must carry the row annotations and case note "
-        "release 20261203 published, with this release's decisions applied; "
+        "release 20261219 published, with this release's decisions applied; "
         f"these differ: {problems}",
     )
 
@@ -2410,7 +2410,7 @@ def verify_staged_annotations(bundle: Path, rejudged: frozenset[str]) -> None:
     differ from the base's, so export, as the freeze does, holds both files
     to the staged record (verify_adjudications_applied), and holds every kept
     case, the decided one included, to the rows and case note release
-    20261111 published with this release's decisions applied
+    20261219 published with this release's decisions applied
     (verify_kept_annotations).
     """
     import pandas as pd
@@ -2431,13 +2431,13 @@ def verify_staged_annotations(bundle: Path, rejudged: frozenset[str]) -> None:
 
 
 def resolve_live_base(args) -> dict:
-    """The 20261111 payload an export compares the incumbents against.
+    """The 20261219 payload an export compares the incumbents against.
 
     Before the freeze the live pointer and the committed snapshot are
-    20261111's, and resolve_base checks all of them. After the freeze they are
+    20261219's, and resolve_base checks all of them. After the freeze they are
     this release's own, so a re-export (after a fix to the staged annotations)
-    reads the 20261111 run payload from BASE_COMMIT instead and checks that it
-    rewraps to the 20261111 release asset (BASE_SHA256). Any other pointer is
+    reads the 20261219 run payload from BASE_COMMIT instead and checks that it
+    rewraps to the 20261219 release asset (BASE_SHA256). Any other pointer is
     refused.
     """
     pointer = live_pointer()
@@ -2698,11 +2698,11 @@ def seed_digest_text(seed: dict[str, dict[str, str]]) -> str:
 
 
 def verify_seed(seed: dict[str, dict[str, str]]) -> None:
-    """The seed must be the 20261111 audit the committed digest records."""
+    """The seed must be the 20261219 audit the committed digest records."""
     require(
         hashlib.sha256(seed_digest_text(seed).encode()).hexdigest()
         == SEED_DIGEST_SHA256,
-        "the audit seed is not release 20261203's (see docs/helium/"
+        "the audit seed is not release 20261219's (see docs/helium/"
         "seed_digest.csv): its cases, prompts or verdicts differ",
     )
 
@@ -2720,7 +2720,7 @@ def load_seed(stage: Path) -> dict[str, dict[str, str]]:
     require(
         "seed" in receipt,
         "stage.json does not bind the audit seed; run --step bind-seed "
-        "--audit-seed <the 20261111 audit>",
+        "--audit-seed <the 20261219 audit>",
     )
     verify_seed(receipt["seed"])
     verify_prompt_changes(stage, receipt["seed"])
@@ -2801,9 +2801,9 @@ def verify_reopened_by_predictions(
     the new model exactly when its prediction is wrong; any other case it
     gets wrong must be parse-failure-only as the manifest records it, so a
     kept case needs the new model's prediction right. The staged references
-    are release 20261203's (verify_reference_pins), and the rule scores every
-    output, an excluded one included, so the exclusion record changes no
-    case's wrong models.
+    are the verified 2026-12-20 upgrade references (verify_reference_pins),
+    and the rule scores every output, an excluded one included, so the
+    exclusion record changes no case's wrong models.
     """
     from policybench.audit import _case_id
 
@@ -2948,7 +2948,7 @@ def check_prompt_changes(audit: Path, seeded: dict[str, str]) -> dict[str, list]
     """Only a case a new model joins, or one the base reworded since the
     seed, may change or appear.
 
-    The seed's prompts re-render byte-identically from release 20261203's
+    The seed's prompts re-render byte-identically from release 20261219's
     committed snapshot (SEED_RELEASE_COMMIT) and the pinned grounding, so an
     incumbent-only case whose prompt differs (or that is new) means an input
     changed under the carried-over verdicts, unless its reference explanation
@@ -3822,7 +3822,7 @@ def triage(args, bundle) -> None:
     rows, cases = annotation_frames(out, rejudged, decisions, amendments)
     # An amendment may not touch the adjudication sentence a case note carries.
     verify_adjudications_applied(rows, cases, decisions)
-    # Review r3, Q1: every kept case carries release 20261203's published
+    # Review r3, Q1: every kept case carries release 20261219's published
     # rows and case note, beside this release's decisions.
     verify_kept_annotations(rows, cases, rejudged, decisions)
     excluded = exclusion_keys(load_reference_exclusions(bundle / "us"))
@@ -3859,9 +3859,9 @@ def triage(args, bundle) -> None:
     print(f"Triage complete: {len(rows)} rows / {len(cases)} cases")
 
 
-# Review r1, M9: the sections check (a) holds to release 20261203 whole.
-# With the 2026-12-06 engine upgrade installed, policyengineBundles changes
-# only at us.model_version (2.165.7 -> 2.173.0); the other four stay identical.
+# Review r1, M9: the sections check (a) holds to release 20261219 whole.
+# With the 2026-12-20 engine upgrade installed, policyengineBundles changes
+# only at us.model_version (2.238.19 -> 2.239.12); the other four stay identical.
 BASE_RESTORED_SECTIONS = (
     "country",
     "scenarios",
@@ -3870,8 +3870,9 @@ BASE_RESTORED_SECTIONS = (
     "referenceExclusions",
 )
 
-# modelStats fields unchanged by the two moved scored references (0/57 models
-# hit within $1 of either old or new value on scenario_117 AR or scenario_122 MN).
+# modelStats fields unchanged by the 2026-12-20 engine upgrade on scenario_100
+# MT TANF, except ``exact`` for the two models in UPGRADE_EXACT_FLIP_SIGNS
+# (claude-fable-5.2 and gpt-6-astra, +0.003435 pp each).
 UPGRADE_STABLE_STATS = (
     "condition",
     "n",
@@ -3884,9 +3885,9 @@ UPGRADE_STABLE_STATS = (
     "totalTokens",
 )
 
-# scenarioPredictions cell fields that a moved scored reference (where no model
-# crosses the exact-match boundary) may change; prediction, scored, parsed,
-# exact, and explanation remain locked byte-for-byte.
+# scenarioPredictions cell fields that a moved scored reference may change;
+# prediction, scored, parsed, explanation, and exact (outside UPGRADE_FLIP_CELLS)
+# remain locked byte-for-byte.
 UPGRADE_VALUE_CELL_FIELDS = frozenset(
     {
         "groundTruth",
@@ -3912,21 +3913,23 @@ def base_restoration_problems(
     upgraded: frozenset[str] = frozenset(),
     limit: int = 8,
 ) -> list[str]:
-    """Where the release payload is not release 20261203's outside modelStats.
+    """Where the release payload is not release 20261219's outside modelStats.
 
     Review r1, M9. Checks country, scenarios, policyengineBundles, globalWeights
     and referenceExclusions, every incumbent's heatmap row, and every
-    incumbent's scenarioPredictions cell against release 20261203.
+    incumbent's scenarioPredictions cell against release 20261219.
 
-    Three kinds of case let fields differ, all as case ids (rejudged_cases'
+    Four kinds of case let fields differ, all as case ids (rejudged_cases'
     form):
     - ``reopened``: every annotation field (TEXT_CELL_FIELDS | CLASS_CELL_FIELDS)
     - ``decided`` (outside ``reopened``): CLASS_CELL_FIELDS | {"caseAnnotation"}
-    - ``upgraded`` (moved scored references from the 2026-12-06 engine upgrade):
-      policyengineBundles.us.model_version (2.165.7 -> 2.173.0), the heatmap row
-      metrics of upgraded variables (holding exact and n fixed), and the
-      upgraded cells' reference/error/score/annotation fields (holding
-      prediction, exact, scored and exclusion fields fixed).
+    - ``reworded_notes`` (outside ``reopened`` and ``decided``): {"caseAnnotation"}
+    - ``upgraded`` (moved scored references from the 2026-12-20 engine upgrade):
+      policyengineBundles.us.model_version (2.238.19 -> 2.239.12), the heatmap row
+      metrics of upgraded variables (holding n fixed, and exact fixed outside
+      UPGRADE_EXACT_FLIP_SIGNS), and the upgraded cells'
+      reference/error/score/annotation fields (holding prediction, scored,
+      exclusion fields, and exact outside UPGRADE_FLIP_CELLS fixed).
     Every other case keeps every field byte-for-byte. At most ``limit``.
     """
     from release_20261006 import CLASS_CELL_FIELDS, TEXT_CELL_FIELDS
@@ -4035,9 +4038,9 @@ def base_restoration_problems(
 
 def export_on_base_references(bundle: Path, live: dict) -> dict:
     """release_20261006.export_payload on a scratch copy of the bundle with
-    release 20261203's five reference files and reference explanations put back
+    release 20261219's five reference files and reference explanations put back
     (from git at BASE_COMMIT): the upgrade's scope export, proving zero
-    incumbent drift on release 20261203's references."""
+    incumbent drift on release 20261219's references."""
     import tempfile
 
     from release_20261006 import EXPORT_INPUTS, export_payload
@@ -4075,12 +4078,13 @@ def incumbent_drift(stats: list[dict], previous: dict[str, dict]) -> list[str]:
 
 def require_new_model_costs(stats: list[dict]) -> None:
     """Each new model's board row carries its cost: a finite costUsd above
-    zero, since each of the five is a paid model whose run gates 2 and 9
-    verified spend (review r1, r1-finish-4). PR #273's
+    zero, since every addition in MODELS (Gemini Helium) is a paid model whose
+    run gates 2 and 9 verified spend (review r1, r1-finish-4). PR #273's
     require_published_costs (freeze_snapshot.py) is not on main, so this is
-    its check for the five new rows; the incumbents' rows are release
-    20261111's byte for byte (incumbent_drift). Export prints each new row's
-    cost beside the spec's gated spend for the lead to compare."""
+    its check for the new row(s); incumbent rows match release 20261219 byte
+    for byte when restoring release 20261219's references
+    (export_on_base_references / incumbent_drift). Export prints each new
+    row's cost beside the spec's gated spend for the lead to compare."""
     import math
 
     rows = {row["model"]: row for row in stats}
@@ -4128,11 +4132,13 @@ def build_payload(
     """Compute and validate every export in a disposable copy of its inputs.
 
     ``reopened`` names the cases this release re-judged (rejudged_cases),
-    ``decided`` the cases it decides (decided_cases), and ``upgraded`` the
-    scored outputs moved by the 2026-12-06 engine upgrade (UPGRADED_CASES);
-    base_restoration_problems lets their fields differ from the base's as its
-    docstring says. All three are empty by default, so a caller that leaves
-    them out holds every case to the base."""
+    ``decided`` the cases it decides (decided_cases), ``reworded_notes`` the
+    queued wording-amendment notes applied outside reopened/decided cases
+    (queued_reworded_notes), and ``upgraded`` the scored outputs moved by the
+    2026-12-20 engine upgrade (UPGRADED_CASES); base_restoration_problems lets
+    their fields differ from the base's as its docstring says. All four are
+    empty by default, so a caller that leaves them out holds every case to the
+    base."""
     import tempfile
 
     from release_20261006 import EXPORT_INPUTS
@@ -4180,18 +4186,20 @@ def _build_payload_in_scratch(
 ) -> dict:
     """The payload export writes, built from ``bundle``; the one definition.
 
-    export_full_run's US payload must hold all 57 models. For a release, its
-    roster must be the base's incumbents plus the five additions, Fable 5's
-    usage is carried from ``live`` (CARRIED_USAGE), every model is scored on
-    RELEASE_SCORED outputs, and every new model's row carries a cost
-    (require_new_model_costs). With ``upgraded`` (the 2026-12-03 engine
-    upgrade), putting release 20261203's references back reproduces every
-    incumbent's modelStats byte for byte (export_on_base_references), every
-    incumbent's UPGRADE_STABLE_STATS (exact, n, coverage, cost, tokens,
-    latency) stays identical on the upgraded references, and
-    base_restoration_problems holds every unaffected section, heatmap row, and
-    cell to release 20261203 byte for byte. Without ``upgraded``, every
-    incumbent's modelStats must equal release 20261203 byte for byte.
+    export_full_run's US payload must hold all BOARD_MODELS (60) models. For a
+    release, its roster must be the base's 59 incumbents plus the Gemini Helium
+    addition, Fable 5's usage is carried from ``live`` (CARRIED_USAGE), every
+    model is scored on RELEASE_SCORED outputs, and every new model's row carries
+    a cost (require_new_model_costs). With ``upgraded`` (the 2026-12-20 engine
+    upgrade), putting release 20261219's references back reproduces every
+    incumbent's modelStats byte for byte (export_on_base_references); on the
+    upgraded references, every incumbent's UPGRADE_STABLE_STATS (n, coverage,
+    cost, tokens, latency, and exact outside UPGRADE_EXACT_FLIP_SIGNS) stays
+    identical while claude-fable-5.2 and gpt-6-astra move upward on exact
+    (+0.003435 pp each), and base_restoration_problems holds every unaffected
+    section, heatmap row, and cell to release 20261219 byte for byte. Without
+    ``upgraded``, every incumbent's modelStats must equal release 20261219 byte
+    for byte.
     """
     from policybench.dashboard_schema import validate_dashboard_payload
     from policybench.full_run_export import export_full_run
@@ -4230,7 +4238,7 @@ def _build_payload_in_scratch(
             base_drift = incumbent_drift(scoped_stats, previous)
             require(
                 not base_drift,
-                f"with release 20261203's references put back, incumbent "
+                f"with release 20261219's references put back, incumbent "
                 f"modelStats drift: {base_drift}",
             )
             by_model = {row["model"]: row for row in stats}
@@ -4267,7 +4275,7 @@ def _build_payload_in_scratch(
         )
         require(
             not restored,
-            f"the payload is not release 20261203's outside modelStats: {restored}",
+            f"the payload is not release 20261219's outside modelStats: {restored}",
         )
     errors = validate_dashboard_payload(payload, require_failure_annotations=not early)
     require(not errors, f"payload validation failed: {errors[:8]}")
@@ -4279,7 +4287,7 @@ def _build_payload_in_scratch(
 
 
 def verify_snapshot_reference_pins(snapshot: Path) -> None:
-    """Committed snapshot references equal release 20261203's before the freeze
+    """Committed snapshot references equal release 20261219's before the freeze
     and this release's upgraded pins after the freeze."""
     if live_pointer()["tag"] == RELEASE_TAG:
         verify_reference_pins(snapshot, "committed reference")
@@ -4467,20 +4475,21 @@ def export(args, bundle, live) -> dict:
     return payload
 
 
-# --- Engine upgrade: reference_audit/2026-12-03-engine-upgrade (2.165.7) ------
+# --- Engine upgrade: reference_audit/2026-12-20-engine-upgrade (2.239.12) -----
 #
 # Max, 2026-09-28: "we should be using the latest pe for this always!";
-# reaffirmed 2026-12-03 after the publication check found two scored outputs
-# moved on policyengine-us 2.165.5. --step install-references installs the
-# committed 2026-12-03-engine-upgrade build (policyengine-us 2.165.7) into the
-# stage, rewrites us_case_reference_explanations.csv deterministically from its
-# hand-corrected narratives for the two moved outputs, sets aside only verdicts
-# whose prompts changed, and re-runs prepare_audit in place.
+# applied 2026-12-20 after the publication check found scenario_100 Montana
+# TANF moved within $1 on policyengine-us 2.239.12. --step install-references
+# installs the committed 2026-12-20-engine-upgrade build (policyengine-us
+# 2.239.12) into the stage, rewrites us_case_reference_explanations.csv
+# deterministically from its hand-corrected narratives for the moved output,
+# sets aside only verdicts whose prompts changed, and re-runs prepare_audit in
+# place.
 
 CSV_NAME = "reference_outputs.csv"
 META_NAME = "reference_outputs.csv.meta.json"
 EXCLUSIONS_NAME = "reference_exclusions.json"
-# The reference files the 2026-12-03 build wrote and its publication check
+# The reference files the 2026-12-20 build wrote and its publication check
 # pins by sha256.
 BUILD_REFERENCE_FILES = (CSV_NAME, META_NAME, EXCLUSIONS_NAME)
 BUILD_REFERENCE_SHA256 = {
@@ -4711,7 +4720,7 @@ def _verify_newer_engine_comparison_csv(
 def verify_publication_record(
     root: Path | None = None, *, checked_on_or_after: str | None = None
 ) -> dict:
-    """The 2026-12-03 audit's publication check record agrees with its build.
+    """The 2026-12-20 audit's publication check record agrees with its build.
 
     The record must name RELEASE_ENGINE (with scored_differ absent when PyPI's
     newest is still RELEASE_ENGINE, or empty []) or a newer engine with
@@ -5216,7 +5225,7 @@ def main(argv=None) -> None:
         # The eleven run-folder gates pass again on these folders, and their
         # record is the one committed at HEAD.
         verify_run_gates(args.runs_root)
-        print("All copied run states qualify; resolving 20261111 base", flush=True)
+        print("All copied run states qualify; resolving 20261219 base", flush=True)
         base, reference, live = resolve_base(args)
         print("Base verified; folding copied additions", flush=True)
         stage.mkdir(parents=True, exist_ok=True)
@@ -5285,7 +5294,7 @@ def main(argv=None) -> None:
         if args.step != "bind-seed":
             stage_upgrade(stage)
         # Review r1, M7: at every later step the scoring source and the bundle
-        # keep their code-held pins: the 2026-12-03 upgraded references and
+        # keep their code-held pins: the 2026-12-20 upgraded references and
         # explanations.
         verify_reference_pins(stage / "scoring", "staged scoring")
         verify_reference_pins(bundle / "us", "staged reference")
