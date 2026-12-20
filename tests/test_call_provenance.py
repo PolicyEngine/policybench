@@ -1551,6 +1551,7 @@ def test_the_frozen_us_run_records_the_columns_only_for_terra_and_fable_52():
         "gpt-6.2-astra",
         "ergo-1.0",
         "gpt-6.3-astra",
+        "gemini-helium",
     )
     recording = frame["model"].isin(recorded)
     assert frame.loc[~recording, list(PROVENANCE)].isna().all().all()

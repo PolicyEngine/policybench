@@ -1582,7 +1582,7 @@ scenario_100,state_refundable_credits,164.45765686035156,
 scenario_100,local_income_tax,0.0,
 scenario_100,snap,8625.8896484375,
 scenario_100,ssi,0.0,
-scenario_100,tanf,6064.958984375,
+scenario_100,tanf,6063.95947265625,
 scenario_100,head_wic_eligible,0.0,0.0
 scenario_100,child1_wic_eligible,0.0,0.0
 scenario_100,child2_wic_eligible,0.0,0.0

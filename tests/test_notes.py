@@ -201,6 +201,10 @@ SUPERSEDED_RELEASES = {
     # Superseded by dashboard-data-20261219, which adds GPT-6.3 Astra, moves
     # the US references to policyengine-us 2.238.19, and excludes 93 outputs.
     "dashboard-data-20261206": "2026-12-06",
+    # Superseded by dashboard-data-20261220, which adds Gemini Helium, moves
+    # the US references to policyengine-us 2.239.12, and applies 12 queued
+    # wording amendments.
+    "dashboard-data-20261219": "2026-12-19",
 }
 # The frozen release's board snapshot is its manifest's snapshot date.
 CURRENT_RELEASE_SNAPSHOT = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())[
@@ -233,6 +237,10 @@ RELEASE_20261027_COMMIT = "875fe1f6f59f4d584b500ca193b60838d3bdf14c"
 RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c"
 # The squash merge of #326, which froze release dashboard-data-20261203.
 RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
+# The squash merge of #329, which froze release dashboard-data-20261206.
+RELEASE_20261206_COMMIT = "4246d1217d4a58cdf409789c03567c9a30a80fdd"
+# The squash merge of #425, which froze release dashboard-data-20261219.
+RELEASE_20261219_COMMIT = "842eaa57e44a49ad6f8a317e8b7829b9f0c9f950"
 RELEASE_COMMITS = {
     "dashboard-data-20260929": RELEASE_20260929_COMMIT,
     "dashboard-data-20260930": RELEASE_20260930_COMMIT,
@@ -243,6 +251,8 @@ RELEASE_COMMITS = {
     RELEASE_20261027: RELEASE_20261027_COMMIT,
     "dashboard-data-20261111": RELEASE_20261111_COMMIT,
     "dashboard-data-20261203": RELEASE_20261203_COMMIT,
+    "dashboard-data-20261206": RELEASE_20261206_COMMIT,
+    "dashboard-data-20261219": RELEASE_20261219_COMMIT,
 }
 
 
@@ -8135,6 +8145,194 @@ def test_release_20261206_note() -> None:
         sum(adjs[cid].get("reference_verdict") == "affirmed" for cid in flagged)
         == (facts["flaggedAffirmed"])
     )
+
+    # Links resolve to committed paths.
+    for entry in note["data"]:
+        href = entry["href"]
+        for prefix in (
+            "https://github.com/PolicyEngine/policybench/blob/main/",
+            "https://github.com/PolicyEngine/policybench/tree/main/",
+        ):
+            if href.startswith(prefix):
+                assert (ROOT / href.removeprefix(prefix)).exists(), href
+
+
+HELIUM_NOTE = "2026-12-20-gemini-helium-joins-the-board"
+RELEASE_20261220 = "dashboard-data-20261220"
+
+
+def test_release_20261220_note() -> None:
+    """The 2026-12-20 Gemini Helium release note's scores, ranks, run telemetry,
+    miss breakdown, policyengine-us 2.239.12 upgrade, judge provenance, queued
+    wording clause, and committed links follow from the frozen
+    dashboard-data-20261220 snapshot and dashboard-data-20261219."""
+    from policybench.paper_results import PaperResults
+
+    note = _note(HELIUM_NOTE)
+    facts = note["facts"]
+    if not _recompute_against_frozen_snapshot(note):
+        return
+
+    assert note["release"] == RELEASE_20261220
+    assert note["boardSnapshot"] == facts["snapshotDate"] <= note["date"]
+    assert note["slug"].startswith(note["date"])
+
+    r = PaperResults()
+    board = r.model_stats
+    by_model = {row["model"]: row for row in board}
+    ranks = {row["model"]: index + 1 for index, row in enumerate(board)}
+    by_w1 = sorted(
+        board, key=lambda row: (-row["within1pct"], -row["exact"], row["model"])
+    )
+    w1_ranks = {row["model"]: index + 1 for index, row in enumerate(by_w1)}
+    by_score = sorted(board, key=lambda row: (-row["score"], row["model"]))
+    bounded_ranks = {row["model"]: index + 1 for index, row in enumerate(by_score)}
+
+    def one(v: float) -> float:
+        return _display_one_decimal(v)
+
+    assert facts["nModels"] == len(board) == 60
+    assert facts["heliumExact"] == one(by_model["gemini-helium"]["exact"])
+    assert facts["heliumRank"] == ranks["gemini-helium"] == 1
+    assert facts["heliumWithin1"] == one(by_model["gemini-helium"]["within1pct"])
+    assert facts["heliumWithin1Rank"] == w1_ranks["gemini-helium"] == 2
+    assert facts["heliumBounded"] == f"{by_model['gemini-helium']['score']:.1f}"
+    assert facts["heliumBoundedRank"] == bounded_ranks["gemini-helium"] == 2
+    assert facts["solExact"] == one(by_model["gpt-6-sol"]["exact"])
+    assert facts["solRank"] == ranks["gpt-6-sol"] == 2
+    assert (
+        facts["heliumLeadSol"]
+        == f"{by_model['gemini-helium']['exact'] - by_model['gpt-6-sol']['exact']:.2f}"
+    )
+    assert facts["hydrogenExact"] == one(by_model["gemini-4-hydrogen"]["exact"])
+    assert facts["hydrogenRank"] == ranks["gemini-4-hydrogen"] == 3
+    helium_exact = by_model["gemini-helium"]["exact"]
+    assert facts["heliumLeadHydrogen"] == (
+        f"{helium_exact - by_model['gemini-4-hydrogen']['exact']:.2f}"
+    )
+    assert facts["hydrogenWithin1"] == one(by_model["gemini-4-hydrogen"]["within1pct"])
+    assert facts["hydrogenBounded"] == f"{by_model['gemini-4-hydrogen']['score']:.1f}"
+    assert facts["astra62Exact"] == one(by_model["gpt-6.2-astra"]["exact"])
+    assert facts["astra62Rank"] == ranks["gpt-6.2-astra"] == 4
+    assert facts["astra63Exact"] == one(by_model["gpt-6.3-astra"]["exact"])
+    assert facts["astra63Rank"] == ranks["gpt-6.3-astra"] == 5
+    assert facts["sol62Exact"] == one(by_model["gpt-6.2-sol"]["exact"])
+    assert facts["sol62Rank"] == ranks["gpt-6.2-sol"] == 6
+    assert facts["opusExact"] == one(by_model["claude-opus-5.5"]["exact"])
+    assert facts["opusRank"] == ranks["claude-opus-5.5"] == 7
+    assert facts["neonRank"] == ranks["gemini-4-neon"]
+    assert facts["carbonRank"] == ranks["gemini-4-carbon"]
+    assert facts["heliumCost"] == f"{by_model['gemini-helium']['costUsd']:.2f}"
+    assert (
+        facts["heliumCostPerHh"] == f"{by_model['gemini-helium']['costUsd'] / 100:.4f}"
+    )
+    assert (
+        facts["heliumMedianSeconds"]
+        == f"{by_model['gemini-helium']['latencySeconds']:.1f}"
+    )
+    assert facts["hydrogenCost"] == f"{by_model['gemini-4-hydrogen']['costUsd']:.2f}"
+    assert (
+        facts["hydrogenMedianSeconds"]
+        == f"{by_model['gemini-4-hydrogen']['latencySeconds']:.1f}"
+    )
+    assert facts["solCost"] == f"{by_model['gpt-6-sol']['costUsd']:.2f}"
+    assert facts["solMedianSeconds"] == f"{by_model['gpt-6-sol']['latencySeconds']:.1f}"
+
+    # Scored hits and misses by output group.
+    sp = r.dashboard["scenarioPredictions"]
+    scored_count = hits = misses = 0
+    miss_by_group: Counter[str] = Counter()
+    for vmap in sp.values():
+        for var, mmap in vmap.items():
+            row = mmap["gemini-helium"]
+            if row.get("scored") is False:
+                continue
+            scored_count += 1
+            if row["exact"] == 100:
+                hits += 1
+            else:
+                misses += 1
+                miss_by_group[var] += 1
+    assert scored_count == facts["scoredOutputs"] == 1841
+    assert hits == facts["heliumExactHits"] == 1807
+    assert misses == facts["heliumMisses"] == 34
+    assert miss_by_group["state_refundable_credits"] == facts["heliumMissStateCredits"]
+    assert (
+        miss_by_group["state_income_tax_before_refundable_credits"]
+        == facts["heliumMissStateTax"]
+    )
+    assert miss_by_group["free_school_meals_eligible"] == facts["heliumMissFreeMeals"]
+    assert miss_by_group["snap"] == facts["heliumMissSnap"]
+    assert (
+        sum(v for k, v in miss_by_group.items() if k.endswith("_medicaid_eligible"))
+        == facts["heliumMissMedicaid"]
+    )
+    assert (
+        miss_by_group["federal_income_tax_before_refundable_credits"]
+        == facts["heliumMissFedTax"]
+    )
+
+    # Compare incumbents against dashboard-data-20261219.
+    then_payload = _payload_at(_release_root("dashboard-data-20261219"))
+    then_rows = [
+        row for row in then_payload["modelStats"] if row["condition"] == "no_tools"
+    ]
+    then_order = [
+        row["model"]
+        for row in sorted(
+            then_rows, key=lambda x: (-x["exact"], -x["score"], x["model"])
+        )
+    ]
+    then_exact = {row["model"]: row["exact"] for row in then_rows}
+    incumbent_order = [row["model"] for row in board if row["model"] != "gemini-helium"]
+    assert incumbent_order == then_order
+    changed_exact = {
+        model
+        for model, old_exact in then_exact.items()
+        if abs(by_model[model]["exact"] - old_exact) > 1e-12
+    }
+    assert changed_exact == {"claude-fable-5.2", "gpt-6-astra"}
+
+    # Engine upgrade 2.238.19 -> 2.239.12 and PyPI check.
+    meta = _load_json(REFERENCE_META_PATH)
+    last_rev = meta["revisions"][-1]
+    assert last_rev["kind"] == "engine_upgrade"
+    assert last_rev["engine_version"] == f"policyengine-us {facts['engineVersion']}"
+    assert facts["previousEngine"] == r.previous_policyengine_us_version
+    assert (
+        facts["excludedRechecked"] == len(last_rev["excluded_outputs_rechecked"]) == 18
+    )
+    excluded = _load_json(EXCLUSIONS_PATH)["exclusions"]
+    assert facts["excluded"] == len(excluded) == 143
+    assert (
+        facts["excludedHouseholds"] == len({e["scenario_id"] for e in excluded}) == 62
+    )
+    (mt_chg,) = last_rev["changed"]
+    assert (mt_chg["scenario_id"], mt_chg["variable"]) == ("scenario_100", "tanf")
+    assert facts["mtTanfPrev"] == f"{mt_chg['previous']:,.2f}"
+    assert facts["mtTanfNew"] == f"{mt_chg['regenerated']:,.2f}"
+    timing = _load_json(
+        ROOT
+        / "reference_audit/2026-12-20-engine-upgrade/verification/sweep_timing.json"
+    )
+    assert (
+        timing["pypi"]["wheel_uploaded_at_utc"][facts["engineVersion"]][11:16] + " UTC"
+        == facts["uploadedUtc"]
+    )
+    assert timing["pypi"]["read_at_utc"][:10] == facts["checkedOn"]
+    assert timing["pypi"]["read_at_utc"][11:16] + " UTC" == facts["checkedUtc"]
+    assert timing["pypi"]["newest_at_read"] == facts["engineVersion"]
+
+    # Judge provenance & adjudications.
+    prov = _load_json(ROOT / "docs/helium/judge_provenance.json")
+    assert len(prov["verdicts"]) == facts["newJudgments"] == 96
+    assert {v["judged_at_utc"][:10] for v in prov["verdicts"]} == {facts["judgedOn"]}
+    assert (
+        facts["carriedJudgments"] + facts["newJudgments"] == facts["totalJudgedCases"]
+    )
+    assert facts["totalJudgedCases"] == 682
+    adjs = _load_json(ADJUDICATIONS_PATH)["adjudications"]
+    assert len(adjs) == facts["adjudications"] == 150
 
     # Links resolve to committed paths.
     for entry in note["data"]:

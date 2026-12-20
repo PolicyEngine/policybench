@@ -94,6 +94,7 @@ OCTOBER_UPGRADE_AUDITS = (
     "reference_audit/2026-12-12-engine-upgrade",
     "reference_audit/2026-12-17-engine-upgrade",
     "reference_audit/2026-12-18-engine-upgrade",
+    "reference_audit/2026-12-20-engine-upgrade",
 )
 OCTOBER_UPGRADE_AUDIT = OCTOBER_UPGRADE_AUDITS[-1]
 OCTOBER_SWEEP_TIMING = (
@@ -746,6 +747,7 @@ MODEL_DISPLAY_NAMES = {
     "gemini-4-carbon": "Gemini 4 Carbon",
     "gemini-4-hydrogen": "Gemini 4 Hydrogen",
     "gemini-4-neon": "Gemini 4 Neon",
+    "gemini-helium": "Gemini Helium",
     "gpt-6.2-astra": "GPT-6.2 Astra",
     "gpt-6.3-astra": "GPT-6.3 Astra",
     "gpt-6.2-sol": "GPT-6.2 Sol",
@@ -765,7 +767,7 @@ MODEL_DISPLAY_NAMES = {
     "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash Lite Preview",
 }
 
-_PENDING_MODEL_NAMES = {"gemini-helium": "Gemini Helium"}
+_PENDING_MODEL_NAMES: dict[str, str] = {}
 
 # Human-readable labels for the amount outputs the prose names by hand. Person
 # eligibility flags and the remaining amount outputs fall back to a humanized

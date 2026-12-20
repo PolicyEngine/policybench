@@ -738,15 +738,6 @@ wheels = [
 ]
 
 [[package]]
-name = "dpath"
-version = "2.2.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b5/ce/e1fd64d36e4a5717bd5e6b2ad188f5eaa2e902fde871ea73a79875793fc9/dpath-2.2.0.tar.gz", hash = "sha256:34f7e630dc55ea3f219e555726f5da4b4b25f2200319c8e6902c394258dd6a3e", size = 28266, upload-time = "2024-06-12T22:08:03.686Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/05/d1/8952806fbf9583004ab479d8f58a9496c3d35f6b6009ddd458bdd9978eaf/dpath-2.2.0-py3-none-any.whl", hash = "sha256:b330a375ded0a0d2ed404440f6c6a715deae5313af40bbb01c8a41d891900576", size = 17618, upload-time = "2024-06-12T22:08:01.881Z" },
-]
-
-[[package]]
 name = "et-xmlfile"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2283,7 +2274,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "ptyprocess" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -2363,7 +2354,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.0" },
     { name = "policyengine", specifier = "==6.1.2" },
     { name = "policyengine-uk", specifier = "==2.126.7" },
-    { name = "policyengine-us", specifier = "==2.238.19" },
+    { name = "policyengine-us", specifier = "==2.239.12" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2392,10 +2383,9 @@ wheels = [
 
 [[package]]
 name = "policyengine-core"
-version = "3.42.0"
+version = "3.49.31"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dpath" },
     { name = "h5py" },
     { name = "huggingface-hub" },
     { name = "ipython" },
@@ -2406,15 +2396,15 @@ dependencies = [
     { name = "plotly" },
     { name = "psutil" },
     { name = "pytest" },
+    { name = "python-dateutil" },
     { name = "pyvis" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "sortedcontainers" },
-    { name = "standard-imghdr" },
-    { name = "wheel" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/78/30/b635fca1231db1000a68cc25327731170653bc4bee6bd9756c4079cc2bc7/policyengine_core-3.42.0.tar.gz", hash = "sha256:34feeb4bb88d075b11816ac0eb798b3726232f4c6fef03340f7517519f164dfa", size = 933380, upload-time = "2026-12-03T19:19:13.133Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/10/a4/a543a20b1ed1c524f268c0281cfd5a37bc7a53c53a9c64be65cb3da3c0d7/policyengine_core-3.49.31.tar.gz", hash = "sha256:d63d66e85d6e97a60e6e2c0c98b2726035871675790a443f9f6344340dc29985", size = 1490174, upload-time = "2026-12-20T01:12:58.116Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/f2/31c0fae6e9af4f0512e79bb02e2c72431e257defc94f5797602db05c8087/policyengine_core-3.42.0-py3-none-any.whl", hash = "sha256:b82e45c4274d67049d9e58a05e65de0fbe393dc16666c3fd36b7f835ad4264f1", size = 361580, upload-time = "2026-12-03T19:19:11.38Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/44/2fbb980c1c7d43c3a39f238436e435b682c0a0d6fece0d755e0bcdd1a35e/policyengine_core-3.49.31-py3-none-any.whl", hash = "sha256:6b516567d5f774681768dfcc2653e7460fe5bc36f05db46e973c42434741930e", size = 466815, upload-time = "2026-12-20T01:12:56.071Z" },
 ]
 
 [[package]]
@@ -2434,7 +2424,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-us"
-version = "2.238.19"
+version = "2.239.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microdf-python" },
@@ -2444,9 +2434,9 @@ dependencies = [
     { name = "tables" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/7b/047e92461a1bc46c776305bc1c26806d977bb842994e27e85bffba21a88f/policyengine_us-2.238.19.tar.gz", hash = "sha256:c7ee85cc4e464dc1914ea03f499cfa6aa8374e02a0c485f7b17ce51f8cebf48f", size = 9204871, upload-time = "2026-12-19T11:28:23.149Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9e/92/dfd31c3bcc2f017e8c1a1fedee397928edee5d76cf1912138f7fb71ea22d/policyengine_us-2.239.12.tar.gz", hash = "sha256:88f33e9fdd2117a882377c68fff45e846f96682bcd2be0269b30b93d05df611e", size = 9317133, upload-time = "2026-12-20T12:31:04.525Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/92/73098b5ec8c9cbf93c67cad353f9696db9d07acfb75d983ac65228cde634/policyengine_us-2.238.19-py3-none-any.whl", hash = "sha256:efda12eb4a7c6074228882858dd4a264431a9dacae36f9758f61658dc3618802", size = 19328068, upload-time = "2026-12-19T11:28:19.748Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/37/5906730ce857253f54847c85456f224a2afc8c06c9db030ba979325ec138/policyengine_us-2.239.12-py3-none-any.whl", hash = "sha256:4b11a239fab23743d34b13499a621fdd09194e9690d6d581dd20e9c0f2697de6", size = 19515634, upload-time = "2026-12-20T12:31:01.224Z" },
 ]
 
 [[package]]
@@ -3291,15 +3281,6 @@ wheels = [
 ]
 
 [[package]]
-name = "standard-imghdr"
-version = "3.13.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1a/8d/ab2620fbe2e348483c9cb776c3b7b3cc407899291a041d7fa026469b7cd1/standard_imghdr-3.13.0.tar.gz", hash = "sha256:8d9c68058d882f6fc3542a8d39ef9ff94d2187dc90bd0c851e0902776b7b7a42", size = 5511, upload-time = "2024-10-30T16:01:36.412Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/cb/e1da7e340586a078404c7e4328bfefc930867ace8a9a55916fd220cf9547/standard_imghdr-3.13.0-py3-none-any.whl", hash = "sha256:30a1bff5465605bb496f842a6ac3cc1f2131bf3025b0da28d4877d6d4b7cc8e9", size = 4639, upload-time = "2024-10-30T16:01:13.829Z" },
-]
-
-[[package]]
 name = "tables"
 version = "3.11.1"
 source = { registry = "https://pypi.org/simple" }
@@ -3682,18 +3663,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a5/8f/aea9c71cc92bf9b6cc0f7f70df8f0b420636b6c96ef4feee1e16f80f75dd/websockets-16.0-pp311-pypy311_pp73-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:0298d07ee155e2e9fda5be8a9042200dd2e3bb0b8a38482156576f863a9d457c", size = 176968, upload-time = "2026-01-10T09:23:41.031Z" },
     { url = "https://files.pythonhosted.org/packages/9a/3f/f70e03f40ffc9a30d817eef7da1be72ee4956ba8d7255c399a01b135902a/websockets-16.0-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:a653aea902e0324b52f1613332ddf50b00c06fdaf7e92624fbf8c77c78fa5767", size = 178735, upload-time = "2026-01-10T09:23:42.259Z" },
     { url = "https://files.pythonhosted.org/packages/6f/28/258ebab549c2bf3e64d2b0217b973467394a9cea8c42f70418ca2c5d0d2e/websockets-16.0-py3-none-any.whl", hash = "sha256:1637db62fad1dc833276dded54215f2c7fa46912301a24bd94d45d46a011ceec", size = 171598, upload-time = "2026-01-10T09:23:45.395Z" },
-]
-
-[[package]]
-name = "wheel"
-version = "0.46.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "packaging" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/89/24/a2eb353a6edac9a0303977c4cb048134959dd2a51b48a269dfc9dde00c8a/wheel-0.46.3.tar.gz", hash = "sha256:e3e79874b07d776c40bd6033f8ddf76a7dad46a7b8aa1b2787a83083519a1803", size = 60605, upload-time = "2026-01-22T12:39:49.136Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/22/b76d483683216dde3d67cba61fb2444be8d5be289bf628c13fc0fd90e5f9/wheel-0.46.3-py3-none-any.whl", hash = "sha256:4b399d56c9d9338230118d705d9737a2a468ccca63d5e813e2a4fc7815d8bc4d", size = 30557, upload-time = "2026-01-22T12:39:48.099Z" },
 ]
 
 [[package]]

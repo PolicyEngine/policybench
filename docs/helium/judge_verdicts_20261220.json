@@ -1,0 +1,527 @@
+{
+ "note": "The verdicts release dashboard-data-20261220's adjudication entries name on the cases this release re-opened: for each committed decision on such a case, the case's verdict in the exported stage, read by scripts/date_helium_judge_verdicts.py from verdict.json and its sha256-bound verdict.meta.json. The verdict each restatement replaced is release 20261219's entry (git show 842eaa57e44a:annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_adjudications.json).",
+ "release": "dashboard-data-20261220",
+ "base_commit": "842eaa57e44a49ad6f8a317e8b7829b9f0c9f950",
+ "cases": {
+  "us__scenario_005__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:10:12.526125+00:00",
+   "verdict_sha256": "9d9433cd0863894818d37dfc2ecd83be04efe40a9879a189870f450c84d8166a"
+  },
+  "us__scenario_005__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:15:02.291691+00:00",
+   "verdict_sha256": "3a628e3125d81bd3b638306bc414ac88d65ec15fd728981d84b7d638de830f1f"
+  },
+  "us__scenario_007__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:10:54.153872+00:00",
+   "verdict_sha256": "e3613dfc72a1771f81d91e12189bec1a41acbdd52aa32973c8df08e65f96c394"
+  },
+  "us__scenario_007__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:16:54.982035+00:00",
+   "verdict_sha256": "1b08a60bf613ce8e7c77500d4a77b4b8b88c7d1e15430893c4264b748cd3f971"
+  },
+  "us__scenario_008__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_later_law",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:20:02.892869+00:00",
+   "verdict_sha256": "60a8452db0ace1141361461d65dcbb28d874c201d4bee04e9902b5d23aaad3b7"
+  },
+  "us__scenario_015__local_income_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "prompt_ambiguity",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:23:17.428481+00:00",
+   "verdict_sha256": "b234face2b01a07dbd85266de4973a8b01bebb8e9e18b4d55070cdfb9d3a1c4a"
+  },
+  "us__scenario_018__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:24:01.440120+00:00",
+   "verdict_sha256": "aa1be784c448be2b0667d5e7896a12b2b6ef18d14c8fa973c158ebda5a92cea1"
+  },
+  "us__scenario_020__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:25:53.447594+00:00",
+   "verdict_sha256": "67cf4a3552104011ae54682ccc3ad7816a0e6359f57dd8d236997bcb9fb20cd4"
+  },
+  "us__scenario_022__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:31:23.741006+00:00",
+   "verdict_sha256": "2cc376baa3b9ff558056da1ca8c26d096513b4d149fd2fc5287a45316e6e9ebc"
+  },
+  "us__scenario_022__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:30:58.719062+00:00",
+   "verdict_sha256": "8503f1ac8d93960fbeed42f42a867edc294cfcb7c1726fbc5577739a1d6416a8"
+  },
+  "us__scenario_023__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:33:11.610291+00:00",
+   "verdict_sha256": "8eb4edfac76113b43eaf0b1bc207c70b5702fc0c460a9639dac56d5c0b13bc34"
+  },
+  "us__scenario_023__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:33:14.876982+00:00",
+   "verdict_sha256": "c65a4ceb01f1e4c3db624e1f50a00c33ab5253df34668bccedebce888fd4cf1f"
+  },
+  "us__scenario_023__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:35:04.487947+00:00",
+   "verdict_sha256": "2ac154e557e1be2cee89d4503ed97a230d603fcc9d7e3a5800904ea40af5d8c5"
+  },
+  "us__scenario_025__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:35:02.813624+00:00",
+   "verdict_sha256": "77533aeaec1070aa4bb329331f1abefcdf77345a0e314a334f1cdb635352e74a"
+  },
+  "us__scenario_028__federal_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:40:13.882904+00:00",
+   "verdict_sha256": "4e761b24d444feee0a05d8544699e8151d3e7fa11b75e2fe9694aff257b50cdc"
+  },
+  "us__scenario_033__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:43:32.560839+00:00",
+   "verdict_sha256": "bb4be3932bf5525625c28e22b7b63b49dbf7f7d263214928c037f7006b268c40"
+  },
+  "us__scenario_042__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:46:05.962844+00:00",
+   "verdict_sha256": "950cceb3bebe4f20c345c93857681c16ebb6545168647c08d7d95aae11074442"
+  },
+  "us__scenario_046__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:45:53.732550+00:00",
+   "verdict_sha256": "d5e5153b15d5405a45b2771afc9c96ef3ec73148da25ece93fdf125ac261879d"
+  },
+  "us__scenario_049__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:48:21.901795+00:00",
+   "verdict_sha256": "fa471b063a493a9686b271cdda7f294d9dc7d57681626000607df149b23130f9"
+  },
+  "us__scenario_052__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T12:49:55.765541+00:00",
+   "verdict_sha256": "593c5451d544e9231ed57df7b60eeedb1969d234923cd45c9e1befa120bd7c2d"
+  },
+  "us__scenario_053__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:51:18.141287+00:00",
+   "verdict_sha256": "ca841bdef4eec96bc83f184df1c5d8fa57aa0853c5842cf33a0d9a8af9ab5d2a"
+  },
+  "us__scenario_053__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:51:44.801658+00:00",
+   "verdict_sha256": "77bb70f6ef65874cd84961cceee52b17d033dbcc4e73dab71482626f18046cae"
+  },
+  "us__scenario_056__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_model_issue_fixed",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T12:55:45.375916+00:00",
+   "verdict_sha256": "f59c34b44b1f8132431668c25c385cedb2c119d86ec620a3fe7f725a0a9680a4"
+  },
+  "us__scenario_056__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_engine_defect",
+   "case_failure_subtype": "credit_phaseout",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T12:54:57.789718+00:00",
+   "verdict_sha256": "da3c007e8bccc6f490ddfe2dac67a678e36643e6f58748c5d15c9aaf6db88a72"
+  },
+  "us__scenario_057__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_model_issue_fixed",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T13:00:48.403658+00:00",
+   "verdict_sha256": "8c21a2f327c90d9187b2496a480abd51df097ead16feda08225d9bf1bb4346cd"
+  },
+  "us__scenario_057__ssi": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T12:57:47.632809+00:00",
+   "verdict_sha256": "7411ba67c3b65e3ebd1a87d01d121ad850c4ad0b80ea9dcf1112cb9f5ce28331"
+  },
+  "us__scenario_064__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:03:10.992721+00:00",
+   "verdict_sha256": "337804fceab834e162e6bc3b3fc7cdf6b87f0e616bd863f7c463dc5827273f0f"
+  },
+  "us__scenario_064__ssi": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:04:30.514348+00:00",
+   "verdict_sha256": "eae6022839f3efccb58726df6ef81d0ea19a5ed38d2f31bde7ad5fd12609184b"
+  },
+  "us__scenario_064__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T13:09:26.835909+00:00",
+   "verdict_sha256": "a4b08d534a2017349c6598738683a435a6c3f19de0f04f1856ec1fdbc5d4ac26"
+  },
+  "us__scenario_067__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:11:05.903263+00:00",
+   "verdict_sha256": "14910e1d979dd50751eddb693a0ad7616aef2fa3a7c0c6d648133859cf2b1ccf"
+  },
+  "us__scenario_067__local_income_tax": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "prompt_ambiguity",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:10:50.672039+00:00",
+   "verdict_sha256": "1facafafd1b339fb6c9e0e7e60dd3ea51cea037e24c0e672d8778cca4bf7249c"
+  },
+  "us__scenario_067__ssi": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_data_issue_fixed",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T13:13:08.691017+00:00",
+   "verdict_sha256": "b14937cbf109f336bcd2f5540574d8f005b6389b6d4a2307a072ef606c616e6e"
+  },
+  "us__scenario_073__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:13:44.755546+00:00",
+   "verdict_sha256": "58623101d8689045101d394720c406c71be1b5f77d12c52d27a085ec0ae81e43"
+  },
+  "us__scenario_074__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:13:56.347402+00:00",
+   "verdict_sha256": "0412f51582edc9ee0d3bc0126d4cd3cd92f615810cdca59dd0ae2f0384089293"
+  },
+  "us__scenario_076__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:16:39.812702+00:00",
+   "verdict_sha256": "5874d9febab2fa7e7da16cd81f9a9cfd2e9f95ad9d82be11b889b599a3aebde7"
+  },
+  "us__scenario_078__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:15:50.475540+00:00",
+   "verdict_sha256": "8119299384d202e3ffa98a76ad98cd8bef6e94e283dfa59bdf21b86f63c56854"
+  },
+  "us__scenario_079__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:17:23.364761+00:00",
+   "verdict_sha256": "db2f878fdf6bc7878e2bf256b2fd6c536e13ccbde327f8be44aec546da315838"
+  },
+  "us__scenario_080__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "categorical_eligibility",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T13:21:41.868872+00:00",
+   "verdict_sha256": "c078ce25e07a1cb6d6108256f7db6b20f285d6974ffeb3f263c1c2f722cd3b81"
+  },
+  "us__scenario_081__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:21:11.144387+00:00",
+   "verdict_sha256": "a877cfe2d0b2ed48f15b27660b79e437e72971e94e8828dd6d1d1ded770b4f1a"
+  },
+  "us__scenario_081__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:23:37.467302+00:00",
+   "verdict_sha256": "5dee250dde3da340c4d8a1c0ec96af73d0053140352bbad5cc3d63848fc3eb52"
+  },
+  "us__scenario_082__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:23:52.610959+00:00",
+   "verdict_sha256": "e29580729f8f9775a52ac93109db00606d11033110052fb0b4907e808f921766"
+  },
+  "us__scenario_084__head_medicare_eligible": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:28:57.183201+00:00",
+   "verdict_sha256": "28805db5be901c66c4aaffc64400c7698ce11bf1f5e55df32854749f581f1a1a"
+  },
+  "us__scenario_086__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:30:59.999149+00:00",
+   "verdict_sha256": "a2ae4559bcb842323af9555e7b0e0e67332ce6858d88ffb761a97798c796e4ea"
+  },
+  "us__scenario_086__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:32:48.982960+00:00",
+   "verdict_sha256": "1813b48864e505fe8453dcc171fd54aa88614fb85d604c514949eea9fd4c264d"
+  },
+  "us__scenario_091__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:32:57.515841+00:00",
+   "verdict_sha256": "e8fc19a7b67bcce9da9ae74ac4fdf192f6a5b8a8ce62fda2e11c02cf21c42d00"
+  },
+  "us__scenario_093__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:35:33.049811+00:00",
+   "verdict_sha256": "def605d78d27254272a6e96599677106a937a1b53046ef01b808602ba80c769d"
+  },
+  "us__scenario_093__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:35:58.014176+00:00",
+   "verdict_sha256": "037d7e91aa8c65d847a0b9d0ea0bfe4048ef8825b99ea17337733e875ec6ba46"
+  },
+  "us__scenario_099__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:40:25.496045+00:00",
+   "verdict_sha256": "16da500b3c788e2eaf639318f05245eab2cba107ef9f2d1874b84bc2fd15faa2"
+  },
+  "us__scenario_099__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:43:26.937481+00:00",
+   "verdict_sha256": "3f4d22ee5aa3740221e4b12406b6f1eba754bf4d8784c5ab0c983e032b8ada25"
+  },
+  "us__scenario_100__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:42:26.966592+00:00",
+   "verdict_sha256": "3a8522e1d4856ea82eb3835a472f0dd977a521caa2a30a5adb56a6c5e4634e62"
+  },
+  "us__scenario_101__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:45:14.510906+00:00",
+   "verdict_sha256": "626d6551e87f0bdc3a9966e5e1ce3b87dda99ee480f0d5b6986be8ef13b0da99"
+  },
+  "us__scenario_108__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "reference_engine_defect",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T13:48:28.896904+00:00",
+   "verdict_sha256": "8fdcc70f8fecede367686474afd40bba54da621450476351579c62b4a6376248"
+  },
+  "us__scenario_110__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:48:29.664004+00:00",
+   "verdict_sha256": "82f7e14f767dbb59f2a224a101fe871bb7c70f50ba4ad0871ac6c641538d500a"
+  },
+  "us__scenario_110__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "thresholds_rates",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:50:24.865369+00:00",
+   "verdict_sha256": "9a283eb20e8aaad107e51d588319a8a3eab6cc496ca2d5f9e493a881d88d0c1b"
+  },
+  "us__scenario_114__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:50:48.335334+00:00",
+   "verdict_sha256": "507b336d86040e6c8dd44bf278a33fffed5135d07bbd1bc59b28b6e003c8366d"
+  },
+  "us__scenario_114__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:53:16.348430+00:00",
+   "verdict_sha256": "ccfeffefa941baa3d1914ff508e57e97e06299b6a5a6b134fdb39a5af44f450d"
+  },
+  "us__scenario_118__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:57:43.523423+00:00",
+   "verdict_sha256": "5086e603656e26508412b578ec995eb0902ce8543beffac7a09cf34fe8125195"
+  },
+  "us__scenario_118__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": true,
+   "judged_at_utc": "2026-12-20T14:00:15.539420+00:00",
+   "verdict_sha256": "05b110814230f4b460f87abe1c9d7edd9d2ce1bdfd093cc67576ac7a9c26d24a"
+  },
+  "us__scenario_119__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T13:59:16.907560+00:00",
+   "verdict_sha256": "df3d821394b1b06f8ef0673a70b97a179cf4191966c6ec8dbae6841618529c75"
+  },
+  "us__scenario_120__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "taxable_income_or_deductions",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T14:03:42.319949+00:00",
+   "verdict_sha256": "82172a5577791d1b89468770d3876b19f679f179b4cd046a752074214148844c"
+  },
+  "us__scenario_121__snap": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "age_disability",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T14:05:08.547217+00:00",
+   "verdict_sha256": "9ad32f600a40a89c6b68acd849a288f991d0decc243bb640b74de9bd9424fec9"
+  },
+  "us__scenario_122__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T14:05:24.794293+00:00",
+   "verdict_sha256": "f6b51e46ea9d4e0d8d31b1a4e342b51a5bfcb049292f2d9804293a730c82a777"
+  },
+  "us__scenario_122__state_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "state_local_rule",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T14:05:57.110740+00:00",
+   "verdict_sha256": "1fdb4a300fddfe4d95a6fdcc5b255c06e1d42134af76c37d75ad3fc1e9a866a9"
+  },
+  "us__scenario_123__federal_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T14:09:04.442993+00:00",
+   "verdict_sha256": "611771d2eb5e030353f4dc49bba7c42995fc5efc7124c08941a38fd1d6dd5d1b"
+  },
+  "us__scenario_123__state_income_tax_before_refundable_credits": {
+   "judge_model": "claude-opus-5-5",
+   "case_failure_source": "llm_error",
+   "case_failure_subtype": "household_unit_or_filing_status",
+   "reference_suspect": false,
+   "judged_at_utc": "2026-12-20T14:10:23.176782+00:00",
+   "verdict_sha256": "46e8fd63ceb381a8c2c0274d3d2cf77ae6af0ceb2061560cf75567d38699807a"
+  }
+ }
+}

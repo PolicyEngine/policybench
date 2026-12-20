@@ -83,16 +83,16 @@ traces.
 ## Reference outputs
 
 PolicyBench computes each scored US reference by running
-`policyengine_us.Simulation` from policyengine-us 2.238.19, the newest release
-when PolicyBench began sweeping the references on 2026-12-19 (uploaded
-11:28 UTC). It was still the newest release when PolicyBench checked PyPI on
-2026-12-19 at 20:39 UTC. The 143 excluded outputs keep the values they were
+`policyengine_us.Simulation` from policyengine-us 2.239.12, the newest release
+when PolicyBench began sweeping the references on 2026-12-20 (uploaded
+12:31 UTC). It was still the newest release when PolicyBench checked PyPI on
+2026-12-20 at 15:48 UTC. The 143 excluded outputs keep the values they were
 decided on (29 computed with policyengine-us 1.755.4, 18 with 2.15.17, 2 with
 2.38.6, 1 with 2.60.0, 93 with 2.238.19), and PolicyBench re-reviewed the 18
-of them that differ from their decided values by more than $1 on 2.238.19;
+of them that differ from their decided values by more than $1 on 2.239.12;
 all 18 stay excluded. The manifest also records policyengine.py 6.1.2 for
 provenance. Its certified US bundle carries policyengine-us 2.2.1, and
-policyengine.py does not load beside 2.238.19.
+policyengine.py does not load beside 2.239.12.
 
 Federal income tax references apply the section 1 rate schedule to taxable
 income, to the cent, at every income, and not the IRS Tax Table, which the Form
@@ -255,28 +255,40 @@ from their decided values by more than $1 (none moved by more than $1 from
 2.173.0); all stay excluded. `reference_audit/2026-12-18-engine-upgrade/` holds
 the builder, its evidence and the reviewed actions.
 
+On 2026-12-20 PolicyBench moved the references an eighth time, from 2.238.19 to
+2.239.12, the newest release when it began sweeping the references, and
+recomputed every output under the same conventions and adapter. The move
+returns no excluded output to scoring, removes none from scoring, and moves no
+scored output beyond $1; one scored output moves within $1 (Montana TANF on
+`scenario_100`, down $1.00 from $6,064.96 to $6,063.96 under #11419 adopting
+Montana DPHHS TANF 001's published $725 monthly payment standard). PolicyBench
+re-reviewed the 18 excluded outputs whose 2.239.12 values differ from their
+decided values by more than $1 (none moved from 2.238.19); all stay excluded.
+`reference_audit/2026-12-20-engine-upgrade/` holds the builder, its evidence
+and the reviewed actions.
+
 ## Audit scope
 
-The frozen US annotations cover 6,480 scored rows selected because their
-legacy threshold score is below 1 (5,599 further annotated rows sit on the 143
+The frozen US annotations cover 6,512 scored rows selected because their
+legacy threshold score is below 1 (5,661 further annotated rows sit on the 143
 excluded outputs, as description outside the audit). This audit universe contains
-6,477 of the snapshot's 6,477 exact-match misses and three exact hits. Another
-2,090 scored rows have a bounded score below 100 but fall outside the
+6,509 of the snapshot's 6,509 exact-match misses and three exact hits. Another
+2,147 scored rows have a bounded score below 100 but fall outside the
 legacy-threshold selection and have no audit annotation. Three judge models
 produced the verdicts, all of them board rows: GPT-5.6 Sol through the Codex
 CLI for 252 cases, Claude Opus 5 through the Claude Code CLI for the 82 cases
 the September 5 additions joined that no later judge re-judged, and Claude Opus
-5.5 for 346 cases: those the September 22, September 29, September 30, October 9,
-October 13, October 14, October 27, November 11, December 3, December 6 and
-December 15 additions joined or a reference revision changed, and five whose
+5.5 for 348 cases: those the September 22, September 29, September 30, October 9,
+October 13, October 14, October 27, November 11, December 3, December 6,
+December 15 and December 20 additions joined or a reference revision changed, and five whose
 earlier verdicts an audit of the judges' transcripts could not show came from a
 judge that saw only its prompt
 (docs/judge_isolation_2026-09-30/REPORT.md); the
 manifest's audit_annotation_artifacts.judge_provenance block carries the tally.
-Two further cases whose references changed in the seventh upgrade (Louisiana
-SNAP in one household and New Jersey refundable credits in another) carry
-independently reviewed developer resolutions pinned separately in
-`docs/gpt63astra/developer_resolutions.json`.
+All 682 audit cases now carry judge verdicts (including the Louisiana SNAP and
+New Jersey refundable credits cases updated in the seventh upgrade, judged on
+December 20 alongside Gemini Helium's re-opened cases and the eighth upgrade's
+Montana TANF case), leaving zero developer resolutions outside the judge tally.
 Verdicts change no score. A judge verdict outside the final classes, and every
 reference-suspect flag, is resolved by a recorded developer adjudication
 (annotations/.../us_adjudications.json), which keeps the judge's
@@ -310,7 +322,7 @@ One hundred forty-three outputs in 62 households are excluded from scoring for e
 manifest). The September 22 audit recomputed every reference on
 policyengine-us 1.755.4 under each defect's sandbox fix and excluded every
 output a defect not fixed upstream moved by more than a dollar. Of those
-records, 5 remain as engine-defect exclusions. policyengine-us 2.238.19 computes
+records, 5 remain as engine-defect exclusions. policyengine-us 2.239.12 computes
 four of them at their corrected values and keeps the recorded defect fixed on
 one more whose total moved under another unlisted-input rule; all five stay
 excluded because each also moves under an input the prompt does not state. An output such a defect moves that was
@@ -530,7 +542,7 @@ Discipline for private files:
   holding the private households, by default to `app/src/data.json`, so send that
   to a private path with `--app-data-output`. `--sample-weights` writes no payload,
   but its scores use different weights from the leaderboard's.
-- Activation is a snapshot decision: the current 2026-12-19 snapshot scores
+- Activation is a snapshot decision: the current 2026-12-20 snapshot scores
   100 public households whose scenario manifest was generated on 2026-06-12
   from a 125-household request split with seed 1042. It does not report
   protected scores. The first snapshot that reports protected scores should

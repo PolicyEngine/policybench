@@ -1139,6 +1139,7 @@ def test_the_snapshot_holds_the_base_or_this_build():
         "2026-12-12-engine-upgrade",
         "2026-12-17-engine-upgrade",
         "2026-12-18-engine-upgrade",
+        "2026-12-20-engine-upgrade",
     ):
         later_build = ROOT / "reference_audit" / folder / "reference-build"
         if all((later_build / n).is_file() for n in names) and on_disk == [

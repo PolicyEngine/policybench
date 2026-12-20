@@ -679,19 +679,23 @@ def test_snapshot_deviation_audit_annotations_are_complete_and_final():
     # policyengine-us 2.238.19 (077 LA SNAP -> $288, 095 NJ credits -> $265.60),
     # and 93 additional outputs are excluded from scoring (143 total, 1,841
     # scored outputs per model).
+    # Release 20261220: Gemini Helium joins (60 models, 34 scored misses) and
+    # references move to policyengine-us 2.239.12 (100 MT TANF -$1.00 within
+    # tolerance, giving Claude Fable 5.2 and GPT-6 Astra exact credit; net +32
+    # annotated misses and +57 unannotated rows below full bounded score).
     expected_audit_counts = {
         "us": {
-            "annotated": 6_480,
-            "exact_misses": 6_477,
-            "annotated_exact_misses": 6_477,
+            "annotated": 6_512,
+            "exact_misses": 6_509,
+            "annotated_exact_misses": 6_509,
             "annotated_exact_hits": 3,
-            "below_full_bounded_score": 8_570,
-            "unannotated_below_full_bounded_score": 2_090,
+            "below_full_bounded_score": 8_659,
+            "unannotated_below_full_bounded_score": 2_147,
         }
     }
     expected_sources = {
         "us": {
-            "llm_error": 5_823,
+            "llm_error": 5_855,
             "parse_contract_failure": 576,
             "budget_exhausted_at_ceiling": 81,
         },

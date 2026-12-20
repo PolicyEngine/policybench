@@ -1,8 +1,8 @@
 {
-  "release": "dashboard-data-20261219",
+  "release": "dashboard-data-20261220",
   "run_dates": "2026-08",
   "condition": "tool_choice auto (POLICYBENCH_TOOL_CHOICE=auto); Fable 5 and Sonnet 5 also whole-scenario (POLICYBENCH_CHUNK_OVERRIDE=none)",
-  "scored_against": "the frozen 59-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 143 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,841 scored outputs); per-variable rates likewise on the scored outputs",
+  "scored_against": "the frozen 60-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 143 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,841 scored outputs); per-variable rates likewise on the scored outputs",
   "runs": {
     "claude-fable-5-thinking": {
       "model": "claude-fable-5",
@@ -13,8 +13,8 @@
           "bytes": 221318
         },
         "sensitivity-claude-fable-5-thinking-by-variable.csv.gz": {
-          "sha256": "132b87e38e49ca273fbf53284c1e642f7a7b3210132ba392683d9863051a85fd",
-          "bytes": 845
+          "sha256": "b6bf416139451417c0c5d081e32123d9c96fc910ac85574a0113c37b2a4184fa",
+          "bytes": 847
         }
       },
       "board": {
@@ -28,7 +28,7 @@
         "exact": 95.918,
         "within1pct": 96.709,
         "score": 97.773,
-        "would_rank": 14,
+        "would_rank": 15,
         "n": 1984,
         "n_parsed": 1984
       },
@@ -43,8 +43,8 @@
           "bytes": 186361
         },
         "sensitivity-claude-opus-5-thinking-by-variable.csv.gz": {
-          "sha256": "5a387c0ff0cb5a7b5ceb94cb398244de5b7bdae0629cd989ecc6e90133a32fd5",
-          "bytes": 836
+          "sha256": "a240c0cb576903eba3dd05af8bb14ba0be192f279c7e427a992eba33df7cc70a",
+          "bytes": 838
         }
       },
       "board": {
@@ -58,7 +58,7 @@
         "exact": 94.804,
         "within1pct": 95.461,
         "score": 96.675,
-        "would_rank": 18,
+        "would_rank": 19,
         "n": 1984,
         "n_parsed": 1984
       },
@@ -73,8 +73,8 @@
           "bytes": 219240
         },
         "sensitivity-claude-sonnet-5-thinking-by-variable.csv.gz": {
-          "sha256": "4be245f78282fae849f5ce98484d1a8b403f264617627f1f1e14398a171b8f09",
-          "bytes": 977
+          "sha256": "bd9701af8cd6ecc602040d5be39709db97afea2b8a41a34bde0892656477bcf1",
+          "bytes": 978
         }
       },
       "board": {
@@ -88,7 +88,7 @@
         "exact": 92.227,
         "within1pct": 94.443,
         "score": 95.697,
-        "would_rank": 33,
+        "would_rank": 34,
         "n": 1984,
         "n_parsed": 1928
       },

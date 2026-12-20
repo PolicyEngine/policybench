@@ -67,10 +67,20 @@ def test_base_pins_and_upgrade_scope():
             d.require_release_pins()
 
 
-def test_committed_upgrade_scope_and_engine_pins():
+def test_committed_upgrade_scope_and_engine_pins(tmp_path):
+    import subprocess
+
     if not (ROOT / d.REFERENCE_BUILD_DIR / "computed.csv").is_file():
         pytest.skip("Awaiting the lead's December 18 build and engine pins")
-    d.verify_engine_pins(d.RELEASE_ENGINE)
+    # Release dashboard-data-20261219 (842eaa57) pinned 2.238.19; later
+    # releases advance the working tree's pyproject.toml and uv.lock.
+    release_commit = "842eaa57e44a49ad6f8a317e8b7829b9f0c9f950"
+    for name in ("pyproject.toml", "uv.lock"):
+        blob = subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{release_commit}:{name}"]
+        )
+        (tmp_path / name).write_bytes(blob)
+    d.verify_engine_pins(d.RELEASE_ENGINE, root=tmp_path)
     assert (
         d.digest(ROOT / d.REFERENCE_AUDIT / "scripts/build_references_upgrade.py")
         == d.REFERENCE_BUILDER_SHA256

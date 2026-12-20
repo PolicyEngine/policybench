@@ -1,0 +1,46 @@
+{
+  "caps": {
+    "d4438": {
+      "bound_usd": 21.146541,
+      "cap_usd": 45.0,
+      "gate": "pass",
+      "models": [
+        "helium"
+      ],
+      "outside_runs_usd": 0.3211115,
+      "runs_repriced_usd": 20.825429325,
+      "unknown_calls_at_ceiling_usd": 0.0,
+      "verified_bound_usd": 21.146541
+    }
+  },
+  "manifest_sha256": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
+  "note": "The eleven run-folder gates of the release, written by scripts/finish_helium.py --step run-gates from each run folder and docs/helium/spec.json. prepare runs the gates again and requires this record as committed; export requires it to pass on the run files docs/helium/input_pins.json pins.",
+  "runs": {
+    "helium": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "8f0a0600adcf4abaf54d1c54246b73c9b64a83dafae1d5b4c53b7cbaaa6c4ca5",
+        "run_state.json": "c0c0603796d0e7f94acd5af9fb246f8cb5c9b7fd886e3de7f5315d6d522a6d32",
+        "scenarios": "0669b93d6fe187da51b83440785a82b15fae40e86fc5884dfcacf87f46bb954d",
+        "supervisor.log": "6dd820875f8584d1cfecc298aeb175ed768ade03a06239536382a231ee2644f6"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "gemini-helium",
+      "repriced_usd": 20.825429325,
+      "run": "helium-runs/helium/run",
+      "spec_block_sha256": "013de7580140c22dc3bf770d243f3b48e8af24a2d7ceb659638f2166f3ae8f8d",
+      "unknown_calls_at_ceiling_usd": 0.0
+    }
+  }
+}

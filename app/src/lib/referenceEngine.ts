@@ -15,7 +15,7 @@ import type { ReferenceExclusion } from "../types";
  * the frozen sidecar.
  */
 export const ENGINE_UPGRADE_RECHECK = {
-  engineVersion: "2.238.19",
+  engineVersion: "2.239.12",
   rechecked: 18,
 };
 

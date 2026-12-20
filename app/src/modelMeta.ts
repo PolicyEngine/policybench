@@ -36,6 +36,7 @@ export const MODEL_ORDER = [
   "gpt-5.5",
   "gpt-5.4-mini",
   "gpt-5.4-nano",
+  "gemini-helium",
   "gemini-4-neon",
   "gemini-4-hydrogen",
   "gemini-4-carbon",
@@ -126,6 +127,7 @@ export const MODEL_LABELS: Record<string, string> = {
   "gemini-4-carbon": "Gemini 4 Carbon",
   "gemini-4-hydrogen": "Gemini 4 Hydrogen",
   "gemini-4-neon": "Gemini 4 Neon",
+  "gemini-helium": "Gemini Helium",
   "ergo-1.0": "Ergo 1.0",
 };
 
