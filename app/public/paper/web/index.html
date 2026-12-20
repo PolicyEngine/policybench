@@ -299,12 +299,12 @@ Table&nbsp;1: Frozen manuscript snapshot.
 </figure>
 </div>
 </div>
-<div id="d422a9bf" class="cell" data-execution_count="3">
+<div id="a2db3088" class="cell" data-execution_count="3">
 <div class="cell-output cell-output-display cell-output-markdown" data-execution_count="3">
 <div id="tbl-model-runs" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-tbl">
 <figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-model-runs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every model answers through its row’s transport, with no external tools, provider-default temperature and sampling, no reasoning-control parameters, and the same household facts and requested outputs. Transport is the answer contract: a forced answer-schema tool call (<code>tool_choice</code> set to the answer tool) or a JSON object, the latter where the model card or its family default selects JSON, for most such rows because the provider rejects a forced tool call. Supervised-run fingerprints pin answer contract, request shape, and completion ceiling for 31 rows; tool choice for 30 rows; reasoning setup and timeouts for 21 rows. Reasoning setup and timeouts for the other ten fingerprinted rows, and all fields for the other 29 rows, are the harness registry as frozen in the snapshot’s serving-configuration file. Rows with an output count answered the template over subsets of the requested outputs, an accommodation that predates the canonical whole-scenario rule described in the text. Released is the first public availability (paid tiers count; trusted-tester previews do not), compiled from vendor announcements and contemporaneous press; grok-build-0.1’s date rests on secondary trackers. Leaderboard artifact keys match the final segment of the provider id (qwen-3.7-max adds a hyphen). A dagger marks open-weight models; Kimi K3’s weights, announced at its API launch <span class="citation" data-cites="willison2026kimik3">(Willison 2026)</span>, shipped on Hugging Face on July 27, 2026 under a custom license <span class="citation" data-cites="techtimes2026kimik3weights">(Tech Times 2026)</span>. GLM-5.3-Flash (preview) was queried as the OpenRouter stealth listing Ox Alpha (artifact key ox-alpha); Z.ai identified the listing as GLM-5.3-Flash after its run <span class="citation" data-cites="openrouter2026oxalpha">(OpenRouter 2026)</span>, and its Released date is its August 20, 2026 OpenRouter listing date.
+Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every model answers through its row’s transport, with no external tools, provider-default temperature and sampling, no reasoning-control parameters, and the same household facts and requested outputs. Transport is the answer contract: a forced answer-schema tool call (<code>tool_choice</code> set to the answer tool) or a JSON object, the latter where the model card or its family default selects JSON, for most such rows because the provider rejects a forced tool call. Supervised-run fingerprints pin answer contract, request shape, and completion ceiling for 31 rows; tool choice for 30 rows; reasoning setup and timeouts for 21 rows. Reasoning setup and timeouts for the other ten fingerprinted rows, and all fields for the other 29 rows, are the harness registry as frozen in the snapshot’s serving-configuration file. Rows with an output count answered the template over subsets of the requested outputs, an accommodation that predates the canonical whole-scenario rule described in the text. Released is the first public availability (paid tiers count; trusted-tester previews do not), compiled from vendor announcements and contemporaneous press; grok-build-0.1’s date rests on secondary trackers. Display names follow each model’s current official provider display name (retired models keep their last official name, such as Gemini 4 Argon); leaderboard artifact keys stay immutable and match the final segment of the provider id (qwen-3.7-max adds a hyphen). A dagger marks open-weight models; Kimi K3’s weights, announced at its API launch <span class="citation" data-cites="willison2026kimik3">(Willison 2026)</span>, shipped on Hugging Face on July 27, 2026 under a custom license <span class="citation" data-cites="techtimes2026kimik3weights">(Tech Times 2026)</span>. GLM-5.3-Flash (preview) was queried as the OpenRouter stealth listing Ox Alpha (artifact key ox-alpha); Z.ai identified the listing as GLM-5.3-Flash after its run <span class="citation" data-cites="openrouter2026oxalpha">(OpenRouter 2026)</span>, and its Released date is its August 20, 2026 OpenRouter listing date.
 </figcaption>
 <div aria-describedby="tbl-model-runs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <table class="caption-top" style="width:100%;">
@@ -492,7 +492,7 @@ Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every m
 <td>provider default</td>
 </tr>
 <tr class="odd">
-<td>Gemini 3.1 Flash Lite Preview</td>
+<td>Gemini 3.1 Flash-Lite Preview</td>
 <td>gemini/​gemini-3.1-flash-lite-preview</td>
 <td>2026-03-03</td>
 <td>1,841/​1,841</td>
@@ -564,7 +564,7 @@ Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every m
 <td>provider default; 16,384-token shared budget</td>
 </tr>
 <tr class="odd">
-<td>Gemini 4 Carbon</td>
+<td>Gemini Carbon</td>
 <td>gemini/​gemini-4-carbon</td>
 <td>2026-11-10</td>
 <td>1,815/​1,841</td>
@@ -573,7 +573,7 @@ Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every m
 <td>provider default; 16,384-token shared budget</td>
 </tr>
 <tr class="even">
-<td>Gemini 4 Hydrogen</td>
+<td>Gemini Hydrogen</td>
 <td>gemini/​gemini-4-hydrogen</td>
 <td>2026-11-12</td>
 <td>1,841/​1,841</td>
@@ -582,7 +582,7 @@ Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every m
 <td>provider default; 16,384-token shared budget</td>
 </tr>
 <tr class="odd">
-<td>Gemini 4 Neon</td>
+<td>Gemini Neon</td>
 <td>gemini/​gemini-4-neon</td>
 <td>2026-11-18</td>
 <td>1,786/​1,841</td>
@@ -852,7 +852,7 @@ Table&nbsp;2: Model run configuration in the frozen manuscript snapshot. Every m
 <td>provider default; 16,384-token shared budget</td>
 </tr>
 <tr class="odd">
-<td>Qwen3.7-max</td>
+<td>Qwen3.7-Max</td>
 <td>openrouter/​qwen/​qwen3.7-max</td>
 <td>2026-05-19</td>
 <td>1,841/​1,841</td>
@@ -1111,7 +1111,7 @@ Table&nbsp;5: Annotation outcomes for the legacy-threshold audit universe in the
 </div>
 <h2 id="results" class="anchored">Results</h2>
 <h3 id="united-states-leaderboard" class="anchored">United States leaderboard</h3>
-<p>The US leaderboard for the frozen manuscript snapshot is shown in <a href="#tbl-us-top" class="quarto-xref">Table&nbsp;6</a>. The top three models in that snapshot are Gemini Helium (98.3 exact, 95% CI 97.2–99.2; 98.6 within-1%), GPT-6 Sol (98.2 exact, 95% CI 97.2–99.0; 98.4 within-1%), and Gemini 4 Hydrogen (98.2 exact, 95% CI 97.0–99.1; 98.6 within-1%).</p>
+<p>The US leaderboard for the frozen manuscript snapshot is shown in <a href="#tbl-us-top" class="quarto-xref">Table&nbsp;6</a>. The top three models in that snapshot are Gemini Helium (98.3 exact, 95% CI 97.2–99.2; 98.6 within-1%), GPT-6 Sol (98.2 exact, 95% CI 97.2–99.0; 98.4 within-1%), and Gemini Hydrogen (98.2 exact, 95% CI 97.0–99.1; 98.6 within-1%).</p>
 <div class="cell" data-execution_count="7">
 <div id="tbl-us-top" class="cell quarto-float quarto-figure quarto-figure-center anchored" data-execution_count="7">
 <figure class="quarto-float quarto-float-tbl">
@@ -1171,7 +1171,7 @@ Table&nbsp;6: Top US benchmark models in the frozen manuscript snapshot, ranked 
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>Gemini 4 Hydrogen</td>
+<td>Gemini Hydrogen</td>
 <td>98.2</td>
 <td>97.0–99.1</td>
 <td>1–7</td>
@@ -1213,12 +1213,12 @@ Table&nbsp;6: Top US benchmark models in the frozen manuscript snapshot, ranked 
 <p>Sampling uncertainty is substantial at this sample size. In the frozen snapshot, 15 of the other 59 models have an exact-match 95% interval that overlaps the leader’s. Small differences in the leaderboard ordering should therefore be read as ties, and the rank-range column makes the set of plausible positions explicit. These intervals are a manuscript artifact: the public leaderboard and app report point estimates only, because the benchmark sample is the dominant source of uncertainty here, ahead of run-to-run model variation.</p>
 <h3 id="cost-and-latency" class="anchored">Cost and latency</h3>
 <p>Accuracy is one axis; the price and speed of a no-tools answer are another. <a href="#tbl-us-cost-latency" class="quarto-xref">Table&nbsp;7</a> reports each model’s estimated cost to compute one household’s full output vector and its median per-household latency, next to the headline exact rate. Per-household cost spans $0.001 (Claude Haiku 5.5) to $0.541 (Claude Fable 5), and median per-household latency 3 s (Gemini 3.5 Flash-Lite) to 1023 s (Kimi K3). Neither dimension cleanly tracks accuracy: the top-scoring model, Gemini Helium at 98.3% exact, sits mid-pack at $0.208 per household and 110 s.</p>
-<div id="139e3746" class="cell" data-execution_count="8">
+<div id="2fecbb16" class="cell" data-execution_count="8">
 <div class="cell-output cell-output-display cell-output-markdown" data-execution_count="8">
 <div id="tbl-us-cost-latency" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-tbl">
 <figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-us-cost-latency-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Table&nbsp;7: Estimated cost and median latency per household for the frozen US snapshot, alongside the headline exact-match rate. Each row uses its recorded per-call cost: reconstructed from token counts at the list price configured at request time, or the provider-reported charge where no reconstruction was available. A list-price override applies to requests made after it is set and leaves recorded costs unchanged. Claude Fable 5’s cost and latency come from its original run’s per-call rows, which its board rows do not carry. Latency is the median across households of each household’s summed request time. A cost dash marks a provider-reported charge of zero on every call (GLM-5.3-Flash (preview)). A latency dash marks rows that record no request time (GPT-5.5, through OpenAI’s batch API) or a median household answered from the harness’s response cache without a provider call (GLM-5.2, Kimi K2.6, MiniMax M3, and Qwen3.7-max; see text).
+Table&nbsp;7: Estimated cost and median latency per household for the frozen US snapshot, alongside the headline exact-match rate. Each row uses its recorded per-call cost: reconstructed from token counts at the list price configured at request time, or the provider-reported charge where no reconstruction was available. A list-price override applies to requests made after it is set and leaves recorded costs unchanged. Claude Fable 5’s cost and latency come from its original run’s per-call rows, which its board rows do not carry. Latency is the median across households of each household’s summed request time. A cost dash marks a provider-reported charge of zero on every call (GLM-5.3-Flash (preview)). A latency dash marks rows that record no request time (GPT-5.5, through OpenAI’s batch API) or a median household answered from the harness’s response cache without a provider call (GLM-5.2, Kimi K2.6, MiniMax M3, and Qwen3.7-Max; see text).
 </figcaption>
 <div aria-describedby="tbl-us-cost-latency-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <table class="caption-top">
@@ -1244,7 +1244,7 @@ Table&nbsp;7: Estimated cost and median latency per household for the frozen US 
 <td>23 s</td>
 </tr>
 <tr class="odd">
-<td>Gemini 4 Hydrogen</td>
+<td>Gemini Hydrogen</td>
 <td>98.2</td>
 <td>$0.192</td>
 <td>72 s</td>
@@ -1316,7 +1316,7 @@ Table&nbsp;7: Estimated cost and median latency per household for the frozen US 
 <td>26 s</td>
 </tr>
 <tr class="odd">
-<td>Gemini 4 Carbon</td>
+<td>Gemini Carbon</td>
 <td>95.6</td>
 <td>$0.138</td>
 <td>143 s</td>
@@ -1334,7 +1334,7 @@ Table&nbsp;7: Estimated cost and median latency per household for the frozen US 
 <td>34 s</td>
 </tr>
 <tr class="even">
-<td>Gemini 4 Neon</td>
+<td>Gemini Neon</td>
 <td>94.9</td>
 <td>$0.448</td>
 <td>223 s</td>
@@ -1520,7 +1520,7 @@ Table&nbsp;7: Estimated cost and median latency per household for the frozen US 
 <td>53 s</td>
 </tr>
 <tr class="odd">
-<td>Gemini 3.1 Flash Lite Preview</td>
+<td>Gemini 3.1 Flash-Lite Preview</td>
 <td>87.5</td>
 <td>$0.002</td>
 <td>3 s</td>
@@ -1532,7 +1532,7 @@ Table&nbsp;7: Estimated cost and median latency per household for the frozen US 
 <td>114 s</td>
 </tr>
 <tr class="odd">
-<td>Qwen3.7-max</td>
+<td>Qwen3.7-Max</td>
 <td>86.5</td>
 <td>$0.139</td>
 <td>—</td>
@@ -1599,7 +1599,7 @@ Table&nbsp;7: Estimated cost and median latency per household for the frozen US 
 </div>
 </div>
 <p>Cost preserves each call’s recorded total: a request-time reconstruction from token counts where one was available, and the provider-reported charge otherwise. Configured list-price overrides do not reprice recorded calls. Claude Fable 5’s board rows carry no usage or timing fields, because they were rebuilt from release dashboard-data-20260701 without those columns; its cost, tokens and latency come from the per-call rows of its original run, which that release publishes. Latency is wall-clock request time as observed by the harness, summed within each household and taken as the median across the 100 households. The timer spans one request as the provider handles it, including anything that happens inside that call. When the harness retries a failed request, only the attempt that succeeded is timed, without the failed attempts or the wait between them. The median is reported in preference to the mean, which a few slow calls inflate. Latency is not comparable across serving regimes. A model served one or three outputs per request (<a href="#tbl-model-runs" class="quarto-xref">Table&nbsp;2</a>) sends a household’s calls one after another, and its household time is their sum. GPT-5.5 ran through OpenAI’s batch API, which records no per-call request time, so it shows a dash.</p>
-<p>The harness also caches provider responses on disk, keyed on the request and the prompt contract version. A request identical to an earlier one is answered from the cache in hundredths of a second, and the timer records that as if it were a call. A replayed response’s cost is computed from that response when its row is written: its token counts at the list prices then in effect (PolicyBench’s own price for the model where it sets one, otherwise litellm’s price table), or the provider’s charge embedded in it where no reconstruction exists. A household’s cost therefore counts each of its responses once, whether or not the board run paid for it. GLM-5.2, Kimi K2.6, MiniMax M3, and Qwen3.7-max were finished over several passes, each of which replayed the earlier passes’ successful responses. Each of them records a replay on 53 to 93 of its 100 households, so its median falls under a second and it shows a dash as well. In 12 other models, 31 households sum to under a second. The audit traces 29 of them to an earlier request on the same household, such as an onboarding smoke or a restarted chunk; the other two come from runs that predate per-call timestamps and left no cache or ledger behind. Dropping them would raise no model’s median by more than 2.5 seconds. A further 33 households replay their first recorded call and then reach the provider, so their times leave out that first call. The benchmark card summarizes the replays, and the repository’s latency replay audit lists each household. Both cost and latency are properties of this run’s providers, prompts, and serving configurations at evaluation time, and they can change for the same model.</p>
+<p>The harness also caches provider responses on disk, keyed on the request and the prompt contract version. A request identical to an earlier one is answered from the cache in hundredths of a second, and the timer records that as if it were a call. A replayed response’s cost is computed from that response when its row is written: its token counts at the list prices then in effect (PolicyBench’s own price for the model where it sets one, otherwise litellm’s price table), or the provider’s charge embedded in it where no reconstruction exists. A household’s cost therefore counts each of its responses once, whether or not the board run paid for it. GLM-5.2, Kimi K2.6, MiniMax M3, and Qwen3.7-Max were finished over several passes, each of which replayed the earlier passes’ successful responses. Each of them records a replay on 53 to 93 of its 100 households, so its median falls under a second and it shows a dash as well. In 12 other models, 31 households sum to under a second. The audit traces 29 of them to an earlier request on the same household, such as an onboarding smoke or a restarted chunk; the other two come from runs that predate per-call timestamps and left no cache or ledger behind. Dropping them would raise no model’s median by more than 2.5 seconds. A further 33 households replay their first recorded call and then reach the provider, so their times leave out that first call. The benchmark card summarizes the replays, and the repository’s latency replay audit lists each household. Both cost and latency are properties of this run’s providers, prompts, and serving configurations at evaluation time, and they can change for the same model.</p>
 <h3 id="simple-baselines" class="anchored">Simple baselines</h3>
 <p>Simple baselines help interpret score levels in a zero-heavy benchmark. <a href="#tbl-baselines" class="quarto-xref">Table&nbsp;8</a> reports an always-zero response and a median-reference-by-output response on the same frozen household sample, scored with the household-impact weighting. These are not model competitors; they show how much of each metric can be earned without household-specific policy calculation. The always-zero baseline scores 80.5% on the headline exact-match rate — below the 89% of outputs that are exact zeros because the weighting concentrates mass in high-dollar output groups that are rarely zero (<a href="#sec-headline-metric" class="quarto-xref">Section&nbsp;3.1</a>). The top model clears the baseline by 17.8 points, and the within-1% companion shows the same separation with near-miss tolerance.</p>
 <div class="cell" data-execution_count="9">
@@ -1700,19 +1700,19 @@ Table&nbsp;9: Leaderboard sensitivity to alternative scoring views.
 <td>Exact-match headline</td>
 <td>Gemini Helium (98.3)</td>
 <td>GPT-6 Sol (98.2)</td>
-<td>Gemini 4 Hydrogen (98.2)</td>
+<td>Gemini Hydrogen (98.2)</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
 <td>Within-1% companion</td>
-<td>Gemini 4 Hydrogen (98.6)</td>
+<td>Gemini Hydrogen (98.6)</td>
 <td>Gemini Helium (98.6)</td>
 <td>GPT-6 Sol (98.4)</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
 <td>Bounded score</td>
-<td>Gemini 4 Hydrogen (99.2)</td>
+<td>Gemini Hydrogen (99.2)</td>
 <td>Gemini Helium (99.2)</td>
 <td>GPT-6.2 Astra (99.1)</td>
 </tr>
@@ -1720,14 +1720,14 @@ Table&nbsp;9: Leaderboard sensitivity to alternative scoring views.
 <th data-quarto-table-cell-role="th">3</th>
 <td>Equal-output-group score</td>
 <td>GPT-6.2 Astra (99.1)</td>
-<td>Gemini 4 Hydrogen (99.0)</td>
+<td>Gemini Hydrogen (99.0)</td>
 <td>GPT-6.3 Astra (99.0)</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
 <td>Amount outputs only</td>
 <td>Gemini Helium (98.9)</td>
-<td>Gemini 4 Hydrogen (98.9)</td>
+<td>Gemini Hydrogen (98.9)</td>
 <td>GPT-6.2 Astra (98.7)</td>
 </tr>
 <tr class="even">
@@ -1740,7 +1740,7 @@ Table&nbsp;9: Leaderboard sensitivity to alternative scoring views.
 <tr class="odd">
 <th data-quarto-table-cell-role="th">6</th>
 <td>Zero reference cases only</td>
-<td>Gemini 4 Hydrogen (99.9)</td>
+<td>Gemini Hydrogen (99.9)</td>
 <td>GPT-6.2 Astra (99.9)</td>
 <td>GPT-6.2 Sol (99.9)</td>
 </tr>
@@ -1791,7 +1791,7 @@ Table&nbsp;10: Top country ranks under the bounded secondary metric across three
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
 <td>Household-weighted (default)</td>
-<td>Gemini 4 Hydrogen (99.2)</td>
+<td>Gemini Hydrogen (99.2)</td>
 <td>Gemini Helium (99.2)</td>
 <td>GPT-6.2 Astra (99.1)</td>
 </tr>
@@ -1799,13 +1799,13 @@ Table&nbsp;10: Top country ranks under the bounded secondary metric across three
 <th data-quarto-table-cell-role="th">1</th>
 <td>Equal weights</td>
 <td>GPT-6.2 Astra (99.1)</td>
-<td>Gemini 4 Hydrogen (99.0)</td>
+<td>Gemini Hydrogen (99.0)</td>
 <td>GPT-6.3 Astra (98.9)</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
 <td>Budget-weighted</td>
-<td>Gemini 4 Hydrogen (99.4)</td>
+<td>Gemini Hydrogen (99.4)</td>
 <td>Gemini Helium (99.3)</td>
 <td>GPT-6 Sol (99.0)</td>
 </tr>
@@ -2021,7 +2021,7 @@ Figure&nbsp;1: Output-level performance on zero-reference and positive-reference
 <h2 id="failure-modes" class="anchored">Failure modes</h2>
 <p>The benchmark surfaces a few recurring failure patterns.</p>
 <p>First, models miss positive tax and benefit quantities more often than zero cases. The lowest-scoring outputs by bounded score (<a href="#tbl-us-hardest" class="quarto-xref">Table&nbsp;11</a>) require the model to choose the right income concepts, exclusions, program thresholds, and sequencing before applying any final subtraction. Positive benefit cases remain difficult, so the result should not be read as a general claim that benefits are easy.</p>
-<p>Second, joint accuracy across interacting components can be lower than marginal accuracy on either component. <a href="#tbl-fed-state" class="quarto-xref">Table&nbsp;13</a> shows within-10% accuracy for <code>federal_refundable_credits</code>, <code>state_refundable_credits</code>, and the conjunction of both within the same household. The joint hit rate can be no higher than either marginal and is strictly lower than both for every model except Claude Fable 5.2, Gemini 4 Neon, Claude Fable 5.1, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.3 Astra, Gemini 4 Hydrogen, Gemini Helium, GPT-6.2 Sol, Claude Opus 5.5, Gemini 4 Carbon, GPT-6 Astra, GPT-5.6 Sol, GPT-6 Sol, Muse Wonder, Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5. Leaderboard scores that average across outputs therefore overstate how often a model gets a single household’s federal/state credit allocation jointly correct.</p>
+<p>Second, joint accuracy across interacting components can be lower than marginal accuracy on either component. <a href="#tbl-fed-state" class="quarto-xref">Table&nbsp;13</a> shows within-10% accuracy for <code>federal_refundable_credits</code>, <code>state_refundable_credits</code>, and the conjunction of both within the same household. The joint hit rate can be no higher than either marginal and is strictly lower than both for every model except Claude Fable 5.2, Gemini Neon, Claude Fable 5.1, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.3 Astra, Gemini Hydrogen, Gemini Helium, GPT-6.2 Sol, Claude Opus 5.5, Gemini Carbon, GPT-6 Astra, GPT-5.6 Sol, GPT-6 Sol, Muse Wonder, Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5. Leaderboard scores that average across outputs therefore overstate how often a model gets a single household’s federal/state credit allocation jointly correct.</p>
 <div class="cell" data-execution_count="15">
 <div id="tbl-fed-state" class="cell quarto-float quarto-figure quarto-figure-center anchored" data-execution_count="15">
 <figure class="quarto-float quarto-float-tbl">
@@ -2065,7 +2065,7 @@ Table&nbsp;13: US within-10% accuracy on federal vs state refundable credits and
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">28</th>
-<td>Gemini 4 Neon</td>
+<td>Gemini Neon</td>
 <td>98.9</td>
 <td>95.6</td>
 <td>95.6</td>
@@ -2100,7 +2100,7 @@ Table&nbsp;13: US within-10% accuracy on federal vs state refundable credits and
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">27</th>
-<td>Gemini 4 Hydrogen</td>
+<td>Gemini Hydrogen</td>
 <td>100.0</td>
 <td>93.3</td>
 <td>93.3</td>
@@ -2128,7 +2128,7 @@ Table&nbsp;13: US within-10% accuracy on federal vs state refundable credits and
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">26</th>
-<td>Gemini 4 Carbon</td>
+<td>Gemini Carbon</td>
 <td>97.8</td>
 <td>92.2</td>
 <td>92.2</td>
@@ -2366,7 +2366,7 @@ Table&nbsp;13: US within-10% accuracy on federal vs state refundable credits and
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">18</th>
-<td>Gemini 3.1 Flash Lite Preview</td>
+<td>Gemini 3.1 Flash-Lite Preview</td>
 <td>88.9</td>
 <td>83.3</td>
 <td>77.8</td>
@@ -2457,7 +2457,7 @@ Table&nbsp;13: US within-10% accuracy on federal vs state refundable credits and
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">58</th>
-<td>Qwen3.7-max</td>
+<td>Qwen3.7-Max</td>
 <td>81.1</td>
 <td>83.3</td>
 <td>67.8</td>
@@ -2489,7 +2489,7 @@ Table&nbsp;13: US within-10% accuracy on federal vs state refundable credits and
 <h2 id="limitations" class="anchored">Limitations</h2>
 <p>PolicyBench is not a substitute for a production tax-and-benefit calculator. Several caveats matter:</p>
 <ul>
-<li>output-contract reliability required a repair workflow; raw provider responses are retained within the canonical prediction files wherever the transport exposed them (no raw payload is retained for Claude Fable 5 (1,984 rows), GLM-5.3 (78 rows), Gemini 4 Neon (66 rows), Kimi K3 (64 rows), and Gemini 4 Carbon (32 rows)), and cells that never parsed score zero</li>
+<li>output-contract reliability required a repair workflow; raw provider responses are retained within the canonical prediction files wherever the transport exposed them (no raw payload is retained for Claude Fable 5 (1,984 rows), GLM-5.3 (78 rows), Gemini Neon (66 rows), Kimi K3 (64 rows), and Gemini Carbon (32 rows)), and cells that never parsed score zero</li>
 <li>request shape is not identical across models: 10 of 60 models answered the prompt template in several requests, each over a subset of the requested outputs (<a href="#tbl-model-runs" class="quarto-xref">Table&nbsp;2</a>), an accommodation that, if it moves scores at all, should favor those models; later additions must answer the whole-scenario request or are listed as not scorable</li>
 <li>zero-heavy outputs require separate positive-case interpretation</li>
 <li>the choice of headline metric (exact match), near-miss companion (within-1%), and secondary tracking metric (bounded score) is one benchmark view; all three are reported, but downstream evaluations should also consider error-magnitude metrics (mean absolute error, mean absolute percentage error) where appropriate</li>
@@ -2547,7 +2547,7 @@ Table&nbsp;14: Structured-output parser audit and repair sequence.
 </tr>
 <tr class="odd">
 <td>Preservation rule</td>
-<td>The snapshot retains raw provider responses in the compressed source-run prediction files wherever the transport exposed them; no raw payload is retained for Claude Fable 5 (1,984 rows), GLM-5.3 (78 rows), Gemini 4 Neon (66 rows), Kimi K3 (64 rows), and Gemini 4 Carbon (32 rows) (batch-adapter rows carry no per-row payload, and those parse failures captured none).</td>
+<td>The snapshot retains raw provider responses in the compressed source-run prediction files wherever the transport exposed them; no raw payload is retained for Claude Fable 5 (1,984 rows), GLM-5.3 (78 rows), Gemini Neon (66 rows), Kimi K3 (64 rows), and Gemini Carbon (32 rows) (batch-adapter rows carry no per-row payload, and those parse failures captured none).</td>
 </tr>
 </tbody>
 </table>
@@ -2556,7 +2556,7 @@ Table&nbsp;14: Structured-output parser audit and repair sequence.
 </figure>
 </div>
 </div>
-<p>Model waves after June ran under a resumable supervised runner that retries failed or timed-out scenarios in bounded rounds. No separate retry artifacts exist; repairs are folded into each model’s canonical prediction file. After retries, 576 cells (0.5% of canonical rows) still returned no parsable numeric value. They comprise Kimi K2.6 (331), GLM-5.2 (124), GLM-5.3 (69), and Kimi K3 (52). These cells remain in the canonical files, with their raw responses preserved wherever the transport exposed one (no raw payload is retained for Claude Fable 5 (1,984 rows), GLM-5.3 (78 rows), Gemini 4 Neon (66 rows), Kimi K3 (64 rows), and Gemini 4 Carbon (32 rows)). They score zero as parse-contract failures, and the denominator is never reduced.</p>
+<p>Model waves after June ran under a resumable supervised runner that retries failed or timed-out scenarios in bounded rounds. No separate retry artifacts exist; repairs are folded into each model’s canonical prediction file. After retries, 576 cells (0.5% of canonical rows) still returned no parsable numeric value. They comprise Kimi K2.6 (331), GLM-5.2 (124), GLM-5.3 (69), and Kimi K3 (52). These cells remain in the canonical files, with their raw responses preserved wherever the transport exposed one (no raw payload is retained for Claude Fable 5 (1,984 rows), GLM-5.3 (78 rows), Gemini Neon (66 rows), Kimi K3 (64 rows), and Gemini Carbon (32 rows)). They score zero as parse-contract failures, and the denominator is never reduced.</p>
 <h2 class="unnumbered anchored" id="competing-interests">Competing interests</h2>
 <p>The author leads PolicyEngine, which develops the microsimulation software used to produce the benchmark reference outputs, and is a founder of the Axiom Foundation, a nonprofit developing deterministic rules-as-code infrastructure. Both organizations’ missions are advanced by the finding that unaided language models do not reliably reproduce rule calculations.</p>
 <div id="refs" class="references csl-bib-body hanging-indent" role="list">

@@ -67,9 +67,16 @@ def test_frozen_roster_has_display_names_and_release_dates():
     assert MODEL_RELEASE_DATES["gpt-6.1-terra"] == "2026-10-26"
     assert MODEL_DISPLAY_NAMES["claude-fable-5.2"] == "Claude Fable 5.2"
     assert MODEL_RELEASE_DATES["claude-fable-5.2"] == "2026-11-09"
-    assert MODEL_DISPLAY_NAMES["gemini-4-carbon"] == "Gemini 4 Carbon"
-    assert MODEL_DISPLAY_NAMES["gemini-4-hydrogen"] == "Gemini 4 Hydrogen"
-    assert MODEL_DISPLAY_NAMES["gemini-4-neon"] == "Gemini 4 Neon"
+    assert MODEL_DISPLAY_NAMES["gemini-4-carbon"] == "Gemini Carbon"
+    assert MODEL_DISPLAY_NAMES["gemini-4-hydrogen"] == "Gemini Hydrogen"
+    assert MODEL_DISPLAY_NAMES["gemini-4-neon"] == "Gemini Neon"
+    assert MODEL_DISPLAY_NAMES["gemini-3.5-flash-lite"] == "Gemini 3.5 Flash-Lite"
+    assert (
+        MODEL_DISPLAY_NAMES["gemini-3.1-flash-lite-preview"]
+        == "Gemini 3.1 Flash-Lite Preview"
+    )
+    assert MODEL_DISPLAY_NAMES["qwen-3.7-max"] == "Qwen3.7-Max"
+    assert MODEL_DISPLAY_NAMES["qwen3.8-max"] == "Qwen3.8-Max"
     assert MODEL_DISPLAY_NAMES["gpt-6.2-sol"] == "GPT-6.2 Sol"
     assert MODEL_DISPLAY_NAMES["gpt-6.2-astra"] == "GPT-6.2 Astra"
     assert MODEL_DISPLAY_NAMES["claude-sonnet-5.5"] == "Claude Sonnet 5.5"
@@ -85,6 +92,35 @@ def test_frozen_roster_has_display_names_and_release_dates():
     assert MODEL_DISPLAY_NAMES["gemini-4-argon"] == "Gemini 4 Argon"
     assert MODEL_RELEASE_DATES["gemini-4-argon"] == "2026-10-13"
     assert MODEL_RELEASE_DATES["muse-spark-1.3"] == "2026-09-02"
+
+
+def test_model_display_names_match_app_and_figures():
+    """App MODEL_LABELS, paper MODEL_DISPLAY_NAMES, and paper/generate_figures.py
+    must agree on every board model (current official provider display names)."""
+    import re
+    import sys
+
+    source = (ROOT / "app" / "src" / "modelMeta.ts").read_text()
+    block = source[source.index("export const MODEL_LABELS") :]
+    block = block[: block.index("};")]
+    app_labels = dict(re.findall(r'"?([a-z0-9._-]+)"?:\s*"([^"]+)"', block))
+
+    paper_dir = str(ROOT / "paper")
+    if paper_dir not in sys.path:
+        sys.path.insert(0, paper_dir)
+    from generate_figures import _model_label
+
+    roster = {row["model"] for row in r.model_stats}
+    for model in sorted(roster):
+        assert model in app_labels, f"{model} missing from app/src/modelMeta.ts"
+        assert app_labels[model] == MODEL_DISPLAY_NAMES[model], (
+            f"display-name mismatch for {model}: "
+            f"app={app_labels[model]!r} vs paper={MODEL_DISPLAY_NAMES[model]!r}"
+        )
+        assert _model_label(model) == MODEL_DISPLAY_NAMES[model], model
+
+    card = (ROOT / "docs" / "benchmark_card.md").read_text()
+    assert "### Model display names" in card
 
 
 def test_claude_haiku_5_5_release_date_is_recorded():
@@ -282,8 +318,8 @@ def test_raw_response_preservation_is_stated_with_its_exceptions():
     }
     assert r.blank_raw_response_note == (
         "no raw payload is retained for Claude Fable 5 (1,984 rows), "
-        "GLM-5.3 (78 rows), Gemini 4 Neon (66 rows), Kimi K3 (64 rows), "
-        "and Gemini 4 Carbon (32 rows)"
+        "GLM-5.3 (78 rows), Gemini Neon (66 rows), Kimi K3 (64 rows), "
+        "and Gemini Carbon (32 rows)"
     )
 
 
@@ -410,16 +446,16 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
     assert table.loc["GPT-6.3 Astra"].tolist() == [100.0, 94.4, 94.4]
     assert r.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
-        "Gemini 4 Neon",
+        "Gemini Neon",
         "Claude Fable 5.1",
         "GPT-6.1 Sol",
         "GPT-6.2 Astra",
         "GPT-6.3 Astra",
-        "Gemini 4 Hydrogen",
+        "Gemini Hydrogen",
         "Gemini Helium",
         "GPT-6.2 Sol",
         "Claude Opus 5.5",
-        "Gemini 4 Carbon",
+        "Gemini Carbon",
         "GPT-6 Astra",
         "GPT-5.6 Sol",
         "GPT-6 Sol",
@@ -431,9 +467,9 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
     assert r.joint_credit_accuracy_note == (
         "The joint hit rate can be no higher than either marginal and is "
         "strictly lower than both for every model except Claude Fable 5.2, "
-        "Gemini 4 Neon, Claude Fable 5.1, GPT-6.1 Sol, GPT-6.2 Astra, "
-        "GPT-6.3 Astra, Gemini 4 Hydrogen, Gemini Helium, GPT-6.2 Sol, "
-        "Claude Opus 5.5, Gemini 4 Carbon, GPT-6 Astra, GPT-5.6 Sol, "
+        "Gemini Neon, Claude Fable 5.1, GPT-6.1 Sol, GPT-6.2 Astra, "
+        "GPT-6.3 Astra, Gemini Hydrogen, Gemini Helium, GPT-6.2 Sol, "
+        "Claude Opus 5.5, Gemini Carbon, GPT-6 Astra, GPT-5.6 Sol, "
         "GPT-6 Sol, Muse Wonder, Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5."
     )
     other_models = table.drop(index=r.joint_credit_accuracy_exceptions)
@@ -453,15 +489,15 @@ def test_joint_credit_accuracy_prose_tracks_changed_table_exceptions():
 
     assert results.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
-        "Gemini 4 Neon",
+        "Gemini Neon",
         "GPT-6.1 Sol",
         "GPT-6.2 Astra",
         "GPT-6.3 Astra",
-        "Gemini 4 Hydrogen",
+        "Gemini Hydrogen",
         "Gemini Helium",
         "GPT-6.2 Sol",
         "Claude Opus 5.5",
-        "Gemini 4 Carbon",
+        "Gemini Carbon",
         "GPT-6 Astra",
         "GPT-5.6 Sol",
         "GPT-6 Sol",
@@ -471,9 +507,9 @@ def test_joint_credit_accuracy_prose_tracks_changed_table_exceptions():
         "Claude Sonnet 5.5",
     ]
     assert (
-        "except Claude Fable 5.2, Gemini 4 Neon, GPT-6.1 Sol, GPT-6.2 Astra, "
-        "GPT-6.3 Astra, Gemini 4 Hydrogen, Gemini Helium, GPT-6.2 Sol, "
-        "Claude Opus 5.5, Gemini 4 Carbon, GPT-6 Astra, GPT-5.6 Sol, "
+        "except Claude Fable 5.2, Gemini Neon, GPT-6.1 Sol, GPT-6.2 Astra, "
+        "GPT-6.3 Astra, Gemini Hydrogen, Gemini Helium, GPT-6.2 Sol, "
+        "Claude Opus 5.5, Gemini Carbon, GPT-6 Astra, GPT-5.6 Sol, "
         "GPT-6 Sol, Muse Wonder, Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5."
         in results.joint_credit_accuracy_note
     )
@@ -546,7 +582,7 @@ def test_joint_credit_table_orders_ties_deterministically():
         "GPT-6.3 Astra",
     ]
     tied = table[table["Joint within 10%"] == 92.2]["Model"].tolist()
-    assert tied == ["Claude Opus 5.5", "Gemini 4 Carbon"]
+    assert tied == ["Claude Opus 5.5", "Gemini Carbon"]
     tied = table[table["Joint within 10%"] == 90.0]["Model"].tolist()
     assert tied == ["GPT-5.6 Sol", "GPT-6 Sol", "Muse Wonder"]
 
