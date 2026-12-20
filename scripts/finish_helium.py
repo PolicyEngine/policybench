@@ -445,8 +445,8 @@ def run_paths(spec: dict | None = None) -> dict[str, Path]:
 def discover_new_models(runs_root: Path) -> list[NewRun]:
     """Require every named run to be completed and unstopped, as before.
 
-    Each run lives where the spec's run block says (run_paths), since the
-    five board runs were made in separate run roots."""
+    Each run lives where the spec's run block says (run_paths), since a
+    release's board run(s) may live in separate run roots."""
     found = []
     skipped = []
     paths = run_paths()
@@ -3919,10 +3919,11 @@ def base_restoration_problems(
     and referenceExclusions, every incumbent's heatmap row, and every
     incumbent's scenarioPredictions cell against release 20261219.
 
-    Three kinds of case let fields differ, all as case ids (rejudged_cases'
+    Four kinds of case let fields differ, all as case ids (rejudged_cases'
     form):
     - ``reopened``: every annotation field (TEXT_CELL_FIELDS | CLASS_CELL_FIELDS)
     - ``decided`` (outside ``reopened``): CLASS_CELL_FIELDS | {"caseAnnotation"}
+    - ``reworded_notes`` (outside ``reopened`` and ``decided``): {"caseAnnotation"}
     - ``upgraded`` (moved scored references from the 2026-12-20 engine upgrade):
       policyengineBundles.us.model_version (2.238.19 -> 2.239.12), the heatmap row
       metrics of upgraded variables (holding n fixed, and exact fixed outside
@@ -4077,12 +4078,13 @@ def incumbent_drift(stats: list[dict], previous: dict[str, dict]) -> list[str]:
 
 def require_new_model_costs(stats: list[dict]) -> None:
     """Each new model's board row carries its cost: a finite costUsd above
-    zero, since each of the five is a paid model whose run gates 2 and 9
-    verified spend (review r1, r1-finish-4). PR #273's
+    zero, since every addition in MODELS (Gemini Helium) is a paid model whose
+    run gates 2 and 9 verified spend (review r1, r1-finish-4). PR #273's
     require_published_costs (freeze_snapshot.py) is not on main, so this is
-    its check for the five new rows; the incumbents' rows are release
-    20261219's byte for byte (incumbent_drift). Export prints each new row's
-    cost beside the spec's gated spend for the lead to compare."""
+    its check for the new row(s); incumbent rows match release 20261219 byte
+    for byte when restoring release 20261219's references
+    (export_on_base_references / incumbent_drift). Export prints each new
+    row's cost beside the spec's gated spend for the lead to compare."""
     import math
 
     rows = {row["model"]: row for row in stats}
@@ -4130,11 +4132,13 @@ def build_payload(
     """Compute and validate every export in a disposable copy of its inputs.
 
     ``reopened`` names the cases this release re-judged (rejudged_cases),
-    ``decided`` the cases it decides (decided_cases), and ``upgraded`` the
-    scored outputs moved by the 2026-12-20 engine upgrade (UPGRADED_CASES);
-    base_restoration_problems lets their fields differ from the base's as its
-    docstring says. All three are empty by default, so a caller that leaves
-    them out holds every case to the base."""
+    ``decided`` the cases it decides (decided_cases), ``reworded_notes`` the
+    queued wording-amendment notes applied outside reopened/decided cases
+    (queued_reworded_notes), and ``upgraded`` the scored outputs moved by the
+    2026-12-20 engine upgrade (UPGRADED_CASES); base_restoration_problems lets
+    their fields differ from the base's as its docstring says. All four are
+    empty by default, so a caller that leaves them out holds every case to the
+    base."""
     import tempfile
 
     from release_20261006 import EXPORT_INPUTS

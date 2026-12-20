@@ -239,9 +239,9 @@ def verify_fingerprint_fields(freezer, state: dict, state_path: Path) -> None:
     validate_treatment's shared check (freeze_snapshot's
     _validate_treatment_fingerprint) also takes versions 1 and 2, a
     fingerprint without a version label (read as 1) and fields it does not
-    compare. Each of the five runs was made by a supervisor that writes
-    version 3, so any other fingerprint stops the freeze here, before
-    validate_treatment compares the values with the card.
+    compare. Each new run in MODELS (Gemini Helium) was made by a supervisor
+    that writes version 3, so any other fingerprint stops the freeze here,
+    before validate_treatment compares the values with the card.
     """
     fingerprint = state["treatment_fingerprint"]
     from policybench.config import MODELS
@@ -991,8 +991,8 @@ def rebuild_payload(
     staged payload's. That build scores every model on the release's outputs
     and repeats export's checks, with the cases this release re-judged
     (driver.rejudged_cases), the cases it decides (driver.decided_cases), the
-    reworded notes (driver.reworded_note_cases), and the upgraded reference
-    (driver.upgraded_cases) as export passed them: every new row carries its
+    reworded notes (driver.queued_reworded_notes()), and the upgraded reference
+    (driver.UPGRADED_CASES) as export passed them: every new row carries its
     cost, restoring release 20261219's references reproduces every incumbent's
     modelStats byte for byte, on the upgraded 2.239.12 references incumbent
     UPGRADE_STABLE_STATS stay identical except the two required exact-match

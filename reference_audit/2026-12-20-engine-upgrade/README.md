@@ -43,10 +43,11 @@ same 1,841 outputs.
    `scripts/build_references_upgrade.py` (`builder_sha256` `132efe07…`) and
    `reference_outputs.csv.meta.json` (`60d3befe…`) stay byte-exact as built
    because `verification/sweep_timing.json`, `evidence/pe2.239.12_defect_check.json`,
-   and the frozen snapshot sidecar pin their SHA-256 digests
-   (`tests/test_reference_upgrade.py`). Future engine-upgrade builders are
-   mechanically barred from emitting `"no score changes at the exact-match
-   tolerance"` (`tests/test_helium_release.py`).
+   and the frozen snapshot sidecar pin their SHA-256 digests (checked directly
+   in `tests/test_helium_release.py`, alongside `tests/test_reference_upgrade.py`
+   for the upgrade chain). Future engine-upgrade builders are mechanically
+   barred from emitting `"no score changes at the exact-match tolerance"`
+   (`tests/test_helium_release.py`).
 2. **`scripts/build_references_upgrade.py` docstring baseline wording:** Lines
    16–22 and 101–120 of `scripts/build_references_upgrade.py` retain template
    docstring prose referencing the December 3/6 baseline (`20261203`, `2.165.7`,
