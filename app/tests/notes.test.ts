@@ -223,7 +223,9 @@ describe("notes", () => {
     const markup = renderToStaticMarkup(
       createElement(NoteArticle, { note, titleLevel: "h1" }),
     );
-    expect(markup).toContain("Gemini Helium gets 98.3% of scored answers right and debuts at #1 of 60");
+    expect(markup).toContain("Gemini Helium scores 98.3% on weighted accuracy and debuts at #1 of 60");
+    expect(markup).toContain("Gemini Hydrogen");
+    expect(markup).not.toContain("Gemini 4 ");
     expect(markup).toContain("policyengine-us 2.239.12");
     expect(markup).toContain(
       "Rewords one clause in the reasoning of twelve decisions on ambiguous outputs, so it states what the prompt_ambiguity class records. No score or rank changes.",
