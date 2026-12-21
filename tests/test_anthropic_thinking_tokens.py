@@ -4,14 +4,13 @@ Anthropic reports how many of a response's output tokens went to thinking in
 ``usage.output_tokens_details.thinking_tokens``; ``output_tokens`` stays the
 inclusive total Anthropic bills (the anthropic SDK's docstrings in
 ``types/usage.py`` and ``types/output_tokens_details.py``). litellm 1.95.0
-builds an Anthropic response's usage in ``AnthropicConfig.calculate_usage``,
-which never reads that field: it counts reasoning by tokenizing the thinking
-text the response returns. The recorded Claude Haiku 5.5 response in
-``tests/fixtures`` returns its thinking block with empty text, so litellm
-reports 0 reasoning tokens where Anthropic reports 119. PolicyBench copies the
-provider's count onto litellm's usage
-(``eval_no_tools._install_anthropic_thinking_token_capture``) and records it;
-the batch path reads it from the SDK's usage.
+never read that field, reporting 0 where Anthropic reported 119 on an empty
+thinking block; litellm 1.101.3 reads it natively, but clamps out-of-range
+counts to ``[0, output_tokens]`` and coerces strings or booleans via Pydantic
+instead of recording impossible counts as unknown. PolicyBench copies the
+provider's raw count onto litellm's usage
+(``eval_no_tools._install_anthropic_thinking_token_capture``) and enforces the
+exact-or-empty bound; the batch path reads it from the SDK's usage.
 
 The two recorded responses come from ``tests/fixtures``. Every other response
 here is MOCK DATA: a recorded response whose usage numbers, thinking text,
@@ -377,12 +376,14 @@ def _mock_board_response(
 # The mechanism
 
 
-def test_litellm_alone_drops_anthropics_thinking_count():
-    """Without the capture, litellm reports 0 reasoning and carries the
-    provider's count nowhere on its response.
+def test_litellm_alone_clamps_and_coerces_anthropics_thinking_count():
+    """Without the capture, litellm 1.101.3 reads valid counts natively (still
+    carrying no raw ``output_tokens_details`` on ``usage``), but clamps
+    out-of-range counts to ``[0, output_tokens]`` and coerces strings/booleans,
+    violating Invariant 1 (exact or empty; never clamp).
 
-    If this fails, litellm changed how it reports Anthropic reasoning, and
-    eval_no_tools may no longer need the capture.
+    That is why ``eval_no_tools`` keeps the capture even after litellm added
+    native ``thinking_tokens`` reading.
     """
     assert THINKING["content"][0] == {
         "type": "thinking",
@@ -392,13 +393,20 @@ def test_litellm_alone_drops_anthropics_thinking_count():
     assert THINKING["usage"]["output_tokens_details"] == {"thinking_tokens": 119}
 
     with _litellm_before_the_capture():
-        response, _ = _litellm_response(THINKING)
+        valid_resp, _ = _litellm_response(THINKING)
+        clamped_resp, _ = _litellm_response(_with_raw_count(THINKING, "124"))
+        coerced_str_resp, _ = _litellm_response(_with_raw_count(THINKING, '"119"'))
+        coerced_bool_resp, _ = _litellm_response(_with_raw_count(THINKING, "true"))
 
-    assert response.usage.completion_tokens == 123
-    assert response.usage.completion_tokens_details.reasoning_tokens == 0
-    assert "output_tokens_details" not in response.usage.model_dump()
-    assert "thinking_tokens" not in response.model_dump_json()
-    assert "thinking_tokens" not in json.dumps(response._hidden_params, default=str)
+    assert valid_resp.usage.completion_tokens == 123
+    assert valid_resp.usage.completion_tokens_details.reasoning_tokens == 119
+    assert "output_tokens_details" not in valid_resp.usage.model_dump()
+    assert "thinking_tokens" not in valid_resp.model_dump_json()
+    assert "thinking_tokens" not in json.dumps(valid_resp._hidden_params, default=str)
+    # Without the capture, litellm clamps/coerces impossible provider counts.
+    assert clamped_resp.usage.completion_tokens_details.reasoning_tokens == 123
+    assert coerced_str_resp.usage.completion_tokens_details.reasoning_tokens == 119
+    assert coerced_bool_resp.usage.completion_tokens_details.reasoning_tokens == 1
 
 
 def test_the_capture_wraps_litellm_once():
@@ -501,16 +509,28 @@ def test_recorded_response_records_anthropics_thinking_count():
 
 
 def test_the_count_moves_no_other_usage_column():
-    """Differential against litellm without the capture: reasoning moves from
-    0 to 119 and every other column stays."""
+    """Differential against litellm without the capture: every usage and cost
+    column stays identical on valid counts, and on an out-of-range count only
+    reasoning_tokens changes (from litellm's clamped 123 to None)."""
     after = _usage(_litellm_response(THINKING)[0])
     with _litellm_before_the_capture():
         before = _usage(_litellm_response(THINKING)[0])
 
-    assert (before["reasoning_tokens"], after["reasoning_tokens"]) == (0, 119)
+    assert (before["reasoning_tokens"], after["reasoning_tokens"]) == (119, 119)
     assert before["total_cost_usd"] > 0
-    assert _without_response_id({**after, "reasoning_tokens": 0}) == (
-        _without_response_id(before)
+    assert _without_response_id(after) == _without_response_id(before)
+
+    bad = _with_count(THINKING, 124)
+    after_bad = _usage(_litellm_response(bad)[0])
+    with _litellm_before_the_capture():
+        before_bad = _usage(_litellm_response(bad)[0])
+
+    assert (before_bad["reasoning_tokens"], after_bad["reasoning_tokens"]) == (
+        123,
+        None,
+    )
+    assert _without_response_id({**after_bad, "reasoning_tokens": 123}) == (
+        _without_response_id(before_bad)
     )
 
 
@@ -526,24 +546,37 @@ def test_without_the_field_sync_records_litellms_count_of_the_thinking_text():
     assert _without_response_id(after) == _without_response_id(before)
 
 
-def test_without_the_field_or_thinking_text_sync_records_zero(caplog):
+def test_without_the_field_or_thinking_text_sync_matches_litellm_fallback(caplog):
+    """Without a provider count or thinking text, litellm 1.101.3 records
+    ``None`` when the response carries an empty/redacted thinking block
+    (``THINKING``) and ``0`` when it has no thinking block (``FORCED_TOOL``)."""
     with caplog.at_level(logging.WARNING, logger="policybench.eval_no_tools"):
-        usage = _usage(_litellm_response(_without_count(THINKING))[0])
+        with_block = _usage(_litellm_response(_without_count(THINKING))[0])
+        no_block = _usage(_litellm_response(_without_count(FORCED_TOOL))[0])
 
-    assert usage["reasoning_tokens"] == 0
-    assert usage["completion_tokens"] == 123
+    assert with_block["reasoning_tokens"] is None
+    assert with_block["completion_tokens"] == 123
+    assert no_block["reasoning_tokens"] == 0
+    assert no_block["completion_tokens"] == 33
     assert "Recording reasoning_tokens as unknown" not in caplog.text
 
 
 def test_the_provider_count_replaces_litellms_count_of_the_thinking_text():
     """MOCK: text in the thinking block and a provider count. litellm's count
-    of the text differs from Anthropic's 119, and the harness records 119."""
+    of the text alone differs from Anthropic's 119, and the harness records 119
+    (and records None rather than litellm's text count or a clamped value when
+    the provider sends an impossible count)."""
     body = _with_thinking_text(THINKING)
     with _litellm_before_the_capture():
-        litellm_count = _usage(_litellm_response(body)[0])["reasoning_tokens"]
+        text_only_count = _usage(_litellm_response(_without_count(body))[0])[
+            "reasoning_tokens"
+        ]
 
-    assert litellm_count not in (0, 119)
+    assert text_only_count not in (0, 119)
     assert _usage(_litellm_response(body)[0])["reasoning_tokens"] == 119
+    assert (
+        _usage(_litellm_response(_with_count(body, 124))[0])["reasoning_tokens"] is None
+    )
 
 
 def test_forced_tool_response_records_a_zero_count():
@@ -579,9 +612,11 @@ def test_sync_keeps_whole_counts_up_to_output(raw, expected):
 
 
 def test_sync_treats_a_null_thinking_count_as_absent():
-    usage = _usage(_litellm_response(_with_raw_count(THINKING, "null"))[0])
+    with_block = _usage(_litellm_response(_with_raw_count(THINKING, "null"))[0])
+    no_block = _usage(_litellm_response(_with_raw_count(FORCED_TOOL, "null"))[0])
 
-    assert usage["reasoning_tokens"] == 0
+    assert with_block["reasoning_tokens"] is None
+    assert no_block["reasoning_tokens"] == 0
 
 
 @pytest.mark.parametrize(("thinking", "expected"), [(0, 0), (1, None)])
@@ -649,17 +684,19 @@ def test_an_entry_cached_before_the_capture_replays_litellms_count(
     litellm_cache_state,
 ):
     """The request's cache key is the same with and without the capture, so
-    the replay hits the older entry, which holds no provider count."""
+    the replay hits the older entry, which holds no captured raw count and
+    replays litellm's own count (here 123 clamped, not the capture's None)."""
     litellm_cache_state.setattr(litellm, "cache", litellm.Cache(type="local"))
+    body = _with_count(THINKING, 124)
     with _litellm_before_the_capture():
-        written, written_requests = _litellm_response(THINKING, caching=True)
+        written, written_requests = _litellm_response(body, caching=True)
 
-    replay, replay_requests = _litellm_response(THINKING, caching=True)
+    replay, replay_requests = _litellm_response(body, caching=True)
 
     assert (len(written_requests), len(replay_requests)) == (1, 0)
     assert _response_cache_hit(replay)
     assert _usage(replay) == _usage(written)
-    assert _usage(replay)["reasoning_tokens"] == 0
+    assert _usage(replay)["reasoning_tokens"] == 123
 
 
 def test_a_replays_spend_record_keeps_the_count_and_charges_nothing(

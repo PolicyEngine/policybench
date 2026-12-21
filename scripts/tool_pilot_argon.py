@@ -450,18 +450,18 @@ MAX_PAUSE_CONTINUATIONS = 3
 # allow_gemini_search_with_functions was checked against. It was written against
 # 1.88.1; 1.88.6's litellm/llms/vertex_ai/gemini/ is byte-identical to 1.88.1's.
 # 1.95.0 only rewraps the lines of both patched methods (their syntax trees match
-# 1.88.6's), and it keeps googleSearch beside functions by itself when
-# include_server_side_tool_invocations is set. On a continuation turn it returns
-# each server-side search part's thoughtSignature on the part Gemini put it on,
-# where 1.88.x sent one signature on both parts. It also counts
-# toolUsePromptTokenCount in prompt tokens when a response carries no search
-# grounding. The pilot's function-calling turns carry no grounding metadata
-# (see turn_searches), so on 1.95.0 any toolUsePromptTokenCount Gemini reports
-# on a web-arm turn adds to its prompt tokens and cost, though Google bills
-# Google Search per query and not by its tokens
-# (ai.google.dev/gemini-api/docs/tool-combination). Each run's manifest records
-# the litellm it ran on.
-GEMINI_SEARCH_PATCH_LITELLM = frozenset({"1.88.1", "1.88.6", "1.95.0"})
+# 1.88.6's), and 1.101.3 adds only PEP 604 / Final type annotations to both
+# methods. Both 1.95.0 and 1.101.3 keep googleSearch beside functions by
+# themselves when include_server_side_tool_invocations is set, return each
+# server-side search part's thoughtSignature on the part Gemini put it on (where
+# 1.88.x sent one signature on both parts), and count toolUsePromptTokenCount in
+# prompt tokens when a response carries no search grounding. The pilot's
+# function-calling turns carry no grounding metadata (see turn_searches), so on
+# 1.95.0 and 1.101.3 any toolUsePromptTokenCount Gemini reports on a web-arm
+# turn adds to its prompt tokens and cost, though Google bills Google Search per
+# query and not by its tokens (ai.google.dev/gemini-api/docs/tool-combination).
+# Each run's manifest records the litellm it ran on.
+GEMINI_SEARCH_PATCH_LITELLM = frozenset({"1.88.1", "1.88.6", "1.95.0", "1.101.3"})
 
 CALCULATE_DESCRIPTION = (
     "Run PolicyEngine US (policyengine-us 2.41.0) on one household and return "

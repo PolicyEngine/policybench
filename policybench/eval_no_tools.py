@@ -696,15 +696,17 @@ def _aggregate_call_provenance(results: list[dict]) -> dict:
 # ``AnthropicConfig.calculate_usage`` and never reads that field: it sets
 # ``completion_tokens_details.reasoning_tokens`` by tokenizing the thinking
 # text the response returns, and the usage it builds has no
-# ``output_tokens_details``. The recorded Claude Haiku 5.5 response in
-# tests/fixtures returns its thinking block with empty text, so litellm counts
-# 0 where Anthropic counts 119.
+# ``output_tokens_details``. litellm 1.101.3 reads ``thinking_tokens`` natively,
+# but clamps out-of-range counts to ``[0, output_tokens]`` and coerces strings
+# or booleans via Pydantic validation instead of recording impossible counts as
+# unknown (and still drops ``output_tokens_details`` from ``usage``).
 #
-# The capture below copies the provider's count onto litellm's usage under
-# this name. The usage object serializes it, so a LiteLLM cache replay keeps
-# it. litellm's Azure, Vertex AI and Bedrock Anthropic configs and its
-# Databricks chat config subclass ``AnthropicConfig`` and inherit the wrapped
-# method; PolicyBench routes Claude through none of them.
+# The capture below copies the raw provider count onto litellm's usage under
+# this name so PolicyBench can enforce its exact-or-empty bound without clamping.
+# The usage object serializes it, so a LiteLLM cache replay keeps it. litellm's
+# Azure, Vertex AI and Bedrock Anthropic configs and its Databricks chat config
+# subclass ``AnthropicConfig`` and inherit the wrapped method; PolicyBench
+# routes Claude through none of them.
 ANTHROPIC_THINKING_TOKENS_FIELD = "anthropic_thinking_tokens"
 
 
