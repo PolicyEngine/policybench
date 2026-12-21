@@ -403,10 +403,11 @@ Google deprecated `gemini-3.5-flash` and `gemini-3.7-flash` on 2026-10-08
 ([changelog](https://ai.google.dev/gemini-api/docs/changelog)). Requests under
 those names now route to `gemini-3.6-flash` and `gemini-3.8-flash`, which are
 rows of their own, so neither row can be re-run under its name. A synchronous
-re-run or row repair would not show the re-route: litellm (1.88.x, 1.95.0)
-sets the response model to the requested name, which PolicyBench records as
-`provider_resolved_model`, and ignores Gemini's `modelVersion`. The Gemini
-batch path, which calls google-genai directly, does record `modelVersion`.
+re-run or row repair would not show the re-route: litellm (1.88.x, 1.95.0,
+1.101.3) sets the response model to the requested name, which PolicyBench
+records as `provider_resolved_model`, and ignores Gemini's `modelVersion`. The
+Gemini batch path, which calls google-genai directly, does record
+`modelVersion`.
 
 OpenAI made [GPT-5.6 generally available](https://openai.com/index/gpt-5-6/)
 across ChatGPT, Codex, and the API on 2026-07-09, with a global rollout over 24
@@ -745,12 +746,14 @@ carry no such bound: in release 20261027's snapshot (51 models), kimi-k2.6
 and deepseek-v4-flash-0731 record more reasoning than completion tokens on
 some rows.
 
-litellm 1.95.0 never reads Anthropic's field. It counts reasoning by
-tokenizing the thinking text a response returns, and a Claude response can
-return a thinking block with empty text, which litellm counts as 0. So
-`eval_no_tools.py` wraps litellm's Anthropic usage builder and copies the
-provider's count onto the usage object, and `batch_eval.py` reads it from the
-SDK's usage.
+litellm 1.95.0 never read Anthropic's field (it tokenized thinking text, so an
+empty thinking block counted as 0); litellm 1.101.3 reads the field natively
+(and returns `None` when a response carries a thinking block with no count and
+no thinking text), but clamps out-of-range counts to `[0, output_tokens]` and
+coerces strings/booleans via Pydantic. So `eval_no_tools.py` keeps wrapping
+litellm's Anthropic usage builder to copy the raw provider count onto the usage
+object and enforce the exact-or-empty bound without clamping, and
+`batch_eval.py` reads it from the SDK's usage.
 
 For Claude rows:
 

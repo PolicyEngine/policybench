@@ -2752,6 +2752,7 @@ UNPATCHED_GEMINI_TOOLS = {
     "1.88.1": ["function_declarations"],
     "1.88.6": ["function_declarations"],
     "1.95.0": ["function_declarations", "googleSearch"],
+    "1.101.3": ["function_declarations", "googleSearch"],
 }
 
 
@@ -2787,12 +2788,13 @@ def test_the_gemini_patch_keeps_search_beside_functions(monkeypatch):
 
 # The thoughtSignatures each checked litellm sends back on the toolCall and
 # toolResponse parts of a server-side search: 1.88.x merges the two parts'
-# signatures into one, the call's, and 1.95.0 returns each on its own part, as
-# ai.google.dev/gemini-api/docs/tool-combination asks.
+# signatures into one, the call's, and 1.95.0 / 1.101.3 return each on its own
+# part, as ai.google.dev/gemini-api/docs/tool-combination asks.
 RESENT_SEARCH_SIGNATURES = {
     "1.88.1": ("SIG_CALL", "SIG_CALL"),
     "1.88.6": ("SIG_CALL", "SIG_CALL"),
     "1.95.0": ("SIG_CALL", "SIG_RESP"),
+    "1.101.3": ("SIG_CALL", "SIG_RESP"),
 }
 
 
