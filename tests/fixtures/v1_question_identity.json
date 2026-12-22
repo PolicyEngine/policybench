@@ -1,0 +1,726 @@
+{
+  "US output order": [
+    "federal_income_tax_before_refundable_credits",
+    "federal_refundable_credits",
+    "payroll_tax",
+    "self_employment_tax",
+    "state_income_tax_before_refundable_credits",
+    "state_refundable_credits",
+    "local_income_tax",
+    "snap",
+    "ssi",
+    "tanf",
+    "person_wic_eligible",
+    "person_medicaid_eligible",
+    "person_chip_eligible",
+    "person_medicare_eligible",
+    "person_head_start_eligible",
+    "person_early_head_start_eligible",
+    "free_school_meals_eligible",
+    "reduced_price_school_meals_eligible"
+  ],
+  "expanded output order scenario_000": [
+    "federal_income_tax_before_refundable_credits",
+    "federal_refundable_credits",
+    "payroll_tax",
+    "self_employment_tax",
+    "state_income_tax_before_refundable_credits",
+    "state_refundable_credits",
+    "local_income_tax",
+    "snap",
+    "ssi",
+    "tanf",
+    "head_wic_eligible",
+    "head_medicaid_eligible",
+    "head_chip_eligible",
+    "head_medicare_eligible",
+    "free_school_meals_eligible",
+    "reduced_price_school_meals_eligible"
+  ],
+  "household text scenario_000": "Household:\n- state: TX\n- tax year: 2026\n\nHead:\n- age: 77\n- bank account assets: $2,580\n- employer sponsored insurance premiums: $8,389\n- has employer-sponsored insurance\n- is a surviving spouse\n- real estate taxes: $16,470\n- Social Security retirement income: $26,096\n- tax-exempt interest income: $5,578\n- taxable interest income: $45\n- taxable IRA distributions: $7,849\n- taxable private pension income: $24,000\n- veterans benefits: $48,000\n\nTax unit:\n- first home mortgage balance: $1,000",
+  "batch prompt scenario_000 json explanations=True": "e910a6625f578b11d0167122f806c6c1a0fa8f15d4db766a25a0371787a8d159",
+  "batch prompt scenario_000 tool explanations=True": "c2af064e199be37b7509480237e0571ac223c88637de25625514d2b4dd969e43",
+  "batch prompt scenario_000 json explanations=False": "2f2b6de4f766f97d0f3daca66a4c37c06ca7a9e01aab12721c3a1c0ce5f8eb1e",
+  "batch prompt scenario_000 tool explanations=False": "0f007f105ff3dd8ad66a2cb38a0b2717f97f28a78a075acdf6812f2ffec5dede",
+  "answer tool and schema scenario_000 explanations=True": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "6ede04d6d9b59f1aeccbb907e690879dbeb4518c58a21d232e6f98e87227f83c"
+    }
+  },
+  "answer tool and schema scenario_000 explanations=False": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "6b64629d47f38a3a59482081114b823536b165f3653cefbcc1b083859ceb457d"
+    }
+  },
+  "expanded output order renter": [
+    "federal_income_tax_before_refundable_credits",
+    "federal_refundable_credits",
+    "payroll_tax",
+    "self_employment_tax",
+    "state_income_tax_before_refundable_credits",
+    "state_refundable_credits",
+    "local_income_tax",
+    "snap",
+    "ssi",
+    "tanf",
+    "head_wic_eligible",
+    "dependent1_wic_eligible",
+    "child1_wic_eligible",
+    "child2_wic_eligible",
+    "head_medicaid_eligible",
+    "dependent1_medicaid_eligible",
+    "child1_medicaid_eligible",
+    "child2_medicaid_eligible",
+    "head_chip_eligible",
+    "dependent1_chip_eligible",
+    "child1_chip_eligible",
+    "child2_chip_eligible",
+    "head_medicare_eligible",
+    "dependent1_medicare_eligible",
+    "child1_medicare_eligible",
+    "child2_medicare_eligible",
+    "child1_head_start_eligible",
+    "child2_head_start_eligible",
+    "child1_early_head_start_eligible",
+    "child2_early_head_start_eligible",
+    "free_school_meals_eligible",
+    "reduced_price_school_meals_eligible"
+  ],
+  "household text renter": "Household:\n- state: CA\n- tax year: 2026\n\nHead:\n- age: 39\n- gross wages and salaries: $24,000\n- pre-subsidy rent: $18,000\n- selected Marketplace plan: a lower-premium plan costing about 85% as much as the local benchmark Silver plan before subsidies\n- self-employment income: $12,000\n\nDependent 1:\n- age: 72\n- Medicare Part B premiums: $2,400\n\nChild 1:\n- age: 4\n\nChild 2:\n- age: 11\n\nBenefit inputs:\n- pre-subsidy childcare expenses: $3,000",
+  "batch prompt renter json explanations=True": "fd77549be7c4c8ca56fe3e548420a5352fb21afed4eb5e6b1ded2c21a48eea85",
+  "batch prompt renter tool explanations=True": "d728f191a7e41bbfe9b784526aa2772ba5bc376629fa3f59997deeb849e39184",
+  "batch prompt renter json explanations=False": "64e99921523b95af5e21a4ea695fe0ff6f8c75aa5b8641155752ea45e65a2822",
+  "batch prompt renter tool explanations=False": "60c9ec31cf3f8d7033ef1de9225dfba74cf2ce91e457490fb7c6a4b6ab0152a2",
+  "answer tool and schema renter explanations=True": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "efda1e40827df1c0eea7c505d137e1a9f5955d7fb18c678b899ff106007291bb"
+    }
+  },
+  "answer tool and schema renter explanations=False": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "150e249ae1f4baf533b0e5c2cc09cb1d0f495a6a703fb721839b6a55d3e783af"
+    }
+  },
+  "expanded output order owner": [
+    "federal_income_tax_before_refundable_credits",
+    "federal_refundable_credits",
+    "payroll_tax",
+    "self_employment_tax",
+    "state_income_tax_before_refundable_credits",
+    "state_refundable_credits",
+    "local_income_tax",
+    "snap",
+    "ssi",
+    "tanf",
+    "head_wic_eligible",
+    "spouse_wic_eligible",
+    "head_medicaid_eligible",
+    "spouse_medicaid_eligible",
+    "head_chip_eligible",
+    "spouse_chip_eligible",
+    "head_medicare_eligible",
+    "spouse_medicare_eligible",
+    "free_school_meals_eligible",
+    "reduced_price_school_meals_eligible"
+  ],
+  "household text owner": "Household:\n- state: NY\n- tax year: 2026\n\nHead:\n- age: 68\n- home mortgage interest: $9,000\n- long-term capital gains: $11,000\n- real estate taxes: $6,000\n- short-term capital gains: $500\n\nSpouse:\n- age: 62\n- gross wages and salaries: $55,000\n- has employer-sponsored insurance\n\nTax unit:\n- first home mortgage balance: $190,000\n\nHousehold inputs:\n- auto loan interest: $450",
+  "batch prompt owner json explanations=True": "1ab7de35545f5e967dd0d46177778afed59bf7c99b581482575fdce157503e62",
+  "batch prompt owner tool explanations=True": "291a5957af0a6c0ffe4b314212a35e654d31832c2e21a5b71d64a8ef1e9443c3",
+  "batch prompt owner json explanations=False": "e9857c2fdf1c5351071e86bc1a2067710fee9244afd0ae918d38f8f05d155efc",
+  "batch prompt owner tool explanations=False": "8f83ae8ba7fd1c0c896885a292437d0ec5fe960bd2c4dd1c94bf3f9199602db6",
+  "answer tool and schema owner explanations=True": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "6314f88f0c4b8b10d1cb4c3df758a3323502ef5e744479d0cc2f8ccf9ff07128"
+    }
+  },
+  "answer tool and schema owner explanations=False": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "33112d3fed81bbde4fc3fcb895112f308ac3cdab4a75266d71741377e5892c54"
+    }
+  },
+  "expanded output order uk": [
+    "income_tax",
+    "national_insurance",
+    "capital_gains_tax",
+    "child_benefit",
+    "universal_credit",
+    "pension_credit",
+    "pip"
+  ],
+  "household text uk": "Household:\n- region: LONDON\n- UK fiscal year: 2026-27\n- benefit units in household: 1\n\nHousehold structure:\n- all listed people live together in one UK benefit unit\n- if two adults are listed, Adult 1 and Adult 2 are a couple, not married or in a civil partnership\n- children and qualifying young people are dependents, not partners\n- requested outputs are household totals\n\nAdult 1:\n- age: 42\n- gross wages and salaries: \u00a332,000\n\nChild 1:\n- age: 7\n- is disabled (lower rate disabled child addition in Universal Credit)\n\nHousehold assets and housing:\n- Broad Rental Market Area (for the Local Housing Allowance): Inner North London\n- rent: \u00a318,000\n- tenure: renting privately",
+  "batch prompt uk json explanations=True": "9eeaf1fc721b0d87a9755cfdc35c61f24f07fcf6a2a0726cb5bcbec07a95919b",
+  "batch prompt uk tool explanations=True": "fcb0fc7ba0d9d0385f08a1c78743018dc7cb93dd105db950dce6c460ef9dfe62",
+  "batch prompt uk json explanations=False": "6e370ce6ba51020e1026f2b929843071e73e69d51948f341596f3176e15d3d37",
+  "batch prompt uk tool explanations=False": "1a23ef3ad6fa460da06f1d8781e002b64487df2fdd7129910e38b3ddcc260304",
+  "answer tool and schema uk explanations=True": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "62d08d8cc62820acee9c65d2cfde40860de9b0a9b32df6284a9f50cd79a5ae3b"
+    }
+  },
+  "answer tool and schema uk explanations=False": {
+    "type": "function",
+    "function": {
+      "name": "submit_outputs",
+      "description": "Submit all requested benchmark outputs. Every requested key is required, including keys whose value is 0.",
+      "parameters": "028a4698a826f4ac70fbc54866aa2decb671e381a5a00e8bc55dabc3d29c26c9"
+    }
+  },
+  "batch repair prompt json explanations=True": "83ded92283b41a6b438bc0a52c926bab8267be022f9720ce0dff3bff0bcea830",
+  "batch repair prompt tool explanations=True": "3b8c8b27e53484161a60b371b01f1d72bbde921b5bbb0e7c255409f4912c5611",
+  "batch repair prompt json explanations=False": "93b55a910635edbfca60cc5bb8486b6cf15c11b88c3d25a454170ee47e19f9f9",
+  "batch repair prompt tool explanations=False": "e4a815873ce3a5c70a9d624888264f45d2a060bc45f935335a6000e4e403f505",
+  "explanation repair prompt json": "e75761cf910fdf31caca5d75f6c5eca8901257c1bf1b64f1de336d3268d0d427",
+  "explanation repair prompt tool": "5b872b206401de1eac0073c1f20943b14314ce9955471135cdc41816c3e4d411",
+  "disk cache namespace": "policybench:2026-08-09-v2-scoring-contract",
+  "scenario hash": "5363febf08aa70a2781e6b796d3f5a5504b04840e7db5a8750040293455700e9",
+  "response contract including prompts.py and benchmark_specs.json hashes": {
+    "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+    "answer_function_name": "submit_outputs",
+    "explanation_function_name": "submit_explanations",
+    "response_shape": "outputs.{variable}.{value,explanation}",
+    "explanation_value_contract": "terminal explanation value equals numeric value",
+    "prompt_template_sha256": "aa2f0c617227717ad1a923d5ac7b5579a8ae6b291d03d1c03845396e252d7d25",
+    "benchmark_spec_sha256": "89067ba731e85b2948f4b9d8a1ed6da1a841a519d50288a4db0a4202cee285e7"
+  },
+  "resume metadata": {
+    "metadata_version": 7,
+    "task": "eval_no_tools_batch",
+    "run_id": null,
+    "include_explanations": true,
+    "scenario_count": 2,
+    "scenario_hash": "5363febf08aa70a2781e6b796d3f5a5504b04840e7db5a8750040293455700e9",
+    "programs": [
+      "head_medicaid_eligible",
+      "payroll_tax"
+    ],
+    "models": {
+      "claude-sonnet-4.6": "claude-sonnet-4-6"
+    },
+    "treatment": {
+      "claude-sonnet-4.6": {
+        "answer_contract": "tool",
+        "tool_choice_mode": "forced",
+        "explanation_chunk_size": 1,
+        "contract_override": null,
+        "max_repair_rounds": 2,
+        "initial_completion_budget_tokens": 4096,
+        "thinking": null,
+        "request_timeout_seconds": 120
+      }
+    },
+    "policyengine_bundles": {
+      "us": {}
+    },
+    "response_contract": {
+      "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+      "answer_function_name": "submit_outputs",
+      "explanation_function_name": "submit_explanations",
+      "response_shape": "outputs.{variable}.{value,explanation}",
+      "explanation_value_contract": "terminal explanation value equals numeric value",
+      "prompt_template_sha256": "aa2f0c617227717ad1a923d5ac7b5579a8ae6b291d03d1c03845396e252d7d25",
+      "benchmark_spec_sha256": "89067ba731e85b2948f4b9d8a1ed6da1a841a519d50288a4db0a4202cee285e7"
+    },
+    "completion_budget_escalation": {
+      "strategy": "double_on_length_with_missing_payload",
+      "default_ceiling": 128000,
+      "model_ceilings": {
+        "claude-sonnet-4.6": 64000
+      }
+    }
+  },
+  "supervisor treatment fingerprint": {
+    "fingerprint_version": 3,
+    "model_id": "claude-sonnet-4-6",
+    "answer_contract": "tool",
+    "tool_choice_mode": "forced",
+    "chunk_size": 1,
+    "prompt_contract_version": "2026-08-09-v2-scoring-contract",
+    "completion_budget_ceiling": 64000,
+    "initial_completion_budget_tokens": 4096,
+    "thinking": null,
+    "request_timeout_seconds": 120,
+    "max_repair_rounds": 2
+  },
+  "prompts of the 100 public households (json and tool)": {
+    "scenario_000": "92ec91ab158f",
+    "scenario_001": "5ee17a9beb84",
+    "scenario_002": "b4404467b371",
+    "scenario_003": "e339051e3254",
+    "scenario_004": "49afbf065d5c",
+    "scenario_005": "dfdf2ec10828",
+    "scenario_007": "2ffd5a82797e",
+    "scenario_008": "177493422ae3",
+    "scenario_009": "ad5d27cf5742",
+    "scenario_012": "08779f6e639a",
+    "scenario_013": "bbc8fa31bbec",
+    "scenario_014": "3bae94f79fdd",
+    "scenario_015": "56ea7d8f1b31",
+    "scenario_016": "bfa49f44031a",
+    "scenario_018": "682729ee64b5",
+    "scenario_020": "374c9e1570a4",
+    "scenario_021": "0203cb6d8f7a",
+    "scenario_022": "66cba7d21088",
+    "scenario_023": "9e22ef08f9c5",
+    "scenario_025": "0324483e5535",
+    "scenario_026": "532de6fc4c51",
+    "scenario_027": "9af5805a0fcb",
+    "scenario_028": "b902c10d0e87",
+    "scenario_029": "676c4483c44c",
+    "scenario_030": "eb4bd8664500",
+    "scenario_031": "81a22cc8eb64",
+    "scenario_032": "4def8b240883",
+    "scenario_033": "0cf9abeff194",
+    "scenario_036": "97ede3e28f74",
+    "scenario_037": "a6032c8c3a8e",
+    "scenario_038": "a9141355ad0f",
+    "scenario_039": "e567e5b49da4",
+    "scenario_040": "cc61835b38df",
+    "scenario_042": "0be33e363567",
+    "scenario_043": "b5bc8d016389",
+    "scenario_044": "8aaeac85c76d",
+    "scenario_045": "c0f3e292d44b",
+    "scenario_046": "d0a295257f93",
+    "scenario_048": "8c4217289fe1",
+    "scenario_049": "c187b7050afe",
+    "scenario_051": "dbaffe1b9408",
+    "scenario_052": "bad4332ed76d",
+    "scenario_053": "16239305a7fc",
+    "scenario_054": "99b2af72bf10",
+    "scenario_055": "2fcfca19dcdd",
+    "scenario_056": "1e15f2402c42",
+    "scenario_057": "3d1ca343b805",
+    "scenario_059": "ccc0fb9be6d6",
+    "scenario_060": "d1a3a154469b",
+    "scenario_062": "87212df2a222",
+    "scenario_064": "bf90899c1eee",
+    "scenario_066": "e928fa0915a0",
+    "scenario_067": "cfca06c889ba",
+    "scenario_068": "293002a68f63",
+    "scenario_070": "6fd4d897443e",
+    "scenario_071": "04ab6c5f47d0",
+    "scenario_072": "81fb223411e2",
+    "scenario_073": "ec5b4d7be9d8",
+    "scenario_074": "580462f41b43",
+    "scenario_075": "1cd9104bd8a8",
+    "scenario_076": "3d30e2f5a0fe",
+    "scenario_077": "1f8f8884af9c",
+    "scenario_078": "2c0ed85ebe08",
+    "scenario_079": "98d6b05f14b6",
+    "scenario_080": "392f003406c2",
+    "scenario_081": "39a0e69692c3",
+    "scenario_082": "c02a64aa42ab",
+    "scenario_083": "bdaa62f3cea8",
+    "scenario_084": "1b2c336382b7",
+    "scenario_085": "e3c73a26162f",
+    "scenario_086": "c6d7c2e91483",
+    "scenario_088": "84ed1650289b",
+    "scenario_089": "763c0d1db545",
+    "scenario_090": "865e5d282723",
+    "scenario_091": "86a8e1552da3",
+    "scenario_092": "f988dfcbeaae",
+    "scenario_093": "6a55a5c28ee4",
+    "scenario_095": "7752fa85867a",
+    "scenario_098": "40dbf301080b",
+    "scenario_099": "63061e992569",
+    "scenario_100": "43168636b1b3",
+    "scenario_101": "3fe39676a7db",
+    "scenario_102": "9608fd047a63",
+    "scenario_104": "b4b4b9e3c48a",
+    "scenario_107": "e4e15c61b0c9",
+    "scenario_108": "526583e4e4d2",
+    "scenario_109": "9512eeabb956",
+    "scenario_110": "52c857de3f43",
+    "scenario_111": "f70f29e87bc6",
+    "scenario_112": "ec226b52f244",
+    "scenario_114": "9696d7b2470a",
+    "scenario_115": "f77d7f3b3ad9",
+    "scenario_116": "294849a86574",
+    "scenario_117": "ae53a6bae439",
+    "scenario_118": "b59ad855ceb7",
+    "scenario_119": "879a09e12a61",
+    "scenario_120": "21d96c40c78f",
+    "scenario_121": "7383e7bbb0fd",
+    "scenario_122": "d59343e9e122",
+    "scenario_123": "9d34ce620a6c"
+  },
+  "request arguments claude-sonnet-4-6 explanations=True": {
+    "messages": "5d0e5cf7fc1c115565a7d0cb80c5653281826742ee2c8ba0a4b24535858e4c0b",
+    "kwargs": {
+      "model": "claude-sonnet-4-6",
+      "messages": "5d0e5cf7fc1c115565a7d0cb80c5653281826742ee2c8ba0a4b24535858e4c0b",
+      "caching": true,
+      "timeout": 120,
+      "max_completion_tokens": 4096,
+      "tools": "6a3a9b8e588eac0f85f734e165fb882e7f0fd1edc729e14b0a16a83f05f49afa",
+      "tool_choice": {
+        "type": "function",
+        "function": {
+          "name": "submit_outputs"
+        }
+      }
+    }
+  },
+  "request arguments claude-opus-5-5 explanations=True": {
+    "messages": "ae38b2187c3fa79800e2cde0c930acf81bba2356ae07e9c7d11933d12d4c4c1f",
+    "kwargs": {
+      "model": "claude-opus-5-5",
+      "messages": "ae38b2187c3fa79800e2cde0c930acf81bba2356ae07e9c7d11933d12d4c4c1f",
+      "caching": true,
+      "timeout": 600,
+      "max_completion_tokens": 16384,
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "request arguments gpt-5.4-mini explanations=True": {
+    "messages": "b769cc01b6c6d3b8c275c61e8b833ffd91410c69a28ed51106c0d82fef05b3bd",
+    "kwargs": {
+      "model": "gpt-5.4-mini",
+      "input": "d728f191a7e41bbfe9b784526aa2772ba5bc376629fa3f59997deeb849e39184",
+      "timeout": 20,
+      "max_output_tokens": 4096,
+      "tools": "c43e2d17ff4cde5e274b019194cf32aa347d573deb0d892993427c9c69a43967",
+      "tool_choice": {
+        "type": "function",
+        "name": "submit_outputs"
+      }
+    }
+  },
+  "request arguments xai/grok-4.3 explanations=True": {
+    "messages": "b769cc01b6c6d3b8c275c61e8b833ffd91410c69a28ed51106c0d82fef05b3bd",
+    "kwargs": {
+      "model": "xai/grok-4.3",
+      "messages": "b769cc01b6c6d3b8c275c61e8b833ffd91410c69a28ed51106c0d82fef05b3bd",
+      "caching": true,
+      "timeout": 420,
+      "max_tokens": 4096,
+      "tools": "7a9f30061a483a83faf7e71f3ed238357b0ed6007c5e5ecd94b529d2bfa06a63",
+      "tool_choice": {
+        "type": "function",
+        "function": {
+          "name": "submit_outputs"
+        }
+      }
+    }
+  },
+  "request arguments gemini/gemini-3.6-flash explanations=True": {
+    "messages": "b769cc01b6c6d3b8c275c61e8b833ffd91410c69a28ed51106c0d82fef05b3bd",
+    "kwargs": {
+      "model": "gemini/gemini-3.6-flash",
+      "messages": "b769cc01b6c6d3b8c275c61e8b833ffd91410c69a28ed51106c0d82fef05b3bd",
+      "caching": true,
+      "timeout": 300,
+      "max_completion_tokens": 16384,
+      "tools": "7a9f30061a483a83faf7e71f3ed238357b0ed6007c5e5ecd94b529d2bfa06a63",
+      "tool_choice": {
+        "type": "function",
+        "function": {
+          "name": "submit_outputs"
+        }
+      }
+    }
+  },
+  "request arguments deepseek/deepseek-v4-pro explanations=True": {
+    "messages": "ae38b2187c3fa79800e2cde0c930acf81bba2356ae07e9c7d11933d12d4c4c1f",
+    "kwargs": {
+      "model": "deepseek/deepseek-v4-pro",
+      "messages": "ae38b2187c3fa79800e2cde0c930acf81bba2356ae07e9c7d11933d12d4c4c1f",
+      "caching": true,
+      "timeout": 300,
+      "max_completion_tokens": 16384,
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "request arguments openrouter/moonshotai/kimi-k2.6 explanations=True": {
+    "messages": "68af9f4d6092418871ba91e1667926b42d992d57531429ca15f1248dc67ea10b",
+    "kwargs": {
+      "model": "openrouter/moonshotai/kimi-k2.6",
+      "messages": "68af9f4d6092418871ba91e1667926b42d992d57531429ca15f1248dc67ea10b",
+      "caching": true,
+      "timeout": 600,
+      "max_completion_tokens": 16384,
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "request arguments claude-sonnet-4-6 explanations=False": {
+    "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+    "kwargs": {
+      "model": "claude-sonnet-4-6",
+      "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+      "caching": true,
+      "timeout": 120,
+      "max_completion_tokens": 1632,
+      "tools": "27d91b6cb8719f518bf91414440720d5852f047ee9812089c74d328023688947",
+      "tool_choice": {
+        "type": "function",
+        "function": {
+          "name": "submit_outputs"
+        }
+      }
+    }
+  },
+  "request arguments claude-opus-5-5 explanations=False": {
+    "messages": "47492d1124d6181f81e4eefacd80e9e509c88b89408051ec8d0f14bd8a1b98a5",
+    "kwargs": {
+      "model": "claude-opus-5-5",
+      "messages": "47492d1124d6181f81e4eefacd80e9e509c88b89408051ec8d0f14bd8a1b98a5",
+      "caching": true,
+      "timeout": 600,
+      "max_completion_tokens": 16384,
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "request arguments gpt-5.4-mini explanations=False": {
+    "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+    "kwargs": {
+      "model": "gpt-5.4-mini",
+      "input": "60c9ec31cf3f8d7033ef1de9225dfba74cf2ce91e457490fb7c6a4b6ab0152a2",
+      "timeout": 20,
+      "max_output_tokens": 1632,
+      "tools": "15d1ea36f0c0a56e4c56604b9cd5121041e226044fb33db7c3d06afb7dd7dfb3",
+      "tool_choice": {
+        "type": "function",
+        "name": "submit_outputs"
+      }
+    }
+  },
+  "request arguments xai/grok-4.3 explanations=False": {
+    "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+    "kwargs": {
+      "model": "xai/grok-4.3",
+      "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+      "caching": true,
+      "timeout": 420,
+      "max_tokens": 1632,
+      "tools": "27d91b6cb8719f518bf91414440720d5852f047ee9812089c74d328023688947",
+      "tool_choice": {
+        "type": "function",
+        "function": {
+          "name": "submit_outputs"
+        }
+      }
+    }
+  },
+  "request arguments gemini/gemini-3.6-flash explanations=False": {
+    "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+    "kwargs": {
+      "model": "gemini/gemini-3.6-flash",
+      "messages": "dc9e75cab7d0fc9b7ffd1dc256d432fc1e6b336ea7bed0bb8bb35c944bb058ad",
+      "caching": true,
+      "timeout": 300,
+      "max_completion_tokens": 16384,
+      "tools": "27d91b6cb8719f518bf91414440720d5852f047ee9812089c74d328023688947",
+      "tool_choice": {
+        "type": "function",
+        "function": {
+          "name": "submit_outputs"
+        }
+      }
+    }
+  },
+  "request arguments deepseek/deepseek-v4-pro explanations=False": {
+    "messages": "47492d1124d6181f81e4eefacd80e9e509c88b89408051ec8d0f14bd8a1b98a5",
+    "kwargs": {
+      "model": "deepseek/deepseek-v4-pro",
+      "messages": "47492d1124d6181f81e4eefacd80e9e509c88b89408051ec8d0f14bd8a1b98a5",
+      "caching": true,
+      "timeout": 300,
+      "max_completion_tokens": 16384,
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "request arguments openrouter/moonshotai/kimi-k2.6 explanations=False": {
+    "messages": "47492d1124d6181f81e4eefacd80e9e509c88b89408051ec8d0f14bd8a1b98a5",
+    "kwargs": {
+      "model": "openrouter/moonshotai/kimi-k2.6",
+      "messages": "47492d1124d6181f81e4eefacd80e9e509c88b89408051ec8d0f14bd8a1b98a5",
+      "caching": true,
+      "timeout": 600,
+      "max_completion_tokens": 16384,
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "requests for a household, in order: claude-sonnet-4-6 cut_off=False": [
+    "5da51de5c8ad",
+    "c4c03cfc1284",
+    "c4c03cfc1284",
+    "6f1bb92643d9",
+    "b69d485a5370",
+    "1787ba5b8204",
+    "2342af16b593",
+    "67fbb5e54aca",
+    "e9a65086424a",
+    "509a3bacc2e1",
+    "ad418fdd2fc4",
+    "ed59d0c0e750",
+    "95ee77924046",
+    "dbbe7a4be95c",
+    "c5653a05e3c1",
+    "b284aee5003e",
+    "0ea060a09cdf",
+    "5b9b1d71c70b",
+    "e8478649aa83",
+    "c006cb32f8e5",
+    "2363329a0833",
+    "a33e85a6faa6",
+    "f0615a59d298",
+    "3a7900a912bc",
+    "19b2b51c7f60",
+    "cf166bf0c2ae",
+    "9d6eaa58f548",
+    "e58e646ccda0",
+    "3c51406dbcd9",
+    "a465b7c51e79",
+    "469f2c628b72",
+    "eca40202cbf7",
+    "f6d0f8f50ae7",
+    "f7ecbe48e727",
+    "ea90b4b609ca"
+  ],
+  "requests for a household, in order: claude-sonnet-4-6 cut_off=True": [
+    "5da51de5c8ad",
+    "3aec0685f03f",
+    "b69d485a5370",
+    "1787ba5b8204",
+    "2342af16b593",
+    "67fbb5e54aca",
+    "e9a65086424a",
+    "509a3bacc2e1",
+    "ad418fdd2fc4",
+    "ed59d0c0e750",
+    "95ee77924046",
+    "dbbe7a4be95c",
+    "c5653a05e3c1",
+    "b284aee5003e",
+    "0ea060a09cdf",
+    "5b9b1d71c70b",
+    "e8478649aa83",
+    "c006cb32f8e5",
+    "2363329a0833",
+    "a33e85a6faa6",
+    "f0615a59d298",
+    "3a7900a912bc",
+    "19b2b51c7f60",
+    "cf166bf0c2ae",
+    "9d6eaa58f548",
+    "e58e646ccda0",
+    "3c51406dbcd9",
+    "a465b7c51e79",
+    "469f2c628b72",
+    "eca40202cbf7",
+    "f6d0f8f50ae7",
+    "f7ecbe48e727",
+    "ea90b4b609ca"
+  ],
+  "requests for a household, in order: claude-opus-5-5 cut_off=False": [
+    "87e61ae70e57",
+    "7b101cc271a9",
+    "7b101cc271a9",
+    "39699ec8e8fd"
+  ],
+  "requests for a household, in order: claude-opus-5-5 cut_off=True": [
+    "87e61ae70e57",
+    "71d891995b79",
+    "9de232c3d7fc"
+  ],
+  "requests for a household, in order: gpt-5.4-mini cut_off=False": [
+    "9e825319f83c",
+    "704a9229fb30",
+    "704a9229fb30",
+    "20d1c3607084"
+  ],
+  "requests for a household, in order: gpt-5.4-mini cut_off=True": [
+    "9e825319f83c",
+    "a91af389cba4",
+    "5229a7fa37e1"
+  ],
+  "requests for a household, in order: deepseek/deepseek-v4-pro cut_off=False": [
+    "4004a423bbaf",
+    "c837b755da80",
+    "c837b755da80",
+    "333675fc9b16"
+  ],
+  "requests for a household, in order: deepseek/deepseek-v4-pro cut_off=True": [
+    "4004a423bbaf",
+    "22f49357ee85",
+    "12adefb7d4ea"
+  ],
+  "attempts, repair rounds, retry delay and cache folder": [
+    2,
+    2,
+    2,
+    ".policybench_cache"
+  ],
+  "LiteLLM disk cache key (a LiteLLM upgrade can move it)": "policybench:2026-08-09-v2-scoring-contract:04df6f9bbb47fe21be5d2a0e36ba8ef6028492d8f3d190df4f35b3a454def2f2",
+  "supervisor workload": {
+    "manifest_sha256": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
+    "scenario_ids_sha256": "7167916dfba11f4f8b606aec9f37c7679dd5385475e68139e27b5b090a006c3f",
+    "output_set_sha256": "eda24ef701e11d562c640e4d0771124529c9fd616a537c14d5fa6faa46a628d8",
+    "prompt_contract_version": "2026-08-09-v2-scoring-contract"
+  },
+  "what a supervised worker runs": [
+    [
+      [
+        "scenario_001"
+      ],
+      {
+        "models": {
+          "claude-sonnet-4.6": "claude-sonnet-4-6"
+        },
+        "programs": [
+          "federal_income_tax_before_refundable_credits",
+          "federal_refundable_credits",
+          "payroll_tax",
+          "self_employment_tax",
+          "state_income_tax_before_refundable_credits",
+          "state_refundable_credits",
+          "local_income_tax",
+          "snap",
+          "ssi",
+          "tanf",
+          "person_wic_eligible",
+          "person_medicaid_eligible",
+          "person_chip_eligible",
+          "person_medicare_eligible",
+          "person_head_start_eligible",
+          "person_early_head_start_eligible",
+          "free_school_meals_eligible",
+          "reduced_price_school_meals_eligible"
+        ],
+        "include_explanations": true
+      }
+    ]
+  ]
+}
