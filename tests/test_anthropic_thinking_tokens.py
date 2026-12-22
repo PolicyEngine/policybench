@@ -13,8 +13,8 @@ provider's raw count onto litellm's usage
 exact-or-empty bound; the batch path reads it from the SDK's usage.
 
 The two recorded responses come from ``tests/fixtures``. Every other response
-here is MOCK DATA: a recorded response whose usage numbers, thinking text,
-model id or answer the test swaps or Hypothesis draws.
+here is MOCK DATA, either a synthetic message or a recording whose usage
+numbers, thinking text, model id or answer the test swaps or Hypothesis draws.
 
 Invariants, for every Anthropic response of the shape PolicyBench requests
 (litellm sums ``usage.iterations`` when a response has them; the SDK's
@@ -731,6 +731,68 @@ def test_a_replays_spend_record_keeps_the_count_and_charges_nothing(
 
 
 # MOCK board rows through the row writers
+
+
+# Synthetic Messages API responses. Both guides describe the stop reasons,
+# and Sonnet's describes responses starting with thinking blocks.
+# https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6
+# https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6
+def _mock_message(model, content, stop_reason="end_turn"):
+    return {
+        "id": "msg_mock",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": content,
+        "stop_reason": stop_reason,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 54, "output_tokens": 80 if content else 0},
+    }
+
+
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-sonnet-5-6"])
+def test_claude_5_6_leading_thinking_preserves_answers(model, mini_scenario):
+    text = {"type": "text", "text": json.dumps({"outputs": MOCK_BOARD_OUTPUTS})}
+    thinking = {"type": "thinking", "thinking": "Checking inputs.", "signature": "mock"}
+    for content in ([text], [thinking, text]):
+        response, _ = _litellm_response(_mock_message(model, content), model=model)
+        assert response.choices[0].finish_reason == "stop"
+        assert not hasattr(response.usage, "anthropic_stop_reason")
+        with patch("policybench.eval_no_tools.completion", return_value=response):
+            result = run_single_no_tools(mini_scenario, "income_tax", model)
+        assert result["error"] is None
+        assert result["predictions"] == {"income_tax": 3500.0}
+        assert result["explanations"] == {
+            "income_tax": MOCK_BOARD_OUTPUTS["income_tax"]["explanation"]
+        }
+
+
+@pytest.mark.parametrize(
+    "model", ["claude-opus-5-6", "claude-sonnet-5-6", OPUS, SONNET]
+)
+@pytest.mark.parametrize(
+    ("reason", "mapped"),
+    [("refusal", "content_filter"), ("schema_enforcement_failed", "stop")],
+)
+def test_empty_stop_keeps_provider_reason(
+    model, reason, mapped, mini_scenario, litellm_cache_state
+):
+    # Schema failures apply to structured outputs and strict tool use.
+    # This synthetic case exercises the parser even on the plain JSON path.
+    litellm_cache_state.setattr(litellm, "cache", litellm.Cache(type="local"))
+    body = _mock_message(model, [], reason)
+    for replay in (False, True):
+        response, _ = _litellm_response(body, model=model, caching=True)
+        assert _response_cache_hit(response) is replay
+        assert response.choices[0].finish_reason == mapped
+        with patch("policybench.eval_no_tools.completion", return_value=response):
+            result = run_single_no_tools(mini_scenario, "income_tax", model)
+        assert result["predictions"] == {"income_tax": None}
+        assert reason in result["error"]
+        assert result["spend_ledger"]
+        for record in result["spend_ledger"]:
+            assert record["status"] == "parse_error"
+            assert record["error"] == reason
 
 
 @patch("policybench.eval_no_tools.completion")

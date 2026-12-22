@@ -123,6 +123,19 @@ def test_model_display_names_match_app_and_figures():
     assert "### Model display names" in card
 
 
+@pytest.mark.parametrize(
+    ("model", "name"),
+    [
+        ("claude-opus-5.6", "Claude Opus 5.6"),
+        ("claude-sonnet-5.6", "Claude Sonnet 5.6"),
+    ],
+)
+def test_claude_5_6_display_names_are_pending(model, name):
+    assert model not in MODEL_DISPLAY_NAMES
+    assert r.model_name(model) == name
+    assert MODEL_RELEASE_DATES[model] == "2026-12-21"
+
+
 def test_claude_haiku_5_5_release_date_is_recorded():
     """Claude Haiku 5.5's model overview says "Released October 7, 2026",
     and the Models API lists claude-haiku-5-5 with created_at 2026-10-07."""

@@ -770,7 +770,10 @@ MODEL_DISPLAY_NAMES = {
     "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash-Lite Preview",
 }
 
-_PENDING_MODEL_NAMES: dict[str, str] = {}
+_PENDING_MODEL_NAMES: dict[str, str] = {
+    "claude-opus-5.6": "Claude Opus 5.6",
+    "claude-sonnet-5.6": "Claude Sonnet 5.6",
+}
 
 # Human-readable labels for the amount outputs the prose names by hand. Person
 # eligibility flags and the remaining amount outputs fall back to a humanized
@@ -3771,6 +3774,12 @@ MODEL_RELEASE_DATES: dict[str, str] = {
     # September 28, 2026"); Models API created_at 2026-09-28
     # (api.anthropic.com/v1/models, read 2026-09-28)
     "claude-sonnet-5.5": "2026-09-28",
+    # Both overviews report a December 21, 2026 release, matching the Models
+    # API created_at dates (read 2026-12-21).
+    # https://platform.claude.com/docs/en/models/opus-5-6/overview
+    # https://platform.claude.com/docs/en/models/sonnet-5-6/overview
+    "claude-opus-5.6": "2026-12-21",
+    "claude-sonnet-5.6": "2026-12-21",
     # platform.claude.com/docs/en/models/haiku-5-5/overview ("Released
     # October 7, 2026"); Models API created_at 2026-10-07
     # (api.anthropic.com/v1/models, read 2026-10-08)

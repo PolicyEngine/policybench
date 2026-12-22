@@ -2562,6 +2562,8 @@ def test_explanation_repair_rejects_knobs_on_the_responses_transport(
         "claude-fable-5-2",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-haiku-5-5",
     ],
 )
@@ -3050,6 +3052,34 @@ def test_claude_sonnet_5_5_override_reconstructs_token_costs(
     assert reconstructed.is_estimated is False
 
 
+@pytest.mark.parametrize(
+    ("model", "prompt", "completion", "read", "write", "expected"),
+    [
+        ("claude-opus-5.6", 1_000_000, 0, 0, 0, 4.0),
+        ("claude-opus-5.6", 0, 1_000_000, 0, 0, 20.0),
+        ("claude-opus-5.6", 1_000_000, 0, 1_000_000, 0, 0.20),
+        ("claude-opus-5.6", 1_000_000, 0, 0, 1_000_000, 5.0),
+        ("claude-sonnet-5.6", 1_000_000, 0, 0, 0, 2.0),
+        ("claude-sonnet-5.6", 0, 1_000_000, 0, 0, 10.0),
+        ("claude-sonnet-5.6", 1_000_000, 0, 1_000_000, 0, 0.10),
+        ("claude-sonnet-5.6", 1_000_000, 0, 0, 1_000_000, 2.50),
+    ],
+)
+def test_claude_5_6_override_reconstructs_token_costs(
+    model, prompt, completion, read, write, expected
+):
+    reconstructed = _reconstruct_token_cost(
+        model_name=model,
+        model_id=MODELS[model],
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        cached_prompt_tokens=read,
+        cache_write_prompt_tokens=write,
+    )
+    assert reconstructed.usd == pytest.approx(expected)
+    assert reconstructed.is_estimated is False
+
+
 def test_claude_haiku_5_5_is_a_public_default():
     """Haiku 5.5 is a default model priced at $0.10 / $0.50 per 1M with $0.01
     cache reads and $0.125 five-minute cache writes, the rates the pricing
@@ -3112,10 +3142,12 @@ import json, os
 os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
 import litellm
 from policybench.config import MODELS, PRICE_OVERRIDES_PER_1M
-newest = ("claude-haiku-5-5", "claude-sonnet-5-5")
-missing = [m for m in newest if m in litellm.model_cost]
+newest = (
+    "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6",
+)
+bundled = [m for m in newest if m in litellm.model_cost]
 import policybench.eval_no_tools as harness
-out = {"bundled_already": missing, "models": {}}
+out = {"bundled_already": bundled, "models": {}}
 for display in harness._LOCAL_CLAUDE_MODELS:
     entry = litellm.model_cost.get(MODELS[display])
     prices = PRICE_OVERRIDES_PER_1M[display]
@@ -3139,7 +3171,12 @@ print("RESULT " + json.dumps(out))
     # The premise: the bundled backup does not carry these ids, so the entries
     # checked below can only come from the local registration.
     assert out["bundled_already"] == []
-    assert "claude-haiku-5.5" in out["models"]
+    assert {
+        "claude-haiku-5.5",
+        "claude-sonnet-5.5",
+        "claude-opus-5.6",
+        "claude-sonnet-5.6",
+    } <= out["models"].keys()
     assert all(out["models"].values()), out["models"]
 
 

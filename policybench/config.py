@@ -66,10 +66,12 @@ MODELS = {
     "claude-fable-5": "claude-fable-5",
     "claude-fable-5.1": "claude-fable-5-1",
     "claude-fable-5.2": "claude-fable-5-2",
+    "claude-opus-5.6": "claude-opus-5-6",
     "claude-opus-5.5": "claude-opus-5-5",
     "claude-opus-5": "claude-opus-5",
     "claude-opus-4.8": "claude-opus-4-8",
     "claude-opus-4.7": "claude-opus-4-7",
+    "claude-sonnet-5.6": "claude-sonnet-5-6",
     "claude-sonnet-5.5": "claude-sonnet-5-5",
     "claude-sonnet-5": "claude-sonnet-5",
     "claude-sonnet-4.6": "claude-sonnet-4-6",
@@ -457,6 +459,21 @@ PRICE_OVERRIDES_PER_1M: dict[str, dict[str, float]] = {
     # the id with created_at 2026-09-28. litellm's bundled map lacks the id;
     # eval_no_tools registers it locally, as for Opus 5.5.
     "claude-sonnet-5.5": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.10,
+        "cache_write": 2.50,
+    },
+    # Anthropic's standard rates per million tokens, including five-minute
+    # cache writes and cache reads at 0.05x base input (footnote 2).
+    # https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-21.
+    "claude-opus-5.6": {
+        "input": 4.0,
+        "output": 20.0,
+        "cache_read": 0.20,
+        "cache_write": 5.0,
+    },
+    "claude-sonnet-5.6": {
         "input": 2.0,
         "output": 10.0,
         "cache_read": 0.10,
