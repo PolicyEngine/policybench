@@ -65,7 +65,9 @@ import sys
 import threading
 import time
 from collections import Counter
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
+from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -452,16 +454,21 @@ MAX_PAUSE_CONTINUATIONS = 3
 # 1.95.0 only rewraps the lines of both patched methods (their syntax trees match
 # 1.88.6's), and 1.101.3 adds only PEP 604 / Final type annotations to both
 # methods. Both 1.95.0 and 1.101.3 keep googleSearch beside functions by
-# themselves when include_server_side_tool_invocations is set, return each
-# server-side search part's thoughtSignature on the part Gemini put it on (where
-# 1.88.x sent one signature on both parts), and count toolUsePromptTokenCount in
-# prompt tokens when a response carries no search grounding. The pilot's
+# themselves when include_server_side_tool_invocations is set, keep separate
+# thoughtSignatures for each search call and response (1.88.x sent one on
+# both parts), and count toolUsePromptTokenCount in prompt tokens when
+# a response carries no search grounding. The pilot's
 # function-calling turns carry no grounding metadata (see turn_searches), so on
 # 1.95.0 and 1.101.3 any toolUsePromptTokenCount Gemini reports on a web-arm
 # turn adds to its prompt tokens and cost, though Google bills Google Search per
 # query and not by its tokens (ai.google.dev/gemini-api/docs/tool-combination).
 # Each run's manifest records the litellm it ran on.
 GEMINI_SEARCH_PATCH_LITELLM = frozenset({"1.88.1", "1.88.6", "1.95.0", "1.101.3"})
+# These keep each signature on its part but can still put the parts out of order.
+GEMINI_PART_ORDER_LITELLM = frozenset({"1.101.3"})
+_GEMINI_REPLAY_TURNS: ContextVar[list[dict] | None] = ContextVar(
+    "gemini_replay_turns", default=None
+)
 
 CALCULATE_DESCRIPTION = (
     "Run PolicyEngine US (policyengine-us 2.41.0) on one household and return "
@@ -1260,11 +1267,9 @@ def allow_gemini_search_with_functions() -> None:
     ``completion`` keyword reaches it later, as a provider extra, after the
     search tool is gone. Gemini 3 and 4 models take both together with the flag
     (ai.google.dev/gemini-api/docs/tool-combination), and the web arms always
-    send it, so both of litellm's drops are skipped. litellm 1.95.0 reads the
-    flag before it maps the tools and keeps the search tool by itself, so there
-    the patch changes nothing, and CI, which runs the locked 1.95.0, can't catch
-    a broken patch body; only a test run on 1.88.x exercises it. Refuses any
-    other litellm, whose code this was not checked against.
+    send it, so both of litellm's drops are skipped. Both 1.95.0 and 1.101.3
+    read the flag before mapping tools and already keep the search tool.
+    The order in which they replay parts is a separate issue.
     """
     version = importlib.metadata.version("litellm")
     if version not in GEMINI_SEARCH_PATCH_LITELLM:
@@ -1290,6 +1295,77 @@ def allow_gemini_search_with_functions() -> None:
     VertexGeminiConfig._drop_search_tools_mixed_with_functions = classmethod(
         lambda cls, optional_params: None
     )
+
+
+def _gemini_web_completion(completion_fn, turns: list[dict]):
+    """Scope replay and its audit to this household's synchronous web request."""
+
+    def complete(**kwargs):
+        token = _GEMINI_REPLAY_TURNS.set(turns)
+        try:
+            return completion_fn(**kwargs)
+        finally:
+            _GEMINI_REPLAY_TURNS.reset(token)
+
+    return complete
+
+
+def _restore_gemini_part_order(messages, contents, turns: list[dict]) -> None:
+    """Sort the parts of each turn that mixes searches and function calls back
+    into the order Gemini sent them, which only their signatures record."""
+    searched = (
+        c["parts"] for c in contents if any("toolCall" in p for p in c["parts"])
+    )
+    records = (t for t in turns if not t.get("truncated_and_retried"))
+    assistants = (m for m in messages if m["role"] == "assistant")
+    for message, record in zip(assistants, records):
+        fields = message.get("provider_specific_fields") or {}
+        if not fields.get("server_side_tool_invocations"):
+            continue
+        parts = next(searched, [])
+        if not message.get("tool_calls"):
+            continue
+        order = fields.get("thought_signatures") or []
+        signed = {p.get("thoughtSignature") for p in parts}
+        if len(order) == len(parts) == len(signed) and set(order) == signed:
+            parts.sort(key=lambda p: order.index(p["thoughtSignature"]))
+        else:
+            record["gemini_part_order_fallback"] = True
+
+
+def patch_gemini_part_order() -> None:
+    """Send mixed web turns back to Gemini in the order it wrote their parts.
+
+    LiteLLM 1.101.3 puts function calls first and each search response right
+    after its search. Its Gemini Studio converter is the one place that has
+    both Gemini's list of signatures and the finished parts, so that is what
+    this wraps. A turn whose parts and signatures don't match one to one stays
+    as LiteLLM built it and is marked gemini_part_order_fallback in its record.
+    Not yet tested on a live call, so whether Google accepts the restored order
+    is unknown.
+    """
+    version = importlib.metadata.version("litellm")
+    if version not in GEMINI_PART_ORDER_LITELLM:
+        raise SystemExit(
+            f"litellm {version} is installed; the Gemini part order patch was "
+            f"checked against {', '.join(sorted(GEMINI_PART_ORDER_LITELLM))} only"
+        )
+    from litellm.llms.gemini.chat import transformation as gemini
+
+    convert = gemini._gemini_convert_messages_with_history
+    if getattr(convert, "_policybench_part_order", False):
+        return
+
+    @wraps(convert)
+    def ordered(messages, *args, **kwargs):
+        contents = convert(messages, *args, **kwargs)
+        turns = _GEMINI_REPLAY_TURNS.get()
+        if turns is not None:
+            _restore_gemini_part_order(messages, contents, turns)
+        return contents
+
+    ordered._policybench_part_order = True
+    gemini._gemini_convert_messages_with_history = ordered
 
 
 def build_initial_request(
@@ -1894,6 +1970,8 @@ def run_household(
         "turns": [],
         "status": "running",
     }
+    if profile.uses_web and profile.provider == "gemini":
+        completion_fn = _gemini_web_completion(completion_fn, record["turns"])
     predictions: dict[str, float | None] = {v: None for v in variables}
     explanations: dict[str, str | None] = {v: None for v in variables}
     tool_turns = 0
@@ -2609,6 +2687,7 @@ def command_run(args) -> None:
     if profile.uses_web:
         web_search_tool(profile)  # refuses a provider with no search wired
     if profile.uses_web and profile.provider == "gemini":
+        patch_gemini_part_order()
         allow_gemini_search_with_functions()
     from litellm import completion, responses
 
