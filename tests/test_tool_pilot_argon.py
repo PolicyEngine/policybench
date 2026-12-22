@@ -11,6 +11,7 @@ import importlib.metadata
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2789,7 +2790,7 @@ def test_the_gemini_patch_keeps_search_beside_functions(monkeypatch):
 # The thoughtSignatures each checked litellm sends back on the toolCall and
 # toolResponse parts of a server-side search: 1.88.x merges the two parts'
 # signatures into one, the call's, and 1.95.0 / 1.101.3 return each on its own
-# part, as ai.google.dev/gemini-api/docs/tool-combination asks.
+# part. This alone does not guarantee the original order of the parts.
 RESENT_SEARCH_SIGNATURES = {
     "1.88.1": ("SIG_CALL", "SIG_CALL"),
     "1.88.6": ("SIG_CALL", "SIG_CALL"),
@@ -2800,6 +2801,198 @@ RESENT_SEARCH_SIGNATURES = {
 
 def test_each_checked_litellm_records_the_signatures_it_resends():
     assert set(RESENT_SEARCH_SIGNATURES) == pilot.GEMINI_SEARCH_PATCH_LITELLM
+
+
+def _gemini_message(layout):
+    """Build a stored assistant message with search responses in call order."""
+    calls, searches, signatures = [], [], []
+    response_index = 0
+    for index, kind in enumerate(layout):
+        signature = f"{kind}-{index}"
+        signatures.append(signature)
+        if kind == "F":
+            calls.append(
+                {
+                    "type": "function",
+                    "id": f"calc-{index}__thought__{signature}",
+                    "function": {
+                        "name": pilot.TOOL_NAME,
+                        "arguments": json.dumps({"number": index}),
+                    },
+                }
+            )
+        elif kind == "C":
+            searches.append(
+                {
+                    "tool_type": "GOOGLE_SEARCH_WEB",
+                    "id": f"search-{index}",
+                    "args": {"queries": [f"question {index}"]},
+                    "thought_signature": signature,
+                }
+            )
+        elif kind == "R":
+            searches[response_index].update(
+                response={"result": index}, response_thought_signature=signature
+            )
+            response_index += 1
+    return {
+        "role": "assistant",
+        "tool_calls": calls,
+        "provider_specific_fields": {
+            "server_side_tool_invocations": searches,
+            "thought_signatures": signatures,
+        },
+    }
+
+
+def _gemini_body(messages):
+    from litellm.llms.vertex_ai.gemini.transformation import _transform_request_body
+
+    return _transform_request_body(
+        messages=json.loads(json.dumps(messages)),
+        model=pilot.MODEL_NAME,
+        optional_params={"include_server_side_tool_invocations": True},
+        custom_llm_provider="gemini",
+        litellm_params={},
+        cached_content=None,
+    )
+
+
+def _patch_gemini_order(monkeypatch):
+    from litellm.llms.gemini.chat import transformation as gemini
+
+    name = "_gemini_convert_messages_with_history"
+    monkeypatch.setattr(gemini, name, getattr(gemini, name))
+    pilot.patch_gemini_part_order()
+    patched = getattr(gemini, name)
+    pilot.patch_gemini_part_order()
+    assert getattr(gemini, name) is patched
+
+
+@pytest.mark.parametrize(
+    "layout",
+    ["FCCRR", "CRFCR", "CRCRFCR", "CR" * 20 + "FCR", "FCR", "CRF", "CRFFCR"],
+)
+def test_gemini_replays_part_order(layout, monkeypatch):
+    message = _gemini_message(layout)
+    if layout == "CRF":
+        call = message["tool_calls"][0]
+        call["id"], signature = call["id"].split("__thought__")
+        call["provider_specific_fields"] = {"thought_signature": signature}
+    messages = [{"role": "user", "content": "Calculate."}, message]
+    original = _gemini_body(messages)
+    _patch_gemini_order(monkeypatch)
+    turns = [{}]
+    replay = pilot._gemini_web_completion(_gemini_body, turns)(messages=messages)
+    assert turns == [{}]
+    # In the same process, a request outside the pilot has no replay context.
+    assert json.dumps(_gemini_body(messages)) == json.dumps(original)
+    parts = replay["contents"][1]["parts"]
+    expected = message["provider_specific_fields"]["thought_signatures"]
+    assert [p["thoughtSignature"] for p in parts] == expected
+    assert Counter(map(json.dumps, parts)) == Counter(
+        map(json.dumps, original["contents"][1]["parts"])
+    )
+    if layout == "FCR":
+        assert json.dumps(replay) == json.dumps(original)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"role": "assistant", "content": "Only text."},
+        _gemini_message("F"),
+        _gemini_message("CR"),
+        _gemini_message("CCRR"),  # LiteLLM sends CRCR, and that stays
+    ],
+)
+def test_gemini_leaves_unmixed_bodies_unchanged(message, monkeypatch):
+    messages = [{"role": "user", "content": "Calculate."}, message]
+    original = _gemini_body(messages)
+    _patch_gemini_order(monkeypatch)
+    turns = [{}]
+    replay = pilot._gemini_web_completion(_gemini_body, turns)(messages=messages)
+    assert json.dumps(replay) == json.dumps(original)
+    assert turns == [{}]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "unsigned_function",
+        "unsigned_second_function",
+        "unsigned_response",
+        "unknown_signature",
+        "repeated_part",
+        "repeated_in_order",
+        "text",
+    ],
+)
+def test_gemini_records_ambiguous_replays(case, monkeypatch):
+    message = _gemini_message("CRFF" if case == "unsigned_second_function" else "CRF")
+    fields = message["provider_specific_fields"]
+    search = fields["server_side_tool_invocations"][0]
+    if case.endswith("function"):
+        call = message["tool_calls"][-1]
+        call["id"], signature = call["id"].split("__thought__")
+        fields["thought_signatures"].remove(signature)
+    elif case == "unsigned_response":
+        del search["response_thought_signature"]
+    elif case == "unknown_signature":
+        search["thought_signature"] = "absent"
+    elif case == "repeated_part":
+        search["response_thought_signature"] = search["thought_signature"]
+        fields["thought_signatures"][1] = search["thought_signature"]
+    elif case == "repeated_in_order":
+        fields["thought_signatures"].append(search["thought_signature"])
+    elif case == "text":
+        message["content"] = "Unplaced text."
+    messages = [
+        {"role": "user", "content": "Calculate."},
+        _gemini_message("CR"),
+        {"role": "user", "content": "Continue."},
+        message,
+    ]
+    original = _gemini_body(messages)
+    _patch_gemini_order(monkeypatch)
+    turns = [{}, {"truncated_and_retried": True}, {}]
+    replay = pilot._gemini_web_completion(_gemini_body, turns)(messages=messages)
+    assert json.dumps(replay) == json.dumps(original)
+    assert turns == [
+        {},
+        {"truncated_and_retried": True},
+        {"gemini_part_order_fallback": True},
+    ]
+
+
+def test_gemini_reorders_each_mixed_turn_in_saved_history(monkeypatch):
+    messages = []
+    for layout in ("CRFCR", "FCCRR"):
+        message = _gemini_message(layout)
+        messages.extend(
+            [
+                {"role": "user", "content": "Calculate."},
+                message,
+                {
+                    "role": "tool",
+                    "tool_call_id": message["tool_calls"][0]["id"],
+                    "content": "{}",
+                },
+            ]
+        )
+    _patch_gemini_order(monkeypatch)
+    turns = [{}, {}]
+    replay = pilot._gemini_web_completion(_gemini_body, turns)(messages=messages)
+    assert [
+        [p["thoughtSignature"] for p in c["parts"]]
+        for c in replay["contents"]
+        if c["role"] == "model"
+    ] == [
+        m["provider_specific_fields"]["thought_signatures"]
+        for m in messages
+        if m["role"] == "assistant"
+    ]
+    assert turns == [{}, {}]
 
 
 def _fill(schema):
@@ -2815,7 +3008,10 @@ def _fill(schema):
     return "Computed value = 0"
 
 
-def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(monkeypatch):
+@pytest.mark.parametrize("with_thought", [False, True])
+def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(
+    monkeypatch, with_thought
+):
     """Drives the web+pe arm's conversation through litellm's own Gemini
     request and response code, with canned generateContent replies in place of
     the network. The first reply searches and calls the calculator; the next
@@ -2825,6 +3021,7 @@ def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(monkeypatch
 
     _keep_litellm_gemini_config(monkeypatch)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    _patch_gemini_order(monkeypatch)
     pilot.allow_gemini_search_with_functions()
     search = {"id": "srv-1", "toolType": "GOOGLE_SEARCH_WEB"}
     sent = []
@@ -2832,7 +3029,6 @@ def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(monkeypatch
     def reply(request_body):
         if not sent[1:]:
             parts = [
-                {"thought": True, "text": "plan", "thoughtSignature": "SIG_THOUGHT"},
                 {
                     "toolCall": {**search, "args": {"queries": ["colorado snap"]}},
                     "thoughtSignature": "SIG_CALL",
@@ -2852,6 +3048,15 @@ def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(monkeypatch
                     "thoughtSignature": "SIG_FN",
                 },
             ]
+            if with_thought:
+                parts.insert(
+                    0,
+                    {
+                        "thought": True,
+                        "text": "plan",
+                        "thoughtSignature": "SIG_THOUGHT",
+                    },
+                )
         else:
             (submit,) = [
                 d
@@ -2920,6 +3125,17 @@ def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(monkeypatch
         signatures["toolResponse"],
     ) == RESENT_SEARCH_SIGNATURES[version]
     assert signatures["function_call"] == "SIG_FN"
+    if with_thought:
+        # LiteLLM sends reasoning text back twice, once without a signature.
+        assert record["turns"][0]["gemini_part_order_fallback"] is True
+    else:
+        assert [p["thoughtSignature"] for p in model_turn["parts"]] == [
+            "SIG_CALL",
+            "SIG_RESP",
+            "SIG_FN",
+        ]
+        assert "gemini_part_order_fallback" not in record["turns"][0]
+    assert "gemini_part_order_fallback" not in record["turns"][1]
 
 
 def test_the_locked_litellm_is_one_the_gemini_patch_was_checked_against():
@@ -2930,6 +3146,13 @@ def test_the_locked_litellm_is_one_the_gemini_patch_was_checked_against():
     lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
     (version,) = {p["version"] for p in lock["package"] if p["name"] == "litellm"}
     assert version in pilot.GEMINI_SEARCH_PATCH_LITELLM
+    assert version in pilot.GEMINI_PART_ORDER_LITELLM
+
+
+def test_gemini_part_order_refuses_an_unchecked_search_release(monkeypatch):
+    monkeypatch.setattr(pilot.importlib.metadata, "version", lambda name: "1.95.0")
+    with pytest.raises(SystemExit, match="part order"):
+        pilot.patch_gemini_part_order()
 
 
 def test_the_gemini_patch_refuses_another_litellm(monkeypatch):
