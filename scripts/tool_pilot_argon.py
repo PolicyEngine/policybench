@@ -448,24 +448,17 @@ OPENAI_SEARCH_SOURCES = "web_search_call.action.sources"
 # Times a JSON-contract reply that searched but gave no answer is sent back
 # as it is, Anthropic's continuation for a paused server-tool turn.
 MAX_PAUSE_CONTINUATIONS = 3
-# The litellm releases whose Gemini search-tool handling
-# allow_gemini_search_with_functions was checked against. It was written against
-# 1.88.1; 1.88.6's litellm/llms/vertex_ai/gemini/ is byte-identical to 1.88.1's.
-# 1.95.0 only rewraps the lines of both patched methods (their syntax trees match
-# 1.88.6's), and 1.101.3 adds only PEP 604 / Final type annotations to both
-# methods. Both 1.95.0 and 1.101.3 keep googleSearch beside functions by
-# themselves when include_server_side_tool_invocations is set, keep separate
-# thoughtSignatures for each search call and response (1.88.x sent one on
-# both parts), and count toolUsePromptTokenCount in prompt tokens when
-# a response carries no search grounding. The pilot's
-# function-calling turns carry no grounding metadata (see turn_searches), so on
-# 1.95.0 and 1.101.3 any toolUsePromptTokenCount Gemini reports on a web-arm
-# turn adds to its prompt tokens and cost, though Google bills Google Search per
-# query and not by its tokens (ai.google.dev/gemini-api/docs/tool-combination).
-# Each run's manifest records the litellm it ran on.
-GEMINI_SEARCH_PATCH_LITELLM = frozenset({"1.88.1", "1.88.6", "1.95.0", "1.101.3"})
-# These keep each signature on its part but can still put the parts out of order.
-# The Gemini web arms need one of them, and refuse the older releases listed above.
+# The litellm releases the Gemini web arms were checked on; they refuse any other.
+# 1.101.3 keeps googleSearch beside functions when
+# include_server_side_tool_invocations is set and keeps a separate
+# thoughtSignature for each search call and response, but can send the parts back
+# out of order (see patch_gemini_part_order). It counts toolUsePromptTokenCount in
+# prompt tokens when a response carries no search grounding. The pilot's
+# function-calling turns carry no grounding metadata (see turn_searches), so any
+# toolUsePromptTokenCount Gemini reports on a web-arm turn adds to its prompt
+# tokens and cost, though Google bills Google Search per query and not by its
+# tokens (ai.google.dev/gemini-api/docs/tool-combination). Each run's manifest
+# records the litellm it ran on.
 GEMINI_PART_ORDER_LITELLM = frozenset({"1.101.3"})
 _GEMINI_REPLAY_TURNS: ContextVar[list[dict] | None] = ContextVar(
     "gemini_replay_turns", default=None
@@ -1257,45 +1250,6 @@ def web_search_tool(profile: ModelProfile) -> dict:
     if profile.provider == "gemini":
         return {"googleSearch": {}}
     raise SystemExit(f"no web search tool is wired for {profile.model_id}")
-
-
-def allow_gemini_search_with_functions() -> None:
-    """Keep Gemini's search tool beside function tools in litellm.
-
-    litellm 1.88.1 and 1.88.6 drop googleSearch from any request that also
-    declares functions unless ``include_server_side_tool_invocations`` is set.
-    They read that flag only among the mapped OpenAI parameters, and a
-    ``completion`` keyword reaches it later, as a provider extra, after the
-    search tool is gone. Gemini 3 and 4 models take both together with the flag
-    (ai.google.dev/gemini-api/docs/tool-combination), and the web arms always
-    send it, so both of litellm's drops are skipped. Both 1.95.0 and 1.101.3
-    read the flag before mapping tools and already keep the search tool.
-    The order in which they replay parts is a separate issue.
-    """
-    version = importlib.metadata.version("litellm")
-    if version not in GEMINI_SEARCH_PATCH_LITELLM:
-        raise SystemExit(
-            f"litellm {version} is installed; the Gemini search patch was "
-            f"checked against {', '.join(sorted(GEMINI_SEARCH_PATCH_LITELLM))} only"
-        )
-    from litellm.llms.vertex_ai.gemini.vertex_and_google_ai_studio_gemini import (
-        VertexGeminiConfig,
-    )
-
-    def keep_search_tools(
-        gtool_func_declarations,
-        googleSearch,
-        googleSearchRetrieval,
-        enterpriseWebSearch,
-        urlContext,
-        optional_params,
-    ):
-        return googleSearch, googleSearchRetrieval, enterpriseWebSearch, urlContext
-
-    VertexGeminiConfig._resolve_search_tool_conflict = staticmethod(keep_search_tools)
-    VertexGeminiConfig._drop_search_tools_mixed_with_functions = classmethod(
-        lambda cls, optional_params: None
-    )
 
 
 def _gemini_web_completion(completion_fn, turns: list[dict]):
@@ -2690,7 +2644,6 @@ def command_run(args) -> None:
         web_search_tool(profile)  # refuses a provider with no search wired
     if profile.uses_web and profile.provider == "gemini":
         patch_gemini_part_order()
-        allow_gemini_search_with_functions()
     from litellm import completion, responses
 
     completion_fn = responses if profile.api == "responses" else completion

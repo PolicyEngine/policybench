@@ -2735,72 +2735,18 @@ def test_every_pilot_model_has_a_web_search_tool():
         assert pilot.web_search_tool(pilot.model_profile(name, "web"))
 
 
-def _keep_litellm_gemini_config(monkeypatch):
-    from litellm.llms.vertex_ai.gemini.vertex_and_google_ai_studio_gemini import (
-        VertexGeminiConfig,
-    )
-
-    for name in (
-        "_resolve_search_tool_conflict",
-        "_drop_search_tools_mixed_with_functions",
-    ):
-        monkeypatch.setattr(VertexGeminiConfig, name, VertexGeminiConfig.__dict__[name])
-
-
-# The tools each checked litellm keeps, unpatched, when a web arm sends the
-# search tool beside functions with include_server_side_tool_invocations set.
-UNPATCHED_GEMINI_TOOLS = {
-    "1.88.1": ["function_declarations"],
-    "1.88.6": ["function_declarations"],
-    "1.95.0": ["function_declarations", "googleSearch"],
-    "1.101.3": ["function_declarations", "googleSearch"],
-}
-
-
-def test_each_checked_litellm_records_what_it_does_unpatched():
-    assert set(UNPATCHED_GEMINI_TOOLS) == pilot.GEMINI_SEARCH_PATCH_LITELLM
-
-
-def test_the_gemini_patch_keeps_search_beside_functions(monkeypatch):
+def test_the_locked_litellm_keeps_gemini_search_beside_functions():
     from litellm.utils import get_optional_params
 
-    _keep_litellm_gemini_config(monkeypatch)
-    function = calculate_tool = pilot.calculate_tool_schema()
-
-    def tool_keys():
-        params = get_optional_params(
-            model="gemini-4-argon",
-            custom_llm_provider="gemini",
-            tools=[{"googleSearch": {}}, function],
-            tool_choice="required",
-            include_server_side_tool_invocations=True,
-        )
-        return sorted(k for t in params.get("tools", []) for k in t)
-
-    # Installed from the lock, litellm is a release the patch was checked
-    # against (the lock test below), so this runs rather than skips.
-    version = importlib.metadata.version("litellm")
-    assert version in pilot.GEMINI_SEARCH_PATCH_LITELLM
-    assert tool_keys() == UNPATCHED_GEMINI_TOOLS[version]
-    pilot.allow_gemini_search_with_functions()
-    assert tool_keys() == ["function_declarations", "googleSearch"]
-    assert calculate_tool["function"]["name"] == pilot.TOOL_NAME
-
-
-# The thoughtSignatures each checked litellm sends back on the toolCall and
-# toolResponse parts of a server-side search: 1.88.x merges the two parts'
-# signatures into one, the call's, and 1.95.0 / 1.101.3 return each on its own
-# part. This alone does not guarantee the original order of the parts.
-RESENT_SEARCH_SIGNATURES = {
-    "1.88.1": ("SIG_CALL", "SIG_CALL"),
-    "1.88.6": ("SIG_CALL", "SIG_CALL"),
-    "1.95.0": ("SIG_CALL", "SIG_RESP"),
-    "1.101.3": ("SIG_CALL", "SIG_RESP"),
-}
-
-
-def test_each_checked_litellm_records_the_signatures_it_resends():
-    assert set(RESENT_SEARCH_SIGNATURES) == pilot.GEMINI_SEARCH_PATCH_LITELLM
+    params = get_optional_params(
+        model="gemini-4-argon",
+        custom_llm_provider="gemini",
+        tools=[{"googleSearch": {}}, pilot.calculate_tool_schema()],
+        tool_choice="required",
+        include_server_side_tool_invocations=True,
+    )
+    keys = sorted(k for t in params.get("tools", []) for k in t)
+    assert keys == ["function_declarations", "googleSearch"]
 
 
 def _gemini_message(layout):
@@ -3019,10 +2965,8 @@ def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(
     import httpx
     from litellm import completion
 
-    _keep_litellm_gemini_config(monkeypatch)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     _patch_gemini_order(monkeypatch)
-    pilot.allow_gemini_search_with_functions()
     search = {"id": "srv-1", "toolType": "GOOGLE_SEARCH_WEB"}
     sent = []
 
@@ -3119,12 +3063,11 @@ def test_the_gemini_web_and_tool_arm_runs_through_the_locked_litellm(
         for key in ("toolCall", "toolResponse", "function_call")
         if key in part
     }
-    version = importlib.metadata.version("litellm")
-    assert (
-        signatures["toolCall"],
-        signatures["toolResponse"],
-    ) == RESENT_SEARCH_SIGNATURES[version]
-    assert signatures["function_call"] == "SIG_FN"
+    assert signatures == {
+        "toolCall": "SIG_CALL",
+        "toolResponse": "SIG_RESP",
+        "function_call": "SIG_FN",
+    }
     if with_thought:
         # LiteLLM sends reasoning text back twice, once without a signature.
         assert record["turns"][0]["gemini_part_order_fallback"] is True
@@ -3145,21 +3088,14 @@ def test_the_locked_litellm_is_one_the_gemini_patch_was_checked_against():
 
     lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
     (version,) = {p["version"] for p in lock["package"] if p["name"] == "litellm"}
-    assert version in pilot.GEMINI_SEARCH_PATCH_LITELLM
     assert version in pilot.GEMINI_PART_ORDER_LITELLM
 
 
-def test_gemini_part_order_refuses_an_unchecked_search_release(monkeypatch):
-    monkeypatch.setattr(pilot.importlib.metadata, "version", lambda name: "1.95.0")
+@pytest.mark.parametrize("installed", ["1.95.0", "9.9.9"])
+def test_gemini_part_order_refuses_an_unchecked_release(installed, monkeypatch):
+    monkeypatch.setattr(pilot.importlib.metadata, "version", lambda name: installed)
     with pytest.raises(SystemExit, match="part order"):
         pilot.patch_gemini_part_order()
-
-
-def test_the_gemini_patch_refuses_another_litellm(monkeypatch):
-    _keep_litellm_gemini_config(monkeypatch)
-    monkeypatch.setattr(pilot.importlib.metadata, "version", lambda name: "9.9.9")
-    with pytest.raises(SystemExit):
-        pilot.allow_gemini_search_with_functions()
 
 
 def as_data(value):
