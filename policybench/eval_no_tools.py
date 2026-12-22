@@ -120,6 +120,8 @@ _LOCAL_CLAUDE_MODELS = (
     "claude-fable-5.2",
     "claude-opus-5.5",
     "claude-sonnet-5.5",
+    "claude-opus-5.6",
+    "claude-sonnet-5.6",
     "claude-haiku-5.5",
 )
 for _display_id in _LOCAL_CLAUDE_MODELS:
@@ -282,8 +284,10 @@ CLAUDE_REQUEST_TIMEOUT_SECONDS = _env_int(
 # defaults); so does Sonnet 5.5 (a thinking block on a request with no thinking
 # param at its 2026-09-28 onboarding), and so does Haiku 5.5 (119 of 123
 # output tokens were thinking on the same probe at its 2026-10-08
-# onboarding). Hard single outputs can think for minutes, so they get a longer
-# timeout than the rest of the Claude family.
+# onboarding). For Opus 5.6 and Sonnet 5.6, Anthropic documents always-on
+# adaptive thinking (https://platform.claude.com/docs/en/models/overview,
+# read 2026-12-21). Neither has been probed. Hard single outputs can think for
+# minutes, so they get a longer timeout than the rest of the Claude family.
 THINKING_DEFAULT_CLAUDE_MODELS = (
     "claude-fable-5",
     "claude-fable-5-1",
@@ -292,6 +296,8 @@ THINKING_DEFAULT_CLAUDE_MODELS = (
     "claude-opus-5",
     "claude-opus-5-5",
     "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
     "claude-haiku-5-5",
 )
 THINKING_CLAUDE_REQUEST_TIMEOUT_SECONDS = _env_int(
@@ -709,6 +715,11 @@ def _aggregate_call_provenance(results: list[dict]) -> dict:
 # routes Claude through none of them.
 ANTHROPIC_THINKING_TOKENS_FIELD = "anthropic_thinking_tokens"
 
+# LiteLLM 1.101.3 maps refusal to content_filter and an unrecognized
+# schema_enforcement_failed to stop, the same value as a normal end_turn.
+# Keep the original reason on the cacheable usage object, for every Claude model.
+_ANTHROPIC_FAILURE_STOPS = ("refusal", "schema_enforcement_failed")
+
 
 def _token_count(value) -> int | None:
     """Return ``value`` as a whole, non-negative, finite token count, or None."""
@@ -790,7 +801,7 @@ def _recorded_anthropic_thinking_tokens(usage):
 
 
 def _with_thinking_capture(calculate_usage):
-    """Wrap litellm's Anthropic usage builder so its result keeps the count.
+    """Keep the thinking count and Anthropic's failure reasons on usage.
 
     The wrapper passes its arguments through untouched and changes no field
     litellm set. litellm 1.95.0 hands the raw usage over as ``usage_object``,
@@ -802,6 +813,9 @@ def _with_thinking_capture(calculate_usage):
     @functools.wraps(calculate_usage)
     def calculate_usage_with_thinking(self, *args, **kwargs):
         usage = calculate_usage(self, *args, **kwargs)
+        raw = kwargs.get("completion_response")
+        if isinstance(raw, dict) and raw.get("stop_reason") in _ANTHROPIC_FAILURE_STOPS:
+            usage.anthropic_stop_reason = raw["stop_reason"]
         usage_object = kwargs.get("usage_object", args[0] if args else None)
         return _capture_anthropic_thinking_tokens(usage, usage_object)
 
@@ -906,7 +920,7 @@ def _extract_usage_metadata(
         total_cost_usd = provider_reported_cost_usd
         cost_is_estimated = False if provider_reported_cost_usd is not None else None
 
-    return {
+    metadata = {
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "total_tokens": _get_usage_value(usage, "total_tokens"),
@@ -920,6 +934,10 @@ def _extract_usage_metadata(
         "estimated_cost_usd": total_cost_usd,
         **_extract_provider_fingerprint(response),
     }
+    reason = _get_usage_value(usage, "anthropic_stop_reason")
+    if reason in _ANTHROPIC_FAILURE_STOPS:
+        metadata["anthropic_stop_reason"] = reason
+    return metadata
 
 
 _SPEND_LEDGER_USAGE_FIELDS = (
@@ -961,6 +979,8 @@ def _spend_ledger_record(
     """Build one audit row for a physical synchronous provider request."""
     usage = usage or {}
     usage_fields = {field: usage.get(field) for field in _SPEND_LEDGER_USAGE_FIELDS}
+    if status == "parse_error":
+        error = usage.get("anthropic_stop_reason", error)
     cached_response_cost_usd = None
     if cache_hit:
         cached_response_cost_usd = usage_fields["total_cost_usd"]
@@ -3537,6 +3557,12 @@ def run_single_no_tools(
                         variables,
                     )
                 repair_errors.append(_format_error(error))
+
+    if missing or missing_explanations:
+        for result in request_results:
+            reason = result.get("anthropic_stop_reason")
+            if reason and reason not in repair_errors:
+                repair_errors.append(reason)
 
     exhausted_missing = sorted(set(missing) & exhausted_variables)
     ordinary_missing = sorted(set(missing) - exhausted_variables)

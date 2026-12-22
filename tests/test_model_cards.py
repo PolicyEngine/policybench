@@ -35,6 +35,8 @@ EXPECTED = {
     "claude-fable-5-2": ("json", None, 600, 16_384),
     "claude-opus-5-5": ("json", None, 600, 16_384),
     "claude-sonnet-5-5": ("json", None, 600, 16_384),
+    "claude-opus-5-6": ("json", None, 600, 16_384),
+    "claude-sonnet-5-6": ("json", None, 600, 16_384),
     "claude-haiku-5-5": ("tool", None, 300, 16_384),
     "claude-opus-5": ("tool", None, 300, 16_384),
     "claude-sonnet-5": ("tool", 1, 300, 16_384),
@@ -122,12 +124,25 @@ def test_treatment_locked(model_id):
         "claude-fable-5-2",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
     ],
 )
 def test_claude_json_cards_carry_the_thinking_budget(model_id):
     """The card's ``thinking_budget`` field has its own check, beside the
     budget EXPECTED locks."""
     assert card_for(model_id).thinking_budget is True
+
+
+@pytest.mark.parametrize(
+    ("model_id", "estimate"),
+    [("claude-opus-5-6", 0.057), ("claude-sonnet-5-6", 0.027)],
+)
+def test_claude_5_6_cards_use_5_5_onboarding_estimates(model_id, estimate):
+    card = card_for(model_id)
+    assert card.expected_cost_per_scenario_usd == estimate
+    assert card.provider_max_completion_tokens == 128_000
+    assert _completion_budget_ceiling(model_id) == 128_000
 
 
 def test_no_chunking_when_explanations_off():

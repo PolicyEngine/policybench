@@ -487,6 +487,48 @@ def wire(monkeypatch) -> Wire:
     return sent
 
 
+@pytest.mark.parametrize(
+    ("model", "model_id"),
+    [
+        ("claude-opus-5.6", "claude-opus-5-6"),
+        ("claude-sonnet-5.6", "claude-sonnet-5-6"),
+    ],
+)
+def test_claude_5_6_whole_scenario_request(model, model_id, monkeypatch, wire):
+    """Check the board's JSON contract at both sides of LiteLLM."""
+    from policybench.config import MODELS, get_programs
+    from policybench.prompts import make_no_tools_batch_prompt
+    from policybench.spec import expand_programs_for_scenario
+
+    variables = expand_programs_for_scenario(get_programs(SCENARIO.country), SCENARIO)
+    prompt = make_no_tools_batch_prompt(SCENARIO, variables, answer_contract="json")
+    calls = []
+
+    def capture(**kwargs):
+        calls.append(copy.deepcopy(kwargs))
+        return litellm.completion(**kwargs)
+
+    monkeypatch.setattr(eval_no_tools, "completion", capture)
+    _request_predictions_once(SCENARIO, variables, MODELS[model])
+
+    (board,) = calls
+    assert board == {
+        "model": model_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "response_format": {"type": "json_object"},
+        "max_completion_tokens": 16_384,
+        "timeout": 600,
+        "caching": True,
+    }
+    (request,) = wire
+    assert request["path"] == "/v1/messages"
+    assert request["body"] == {
+        "model": model_id,
+        "max_tokens": board["max_completion_tokens"],
+        "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}]}],
+    }
+
+
 def test_gemini_helium_forced_tool_body(wire, cache_keys):
     from policybench.config import MODELS, get_programs
     from policybench.scenarios import load_scenarios_from_manifest

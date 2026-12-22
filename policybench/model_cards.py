@@ -582,6 +582,46 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "$2/$10 per 1M with $0.20 cache reads."
         ),
     ),
+    # Both 5.6 cards keep the corresponding 5.5 request settings and use its
+    # onboarding estimate until measured. Anthropic documents the output
+    # limits, always-on adaptive thinking, forced tool risk and effort defaults
+    # in these guides (read 2026-12-21).
+    # https://platform.claude.com/docs/en/models/opus-5-6/overview
+    # https://platform.claude.com/docs/en/models/sonnet-5-6/overview
+    # https://platform.claude.com/docs/en/build-with-claude/effort
+    "claude-opus-5-6": ModelCard(
+        litellm_id="claude-opus-5-6",
+        answer_contract="json",
+        request_timeout_seconds=600,
+        thinking_budget=True,
+        provider_max_completion_tokens=128_000,
+        expected_cost_per_scenario_usd=0.057,
+        notes=(
+            "Written 2026-12-21 from Anthropic's documentation. Onboarding "
+            "has not run. Forced tool use can return HTTP 400, so the board "
+            "requests JSON for the whole scenario. Adaptive thinking is always "
+            "on and default effort is medium, as on Opus 5.5. The board sends "
+            "no thinking or effort parameter. The $0.057 per scenario estimate "
+            "comes from Opus 5.5 onboarding. Opus 5.6 requires 30-day data "
+            "retention unless the organization is eligible for zero data retention."
+        ),
+    ),
+    "claude-sonnet-5-6": ModelCard(
+        litellm_id="claude-sonnet-5-6",
+        answer_contract="json",
+        request_timeout_seconds=600,
+        thinking_budget=True,
+        provider_max_completion_tokens=128_000,
+        expected_cost_per_scenario_usd=0.027,
+        notes=(
+            "Written 2026-12-21 from Anthropic's documentation. Onboarding "
+            "has not run. Forced tool use can return HTTP 400, so the board "
+            "requests JSON for the whole scenario. Adaptive thinking is always "
+            "on and default effort is medium. Sonnet 5.5 defaulted to high. "
+            "The board sends no thinking or effort parameter. The $0.027 per "
+            "scenario estimate comes from Sonnet 5.5 onboarding."
+        ),
+    ),
     # Every field below comes from the 2026-10-08 onboarding record in
     # results/local/haiku55/ (haiku55_onboard.md, the thinking-default and
     # forced-tool probes, and the Models API entry):
