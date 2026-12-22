@@ -465,6 +465,7 @@ MAX_PAUSE_CONTINUATIONS = 3
 # Each run's manifest records the litellm it ran on.
 GEMINI_SEARCH_PATCH_LITELLM = frozenset({"1.88.1", "1.88.6", "1.95.0", "1.101.3"})
 # These keep each signature on its part but can still put the parts out of order.
+# The Gemini web arms need one of them, and refuse the older releases listed above.
 GEMINI_PART_ORDER_LITELLM = frozenset({"1.101.3"})
 _GEMINI_REPLAY_TURNS: ContextVar[list[dict] | None] = ContextVar(
     "gemini_replay_turns", default=None
@@ -1337,10 +1338,11 @@ def patch_gemini_part_order() -> None:
     """Send mixed web turns back to Gemini in the order it wrote their parts.
 
     LiteLLM 1.101.3 puts function calls first and each search response right
-    after its search. Its Gemini Studio converter is the one place that has
-    both Gemini's list of signatures and the finished parts, so that is what
-    this wraps. A turn whose parts and signatures don't match one to one stays
-    as LiteLLM built it and is marked gemini_part_order_fallback in its record.
+    after its search. Its Gemini Studio converter sees both Gemini's list of
+    signatures and the finished parts, and wrapping it there leaves Vertex
+    requests alone. A turn whose parts and signatures don't match one to one
+    stays as LiteLLM built it and is marked gemini_part_order_fallback in its
+    record.
     Not yet tested on a live call, so whether Google accepts the restored order
     is unknown.
     """

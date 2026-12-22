@@ -2903,6 +2903,7 @@ def test_gemini_replays_part_order(layout, monkeypatch):
         {"role": "assistant", "content": "Only text."},
         _gemini_message("F"),
         _gemini_message("CR"),
+        _gemini_message("CCRR"),  # LiteLLM sends CRCR, and that stays
     ],
 )
 def test_gemini_leaves_unmixed_bodies_unchanged(message, monkeypatch):
@@ -2941,6 +2942,7 @@ def test_gemini_records_ambiguous_replays(case, monkeypatch):
         search["thought_signature"] = "absent"
     elif case == "repeated_part":
         search["response_thought_signature"] = search["thought_signature"]
+        fields["thought_signatures"][1] = search["thought_signature"]
     elif case == "repeated_in_order":
         fields["thought_signatures"].append(search["thought_signature"])
     elif case == "text":
