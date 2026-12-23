@@ -2866,12 +2866,13 @@ def test_september_22_notes_point_to_the_later_release() -> None:
     }
     assert sol["paragraphs"][-1] == (
         opening + " PolicyEngine had subtracted that child support from the "
-        "worker's gross income; with its fix (policyengine-us #9586) the worker "
-        "does not qualify, and the reference is $0 instead of $288. The later "
-        "release scores the same outputs, regenerates the same references and "
-        "excludes the same outputs as this one. On it, GPT-6 Sol scores "
-        "{laterSolExact}% and Claude Opus 5.5 {laterOpusExact}%, and Claude Opus "
-        "5's tool_choice auto re-run scores {laterOpus5AutoExact}%. The note's "
+        "worker's gross income; with its fix (policyengine-us #9586), the worker "
+        "does not qualify, and the reference falls from $288 to $0. PolicyBench "
+        "scores the same outputs on the later release as on this one, "
+        "regenerates the same references and excludes the same outputs. On the "
+        "later release, GPT-6 Sol scores {laterSolExact}%, Claude Opus 5.5 "
+        "scores {laterOpusExact}% and Claude Opus 5 scores "
+        "{laterOpus5AutoExact}% in its tool_choice auto re-run. The note's "
         "other scores, gaps, ranks and costs stay the same. " + interim
     )
 
@@ -3545,17 +3546,18 @@ def test_release_20260929_note() -> None:
     assert "api-docs.deepseek.com/news/news260910" in registry
     assert "live on the API as deepseek-flash" in registry
     pin(
-        "Claude Sonnet 5.5's API rejects forced tool calls, as Claude Opus 5.5's "
-        "and Claude Fable 5.1's do, so its row answers as a JSON object and "
+        "Claude Sonnet 5.5's API rejects forced tool calls, as Claude Opus 5.5's and "
+        "Claude Fable 5.1's do, so Claude Sonnet 5.5 answers as a JSON object and "
         "reasons with adaptive thinking, the provider default.",
-        "Grok 4.7 answers through the forced tool call with a "
-        "{grokTimeoutSeconds}-second request timeout, because its whole-household "
-        "onboarding probe ran past a {grokOnboardingTimeoutSeconds}-second timeout.",
+        "Grok 4.7 answers through the forced tool call, and PolicyBench gives it a "
+        "{grokTimeoutSeconds}-second request timeout, because the model ran past a "
+        "{grokOnboardingTimeoutSeconds}-second timeout on PolicyBench's "
+        "whole-household onboarding probe.",
         "DeepSeek serves V4.1 Flash under the alias deepseek-flash, and all "
         "{flashAnswers} of the row's answers report that alias and one system "
         "fingerprint; none reports a version.",
-        "PolicyBench labels the row from DeepSeek's September 10 release note, "
-        "which put V4.1 Flash on that alias.",
+        "DeepSeek's September 10 release note identifies V4.1 Flash as the model "
+        "behind that alias, so PolicyBench uses that name for the row.",
     )
 
     # The engine move, as the upgrade record states it, with each release's
@@ -3601,16 +3603,17 @@ def test_release_20260929_note() -> None:
         final_module
     )
     pin(
-        "The release also moves PolicyBench's scored references from "
-        "policyengine-us {previousEngine} to {engineVersion}, the newest release "
-        "when PolicyBench began sweeping the references on 2026-09-29 (uploaded "
-        "at {engineUploadedUtc} UTC).",
+        "In this release, PolicyBench also moves its scored references from "
+        "policyengine-us {previousEngine} to {engineVersion}, the newest release when "
+        "PolicyBench began sweeping the references on 2026-09-29 (PolicyEngine "
+        "uploaded that version at {engineUploadedUtc} UTC).",
         "The newer version includes the {upstreamFixed:words} upstream fixes that "
         "PolicyBench applied as sandbox fixes for the September 22 references, and "
         "it encodes law the older version lacked.",
-        "PolicyBench still builds each scored reference from the stated facts and "
-        "law published before it froze the references on 2026-07-03, so it ported "
-        "its {conventions:words} publication conventions to the new version.",
+        "PolicyBench still builds each scored reference from the stated facts and from "
+        "law that governments published before it froze the references on 2026-07-03, "
+        "so it ported its {conventions:words} publication conventions to the new "
+        "version.",
         "With those conventions and an adapter that keeps Maryland county tax out "
         "of state income tax, policyengine-us {checkEngine}, the newest release "
         f"when PolicyBench checked PyPI on {PYPI_READ_AT_UTC[:10]} at "
@@ -3645,19 +3648,21 @@ def test_release_20260929_note() -> None:
     assert "Empire State child credit phase-out rounding" in changes["NY"]["basis"]
     assert "policyengine-us#9425" in changes["NY"]["basis"]
     pin(
-        "The move changes {scoredChanges:words} scored references.",
-        "New Jersey's child tax credit schedule for 2026 to 2028, which the state "
-        "approved on June 30, raises one household's state refundable credits from "
-        "${njBefore} to ${njAfter}.",
-        "Arizona raised the income limit for its broad-based categorical "
-        "eligibility from {azLimitBefore}% to {azLimitAfter}% of the poverty "
-        "guideline effective March, and the new limit gives an Arizona household "
-        "${azAfter} of SNAP where the reference was ${azBefore}.",
-        "policyengine-us now counts child support received as school-meal income, "
-        "which ends a Pennsylvania household's eligibility for reduced-price meals.",
-        "A fix to the rounding in New York's Empire State child credit phase-out "
-        "(policyengine-us #9425) raises a New York household's state refundable "
-        "credits from ${nyBefore} to ${nyAfter}.",
+        "The new version changes {scoredChanges:words} scored references and moves "
+        "another {withinTolerance:words} by less than $1.",
+        "Under the child tax credit schedule for 2026 to 2028 that New Jersey approved "
+        "on June 30, one household's state refundable credits rise from ${njBefore} to "
+        "${njAfter}.",
+        "Arizona raised the income limit for its broad-based categorical eligibility "
+        "from {azLimitBefore}% to {azLimitAfter}% of the poverty guideline effective "
+        "March, so an Arizona household's SNAP reference rises from ${azBefore} to "
+        "${azAfter}.",
+        "policyengine-us now counts the child support a household receives as "
+        "school-meal income, so a Pennsylvania household no longer qualifies for "
+        "reduced-price meals.",
+        "With PolicyEngine's fix to the rounding in New York's Empire State child "
+        "credit phase-out (policyengine-us #9425), a New York household's state "
+        "refundable credits rise from ${nyBefore} to ${nyAfter}.",
     )
 
     # The new exclusions: federal income tax, the SALT refund reading. The
@@ -3735,25 +3740,27 @@ def test_release_20260929_note() -> None:
         "PolicyBench stops scoring {newExclusions:words} federal income tax outputs.",
         "policyengine-us {engineVersion} counts the whole of a listed state and "
         "local tax refund as income.",
-        "Federal law counts the refund only to the extent the refunded tax lowered "
-        "the household's federal tax in the year the household paid it, and the "
-        "prompts do not say whether it did.",
+        "Under federal law, a household counts the refund as income only to the extent "
+        "that the household deducted the refunded tax in the year it paid that tax and "
+        "owed less federal tax as a result. The prompts do not say whether the "
+        "household did.",
         "PolicyBench also stops scoring one California household head's Medicaid "
-        "eligibility, which its re-review of the household's excluded SNAP output "
-        "flagged.",
+        "eligibility, which it flagged when it re-reviewed the household's excluded "
+        "SNAP output.",
         "On disability, the prompt says only that the head is disabled.",
-        "The head's income, {medicaidIncomePercent}% of the poverty guideline, is "
-        "above the {expansionLimitPercent}% limit for the adult expansion group, so "
-        "only a disability pathway leads to Medi-Cal, California's Medicaid program.",
-        "Medi-Cal's Working Disabled Program requires SSI's definition of "
-        "disability, which the prompt does not state, and "
-        "policyengine-us {engineVersion} tests the general disability flag instead.",
-        "The same unstated fact already keeps the household's SNAP out of scoring.",
+        "The head's income, {medicaidIncomePercent}% of the poverty guideline, exceeds "
+        "the {expansionLimitPercent}% limit for the adult expansion group, so the head "
+        "can qualify for Medi-Cal, California's Medicaid program, only through a "
+        "disability pathway.",
+        "To qualify through Medi-Cal's Working Disabled Program, the head must meet "
+        "SSI's definition of disability; the prompt does not say whether the head "
+        "does, and policyengine-us {engineVersion} tests the general disability flag "
+        "instead.",
+        "PolicyBench already excludes the household's SNAP for the same unstated fact.",
         "PolicyBench now scores every model on {scoredOutputs} of its "
         "{totalOutputs} requested outputs and excludes {excluded}.",
-        "Another {withinTolerance:words} references move by less than $1, and "
-        "PolicyBench re-reviewed the {rechecked} excluded outputs whose values "
-        "moved; all stay excluded.",
+        "It re-reviewed the {rechecked} excluded outputs whose values moved and keeps "
+        "all of them excluded.",
     )
 
     # The incumbents' drift: every score rises, no one matched the federal
@@ -3801,8 +3808,8 @@ def test_release_20260929_note() -> None:
         "Together, the new references and the Medicaid exclusion lift every one "
         "of the {incumbents} earlier models, by {driftMin} to {driftMax} points.",
         "None of the {incumbents} matched any of the {newExclusions:words} federal "
-        "outputs now excluded, and all {incumbents} had matched the Arizona "
-        "household's old ${azBefore} SNAP reference, which none matches now.",
+        "outputs PolicyBench now excludes. All {incumbents} had matched the Arizona "
+        "household's old ${azBefore} SNAP reference, and none matches the new one.",
         "On the Medicaid output, {medicaidMatched} of the {incumbents} had matched "
         "the reference and {medicaidMissed} had not.",
         "Among the {incumbents}, {riserCount:words} models move up in the order: "
@@ -3855,15 +3862,16 @@ def test_release_20260929_note() -> None:
         answered = {(row["model"], row["scenario_id"]) for row in _read_csv(path)}
         assert {(m, s) for m in by_model for s in households} <= answered
     pin(
-        "The Arizona household's income keeps it from qualifying for SNAP under "
-        "the program's ordinary tests, so it qualifies only through broad-based "
+        "The Arizona household has too much income to qualify for SNAP under the "
+        "program's ordinary tests, so it qualifies only through broad-based "
         "categorical eligibility, and all {nModels} models answer $0 for it.",
-        "PolicyBench's October 5 note on such households counts it among five "
-        "held back by income, with {bbceIncomeHeldCount:words} in "
-        "{bbceIncomeHeldStates}.",
-        "That note's data list every model's answer for those five households "
-        "and for the {bbceAssetHeldCount:words} held back by savings, including "
-        "the three models this release adds.",
+        "PolicyBench's October 5 note on such households counts the Arizona household "
+        "among five with too much income for the ordinary tests, the other "
+        "{bbceIncomeHeldCount:words} in {bbceIncomeHeldStates}.",
+        "That note's data list every model's answers for those five households and for "
+        "the {bbceAssetHeldCount:words} that pass SNAP's income tests but hold savings "
+        "above its asset limit. The data include the answers of the three models "
+        "PolicyBench adds in this release.",
     )
 
     # The models the prose names, and no sentence left unpinned.
@@ -4244,14 +4252,14 @@ def test_release_20261006_note() -> None:
         "PolicyBench stops scoring {newExclusions:words} tax outputs, in "
         "{newHouseholds:words} households, whose references turn on facts the "
         "prompts never state.",
-        "The {newExclusions:words} are federal income tax for households in "
+        "The {newExclusions:words} cover federal income tax for households in "
         f"{_list_with_and([names[s] for s in federal_ids])}; the "
         f"{names['scenario_114']} household's state income tax; and payroll tax "
         f"for the {names[shared[0]]} household and households in "
         f"{_list_with_and(payroll_others)}.",
-        "Every model is now scored on {scoredOutputs} of its {totalOutputs} "
-        "requested outputs, down from {previousScoredOutputs}, and PolicyBench "
-        "excludes {excluded}.",
+        "PolicyBench now scores every model on {scoredOutputs} of its {totalOutputs} "
+        "requested outputs, down from {previousScoredOutputs}, and excludes "
+        "{excluded}.",
     )
     assert facts["scoredOutputs"] + facts["excluded"] == facts["totalOutputs"]
     assert facts["previousScoredOutputs"] - facts["scoredOutputs"] == len(new)
@@ -4292,14 +4300,14 @@ def test_release_20261006_note() -> None:
                 r"withh|income tax", _household_block(prompt), re.IGNORECASE
             )
     pin(
-        "The {federalOutputs:words} federal outputs depend on the state income "
-        "tax each household paid during 2026, which the federal deduction for "
-        "state and local taxes counts and no prompt lists.",
-        "policyengine-us {engineVersion}, which built the references, fills that "
-        "amount with its own estimate of state income tax withheld, a formula on "
-        "federal adjusted gross income.",
-        "If each household paid its 2026 state income tax as the engine computes "
-        "it, the outputs are ${fed022Alt} in California, ${fed081Alt} in "
+        "The {federalOutputs:words} federal outputs depend on the state income tax "
+        "each household paid during 2026, which a household counts toward the federal "
+        "deduction for state and local taxes and no prompt lists.",
+        "policyengine-us {engineVersion}, the version behind the references, fills "
+        "that amount with its own estimate of state income tax withholding, a formula "
+        "on federal adjusted gross income.",
+        "If each household paid its 2026 state income tax as the engine computes it, "
+        "the outputs come to ${fed022Alt} in California, ${fed081Alt} in "
         "Massachusetts, and ${fed114Alt} in Virginia, against references of "
         "${fed022Ref}, ${fed081Ref}, and ${fed114Ref}.",
     )
@@ -4363,15 +4371,16 @@ def test_release_20261006_note() -> None:
             r"medicare|part b|premium", _household_block(prompt), re.IGNORECASE
         )
     pin(
-        "The Virginia household's head is {va114Age}, and the prompt lists no "
-        "Medicare enrollment or premium.",
+        "The prompt for the Virginia household gives the head's age as {va114Age} and "
+        "lists no Medicare enrollment or premium.",
         "policyengine-us treats everyone eligible for Medicare as enrolled and "
         "counts the standard Part B premium, ${partBPremium} for 2026, as a "
         "medical expense.",
-        "The household itemizes, and Virginia's itemized deductions start from "
-        "the federal ones, so the premium lowers its Virginia income tax: without "
-        "it, that output is ${va114Alt} rather than the reference's ${va114Ref}.",
-        "The premium lowers the household's federal income tax too, and that "
+        "The household itemizes, and Virginia starts its itemized deductions from the "
+        "federal ones, so the household owes less Virginia income tax with the "
+        "premium: without the premium, that output comes to ${va114Alt} rather than "
+        "the reference's ${va114Ref}.",
+        "The household also owes less federal income tax with the premium, and that "
         "output's exclusion record names both unstated facts.",
     )
 
@@ -4446,19 +4455,20 @@ def test_release_20261006_note() -> None:
     assert unscored == ["scenario_008"]
     assert now["scenarios"]["scenario_008"]["state"] == "NJ"
     pin(
-        "The {payrollOutputs:words} payroll outputs count an employee share of a "
+        "The {payrollOutputs:words} payroll outputs include an employee share of a "
         "state paid-leave or disability premium: {optionalPrograms}.",
-        "In each of these states the premium is the employer's, and the employer "
-        "may deduct up to a set share of it from wages but need not, so the law "
-        "requires no amount of the employee.",
-        "The prompts ask for mandatory employee state payroll taxes, and the "
-        "references count the largest share each state's published 2026 rates let "
-        "the employer deduct, without the prompts saying whether it does.",
-        "Without that share, the outputs are ${mnAlt} in Minnesota, ${coAlt} in "
+        "Each of these states puts the premium on the employer, which may deduct up to "
+        "a set share of it from wages but need not, so the state requires no amount of "
+        "the employee.",
+        "The prompts ask for mandatory employee state payroll taxes. The references "
+        "include the largest share each state lets the employer deduct at that state's "
+        "published 2026 rates, though the prompts do not say whether the employer "
+        "does.",
+        "Without that share, the outputs come to ${mnAlt} in Minnesota, ${coAlt} in "
         "Colorado, ${maAlt} in Massachusetts, and ${nyAlt} in New York, against "
         "references of ${mnRef}, ${coRef}, ${maRef}, and ${nyRef}.",
         "PolicyBench still scores the payroll outputs of {mandatoryScored:words} "
-        "households in {mandatoryStates}, where the law puts the contribution on "
+        "households in {mandatoryStates}, where each state puts the contribution on "
         "the worker and requires the employer to withhold it.",
     )
     assert [names[s] for s in payroll_ids] == [
@@ -4488,7 +4498,7 @@ def test_release_20261006_note() -> None:
         if key[1] != "payroll_tax":
             assert not frozen, key
     pin(
-        "No model's answer is within $1 of the reference on any of the "
+        "No model comes within $1 of the reference on any of the "
         "{incomeTaxOutputs:words} income tax outputs.",
         "On the {payrollOutputs:words} payroll outputs, {payrollHits} answers match "
         "the reference within $1: {mnHits:words} for Minnesota, {coHits} for "
@@ -4609,16 +4619,17 @@ def test_release_20261006_note() -> None:
         "fresh run can score such households again"
     ) in payroll_readme
     pin(
-        "PolicyBench's next prompt contract remains an unactivated draft "
+        "PolicyBench has drafted its next prompt contract but not activated it "
         "(PolicyEngine/policybench#173).",
-        "It states the state income tax paid for each tax unit or a named "
+        "The draft states the state income tax each tax unit paid or a named "
         "convention for estimating withholding; each person's Medicare Part B "
         "enrollment and annual net premium; and whether each person's employer "
         "withholds the employee share of state paid-leave or disability premiums.",
-        "Its payroll output definition counts optional employee shares only "
+        "The draft's payroll output definition covers optional employee shares only "
         "when the employer withholds them.",
-        "A later run can score these outputs after its reference builder and "
-        "a fresh input sweep validate the stated conventions.",
+        "PolicyBench can score these outputs in a later run, after it validates the "
+        "draft's conventions with that run's reference builder and a fresh input "
+        "sweep.",
     )
     assert (
         "whether its employer deducts the employee share of a state paid-leave or "
@@ -4715,16 +4726,17 @@ def test_release_20261006_note() -> None:
         _readme(MEDICAID_031_AUDIT)
     )
     pin(
-        "Two corrections in this release move no score.",
+        "In this release, PolicyBench corrects two statements without moving any "
+        "score.",
         "PolicyBench now reports that it collected model responses from "
         "{responseStart} to {responseEnd}, 2026, ending on the UTC date of the "
-        f"last answer; release {RELEASE_20260930} gave {{previousResponseEnd}}, "
-        "the date of that release.",
-        "The audit text for a California household head's Medicaid eligibility "
-        "now explains the head's income test as the engine applies it: "
-        "California's ${medicaidDisregard} monthly income disregard, which takes "
-        "the place of SSI's ${ssiExclusion} general income exclusion, brings "
-        "countable income under the limit.",
+        f"last answer; for release {RELEASE_20260930}, it gave "
+        "{previousResponseEnd}, the date of that release.",
+        "The audit text for a California household head's Medicaid eligibility now "
+        "explains the head's income test as the engine applies it: with California's "
+        "${medicaidDisregard} monthly income disregard in place of SSI's "
+        "${ssiExclusion} general income exclusion, countable income falls under the "
+        "limit.",
         "The earlier text said the engine subtracts a Medicare Part B premium from "
         "income, which it does not.",
     )
@@ -5061,7 +5073,7 @@ def test_release_20261010_note_claims() -> None:
         if e["reason_code"] == "reference_engine_defect"
     }
     assert restored - set(scoring["newly_scored"]) == defect_keys
-    # "The cause is" the newly scored outputs: nothing else an incumbent is
+    # The newly scored outputs cause the fall: nothing else an incumbent is
     # scored on moved. Every incumbent's answers and the household weights are
     # release 20261006's.
     then_payload = _payload_at(_release_root(RELEASE_20261006))
@@ -5076,8 +5088,9 @@ def test_release_20261010_note_claims() -> None:
                     model,
                 )
     assert facts["restoredRuled"] + facts["newlyScored"] == facts["restored"]
-    # "Each lands within $1 of the corrected value PolicyBench's audits
-    # computed": every restored output's target holds (record or fix modules).
+    # "the new version returns a value within $1 of the corrected amount
+    # PolicyBench computed in its audits": every restored output's target holds
+    # (record or fix modules).
     targets = r.engine_upgrade_restored_targets
     assert len(targets["record"]) + len(targets["fix_modules"]) == facts["restored"]
     # "Few models get right": half of them, by at most a tenth of the models.
@@ -5156,7 +5169,8 @@ def test_release_20261010_note_claims() -> None:
     card = card_for("claude-haiku-5-5")
     assert card.answer_contract == "tool"
     assert "forced-tool probe returned no thinking block" in card.notes
-    # "where a request without the forced tool did": the unforced probe.
+    # "for a request without the forced tool, it returned one": the unforced
+    # probe.
     assert "A request with no thinking parameter returns a thinking block" in (
         card.notes
     )
@@ -5417,9 +5431,10 @@ def test_release_20261013_note_claims() -> None:
     assert r.engine_upgrade_restored_ruled_count == 0
     targets = r.engine_upgrade_restored_targets
     assert len(targets["record"]) + len(targets["fix_modules"]) == facts["restored"]
-    # "No reference PolicyBench already scored changes, and nothing is newly
-    # excluded": the release 20261010 references of every output it scored are
-    # this release's, and every current exclusion was one of its exclusions.
+    # "No reference PolicyBench already scored changes, and PolicyBench
+    # excludes no new output": the release 20261010 references of every output
+    # it scored are this release's, and every current exclusion was one of its
+    # exclusions.
     partition = r.last_engine_upgrade.partition
     assert not partition["scored_changes"] and not partition["within_tolerance"]
     assert not partition["new_exclusions"]
@@ -5434,7 +5449,7 @@ def test_release_20261013_note_claims() -> None:
         key = (row["scenario_id"], row["variable"])
         if key not in then_excluded:
             assert references[key] == row["value"], key
-    # "The cause is" the restored outputs: every incumbent's answers and the
+    # The restored outputs cause the fall: every incumbent's answers and the
     # household weights are release 20261010's.
     assert r.dashboard["globalWeights"] == then_payload["globalWeights"]
     for scenario_id, outputs in then_payload["scenarioPredictions"].items():
@@ -5462,8 +5477,10 @@ def test_release_20261013_note_claims() -> None:
             for entry in entries.values()
         )
     assert facts["scoredOutputs"] == facts["totalOutputs"] - facts["excluded"]
-    # "The new version also fixes the defect behind a SNAP output ... but that
-    # output stays excluded because the stated facts do not decide it": one
+    # "The new version also includes PolicyEngine's fix for the heat-and-eat
+    # utility allowance defect ... but PolicyBench keeps that output excluded
+    # because the household's SNAP amount does not follow from the stated
+    # facts": one
     # SNAP record lands on its corrected value and its recheck finds it
     # indeterminate on the stated facts; it is still excluded.
     from policybench.paper_results import INDETERMINATE
@@ -5654,9 +5671,9 @@ def test_release_20261014_note_claims() -> None:
     assert "OpenRouter lists one endpoint, Meta's own" in spark.notes
     assert "Meta rejects forced tool choices" in spark.notes
     assert "reasons at the provider default" in spark.notes
-    # "Nothing else on the board moves": the references and exclusions are
-    # release 20261013's, and every earlier model keeps its exact rate and
-    # bounded score.
+    # "PolicyBench keeps the same exclusions", and the sentences after it: the
+    # references and exclusions are release 20261013's, and every earlier
+    # model keeps its exact rate and bounded score.
     assert _read_csv(_in(root, REFERENCES_PATH)) == _read_csv(
         _in(then_root, REFERENCES_PATH)
     )
@@ -6001,8 +6018,9 @@ def _tool_pilot():
 def test_tool_pilot_note_facts(monkeypatch) -> None:
     """The tool-pilot note's facts recompute from its committed rows and
     release 20261014: both arms scored the board's way, the nonzero amounts, the
-    remaining misses, costs, and the prompt labels that match the household
-    input's name with underscores replaced by spaces, ignoring case."""
+    remaining misses, costs, and the prompt labels a model can turn into the
+    household input's name by lowercasing them and replacing spaces with
+    underscores."""
     tool = _tool_pilot()
     note = _note(TOOL_NOTE)
     assert note["release"] == RELEASE_20261014
@@ -6053,7 +6071,7 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert facts[f"{short}BoardExact"] == _display_one_decimal(
             by_model[model]["exact"]
         )
-        # The title's "above 99%", and "The tool costs more".
+        # The title's "above 99%", and "All three models cost more with the tool".
         assert facts[f"{short}ToolExact"] > 99
         assert float(facts[f"{short}ToolCost"]) > float(facts[f"{short}BoardCost"])
     rows = tool._read(tool.ROWS_PATH)
@@ -6067,17 +6085,18 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert wrong == {
             (r["scenario_id"], r["variable"]) for r in misses if r["model"] == model
         }
-        # "Most of the answers the tool fixes are dollar amounts that are not zero."
+        # "Most of the answers the models fix with the tool concern nonzero
+        # dollar amounts."
         fixed, fixed_nonzero = tool.fixes(payload, model)
         assert fixed_nonzero > fixed / 2
-    # "GPT-6 Sol is the only model that turned right answers wrong".
+    # "Only GPT-6 Sol turned right answers wrong, two of them."
     assert tool.right_to_wrong("gpt-6-sol") == note["facts"]["solFlips"] > 0
     assert tool.right_to_wrong("claude-opus-5.5") == 0
     assert tool.right_to_wrong("gemini-4-argon") == 0
     # Every remaining miss is one of the three kinds the note names.
     assert {r["kind"] for r in misses} <= set(tool.MISS_KINDS.values())
-    # "Prompt labels share the blame for two": each named label is in that
-    # household's prompt.
+    # "PolicyBench shares the blame for two through its prompt labels": each
+    # named label is in that household's prompt.
     text = " ".join(note["paragraphs"])
     labelled = [r for r in misses if r["prompt_label_note"]]
     assert len(labelled) == note["facts"]["labelMisses"]
@@ -6088,7 +6107,8 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
         assert f'"{label}"' in text and f'"{label}"' in r["prompt_label_note"]
         prompt = payload["scenarios"][r["scenario_id"]]["prompt"]["json"]
         assert f"- {label}:" in prompt
-    # "all eight calculation turns the pilot allows" is the runner's cap.
+    # "all eight calculation turns PolicyBench allows in the pilot" is the
+    # runner's cap.
     sys.path.insert(0, str(ROOT / "scripts"))
     import tool_pilot_argon
 
@@ -6096,8 +6116,9 @@ def test_tool_pilot_note_predicates(monkeypatch) -> None:
     assert (
         tool_pilot_argon.TOOL_TURN_CAP == meta["turn_cap"] == note["facts"]["turnCap"]
     )
-    # "a model that describes a household exactly as the reference does gets the
-    # reference's answer": the recorded oracle check through the tool path.
+    # "a model that describes a household exactly as PolicyBench does for the
+    # reference gets the reference's answer": the recorded oracle check through
+    # the tool path.
     oracle = {o["engine"]: o for o in meta["oracle"]}["reference_engine"]
     assert (
         oracle["reproduced_through_tool_path"] == oracle["scored_outputs"] == len(ref)
@@ -6358,7 +6379,8 @@ def test_release_20261027_note_claims() -> None:
             assert "upon request" in change["basis"]
             assert "without the request condition" in change["basis"]
     assert sorted(states) == ["Arkansas", "Pennsylvania", "Pennsylvania"]
-    # "Nothing is newly excluded, and no excluded output returns to scoring."
+    # "PolicyBench excludes no new output and returns no excluded output to
+    # scoring."
     assert _excluded_at(root) == _excluded_at(then_root)
     assert facts["scoredOutputs"] == facts["totalOutputs"] - r.excluded_output_count
     # The publication check: every scored output the same, one excluded moved.
