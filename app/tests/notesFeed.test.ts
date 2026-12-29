@@ -5,6 +5,7 @@ import { metadata } from "../src/app/notes/page";
 import { interpolateNoteText } from "../src/components/NotesContent";
 import { notesFeed } from "../src/lib/notesFeed";
 import { notes, type PolicyBenchNote } from "../src/notes";
+import published from "./fixtures/published-notes.json";
 
 const ENTITIES: Record<string, string> = {
   "&amp;": "&",
@@ -59,6 +60,7 @@ describe("notes feed", () => {
       ...notes[0],
       slug: "2026-01-02-a-note",
       date: "2026-01-02",
+      publishedAt: undefined,
       title: "A note",
       paragraphs: ["It has {count} parts."],
       facts: { count: 3 },
@@ -85,9 +87,20 @@ describe("notes feed", () => {
 `);
   });
 
+  // A reader skips a note that isn't later than the newest one it has seen, and
+  // may show a note again whose time changed. So a new note goes on top. When
+  // it does, the one it follows joins fixtures/published-notes.json, and no
+  // entry there ever changes.
+  test("the notes that are out keep their place and time under one new note", () => {
+    const now = items(notesFeed(notes, "Notes")).map((item) => ({
+      slug: item.link.split("/").at(-1),
+      time: new Date(item.pubDate).toISOString().replace(".000Z", "Z"),
+    }));
+    expect(now.slice(-published.length)).toEqual(published);
+    expect(now.length - published.length).toBeLessThanOrEqual(1);
+  });
+
   // Two notes of one day fail here until the newer one has a `publishedAt`.
-  // Never change the time of a note that is out: a reader would take it for
-  // new, or skip the note that is.
   test("each note is dated on its own day and later than every older note", () => {
     const times = items(notesFeed(notes, "Notes")).map((item) =>
       Date.parse(item.pubDate),
