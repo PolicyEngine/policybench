@@ -25,8 +25,14 @@ const ESCAPES: Record<string, string> = {
   "'": "&apos;",
 };
 
+/** Characters that XML 1.0 forbids even when escaped. */
+const NOT_XML =
+  /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+
 function escapeXml(text: string): string {
-  return text.replace(/[&<>"']/g, (character) => ESCAPES[character]);
+  return text
+    .replace(NOT_XML, "")
+    .replace(/[&<>"']/g, (character) => ESCAPES[character]);
 }
 
 function opening(note: PolicyBenchNote): string {
@@ -42,37 +48,29 @@ function opening(note: PolicyBenchNote): string {
 }
 
 /**
- * A note names its day only. Noon UTC falls on that day in the US and in
- * Europe. Each further note of the same day gets a later minute, because a
- * reader that remembers the newest date it has seen skips an equal one.
- * `notes` is newest first, so a new note never moves an earlier one's time.
+ * When a note came out: its own time, or noon UTC, which falls on the note's
+ * day in the US and in Europe. A reader that remembers the newest time it has
+ * seen skips anything that isn't later. So a second note of a day needs a
+ * `publishedAt` later than the first one's, and the first keeps the time it has.
  */
-export function noteTimes(
-  notes: readonly Pick<PolicyBenchNote, "date">[],
-): Date[] {
-  return notes.map((note, index) => {
-    const earlierSameDay = notes
-      .slice(index + 1)
-      .filter((other) => other.date === note.date).length;
-    return new Date(
-      Date.parse(`${note.date}T12:00:00Z`) + earlierSameDay * 60_000,
-    );
-  });
+export function noteTime(
+  note: Pick<PolicyBenchNote, "date" | "publishedAt">,
+): Date {
+  return new Date(note.publishedAt ?? `${note.date}T12:00:00Z`);
 }
 
 export function notesFeed(
   notes: readonly PolicyBenchNote[],
   description: string,
 ): string {
-  const times = noteTimes(notes);
-  const items = notes.map((note, index) => {
-    const url = `${SITE_URL}/notes/${note.slug}`;
+  const items = notes.map((note) => {
+    const url = escapeXml(`${SITE_URL}/notes/${encodeURIComponent(note.slug)}`);
     return [
       "    <item>",
       `      <title>${escapeXml(note.title)}</title>`,
       `      <link>${url}</link>`,
       `      <guid isPermaLink="true">${url}</guid>`,
-      `      <pubDate>${times[index].toUTCString()}</pubDate>`,
+      `      <pubDate>${noteTime(note).toUTCString()}</pubDate>`,
       `      <description>${escapeXml(opening(note))}</description>`,
       "    </item>",
     ].join("\n");
@@ -86,7 +84,7 @@ export function notesFeed(
     `    <atom:link href="${SITE_URL}${NOTES_FEED_PATH}" rel="self" type="application/rss+xml" />`,
     `    <description>${escapeXml(description)}</description>`,
     "    <language>en-us</language>",
-    `    <lastBuildDate>${times[0].toUTCString()}</lastBuildDate>`,
+    `    <lastBuildDate>${noteTime(notes[0]).toUTCString()}</lastBuildDate>`,
     ...items,
     "  </channel>",
     "</rss>",

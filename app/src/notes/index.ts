@@ -47,6 +47,9 @@ export type NoteBlock =
 export type PolicyBenchNote = {
   slug: string;
   date: string;
+  // Only for a second note of the same day: when it came out, in UTC, later
+  // than the first. The news feed dates every other note at noon.
+  publishedAt?: string;
   title: string;
   paragraphs: string[];
   blocks?: NoteBlock[];
