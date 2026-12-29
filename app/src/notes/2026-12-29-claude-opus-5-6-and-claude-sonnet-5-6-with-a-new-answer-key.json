@@ -113,5 +113,6 @@
     ]
   },
   "boardSnapshot": "2026-12-29",
-  "release": "dashboard-data-20261229"
+  "release": "dashboard-data-20261229",
+  "answerKeyEngine": "policyengine-us 2.276.19"
 }

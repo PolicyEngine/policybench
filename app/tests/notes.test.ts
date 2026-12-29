@@ -155,6 +155,16 @@ describe("notes", () => {
     expect(markup).not.toMatch(/\{[A-Za-z][A-Za-z0-9]*(?::words)?\}/);
   });
 
+  test("a note names the engine behind its answer key only when it has one", () => {
+    const render = (note: PolicyBenchNote) =>
+      renderToStaticMarkup(createElement(NoteArticle, { note, titleLevel: "h1" }));
+    const note = fixture as PolicyBenchNote;
+    expect(render(note)).not.toContain("answer key on");
+    expect(render({ ...note, answerKeyEngine: "policyengine-us 9.8.7" })).toContain(
+      "answer key on policyengine-us 9.8.7",
+    );
+  });
+
   test("the newest note is the frozen release's, ahead of the earlier ones", () => {
     // The live pointer names the frozen release (src/data.artifact.json).
     expect(boardNotes[0].release).toBe(artifact.tag);

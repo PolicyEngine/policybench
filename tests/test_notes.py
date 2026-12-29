@@ -380,6 +380,10 @@ def test_note_schema_and_placeholders(path: Path) -> None:
     else:
         assert note["boardSnapshot"] == SUPERSEDED_RELEASES[note["release"]]
     assert note["boardSnapshot"] <= note["date"] or note["release"] != _frozen_release()
+    if note["release"] == _frozen_release() and not note.get("metaLabel"):
+        bundle = _load_json(REFERENCE_META_PATH)["policyengine_bundles"]["us"]
+        engine = f"{bundle['model_package']} {bundle['model_version']}"
+        assert note["answerKeyEngine"] == engine
     assert note["paragraphs"]
     assert note["data"]
     _assert_note_placeholders(note)
