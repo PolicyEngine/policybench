@@ -44,6 +44,7 @@ import {
   type ReferenceOrigin,
 } from "../lib/referenceCorrections";
 import type { NoteCorrection } from "../lib/judgeNoteErrata";
+import { REWRITTEN_EXPLANATIONS_URL } from "../lib/rewrittenExplanations";
 import {
   JUDGE_TEXT_ERRATA,
   JUDGE_TEXT_ERRATA_URL,
@@ -350,6 +351,11 @@ export default function ScenarioExplorer({
         liveVersionId,
       )
     : [];
+  // Whether the reference explanation was written after the release.
+  const selectedRewritten = selectedCell
+    ? explanations?.scenarios[resolvedScenarioId]?.[selectedCell.variable]
+        ?.rewritten
+    : undefined;
   // Corrections to this model's note that turned up after the release.
   const selectedNoteErrata = selectedCell
     ? explanations?.scenarios[resolvedScenarioId]?.[selectedCell.variable]
@@ -998,6 +1004,7 @@ export default function ScenarioExplorer({
         pickedReadingId={selectedPick}
         errata={selectedErrata}
         noteErrata={selectedNoteErrata}
+        rewritten={selectedRewritten}
         predictions={filteredPredictions}
         country={country}
         currencySymbol={currencySymbol}
@@ -1079,6 +1086,7 @@ type DetailDialogProps = {
   pickedReadingId?: string;
   errata?: JudgeTextErratum[];
   noteErrata?: NoteCorrection[];
+  rewritten?: boolean;
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
   currencySymbol: "$" | "£";
@@ -1098,6 +1106,7 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
       pickedReadingId,
       errata,
       noteErrata,
+      rewritten,
       predictions,
       country,
       currencySymbol,
@@ -1134,6 +1143,7 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
             pickedReadingId={pickedReadingId}
             errata={errata}
             noteErrata={noteErrata}
+            rewritten={rewritten}
             predictions={predictions}
             country={country}
             currencySymbol={currencySymbol}
@@ -1161,6 +1171,8 @@ export type DetailContentProps = {
   errata?: JudgeTextErratum[];
   /** The later corrections to this model's note (lib/judgeNoteErrata). */
   noteErrata?: NoteCorrection[];
+  /** Whether the reference explanation is a later one (lib/rewrittenExplanations). */
+  rewritten?: boolean;
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
   currencySymbol: "$" | "£";
@@ -1182,6 +1194,7 @@ export function DetailContent({
   pickedReadingId,
   errata = [],
   noteErrata = [],
+  rewritten = false,
   predictions,
   country,
   currencySymbol,
@@ -1382,6 +1395,21 @@ export function DetailContent({
               <p className="mt-2 text-sm text-text-secondary leading-relaxed whitespace-pre-wrap">
                 {pred.referenceExplanation}
               </p>
+              {rewritten ? (
+                <p
+                  className="mt-2 text-xs text-text-muted leading-relaxed"
+                  data-testid="rewritten-explanation"
+                >
+                  We rewrote this explanation on December 29, 2026.{" "}
+                  <a
+                    href={REWRITTEN_EXPLANATIONS_URL}
+                    className="underline underline-offset-2 hover:text-text"
+                  >
+                    The answer hasn&rsquo;t changed
+                  </a>
+                  .
+                </p>
+              ) : null}
             </>
           ) : explanationsStatus !== "ready" ? (
             <PendingExplanationNote status={explanationsStatus} />

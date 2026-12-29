@@ -27,6 +27,8 @@ export type ModelExplanation = Partial<Record<ModelTextField, string>>;
 export type CaseExplanations = {
   /** Deduplicated referenceExplanation — identical across models per case. */
   reference?: string;
+  /** Whether the reference text was written after the release. */
+  rewritten?: boolean;
   models?: Record<string, ModelExplanation>;
   /** Corrections made after the release to a model's annotation, by model. */
   noteErrata?: Record<string, NoteCorrection[]>;

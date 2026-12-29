@@ -24,6 +24,7 @@
  * outputs are generated and gitignored; the serving configuration refreshes
  * a tracked fallback used when a deployment sees only app/.
  */
+import { createHash } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -50,6 +51,10 @@ import {
 } from "../src/lib/dataVersions";
 import { splitDashboardExplanations } from "../src/lib/explanations";
 import {
+  withRewrittenExplanations,
+  type RewrittenExplanationsFile,
+} from "../src/lib/rewrittenExplanations";
+import {
   withNoteErrata,
   type JudgeNoteErrataFile,
 } from "../src/lib/judgeNoteErrata";
@@ -60,6 +65,7 @@ const sourcePath = path.join(appRoot, "src", "data.json");
 const pointerPath = path.join(appRoot, "src", "data.artifact.json");
 const registryPath = path.join(appRoot, "src", "data.versions.json");
 const noteErrataPath = path.join(appRoot, "src", "judgeNoteErrata.json");
+const rewrittenPath = path.join(appRoot, "src", "rewrittenExplanations.json");
 const cacheDir = path.join(appRoot, ".cache");
 const srcDir = path.join(appRoot, "src");
 const sidecarRoot = path.join(appRoot, "public", "data");
@@ -219,7 +225,12 @@ async function buildVersion(
 
   const sidecarSizes: string[] = [];
   for (const texts of Object.values(explanations)) {
-    const file = withNoteErrata(texts, source.artifactTag, noteErrata);
+    const file = withRewrittenExplanations(
+      withNoteErrata(texts, source.artifactTag, noteErrata),
+      source.artifactTag,
+      rewritten,
+      (text) => createHash("sha256").update(text, "utf8").digest("hex"),
+    );
     const sidecarJson = JSON.stringify(file);
     writeFileSync(
       path.join(sidecarDir, `explanations-${file.country}.json`),
@@ -252,6 +263,9 @@ const registry = parseDataVersionRegistry(
 prepareServingConfiguration();
 const noteErrata: JudgeNoteErrataFile = JSON.parse(
   readFileSync(noteErrataPath, "utf8"),
+);
+const rewritten: RewrittenExplanationsFile = JSON.parse(
+  readFileSync(rewrittenPath, "utf8"),
 );
 
 // Build the default first so a local src/data.json export surfaces problems
