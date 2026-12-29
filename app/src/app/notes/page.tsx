@@ -6,6 +6,7 @@ import {
   formatNoteDate,
 } from "../../components/NotesContent";
 import SiteHeader from "../../components/SiteHeader";
+import { NOTES_FEED_PATH } from "../../lib/notesFeed";
 import { notes } from "../../notes";
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
   description: NOTES_INTRO,
   alternates: {
     canonical: "/notes",
+    types: { "application/rss+xml": NOTES_FEED_PATH },
   },
   openGraph: {
     type: "website",
