@@ -49,12 +49,17 @@ import {
   type DataVersion,
 } from "../src/lib/dataVersions";
 import { splitDashboardExplanations } from "../src/lib/explanations";
+import {
+  withNoteErrata,
+  type JudgeNoteErrataFile,
+} from "../src/lib/judgeNoteErrata";
 import type { DashboardBundle } from "../src/types";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = path.join(appRoot, "src", "data.json");
 const pointerPath = path.join(appRoot, "src", "data.artifact.json");
 const registryPath = path.join(appRoot, "src", "data.versions.json");
+const noteErrataPath = path.join(appRoot, "src", "judgeNoteErrata.json");
 const cacheDir = path.join(appRoot, ".cache");
 const srcDir = path.join(appRoot, "src");
 const sidecarRoot = path.join(appRoot, "public", "data");
@@ -213,7 +218,8 @@ async function buildVersion(
   mkdirSync(sidecarDir, { recursive: true });
 
   const sidecarSizes: string[] = [];
-  for (const file of Object.values(explanations)) {
+  for (const texts of Object.values(explanations)) {
+    const file = withNoteErrata(texts, source.artifactTag, noteErrata);
     const sidecarJson = JSON.stringify(file);
     writeFileSync(
       path.join(sidecarDir, `explanations-${file.country}.json`),
@@ -244,6 +250,9 @@ const registry = parseDataVersionRegistry(
   JSON.parse(readFileSync(registryPath, "utf8")),
 );
 prepareServingConfiguration();
+const noteErrata: JudgeNoteErrataFile = JSON.parse(
+  readFileSync(noteErrataPath, "utf8"),
+);
 
 // Build the default first so a local src/data.json export surfaces problems
 // before the network fetches for archived versions.

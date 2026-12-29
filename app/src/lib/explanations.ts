@@ -4,6 +4,7 @@ import type {
   ScenarioPrediction,
   ScenarioPredictionsByVariable,
 } from "../types";
+import type { NoteCorrection } from "./judgeNoteErrata";
 
 /**
  * Free-text fields account for ~85% of data.json (the agent-written
@@ -27,6 +28,8 @@ export type CaseExplanations = {
   /** Deduplicated referenceExplanation — identical across models per case. */
   reference?: string;
   models?: Record<string, ModelExplanation>;
+  /** Corrections made after the release to a model's annotation, by model. */
+  noteErrata?: Record<string, NoteCorrection[]>;
 };
 
 export type ScenarioExplanations = Record<string, CaseExplanations>;

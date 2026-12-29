@@ -43,6 +43,7 @@ import {
   findReferenceOrigin,
   type ReferenceOrigin,
 } from "../lib/referenceCorrections";
+import type { NoteCorrection } from "../lib/judgeNoteErrata";
 import {
   JUDGE_TEXT_ERRATA,
   JUDGE_TEXT_ERRATA_URL,
@@ -60,6 +61,7 @@ import {
 import frozenServingConfig from "../model-serving-config.json";
 import AcceptedAnswersNote from "./AcceptedAnswersNote";
 import ExclusionNote from "./ExclusionNote";
+import JudgeNoteCorrections from "./JudgeNoteCorrections";
 import JudgeTextCorrections from "./JudgeTextCorrections";
 import ProviderMark from "./ProviderMark";
 import RequestShapeNotice from "./RequestShapeNotice";
@@ -348,6 +350,11 @@ export default function ScenarioExplorer({
         liveVersionId,
       )
     : [];
+  // Corrections to this model's note that turned up after the release.
+  const selectedNoteErrata = selectedCell
+    ? explanations?.scenarios[resolvedScenarioId]?.[selectedCell.variable]
+        ?.noteErrata?.[selectedCell.model]
+    : undefined;
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const householdDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -990,6 +997,7 @@ export default function ScenarioExplorer({
         accepted={selectedReadings}
         pickedReadingId={selectedPick}
         errata={selectedErrata}
+        noteErrata={selectedNoteErrata}
         predictions={filteredPredictions}
         country={country}
         currencySymbol={currencySymbol}
@@ -1070,6 +1078,7 @@ type DetailDialogProps = {
   /** The reading this model is scored under, unless the reference's own. */
   pickedReadingId?: string;
   errata?: JudgeTextErratum[];
+  noteErrata?: NoteCorrection[];
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
   currencySymbol: "$" | "£";
@@ -1088,6 +1097,7 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
       accepted,
       pickedReadingId,
       errata,
+      noteErrata,
       predictions,
       country,
       currencySymbol,
@@ -1123,6 +1133,7 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
             accepted={accepted}
             pickedReadingId={pickedReadingId}
             errata={errata}
+            noteErrata={noteErrata}
             predictions={predictions}
             country={country}
             currencySymbol={currencySymbol}
@@ -1148,6 +1159,8 @@ export type DetailContentProps = {
   pickedReadingId?: string;
   /** The errata entries for this output (judgeTextErrataForCell). */
   errata?: JudgeTextErratum[];
+  /** The later corrections to this model's note (lib/judgeNoteErrata). */
+  noteErrata?: NoteCorrection[];
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
   currencySymbol: "$" | "£";
@@ -1168,6 +1181,7 @@ export function DetailContent({
   accepted,
   pickedReadingId,
   errata = [],
+  noteErrata = [],
   predictions,
   country,
   currencySymbol,
@@ -1417,6 +1431,7 @@ export function DetailContent({
                 {pred.annotation}
               </p>
               <JudgeTextCorrections errata={annotationErrata} model={model} />
+              <JudgeNoteCorrections errata={noteErrata} />
               {judgeWrittenNote ? (
                 <p
                   className="mt-2 text-xs text-text-muted leading-relaxed"
