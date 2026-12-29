@@ -7,18 +7,6 @@
  */
 import type { ReferenceExclusion } from "../types";
 
-/**
- * The live board's engine upgrade: excluded outputs whose value moves on the
- * new engine were re-reviewed and stay excluded. The count is the length of
- * the reference sidecar's engine_upgrade.excluded_outputs_rechecked, which the
- * payload does not carry; tests/test_disclosures.py checks both fields against
- * the frozen sidecar.
- */
-export const ENGINE_UPGRADE_RECHECK = {
-  engineVersion: "2.239.12",
-  rechecked: 18,
-};
-
 function compareVersions(a: string, b: string): number {
   const left = a.split(".").map(Number);
   const right = b.split(".").map(Number);
@@ -44,24 +32,32 @@ export function excludedOutputsByEngine(
 
 /**
  * "The 56 excluded outputs keep the values they were decided on (52 computed
- * with policyengine-us 1.755.4, 4 with 2.15.17), and PolicyBench re-reviewed
- * the 19 of them that move on 2.15.17; all 19 stay excluded."
+ * with policyengine-us 1.755.4, 4 with 2.15.17), even where 2.60.0 gives a
+ * different one." Null where nothing is excluded.
  */
 export function excludedOutputEngineSentence(
   exclusions: ReferenceExclusion[] | undefined,
   referenceEngineVersion: string | null,
 ): string | null {
   if (!exclusions || exclusions.length === 0) return null;
-  const groups = excludedOutputsByEngine(exclusions).map(
-    ([version, count], index) =>
-      index === 0
-        ? `${count.toLocaleString("en-US")} computed with policyengine-us ${version}`
-        : `${count.toLocaleString("en-US")} with ${version}`,
-  );
-  let sentence = `The ${exclusions.length.toLocaleString("en-US")} excluded outputs keep the values they were decided on (${groups.join(", ")})`;
-  if (referenceEngineVersion === ENGINE_UPGRADE_RECHECK.engineVersion) {
-    const { rechecked, engineVersion } = ENGINE_UPGRADE_RECHECK;
-    sentence += `, and PolicyBench re-reviewed the ${rechecked} of them that move on ${engineVersion}; all ${rechecked} stay excluded`;
+  const engines = excludedOutputsByEngine(exclusions);
+  // A value the reference engine itself gave is the one it gives now.
+  const newerEngine =
+    referenceEngineVersion !== null &&
+    engines.some(([version]) => version !== referenceEngineVersion);
+  if (exclusions.length === 1) {
+    return (
+      `The one excluded output keeps the value it was decided on (computed with policyengine-us ${engines[0][0]})` +
+      `${newerEngine ? `, even if ${referenceEngineVersion} gives a different one` : ""}.`
+    );
   }
-  return `${sentence}.`;
+  const groups = engines.map(([version, count], index) =>
+    index === 0
+      ? `${count.toLocaleString("en-US")} computed with policyengine-us ${version}`
+      : `${count.toLocaleString("en-US")} with ${version}`,
+  );
+  return (
+    `The ${exclusions.length.toLocaleString("en-US")} excluded outputs keep the values they were decided on (${groups.join(", ")})` +
+    `${newerEngine ? `, even where ${referenceEngineVersion} gives a different one` : ""}.`
+  );
 }

@@ -1,4 +1,9 @@
-"""The committed reference audit backs every regenerated reference and exclusion."""
+"""The committed reference audit backs every regenerated reference and exclusion.
+
+The records and the references are release 20261220's (tests/release_20261220.py): a
+later release returns the outputs that the audit excluded, and rulings change some
+references.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +12,8 @@ import hashlib
 import json
 from collections import Counter
 from pathlib import Path
+
+from tests import release_20261220
 
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT = ROOT / "reference_audit" / "2026-09-22"
@@ -44,19 +51,33 @@ def _load(path: Path) -> dict:
 
 
 def _references() -> dict[tuple[str, str], float]:
-    with (RUN_DIR / "reference_outputs.csv").open(newline="") as source:
-        return {
-            (row["scenario_id"], row["variable"]): float(row["value"])
-            for row in csv.DictReader(source)
-        }
+    return release_20261220.references()
 
 
 def _exclusions() -> list[dict]:
-    return _load(RUN_DIR / "reference_exclusions.json")["exclusions"]
+    return release_20261220.exclusions()
 
 
 def _all_revisions() -> list[dict]:
-    return _load(RUN_DIR / "reference_outputs.csv.meta.json")["revisions"]
+    return release_20261220.revisions()
+
+
+def test_a_later_release_returns_the_records_as_they_were():
+    """Each record this tree no longer has was returned to scoring by a later release,
+    whose revision keeps it as release 20261220 had it."""
+    held = {(e["scenario_id"], e["variable"]): e for e in _exclusions()}
+    now = _load(RUN_DIR / "reference_exclusions.json")["exclusions"]
+    revisions = _load(RUN_DIR / "reference_outputs.csv.meta.json")["revisions"]
+    earlier = _all_revisions()
+    assert revisions[: len(earlier)] == earlier
+    returned = {
+        (e["scenario_id"], e["variable"]): e["record"]
+        for revision in revisions[len(earlier) :]
+        for e in revision["returned_exclusions"]
+    }
+    gone = held.keys() - {(e["scenario_id"], e["variable"]) for e in now}
+    assert gone == held.keys() & returned.keys()
+    assert {key: returned[key] for key in gone} == {key: held[key] for key in gone}
 
 
 def _revisions() -> list[dict]:
@@ -380,11 +401,8 @@ def test_records_after_the_wave_carry_their_root_cause_date():
     A record a later audit added (2026-09-29 or 2026-10-05) carries that
     audit's date, and so does its adjudication."""
     causes = _causes()
-    adjudication_doc = _load(
-        ROOT
-        / "annotations"
-        / "us_full_run_20260612_policyengine_4_16_1_populace"
-        / "us_adjudications.json"
+    adjudication_doc = release_20261220.loaded(
+        f"{release_20261220.ANNOTATIONS}/us_adjudications.json"
     )
     adjudications = adjudication_doc["adjudications"]
     adjudicated_on = {
@@ -501,17 +519,11 @@ def _regen_module():
 
 
 def _reference_explanations() -> dict[tuple[str, str], str]:
-    path = (
-        ROOT
-        / "annotations"
-        / "us_full_run_20260612_policyengine_4_16_1_populace"
-        / "us_case_reference_explanations.csv"
-    )
-    with path.open(newline="", encoding="utf-8") as source:
-        return {
-            (row["scenario_id"], row["variable"]): row["explanation"]
-            for row in csv.DictReader(source)
-        }
+    path = f"{release_20261220.ANNOTATIONS}/us_case_reference_explanations.csv"
+    return {
+        (row["scenario_id"], row["variable"]): row["explanation"]
+        for row in release_20261220.rows(path)
+    }
 
 
 def test_frozen_narratives_state_the_frozen_path():
@@ -561,6 +573,8 @@ def _upgrade_narratives() -> dict[tuple[str, str], str]:
             "2026-*-*-engine-upgrade/hand_corrected_narratives.json"
         )
     ):
+        if path.parent.name[:10] > release_20261220.DATE:
+            continue
         for key, text in _load(path).items():
             scenario_id, variable = key.split("|")
             found[(scenario_id, variable)] = text

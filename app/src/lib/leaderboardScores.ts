@@ -8,7 +8,10 @@ import type { SensitivityViewId } from "./sensitivity";
 import { zeroBaseline } from "./zeroBaseline";
 
 interface LeaderboardScoreInput {
-  data: Pick<BenchData, "scenarioPredictions" | "globalWeights" | "country">;
+  data: Pick<
+    BenchData,
+    "scenarioPredictions" | "globalWeights" | "country" | "zeroAcceptedValues"
+  >;
   effectiveView: SensitivityViewId;
   activeProgramIds: Set<string>;
   referenceFilter: ReferenceFilter;
@@ -36,6 +39,6 @@ export function leaderboardScores({
   };
   return {
     scores: canonicalScoreByModel(input),
-    baseline: zeroBaseline(input),
+    baseline: zeroBaseline(input, data.zeroAcceptedValues),
   };
 }

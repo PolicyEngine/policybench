@@ -25,9 +25,11 @@
 #     outside the prompt's own user message and the judge's own turns (an
 #     e-mail address, or a key naming an e-mail, account, credential,
 #     organization or git status), a working directory inside a git
-#     repository, an assistant turn at any effort but the requested one, or
-#     an advisor model; and unless the judge's one accepted StructuredOutput
-#     call (any other is one the schema refused) answered exactly the verdict;
+#     repository, an assistant turn at any effort but the requested one,
+#     a turn or a reminder of the judge's model that doesn't name a model the
+#     CLI reports, or an advisor model; and unless the judge's one accepted
+#     StructuredOutput call (any other is one the schema refused) answered
+#     exactly the verdict;
 #   - it reads a private copy of prompt.md, hashed before it runs; the sidecar
 #     records that hash and the judge template version the copy begins with
 #     (judge_template_version, policybench.judge_template; null for a prompt
@@ -74,6 +76,12 @@
 # 2.1.284 adds for a claude.ai login, a credential_org record, or account data
 # anywhere else in the transcript), which it would do for every judge.
 #
+# AUDIT_SYSTEM_SHA256, when set, is the sha256 of the one system prompt a judge may
+# read (policybench.judge_answer.system_prompt_sha256 of its transcript). Claude Code
+# writes that prompt, and has changed it with no change of version. A judge that read
+# another one gets no verdict, and no further judge starts, whatever that one
+# answered: they would all read it.
+#
 # Concurrency, model and effort are tunable via env (AUDIT_PARALLEL, a
 # positive integer; AUDIT_MODEL, default opus; AUDIT_EFFORT, default xhigh,
 # the effort every turn of the GPT-6.1 Sol stage's first 17 hardened re-judges
@@ -86,7 +94,8 @@
 # models its case lists in audit-prepare's cases.jsonl, each once and no other
 # (the finish driver's coverage rule, scripts/validate_verdict.py). Each judge's
 # schema bounds the models array to that count and enums its model IDs, so the
-# CLI refuses incomplete or foreign-model calls within the same session.
+# CLI refuses incomplete or foreign-model calls. A judge whose answer was refused
+# publishes nothing (policybench/judge_answer.py); a fresh session judges the case.
 # Duplicate IDs still require the coverage check after extraction. A judge
 # whose verdict does not is logged "[invalid]"; nothing is published for the
 # case, which stays pending for the next run, and the run goes on.
@@ -413,15 +422,16 @@ extract_verdict() {
   "$PYTHON" - "$case_dir" "$out_tmp" "$meta_tmp" "$MODEL" "$CLI_VERSION" \
     "$CONFIG_DIR" "$AUTH" "$DECLARED" "$DISALLOWED" "$ATTACHMENTS" \
     "$EFFORT" "$judged" "$judged_sha" "$PROMPT_NUDGE" "$EVENT_TYPES" \
-    "$SCRIPT_DIR" "$judge_schema" <<'PY'
+    "$SCRIPT_DIR" "$judge_schema" "${AUDIT_SYSTEM_SHA256:-}" <<'PY'
 import datetime, glob, hashlib, json, re, shutil, sys
 from pathlib import Path
 
 (case_dir, out_path, meta_path, requested_model, cli_version, config_dir, auth,
  declared, disallowed, attachments, effort, judged_path, judged_sha,
- nudge, event_types, script_dir, judge_schema) = sys.argv[1:18]
+ nudge, event_types, script_dir, judge_schema, approved_system) = sys.argv[1:19]
 # The judge template versions, from this runner's own checkout.
 sys.path.insert(0, str(Path(script_dir).resolve().parent))
+from policybench.judge_answer import answer_problems, other_models, system_prompt_sha256
 from policybench.judge_template import template_version_of
 
 case = Path(case_dir)
@@ -429,6 +439,28 @@ try:
     envelope = json.load(open(case / "claude.json"))
 except Exception:
     sys.exit(1)
+session = envelope.get("session_id")
+found = glob.glob(f"{glob.escape(config_dir)}/projects/*/{session}.jsonl")
+if len(found) == 1:
+    shutil.copyfile(found[0], case / "claude.transcript.jsonl")
+    # Before the answer is read: every judge would get this one's system prompt.
+    recorded = []
+    for line in open(found[0], "rb"):
+        try:
+            recorded.append(json.loads(line))
+        except ValueError:
+            pass  # refused below
+    read = system_prompt_sha256([e for e in recorded if isinstance(e, dict)])
+    # A session the API refused may have ended before it recorded one.
+    if approved_system and read != [approved_system] and (
+        read or not envelope.get("is_error")
+    ):
+        print(
+            "the CLI cannot judge now: it gives judges another system prompt than the "
+            f"approved one: {read}",
+            file=sys.stderr,
+        )
+        sys.exit(10)
 if envelope.get("is_error"):
     status = envelope.get("api_error_status")
     what = (
@@ -456,12 +488,9 @@ if verdict is None:
         sys.exit(1)
 if not isinstance(verdict, dict):
     sys.exit(1)
-session = envelope.get("session_id")
-found = glob.glob(f"{glob.escape(config_dir)}/projects/*/{session}.jsonl")
 if not session or len(found) != 1:
     print(f"no single transcript for session {session} in {config_dir}", file=sys.stderr)
     sys.exit(3)
-shutil.copyfile(found[0], case / "claude.transcript.jsonl")
 # The judged copy of prompt.md, hashed before the judge ran.
 judged = Path(judged_path).read_bytes()
 try:
@@ -514,8 +543,7 @@ calls, unexpected, turns, account, foreign = [], [], [], [], []
 # The user events: text messages (the prompt) and everything else (which may
 # only answer the judge's own StructuredOutput calls, by id).
 texts, others, answers = [], [], set()
-# Every StructuredOutput call, and the calls the schema refused (by id).
-structured, refused = [], set()
+events = []
 for number, line in enumerate(open(found[0]), 1):
     try:
         event = json.loads(line)
@@ -525,6 +553,7 @@ for number, line in enumerate(open(found[0]), 1):
     if not isinstance(event, dict):
         print(f"transcript line {number} is not an event", file=sys.stderr)
         sys.exit(4)
+    events.append(event)
     if event.get("type") not in listed:
         foreign.append(f"an event of type {event.get('type')!r}")
     carried = account_data(outside_the_judge(event), f"line {number}")
@@ -563,20 +592,6 @@ for number, line in enumerate(open(found[0]), 1):
                 and part.get("type") == "tool_use"
                 and part.get("name") == "StructuredOutput"
             }
-        structured += [
-            part
-            for part in content
-            if isinstance(part, dict)
-            and part.get("type") == "tool_use"
-            and part.get("name") == "StructuredOutput"
-        ]
-        refused |= {
-            part.get("tool_use_id")
-            for part in content
-            if isinstance(part, dict)
-            and part.get("type") == "tool_result"
-            and part.get("is_error")
-        }
         calls += [
             part.get("name") or part.get("type")
             for part in content
@@ -584,6 +599,11 @@ for number, line in enumerate(open(found[0]), 1):
             and str(part.get("type", "")).endswith("tool_use")
             and not (part.get("type") == "tool_use" and part.get("name") == "StructuredOutput")
         ]
+others_named = other_models(events, set(envelope.get("modelUsage") or {}))
+if others_named:
+    turns.append(
+        f"turns or model reminders name {others_named}, which the CLI does not report"
+    )
 if account:
     print(
         "the CLI's login cannot judge now: it puts account context in every "
@@ -632,24 +652,14 @@ for content in others:
 if unbound:
     print(f"the verdict is not bound to the judged prompt: {unbound}", file=sys.stderr)
     sys.exit(8)
-# The answer: the judge's one accepted StructuredOutput call (any other is one
-# the schema refused) answered exactly the verdict about to be written.
-accepted = [part for part in structured if part.get("id") not in refused]
-if len(accepted) != 1:
-    print(
-        f"the verdict is not the judge's answer: {len(accepted)} accepted "
-        "StructuredOutput calls, not 1",
-        file=sys.stderr,
-    )
-    sys.exit(9)
-if json.dumps(accepted[0].get("input"), sort_keys=True) != json.dumps(
-    verdict, sort_keys=True
-):
-    print(
-        "the verdict is not the judge's answer: its accepted StructuredOutput "
-        "call answered otherwise",
-        file=sys.stderr,
-    )
+# The answer: one StructuredOutput call in the judge's own turn, on this case's
+# form, that gave exactly the verdict about to be written. An answer the form
+# refused ends the session's use: the case stays open for a fresh judge.
+wrong = answer_problems(
+    events, verdict, hashlib.sha256(judge_schema.encode("utf-8")).hexdigest()
+)
+if wrong:
+    print(f"the verdict is not the judge's one answer: {wrong}", file=sys.stderr)
     sys.exit(9)
 verdict_bytes = json.dumps(verdict, indent=2, sort_keys=True).encode("utf-8")
 open(out_path, "wb").write(verdict_bytes)
@@ -792,9 +802,11 @@ PY
   else
     rm -f "$tmp" "$meta_tmp"
     echo "[FAIL] $(basename "$case_dir") (see claude.log / claude.json)"
-    if grep -q "^the CLI's login cannot judge now" "$case_dir/claude.log" 2>/dev/null; then
-      : > "$STOP_FLAG"
-    fi
+    for who in "login" "CLI"; do
+      if grep -qE "^the (CLI's )?$who cannot judge now" "$case_dir/claude.log" 2>/dev/null; then
+        echo "$who" > "$STOP_FLAG"
+      fi
+    done
   fi
 }
 
@@ -840,7 +852,7 @@ VALID=$(valid_cases) || {
   echo "cannot read the verdicts against $MANIFEST; refusing to start" >&2
   exit 1
 }
-# Set by a judge whose login cannot judge now; no further judge starts.
+# Set by a judge whose login or CLI cannot judge now; no further judge starts.
 RUN_STATE=$(mktemp -d "${TMPDIR:-/tmp}/pb-judge-run.XXXXXX") || exit 1
 STOP_FLAG="$RUN_STATE/stop"
 
@@ -862,12 +874,12 @@ done
 [ -n "$pids" ] && wait $pids 2>/dev/null
 
 stopped=0
-[ -e "$STOP_FLAG" ] && stopped=1
+[ -e "$STOP_FLAG" ] && stopped=1 && who=$(cat "$STOP_FLAG")
 rm -f "$STOP_FLAG"
 rmdir "$RUN_STATE" 2>/dev/null
 done_count=$(valid_cases | wc -l | tr -d ' ')
 echo "audit complete: $done_count/$total verdicts present"
 if [ "$stopped" = 1 ]; then
-  echo "stopped: the login cannot judge now (see the failed case's claude.log); no further judge was started" >&2
+  echo "stopped: the $who cannot judge now (see the failed case's claude.log); no further judge was started" >&2
   exit 1
 fi

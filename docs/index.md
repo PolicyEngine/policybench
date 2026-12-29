@@ -17,6 +17,12 @@ not belong in the manuscript:
 
 - [Benchmark card](benchmark_card.md): scope, response contract, snapshot policy,
   naming discipline, and minimum reporting standard.
+- [The facts that prompts leave open](open_facts.md): every fact that can change
+  an answer and that a prompt doesn't settle, with the answers that count.
+- [How PolicyBench decided which answers count](open_facts_method.md): the rule,
+  and the maintainer's own decisions.
+- [Disclosures](disclosures.md): who did the work behind a release, and what a
+  new rule does to the scores.
 - [Results runbook](results.md): CLI invocations, output artefacts, and
   interpretation notes for local runs.
 - [Reading the paper](paper.md): how the rendered manuscript, snapshot

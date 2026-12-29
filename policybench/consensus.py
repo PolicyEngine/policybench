@@ -38,6 +38,11 @@ The rule, over scored cells only:
    prototype, default or cents parameters; it bounds what the trigger can do
    on other boards.
 
+Where the payload lists several accepted readings of a household
+(``referenceReadings``), a cluster at any listed amount is not wrong: the record
+already explains it. A model still counts as exact only against the amount the
+board scored it under.
+
 A cell is flagged when any of its wrong clusters triggers, and the flag lists
 only the clusters that triggered. ``PROTOTYPE_PARAMS`` reproduces the
 prototype that first ran this rule on 2026-10-05: answers truncated to whole
@@ -57,6 +62,8 @@ from dataclasses import asdict, dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
+
+from policybench.cents import as_written
 
 ANSWER_ROUNDINGS = ("nearest", "truncate", "cents")
 BINARY_OUTPUTS = ("mismatch", "skip")
@@ -219,7 +226,9 @@ def _misses(answer: float, reference: float, binary: bool, tolerance: float) -> 
     """Whether an answer (or a cluster's key) misses the reference."""
     if binary:
         return answer != reference
-    return abs(answer - reference) > tolerance
+    # On the numbers as they are written, as the scorer compares them: $2.64 is
+    # within $1 of $1.64, though the floats are a hair more than 1 apart.
+    return abs(as_written(answer) - as_written(reference)) > as_written(tolerance)
 
 
 def _cell_reference(
@@ -245,6 +254,17 @@ def _cell_reference(
             f"{reference!r}"
         )
     return True, float(reference)
+
+
+def _accepted_amounts(
+    payload: dict, scenario_id: str, variable: str, reference: float
+) -> list[float]:
+    """Every answer the payload accepts for a cell: the reference, or, where the
+    household's open facts move the output, each listed one."""
+    for entry in payload.get("referenceReadings") or []:
+        if entry["scenarioId"] == scenario_id:
+            return entry["acceptedValues"].get(variable, [reference])
+    return [reference]
 
 
 def _scan(payload: dict, params: ConsensusParams) -> tuple[int, list[dict]]:
@@ -286,18 +306,24 @@ def _scan(payload: dict, params: ConsensusParams) -> tuple[int, list[dict]]:
                 if binary
                 else answers
             )
+            known = _accepted_amounts(payload, scenario_id, variable, reference)
             clusters = []
             triggers: set[str] = set()
             for units, members in groups.items():
                 answer = units / scale
-                if not _misses(answer, reference, binary, params.tolerance):
+                if not all(
+                    _misses(answer, value, binary, params.tolerance) for value in known
+                ):
                     continue
-                # A member whose own answer matches the reference counts as
+                # A member whose own answer matches an accepted amount counts as
                 # exact, so it never also counts toward a wrong cluster.
                 members = [
                     model
                     for model in members
-                    if _misses(compared[model], reference, binary, params.tolerance)
+                    if all(
+                        _misses(compared[model], value, binary, params.tolerance)
+                        for value in known
+                    )
                 ]
                 if not members:
                     continue
@@ -340,8 +366,13 @@ def _scan(payload: dict, params: ConsensusParams) -> tuple[int, list[dict]]:
                     "reference": reference,
                     "models_answered": len(answers),
                     "models_exact": sum(
-                        not _misses(value, reference, binary, params.tolerance)
-                        for value in compared.values()
+                        not _misses(
+                            value,
+                            cell[model].get("acceptedValue", reference),
+                            binary,
+                            params.tolerance,
+                        )
+                        for model, value in compared.items()
                     ),
                     "trigger": sorted(triggers),
                     "clusters": clusters,
@@ -356,8 +387,8 @@ def consensus_flags(
     """The scored cells where a wrong-answer cluster triggers.
 
     Each flag carries the cell's scenario, variable, state and reference, how
-    many models answered and how many matched the reference (within the
-    tolerance; an eligibility flag by its rounded value), the triggers that
+    many models answered and how many matched the amount they are scored on
+    (within the tolerance; an eligibility flag by its rounded value), the triggers that
     fired, and the triggering clusters (largest first, then by answer). Flags
     are sorted by scenario id, then variable.
     """

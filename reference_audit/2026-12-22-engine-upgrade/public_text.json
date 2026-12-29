@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "rehearsal": false,
+  "about": "Public wording for each new exclusion, keyed 'mechanism|reading'. An entry under records, keyed 'scenario_id|variable', replaces a field for one output.",
+  "text": {},
+  "records": {}
+}

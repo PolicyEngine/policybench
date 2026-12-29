@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from policybench.analysis import row_hit_scores  # noqa: E402
+from policybench.reference_readings import refuse_readings  # noqa: E402
 from policybench.spec import output_group_id  # noqa: E402
 
 RUN_DIR = (
@@ -288,6 +289,7 @@ def view(rows: list[dict], payload: dict, meta: dict, *, retried: bool) -> dict:
 
 
 def references() -> tuple[dict, dict]:
+    refuse_readings(RUN_DIR / "reference_outputs.csv", "The America.gov note")
     excluded = {
         (e["scenario_id"], e["variable"])
         for e in json.loads((RUN_DIR / "reference_exclusions.json").read_text())[

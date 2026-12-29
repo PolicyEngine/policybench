@@ -1847,7 +1847,7 @@ def main(argv: list[str] | None = None) -> None:
         verify_fingerprint_fields(freezer, state, state_path)
         validate_treatment(freezer, state, state_path, source_us / "scenarios.csv")
         evidence = freezer._run_state_prediction_evidence(
-            state_path, staged_rows, model
+            state_path, staged_rows, model, pd.read_csv
         )
         if evidence["kind"] != "run_state":
             raise SystemExit(

@@ -32,7 +32,11 @@ PAPER_PDF = ROOT / "app" / "public" / "paper" / "policybench.pdf"
 # Abstract, Appendix A and Competing interests, and .4 and .7 are the
 # \phantomsection anchors for open-weight-lag and refs, which 3.49.2 numbered
 # .2 and .3. A PDF built with 3.49.2 has only section*.2 and section*.3.
-KOMA_SCRIPT_3_49_3_ANCHORS = {f"section*.{n}" for n in (1, 2, 4, 5, 6, 7)}
+# Each unnumbered heading inside an appendix counts too, as subsection*.N, so the
+# numbers of Competing interests and refs grow with the appendices. They are the
+# last two, one after the other. Since release dashboard-data-20261229 .6 is
+# Appendix B, the facts that prompts leave open.
+KOMA_SCRIPT_3_49_3_ANCHORS = [1, 2, 4, 5, 6]
 
 
 def _load_render_paper():
@@ -793,4 +797,11 @@ def test_committed_pdf_has_the_koma_script_3_49_3_anchors():
     keys = _dests_keys(PAPER_PDF.read_bytes())
 
     assert "Doc-Start" in keys
-    assert KOMA_SCRIPT_3_49_3_ANCHORS <= keys, sorted(KOMA_SCRIPT_3_49_3_ANCHORS - keys)
+    anchors = sorted(
+        int(key.removeprefix("section*."))
+        for key in keys
+        if key.startswith("section*.")
+    )
+    *before, competing, refs = anchors
+    assert before == KOMA_SCRIPT_3_49_3_ANCHORS, anchors
+    assert refs == competing + 1, anchors

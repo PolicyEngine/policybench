@@ -15,6 +15,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from policybench.reference_readings import refuse_readings
 from policybench.snapshot_payload import read_run_payload
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,6 +151,7 @@ def load_annotations(path: Path = ANNOTATIONS) -> dict:
 
 
 def main() -> None:
+    refuse_readings(RUN_DIR / "reference_outputs.csv", "The Astra and Sol comparison")
     payload = read_run_payload(RUN_DIR)
     rows = comparison_rows(payload, load_annotations())
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

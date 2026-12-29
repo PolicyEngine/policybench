@@ -598,6 +598,11 @@ def build_adversary_cases(
     from policybench.prompts import get_variable_description
     from policybench.spec import metric_type_for_output, output_group_id
 
+    if payload.get("referenceReadings"):
+        raise NotImplementedError(
+            "A case shows its judge one reference and how many models matched it; "
+            "it can't show a payload's accepted readings yet"
+        )
     country = str(payload.get("country") or "us")
     scenarios = payload.get("scenarios") or {}
     predictions = payload.get("scenarioPredictions") or {}

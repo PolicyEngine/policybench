@@ -39,15 +39,26 @@ the case level — so the classifier's reasoning is preserved (a prior audit
 collapsed to an all-`llm_error` residual because its reasoning was never
 serialized).
 
+In a run with several accepted answers, both files also say what each note was
+written about. `judged_reference` is the reference the judge read, and `scored_against`
+the other accepted answer a miss was judged against (empty for the reference). A case
+note has `case_judged_reference`, and `case_scored_against` as JSON: for each model whose
+miss it is about, the value that miss was judged against. The export publishes a note
+only while all of that still holds. It leaves out the case note of a question with
+several accepted answers whose `case_scored_against` is empty, and
+`policybench.annotation_validation` counts that note as missing.
+
 ## What the classifier sees
 
 The judge sees the output variable, the PolicyEngine reference value and each
 selected model's answer, with its explanation if available. `audit-prepare`
 includes the derivation from `case_reference_explanations` and any supplied
-engine facts when available. Where the scenario data allows, it rebuilds the
-canonical tool prompt from the sorted set of variables with misses across the
-run. This can differ from the question an individual model saw. The judge
-flags `reference_suspect` only with concrete evidence.
+engine facts when available. Where a question has several accepted answers, the
+judge sees all of them, and which one each model's answer was scored against.
+Where the scenario data allows, it rebuilds the canonical tool prompt from the
+sorted set of variables with misses across the run. This can differ from the
+question an individual model saw. The judge flags `reference_suspect` only with
+concrete evidence.
 
 ## Judge template versions
 

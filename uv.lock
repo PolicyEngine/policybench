@@ -2308,7 +2308,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess" },
+    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -2388,7 +2388,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.0" },
     { name = "policyengine", specifier = "==6.1.2" },
     { name = "policyengine-uk", specifier = "==2.126.7" },
-    { name = "policyengine-us", specifier = "==2.239.12" },
+    { name = "policyengine-us", specifier = "==2.276.19" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2417,7 +2417,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-core"
-version = "3.49.31"
+version = "3.49.44"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "h5py" },
@@ -2436,9 +2436,9 @@ dependencies = [
     { name = "requests" },
     { name = "sortedcontainers" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/a4/a543a20b1ed1c524f268c0281cfd5a37bc7a53c53a9c64be65cb3da3c0d7/policyengine_core-3.49.31.tar.gz", hash = "sha256:d63d66e85d6e97a60e6e2c0c98b2726035871675790a443f9f6344340dc29985", size = 1490174, upload-time = "2026-12-20T01:12:58.116Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/8c/0dd45f2ce6a940937310c1224363c5cac311eb95c4d802953816df78ec69/policyengine_core-3.49.44.tar.gz", hash = "sha256:df8340334e506d629e2245a28f8258294a75d44ed1944fcd2667897b4e70faa1", size = 422753, upload-time = "2026-12-23T10:26:42.652Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/44/2fbb980c1c7d43c3a39f238436e435b682c0a0d6fece0d755e0bcdd1a35e/policyengine_core-3.49.31-py3-none-any.whl", hash = "sha256:6b516567d5f774681768dfcc2653e7460fe5bc36f05db46e973c42434741930e", size = 466815, upload-time = "2026-12-20T01:12:56.071Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/c4/59665313f691992afbc900d0054018c5394eea5d42daca267714e0c6f00c/policyengine_core-3.49.44-py3-none-any.whl", hash = "sha256:32dcec80d71d685726d0f5d0119e5df23e95e2bb84a954ba912e4036d5f5d70f", size = 507958, upload-time = "2026-12-23T10:26:40.801Z" },
 ]
 
 [[package]]
@@ -2458,7 +2458,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-us"
-version = "2.239.12"
+version = "2.276.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microdf-python" },
@@ -2468,9 +2468,9 @@ dependencies = [
     { name = "tables" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/92/dfd31c3bcc2f017e8c1a1fedee397928edee5d76cf1912138f7fb71ea22d/policyengine_us-2.239.12.tar.gz", hash = "sha256:88f33e9fdd2117a882377c68fff45e846f96682bcd2be0269b30b93d05df611e", size = 9317133, upload-time = "2026-12-20T12:31:04.525Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/03/bb962be6d5b8917f3f5260c845df6c49e0a27f4b91dca798f9758514d98e/policyengine_us-2.276.19.tar.gz", hash = "sha256:2c24f0f73d6d3cf9ea3ef4886b91665f2ea0280d3c16a60a47fe3b117d0f1b4f", size = 9800354, upload-time = "2026-12-25T12:31:05.512Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/37/5906730ce857253f54847c85456f224a2afc8c06c9db030ba979325ec138/policyengine_us-2.239.12-py3-none-any.whl", hash = "sha256:4b11a239fab23743d34b13499a621fdd09194e9690d6d581dd20e9c0f2697de6", size = 19515634, upload-time = "2026-12-20T12:31:01.224Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/25/ea96dbf31a99591182a3b22503eac92a2ca12b552ba55765860bfda9780c/policyengine_us-2.276.19-py3-none-any.whl", hash = "sha256:be12bebf15b9c7d0977f8bbb6f4e5b81ad803d6909e09f438c4386086a49abdd", size = 20343436, upload-time = "2026-12-25T12:31:02.291Z" },
 ]
 
 [[package]]

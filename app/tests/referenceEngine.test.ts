@@ -4,7 +4,6 @@ import fc from "fast-check";
 
 import rawData from "../src/data-summary.json";
 import {
-  ENGINE_UPGRADE_RECHECK,
   excludedOutputEngineSentence,
   excludedOutputsByEngine,
 } from "../src/lib/referenceEngine";
@@ -69,16 +68,53 @@ describe("excludedOutputsByEngine properties", () => {
           expect(sentence).toBeNull();
           return;
         }
-        expect(sentence).toStartWith(
-          `The ${list.length.toLocaleString("en-US")} excluded outputs keep`,
-        );
-        for (const [v, count] of excludedOutputsByEngine(list)) {
-          expect(sentence).toContain(`${count.toLocaleString("en-US")} `);
+        if (list.length === 1) {
+          expect(sentence).toStartWith("The one excluded output keeps");
+        } else {
+          expect(sentence).toStartWith(
+            `The ${list.length.toLocaleString("en-US")} excluded outputs keep`,
+          );
+          for (const [, count] of excludedOutputsByEngine(list)) {
+            expect(sentence).toContain(`${count.toLocaleString("en-US")} `);
+          }
+        }
+        for (const [v] of excludedOutputsByEngine(list)) {
           expect(sentence).toContain(v);
         }
-        expect(sentence).not.toContain("re-reviewed");
+        expect(sentence).not.toContain("gives a different one");
       }),
     );
+  });
+
+  const on = (...versions: string[]) =>
+    versions.map(
+      (v) => ({ engineVersion: `policyengine-us ${v}` }) as ReferenceExclusion,
+    );
+
+  test("the sentence reads right for no excluded output, one and several", () => {
+    expect(excludedOutputEngineSentence([], "2.60.0")).toBeNull();
+    expect(excludedOutputEngineSentence(undefined, "2.60.0")).toBeNull();
+    expect(excludedOutputEngineSentence(on("2.15.17"), "2.60.0")).toBe(
+      "The one excluded output keeps the value it was decided on (computed with policyengine-us 2.15.17), even if 2.60.0 gives a different one.",
+    );
+    expect(
+      excludedOutputEngineSentence(on("2.15.17", "1.755.4", "2.15.17"), "2.60.0"),
+    ).toBe(
+      "The 3 excluded outputs keep the values they were decided on (1 computed with policyengine-us 1.755.4, 2 with 2.15.17), even where 2.60.0 gives a different one.",
+    );
+  });
+
+  test("a value the reference engine gave is not said to differ on it", () => {
+    expect(excludedOutputEngineSentence(on("2.60.0"), "2.60.0")).toBe(
+      "The one excluded output keeps the value it was decided on (computed with policyengine-us 2.60.0).",
+    );
+    expect(excludedOutputEngineSentence(on("2.60.0", "2.60.0"), "2.60.0")).toBe(
+      "The 2 excluded outputs keep the values they were decided on (2 computed with policyengine-us 2.60.0).",
+    );
+    // One older value among them is enough.
+    expect(
+      excludedOutputEngineSentence(on("2.60.0", "2.15.17"), "2.60.0"),
+    ).toContain("even where 2.60.0 gives a different one");
   });
 
   test("numeric version order beats string order", () => {
@@ -92,7 +128,60 @@ describe("excludedOutputsByEngine properties", () => {
   });
 });
 
+/**
+ * The paper's count of excluded outputs by engine, oldest first, from any form
+ * paper_results.excluded_outputs_by_engine_sentence writes. It lists the counts
+ * in brackets for several engines, and names the one engine without them.
+ */
+function countsInPaper(text: string): Array<[string, number]> {
+  const stated = text
+    .replace(/\s+/g, " ")
+    .match(
+      /The ([\d,]+|one) excluded outputs? keeps? the values? (?:they were|it was) decided on(?: \(([^)]+)\)|, computed with policyengine-us (\d+(?:\.\d+)+))/,
+    );
+  if (!stated) return [];
+  const number = (words: string) =>
+    words === "one" ? 1 : Number(words.replaceAll(",", ""));
+  const [, total, groups, engine] = stated;
+  if (engine) return [[engine, number(total)]];
+  return groups.split(", ").map((group) => {
+    // "52 computed with policyengine-us 1.755.4", then "4 with 2.15.17". One
+    // excluded output may go without its count.
+    const [, count = "one", version] = group.match(
+      /^(?:([\d,]+) )?(?:computed )?with (?:policyengine-us )?(\d+(?:\.\d+)+)$/,
+    )!;
+    return [version, number(count)];
+  });
+}
+
 describe("excluded-output engines against the Python record", () => {
+  test("reads the counts from every form the paper states them in", () => {
+    const one = "The one excluded output keeps the value it was decided on";
+    const several = "excluded outputs keep the values they were decided on";
+    const forms: [string, [string, number][]][] = [
+      ["No output is excluded from scoring.", []],
+      [`${one}, computed with policyengine-us 2.15.17.`, [["2.15.17", 1]]],
+      [`${one} (1 computed with policyengine-us 2.15.17).`, [["2.15.17", 1]]],
+      [`${one} (computed with policyengine-us 2.15.17).`, [["2.15.17", 1]]],
+      [
+        `The 1,204 ${several}, computed with policyengine-us 2.15.17.`,
+        [["2.15.17", 1204]],
+      ],
+      [
+        `The 1,006 ${several} (1,002 computed with policyengine-us 1.755.4, 4 with 2.15.17).`,
+        [
+          ["1.755.4", 1002],
+          ["2.15.17", 4],
+        ],
+      ],
+      // The history of earlier moves uses close words and gives no counts.
+      ["All stay excluded, each with the value it was decided on.", []],
+    ];
+    for (const [text, counts] of forms) {
+      expect(countsInPaper(`Before. ${text} After.`)).toEqual(counts);
+    }
+  });
+
   test("the payload's counts are the ones the paper renders from the exclusion record", () => {
     // paper_results.excluded_outputs_by_engine_version counts the frozen
     // reference_exclusions.json; the rendered paper states its counts.
@@ -100,27 +189,6 @@ describe("excluded-output engines against the Python record", () => {
       new URL("../public/paper/web/index.html", import.meta.url),
       "utf8",
     ).replace(/<[^>]+>/g, "");
-    const match = html.match(
-      /keep the values they were decided on \((\d+ computed with policyengine-us [\d.]+(?:, \d+ with [\d.]+)+)\)/,
-    );
-    expect(match).not.toBeNull();
-    const groups = match![1]
-      .replace("computed with policyengine-us ", "with ")
-      .split(", ")
-      .map((group) => {
-        const [count, , version] = group.split(" ");
-        return [version, Number(count)];
-      });
-    expect(excludedOutputsByEngine(exclusions)).toEqual(groups);
-  });
-
-  test("the live sentence names the reference engine's recheck", () => {
-    const sentence = excludedOutputEngineSentence(
-      exclusions,
-      ENGINE_UPGRADE_RECHECK.engineVersion,
-    );
-    expect(sentence).toContain(
-      `re-reviewed the ${ENGINE_UPGRADE_RECHECK.rechecked} of them that move on ${ENGINE_UPGRADE_RECHECK.engineVersion}`,
-    );
+    expect(excludedOutputsByEngine(exclusions)).toEqual(countsInPaper(html));
   });
 });

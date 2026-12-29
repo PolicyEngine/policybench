@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 from collections import Counter
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -19,7 +20,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from policybench.paper_results import r
+from policybench.paper_results import count_word, r, run_readings
 from policybench.snapshot_payload import read_run_payload
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,11 @@ PAPER = ROOT / "paper" / "index.qmd"
 PAPER_HTML = ROOT / "app" / "public" / "paper" / "web" / "index.html"
 PAPER_PDF = ROOT / "app" / "public" / "paper" / "policybench.pdf"
 AUDIT_UNIVERSE = ROOT / "app" / "src" / "lib" / "auditUniverse.ts"
+RUN_DIR = (
+    ROOT
+    / "paper/snapshot/20260501/runs"
+    / "us_full_run_20260612_policyengine_4_16_1_populace"
+)
 
 NUMBER_WORDS = {
     1: "one",
@@ -235,24 +241,36 @@ def test_methodology_states_the_chunked_count_from_the_serving_config():
     assert "Claude Sonnet 5.5 reject" not in leaderboard
 
 
-def test_methodology_recheck_count_is_the_sidecar_record():
-    """The one engine-upgrade fact the payload does not carry: how many
-    excluded outputs moved on the new engine and were re-reviewed."""
-    sidecar = json.loads(
-        (
-            ROOT
-            / "paper/snapshot/20260501/runs"
-            / "us_full_run_20260612_policyengine_4_16_1_populace"
-            / "reference_outputs.csv.meta.json"
-        ).read_text()
+def _engine_upgrades() -> list[dict]:
+    """The frozen reference sidecar's engine moves, oldest first."""
+    sidecar = json.loads((RUN_DIR / "reference_outputs.csv.meta.json").read_text())
+    return [x for x in sidecar["revisions"] if x["kind"] == "engine_upgrade"]
+
+
+def _exclusions() -> list[dict]:
+    path = RUN_DIR / "reference_exclusions.json"
+    return json.loads(path.read_text())["exclusions"]
+
+
+def _version(engine: str) -> str:
+    return engine.removeprefix("policyengine-us ")
+
+
+def test_the_app_reads_the_engines_from_the_board_it_shows():
+    """The site names the engine behind the references and the engines behind the
+    excluded values. Both come from the payload, so an archived board states its own
+    and a new release has no number to type. The app tests render the sentences."""
+    text = re.sub(r"\s+", " ", METHODOLOGY.read_text())
+    assert "benchData.policyengineBundles?.[country]?.model_version" in text
+    assert re.search(
+        r"excludedOutputEngineSentence\( ?benchData\.referenceExclusions\b", text
     )
-    upgrade = next(
-        r for r in reversed(sidecar["revisions"]) if r["kind"] == "engine_upgrade"
-    )
-    source = (ROOT / "app/src/lib/referenceEngine.ts").read_text()
-    engine = upgrade["engine_version"].removeprefix("policyengine-us ")
-    assert f'engineVersion: "{engine}"' in source
-    assert f"rechecked: {len(upgrade['excluded_outputs_rechecked'])}," in source
+    library = ROOT / "app/src/lib"
+    for path in (METHODOLOGY, library / "referenceEngine.ts"):
+        code = re.sub(r"/\*.*?\*/", "", path.read_text(), flags=re.S)
+        code = re.sub(r"(?m)^\s*//.*$", "", code)
+        assert re.findall(r"\d+\.\d+\.\d+", code) == [], path.name
+        assert "RECHECK" not in code, path.name
 
 
 def test_serving_config_has_both_transports():
@@ -284,28 +302,19 @@ def test_current_board_copy_makes_no_identical_request_claim():
 
 def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
     counts = _audit_counts_from_frozen_files()
-    # Release 20261006: release 20260930's counts (7,860 annotated, 7,856
-    # exact misses, 2,107 unannotated) less the 368 scored rows on the eight
-    # outputs it excludes: 333 annotated exact misses and 35 unannotated rows
-    # below full bounded score (7,527, 7,523 and 2,072). Release 20261010
-    # adds Claude Haiku 5.5's rows and moves the scored outputs. Release
-    # 20261014 adds Gemini 4 Argon's and Muse Spark 1.3's rows (262 annotated
-    # misses, 111 unannotated rows below full bounded score) on unchanged
-    # references and exclusions. Release 20261027 adds GPT-6.1 Terra's rows
-    # and moves four scored references (9,050 annotated, 9,046 exact misses,
-    # 2,407 unannotated). Release 20261111 adds Claude Fable 5.2's rows (91
-    # annotated misses, 90 unannotated rows below full bounded score) and
-    # excludes scenario_122's state refundable credits under decision d2180,
-    # which takes 9 annotated misses out (9,132 annotated, 9,128 exact misses,
-    # 2,497 unannotated). The app's summarizeAuditUniverse recomputes the same
-    # counts from the payload (app/tests/auditUniverse.test.ts).
+    # The paper's own counts, which paper_results takes from the same frozen files. The
+    # app's summarizeAuditUniverse counts them from the payload a third time
+    # (app/tests/auditUniverse.test.ts).
     assert counts == {
-        "annotated": 6_512,
-        "exact_misses": 6_509,
-        "annotated_exact_misses": 6_509,
-        "annotated_exact_hits": 3,
-        "unannotated_below_full_bounded_score": 2_147,
+        "annotated": r.audit_annotated_row_count,
+        "exact_misses": r.exact_match_miss_count,
+        "annotated_exact_misses": r.annotated_exact_miss_count,
+        "annotated_exact_hits": r.annotated_exact_hit_count,
+        "unannotated_below_full_bounded_score": (
+            r.unannotated_below_full_bounded_score_count
+        ),
     }
+    assert min(counts.values()) > 0
 
     for path in (
         PAPER,
@@ -324,8 +333,11 @@ def test_audit_disclosures_use_the_frozen_legacy_threshold_universe():
 
     for path in (BENCHMARK_CARD, PAPER_GUIDE):
         text = re.sub(r"\s+", " ", path.read_text())
-        for count in counts.values():
-            assert f"{count:,}" in text, (path, count)
+        for name, count in counts.items():
+            ways = {f"{count:,}", count_word(count)}
+            if name == "annotated_exact_hits":
+                ways = {f"{way} exact hits" for way in ways}
+            assert any(way in text for way in ways), (path, name, count)
         assert re.search(r"legacy threshold score is below 1", text, re.IGNORECASE)
 
     paper = PAPER.read_text()
@@ -434,6 +446,39 @@ def test_forced_tool_claims_are_qualified_by_contract(path):
         re.search(r"(selects? (the tool contract|JSON)|on the tool contract)", text)
         is not None
     ), path.name
+
+
+def last_release_sentence(several: set[tuple[str, str]]) -> str:
+    """How many outputs the last release scored and how many of them accept several
+    answers now, both by that release's own files at its commit. This release's scored
+    outputs less the returned ones would leave out each one that it drops."""
+    facts = json.loads((ROOT / "docs/claude56/release.json").read_text())
+
+    def blob(name: str) -> str:
+        path = f"{facts['base_commit']}:{RUN_DIR.relative_to(ROOT)}/{name}"
+        done = subprocess.run(
+            ["git", "-C", str(ROOT), "show", path], capture_output=True
+        )
+        assert done.returncode == 0, f"fetch full history: {done.stderr.decode()}"
+        return done.stdout.decode()
+
+    def keys(rows) -> set[tuple[str, str]]:
+        return {(row["scenario_id"], row["variable"]) for row in rows}
+
+    scored = keys(csv.DictReader(blob("reference_outputs.csv").splitlines()))
+    scored -= keys(json.loads(blob("reference_exclusions.json"))["exclusions"])
+    return (
+        f"Of the {len(scored):,} outputs that the last release scored, "
+        f"{len(several & scored)} accept several answers now."
+    )
+
+
+def test_the_last_releases_total_is_its_own():
+    """1,984 outputs, less the 143 that it left out, whatever this release drops."""
+    assert last_release_sentence(set()) == (
+        "Of the 1,841 outputs that the last release scored, 0 accept several answers "
+        "now."
+    )
 
 
 def test_benchmark_card_snapshot_scope_matches_scenario_metadata():
@@ -650,46 +695,21 @@ def _html_text() -> str:
     return _straight_quotes(re.sub(r"\s+", " ", " ".join(parser.parts)))
 
 
-def _abstract_exclusion_sentence() -> str:
-    # An engine-defect record whose defect the engine now fixes, kept for an
-    # unstated input, counts with the unstated inputs.
-    # One whose recorded defect is fixed but whose reference rests on a further
-    # defect the engine has counts with the defects upstream has not fixed.
-    counts = (
-        r.engine_defect_present_count,
-        r.unstated_input_exclusion_total,
-        r.later_law_exclusion_count,
-    )
-    # The three groups are the whole exclusion record.
-    assert sum(counts) == r.excluded_output_count
-    if counts[0]:
-        return (
-            "PolicyBench excludes from scoring, for every model, the "
-            f"{counts[0]} outputs whose references rest on engine defects the "
-            f"audits found and upstream has not fixed, the {counts[1]} whose "
-            "references depend on an input the prompt does not state, and "
-            f"{r.later_law_exclusion_count_word} whose references rest on an "
-            "amount a state published after the freeze."
-        )
-    # No engine-defect record rests on a defect the engine still has (release
-    # 20261013 on policyengine-us 2.41.0): the abstract says so.
-    return (
-        "PolicyBench excludes from scoring, for every model, the "
-        f"{counts[1]} outputs whose references depend on an input the prompt "
-        f"does not state and the {r.later_law_exclusion_count_word} whose "
-        "references rest on an amount a state published after the freeze. No "
-        "excluded output rests on an engine defect the audits found that "
-        f"policyengine-us {r.policyengine_us_version} still has."
-    )
-
-
 def test_paper_abstract_scopes_the_exclusions_to_what_the_audits_found():
-    assert _abstract_exclusion_sentence() in _html_text()
+    """The rendered abstract states the current exclusion record. The sentence's own
+    words, at no exclusion, one and many, are tested in test_paper_results.py."""
+    # The three groups the sentence can name are the whole record.
+    assert r.excluded_output_count == (
+        r.engine_defect_present_count
+        + r.unstated_input_exclusion_total
+        + r.later_law_exclusion_count
+    )
+    assert r.abstract_exclusion_sentence in _html_text()
 
 
 def test_rendered_pdf_abstract_scopes_the_exclusions_to_what_the_audits_found():
     text = _straight_quotes(re.sub(r"\s+", " ", _pdf_running_text()))
-    assert _abstract_exclusion_sentence() in text
+    assert r.abstract_exclusion_sentence in text
 
 
 def test_pdf_running_text_joins_a_sentence_across_a_page_break(monkeypatch):
@@ -779,9 +799,7 @@ def test_rendered_html_calls_the_upgrade_fixes_fixed_not_restored():
         sentence = view.engine_upgrade_restored_sentence
         assert sentence.startswith(f"The {kind} outputs take the upstream fixes for ")
         assert text.count(sentence) == 2, version
-    assert r.engine_upgrade_restored_split_clause == (
-        "returns no excluded output to scoring"
-    )
+    assert r.upgrade_view("2.239.12").engine_upgrade_restored_split_clause in text
     assert r.engine_upgrade_restored_split_clause in text
     assert text.count("fixed outputs take the upstream fixes for") == 2
     assert text.count("restored outputs take the upstream fixes for") == 2
@@ -803,73 +821,67 @@ def _engine_groups(exclusions) -> list[tuple[str, int]]:
     )
 
 
-def test_the_apps_recheck_constant_is_the_frozen_sidecars():
-    """app/src/lib/referenceEngine.ts's ENGINE_UPGRADE_RECHECK names the last
-    engine upgrade's engine and how many excluded outputs it re-reviewed,
-    which the payload does not carry."""
-    run_dir = (
-        ROOT
-        / "paper/snapshot/20260501/runs"
-        / "us_full_run_20260612_policyengine_4_16_1_populace"
-    )
-    sidecar = json.loads((run_dir / "reference_outputs.csv.meta.json").read_text())
-    upgrade = next(
-        r for r in reversed(sidecar["revisions"]) if r["kind"] == "engine_upgrade"
-    )
-    source = (ROOT / "app/src/lib/referenceEngine.ts").read_text()
-    block = re.search(
-        r"ENGINE_UPGRADE_RECHECK = \{\s*engineVersion: \"([\d.]+)\",\s*rechecked: "
-        r"(\d+),\s*\}",
-        source,
-    )
-    assert block, "ENGINE_UPGRADE_RECHECK not found"
-    assert block.group(1) == upgrade["engine_version"].removeprefix("policyengine-us ")
-    assert int(block.group(2)) == len(upgrade["excluded_outputs_rechecked"])
+# How the abstract names the engine, where it gives every reference or most of them.
+REFERENCES_FROM = r"reference outputs(?: from|, most of them computed with)"
 
 
-def test_live_version_description_states_the_reference_engines():
-    """The dataset selector's one-line description of the live board names the
-    engine behind each scored reference and the engines behind the excluded
-    outputs' values, from the frozen records."""
-    run_dir = (
-        ROOT
-        / "paper/snapshot/20260501/runs"
-        / "us_full_run_20260612_policyengine_4_16_1_populace"
-    )
-    sidecar = json.loads((run_dir / "reference_outputs.csv.meta.json").read_text())
-    upgrade = next(
-        r for r in reversed(sidecar["revisions"]) if r["kind"] == "engine_upgrade"
-    )
-    engine = upgrade["engine_version"].removeprefix("policyengine-us ")
-    previous = upgrade["previous_engine_version"].removeprefix("policyengine-us ")
-    exclusions = json.loads((run_dir / "reference_exclusions.json").read_text())[
-        "exclusions"
-    ]
-    groups = _engine_groups(exclusions)
-    # Every excluded value comes from an engine the references have run on.
+def test_the_paper_states_the_engine_behind_the_references():
+    """The abstract and the snapshot table name the engine of the last move the
+    frozen sidecar records, and no other."""
+    engine = _version(_engine_upgrades()[-1]["engine_version"])
+    text = _html_text()
+    for words in (REFERENCES_FROM, "Reference engine"):
+        stated = re.findall(rf"{words} policyengine-us ([\d.]*\d)", text)
+        assert stated and set(stated) == {engine}, words
+
+
+def test_the_rendered_pdf_states_the_engine_behind_the_references():
+    engine = _version(_engine_upgrades()[-1]["engine_version"])
+    text = _straight_quotes(re.sub(r"\s+", " ", _pdf_running_text()))
+    stated = re.findall(rf"{REFERENCES_FROM} policyengine-us ([\d.]*\d)", text)
+    assert stated and set(stated) == {engine}
+
+
+def test_every_excluded_value_comes_from_an_engine_the_references_ran_on():
+    """This holds where nothing is excluded, too."""
+    upgrades = _engine_upgrades()
     lineage = {
-        version.removeprefix("policyengine-us ")
-        for r in sidecar["revisions"]
-        if r["kind"] == "engine_upgrade"
-        for version in (r["engine_version"], r["previous_engine_version"])
+        _version(upgrade[name])
+        for upgrade in upgrades
+        for name in ("engine_version", "previous_engine_version")
     }
-    assert {version for version, _ in groups} <= lineage
-    assert previous in lineage
-    clauses = ", ".join(
-        f"{count} from policyengine-us {version}"
-        if index == 0
-        else f"{count} from {version}"
-        for index, (version, count) in enumerate(groups)
-    )
+    for before, after in zip(upgrades, upgrades[1:]):
+        assert after["previous_engine_version"] == before["engine_version"]
+    assert {version for version, _ in _engine_groups(_exclusions())} <= lineage
+
+
+def _version_line(several: int, dropped: int, models: int) -> str:
+    """The version list's line for a board, from its counts."""
+    rule = "One right answer per question"
+    if several:
+        noun = "question" if several == 1 else "questions"
+        rule = f"More than one answer can be right for {count_word(several)} {noun}"
+    if dropped:
+        noun = "answer" if dropped == 1 else "answers"
+        rule += f", with {count_word(dropped)} disputed {noun} left out"
+    return f"{rule} - {models} models"
+
+
+def test_the_live_versions_line_states_how_the_board_is_scored():
+    """The version list says how many questions accept several answers and how many
+    disputed answers are left out, as the frozen records count them. Until a run with
+    a record of accepted answers is frozen, it may state the rule alone."""
     versions = json.loads(VERSIONS.read_text())
-    live = next(v for v in versions["versions"] if v["id"] == versions["default"])
-    assert live["description"].startswith(
-        f"Scored reference outputs from policyengine-us {engine} (the "
-        f"{len(exclusions)} excluded outputs keep the values they were decided "
-        f"on: {clauses}, and the "
-        f"{len(upgrade['excluded_outputs_rechecked'])} that move on {engine} were "
-        "re-reviewed and stay excluded); "
-    )
+    (live,) = [v for v in versions["versions"] if v["id"] == versions["default"]]
+    assert live["artifact"] == {"pointer": "live"}
+    several = sum(len(entry["outputs"]) for entry in run_readings(RUN_DIR))
+    lines = {_version_line(several, len(_exclusions()), r.n_models)}
+    if not several:
+        lines.add(
+            "More than one answer can be right where a question leaves a fact open - "
+            f"{r.n_models} models"
+        )
+    assert live["description"] in lines
 
 
 def test_newest_engine_claims_are_anchored_to_a_time():
@@ -910,9 +922,8 @@ def test_newest_engine_claims_are_anchored_to_a_time():
             assert any(phrase in window for phrase in anchored), (path.name, window)
 
 
-OCTOBER_TIMING = (
-    ROOT / "reference_audit/2026-12-20-engine-upgrade/verification/sweep_timing.json"
-)
+# The timing record of the move to the engine that the snapshot in this tree is on.
+OCTOBER_TIMING = ROOT / r.engine_upgrade_audit_dir / "verification/sweep_timing.json"
 
 
 def _publication_check_sentence(timing: dict, engine: str) -> str:
@@ -938,24 +949,78 @@ def _publication_check_sentence(timing: dict, engine: str) -> str:
     )
 
 
+def _check_where_references_come_from(card: str, paper: str, phrase: str) -> None:
+    """The paper reads ``phrase`` (paper_results.reference_source_phrase). The card is
+    typed, so a release that changes the phrase is told what the card has to say."""
+    inline = "PolicyBench `{python} r.reference_source_phrase` "
+    assert inline + "`policyengine_us.Simulation`." in paper
+    assert "computes each scored reference with" not in paper, (
+        f"paper/index.qmd types where the references come from. Write {inline!r}"
+    )
+    lead = (
+        "PolicyBench "
+        + phrase.replace(" scored reference", " scored US reference").removesuffix(
+            "with"
+        )
+        + "by running"
+    )
+    every = "PolicyBench computes each scored US reference by running"
+    assert lead in card and (lead == every or every not in card), (
+        "docs/benchmark_card.md has the wrong sentence on where the US references "
+        f"come from. It should start: {lead} `policyengine_us.Simulation` from "
+        "policyengine-us"
+    )
+
+
+def test_the_card_and_the_paper_say_which_references_the_engine_does_not_give():
+    card = re.sub(r"\s+", " ", BENCHMARK_CARD.read_text())
+    paper = PAPER.read_text()
+    _check_where_references_come_from(card, paper, r.reference_source_phrase)
+
+
+def test_a_reference_the_engine_does_not_give_changes_both_sentences():
+    """MOCK counts. The card's sentence for no such reference fails for one, and the
+    message gives the words that pass."""
+    from policybench.paper_results import reference_source_phrase
+
+    card = "PolicyBench computes each scored US reference by running `x`."
+    paper = (
+        "PolicyBench `{python} r.reference_source_phrase` `policyengine_us.Simulation`."
+    )
+    none = reference_source_phrase(0, "9.9.9")
+    assert none == "computes each scored reference with"
+    _check_where_references_come_from(card, paper, none)
+    for count, taken in (
+        (
+            1,
+            "sets one scored US reference to another value than policyengine-us "
+            "9.9.9's, for a reason that the reference sidecar gives",
+        ),
+        (
+            2,
+            "sets two scored US references to another value than policyengine-us "
+            "9.9.9's, each for a reason that the reference sidecar gives",
+        ),
+    ):
+        lead = f"PolicyBench {taken}, and computes each of the others by running"
+        phrase = reference_source_phrase(count, "9.9.9")
+        with pytest.raises(AssertionError, match=re.escape(lead)):
+            _check_where_references_come_from(card, paper, phrase)
+        _check_where_references_come_from(f"{lead} `x`.", paper, phrase)
+    # Nor can the paper type its sentence.
+    typed = f"{paper} PolicyBench computes each scored reference with `x`."
+    with pytest.raises(AssertionError, match="paper/index.qmd types"):
+        _check_where_references_come_from(card, typed, none)
+
+
 def test_card_states_the_engines_behind_scored_and_excluded_references():
     """The card's engine sentences, rebuilt from the sidecar, the exclusion
     record and each move's timing record and publication check."""
     from policybench.paper_results import uploaded_phrase
 
-    run_dir = (
-        ROOT
-        / "paper/snapshot/20260501/runs"
-        / "us_full_run_20260612_policyengine_4_16_1_populace"
-    )
-    sidecar = json.loads((run_dir / "reference_outputs.csv.meta.json").read_text())
-    upgrade = next(
-        r for r in reversed(sidecar["revisions"]) if r["kind"] == "engine_upgrade"
-    )
-    engine = upgrade["engine_version"].removeprefix("policyengine-us ")
-    exclusions = json.loads((run_dir / "reference_exclusions.json").read_text())[
-        "exclusions"
-    ]
+    upgrade = _engine_upgrades()[-1]
+    engine = _version(upgrade["engine_version"])
+    exclusions = _exclusions()
     groups = ", ".join(
         f"{count} computed with policyengine-us {version}"
         if index == 0
@@ -964,12 +1029,20 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     )
     card = re.sub(r"\s+", " ", BENCHMARK_CARD.read_text())
     recheck = len(upgrade["excluded_outputs_rechecked"])
-    assert (
+    # One sentence for a record with several of each, or the paper's two, which are
+    # right for none, one and several.
+    ways = (
         f"The {len(exclusions)} excluded outputs keep the values they were decided "
         f"on ({groups}), and PolicyBench re-reviewed the {recheck} of them that "
         f"differ from their decided values by more than $1 on {engine}; "
-        f"all {recheck} stay excluded."
-    ) in card
+        f"all {recheck} stay excluded.",
+        f"{r.excluded_outputs_by_engine_sentence} "
+        f"{r.engine_upgrade_rechecked_sentence}",
+    )
+    if not exclusions:
+        ways = ("No output is excluded from scoring.",)
+        assert "excluded outputs keep the values they were decided on" not in card
+    assert any(way in card for way in ways)
     # The 2026-09-29 move: the timing record's upload time of its engine. That
     # day's later PyPI check stays in its audit record, which must still name
     # the release it checked; the card, like the paper, leaves that chronology
@@ -1004,19 +1077,24 @@ def test_card_states_the_engines_behind_scored_and_excluded_references():
     assert october["reference_sweep"]["engine"] == engine
     uploaded_now = october["pypi"]["wheel_uploaded_at_utc"][engine]
     began = october["reference_sweep"]["first_output_at_utc"][:10]
-    assert (
-        "PolicyBench computes each scored US reference by running "
+    lead = (
         f"`policyengine_us.Simulation` from policyengine-us {engine}, the newest "
         "release when PolicyBench began sweeping the references on "
-        f"{began} ({uploaded_phrase(uploaded_now, began)})."
-    ) in card
-    assert _publication_check_sentence(october, engine) in card
+    )
+    # With the upload's time, or with the day alone.
+    timed = f"{lead}{began} ({uploaded_phrase(uploaded_now, began)})." in card
+    day = date.fromisoformat(began)
+    assert timed or f"{lead}{day:%B} {day.day}, {day.year} (UTC)." in card
+    # Where other sentences stand between the two, the second names the release again.
+    check_says = _publication_check_sentence(october, engine)
+    named = re.sub("^It was", f"policyengine-us {engine} was", check_says)
+    assert check_says in card or named in card
     # No other clock time appears in the card.
     october_read = october["pypi"]["read_at_utc"]
     assert sorted(set(re.findall(r"\b\d\d:\d\d UTC", card))) == sorted(
         {
             f"{uploaded[11:16]} UTC",
-            f"{uploaded_now[11:16]} UTC",
+            *([f"{uploaded_now[11:16]} UTC"] if timed else []),
             f"{october_read[11:16]} UTC",
         }
     )
@@ -1117,8 +1195,7 @@ def test_card_counts_follow_the_frozen_records():
         "output from scoring."
     )
     assert v12.engine_upgrade_change_summary_sentence in october
-    # The December 19 move to 2.238.19 and the December 20 move to the current
-    # engine (2.239.12).
+    # The December 19 move to 2.238.19 and the December 20 move to 2.239.12.
     v19 = r.upgrade_view("2.238.19")
     dec19 = card[card.index("On 2026-12-19 PolicyBench moved the references") :]
     dec19 = dec19[: dec19.index("On 2026-12-20 PolicyBench moved")]
@@ -1141,35 +1218,68 @@ def test_card_counts_follow_the_frozen_records():
         "values by more than $1"
     ) in dec19
 
-    current = card[card.index("On 2026-12-20 PolicyBench moved the references") :]
-    current = current[: current.index("## ")]
-    assert (
-        f"from {r.previous_policyengine_us_version} to {r.policyengine_us_version}"
-        in current
+    v20 = r.upgrade_view("2.239.12")
+    dec20 = card[card.index("On 2026-12-20 PolicyBench moved the references") :]
+    dec20, _, later = dec20[: dec20.index("## ")].partition(
+        "PolicyBench moved the references a ninth time"
     )
-    assert r.engine_upgrade_restored_count == 0
-    assert r.engine_upgrade_new_exclusion_count == 0
-    assert r.engine_upgrade_scored_change_count == 0
+    assert f"from {v20.previous_policyengine_us_version} to 2.239.12" in dec20
+    assert v20.engine_upgrade_restored_count == 0
+    assert v20.engine_upgrade_new_exclusion_count == 0
+    assert v20.engine_upgrade_scored_change_count == 0
     assert (
         "The move returns no excluded output to scoring, removes none from "
         "scoring, and moves no scored output beyond $1"
-    ) in current
-    assert "#11419" in current
+    ) in dec20
+    assert "#11419" in dec20
     assert (
-        f"re-reviewed the {r.engine_upgrade_rechecked_count} excluded outputs "
-        f"whose {r.policyengine_us_version} values differ from their decided "
+        f"re-reviewed the {v20.engine_upgrade_rechecked_count} excluded outputs "
+        "whose 2.239.12 values differ from their decided "
         "values by more than $1"
-    ) in current
-    # The exclusion breakdown.
-    assert (
-        f"{_sentence_number(r.excluded_output_count)} outputs in "
-        f"{r.excluded_output_households_fmt} households are excluded from scoring "
-        "for every model"
-    ) in card
-    assert (
-        f"Of those records, {r.engine_defect_exclusion_count} remain as "
-        "engine-defect exclusions."
-    ) in card
+    ) in dec20
+    # A move after that one, in the words that the paper gets from the same records.
+    if r.policyengine_us_version == "2.239.12":
+        assert not later, "the card has a move that the snapshot in this tree lacks"
+    else:
+        assert (
+            f"from {r.previous_policyengine_us_version} to {r.policyengine_us_version}"
+            in later
+        )
+        assert r.engine_upgrade_change_details in later
+        assert f"`{r.engine_upgrade_audit_dir}/`" in later
+        assert last_release_sentence(r.several_answer_keys) in later
+        assert (
+            f"{len(r.several_answer_keys)} outputs in {len(r.reference_readings)} "
+            "households accept several answers."
+        ) in card
+    # The exclusion breakdown: none, one or several of each reason.
+    if not r.excluded_output_count:
+        assert "No output is excluded from scoring." in card
+        assert "are excluded from scoring for every model" not in card
+        assert "remain as engine-defect exclusions" not in card
+        assert "root causes policyengine-us" not in card
+        return
+    if r.excluded_output_count == 1:
+        assert (
+            "One output in one household is excluded from scoring for every model"
+        ) in card
+    else:
+        one_home = r.excluded_output_households_fmt == "1"
+        assert (
+            f"{_sentence_number(r.excluded_output_count)} outputs in "
+            f"{r.excluded_output_households_fmt} household"
+            f"{'' if one_home else 's'} are excluded from scoring for every "
+            "model"
+        ) in card
+    if r.engine_defect_exclusion_count > 1:
+        assert (
+            f"Of those records, {r.engine_defect_exclusion_count} remain as "
+            "engine-defect exclusions."
+        ) in card
+    elif r.engine_defect_exclusion_count:
+        assert "One record remains as an engine-defect exclusion." in card
+    else:
+        assert "remain as engine-defect exclusions" not in card
     if r.engine_defect_unfixed_count:
         assert (
             f"{_sentence_number(r.engine_defect_unfixed_count)} rest on the "
@@ -1210,14 +1320,19 @@ def test_card_counts_follow_the_frozen_records():
         assert listed and set(listed) <= unfixed, set(listed) - unfixed
     else:
         assert "does not fix (among them" not in card
-    assert (
-        f"{_sentence_number(r.unlisted_input_exclusion_count)} depend on an input "
-        "the prompt never states"
-    ) in card
-    assert (
-        f"The other {count_word(r.later_law_exclusion_count)} are Louisiana "
-        "households' state income tax"
-    ) in card
+    if r.unlisted_input_exclusion_count:
+        one = r.unlisted_input_exclusion_count == 1
+        assert (
+            f"{_sentence_number(r.unlisted_input_exclusion_count)} "
+            f"{'depends' if one else 'depend'} on an input the prompt never states"
+        ) in card
+    if r.later_law_exclusion_count > 1:
+        assert (
+            f"The other {count_word(r.later_law_exclusion_count)} are Louisiana "
+            "households' state income tax"
+        ) in card
+    elif not r.later_law_exclusion_count:
+        assert "are Louisiana households' state income tax" not in card
 
 
 @given(st.integers(0, 99))

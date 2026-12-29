@@ -96,12 +96,13 @@ def test_scored_reference_checks_csv_key_spelling(tmp_path, csv_id):
     )
 
     if csv_id == "042":
-        with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+        with pytest.raises(ReferenceExclusionError, match="is not a reference"):
             scored_reference_for(reference_path)
         return
 
     scored, _ = scored_reference_for(reference_path)
-    expected = pd.read_csv(reference_path).iloc[1:].reset_index(drop=True)
+    expected = pd.read_csv(reference_path, dtype={"scenario_id": str})
+    expected = expected.iloc[1:].reset_index(drop=True)
     pd.testing.assert_frame_equal(scored, expected)
 
 
@@ -138,7 +139,7 @@ def test_annotation_and_freeze_readers_reject_coerced_csv_id(tmp_path, monkeypat
         json.dumps({"exclusions": [_entry(scenario_id="<NA>")]})
     )
 
-    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+    with pytest.raises(ReferenceExclusionError, match="is not a reference"):
         annotation_validation.scored_reference(country_dir)
 
     reference_path.write_text("scenario_id,variable,value\n042,ssi,0\n43,snap,500\n")
@@ -146,8 +147,7 @@ def test_annotation_and_freeze_readers_reject_coerced_csv_id(tmp_path, monkeypat
         json.dumps({"exclusions": [_entry(scenario_id="42")]})
     )
 
-    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
-        read_reference_csv(reference_path)
+    assert read_reference_csv(reference_path)["scenario_id"].tolist() == ["042", "43"]
 
     annotations_dir = tmp_path / "annotations"
     annotations_dir.mkdir()
@@ -161,7 +161,7 @@ def test_annotation_and_freeze_readers_reject_coerced_csv_id(tmp_path, monkeypat
     monkeypatch.setattr(
         freeze_snapshot, "excluded_case_keys", lambda _adj: {("42", "ssi")}
     )
-    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+    with pytest.raises(ReferenceExclusionError, match="is not a reference"):
         freeze_snapshot.reference_exclusions_block()
 
 

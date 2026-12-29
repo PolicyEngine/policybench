@@ -1,0 +1,92 @@
+{
+  "kind": "alternative_values",
+  "rehearsal": false,
+  "engine": "policyengine-us 2.276.19",
+  "core": "policyengine-core 3.49.44",
+  "computed_at_utc": "2026-12-28T15:57:16.548461+00:00",
+  "generator": "reference_audit/2026-12-22-engine-upgrade/scripts/alternative_values.py",
+  "generator_sha256": "2cd6f485b02601ab078f8635819eaad40a73e6bc8e4bbcea2d36c01bcec731fe",
+  "builder_sha256": "207429c3c90e3db2a44171845b0d21199957a5456aec771b0e4756639780c38c",
+  "checked_reform_sha256": "aaf827d20d0e6a74bf18097839aaa6e9ba80cd8f5cc34381fb29706364f400dd",
+  "fix_modules": [
+    {
+      "module": "latest_c_ca_hold_2025.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_ca_hold_2025.py",
+      "sha256": "f19a47b9583032a0602a31e52f995eee824a427a76e87a9d4257d6682a016fa2"
+    },
+    {
+      "module": "latest_c_irs_sales_tax_2025.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_irs_sales_tax_2025.py",
+      "sha256": "7f7fd235b29c45d1d5cceded0c3391aceb38740518dfda770e3aebcc3003228e"
+    },
+    {
+      "module": "latest_c_wi_published_2026.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_wi_published_2026.py",
+      "sha256": "4edf4c714c05d300e6fa32c4b56879aad8aa0de1d9ddd9a77987eefe3b06acce"
+    },
+    {
+      "module": "latest_c_id_hold_2025.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_id_hold_2025.py",
+      "sha256": "39fb99292691600cd273a1c6ef3c90847453e21e4d7b872603bcaac71727f8a5"
+    },
+    {
+      "module": "latest_c_mn_published_2026.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_mn_published_2026.py",
+      "sha256": "02a8ccc1fce71485fc9411d4a55f33226de4c8de09cf6375f99866b79da70522"
+    },
+    {
+      "module": "latest_c_md_2026.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_md_2026.py",
+      "sha256": "8111c77ffd2e43d434d083994a7e8506ba42461a0845b33ac47ce0df988c2c76"
+    },
+    {
+      "module": "latest_c_mi_published_2026.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_mi_published_2026.py",
+      "sha256": "787cf837422e0bdf331a8e01a6fa8e8f2e3b78c35c248a4da83f3b2dbfa9ef9e"
+    },
+    {
+      "module": "latest_c_mo_published_2026.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_mo_published_2026.py",
+      "sha256": "0474524c83a7eb0c8440abf06bbeee38d4394e08260464d0dacb195ed3a8d916"
+    },
+    {
+      "module": "latest_c_snap_hold_fy2026.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_c_snap_hold_fy2026.py",
+      "sha256": "3a8709ef36582af2248e460136db618fd319d490b7aeed94adbd6143ad9c07dd"
+    },
+    {
+      "module": "latest_conventions.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_conventions.py",
+      "sha256": "4155ed4a0be72c907815b33e2b3603cf0b5ea3eca351ad7509f8bd9ea5bb8ddb"
+    },
+    {
+      "module": "latest_md_local_output_scope.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_md_local_output_scope.py",
+      "sha256": "53a6de3cd9b149467e5d86a5bb1fcc258e859478a7c16b7d3df951c713e423dd"
+    },
+    {
+      "module": "latest_final.py",
+      "path": "reference_audit/2026-09-28/fixes/latest_final.py",
+      "sha256": "dbbdd228b99933c6f336af97970821c25c863a18606285e8d6d9ffb3bc9af78e"
+    },
+    {
+      "module": "r19_irs_sales_tax_2025.json",
+      "path": "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json",
+      "sha256": "7cf93799aad6a8c3a6fc70e7df4acc6043202a1ecc083f2c3101f76b87a85eae"
+    },
+    {
+      "module": "latest_c_irs_local_sales_tax_2025.py",
+      "path": "reference_audit/2026-12-22-engine-upgrade/fixes/latest_c_irs_local_sales_tax_2025.py",
+      "sha256": "2fd2bb9d74c9c6a0fca89251689ba11d67750cd17547466cf2c647dbbb25bc2e"
+    },
+    {
+      "module": "latest_c_ar_published_2026.py",
+      "path": "reference_audit/2026-12-22-engine-upgrade/fixes/latest_c_ar_published_2026.py",
+      "sha256": "e587c57c571270c9f12a69153b58c688d6075327b7c5c62827931e2e5b91f89e"
+    }
+  ],
+  "base_commit": "20fbbb33d9a0e6e46fa0e2ca2ab8385e570210a4",
+  "base_key_sha256": "a8e559659222a625cf86ca8fd2b82119662ca1e7fe6efde229e02b76c7b440f4",
+  "readings_sha256": "086f27372f5750ecdcf135810ebe739695c4b2d64b8e9dd3658ad5062198d21d",
+  "values": []
+}

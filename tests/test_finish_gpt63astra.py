@@ -1036,6 +1036,10 @@ def test_corrected_grid_rebuilds_failure_modes_and_denominators(
         "scenario_id": "scenario_077",
         "state": "LA",
     }
+    # The release leaves out these two households' one output, and a household with
+    # nothing left to score stops the export.
+    for sid in ("scenario_064", "scenario_091"):
+        base.loc[len(base)] = [sid, "snap", 0.0]
     answers = []
     for i in range(59):
         for sid, var, truth in base.itertuples(index=False, name=None):

@@ -135,12 +135,13 @@ def test_claude_json_cards_carry_the_thinking_budget(model_id):
 
 
 @pytest.mark.parametrize(
-    ("model_id", "estimate"),
-    [("claude-opus-5-6", 0.057), ("claude-sonnet-5-6", 0.027)],
+    ("model_id", "run_cost"),
+    [("claude-opus-5-6", 6.2248), ("claude-sonnet-5-6", 3.82844)],
 )
-def test_claude_5_6_cards_use_5_5_onboarding_estimates(model_id, estimate):
+def test_claude_5_6_cards_carry_the_board_runs_measured_cost(model_id, run_cost):
     card = card_for(model_id)
-    assert card.expected_cost_per_scenario_usd == estimate
+    assert card.expected_cost_per_scenario_usd == round(run_cost / 100, 3)
+    assert f"The 100 households cost ${run_cost:.2f} at" in card.notes
     assert card.provider_max_completion_tokens == 128_000
     assert _completion_budget_ceiling(model_id) == 128_000
 

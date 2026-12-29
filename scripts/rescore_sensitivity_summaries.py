@@ -1,8 +1,9 @@
 """Rescore the Claude thinking-sensitivity summaries against the frozen snapshot.
 
 The sensitivity runs' predictions never change; their scores do whenever the
-frozen board's scored reference changes (regenerated references, new exclusions)
-or its roster changes (the would-rank). This recomputes every pinned number in
+frozen board's scored reference changes (regenerated references, the exclusions,
+the outputs that accept several answers) or its roster changes (the would-rank).
+This recomputes every pinned number in
 ``sensitivity/data/claude-fable-5-1-thinking.json``,
 ``sensitivity/data/claude-haiku-5-5-thinking.json`` and
 ``sensitivity/data/claude-thinking-2026-08.json`` the way
@@ -16,7 +17,9 @@ or its roster changes (the would-rank). This recomputes every pinned number in
 It rewrites the board and sensitivity blocks, the would-rank, the exact delta,
 the release, the by-variable asset pins and the scored-universe sentence, and
 prints the numbers the prose (sensitivity doc, servingSensitivity.ts, notes)
-must carry.
+must carry. The summaries keep every score unrounded, as the payload has the
+board's, so a would-rank compares the two as they are. Only what shows them
+rounds them.
 """
 
 from __future__ import annotations
@@ -28,11 +31,14 @@ import json
 from pathlib import Path
 
 import pandas as pd
+from sensitivity_by_variable import accepted_values
 
+from policybench.paper_results import count_word, payload_readings
 from policybench.reference_exclusions import (
     load_reference_exclusions,
     scored_reference_for,
 )
+from policybench.saved_csv import read_csv
 from policybench.scorer_vectors import canonical_filtered_scores
 from policybench.snapshot_payload import read_run_payload
 from policybench.spec import output_group_id
@@ -71,12 +77,71 @@ def would_rank(exact: float, rows: list[dict]) -> int:
     )
 
 
+def scored_universe(board_rows: int, excluded: int, scored: int, several: int) -> str:
+    """What the summaries say they are scored on: the board's outputs, less the
+    ``excluded`` ones, ``several`` of which accept several answers."""
+    board = (
+        f"the frozen {board_rows}-model board's reference outputs and household "
+        "output-group weights (paper/snapshot/20260501), with "
+    )
+    words = NUMBER_WORDS.get(excluded, count_word(excluded))
+    if excluded == 0:
+        removed = "no output removed from scoring"
+    elif excluded == 1:
+        removed = (
+            "the one output listed in the run's reference_exclusions.json removed "
+            "from scoring as it is for every board row"
+        )
+    else:
+        removed = (
+            f"the {words} outputs listed in the run's reference_exclusions.json "
+            "removed from scoring as they are for every board row"
+        )
+    outputs = "scored output" if scored == 1 else "scored outputs"
+    text = f"{board}{removed} ({scored:,} {outputs})"
+    if several == 0:
+        return text
+    these = "one output" if several == 1 else f"{count_word(several)} outputs"
+    return (
+        f"{text} and several accepted answers for the {these} listed in the run's "
+        "reference_readings.json"
+    )
+
+
+def run_scores(
+    reference: pd.DataFrame,
+    predictions: pd.DataFrame,
+    weights_by_group: dict[str, float],
+    accepted: dict[tuple[str, str, str], float],
+) -> dict[str, float]:
+    """One run's exact, within-1% and bounded scores under the board's weights.
+    ``accepted`` is ``sensitivity_by_variable.accepted_values`` of the same run."""
+    found = {}
+    for field, key in (
+        ("exact", "exact"),
+        ("within1pct", "within1pct"),
+        ("continuous", "score"),
+    ):
+        scores, _ = canonical_filtered_scores(
+            reference,
+            predictions,
+            weights_by_group,
+            set(weights_by_group),
+            "all",
+            field,
+            accepted_values=accepted,
+        )
+        (found[key],) = scores.values()
+    return found
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--release", required=True)
     args = parser.parse_args()
 
     payload = read_run_payload(RUN_DIR)
+    readings = payload_readings(payload, RUN_DIR)
     rows = payload["modelStats"]
     board_by_model = {row["model"]: row for row in rows}
     reference, _ = scored_reference_for(RUN_DIR / "reference_outputs.csv")
@@ -86,47 +151,29 @@ def main() -> None:
     for variable, weight in payload["globalWeights"]["household"].items():
         group = output_group_id(variable)
         weights_by_group[group] = weights_by_group.get(group, 0.0) + weight
-    excluded_words = NUMBER_WORDS.get(n_excluded, f"{n_excluded:,}")
-    universe = (
-        f"the frozen {len(rows)}-model board's reference outputs and household "
-        "output-group weights (paper/snapshot/20260501), with the "
-        f"{excluded_words} outputs listed in the run's reference_exclusions.json "
-        f"removed from scoring as they are for every board row ({n_scored:,} scored "
-        "outputs)"
-    )
+    n_several = sum(len(entry["outputs"]) for entry in readings)
+    universe = scored_universe(len(rows), n_excluded, n_scored, n_several)
 
     def rescore(block: dict, stem: str) -> None:
         with gzip.open(DATA / f"{stem}-predictions.csv.gz") as fileobj:
-            predictions = pd.read_csv(
+            predictions = read_csv(
                 fileobj, usecols=["model", "scenario_id", "variable", "prediction"]
             )
         model_id = block["sensitivity_model_id"]
         assert set(predictions["model"]) == {model_id}, model_id
-        for field, key in (
-            ("exact", "exact"),
-            ("within1pct", "within1pct"),
-            ("continuous", "score"),
-        ):
-            scores, _ = canonical_filtered_scores(
-                reference,
-                predictions,
-                weights_by_group,
-                set(weights_by_group),
-                "all",
-                field,
-            )
-            block["sensitivity"][key] = round(float(scores[model_id]), 3)
+        accepted = accepted_values(RUN_DIR, reference, predictions)
+        scores = run_scores(reference, predictions, weights_by_group, accepted)
+        for key, score in scores.items():
+            block["sensitivity"][key] = float(score)
         block["sensitivity"]["would_rank"] = would_rank(
             block["sensitivity"]["exact"], rows
         )
         board = board_by_model[block["model"]]
         for key in ("exact", "within1pct", "score"):
-            block["board"][key] = round(float(board[key]), 3)
+            block["board"][key] = float(board[key])
         block["board"]["n"] = int(board["n"])
         block["board"]["n_parsed"] = int(board["nParsed"])
-        block["delta_exact"] = round(
-            block["sensitivity"]["exact"] - block["board"]["exact"], 3
-        )
+        block["delta_exact"] = block["sensitivity"]["exact"] - block["board"]["exact"]
         by_variable = f"{stem}-by-variable.csv.gz"
         block["assets"][by_variable] = pin(DATA / by_variable)
         board_rank = would_rank(float(board["exact"]), rows)
@@ -175,7 +222,10 @@ def main() -> None:
         universe + "; per-variable rates likewise on the scored outputs"
     )
     AUGUST.write_text(json.dumps(august, indent=2) + "\n")
-    print(f"scored outputs: {n_scored:,}; exclusions: {n_excluded}; rows: {len(rows)}")
+    print(
+        f"scored outputs: {n_scored:,}; exclusions: {n_excluded}; outputs with "
+        f"several accepted answers: {n_several}; rows: {len(rows)}"
+    )
 
 
 if __name__ == "__main__":

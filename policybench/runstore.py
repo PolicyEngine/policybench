@@ -27,6 +27,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from policybench.saved_csv import read_csv
+
 __all__ = [
     "RunStore",
     "STATUS_VALUES",
@@ -149,7 +151,7 @@ def _read_predictions(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, str]:
     source = path.read_bytes()
     digest = hashlib.sha256(source).hexdigest()
     data = io.BytesIO(gzip.decompress(source) if path.suffix == ".gz" else source)
-    frame = pd.read_csv(data, dtype={"scenario_id": "string"})
+    frame = read_csv(data, dtype={"scenario_id": "string"})
     data.seek(0)
     raw = pd.read_csv(data, dtype=str, na_filter=False)
     # Preserve literal keys (including leading zeros and NA-like strings)

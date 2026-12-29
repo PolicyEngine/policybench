@@ -1,5 +1,6 @@
 """Developer adjudications resolve non-final judge verdicts auditably."""
 
+import copy
 import io
 import json
 import subprocess
@@ -12,6 +13,7 @@ import pytest
 
 from policybench.adjudications import (
     CASE_KEY,
+    NO_VERDICT_KEYS,
     AdjudicationError,
     _strip_adjudication_sentence,
     adjudication_note_problem,
@@ -19,8 +21,10 @@ from policybench.adjudications import (
     apply_adjudications,
     judge_ever_flagged,
     load_adjudications,
+    no_verdict_decisions,
     parse_adjudications,
     unresolved_suspect_cases,
+    verified_exclusion_keys,
     verify_adjudications_applied,
     verify_annotation_csv_bytes,
 )
@@ -28,6 +32,7 @@ from policybench.annotation_taxonomy import (
     FAILURE_SOURCE_VALUES,
     FAILURE_SUBTYPE_VALUES,
 )
+from tests import release_20261220
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN_LABEL = "us_full_run_20260612_policyengine_4_16_1_populace"
@@ -612,9 +617,8 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
     assert judge_ever_flagged(unlisted)
     assert manifest["audit_annotation_artifacts"]["files"]["us_adjudications.json"]
     assert manifest["reference_exclusions"]["outputs"] == 49
-    # The Claude Fable 5.2 release's record, the working tree's, keeps every
-    # release 20261027 decision, appends d2180's and then one decision for
-    # each triage decision its spec lists
+    # The Claude Fable 5.2 release's record keeps every release 20261027 decision,
+    # appends d2180's and then one decision for each triage decision its spec lists
     # (test_the_fable52_release_restates_the_reopened_cases_and_adds_its_waves
     # checks each entry). Whichever verdict the stage binds for d2180's case,
     # d2180 adds one decision: prompt_ambiguity, excluded_from_scoring, with
@@ -626,7 +630,9 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
     gpt63_spec = json.loads(GPT63ASTRA_SPEC.read_text())
     gpt63_triage = gpt63_spec["triage_adjudications"]
     gpt63_restated = gpt63_spec["restated_adjudications"]
-    current = load_adjudications(ANNOTATIONS / "us_adjudications.json")
+    # Release 20261220's record: a later one drops the decisions on the outputs it
+    # returns to scoring.
+    current = _entries_at(release_20261220.COMMIT, tmp_path)
     # Release 20261219 keeps release 20261206's 69 decisions, supersedes 10
     # scored adjudications with 2026-12-18 ruled exclusions (preserving each in
     # previous_adjudication), adds 79 newly adjudicated ruled exclusions (89
@@ -645,8 +651,12 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
         }
     )
     assert sum(bool(e.get("excluded_from_scoring")) for e in current) == 139
-    rows = pd.read_csv(ANNOTATIONS / "us_audit_row_annotations.csv")
-    cases = pd.read_csv(ANNOTATIONS / "us_case_notes.csv")
+    rows, cases = (
+        pd.read_csv(
+            io.BytesIO(release_20261220.blob(f"annotations/{RUN_LABEL}/{name}"))
+        )
+        for name in ("us_audit_row_annotations.csv", "us_case_notes.csv")
+    )
     verify_adjudications_applied(rows, cases, current)
     ambiguous = rows[rows["failure_source"] == "prompt_ambiguity"]
     assert set(zip(ambiguous["scenario_id"], ambiguous["variable"])) <= {
@@ -657,7 +667,7 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
         ("scenario_074", "federal_income_tax_before_refundable_credits"),
         ("scenario_102", "spouse_medicaid_eligible"),
     }
-    frozen = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
+    frozen = release_20261220.loaded("paper/snapshot/20260501/manifest.json")
     frozen_block = frozen["audit_annotation_artifacts"]["developer_adjudications"]
     assert frozen_block["cases"] == 150
     assert frozen_block["excluded_without_verdict"] == 4
@@ -698,6 +708,32 @@ def test_committed_record_is_applied_to_the_frozen_annotations(tmp_path):
     )
     assert frozen["audit_annotation_artifacts"]["files"]["us_adjudications.json"]
     assert frozen["reference_exclusions"]["outputs"] == 143
+
+
+def test_this_trees_record_is_applied_and_counted_in_the_manifest():
+    """Whichever release this tree holds: its decisions stand in its annotations, and
+    the manifest counts them."""
+    entries = load_adjudications(ANNOTATIONS / "us_adjudications.json")
+    rows = pd.read_csv(ANNOTATIONS / "us_audit_row_annotations.csv")
+    cases = pd.read_csv(ANNOTATIONS / "us_case_notes.csv")
+    verify_adjudications_applied(rows, cases, entries)
+    manifest = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
+    block = manifest["audit_annotation_artifacts"]["developer_adjudications"]
+    assert block["cases"] == len(entries)
+    assert block["by_judge_verdict"] == Counter(
+        e["judge_failure_source"] for e in entries
+    )
+    decided = [e for e in entries if e.get("reference_verdict")]
+    assert block["by_reference_verdict"] == Counter(
+        e["reference_verdict"] for e in decided
+    )
+    assert block["judge_flagged_by_reference_verdict"] == Counter(
+        e["reference_verdict"] for e in decided if judge_ever_flagged(e)
+    )
+    left_out = sum(bool(e.get("excluded_from_scoring")) for e in entries)
+    assert manifest["reference_exclusions"]["outputs"] == (
+        left_out + block.get("excluded_without_verdict", 0)
+    )
 
 
 def test_verify_requires_agreement_with_the_complete_record():
@@ -1201,7 +1237,8 @@ def test_verification_fails_while_a_verdict_leaves_the_flag_set():
         verify_adjudications_applied(out_rows, out_cases, [entry])
 
 
-def test_judge_dates_follow_each_judge_release_and_each_other():
+@pytest.mark.parametrize("release", ["this tree's", "20261220"])
+def test_judge_dates_follow_each_judge_release_and_each_other(release, tmp_path):
     """A recorded judge date falls on or after its judge model's release, and a
     re-judged entry's current verdict is dated on or after the verdict it
     replaced (its judge_previous). Every current date is a day the manifest's
@@ -1216,8 +1253,13 @@ def test_judge_dates_follow_each_judge_release_and_each_other():
     def released(judge: str) -> str:
         return MODEL_RELEASE_DATES[board_key[judge]]
 
-    entries = load_adjudications(ANNOTATIONS / "us_adjudications.json")
-    manifest = json.loads((ROOT / "paper/snapshot/20260501/manifest.json").read_text())
+    path = "paper/snapshot/20260501/manifest.json"
+    if release == "20261220":
+        entries = _entries_at(release_20261220.COMMIT, tmp_path)
+        manifest = release_20261220.loaded(path)
+    else:
+        entries = load_adjudications(ANNOTATIONS / "us_adjudications.json")
+        manifest = json.loads((ROOT / path).read_text())
     provenance = manifest["audit_annotation_artifacts"]["judge_provenance"]["by_judge"]
     rejudged = 0
     for entry in entries:
@@ -1255,7 +1297,8 @@ def test_judge_dates_follow_each_judge_release_and_each_other():
     # Release 20261220's restatements across the cases Gemini Helium and the
     # 2.239.12 upgrade re-opened give 23 more entries their first
     # judge_previous item (87).
-    assert rejudged == 87
+    if release == "20261220":
+        assert rejudged == 87
 
 
 def _write_case(root: Path, case: str, verdict: dict, meta: dict) -> None:
@@ -1626,8 +1669,11 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     (docs/fable52/judge_verdicts_*.json) then lists the case. A verdict
     carried from release 20261027 predates the wave. A triage decision is no
     exception: it reviews the verdict the dating evidence lists for its case,
-    dated on or before its wave."""
-    record = json.loads((ANNOTATIONS / "us_adjudications.json").read_text())
+    dated on or before its wave.
+
+    The record is release 20261220's. A later one drops the decisions on the outputs
+    it returns to scoring (test_this_trees_decisions_name_the_verdict_they_reviewed)."""
+    record = json.loads(_record_text(release_20261220.COMMIT))
     evidence = _judge_evidence_1218()
     listed = json.loads(EVIDENCE_FABLE52.read_text())["cases"]
     listed_adds1125 = json.loads(EVIDENCE_ADDS1125.read_text())["cases"]
@@ -1815,6 +1861,338 @@ def test_each_decision_records_the_verdict_it_reviewed_by_its_wave_release():
     # One when the judge step re-opened d2180's case, none when the stage
     # carries release 20261027's verdict for it.
     assert later_than_ruling == int(RULED_CASE in listed)
+
+
+def _named(item: dict, day: str) -> tuple[str, str, str, str]:
+    """The verdict that a decision's record names: judge, classes and UTC day."""
+    judge, source, subtype = (
+        item[f"judge_{name}"] for name in ("model", "failure_source", "failure_subtype")
+    )
+    return judge, source, subtype, day
+
+
+def _evidenced(verdict: dict) -> tuple[str, str, str, str]:
+    """The same of a verdict that the dating evidence read from its files."""
+    return (
+        verdict["judge_model"],
+        verdict["case_failure_source"],
+        verdict["case_failure_subtype"],
+        verdict["judged_at_utc"][:10],
+    )
+
+
+def _verdicts(case: str, evidence: dict, restated: list[dict]) -> list[dict]:
+    """The verdicts on ``case`` that the evidence and the releases' lists have, the
+    latest last."""
+    found = evidence["cases"].get(case, {})
+    verdicts = [found[at] for at in ("current", "previous") if at in found]
+    verdicts += [
+        listed["cases"][case] for listed in restated if case in listed["cases"]
+    ]
+    return sorted(verdicts, key=lambda verdict: verdict["judged_at_utc"])
+
+
+def _decision_problems(
+    record: dict, evidence: dict | None, last: dict, restated: list[dict]
+) -> list[str]:
+    """Where ``record``'s decisions depart from the dating evidence.
+
+    ``evidence`` is the release's own cumulative file. It may be missing only if the
+    release adds no wave and fills none that the last release left without its commit;
+    then ``last``, the last release's file, stands for it. What ``last`` says was
+    published stays. ``restated`` are the releases' lists of the verdicts of re-opened
+    decisions (docs/*/judge_verdicts_*.json).
+
+    A published wave's decision reviewed the verdict that its release published: the
+    record keeps that one, by judge, classes and day, or names it under
+    adjudicated_verdict. A new wave's decision names the case's present verdict. Every
+    decision's own verdict is the latest that the evidence has for its case, whichever
+    release judged that last: the cumulative file's or a list's."""
+    waves = {entry["adjudicated_on"] for entry in record["adjudications"]}
+    added = waves - last["wave_releases"].keys()
+    unfilled = {
+        wave for wave, x in last["wave_releases"].items() if x["commit"] is None
+    }
+    if evidence is None:
+        if added or unfilled:
+            return [f"no evidence of the waves {sorted(added | unfilled)}"]
+        evidence = last
+    releases, cases = evidence["wave_releases"], evidence["cases"]
+    problems = [
+        f"{wave}: another release than was published"
+        for wave, release in last["wave_releases"].items()
+        if wave not in unfilled and releases.get(wave) != release
+    ]
+    new = {wave for wave in added if releases.get(wave, {}).get("commit", "") is None}
+    decided_anew = {
+        _case(entry)
+        for entry in record["adjudications"]
+        if entry["adjudicated_on"] in new
+    }
+    problems += [
+        f"{case}: another verdict than was published"
+        for case, found in last["cases"].items()
+        if "published" in found
+        and case not in decided_anew
+        and cases.get(case, {}).get("published") != found["published"]
+    ]
+    for entry in record["adjudications"]:
+        case, wave = _case(entry), entry["adjudicated_on"]
+        if wave not in releases:
+            problems.append(f"{case}: no evidence of its wave, {wave}")
+            continue
+        found = cases.get(case, {})
+        own = _named(entry, entry.get("judge_rejudged_on") or entry["judged_on_utc"])
+        verdicts = _verdicts(case, evidence, restated)
+        dated = set(map(_evidenced, verdicts))
+        if not verdicts or own != _evidenced(verdicts[-1]):
+            problems.append(f"{case}: its verdict isn't the evidence's latest")
+        reviewed, published = entry.get("adjudicated_verdict"), found.get("published")
+        if wave in new:
+            if reviewed or published or "current" not in found:
+                problems.append(f"{case}: a new decision with a published verdict")
+            elif own != _evidenced(found["current"]):
+                problems.append(f"{case}: a new decision on another verdict")
+            continue
+        if published is None:
+            problems.append(f"{case}: no published verdict")
+            continue
+        kept = [own] + [
+            _named(item, item["judged_on"])
+            for item in entry.get("judge_previous", [])
+            if "judged_on" in item
+        ]
+        classes = (
+            published["judge_model"],
+            published["case_failure_source"],
+            published["case_failure_subtype"],
+        )
+        fits = [verdict for verdict in kept if verdict[:3] == classes]
+        if reviewed:
+            if fits:
+                problems.append(f"{case}: it keeps the verdict that it says it lost")
+            fits = [_named(reviewed, reviewed["judged_on"])]
+        else:
+            fits = [verdict for verdict in fits if verdict in dated]
+        day = published["judged_on_utc"]
+        if not any(x[:3] == classes and day in (None, x[3]) for x in fits):
+            problems.append(f"{case}: it reviewed another verdict than was published")
+    return problems
+
+
+LAST_EVIDENCE = (
+    "reference_audit/2026-12-18-engine-upgrade/verification/judge_verdicts.json"
+)
+
+
+def _restated_verdicts(until: str = "~") -> list[dict]:
+    """The releases' lists of re-opened decisions' verdicts, up to release ``until``."""
+    paths = (ROOT / "docs").glob("*/judge_verdicts_*.json")
+    listed = [json.loads(path.read_text()) for path in sorted(paths)]
+    return [one for one in listed if one["release"] <= until]
+
+
+def test_this_trees_decisions_name_the_verdict_they_reviewed():
+    """Each decision names the verdict that the evidence has, by judge, classes and
+    day (_decision_problems), and none is later than the day its wave was written or
+    committed. A release that adds a wave or fills one brings its evidence."""
+    from policybench.paper_results import PaperResults
+
+    path = ROOT / PaperResults().engine_upgrade_audit_dir
+    path /= "verification/judge_verdicts.json"
+    last = release_20261220.loaded(LAST_EVIDENCE)
+    evidence = json.loads(path.read_text()) if path.is_file() else None
+    record = json.loads((ANNOTATIONS / "us_adjudications.json").read_text())
+    assert _decision_problems(record, evidence, last, _restated_verdicts()) == []
+    evidence = evidence or last
+    waves = evidence["wave_releases"]
+    names = [*waves]
+    assert names == sorted(names)
+    assert f"({', '.join(names[:-1])} or {names[-1]})." in record["date_conventions"]
+    for entry in record["adjudications"]:
+        case, wave = _case(entry), waves[entry["adjudicated_on"]]
+        new = wave["commit"] is None
+        written = wave["adjudications_written_on" if new else "committed_on"]
+        assert entry["adjudicated_on"] <= written, case
+        kept = [entry.get("judge_rejudged_on") or entry["judged_on_utc"]]
+        kept += [
+            item["judged_on"]
+            for item in entry.get("judge_previous", [])
+            if "judged_on" in item
+        ]
+        reviewed = entry.get("adjudicated_verdict")
+        assert (reviewed["judged_on"] if reviewed else min(kept)) <= written, case
+        # A decision that this release makes was in no earlier one.
+        assert (evidence["cases"][case].get("published") is None) == new, case
+
+
+MOCK_WAVE = "2030-01-02"
+_ON_TWO = ("published", "new")
+
+
+def _MOCK_decisions() -> tuple[dict, dict, dict, dict[str, dict]]:
+    """MOCK: release 20261220's record with one decision more, on a case of its own in
+    a new wave, and evidence that fits. The two decisions that the faults go to: a
+    published one whose publication has a day, and the new one."""
+    record = copy.deepcopy(
+        release_20261220.loaded(f"{release_20261220.ANNOTATIONS}/us_adjudications.json")
+    )
+    last = copy.deepcopy(release_20261220.loaded(LAST_EVIDENCE))
+    old = next(
+        entry
+        for entry in record["adjudications"]
+        if last["cases"][_case(entry)]["published"]["judged_on_utc"]
+        and not entry.get("adjudicated_verdict")
+        and not entry.get("judge_previous")
+    )
+    new = {
+        **copy.deepcopy(old),
+        "scenario_id": "scenario_MOCK",
+        "adjudicated_on": MOCK_WAVE,
+        "judged_on_utc": MOCK_WAVE,
+    }
+    new.pop("judge_rejudged_on", None)
+    record["adjudications"].append(new)
+    evidence = copy.deepcopy(last)
+    evidence["wave_releases"][MOCK_WAVE] = {"commit": None, "release": "MOCK"}
+    evidence["cases"][_case(new)] = {
+        "current": {
+            "judge_model": new["judge_model"],
+            "case_failure_source": new["judge_failure_source"],
+            "case_failure_subtype": new["judge_failure_subtype"],
+            "judged_at_utc": f"{MOCK_WAVE}T03:04:05+00:00",
+        }
+    }
+    return record, evidence, last, {"published": old, "new": new}
+
+
+def test_a_new_wave_with_its_evidence_has_no_problem():
+    record, evidence, last, _ = _MOCK_decisions()
+    restated = _restated_verdicts("dashboard-data-20261220")
+    assert _decision_problems(record, evidence, last, restated) == []
+    # Without that decision the last release's evidence is enough.
+    del record["adjudications"][-1]
+    assert _decision_problems(record, None, last, restated) == []
+
+
+def test_a_wave_that_is_added_or_filled_needs_its_evidence():
+    record, _, last, _ = _MOCK_decisions()
+    restated = _restated_verdicts("dashboard-data-20261220")
+    assert _decision_problems(record, None, last, restated) == [
+        f"no evidence of the waves ['{MOCK_WAVE}']"
+    ]
+    del record["adjudications"][-1]
+    last["wave_releases"]["2026-12-18"]["commit"] = None
+    assert _decision_problems(record, None, last, restated) == [
+        "no evidence of the waves ['2026-12-18']"
+    ]
+
+
+@pytest.mark.parametrize("which", _ON_TWO)
+@pytest.mark.parametrize(
+    "field",
+    ["judge_model", "judge_failure_source", "judge_failure_subtype", "judged_on_utc"],
+)
+def test_a_decision_that_names_another_verdict_is_a_problem(which, field):
+    """MOCK: a judge, a class or a day changed in the record, and then in the evidence
+    alone. The evidence's change is made in the last release's too, so that it isn't
+    only the change of what was published that tells."""
+    restated = _restated_verdicts("dashboard-data-20261220")
+    record, evidence, last, entries = _MOCK_decisions()
+    entry = entries[which]
+    entry[field] = "2030-01-03" if field == "judged_on_utc" else "MOCK"
+    entry.pop("judge_rejudged_on", None)
+    assert any(
+        said.startswith(_case(entry))
+        for said in _decision_problems(record, evidence, last, restated)
+    )
+    record, evidence, last, entries = _MOCK_decisions()
+    case, at = _case(entries[which]), "published" if which == "published" else "current"
+    field = field.replace("judge_failure", "case_failure")
+    if which == "new" and field == "judged_on_utc":
+        field = "judged_at_utc"
+    for found in (evidence, last) if which == "published" else (evidence,):
+        found["cases"][case][at][field] = "2030-01-03T00:00"
+    problems = _decision_problems(record, evidence, last, restated)
+    assert problems and all(said.startswith(case) for said in problems)
+
+
+def test_a_decision_on_a_verdict_that_was_replaced_is_a_problem():
+    """MOCK: it names a verdict that the evidence has, and not the present one."""
+    record, evidence, last, entries = _MOCK_decisions()
+    restated = _restated_verdicts("dashboard-data-20261220")
+    case = _case(entries["new"])
+    found = evidence["cases"][case]
+    found["previous"] = found["current"]
+    found["current"] = {**found["previous"], "judged_at_utc": "2030-01-03T00:00"}
+    problems = _decision_problems(record, evidence, last, restated)
+    assert problems == [
+        f"{case}: its verdict isn't the evidence's latest",
+        f"{case}: a new decision on another verdict",
+    ]
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["", "a later release"])
+@pytest.mark.parametrize("dated", [True, False], ids=["an older one", "an undated one"])
+def test_a_published_decision_names_its_cases_present_verdict(dated, later):
+    """MOCK: a decision on a case that was judged again later. The verdict it reviewed
+    stays, and the present one becomes the one before it or one that nothing dates. A
+    later release that lists another case alone changes nothing."""
+    record, evidence, last, entries = _MOCK_decisions()
+    restated = _restated_verdicts("dashboard-data-20261220")
+    newest = max(restated, key=lambda listed: listed["release"])["cases"]
+    if later:
+        other = evidence["cases"][_case(entries["new"])]["current"]
+        cases = {_case(entries["new"]): other}
+        restated.append({"release": "dashboard-data-20300102", "cases": cases})
+    says = "{}: its verdict isn't the evidence's latest"
+    alone = set()
+    for entry in record["adjudications"]:
+        case, held = _case(entry), dict(entry)
+        before = [x for x in entry.get("judge_previous", []) if "judged_on" in x]
+        if not before:
+            continue
+        for name in ("model", "failure_source", "failure_subtype"):
+            entry[f"judge_{name}"] = before[-1][f"judge_{name}"] if dated else "MOCK"
+        entry["judged_on_utc"] = entry["judge_rejudged_on"] = before[-1]["judged_on"]
+        now = _named(entry, entry["judged_on_utc"])
+        problems = _decision_problems(record, evidence, last, restated)
+        entry.clear()
+        entry.update(held)
+        if now == _evidenced(_verdicts(case, evidence, restated)[-1]):
+            continue
+        assert says.format(case) in problems
+        if len(problems) == 1:
+            alone.add(case in newest)
+    # In some cases nothing else tells, whether the last release judged them or not.
+    assert alone == {True, False}
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        (
+            lambda evidence, case: evidence["cases"][case].pop("published"),
+            "another verdict than was published",
+        ),
+        (
+            lambda evidence, case: evidence["wave_releases"]["2026-12-18"].update(
+                commit="MOCK"
+            ),
+            "2026-12-18: another release than was published",
+        ),
+        (
+            lambda evidence, case: evidence["wave_releases"].pop(MOCK_WAVE),
+            "no evidence of its wave, 2030-01-02",
+        ),
+    ],
+)
+def test_the_evidence_keeps_what_was_published(change, says):
+    record, evidence, last, entries = _MOCK_decisions()
+    change(evidence, _case(entries["published"]))
+    restated = _restated_verdicts("dashboard-data-20261220")
+    problems = _decision_problems(record, evidence, last, restated)
+    assert any(says in said for said in problems), problems
 
 
 def test_published_verdicts_in_the_evidence_match_each_wave_release():
@@ -3175,3 +3553,474 @@ def test_judge_ever_flagged_properties(top, previous, extra):
         assert judge_ever_flagged(later)
     if not previous and not top.get("judge_reference_suspect_source"):
         assert judge_ever_flagged(entry) == bool(top.get("judge_reference_suspect"))
+
+
+# Excluded outputs no model missed: their evidence is the saved answers.
+SNAPSHOT_RUN = ROOT / "paper/snapshot/20260501/runs" / RUN_LABEL
+NEW_DROPS = {
+    ("scenario_001", "snap"): "reference_depends_on_unlisted_input",
+    ("scenario_002", "tanf"): "reference_engine_defect",
+    ("scenario_003", "ssi"): "reference_law_published_after_freeze",
+}
+
+
+def _correct(variable: str, reference: float, answer: float) -> bool:
+    """The audit's full-credit rule, written out for this fixture."""
+    if variable.endswith("_eligible"):
+        return answer == reference
+    return abs(answer - reference) <= max(0.01 * abs(reference), 1 - bool(reference))
+
+
+class _Grid:
+    """A stage with the first four decisions and one new drop per reason."""
+
+    def __init__(self, root: Path):
+        self.us, self.cases = root / "us", root / "audit/cases"
+        self.us.mkdir()
+        self.cases.mkdir(parents=True)
+        self.models = ["m0", "m1", "m2"]
+        self.exclusions = []
+        for scenario, variable in sorted(NO_VERDICT_KEYS):
+            self.exclusions.append(
+                {
+                    "scenario_id": scenario,
+                    "variable": variable,
+                    "reason_code": "reference_depends_on_unlisted_input",
+                    "unlisted_input": "test",
+                    "frozen_value": 0,
+                    "decision": "d4418",
+                    "decided_on": "2026-12-18",
+                }
+            )
+        for (scenario, variable), reason in NEW_DROPS.items():
+            basis = {
+                "reference_depends_on_unlisted_input": {"unlisted_input": "test"},
+                "reference_engine_defect": {
+                    "root_cause": "r",
+                    "defect": "d",
+                    "law": "l",
+                    "upstream": "u",
+                },
+                "reference_law_published_after_freeze": {
+                    "root_cause": "r",
+                    "published": "p",
+                    "law": "l",
+                },
+            }[reason]
+            self.exclusions.append(
+                {
+                    "scenario_id": scenario,
+                    "variable": variable,
+                    "reason_code": reason,
+                    **basis,
+                    "frozen_value": 500.0,
+                    "decision": "d9001",
+                    "decided_on": "2027-01-02",
+                }
+            )
+        for entry in self.exclusions:
+            entry |= {
+                "alternative_reading": "other",
+                "alternative_value": 1000,
+                "decided_by": "developer",
+                "engine_version": "policyengine-us 0",
+            }
+        self.answers = {
+            (e["scenario_id"], e["variable"], m): str(e["frozen_value"])
+            for e in self.exclusions
+            for m in self.models
+        }
+        self.exhausted = set()
+
+    def write(self, *, audit=True):
+        """Save the answers and, unless told not to, the audit they imply."""
+        (self.us / "reference_exclusions.json").write_text(
+            json.dumps({"exclusions": self.exclusions})
+        )
+        pd.DataFrame(self.exclusions)[
+            ["scenario_id", "variable", "frozen_value"]
+        ].rename(columns={"frozen_value": "value"}).to_csv(
+            self.us / "reference_outputs.csv", index=False
+        )
+        pd.DataFrame(
+            [
+                {
+                    "scenario_id": s,
+                    "variable": v,
+                    "model": m,
+                    "prediction": answer,
+                    "failure_source": "budget_exhausted_at_ceiling"
+                    if (s, v, m) in self.exhausted
+                    else "",
+                }
+                for (s, v, m), answer in self.answers.items()
+            ]
+        ).to_csv(self.us / "predictions.csv", index=False)
+        if not audit:
+            return
+        lines = []
+        for entry in self.exclusions:
+            s, v = entry["scenario_id"], entry["variable"]
+            given = {m: self.answers[s, v, m] for m in sorted(self.models)}
+            missing = [m for m, a in given.items() if a == ""]
+            wrong = [
+                m
+                for m, a in given.items()
+                if a == "" or not _correct(v, entry["frozen_value"], float(a))
+            ]
+            case = self.cases / f"us__{s}__{v}"
+            if wrong != missing:
+                case.mkdir(exist_ok=True)
+            if wrong:
+                lines.append(
+                    {
+                        "case_id": case.name,
+                        "country": "us",
+                        "scenario_id": s,
+                        "variable": v,
+                        "wrong_models": wrong,
+                        "missing_models": missing,
+                        "parse_failure_only": wrong == missing,
+                        "recorded_failure_sources": {
+                            m: "budget_exhausted_at_ceiling"
+                            for m in wrong
+                            if (s, v, m) in self.exhausted
+                        },
+                    }
+                )
+        (self.cases.parent / "cases.jsonl").write_text(
+            "".join(json.dumps(line) + "\n" for line in lines)
+        )
+
+    def decisions(self, **kwargs):
+        self.write()
+        return no_verdict_decisions(self.us, self.cases, **kwargs)
+
+    def verify(self, record):
+        return verified_exclusion_keys(record, self.us, self.cases)
+
+    def answer(self, key, model, prediction):
+        self.answers[(*key, model)] = prediction
+
+
+@pytest.fixture
+def drops(tmp_path):
+    return _Grid(tmp_path)
+
+
+def _judged_exclusion(key, verdict="unlisted_input"):
+    source = {
+        "unlisted_input": "prompt_ambiguity",
+        "engine_defect": "reference_engine_defect",
+        "later_law": "reference_later_law",
+    }[verdict]
+    return {
+        "country": "us",
+        "scenario_id": key[0],
+        "variable": key[1],
+        "judge_model": "judge",
+        "judge_failure_source": "llm_error",
+        "judge_failure_subtype": "missing_output",
+        "adjudicated_failure_source": source,
+        "adjudicated_failure_subtype": "missing_output",
+        "adjudicated_on": "2027-01-02",
+        "adjudicator": "developer",
+        "reasoning": "The output is excluded.",
+        "excluded_from_scoring": True,
+        "reference_verdict": verdict,
+        "reference_basis": "test",
+    }
+
+
+def test_published_no_verdict_decisions_rebuild_byte_for_byte(tmp_path):
+    """The committed board's decisions are what its saved answers give."""
+    committed = json.loads((ANNOTATIONS / "us_adjudications.json").read_text())
+    exclusions = json.loads((SNAPSHOT_RUN / "reference_exclusions.json").read_text())
+    keys = {(e["scenario_id"], e["variable"]) for e in exclusions["exclusions"]}
+    reference = pd.read_csv(SNAPSHOT_RUN / "reference_outputs.csv")
+    truth = reference.set_index(["scenario_id", "variable"])["value"]
+    rows = pd.read_csv(
+        SNAPSHOT_RUN / "predictions.csv.gz",
+        usecols=["scenario_id", "variable", "model", "prediction", "failure_source"],
+        dtype=str,
+        keep_default_na=False,
+    )
+    rows = rows.loc[[key in keys for key in zip(rows.scenario_id, rows.variable)]]
+    cases = tmp_path / "audit/cases"
+    cases.mkdir(parents=True)
+    lines = []
+    for (scenario, variable), grid in rows.groupby(["scenario_id", "variable"]):
+        grid = grid.sort_values("model")
+        value = truth.at[scenario, variable]
+        blank = grid.prediction == ""
+        exact = [
+            answer == ""
+            or not (
+                float(answer) == value
+                if variable.endswith("_eligible")
+                else abs(float(answer) - value) <= 1
+                and (value == 0 or abs((value - float(answer)) / value) <= 0.01)
+            )
+            for answer in grid.prediction
+        ]
+        wrong, missing = grid.model[exact].tolist(), grid.model[blank].tolist()
+        if not wrong:
+            continue
+        exhausted = grid.failure_source == "budget_exhausted_at_ceiling"
+        case = f"us__{scenario}__{variable}"
+        if wrong != missing:
+            (cases / case).mkdir()
+        lines.append(
+            {
+                "case_id": case,
+                "country": "us",
+                "scenario_id": scenario,
+                "variable": variable,
+                "wrong_models": wrong,
+                "missing_models": missing,
+                "parse_failure_only": wrong == missing,
+                "recorded_failure_sources": {
+                    m: "budget_exhausted_at_ceiling" for m in grid.model[exhausted]
+                },
+            }
+        )
+    (tmp_path / "audit/cases.jsonl").write_text(
+        "".join(json.dumps(line) + "\n" for line in lines)
+    )
+    rebuilt = no_verdict_decisions(SNAPSHOT_RUN, cases)
+    assert json.dumps(rebuilt) == json.dumps(committed["exclusion_decisions"])
+    assert verified_exclusion_keys(committed, SNAPSHOT_RUN, cases) == keys
+
+
+def test_a_new_drop_nobody_missed_carries_its_rulings_evidence(drops):
+    decisions = drops.decisions()
+    assert [(d["scenario_id"], d["variable"]) for d in decisions] == sorted(
+        NO_VERDICT_KEYS | NEW_DROPS.keys()
+    )
+    new = {
+        (d["scenario_id"], d["variable"]): d
+        for d in decisions
+        if d["decision"] == "d9001"
+    }
+    assert {k: d["reference_verdict"] for k, d in new.items()} == {
+        ("scenario_001", "snap"): "unlisted_input",
+        ("scenario_002", "tanf"): "engine_defect",
+        ("scenario_003", "ssi"): "later_law",
+    }
+    for decision in new.values():
+        assert decision["decided_on"] == "2027-01-02"
+        assert "ruling_key" not in decision
+        assert not any(name.startswith("judge") for name in decision)
+    record = {"adjudications": [], "exclusion_decisions": decisions}
+    assert drops.verify(record) == NO_VERDICT_KEYS | NEW_DROPS.keys()
+
+
+@pytest.mark.parametrize(
+    "key, answer",
+    [
+        (("scenario_002", "tanf"), "900"),
+        (("scenario_072", "state_refundable_credits"), "20"),
+        (("scenario_102", "spouse_medicaid_eligible"), "1"),
+    ],
+)
+def test_a_drop_a_new_model_misses_goes_to_the_judge(drops, key, answer):
+    before = {"adjudications": [], "exclusion_decisions": drops.decisions()}
+    drops.answer(key, "m2", answer)
+    decisions = drops.decisions()
+    assert key not in {(d["scenario_id"], d["variable"]) for d in decisions}
+    assert len(decisions) == len(before["exclusion_decisions"]) - 1
+    with pytest.raises(AdjudicationError, match=rf"grid evidence.*{key[0]}"):
+        drops.verify(before)
+    # Without the case's adjudication the exclusion has no decision behind it.
+    with pytest.raises(AdjudicationError, match=key[0]):
+        drops.verify({"adjudications": [], "exclusion_decisions": decisions})
+    verdict = "engine_defect" if key[1] == "tanf" else "unlisted_input"
+    record = {
+        "adjudications": [_judged_exclusion(key, verdict)],
+        "exclusion_decisions": decisions,
+    }
+    assert drops.verify(record) == NO_VERDICT_KEYS | NEW_DROPS.keys()
+
+
+def test_every_drop_can_become_a_judged_case(drops):
+    keys = NO_VERDICT_KEYS | NEW_DROPS.keys()
+    for key in keys:
+        drops.answer(key, "m0", "1" if key[1].endswith("_eligible") else "9999")
+    assert drops.decisions() == []
+    verdicts = {
+        "reference_depends_on_unlisted_input": "unlisted_input",
+        "reference_engine_defect": "engine_defect",
+        "reference_law_published_after_freeze": "later_law",
+    }
+    judged = [
+        _judged_exclusion(key, verdicts.get(NEW_DROPS.get(key), "unlisted_input"))
+        for key in sorted(keys)
+    ]
+    assert drops.verify({"adjudications": judged, "exclusion_decisions": []}) == keys
+    assert drops.verify({"adjudications": judged}) == keys
+    with pytest.raises(AdjudicationError, match="missing exclusion decisions"):
+        drops.verify({"adjudications": []})
+
+
+def test_a_new_models_blank_stays_written_evidence(drops):
+    drops.answer(("scenario_001", "snap"), "m1", "")
+    drops.answer(
+        ("scenario_074", "federal_income_tax_before_refundable_credits"), "m2", ""
+    )
+    drops.exhausted.add(
+        ("scenario_074", "federal_income_tax_before_refundable_credits", "m2")
+    )
+    decisions = drops.decisions()
+    by_key = {(d["scenario_id"], d["variable"]): d for d in decisions}
+    snap = by_key["scenario_001", "snap"]
+    assert (snap["evidence"], snap["correct_models"], snap["missing_models"]) == (
+        "parse_only",
+        2,
+        ["m1"],
+    )
+    assert "exhausted_models" not in snap
+    tax = by_key["scenario_074", "federal_income_tax_before_refundable_credits"]
+    assert tax["missing_models"] == tax["exhausted_models"] == ["m2"]
+    record = {"adjudications": [], "exclusion_decisions": decisions}
+    assert drops.verify(record) == NO_VERDICT_KEYS | NEW_DROPS.keys()
+    # The audit must record the same exhausted blanks.
+    drops.exhausted.clear()
+    path = drops.us / "predictions.csv"
+    path.write_text(path.read_text().replace("budget_exhausted_at_ceiling", ""))
+    with pytest.raises(AdjudicationError, match="audit disagrees"):
+        drops.verify(record)
+
+
+def test_an_answer_near_a_zero_reference_is_named_in_the_record(drops):
+    key = ("scenario_072", "state_refundable_credits")
+    before = {"adjudications": [], "exclusion_decisions": drops.decisions()}
+    drops.answer(key, "m2", "0.75")
+    with pytest.raises(AdjudicationError, match=r"scenario_072.*nonzero.*\['m2'\]"):
+        drops.decisions()
+    with pytest.raises(AdjudicationError, match=r"scenario_072.*nonzero.*\['m2'\]"):
+        drops.verify(before)
+    decisions = drops.decisions(record_nonzero=True)
+    (named,) = [d for d in decisions if "nonzero_models" in d]
+    assert (named["scenario_id"], named["nonzero_models"]) == ("scenario_072", ["m2"])
+    assert (named["evidence"], named["correct_models"]) == ("all_correct", 3)
+    record = {"adjudications": [], "exclusion_decisions": decisions}
+    assert drops.verify(record) == NO_VERDICT_KEYS | NEW_DROPS.keys()
+
+
+@pytest.mark.parametrize("blank", ["NA", "nan", "NaN", "NULL"])
+def test_a_saved_blank_is_a_missing_answer(drops, blank):
+    """The audit reads each of these as no answer."""
+    drops.answer(("scenario_002", "tanf"), "m2", "")
+    drops.write()
+    path = drops.us / "predictions.csv"
+    rows = pd.read_csv(path, dtype=str, keep_default_na=False)
+    rows.loc[rows.prediction == "", "prediction"] = blank
+    rows.to_csv(path, index=False)
+    (tanf,) = (
+        d
+        for d in no_verdict_decisions(drops.us, drops.cases)
+        if d["variable"] == "tanf"
+    )
+    assert (tanf["evidence"], tanf["missing_models"]) == ("parse_only", ["m2"])
+
+
+# $101.00000000000001 is a hair over the allowance, and the last three aren't numbers.
+@pytest.mark.parametrize("text", ["900", "101.00000000000001", "True", "1_00", "1e999"])
+def test_a_wrong_answer_without_its_audit_case_is_refused(drops, text):
+    next(e for e in drops.exclusions if e["variable"] == "tanf")["frozen_value"] = 100.0
+    for model in drops.models:
+        drops.answer(("scenario_002", "tanf"), model, "100")
+    drops.write()
+    drops.answer(("scenario_002", "tanf"), "m2", text)
+    drops.write(audit=False)
+    with pytest.raises(AdjudicationError, match=r"scenario_002.*wrong.*\['m2'\]"):
+        no_verdict_decisions(drops.us, drops.cases)
+
+
+@pytest.mark.parametrize("field", ["decision", "decided_on"])
+def test_a_drop_that_names_no_ruling_is_refused(drops, field):
+    drops.exclusions[-1].pop(field) if field == "decision" else drops.exclusions[
+        0
+    ].update({field: "2026-12-19"})
+    with pytest.raises(AdjudicationError, match="does not name the decision"):
+        drops.decisions()
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (lambda d: d[0].update(decision=""), "needs its decision, day, author"),
+        (lambda d: d[0].update(decided_on="yesterday"), "needs its decision"),
+        (lambda d: d[0].update(reference_verdict="affirmed"), "needs its decision"),
+        (lambda d: d[0].update(ruling_key="aaaaaaaa"), "incorrect exclusion decision"),
+        (lambda d: d[0].update(judge_model="judge"), "incorrect exclusion decision"),
+        (lambda d: d[0].update(grid_sha256="x"), "needs grid_sha256"),
+        (lambda d: d[0].update(nonzero_models=[]), "invalid model evidence"),
+        (lambda d: d[0].update(exhausted_models=["m0"]), "invalid model evidence"),
+        (lambda d: d[0].update(correct_models=2), "inconsistent model counts"),
+        (lambda d: d.reverse(), "out of order"),
+        (lambda d: d.append(d[-1]), "repeat an output"),
+        (lambda d: d.append("text"), "must be a list of items"),
+    ],
+)
+def test_parse_refuses_a_malformed_exclusion_decision(drops, change, message):
+    decisions = drops.decisions()
+    parse_adjudications({"adjudications": [], "exclusion_decisions": decisions}, "x")
+    change(decisions)
+    with pytest.raises(AdjudicationError, match=message):
+        parse_adjudications(
+            {"adjudications": [], "exclusion_decisions": decisions}, "x"
+        )
+
+
+@pytest.mark.parametrize("count", range(len(NO_VERDICT_KEYS) + 1))
+def test_the_first_four_need_their_decisions_only_while_excluded(drops, count):
+    """Any number of them can go back in the score. The others keep theirs."""
+    everything = {"adjudications": [], "exclusion_decisions": drops.decisions()}
+    back = set(sorted(NO_VERDICT_KEYS)[:count])
+    drops.exclusions = [
+        e for e in drops.exclusions if (e["scenario_id"], e["variable"]) not in back
+    ]
+    still = (NO_VERDICT_KEYS | NEW_DROPS.keys()) - back
+    decisions = drops.decisions()
+    assert {(d["scenario_id"], d["variable"]) for d in decisions} == still
+    record = {"adjudications": [], "exclusion_decisions": decisions}
+    parse_adjudications(record, "x")
+    assert drops.verify(record) == still
+    for scenario, _ in back:
+        # A decision doesn't outlive the exclusion.
+        with pytest.raises(AdjudicationError, match=f"grid evidence.*{scenario}"):
+            drops.verify(everything)
+    for k, decision in enumerate(decisions):
+        without = [d for i, d in enumerate(decisions) if i != k]
+        with pytest.raises(
+            AdjudicationError, match=f"grid evidence.*{decision['scenario_id']}"
+        ):
+            drops.verify({"adjudications": [], "exclusion_decisions": without})
+    with pytest.raises(
+        AdjudicationError,
+        match="missing exclusion decisions" if NO_VERDICT_KEYS - back else "disagree",
+    ):
+        drops.verify({"adjudications": []})
+
+
+def test_an_output_back_in_the_score_keeps_no_adjudication_that_excludes_it(drops):
+    key = sorted(NO_VERDICT_KEYS)[0]
+    drops.exclusions = [
+        e for e in drops.exclusions if (e["scenario_id"], e["variable"]) != key
+    ]
+    record = {
+        "adjudications": [_judged_exclusion(key)],
+        "exclusion_decisions": drops.decisions(),
+    }
+    with pytest.raises(AdjudicationError, match=f"decisions disagree on.*{key[0]}"):
+        drops.verify(record)
+
+
+def test_an_output_cannot_have_a_decision_and_an_adjudication(drops):
+    record = {
+        "adjudications": [_judged_exclusion(("scenario_001", "snap"))],
+        "exclusion_decisions": drops.decisions(),
+    }
+    with pytest.raises(AdjudicationError, match="cannot also be adjudicated"):
+        parse_adjudications(record, "x")

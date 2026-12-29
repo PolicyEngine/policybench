@@ -6,7 +6,11 @@ import Methodology from "../src/components/Methodology";
 import ArchivedBoardNotice from "../src/components/ArchivedBoardNotice";
 import rawData from "../src/data-summary.json";
 import servingConfig from "../src/model-serving-config.json";
-import { isCurrentBoard, modelPageHref } from "../src/lib/boardScope";
+import {
+  archivedBoardSentences,
+  isCurrentBoard,
+  modelPageHref,
+} from "../src/lib/boardScope";
 import type { BenchData, DashboardBundle } from "../src/types";
 
 describe("isCurrentBoard", () => {
@@ -21,6 +25,23 @@ describe("isCurrentBoard", () => {
     );
     expect(modelPageHref("gpt-5.6", "1.0", "1.1")).toBe(
       "/model/gpt-5.6?dataset=1.0",
+    );
+  });
+});
+
+describe("archivedBoardSentences", () => {
+  test("says what an earlier board does differently and how to leave it", () => {
+    expect(
+      archivedBoardSentences(
+        "1.1",
+        "One right answer per question, with 143 disputed answers left out - 60 models",
+        "1.2",
+      ),
+    ).toBe(
+      "You are viewing an earlier board, v1.1. One right answer per question, with 143 disputed answers left out, 60 models. Pick v1.2 in the dataset menu for the current one.",
+    );
+    expect(archivedBoardSentences("1.0", null, "1.1")).toBe(
+      "You are viewing an earlier board, v1.0. Pick v1.1 in the dataset menu for the current one.",
     );
   });
 });
@@ -78,10 +99,10 @@ describe("dataset switching", () => {
     "eight", "nine", "ten", "eleven", "twelve"];
   const rosterPhrase = `${words[chunked][0].toUpperCase()}${words[chunked].slice(1)} of the ${boardModels} models`;
 
-  function render(versionId: string): string {
+  function render(versionId: string, changes: Partial<BenchData> = {}): string {
     return renderToStaticMarkup(
       createElement(Methodology, {
-        data,
+        data: { ...data, ...changes },
         selectedView: "us",
         versionId,
         liveVersionId: "1.1",
@@ -147,12 +168,66 @@ describe("dataset switching", () => {
           ? `${count} computed with policyengine-us ${version}`
           : `${count} with ${version}`,
       );
-    expect(groups.length).toBeGreaterThanOrEqual(2);
     const html = render("1.1").replaceAll("&#x27;", "'");
-    expect(html).toContain(
-      `The ${exclusions.length} excluded outputs keep the values they were decided on (${groups.join(", ")})`,
+    if (exclusions.length > 1) {
+      expect(html).toContain(
+        `The ${exclusions.length} excluded outputs keep the values they were decided on (${groups.join(", ")})`,
+      );
+    } else if (exclusions.length === 1) {
+      expect(html).toContain("The one excluded output keeps the value");
+    }
+    const older = [...byEngine.keys()].some((version) => version !== engine);
+    expect(html.includes(`${engine} gives a different one`)).toBe(older);
+    // An earlier board keeps the sentence its own payload supports.
+    if (exclusions.length > 1) {
+      expect(render("1.0")).toContain(
+        `The ${exclusions.length} excluded outputs keep the values`,
+      );
+    }
+    for (const quiet of [
+      render("1.0", { referenceExclusions: undefined }),
+      render("1.1", { referenceExclusions: [] }),
+    ]) {
+      expect(quiet).not.toMatch(/excluded outputs? keeps? the value/);
+    }
+    expect(
+      render("1.1", {
+        referenceExclusions: [
+          { ...exclusions[0], engineVersion: "policyengine-us 1.755.4" },
+        ],
+      }),
+    ).toContain(
+      `The one excluded output keeps the value it was decided on (computed with policyengine-us 1.755.4), even if ${engine} gives a different one.`,
     );
-    expect(html).toContain(`that move on ${engine}; all`);
-    expect(render("1.0")).not.toContain("excluded outputs keep the values");
+  });
+
+  test("the reference card says what the board does with an open question", () => {
+    const printedTable =
+      "A state income tax output is not scored where the state's printed tax table and its rate schedule differ by more than $1.";
+    const firstAnswer =
+      "An answer from a printed table counts too: the IRS Tax Table for taxable income under $100,000, the IRS's credit table, and the printed tables or schedules of 13 states. Where several answers count, the reference is the first of them.";
+    const card = (referenceReadings: BenchData["referenceReadings"]) =>
+      render("1.1", { referenceReadings }).replaceAll("&#x27;", "'");
+    const several = card([
+      {
+        scenarioId: "scenario_000",
+        facts: [],
+        rowCount: 2,
+        acceptedValues: { snap: [100, 0] },
+        pickedRows: {},
+      },
+    ]);
+    expect(several).toContain(firstAnswer);
+    expect(several).not.toContain("printed tax table");
+    // A board without the record keeps the sentence it was published with.
+    const published = card(undefined);
+    expect(published).toContain(
+      `state tax applies each state's rate schedule. ${printedTable} The displayed variables`,
+    );
+    expect(published).not.toContain(firstAnswer);
+    // A record that lists nothing says neither.
+    expect(card([])).toContain(
+      "state tax applies each state's rate schedule. The displayed variables",
+    );
   });
 });

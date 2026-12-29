@@ -3,37 +3,37 @@
   "sensitivity_model_id": "claude-fable-5.1-thinking",
   "condition": "answer tool declared, tool_choice auto (POLICYBENCH_CONTRACT_OVERRIDE=tool POLICYBENCH_TOOL_CHOICE=auto), whole scenario",
   "run_date": "2026-09-01",
-  "release": "dashboard-data-20261220",
+  "release": "dashboard-data-20261229",
   "assets": {
     "sensitivity-claude-fable-5-1-thinking-predictions.csv.gz": {
       "sha256": "452bf5165540462561748ea75dcfa71f5a023ef0281f303aeac7c7ea39c1f1bd",
       "bytes": 183014
     },
     "sensitivity-claude-fable-5-1-thinking-by-variable.csv.gz": {
-      "sha256": "5f77e7daef318af7443b1747e168006ffaa0a4be6c6a4f611e1c459ada9f05c1",
-      "bytes": 831
+      "sha256": "1c418b94aacb0b276bbd7f2c9553153346ae410e8acf88ac50a9e2aedc50cd07",
+      "bytes": 685
     }
   },
   "board": {
-    "exact": 95.602,
-    "within1pct": 96.484,
-    "score": 97.522,
+    "exact": 90.39953577989579,
+    "within1pct": 91.97480917766033,
+    "score": 96.9995181671603,
     "cost_per_household": 0.257,
     "latency_seconds": 49.12,
-    "n_parsed": 1841,
-    "n": 1841
+    "n_parsed": 1984,
+    "n": 1984
   },
   "sensitivity": {
-    "exact": 96.253,
-    "would_rank": 12,
-    "within1pct": 96.973,
-    "score": 97.851,
+    "exact": 90.71013678305391,
+    "would_rank": 17,
+    "within1pct": 92.5140824331115,
+    "score": 97.49233833543835,
     "cost_per_household": 0.3481,
     "cost_usd": 34.81,
     "latency_seconds": 52.54,
     "n_parsed": 1984,
     "n": 1984
   },
-  "delta_exact": 0.651,
-  "scored_against": "the frozen 60-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 143 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,841 scored outputs); exact, within-1% and the bounded score all on that universe. The fold used results/local/fable51/predictions32.csv as the incumbent base"
+  "delta_exact": 0.31060100315812633,
+  "scored_against": "the frozen 62-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with no output removed from scoring (1,984 scored outputs) and several accepted answers for the 240 outputs listed in the run's reference_readings.json; exact, within-1% and the bounded score all on that universe. The fold used results/local/fable51/predictions32.csv as the incumbent base"
 }

@@ -197,6 +197,24 @@ def test_analyze_export_keeps_excluded_rows_and_the_exclusion_record(
     assert row_count == 6
 
 
+def test_analyze_refuses_a_household_the_reference_lacks(tmp_path, monkeypatch):
+    """MOCK readings. It would be on the dashboard with no score."""
+    _write_inputs(tmp_path)
+    path = tmp_path / "scenarios.csv"
+    scenarios = pd.read_csv(path)
+    lost = scenarios.tail(1).assign(scenario_id="scenario_lost")
+    pd.concat([scenarios, lost]).to_csv(path, index=False)
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "policybench.reference_readings.run_readings", lambda *args: {"MOCK": None}
+    )
+    scorer = _fail_on_scoring(monkeypatch)
+    with pytest.raises(SystemExit, match=r"other households: \['scenario_lost'\]"):
+        main()
+    scorer.assert_not_called()
+    assert not dashboard.exists()
+
+
 def _fail_on_scoring(monkeypatch):
     scorer = Mock(side_effect=AssertionError("Scoring ran before duplicate validation"))
     monkeypatch.setattr("policybench.analysis.analyze_no_tools", scorer)
@@ -332,6 +350,7 @@ def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
     monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV)
     reference_rows = [
         ("scenario_001", "ssi", 0.0),
+        ("scenario_001", "snap", 0.0),
         ("scenario_002", "child1_head_start_eligible", 1.0),
     ]
     _write_reference(tmp_path, reference_rows)
@@ -357,8 +376,8 @@ def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
     payload = json.loads(dashboard.read_text(encoding="utf-8"))["countries"]["us"]
     assert payload["scenarioPredictions"][childless.id]["ssi"]["a"]["scored"] is False
     for scenario, variables in [
-        (childless, ["ssi"]),
-        (with_child, ["ssi", "child1_head_start_eligible"]),
+        (childless, ["ssi", "snap"]),
+        (with_child, ["ssi", "snap", "child1_head_start_eligible"]),
     ]:
         assert payload["scenarios"][scenario.id].get("prompt") == {
             contract: make_no_tools_batch_prompt(
@@ -368,7 +387,7 @@ def test_analyze_prompts_keep_fully_excluded_outputs_in_reference_order(
         }
 
 
-def test_analyze_rejects_exclusion_for_coerced_csv_id(tmp_path, monkeypatch):
+def test_analyze_takes_an_exclusion_id_as_written(tmp_path, monkeypatch):
     reference_path = tmp_path / "reference_outputs.csv"
     reference_path.write_text("scenario_id,variable,value\nNA,ssi,0\n43,snap,500\n")
     (tmp_path / "reference_exclusions.json").write_text(
@@ -386,8 +405,53 @@ def test_analyze_rejects_exclusion_for_coerced_csv_id(tmp_path, monkeypatch):
         ],
     )
 
-    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+    with pytest.raises(ReferenceExclusionError, match="'<NA>', 'ssi'.*not a reference"):
         main()
+
+
+@pytest.mark.parametrize("name", ["NA", "NULL", "nan", ""])
+def test_analyze_scores_a_household_by_the_name_it_has(tmp_path, monkeypatch, name):
+    """MOCK: NA is a household's name, not a missing one. An empty one is refused."""
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _write_reference(tmp_path, [(name, "snap", 100.0), ("h", "snap", 200.0)])
+    (tmp_path / "reference_exclusions.json").unlink()
+    (tmp_path / "predictions.csv").write_text(
+        f"model,scenario_id,variable,prediction\na,{name},snap,100\na,h,snap,5\n"
+    )
+    (tmp_path / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        f"{name},us,CA,1,0,10000\nh,us,CA,1,0,10000\n"
+    )
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+    if not name:
+        with pytest.raises(ValueError, match="A row has a blank scenario_id"):
+            main()
+        assert not dashboard.exists()
+        return
+    main()
+    payload = json.loads(dashboard.read_text(encoding="utf-8"))["countries"]["us"]
+    assert set(payload["scenarios"]) == {name, "h"}
+    assert payload["scenarioPredictions"][name]["snap"]["a"]["prediction"] == 100
+    assert payload["modelStats"][0]["exact"] == 50
+
+
+def test_analyze_refuses_a_manifest_household_without_a_scored_output(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    _write_reference(tmp_path, [("h", "snap", 200.0)])
+    (tmp_path / "reference_exclusions.json").unlink()
+    (tmp_path / "predictions.csv").write_text(
+        "model,scenario_id,variable,prediction\na,h,snap,200\n"
+    )
+    (tmp_path / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        "h,us,CA,1,0,10000\nlost,us,CA,1,0,10000\n"
+    )
+    dashboard = _set_analyze_args(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit, match=r"name other households: \['lost'\]"):
+        main()
+    assert not dashboard.exists() and not (tmp_path / "analysis").exists()
 
 
 @pytest.mark.parametrize(

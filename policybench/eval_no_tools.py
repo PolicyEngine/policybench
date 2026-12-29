@@ -49,6 +49,7 @@ from policybench.prompts import (
     make_no_tools_batch_repair_prompt,
 )
 from policybench.redaction import redact
+from policybench.saved_csv import read_csv
 from policybench.scenarios import Scenario, scenario_to_dict
 from policybench.spec import expand_programs_for_scenario, metric_type_for_output
 from policybench.spend_ledger import (
@@ -3675,7 +3676,7 @@ def _read_existing_output(path: Path) -> pd.DataFrame | None:
     if not path.exists() or path.stat().st_size == 0:
         return None
     try:
-        return pd.read_csv(path)
+        return read_csv(path)
     except pd.errors.EmptyDataError:
         return None
 
@@ -4594,9 +4595,7 @@ def load_repeated_predictions(runs_dir: str) -> pd.DataFrame:
     for path in files:
         # A label such as "NA" must match NA.csv. Only run_id bypasses
         # pandas' usual missing-value parsing.
-        frame = pd.read_csv(
-            path, dtype=PREDICTION_KEY_DTYPES, converters={"run_id": str}
-        )
+        frame = read_csv(path, dtype=PREDICTION_KEY_DTYPES, converters={"run_id": str})
         if "run_id" not in frame.columns:
             frame["run_id"] = path.stem
         frame["run_id"] = frame["run_id"].astype("string")

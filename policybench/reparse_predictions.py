@@ -16,6 +16,7 @@ from policybench.eval_no_tools import (
     extract_explanations,
     extract_predictions,
 )
+from policybench.saved_csv import read_csv
 
 
 def _json_loads(value):
@@ -295,7 +296,7 @@ def reparse_prediction_file(path: str | Path) -> int:
     path = Path(path)
     provenance_path = path.with_suffix(".batch.json")
     if not provenance_path.exists():
-        original = pd.read_csv(path)
+        original = read_csv(path)
         reparsed = reparse_predictions_frame(original)
         changed = (
             original[["prediction", "explanation", "error"]]

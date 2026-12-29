@@ -1,4 +1,5 @@
 import type { CountryCode, ScenarioPredictionsByVariable } from "../types";
+import { scoredValue } from "./acceptedReadings";
 import { programIsActive } from "./programFilters";
 import {
   binaryFlag,
@@ -86,7 +87,8 @@ export function metricValue(
       : 0;
   }
   const absErr = Math.abs(prediction - truth);
-  const exact = absErr <= 1 ? 1 : 0;
+  // Exactly $1 away counts, and a hair more doesn't.
+  const exact = withinOneUnit(truth, prediction) ? 1 : 0;
   if (field === "exact") return exact;
   if (field === "within1pct") {
     return truth === 0 ? exact : absErr / Math.abs(truth) <= 0.01 ? 1 : 0;
@@ -96,6 +98,36 @@ export function metricValue(
       ? 1
       : 0
     : Math.max(0, 1 - absErr / Math.abs(truth));
+}
+
+/** A number's digits as it is written, and how many of them follow the point. */
+function writtenDigits(value: number): [bigint, number] {
+  const [mantissa, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = mantissa.split(".");
+  return [BigInt(whole + fraction), fraction.length - Number(exponent)];
+}
+
+/**
+ * Whether two amounts are at most 1 apart as they are written: 2.64 and 1.64 are,
+ * and 101.00000005 and 100 aren't. A float subtraction can miss either way, so an
+ * error that close to 1 is worked out on the digits. `within_dollars` in
+ * `policybench/analysis.py` is the same rule. Boards from before it are scored with it
+ * too. The site had scored them with the plain subtraction, and every dollar answer of
+ * 1.1 (59,490) and 1.0 (13,000) keeps its mark.
+ */
+export function withinOneUnit(truth: number, prediction: number): boolean {
+  const error = Math.abs(prediction - truth);
+  if (!Number.isFinite(error)) return false;
+  const size = Math.max(1, Math.abs(truth), Math.abs(prediction));
+  if (Math.abs(error - 1) > 4 * Number.EPSILON * size) return error < 1;
+  const [a, aPlaces] = writtenDigits(truth);
+  const [b, bPlaces] = writtenDigits(prediction);
+  const places = Math.max(aPlaces, bPlaces, 0);
+  const ten = BigInt(10);
+  const one = ten ** BigInt(places);
+  const apart =
+    a * ten ** BigInt(places - aPlaces) - b * ten ** BigInt(places - bPlaces);
+  return apart <= one && apart >= -one;
 }
 
 /**
@@ -172,7 +204,9 @@ export function canonicalScoreByModel(
           metricValue(
             variable,
             country,
-            record?.groundTruth ?? 0,
+            // The reference filter above stays on the reference itself, so every
+            // model has the same cases.
+            record ? scoredValue(record) : 0,
             record?.prediction,
             field,
           );

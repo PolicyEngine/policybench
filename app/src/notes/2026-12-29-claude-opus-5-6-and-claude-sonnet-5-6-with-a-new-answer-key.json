@@ -1,0 +1,117 @@
+{
+  "slug": "2026-12-29-claude-opus-5-6-and-claude-sonnet-5-6-with-a-new-answer-key",
+  "date": "2026-12-29",
+  "title": "Claude Opus 5.6 and Claude Sonnet 5.6, with a new answer key",
+  "paragraphs": [
+    "PolicyBench asks AI models {totalOutputs} questions about taxes and benefits for {households} US households. The score is the weighted share that a model answers correctly, within $1 for amounts. Claude Opus 5.6 scores {opusExact}% and ranks #{opusRank} of {nModels} models. Claude Sonnet 5.6 scores {sonnetExact}% and ranks #{sonnetRank}. {second} is second with {secondExact}%.",
+    "This release also changes which answers count, so its scores don't compare with the last release's. The {earlierModels} earlier models average {meanAfter}% on their original replies, against {meanBefore}% before."
+  ],
+  "blocks": [
+    {
+      "kind": "heading",
+      "text": "What changed"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Some prompts leave out a fact that an answer depends on. That was inadvertent. When we built these households for PolicyBench's launch in June 2026, we meant every prompt to give enough detail for one right answer. We've since found that many didn't. We're now building version 2, whose prompts will give that detail, to the best of our knowledge."
+    },
+    {
+      "kind": "paragraph",
+      "text": "The last release left out {earlierDrops} questions, 136 of them because a fact was missing, and accepted one answer to each of the others. This release leaves out none, and {severalAnswers} questions have more than one right answer. A printed tax table can also differ slightly from the exact rates, and both count. Many of the questions that count again ask for federal income tax, so it makes up {fedNow}% of the score now, against {fedBefore}% before."
+    },
+    {
+      "kind": "paragraph",
+      "text": "For each model and household, we choose the accepted set of answers that gives the highest score. Each amount within $1 of the one in that set earns credit. An amount between two accepted ones can therefore count. A wrong answer takes no credit from the household's others. More right answers also make a lucky guess more likely. The {disclosures} compare a guess of $0 and no throughout against several answer keys. They also show how many whole-dollar answers count on selected questions."
+    },
+    {
+      "kind": "heading",
+      "text": "An example"
+    },
+    {
+      "kind": "paragraph",
+      "text": "Household 076 is a parent in Idaho with two children and $160,000 of pay. The prompt lists a $6,480 premium for an employer health plan and doesn't say who paid it. If the employer did, federal income tax is $19,611.80 and payroll tax is $12,240. If it came out of pay before tax, they're $18,056.60 and $11,744.28."
+    },
+    {
+      "kind": "paragraph",
+      "text": "Either pair is right. A model that answers $19,612 and $11,744 has mixed the two, and only one of these two answers counts."
+    },
+    {
+      "kind": "heading",
+      "text": "What you can do"
+    },
+    {
+      "kind": "paragraph",
+      "lead": "Compare.",
+      "text": "Switch the leaderboard to version 1.1 to see the last release."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "Look at a household.",
+      "text": "Open a household in the scenario explorer and select a model's answer. Where several count, you see every accepted reading."
+    },
+    {
+      "kind": "paragraph",
+      "lead": "Read the reasons.",
+      "text": "The {openFacts} says which answers count for each fact, and why."
+    },
+    {
+      "kind": "heading",
+      "text": "Who decided"
+    },
+    {
+      "kind": "paragraph",
+      "text": "GPT-6.3 Astra, an OpenAI model, wrote the standard and ruled on 176 kinds of open facts, with Claude Opus 5.6 as second reader. It changed 28 rulings after reading the second reader's objections and anonymous answers from the evaluated models, including its own and both new Claude models'. It reported seeing no scores during the audit. PolicyBench's maintainer settled two questions on filing status before the audit, against GPT-6.3 Astra's earlier rulings, and overruled the audit on 12 more kinds. An AI agent that runs on Claude Opus 5.6 prepared this release and advised him. Both models are on the leaderboard."
+    },
+    {
+      "kind": "paragraph",
+      "text": "The prompts list car loan interest without saying whether the cars qualify for a deduction. Both AI readers favored no deduction, and the release agent recommended accepting one answer. The maintainer accepted both. Claude Opus 5.6 gained 1.39 points, the most of any model, against 0.22 on average. Gemini Helium gained almost as much. With no deduction, Claude Opus 5.6 would lead Gemini Hydrogen by 0.18 points."
+    },
+    {
+      "kind": "paragraph",
+      "text": "The maintainer had seen Claude Opus 5.6 place third under a provisional rule that dropped 62 answers. He asked for several accepted answers because dropping questions made the benchmark look easier. He was sent the scores on our first lists before the audit. GPT-6.3 Astra recommended independent reviewers who had seen no performance results, and we didn't follow that in full. He and the release agent had also seen the scores of December 27 before we corrected state taxes and credits in five households, because our lists missed parts of state law. The agent reports that nobody checked what the corrections do to scores before deciding them. They left Claude Opus 5.6's score as it was and lowered 12 others, so its lead over the second model grew from 0.43 to 0.70 points. Without them, and with no deduction for car loan interest, it would be third. The {fullAccount} explains the maintainer's decisions, and the release has every model's score on all three sets of lists."
+    }
+  ],
+  "data": [
+    {
+      "label": "list of the facts that prompts leave open",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts.md"
+    },
+    {
+      "label": "full account",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts_method.md"
+    },
+    {
+      "label": "disclosures",
+      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/disclosures.md"
+    }
+  ],
+  "facts": {
+    "households": 100,
+    "totalOutputs": 1984,
+    "nModels": 62,
+    "earlierModels": 60,
+    "earlierDrops": 143,
+    "severalAnswers": 240,
+    "fedNow": "19.85",
+    "fedBefore": "11.25",
+    "openFacts": [
+      "list of the facts that prompts leave open"
+    ],
+    "fullAccount": [
+      "full account"
+    ],
+    "opusExact": "95.7",
+    "opusRank": 1,
+    "sonnetExact": "94.8",
+    "sonnetRank": 4,
+    "second": "GPT-6.2 Astra",
+    "secondExact": "95.0",
+    "meanBefore": "91.47",
+    "meanAfter": "83.98",
+    "disclosures": [
+      "disclosures"
+    ]
+  },
+  "boardSnapshot": "2026-12-29",
+  "release": "dashboard-data-20261229"
+}

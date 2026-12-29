@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from policybench.annotation_taxonomy import (
     FAILURE_SOURCE_VALUES,
     FAILURE_SUBTYPE_VALUES,
 )
+from policybench.saved_csv import BLANKS, NUMBER, read_csv
 
 CASE_KEY = ["country", "scenario_id", "variable"]
 REQUIRED_FIELDS = (
@@ -71,9 +73,11 @@ class AdjudicationError(ValueError):
     """An adjudication file is malformed or does not match the annotations."""
 
 
-# These d4418 exclusions have no substantive misses. They cannot have an
-# adjudication of a judge's verdict. Their evidence lives in a separate list
-# in the same pinned JSON record, never in the judge/annotation pipeline.
+# An excluded output that no model answered with a wrong value has no judge
+# verdict to adjudicate. Its evidence, the saved answers themselves, is kept in
+# the record's own ``exclusion_decisions`` list and never in the judge or
+# annotation pipeline. These four were the first, decided on 2026-12-18. While
+# one is excluded, its decision keeps the form it was published in.
 _FEDERAL = "federal_income_tax_before_refundable_credits"
 NO_VERDICT_KEYS = frozenset(
     {
@@ -83,6 +87,15 @@ NO_VERDICT_KEYS = frozenset(
         ("scenario_102", "spouse_medicaid_eligible"),
     }
 )
+_FIRST_DECISION = {
+    "decision": "d4418",
+    "ruling_key": "3becd14d",
+    "decided_on": "2026-12-18",
+    "decided_by": "developer",
+}
+_BUDGET_EXHAUSTED = "budget_exhausted_at_ceiling"
+# Model lists a decision carries only when they name a model.
+_OPTIONAL_MODEL_LISTS = ("exhausted_models", "nonzero_models")
 
 
 def _evidence_digest(value: object) -> str:
@@ -92,48 +105,103 @@ def _evidence_digest(value: object) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def _decision_fields(key: tuple[str, str], correct: int, missing: list[str]) -> dict:
+def _decision_fields(
+    key: tuple[str, str],
+    correct: int,
+    missing: list[str],
+    *,
+    authority: dict | None = None,
+    reference_verdict: str = "unlisted_input",
+    exhausted: list[str] = (),
+    nonzero: list[str] = (),
+) -> dict:
+    """One decision, in the published field order."""
     return {
         "country": "us",
         "scenario_id": key[0],
         "variable": key[1],
-        "decision": "d4418",
-        "ruling_key": "3becd14d",
-        "decided_on": "2026-12-18",
-        "decided_by": "developer",
+        **(authority or _FIRST_DECISION),
         "excluded_from_scoring": True,
-        "reference_verdict": "unlisted_input",
+        "reference_verdict": reference_verdict,
         "evidence": "parse_only" if missing else "all_correct",
         "correct_models": correct,
         "missing_models": missing,
+        **({"exhausted_models": list(exhausted)} if exhausted else {}),
+        **({"nonzero_models": list(nonzero)} if nonzero else {}),
     }
 
 
+def _model_list(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and all(isinstance(name, str) and name for name in value)
+        and value == sorted(set(value))
+    )
+
+
 def _validate_exclusion_decisions(decisions: list, judged: set, path) -> None:
-    """Refuse incomplete coverage, forged attribution and any judge fields."""
-    if not isinstance(decisions, list) or len(decisions) != len(NO_VERDICT_KEYS):
-        raise AdjudicationError(f"{path}: expected four exclusion decisions")
+    """Refuse a repeated output, forged attribution and any judge fields.
+
+    Only verified_exclusion_keys can say whether every excluded output has its
+    decision, since the exclusion record is not at hand here."""
+    if not isinstance(decisions, list) or not all(
+        isinstance(item, dict) for item in decisions
+    ):
+        raise AdjudicationError(f"{path}: exclusion decisions must be a list of items")
+    keys = [
+        (str(item.get("scenario_id")), str(item.get("variable"))) for item in decisions
+    ]
+    if keys != sorted(set(keys)):
+        raise AdjudicationError(
+            f"{path}: exclusion decisions repeat an output or are out of order"
+        )
     # Parsing has no grid. Check the counts and blank lists here, then
     # verified_exclusion_keys compares the complete record to the stage.
     totals = set()
-    for key, item in zip(sorted(NO_VERDICT_KEYS), decisions, strict=True):
+    for key, item in zip(keys, decisions, strict=True):
         if any((scenario, variable) == key for _, scenario, variable in judged):
             raise AdjudicationError(f"{path}: {key} cannot also be adjudicated")
-        if not isinstance(item, dict):
-            raise AdjudicationError(f"{path}: incorrect exclusion decision for {key}")
         correct = item.get("correct_models")
         missing = item.get("missing_models")
+        lists = {name: item[name] for name in _OPTIONAL_MODEL_LISTS if name in item}
         if (
             type(correct) is not int
             or correct < 0
-            or not isinstance(missing, list)
-            or not all(isinstance(name, str) and name for name in missing)
-            or missing != sorted(set(missing))
+            or not _model_list(missing)
+            or not all(_model_list(value) and value for value in lists.values())
             or not (correct or missing)
+            or not set(lists.get("exhausted_models", [])) <= set(missing)
+            or set(lists.get("nonzero_models", [])) & set(missing)
+            or len(lists.get("nonzero_models", [])) > correct
         ):
             raise AdjudicationError(f"{path}: invalid model evidence for {key}")
         totals.add(correct + len(missing))
-        expected = _decision_fields(key, correct, missing)
+        authority = None
+        verdict = "unlisted_input"
+        if key not in NO_VERDICT_KEYS:
+            authority = {
+                field: item.get(field)
+                for field in ("decision", "decided_on", "decided_by")
+            }
+            verdict = item.get("reference_verdict")
+            if (
+                not all(isinstance(v, str) and v for v in authority.values())
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", authority["decided_on"])
+                or REFERENCE_VERDICTS.get(verdict) is None
+            ):
+                raise AdjudicationError(
+                    f"{path}: {key} needs its decision, day, author and the "
+                    "reason its reference is not scored"
+                )
+        expected = _decision_fields(
+            key,
+            correct,
+            missing,
+            authority=authority,
+            reference_verdict=verdict,
+            exhausted=lists.get("exhausted_models", []),
+            nonzero=lists.get("nonzero_models", []),
+        )
         for field in ("grid_sha256", "exclusion_sha256"):
             value = item.get(field)
             if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
@@ -141,18 +209,37 @@ def _validate_exclusion_decisions(decisions: list, judged: set, path) -> None:
             expected[field] = value
         if _evidence_digest(item) != _evidence_digest(expected):
             raise AdjudicationError(f"{path}: incorrect exclusion decision for {key}")
-    if len(totals) != 1:
+    if len(totals) > 1:
         raise AdjudicationError(f"{path}: inconsistent model counts across decisions")
 
 
-def no_verdict_decisions(source_us: Path, cases_dir: Path) -> list[dict]:
-    """Rebuild the four d4418 decisions from the raw model grid and audit.
+def _number(text: str) -> float:
+    """The number an answer is written as, or NaN, which is always a miss."""
+    return float(text) if NUMBER.fullmatch(text) else math.nan
 
-    All four frozen references are zero and every present prediction must
-    equal zero exactly. Blanks must match the parse-only audit. Read strings
-    so a nonnumeric answer, NaN or absent row cannot pass as a blank.
+
+def no_verdict_decisions(
+    source_us: Path, cases_dir: Path, *, record_nonzero: bool = False
+) -> list[dict]:
+    """Rebuild the decisions of every excluded output that no model missed.
+
+    An excluded output the audit gives a judged case is not among them: its
+    adjudication records the decision. For every other excluded output each
+    present answer must be right under the scoring rule, and the blanks must
+    match the audit's parse-only case. A new model that misses an output with
+    a value therefore moves it out of this list and to the judge.
+
+    Where the reference is zero, an answer within the dollar tolerance but not
+    zero is refused by default. With ``record_nonzero`` the decision names
+    those models in ``nonzero_models`` instead. Predictions are read as
+    strings: an answer is blank in the spellings pandas takes for a missing
+    number (``BLANKS``), NaN among them, and a nonnumeric answer or an absent
+    row cannot pass as one.
     """
+    from policybench.analysis import threshold_score_single_prediction
     from policybench.reference_exclusions import (
+        ENGINE_DEFECT,
+        LATER_LAW,
         UNLISTED_INPUT,
         exclusion_lookup,
         load_reference_exclusions,
@@ -160,6 +247,11 @@ def no_verdict_decisions(source_us: Path, cases_dir: Path) -> list[dict]:
         verify_exclusions_against_reference,
     )
 
+    verdicts = {
+        UNLISTED_INPUT: "unlisted_input",
+        ENGINE_DEFECT: "engine_defect",
+        LATER_LAW: "later_law",
+    }
     exclusions = load_reference_exclusions(source_us)
     lookup = exclusion_lookup(exclusions)
     references = read_reference_csv(source_us / "reference_outputs.csv", exclusions)
@@ -168,7 +260,7 @@ def no_verdict_decisions(source_us: Path, cases_dir: Path) -> list[dict]:
     path = source_us / "predictions.csv"
     if not path.exists():
         path = source_us / "predictions.csv.gz"
-    rows = pd.read_csv(
+    rows = read_csv(
         path,
         usecols=["model", "scenario_id", "variable", "prediction", "failure_source"],
         dtype=str,
@@ -177,49 +269,94 @@ def no_verdict_decisions(source_us: Path, cases_dir: Path) -> list[dict]:
     models = set(rows["model"])
     if not models or "" in models:
         raise AdjudicationError(f"{path}: empty roster or missing model name")
+    keyed = zip(rows.scenario_id, rows.variable)
+    grids = dict(
+        tuple(
+            rows.loc[[key in lookup for key in keyed]].groupby(
+                ["scenario_id", "variable"], sort=False
+            )
+        )
+    )
     manifest = cases_dir.parent / "cases.jsonl"
-    audit = [json.loads(line) for line in manifest.read_text().splitlines()]
+    audit: dict[object, list[dict]] = {}
+    for line in manifest.read_text().splitlines():
+        item = json.loads(line)
+        for name in {item["case_id"], (item["scenario_id"], item["variable"])}:
+            audit.setdefault(name, []).append(item)
     decisions = []
-    for key in sorted(NO_VERDICT_KEYS):
-        grid = rows.loc[
-            (rows.scenario_id == key[0]) & (rows.variable == key[1])
-        ].sort_values("model")
+    for key in sorted(lookup):
+        case_id = f"us__{key[0]}__{key[1]}"
+        matched = list(
+            {id(i): i for i in audit.get(case_id, []) + audit.get(key, [])}.values()
+        )
+        grid = grids.get(key, rows.iloc[:0]).sort_values("model")
         if len(grid) != len(models) or set(grid.model) != models:
             raise AdjudicationError(f"{key}: missing or duplicate prediction")
-        blank = grid.prediction == ""
+        blank = grid.prediction.isin(BLANKS)
         missing = grid.loc[blank, "model"].tolist()
-        answers = pd.to_numeric(grid.loc[~blank, "prediction"], errors="coerce")
-        invalid = answers.isna() | answers.ne(0)
-        if invalid.any():
-            offenders = grid.loc[answers.index[invalid], "model"].tolist()
+        given = dict(zip(grid.loc[~blank, "model"], grid.loc[~blank, "prediction"]))
+        answers = {model: _number(text) for model, text in given.items()}
+        reference = float(indexed.at[key])
+        wrong = [
+            model
+            for model, answer in answers.items()
+            if not threshold_score_single_prediction(key[1], reference, answer) >= 1
+        ]
+        judged = (
+            len(matched) == 1
+            and matched[0]["case_id"] == case_id
+            and (matched[0]["scenario_id"], matched[0]["variable"]) == key
+            and matched[0].get("parse_failure_only") is False
+            and sorted(matched[0].get("missing_models") or []) == missing
+            and sorted(matched[0].get("wrong_models") or [])
+            == sorted([*wrong, *missing])
+        )
+        if wrong and judged:
+            continue
+        nonzero = [m for m, a in answers.items() if a != 0] if reference == 0 else []
+        refused = sorted({*wrong, *([] if record_nonzero else nonzero)})
+        if refused:
             raise AdjudicationError(
-                f"{key}: nonzero or invalid prediction from {offenders} "
-                "cannot support a no-verdict exclusion"
+                f"{key}: {'wrong' if reference else 'nonzero'} or invalid "
+                f"prediction from {refused} cannot support a no-verdict exclusion"
             )
-        if grid.failure_source.eq("budget_exhausted_at_ceiling").any():
-            raise AdjudicationError(f"{key}: budget exhaustion in no-verdict grid")
-        decision = _decision_fields(key, len(answers), missing)
-        entry = lookup.get(key)
-        if (
-            entry is None
-            or entry["reason_code"] != UNLISTED_INPUT
-            or any(
-                entry.get(field) != decision[field]
-                for field in ("decided_by", "decided_on", "decision")
+        entry = lookup[key]
+        exhausted = grid.loc[
+            grid.failure_source.eq(_BUDGET_EXHAUSTED), "model"
+        ].tolist()
+        first = key in NO_VERDICT_KEYS
+        authority = (
+            _FIRST_DECISION
+            if first
+            else {f: entry.get(f) for f in ("decision", "decided_on", "decided_by")}
+        )
+        if any(
+            not value or (field != "ruling_key" and entry.get(field) != value)
+            for field, value in authority.items()
+        ):
+            raise AdjudicationError(
+                f"{key}: its exclusion does not name the decision, day and author "
+                "of its ruling"
             )
+        if first and (
+            entry["reason_code"] != UNLISTED_INPUT
             or float(entry["frozen_value"]) != 0
-            or float(indexed.at[key]) != 0
+            or reference != 0
         ):
             raise AdjudicationError(f"{key}: missing d4418 exclusion at zero")
-        case_id = f"us__{key[0]}__{key[1]}"
-        matched = [
-            row
-            for row in audit
-            if row["case_id"] == case_id or (row["scenario_id"], row["variable"]) == key
-        ]
+        decision = _decision_fields(
+            key,
+            len(answers),
+            missing,
+            authority=authority,
+            reference_verdict=verdicts[entry["reason_code"]],
+            exhausted=exhausted,
+            nonzero=nonzero,
+        )
         if (
             (cases_dir / case_id).exists()
             or len(matched) != int(bool(missing))
+            or not set(exhausted) <= set(missing)
             or any(
                 item["case_id"] != case_id
                 or item["country"] != "us"
@@ -227,7 +364,7 @@ def no_verdict_decisions(source_us: Path, cases_dir: Path) -> list[dict]:
                 or item.get("parse_failure_only") is not True
                 or item.get("wrong_models") != missing
                 or item.get("missing_models") != missing
-                or item.get("recorded_failure_sources")
+                or sorted(item.get("recorded_failure_sources") or {}) != exhausted
                 for item in matched
             )
         ):
@@ -253,13 +390,27 @@ def verified_exclusion_keys(
     judged = excluded_case_keys(entries)
     excluded = exclusion_keys(load_reference_exclusions(source_us))
     if "exclusion_decisions" in record or excluded & NO_VERDICT_KEYS:
-        if not record.get("exclusion_decisions"):
+        recorded = record.get("exclusion_decisions")
+        if not recorded and not excluded & NO_VERDICT_KEYS <= judged:
             raise AdjudicationError("missing exclusion decisions")
-        if record["exclusion_decisions"] != no_verdict_decisions(source_us, cases_dir):
-            raise AdjudicationError(
-                "exclusion decisions do not match the grid evidence"
+        # An answer near a zero reference counts only where the record says so.
+        rebuilt = no_verdict_decisions(
+            source_us,
+            cases_dir,
+            record_nonzero=any("nonzero_models" in item for item in recorded or []),
+        )
+        if (recorded or []) != rebuilt:
+            listed = {(e["scenario_id"], e["variable"]): e for e in recorded or []}
+            found = {(e["scenario_id"], e["variable"]): e for e in rebuilt}
+            differ = sorted(
+                key
+                for key in listed.keys() | found.keys()
+                if listed.get(key) != found.get(key)
             )
-        judged |= NO_VERDICT_KEYS
+            raise AdjudicationError(
+                f"exclusion decisions do not match the grid evidence for {differ}"
+            )
+        judged |= {(item["scenario_id"], item["variable"]) for item in rebuilt}
     if judged != excluded:
         raise AdjudicationError(
             f"exclusions and decisions disagree on {sorted(judged ^ excluded)}"

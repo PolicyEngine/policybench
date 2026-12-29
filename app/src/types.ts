@@ -227,7 +227,8 @@ export type ProgramStat = {
   within1pct?: number;
   within5pct?: number;
   thresholdScore?: number;
-  mae: number;
+  // Null when no model gave the output a readable answer.
+  mae: number | null;
   n: number;
   nParsed: number;
   mape?: number;
@@ -245,7 +246,8 @@ export type HeatmapEntry = {
   within1pct?: number;
   within5pct?: number;
   thresholdScore?: number;
-  mae: number;
+  // Null when the model gave the output no readable answer for any household.
+  mae: number | null;
   n: number;
   nParsed: number;
   coverage: number;
@@ -257,9 +259,12 @@ export type ScenarioPrediction = {
   prediction: number | null;
   error: number | null;
   groundTruth: number;
-  // False when the output is excluded from scoring for every model because
-  // its reference depends on an input the household data never carried; the
-  // row stays inspectable but contributes to no score.
+  // The amount this answer was scored against, where the model is scored under
+  // another accepted reading of the household and that reading moves the amount.
+  acceptedValue?: number;
+  // False when the output is excluded from scoring for every model, for the
+  // reason excludedReason gives; the row stays inspectable but contributes to
+  // no score.
   scored?: boolean;
   excludedReason?: string;
   excludedInput?: string;
@@ -278,8 +283,9 @@ export type ScenarioPrediction = {
   caseFailureSources?: string;
   caseFailureSubtypes?: string;
   predictionError?: string;
-  // Agent-generated narrative of how PolicyEngine derived the truth value
-  // for this (scenario, variable) case. Same for every model — it
+  // How the reference for this (scenario, variable) case was worked out. A
+  // language model wrote most of them from PolicyEngine's calculation trace, and a
+  // release rewrites some. The payload doesn't say which. Same for every model: it
   // describes the reference, not the prediction.
   referenceExplanation?: string;
 };
@@ -353,6 +359,8 @@ export type ReferenceExclusion = {
   defect?: string;
   law?: string;
   upstream?: string;
+  /** How a corrected value was worked out, when the engine with the rule fixed didn't give it. */
+  alternativeSource?: string;
   /** Present on reference_law_published_after_freeze entries: what was published, and when. */
   published?: string;
   /** Unlisted input: the other reading. Engine defect: the rule as the law states it. Later law: the published figure. */
@@ -364,8 +372,55 @@ export type ReferenceExclusion = {
   note: string;
 };
 
+/** A scored output whose reference we corrected, whichever release did it. "engine":
+ * PolicyEngine gives the corrected answer now. "law": it didn't, in a board made before
+ * there was a referenceDifferences, which gives no reason. The schema takes both. */
+export type ReferenceCorrection = {
+  scenarioId: string;
+  variable: string;
+  source: "engine" | "law";
+};
+
+/** A scored output whose reference PolicyEngine's own run doesn't give. */
+export type ReferenceDifference = {
+  scenarioId: string;
+  variable: string;
+  /** "whole dollars": we worked it out from the whole dollars in the question, and
+   * PolicyEngine gives the same amount from them. Its own run uses the household data with
+   * its cents. "another reason": only the basis says which. */
+  source: "whole dollars" | "another reason";
+  /** Why this reference differs, in a sentence or two. */
+  basis: string;
+};
+
+/** A household whose stated facts support more than one right set of answers. */
+export type ReferenceReadings = {
+  scenarioId: string;
+  /** What the question leaves open, and the outputs each open fact moves. */
+  facts: {
+    fact: string;
+    outputs: string[];
+    readings: { text: string; source: string }[];
+  }[];
+  /** How many different sets of answers are accepted. */
+  rowCount: number;
+  /** Output, then every answer accepted for it, the reference's own first. */
+  acceptedValues: Record<string, number[]>;
+  /** The rows of answers that some model is scored under, by name. */
+  pickedRows: Record<string, Record<string, number>>;
+};
+
 export type BenchData = {
   referenceExclusions?: ReferenceExclusion[];
+  /** Left out when no reference was corrected to what PolicyEngine gives now. */
+  referenceCorrections?: ReferenceCorrection[];
+  /** Left out when PolicyEngine's own run gives every reference. */
+  referenceDifferences?: ReferenceDifference[];
+  referenceReadings?: ReferenceReadings[];
+  /** Model, then household: the row it is scored under, unless the reference's own. */
+  readingPicks?: Record<string, Record<string, string>>;
+  /** Household, then output: the answers a system answering all zeros is scored against. */
+  zeroAcceptedValues?: Record<string, Record<string, number>>;
   country: CountryCode;
   policyengineBundles?: Partial<Record<CountryCode, PolicyEngineBundle>>;
   scenarios: Record<string, BenchScenario>;

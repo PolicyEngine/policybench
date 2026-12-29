@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from dataclasses import fields, replace
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
@@ -34,6 +35,13 @@ from policybench.consensus import (
 from policybench.spec import metric_type_for_output
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def apart(one: float, other: float) -> Fraction:
+    """The distance between two amounts as they are written, without rounding."""
+    return abs(Fraction(repr(float(one))) - Fraction(repr(float(other))))
+
+
 # The payload the pass ran on: release dashboard-data-20260930's, as #187
 # committed it. Later releases rewrite the working tree's payload (#202 did),
 # so the tests read it from git; CI checks out full history.
@@ -224,14 +232,14 @@ def _oracle(payload: dict, params: ConsensusParams) -> set[tuple[str, str, float
             for key in set(keyed.values()):
                 if binary and key == reference:
                     continue
-                if not binary and abs(key - reference) <= params.tolerance:
+                if not binary and apart(key, reference) <= params.tolerance:
                     continue
                 # An amount answer within the tolerance is exact, whatever its key.
                 members = [
                     model
                     for model, other in keyed.items()
                     if other == key
-                    and (binary or abs(raw[model] - reference) > params.tolerance)
+                    and (binary or apart(raw[model], reference) > params.tolerance)
                 ]
                 if not members:
                     continue
@@ -283,12 +291,12 @@ def check_flag_invariants(
             if _binary(flag["variable"], params):
                 assert cluster["answer"] != flag["reference"]
             else:
-                assert abs(cluster["answer"] - flag["reference"]) > params.tolerance
+                assert apart(cluster["answer"], flag["reference"]) > params.tolerance
             for model, prediction in cluster["predictions"].items():
                 assert prediction == cell[model]["prediction"]
                 # No member of a wrong cluster also counts as exact.
                 if not _binary(flag["variable"], params):
-                    assert abs(prediction - flag["reference"]) > params.tolerance
+                    assert apart(prediction, flag["reference"]) > params.tolerance
                 assert (
                     _oracle_key(prediction, params.answer_rounding)
                     == (cluster["answer"])
@@ -529,6 +537,18 @@ def test_rounding_decides_whether_close_answers_merge(rounding, flagged):
         assert cluster["predictions"] == {"a": 13387.65, "b": 13388.0}
         assert flags[0]["trigger"] == ["min_models"]
         assert flags[0]["models_exact"] == 1
+
+
+def test_exactly_a_dollar_is_right_whatever_the_floats_say():
+    """2.64 - 1.64 is a hair over 1 as a float. The scorer counts it as $1."""
+    assert 2.64 - 1.64 > 1
+    params = ConsensusParams(min_models=2, min_top=2, answer_rounding="cents")
+    for answer, flagged in ((2.64, False), (2.65, True), (0.64, False), (0.63, True)):
+        answers = {"a": answer, "b": answer}
+        payload = make_payload(
+            ["a", "b"], {("scenario_081", "payroll_tax"): (1.64, True, answers)}
+        )
+        assert bool(consensus_flags(payload, params)) == flagged, answer
 
 
 def test_an_exact_answer_never_counts_toward_a_wrong_cluster():

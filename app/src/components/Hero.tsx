@@ -1,4 +1,8 @@
-import { DEFAULT_VERSION_ID } from "../lib/dataVersionsRuntime";
+import { archivedBoardSentences } from "../lib/boardScope";
+import {
+  DEFAULT_VERSION_ID,
+  getVersionById,
+} from "../lib/dataVersionsRuntime";
 import type { BenchData, CountryCode } from "../types";
 import SiteHeader, {
   type HeaderActionLink,
@@ -122,9 +126,11 @@ export default function Hero({
                 className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
               />
               <span>
-                You are viewing archived dataset v{versionId}, superseded by v
-                {DEFAULT_VERSION_ID}. Use the dataset selector to return to the
-                current data.
+                {archivedBoardSentences(
+                  versionId,
+                  getVersionById(versionId)?.description ?? null,
+                  DEFAULT_VERSION_ID,
+                )}
               </span>
             </p>
           )}

@@ -68,19 +68,21 @@ uv run python -m policybench.cli reference-outputs \
 
 The published US references are not a bare `reference-outputs` run. They come
 from a reference system: a fix module that composes the newest policyengine-us
-with the pre-freeze publication conventions and the output-definition adapters
-(currently `reference_audit/2026-09-28/fixes/latest_final.py` with the
-September 22 sales tax tables, which the December 6 build,
-`reference_audit/2026-12-06-engine-upgrade/scripts/build_references_upgrade.py`,
-composes on policyengine-us 2.173.0; see that directory's README). Before a reference build is published, it must pass every
-gate below. The September 29 build applied gates 1 and 2. Gates 3 and 4 follow
+with the pre-freeze publication conventions and the output-definition adapters.
+The newest audit folder's `scripts/build_references_upgrade.py` composes it from
+`reference_audit/2026-09-28/fixes/latest_final.py`, the September 22 sales tax
+tables and the conventions in the folder's own `fixes/`; see its README. Before a
+reference build is published, it must pass every gate below. The September 29 build applied gates 1 and 2. Gates 3 and 4 follow
 the October 5 audit, which found references resting on engine estimates of
 inputs no prompt lists.
 
 1. **Newest release.** The references come from the newest policyengine-us
    release when the sweep begins, and the newest release on PyPI must give the
-   same values before publishing (rule 1 of
-   `reference_audit/2026-09-28/README.md`).
+   same values in that sweep before publishing (rule 1 of
+   `reference_audit/2026-09-28/README.md`). The sweep doesn't recompute the other
+   accepted answers of a question that takes several. Their record names the engine
+   they were worked out with. Where that isn't the references' own, every reading
+   behind them has to run again on that one first, with the same results.
 2. **Reviewed moves.** The reference builder refuses any scored output that
    moves without a reviewed action, a listed action the engine does not
    reproduce, and any excluded output that moves without a recheck.
@@ -91,7 +93,7 @@ inputs no prompt lists.
 
    ```bash
    uv run policybench unlisted-input-sweep \
-     --fix reference_audit/2026-09-28/fixes/latest_final.py \
+     --fix reference_audit/2026-12-22-engine-upgrade/fixes/board_release.py \
      --fix-support reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json \
      --run-dir paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace \
      --out-dir results/local/unlisted_input_sweep \
@@ -99,8 +101,12 @@ inputs no prompt lists.
      --strict
    ```
 
-   `--fix-support` copies a data file the fix module reads from its own
-   directory (the 2026-09-28 sales tax convention reads the September 22 IRS
+   `board_release.py` loads the release's own builder and refuses one the
+   reference sidecar doesn't pin. Before a saved household is read,
+   `board_release_sources.py` beside it stops the sweep unless the run's sidecar,
+   references and exclusions are the build's, the installed engine and core are the
+   ones the build ran on, and every pinned file is unchanged. `--fix-support` copies a data file the fix
+   module reads from its own directory (the 2026-09-28 sales tax convention reads the September 22 IRS
    table). The sweep runs four worker processes by default (`--workers`
    changes it), and each builds the reference system once, taking about 40
    seconds and 1 to 2.5 GB of memory. A household simulation takes about half
@@ -111,7 +117,9 @@ inputs no prompt lists.
    finished household is saved under `<out-dir>/households/`, and `--resume`
    reuses the ones saved by the same engine (its version and the content of
    its installed files), code, fix module, scenarios, references, household
-   and options; the rest, and any household with a nonfinite value, are
+   and options; the rest, and any household whose saved result has changed
+   since, lacks a reading that every household gets, or has a value that is
+   nonfinite, a flag other than 0 or 1, or a reading that lacks an output, are
    simulated again.
 
    The command fixes nothing. It refuses to start (exit 1) on a missing or
@@ -133,32 +141,57 @@ inputs no prompt lists.
      made and undone between those checks goes unseen.
    - its recomputed reference differs from any scored published reference
      (the wrong reference system, or a changed engine; pass
-     `--allow-baseline-mismatch` only to preview a new engine);
+     `--allow-baseline-mismatch` only to preview a new engine). Where a ruling
+     set the reference to another value than the engine's, for whatever reason,
+     the sidecar gives the engine's own value beside it, and the sweep has to
+     reproduce that one. Below, every such reference counts as taken from the law;
    - a reference row was not recomputed (with `--scenario`, only rows of
      the selected households count);
    - a calculation returns a nonfinite value, including a reading's input,
-     an excluded output or a local tax or credit, even with
-     `--allow-baseline-mismatch`;
+     an excluded output or a local tax or credit, or a flag that is neither 0
+     nor 1, or a simulated reading lacks an output, even with
+     `--allow-baseline-mismatch`. `nonfinite_values` in `summary.json` names
+     each;
    - a local tax or credit checked in gate 4 is missing or exceeds $0.005
      in magnitude;
    - a reading's fixed point did not converge.
 
-   With `--strict` it exits 2 when a scored output moves. One kind of move is
-   reported but not gated. A county can switch on one of the engine's locality
-   flags (`in_nyc`, `in_san_francisco`, `in_ny_mctd_zone_2` and its other
-   `in_*` variables), which makes an unlisted household fact true. The prompt's
-   rule makes such facts false. The sweep reruns that county with the flags held
-   at their reference values, and a move that this undoes is marked
-   `prompt_rules_out` (flag in the `localities` column), with exclusions
-   taking precedence over `prompt_rules_out`. A move that survives,
-   such as New York SNAP's utility allowance region, which reads the county
-   itself, is classified like any other: `scored` unless an exclusion or an
-   acknowledgement covers its output.
+   With `--strict` it exits 2 when a scored output moves and nothing below
+   clears the move. An amount moves when it changes by more than the tolerance,
+   and a flag when it changes. Where a ruling took the reference from the law, any
+   change in the engine's amount is a move, because nobody has worked out what the
+   law gives under the other reading.
 
-   Each scored move needs an exclusion record with reason
-   `reference_depends_on_unlisted_input` or an entry in the `--acknowledged`
-   file. Use an entry while the move awaits a ruling or the release that
-   implements an accepted ruling. The file format is
+   One kind of move is reported but not gated. A county can switch on one of
+   the engine's locality flags (`in_nyc`, `in_san_francisco`,
+   `in_ny_mctd_zone_2` and its other `in_*` variables), which makes an unlisted
+   household fact true. The prompt's rule makes such facts false. The sweep
+   reruns that county with the flags held at their reference values, and a move
+   that this undoes is marked `prompt_rules_out` (flag in the `localities`
+   column), with exclusions taking precedence over `prompt_rules_out`. A
+   reference taken from the law is never marked so, and its move needs an
+   acknowledgement. A move that survives, such as New York SNAP's utility
+   allowance region, which reads the county itself, is classified like any other.
+
+   A move is marked `accepted` and isn't gated when one accepted combination in
+   `reference_readings.json` has all of the reading's answers for the
+   household, those that didn't move included, by the scorer's own rule, and each
+   scored output that accepts one answer still gets that one: a model that reads the
+   household that way is already scored as right on all of them.
+   Two answers that are accepted only in different combinations clear nothing.
+   Only a move that is acknowledged is left out of this comparison. An output
+   that didn't move is compared even if it has an entry in the `--acknowledged`
+   file, and so is one that moved as `prompt_rules_out`. No combination clears
+   anything under a reading that moves a reference taken from the law, by however
+   little and whether the output accepts one amount or several, until that move
+   is acknowledged.
+
+   Every other scored move needs an exclusion record with reason
+   `reference_depends_on_unlisted_input`, or an entry in the `--acknowledged`
+   file. The command refuses an entry whose `note` has no words. For a reference
+   taken from the law the note says what the law gives under that reading, or why
+   it doesn't matter. Use an entry while the move awaits a ruling or the release
+   that implements an accepted ruling. The file format is
    `{"acknowledged": [{"scenario_id", "variable", "estimate" ("*" for every
    reading), "reading" (optional), "status", "note"}]}`.
 
@@ -169,9 +202,13 @@ inputs no prompt lists.
    - `pending PolicyBench hub` while the hub has yet to file a decision
    - `pending PolicyBench hub release` when the hub has accepted the move
      but the release implementing its ruling has yet to land
+   - `ruled d1234` for a reference that a ruling took from the law, when the
+     note says what the law gives under the reading
 
    Remove the entry when that release lands or the ruling keeps the reference
-   unchanged. A test fails once the output is excluded.
+   unchanged. A `ruled` entry stays as long as the engine's amount moves and the
+   reference is the law's. A test fails once the output is excluded or its
+   reference is the engine's own again.
 
    A move on an excluded output is `excluded_same_input` when the record's
    `unlisted_input` names the estimate's input, and `excluded_other_reason`
@@ -183,7 +220,7 @@ inputs no prompt lists.
 
    The out directory holds `report.md` (the gates and every moved output),
    `moves.csv` (one row per output and reading that moved, marked `scored`,
-   `acknowledged`, `prompt_rules_out`, `excluded_same_input` or
+   `acknowledged`, `accepted`, `prompt_rules_out`, `excluded_same_input` or
    `excluded_other_reason`),
    `readings.csv` (what each reading set in each household, with `noop` true
    only when the reference situation already supplied every setting at the

@@ -1,0 +1,1263 @@
+{
+ "note": "Inputs of the release that adds Claude Opus 5.6 and Claude Sonnet 5.6, read by scripts/finish_claude56.py. docs/claude56/release.json holds the tag, the day, the engine and the base. A text in square brackets that starts with LEAD is still to be written, and a source marked as a stand-in is made up for a rehearsal. Either one stops a release.",
+ "rulings": {
+  "engine": "The references come from the newest policyengine-us when the reference sweep begins, and PyPI is read again at publication.",
+  "d4498": "Max, 2026-12-21 (\"yes\"): both full runs, at most $25 in all, paid from one API credit."
+ },
+ "runs": {
+  "opus": {
+   "model": "claude-opus-5.6",
+   "run": "claude56-runs/opus/run",
+   "head": "761a59ba05e06312be1370b680341c53ea8998a8",
+   "answer_contract": "json",
+   "initial_completion_budget_tokens": 16384,
+   "completion_budget_ceiling": 128000,
+   "input_ceiling_tokens": 1000000,
+   "households": 100,
+   "outputs": 1984,
+   "spent_usd": 6.2248,
+   "ledger_records": 100,
+   "provider_errors_without_model": 0,
+   "priced_calls": 100,
+   "unknown_cost_calls": 0,
+   "repriced_total_usd": 6.2248,
+   "rates_per_1m": {
+    "input": 4.0,
+    "output": 20.0,
+    "cache_read": 0.2,
+    "cache_write": 5.0
+   },
+   "escalations": 0,
+   "empty_responses": 0,
+   "responses_with_text": 0,
+   "exhausted_outputs": 0,
+   "blank_outputs": {
+    "budget_exhausted_at_ceiling": 0,
+    "unlabelled": 0
+   },
+   "ruling": "d4498",
+   "sources": {
+    "head": "~/reviews/policybench-claude-5-6/results/board-opus.stamp.json, policybench_commit: the merged main the run was made from, a clean checkout",
+    "contract_and_budgets": "policybench/model_cards.py at that commit, and the run's own treatment_fingerprint",
+    "input_ceiling_tokens": "https://platform.claude.com/docs/en/models/opus-5-6/overview, read 2026-12-21",
+    "rates_per_1m": "the same page's prices, and ~/reviews/policybench-claude-5-6/results/board-opus.stamp.json",
+    "every_count_and_cost": "~/reviews/policybench-claude-5-6/board-run/runs/board-opus: run_state.json and CHECK.json. 100 calls, each answered the first time"
+   }
+  },
+  "sonnet": {
+   "model": "claude-sonnet-5.6",
+   "run": "claude56-runs/sonnet/run",
+   "head": "761a59ba05e06312be1370b680341c53ea8998a8",
+   "answer_contract": "json",
+   "initial_completion_budget_tokens": 16384,
+   "completion_budget_ceiling": 128000,
+   "input_ceiling_tokens": 1000000,
+   "households": 100,
+   "outputs": 1984,
+   "spent_usd": 3.8284,
+   "ledger_records": 100,
+   "provider_errors_without_model": 0,
+   "priced_calls": 100,
+   "unknown_cost_calls": 0,
+   "repriced_total_usd": 3.8284,
+   "rates_per_1m": {
+    "input": 2.0,
+    "output": 10.0,
+    "cache_read": 0.1,
+    "cache_write": 2.5
+   },
+   "escalations": 0,
+   "empty_responses": 0,
+   "responses_with_text": 0,
+   "exhausted_outputs": 0,
+   "blank_outputs": {
+    "budget_exhausted_at_ceiling": 0,
+    "unlabelled": 0
+   },
+   "ruling": "d4498",
+   "sources": {
+    "head": "~/reviews/policybench-claude-5-6/results/board-sonnet.stamp.json, policybench_commit: the merged main the run was made from, a clean checkout",
+    "contract_and_budgets": "policybench/model_cards.py at that commit, and the run's own treatment_fingerprint",
+    "input_ceiling_tokens": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview, read 2026-12-21",
+    "rates_per_1m": "the same page's prices, and ~/reviews/policybench-claude-5-6/results/board-sonnet.stamp.json",
+    "every_count_and_cost": "~/reviews/policybench-claude-5-6/board-run/runs/board-sonnet: run_state.json and CHECK.json. 100 calls, each answered the first time"
+   }
+  }
+ },
+ "caps": {
+  "d4498": {
+   "cap_usd": 25.0,
+   "models": [
+    "opus",
+    "sonnet"
+   ],
+   "outside_runs_usd": 0.181274,
+   "verified_bound_usd": 10.234514,
+   "sources": {
+    "outside_runs_usd": "~/reviews/policybench-claude-5-6/board-run/SPEND.jsonl: probe-opus $0.011032 + probe-sonnet $0.005896 + smoke-opus $0.104004 + smoke-sonnet $0.060342",
+    "verified_bound_usd": "~/reviews/policybench-claude-5-6/board-run/SPEND.jsonl: its six settled jobs, with no call of unknown cost"
+   }
+  }
+ },
+ "ruled_exclusions": "reference_audit/2026-12-22-engine-upgrade/rulings.json",
+ "ruled_decided_on": "2026-12-22",
+ "ruled_adjudications_written_on": "2026-12-22",
+ "restated_adjudications": [],
+ "triage_adjudications": [
+  {
+   "scenario_id": "scenario_008",
+   "variable": "state_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "state_local_rule",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "New Jersey enacted its larger child tax credit in P.L.2026, c.26, on June 30, 2026, before the benchmark's cutoff of July 3, 2026. The benchmark scores the law published by the cutoff, so answers from the older schedule are model errors."
+  },
+  {
+   "scenario_id": "scenario_026",
+   "variable": "state_income_tax_before_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "taxable_income_or_deductions",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "The benchmark accepts the tax with the retirement contributions made and the tax without them, but a household's answers have to fit one reading together. These models' other answers fit the reading without contributions better, so their state tax counts as a miss there."
+  },
+  {
+   "scenario_id": "scenario_032",
+   "variable": "payroll_tax",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "state_local_rule",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "The question asks for charges that a worker has to pay. Minnesota requires employees to pay the remaining paid leave premium, if any, after the employer's contribution, and the benchmark assumes the ordinary employee contribution. So one answer counts, and leaving the contribution out is a model error."
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "state_income_tax_before_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "state_local_rule",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": "affirmed",
+   "reference_basis": "Wis. Stat. 71.05(10)(c)2. (for taxable years beginning after December 31, 2022, a net capital loss offsets ordinary income up to $3,000, or $1,500 for married persons filing separately); 2025 Wisconsin Schedule WD, line 28",
+   "reasoning": "The judge thought that Wisconsin limits the net capital loss deduction to $500. That limit covers only taxable years that began before January 1, 2023. For 2026 a joint return deducts up to $3,000, as the reference does, so nothing is added back and the reference stands."
+  },
+  {
+   "scenario_id": "scenario_068",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "thresholds_rates",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "The benchmark accepts a gift or other tax-free help, and a taxable grant that isn't wages. Money from the employer doesn't count: another $73,000 from an employer that pays $34,084 in wages would be very unusual. The rows are model errors."
+  },
+  {
+   "scenario_id": "scenario_068",
+   "variable": "state_income_tax_before_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "thresholds_rates",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "Maryland's 2026 guide for employers who withhold tax gives a $3,400 standard deduction, and it was out before the benchmark's cutoff of July 3, 2026. So the 2026 amount counts, and answers from 2025's $3,350 are model errors."
+  },
+  {
+   "scenario_id": "scenario_081",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "taxable_income_or_deductions",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "Massachusetts lets an employer take a share of the paid leave premium out of pay and doesn't require it, and the prompt lists none. So the benchmark counts no employee premium as state income tax paid, and the rows are model errors."
+  },
+  {
+   "scenario_id": "scenario_082",
+   "variable": "payroll_tax",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "state_local_rule",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "New York establishes an employee contribution for paid family leave and disability insurance and authorizes collecting it from pay, and the benchmark assumes the ordinary employee contribution. Both accepted totals include it: $8,108.03 and, if the health premium came out of pay before tax, $6,485.62. Leaving these contributions out is a model error."
+  },
+  {
+   "scenario_id": "scenario_114",
+   "variable": "state_income_tax_before_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "taxable_income_or_deductions",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "The benchmark accepts the reading in which the head bought medical supplies and itemizes. But Virginia deducts only medical costs above 10 percent of federal adjusted gross income, not the 7.5 percent on the federal return. With no sales or income tax deducted and no self-employment tax owed, that reading gives $3,692.36. Answers of $3,539 use the federal floor, so they are model errors."
+  },
+  {
+   "scenario_id": "scenario_118",
+   "variable": "state_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "state_local_rule",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": "affirmed",
+   "reference_basis": "N.Y. Tax Law 606(e) as amended by Part RR of Chapter 59 of the Laws of 2025",
+   "reasoning": "From 2025 New York bases the real property tax credit on federal adjusted gross income and a flat table. With federal AGI of $0 and property tax above 3.5 percent of it, a filer aged 65 or older receives $375. The judge applied the repealed rule on household gross income, so the reference stands."
+  },
+  {
+   "scenario_id": "scenario_122",
+   "variable": "state_refundable_credits",
+   "adjudicated_failure_source": "llm_error",
+   "adjudicated_failure_subtype": "state_local_rule",
+   "adjudicated_on": "2026-12-29",
+   "reference_verdict": null,
+   "reference_basis": null,
+   "reasoning": "The prompt states the rent, and the benchmark takes the landlord's certificate as given, as it does the paperwork for gifts to charity. Refusing Minnesota's renter's credit because no certificate is listed is a model error."
+  }
+ ],
+ "triage_decided_on": "2026-12-29",
+ "triage_adjudications_written_on": "2026-12-29",
+ "wording": [
+  {
+   "scenario_id": "scenario_031",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "1b1643a7aeaed832a20cdfc9c172e7e2e97cd7bc2cf83f9ce24d87ebbc4bf9e8",
+   "new": "The answer is no. The head is 67. California's Medicaid program for older, blind or disabled people without a share of cost allows $1,836 a month from April 2026. Social Security, the pension and the IRA payments, taken as regular, total $23,853 a year, or $1,987.75 a month. After a $20 exclusion, $1,967.75 counts from April, over the limit. PolicyEngine 2.276.19 assumes Medicare Part B coverage and gives yes, because this program takes the premium off income even if the state pays it. The question lists no such coverage, so the reference assumes none. If a court ordered the $1,165 of alimony and the $800 cashed out the whole IRA, both come off, the $800 under California's letters ACWDL 02-51 and MEDIL I 26-03. That leaves $1,804 a month, under the limit from April, so yes counts too.",
+   "reason": "The published answer counts a Medicare Part B premium that the household doesn't list, and the household leaves open two facts that decide it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_056",
+   "variable": "state_refundable_credits",
+   "old_sha256": "d8b7a41f3c2a092c6f9872dfbe3cc84ec9c9381b5f4b4baa88fd339ac7d2390c",
+   "new": "The answer is $265.60. All of it is New Jersey's earned income credit. The head is 20 and has no child, so they're too young for the federal credit. New Jersey pays its own credit to people of 18 or older who miss the federal one only because of their age. It pays 40 percent of the largest federal credit for someone without a child. The IRS prints that as $664 for 2026, and 40 percent of $664 is the answer. The head's income, $4,340 from self-employment and $1,499 of alimony, is far under the $19,540 where the federal credit ends. Two more amounts count. By the law's own $664.02 the credit is $265.61. And the state's 2025 instructions round it to the nearest dollar, which gives $266.",
+   "reason": "The published text reaches the right value by the wrong steps.",
+   "states": "$265.60"
+  },
+  {
+   "scenario_id": "scenario_067",
+   "variable": "dependent1_medicare_eligible",
+   "old_sha256": "8d227b32eeb5f647dedf1dfbfefe107122bb3877c0a3234262db22ac1f61dd2f",
+   "new": "PolicyEngine determined that dependent 1 is not eligible for Medicare in 2026. Dependent 1 is 23, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists dependent 1 as disabled with $10,800 of disability benefits, but it does not say that these are Social Security benefits, how long they have been paid, or that either condition applies. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says the household gives no ages and no sign of a disability, and dependent 1 is listed as 23 and disabled.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_118",
+   "variable": "ssi",
+   "old_sha256": "b4848afa9fcc7cad58405a09fb127d845c4d8b6d738656e5974afabf7886d8e0",
+   "new": "The answer is $9,368.04. The head qualifies for federal SSI as aged at 74 and is also blind, and $70 of countable resources is under the $2,000 limit for an individual. Social Security of $2,800 a year less the $20 monthly general exclusion ($240 a year) leaves $2,560 of countable income, or $213.33 a month. The $994 monthly federal benefit rate less that is $780.67 a month, with each payment rounded up to the next cent, and twelve of those make the answer. PolicyEngine 2.276.19 gives $9,368.00, because it doesn't round each month. New York adds a supplement of $87 a month, which it pays itself. The question doesn't say whether to count it, so $10,412.04 with the supplement counts too.",
+   "reason": "The published text calls the $213.33 a month of countable income non-countable.",
+   "states": "$9,368.04"
+  },
+  {
+   "scenario_id": "scenario_004",
+   "variable": "local_income_tax",
+   "old_sha256": "4158af1dbc4ae4885dd92c2b1b3005c84ca77a33cb79263276be06c4900dbc10",
+   "new": "PolicyEngine calculated $0 of local income tax for this New York household in 2026. The only New York local tax this output counts is New York City's income tax, which applies to city residents. The prompt gives no city, so PolicyEngine treats the household as living outside New York City and reports $0 in local income tax.",
+   "reason": "The published text doesn't say that PolicyEngine treats the household as living outside New York City, because the prompt gives no city.",
+   "states": "PolicyEngine calculated $0 of local income tax"
+  },
+  {
+   "scenario_id": "scenario_071",
+   "variable": "local_income_tax",
+   "old_sha256": "7e376808ee543c5d76167f89ccc52de4b6c1edd4087efcf06da7bd9b827ebd37",
+   "new": "PolicyEngine calculated $0 of local income tax for this New York household in 2026. The only New York local tax this output counts is New York City's income tax, which applies to city residents. The prompt gives no city, so PolicyEngine treats the household as living outside New York City and reports $0 in local income tax.",
+   "reason": "The published text doesn't say that PolicyEngine treats the household as living outside New York City, because the prompt gives no city.",
+   "states": "PolicyEngine calculated $0 of local income tax"
+  },
+  {
+   "scenario_id": "scenario_082",
+   "variable": "local_income_tax",
+   "old_sha256": "7fc122009c0ecb1f34df5f3c43e25993c579b54961f8f0865513a3d95cae0a59",
+   "new": "The answer is $0.00. The question asks for four local taxes, and the only one in New York State is New York City's income tax, which the city's residents owe. The question names no city, so the reference takes the household as living outside New York City. PolicyEngine 2.276.19 does the same. If the household lives in the city, it owes the city's tax, about $3,936 when everything else is as in the reference. The question leaves open where the household lives, so other answers count too.",
+   "reason": "The published text doesn't say that PolicyEngine treats the household as living outside New York City, because the prompt gives no city.",
+   "states": "$0.00"
+  },
+  {
+   "scenario_id": "scenario_104",
+   "variable": "local_income_tax",
+   "old_sha256": "b152acf47223f2d7e8664daa35558add3bd4a2f8a65ec4b34acba559a7172cca",
+   "new": "PolicyEngine calculated $0 of local income tax for this New York household in 2026. The only New York local tax this output counts is New York City's income tax, which applies to city residents. The prompt gives no city, so PolicyEngine treats the household as living outside New York City and reports $0 in local income tax.",
+   "reason": "The published text doesn't say that PolicyEngine treats the household as living outside New York City, because the prompt gives no city.",
+   "states": "PolicyEngine calculated $0 of local income tax"
+  },
+  {
+   "scenario_id": "scenario_118",
+   "variable": "local_income_tax",
+   "old_sha256": "abd38429b8386ef930001e472a1dae1ef0ee086beddfa329f392900e25b97332",
+   "new": "PolicyEngine calculated $0 of local income tax for this New York household in 2026. The only New York local tax this output counts is New York City's income tax, which applies to city residents. The prompt gives no city, so PolicyEngine treats the household as living outside New York City and reports $0 in local income tax.",
+   "reason": "The published text doesn't say that PolicyEngine treats the household as living outside New York City, because the prompt gives no city.",
+   "states": "PolicyEngine calculated $0 of local income tax"
+  },
+  {
+   "scenario_id": "scenario_108",
+   "variable": "free_school_meals_eligible",
+   "old_sha256": "5efacb262eb0260acee46e13470b4b03b851c12f451fe80c4e1bb9a7ec1fbedb",
+   "new": "PolicyEngine determined that nobody in this household is eligible for free school meals in 2026. Free school meals go to school children, and the only person here is 85. SNAP receipt makes a student eligible whatever the household's income, but there is no student in this household.",
+   "reason": "The published text calls the household eligible, and nobody in it is a student.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_054",
+   "variable": "child1_early_head_start_eligible",
+   "old_sha256": "244a9bfca3f61d80506c88f357b0874a2c756d553db23ac8bb57d46c5f984ade",
+   "new": "PolicyEngine determined that child 1 is not eligible for Early Head Start in 2026. Early Head Start takes children under 3, and child 1 is 10, so the household's income doesn't matter.",
+   "reason": "The published text calls child 1 eligible, and child 1 is 10.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_119",
+   "variable": "state_refundable_credits",
+   "old_sha256": "9ea6466fb094a73ac7c9240788cc10ced4e46a11f6ceaeff90d45a8160108268",
+   "new": "The answer is $255.24. It is Virginia's earned income credit, which is 20 percent of the federal one. The federal credit for two children can reach $7,316. It shrinks by 21.06 percent of adjusted gross income above $23,890. Adjusted gross income is $52,569: wages and interest, less the traditional 401(k) and IRA contributions, which the reference takes as made. That is $28,679 over, so the federal credit shrinks by $6,039.80 to $1,276.20. Twenty percent of that is the answer. The reference chooses the form of Virginia's credit that can be paid out. PolicyEngine 2.276.19 gives $255.26, because its run uses the amounts with their cents and the reference uses the question's whole dollars. The question leaves open points such as whether the contributions were made and which form of the credit the head chooses, so other answers count too.",
+   "reason": "The published text says Virginia offers no refundable credit this household qualifies for, and the reference is now the credit's amount.",
+   "states": "$255.24"
+  },
+  {
+   "scenario_id": "scenario_008",
+   "variable": "spouse_medicare_eligible",
+   "old_sha256": "2db9dba006f152053c98ec1e9aaf091c58d549bd74adc1ddf63c24199ba83218",
+   "new": "PolicyEngine determined that the spouse is not eligible for Medicare in 2026. The spouse is 41, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the spouse as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_015",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "e3d1b7f60ed773bb6ccaa040d2f8dbb834e5d9c24c1fd0e581d151dab3ef83ea",
+   "new": "PolicyEngine determined that the head is not eligible for Medicare in 2026. The head is 36, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the head as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_039",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "b6a14e1b7ad22b543d9525b069e6cd417a2aaee96a3db1be180da037f4fd62c5",
+   "new": "PolicyEngine determined that the head is not eligible for Medicare in 2026. The head is 61, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the head as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_057",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "b6433dee8d482743802c9dfb1893507de027fd7365e2a71005dcc2524d0b6aa3",
+   "new": "PolicyEngine determined that the head is not eligible for Medicare in 2026. The head is 43, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the head as disabled with $14 of disability benefits, but it does not say that these are Social Security benefits or that either condition applies. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_057",
+   "variable": "spouse_medicare_eligible",
+   "old_sha256": "34c21e32201c4c5fac9080afe23efed38d1d807cd29d0e45e3b9f9efc93b16ac",
+   "new": "PolicyEngine determined that the spouse is not eligible for Medicare in 2026. The spouse is 20, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the spouse as disabled with $24 of disability benefits, but it does not say that these are Social Security benefits or that either condition applies. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "dependent1_medicare_eligible",
+   "old_sha256": "a1d3135dfd5e0c8a9271d626b09f790fa70c3a51f81ee066a1729d07aad81b40",
+   "new": "PolicyEngine determined that dependent 1 is not eligible for Medicare in 2026. Dependent 1 is 27, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists dependent 1 as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_075",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "671757d0b177373c1b21045b8a710dfc7dd39b99187eed264feec5cfb90258bf",
+   "new": "PolicyEngine determined that the head is not eligible for Medicare in 2026. The head is 62, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the head as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_079",
+   "variable": "spouse_medicare_eligible",
+   "old_sha256": "61429e09e4375c5accf4a744fc85d5366a980a3ee6313fa70a388c9ef17a2100",
+   "new": "PolicyEngine determined that the spouse is not eligible for Medicare in 2026. The spouse is 55, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the spouse as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_093",
+   "variable": "dependent1_medicare_eligible",
+   "old_sha256": "580a5ec01efa41dc95acd25fbc10176aec3cadec8da02521c1dad066ce1c1032",
+   "new": "PolicyEngine determined that dependent 1 is not eligible for Medicare in 2026. Dependent 1 is 27, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists dependent 1 as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_102",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "a3b193b58fbb1ad6e2d0c520f8d33e9fd314092ffb4865ac2274320b5f92357e",
+   "new": "PolicyEngine determined that the head is not eligible for Medicare in 2026. The head is 26, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the head as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_102",
+   "variable": "spouse_medicare_eligible",
+   "old_sha256": "f66f184ae94f7e24d079aa4d90dcfce01e4b092d597cc941242283a1cef81828",
+   "new": "PolicyEngine determined that the spouse is not eligible for Medicare in 2026. The spouse is 26, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the spouse as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_116",
+   "variable": "spouse_medicare_eligible",
+   "old_sha256": "2b4baed0166d7cc9c3f0c0a1164911191f648d3bf5b495a47b9ed8d8bc4312af",
+   "new": "PolicyEngine determined that the spouse is not eligible for Medicare in 2026. The spouse is 42, so the age-65 route is closed. Below 65, PolicyEngine checks for 24 months of entitlement to Social Security disability benefits, for Social Security disability benefits with ALS, and for qualifying end-stage renal disease. The household lists the spouse as disabled, but it lists no Social Security disability benefits for that person and neither condition. Unlisted facts count as false, so no route is met.",
+   "reason": "The published text says Medicare needs age 65, or that nothing points to a disability. The household lists this person as disabled, and people under 65 can qualify through disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_028",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "5559fb39bf72951482df61faee435d1d2af771af6a8e9fabf965ce30d25b4699",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. The household lists child 1 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. That alone decides it. The income PolicyEngine counts, $60,010, or 182% of the poverty guideline for four people, is below its 319% cutoff for subsidized CHIP in Pennsylvania, and at 10 child 1 is young enough.",
+   "reason": "The published text says the income is over the CHIP limit, and it is under, and doesn't say that the listed insurance decides it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_028",
+   "variable": "child2_chip_eligible",
+   "old_sha256": "93e7c5555584461da9990112fd47801eb563fc6b4554bdaea763173666240d14",
+   "new": "PolicyEngine determined that child 2 is not eligible for CHIP in 2026. The household lists child 2 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. That alone decides it. The income PolicyEngine counts, $60,010, or 182% of the poverty guideline for four people, is below its 319% cutoff for subsidized CHIP in Pennsylvania, and at 10 child 2 is young enough.",
+   "reason": "The published text counts the child's age against CHIP, and children under 19 qualify by age, and doesn't say that the listed insurance decides it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_046",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "4940de15fead0f2e41f31c1d7a6e6a10ff494a9fdbe161f90e8b14910f308a55",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. PolicyEngine has no separate CHIP program for children in Oklahoma, which covers them through Medicaid instead, so it finds no child there eligible for CHIP at any income. The household also lists child 1 as covered by employer-sponsored insurance, which PolicyEngine counts as ruling out CHIP.",
+   "reason": "The published text counts the child's age against CHIP, and children under 19 qualify by age, and gives an income limit, and this state has no separate CHIP program for children.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_046",
+   "variable": "child2_chip_eligible",
+   "old_sha256": "85adc3b0ebbb70db9f1b0b2f9466f897b37caf37eb0c88615dfd344a87851579",
+   "new": "PolicyEngine determined that child 2 is not eligible for CHIP in 2026. PolicyEngine has no separate CHIP program for children in Oklahoma, which covers them through Medicaid instead, so it finds no child there eligible for CHIP at any income. The household also lists child 2 as covered by employer-sponsored insurance, which PolicyEngine counts as ruling out CHIP.",
+   "reason": "The published text gives an income limit, and this state has no separate CHIP program for children.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "dependent2_chip_eligible",
+   "old_sha256": "ccc1f80694331bc9126729f82c0d3a026267c005df18b95f5f1811954f5b63d9",
+   "new": "PolicyEngine determined that dependent 2 is not eligible for CHIP in 2026. The household lists dependent 2 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. That alone decides it. The income PolicyEngine counts, $114,421, or 296% of the poverty guideline for five people, is under Wisconsin's CHIP limit of 306%, and at 18 dependent 2 is young enough.",
+   "reason": "The published text puts the income at 321.5% of the poverty guideline and over the CHIP limit, and it is 296% and under.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "646c5cda365f7029b5a61d96ca35330cde72985821005bfccc2651e8acf43860",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. The household lists child 1 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. That alone decides it. The income PolicyEngine counts, $114,421, or 296% of the poverty guideline for five people, is under Wisconsin's CHIP limit of 306%, and at 12 child 1 is young enough.",
+   "reason": "The published text says the income is over the CHIP limit, and it is under, and doesn't say that the listed insurance decides it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_076",
+   "variable": "child2_chip_eligible",
+   "old_sha256": "ff6ae816a5f49f5f4aa53ab69b6788b9382a129c2bf3ff381b7ddf356a3e8637",
+   "new": "PolicyEngine determined that child 2 is not eligible for CHIP in 2026. Two things each rule it out. The household lists child 2 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. The income PolicyEngine counts, $164,220, or 601% of the poverty guideline for three people, is also above Idaho's CHIP limit of 190%.",
+   "reason": "The published text treats not qualifying for Medicaid as a bar to CHIP.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_082",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "46bbdb55edfe862d7dce8fae7a2d5fb70062272bf2c7b4cff6075a1b7cbe04fc",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. The household lists child 1 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. The income PolicyEngine counts, $117,661, or 544% of the poverty guideline for two people, is also above its 405% cutoff for subsidized coverage in New York. The state offers full-premium coverage to otherwise eligible uninsured children.",
+   "reason": "The published text counts the child's age against CHIP, and children under 19 qualify by age, and treats not qualifying for Medicaid as a bar to CHIP.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_086",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "87db2562685e966ccba6ca2c837c174f8836841fb8d8d8ce58a717f74ee9bd2c",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. Two things each rule it out. The household lists child 1 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. The income PolicyEngine counts, $74,486, or 344% of the poverty guideline for two people, is also above Georgia's CHIP limit of 252%.",
+   "reason": "The published text treats not qualifying for Medicaid as a bar to CHIP.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_099",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "dbe8b3a197893b8adabc460e7b04ac32aea9a2fd9fbc7cd8cbdd8d0c2e0efea7",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. The household lists child 1 as covered by employer-sponsored insurance, which rules out CHIP. California also covers most CHIP children through Medicaid. One separate program, CCHIP, covers children only in Santa Clara, San Francisco and San Mateo counties, and the prompt names no county.",
+   "reason": "The published text rests on an income limit, and the listed employer coverage already rules CHIP out.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_099",
+   "variable": "child2_chip_eligible",
+   "old_sha256": "48263ba109e18745b8c1fb254176c9358e08af7fdd3eb6fc80b7b3ff1c13d737",
+   "new": "PolicyEngine determined that child 2 is not eligible for CHIP in 2026. The household lists child 2 as covered by employer-sponsored insurance, which rules out CHIP. California also covers most CHIP children through Medicaid. One separate program, CCHIP, covers children only in Santa Clara, San Francisco and San Mateo counties, and the prompt names no county.",
+   "reason": "The published text rests on an income limit, and the listed employer coverage already rules CHIP out.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_119",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "d18eb5958a5bb8c4ddf0f5b88f5607b309b7f5290ffbeeac7f52dc579eba5f40",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. The household lists child 1 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. That alone decides it. The income PolicyEngine counts, $52,569, or 192% of the poverty guideline for three people, is under Virginia's CHIP limit of 205%, and at 14 child 1 is young enough.",
+   "reason": "The published text counts the child's age against CHIP, and children under 19 qualify by age, and doesn't say that the listed insurance decides it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_119",
+   "variable": "child2_chip_eligible",
+   "old_sha256": "0d2b006ed24fecd61bfc7784c0672138c1aa1b4269818d3fe581161ac505af19",
+   "new": "PolicyEngine determined that child 2 is not eligible for CHIP in 2026. The household lists child 2 as covered by employer-sponsored insurance, and PolicyEngine counts a child with other health insurance as ineligible for CHIP. That alone decides it. The income PolicyEngine counts, $52,569, or 192% of the poverty guideline for three people, is under Virginia's CHIP limit of 205%, and at 11 child 2 is young enough.",
+   "reason": "The published text counts the child's age against CHIP, and children under 19 qualify by age, and doesn't say that the listed insurance decides it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_123",
+   "variable": "child1_chip_eligible",
+   "old_sha256": "3be8a416efb9d19df15227fc0d4797d064c2087fd1a6f92060a30d5659b3e2b7",
+   "new": "PolicyEngine determined that child 1 is not eligible for CHIP in 2026. The income PolicyEngine counts, $145,002, or 531% of the poverty guideline for three people, is above its 319% cutoff for subsidized CHIP in Pennsylvania. The state also offers full-cost coverage. Age isn't the reason: at 16, child 1 is young enough.",
+   "reason": "The published text counts the child's age against CHIP, and children under 19 qualify by age.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_032",
+   "variable": "reduced_price_school_meals_eligible",
+   "old_sha256": "b33b59a40d56de75c3705554a8eeafef5ca1bb7785ab579753a15088d5d248b6",
+   "new": "PolicyEngine determined that this Minnesota household gets no reduced-price school meals in 2026. Its income, $42,664, is 156% of the poverty guideline for three people. That is inside the federal reduced-price band, which runs from 130% to 185%. But Minnesota makes school meals free for students at participating schools whatever their family's income, so PolicyEngine puts the child in the free tier and counts nothing as reduced-price.",
+   "reason": "The published text says 1.56 times the poverty guideline is above the reduced-price limit, and it is under it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_023",
+   "variable": "ssi",
+   "old_sha256": "2f9c0d53ceb2d9a421059e3093e0e2e28322194d7f430bc77045f81aa9f3287b",
+   "new": "The answer is $0. The reference assumes the listed disability falls short of SSI's medical standard. Income would also be too high for a federal payment on this reading. The $8,000 from a 403(b), counted as regular retirement income, is $7,760 after the first $20 a month that SSI leaves out. SSI also leaves out $65 a month of the $17,443 in wages and half of the rest, which leaves about $8,331. The two come to about $16,091. That's more than the full benefit for one person, $994 a month or $11,928 a year, so nothing is paid. The question leaves open whether the disability meets the federal standard, whether the $8,000 came only once and whether California's supplement counts, so other answers count too.",
+   "reason": "The published text says the person isn't disabled and that income is within SSI's limits. The prompt lists a disability, and income is over the limit.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_004",
+   "variable": "state_refundable_credits",
+   "old_sha256": "e09788b50abdbcd3200faf3fb78ab487541a9beda3c90ff1e22f5e0bf0cbc44d",
+   "new": "The answer is $0. The question lists no children and no pay, so New York's credits for families with children and for low earnings don't apply. New York's real property tax credit needs property tax or rent, and the question lists neither. The couple's $37,147 mortgage balance is neither of those. The state also has a school tax credit for people who live in New York City. The reference takes the couple as living outside the city, so they don't get it. In the city it would pay them $125, the amount for a couple filing jointly. The question names the state and no city, so $125 counts too.",
+   "reason": "The text says flatly that no New York refundable credit fits this couple. The record leaves open whether they live in New York City, and there the state's school tax credit pays them $125, which is accepted.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_005",
+   "variable": "payroll_tax",
+   "old_sha256": "c6a86a4e55ac3e232f646ba0e52a60382502510e2327996dd2cf88b5e32626fb",
+   "new": "The answer is $36,044.00. Workers pay 6.2 percent for Social Security on the first $184,500 of their wages in 2026. That is $11,160 for the head, who earned $180,000, and $11,439 for the spouse, who earned $250,000. Medicare takes 1.45 percent of all $430,000, which is $6,235. The part of a couple's wages above $250,000, here $180,000, owes another 0.9 percent, which is $1,620. California adds 1.3 percent of all wages for its disability insurance, which is $5,590. The reference takes none of the three health premiums as coming out of pay before tax. The question leaves that open, and each premium that did come out of pay before tax lowers the tax, so other answers count too.",
+   "reason": "The three federal parts that the text lists, $22,599, $6,235 and $1,620, make $30,454. $28,454 plus the $5,590 for California would be $34,044, and the answer is $36,044.",
+   "states": "$36,044.00"
+  },
+  {
+   "scenario_id": "scenario_007",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "2f6b294cffead4ef3e0e795e2b4480db2f9a492502e38a1900c3611a68418ff6",
+   "new": "The answer is no. The head is 56, and Medicare starts at 65 for most people. It starts sooner for people who get Social Security disability benefits, once those benefits have run for 24 months. The head gets $19,285 of them in 2026. The reference takes them as having run for less than 24 months, so Medicare hasn't started. If they have run for 24 months or more, the head is eligible. The question leaves open when they began, so yes counts too.",
+   "reason": "The record leaves open how long the head has had Social Security disability benefits. After 24 months they bring Medicare, so the text denies the accepted yes. It also never mentions the $19,285 of disability benefits.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_009",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "566e6bf45e733c275310cf2cfc57a3e4f99b4c6cb8e2d6282c1e0250a09bc7c1",
+   "new": "The answer is $8,348.00. The couple's income is $105,900: $60,000 of wages, a $20,400 pension and $25,500 of the head's $30,000 of Social Security. The standard deduction for a couple is $32,200, which leaves $73,700 to tax. The first $24,800 is taxed at 10 percent, or $2,480, and the other $48,900 at 12 percent, or $5,868. The reference takes the two employer plan premiums as paid by the employer and the other two as paid with money already taxed. It leaves out the extra 10 percent tax on early retirement withdrawals, which the tax return adds later. The question leaves open points such as how the premiums were paid and whether that extra tax counts, so other answers count too.",
+   "reason": "The record leaves open whether the 10 percent tax on early withdrawals applies to the $20,400 pension of a 57-year-old, and answers with it are accepted. Payroll tax does apply to this household: $4,590 on the spouse's wages.",
+   "states": "$8,348.00"
+  },
+  {
+   "scenario_id": "scenario_009",
+   "variable": "payroll_tax",
+   "old_sha256": "566f571848dc9c9effb314b0b19c7e3c56c6236c8a1c379969f701ee3055999f",
+   "new": "The answer is $4,590.00. The spouse earned $60,000 in wages, and the head has no pay. Workers pay 6.2 percent of their wages for Social Security, which is $3,720 here. They pay 1.45 percent for Medicare, which is $870. The two together make the answer. The head's pension and Social Security aren't wages, so they add nothing. The reference takes none of the four health premiums as coming out of the spouse's pay before tax. The question leaves that open for each of them, so other answers count too.",
+   "reason": "The prompt lists the $60,000 of wages under the spouse. The head has a pension and Social Security and no wages.",
+   "states": "$4,590.00"
+  },
+  {
+   "scenario_id": "scenario_012",
+   "variable": "snap",
+   "old_sha256": "5a643b73c6792aa0375a44f984029ec4b3be56b8c925d5f0ffe6ff1495315101",
+   "new": "The answer is $4,884.00. That is $407 a month. The head's $22,000 of wages is $1,833.33 a month. SNAP takes off a fifth of that, $366.67, and a $209 standard deduction, which leaves $1,258 to the nearest dollar. The $450 of rent takes off nothing more, because it's under half of that. SNAP expects 30 percent of the $1,258 to go to food, which rounds up to $378. Three people can get at most $785, and that less $378 is $407. The reference takes the household as paying for no heating or cooling apart from its rent, and it holds the amounts published by July 3, 2026, through December. The question leaves both points open, so other answers count too.",
+   "reason": "$785 is the most for three people only through September 2026; from October it is $808, and the standard deduction is $217 in place of $209 (USDA, fiscal 2027). The text gives $785 and $407 for each month of the year, so the accepted $4,962 looks wrong, although the record leaves the October amounts open.",
+   "states": "$4,884.00"
+  },
+  {
+   "scenario_id": "scenario_012",
+   "variable": "spouse_wic_eligible",
+   "old_sha256": "bb161f09ba018b78103c4ea4b2692ce7ef21fa31b19573e0f1cc4a3497ad8d57",
+   "new": "The answer is yes. WIC serves pregnant women, and the spouse is pregnant. The household's $22,000 of wages is far under WIC's income limit. The limit is 185 percent of the poverty line, or $50,542 a year for a family of three from July 2026. The 10-year-old is too old for WIC, and that doesn't affect the spouse. WIC also needs a finding that the person is at nutritional risk. The reference takes the finding as made, as the benchmark does for anyone who meets WIC's other rules. The question doesn't list one, and without it the spouse can't get WIC, so no counts too.",
+   "reason": "The only child is 10. What qualifies the spouse is the pregnancy, which the text never mentions. The person after the spouse in its list is that child and no adult.",
+   "states": 1
+  },
+  {
+   "scenario_id": "scenario_013",
+   "variable": "snap",
+   "old_sha256": "cf52bd522a5c4a468555ac06923fd58bcc92c5b84254d5e3b12cb44e60efe7d0",
+   "new": "The answer is $240.00. Social Security, a pension and dividends bring the head $30,472 a year, or $2,539.33 a month. That is too much for SNAP's ordinary limit, $1,305 a month after deductions. Arizona also gives SNAP to people with income up to a higher limit, whatever they have in the bank. From March 2026 that limit is 200 percent of the poverty line, or $2,608.33 a month for one person, so the head qualifies from then on. Income is too high for more than the $24 monthly minimum, and ten months of that make the answer. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $243 counts too.",
+   "reason": "The $2,138 takes off a Medicare Part B premium that the question doesn't list: $2,539.33 less $209, less $192.73 ($202.90 and $24.83 less $35). With the listed costs net income is over $2,320. The $24 in October to December is settled in the text, while the record leaves the October amounts open and accepts $243.",
+   "states": "$240.00"
+  },
+  {
+   "scenario_id": "scenario_015",
+   "variable": "payroll_tax",
+   "old_sha256": "d227bef3f2a07fcb423f80c35cb8976de99a471cb07c45d3826336923f2630f6",
+   "new": "The answer is $3,442.50. The head earned $45,000 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $2,790.00 here, and 1.45 percent for Medicare, which is $652.50. The Social Security tax stops at $184,500 of wages in 2026, far above this pay. The reference takes the $2,080 health premium as paid by the employer, or by the household with money already taxed. The question leaves open whether the premium came out of pay before tax, and if it did, the tax is $3,283.38, so that counts too.",
+   "reason": "The reason is false: workers owe this tax on wages, whoever heads the tax unit. \"Without any special exemptions or adjustments\" also denies the open fact that the $2,080 premium may have come out of pay before tax, which gives the accepted $3,283.38.",
+   "states": "$3,442.50"
+  },
+  {
+   "scenario_id": "scenario_018",
+   "variable": "payroll_tax",
+   "old_sha256": "7e3f2a3c2e4284f4645e5fdf353f5fc00477702c39a23bf910b22381a3a53ff1",
+   "new": "The answer is $5,202.38. The head earned $68,005 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $4,216.31 here. They pay 1.45 percent for Medicare, which is $986.07. The two together make the answer. The 6.2 percent stops at $184,500 of wages, far more than the head earned. The $50 of interest isn't wages, so it adds nothing. The reference takes the $9,000 health premium as paid by the employer, or by the household with money already taxed. The question leaves open whether it came out of pay before tax, so $4,513.88 counts too.",
+   "reason": "The reason is false. Workers owe this tax on their wages, whoever heads the tax unit: household 093's answer counts a grown dependent's wages and household 123's child also has taxed wages. The clause on \"any alternative calculation method\" also sits badly beside the accepted $4,513.88.",
+   "states": "$5,202.38"
+  },
+  {
+   "scenario_id": "scenario_027",
+   "variable": "snap",
+   "old_sha256": "9abf00d10ec3e91cda60249bd34f9d7e888a8ef1b8ef00478051ef33fda189ca",
+   "new": "The answer is $288.00. That is $24 a month, the least that SNAP pays two people who qualify. The couple has $30,160 of disability benefits and $275 of interest, or $2,536.25 a month. Connecticut lets households qualify with income up to twice the poverty line and any amount of savings. SNAP expects 30 percent of income after deductions to go to food. After the $209 standard deduction and the health costs above $35 a month, at least $2,308 is left, and 30 percent of that is about $692. The most that two people can get is $546, so only the minimum is left. The reference uses July's figures all year. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $291 counts too.",
+   "reason": "The question's facts don't give $2,118. It comes out only with a $202.90 a month Medicare Part B premium that the prompt doesn't list: 2,536.25 - 209 - (41.67 + 202.90 - 35) = 2,117.68. The release's own list says that assuming that premium doesn't count. Without it net income is about $2,308 to $2,321 a month, 1.31 to 1.32 times the poverty line used through September. The $24 a month is right either way.",
+   "states": "$288.00"
+  },
+  {
+   "scenario_id": "scenario_028",
+   "variable": "local_income_tax",
+   "old_sha256": "8fd3e90342cc7bb34b469563bc7e34843c68bd1345cdf3f219c51d0aba23787b",
+   "new": "The answer is $0. The question asks for four local taxes: the New York City income tax, the Philadelphia wage tax, the Kansas City earnings tax and the St. Louis earnings tax. This household is in Pennsylvania, so only the Philadelphia tax could apply to it. The question names the state and no city, and the reference takes the household as living and working outside Philadelphia. Other places in Pennsylvania tax pay too, but the question doesn't ask for those taxes. The question leaves open whether the household lives in Philadelphia, where the tax on the head's $60,000 of wages is $2,242.50, so that amount counts too.",
+   "reason": "Pennsylvania has local taxes on pay: Philadelphia's wage tax, which the question counts, and the local earned income tax elsewhere (state DCED page). The record accepts $2,242.50 for a home in Philadelphia, and the text says that no such tax exists.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_029",
+   "variable": "snap",
+   "old_sha256": "c368eb91eac03bed6bd33c5641422de7eca8ccf05654a27f10026c84c4b3194b",
+   "new": "The answer is $0. The question lists $50,000 of financial assistance and $312 of interest. The reference takes the assistance as regular cash, so SNAP counts it as income. The two come to $50,312 a year, or $4,192.67 a month. For one person in Oklahoma, SNAP's limit in fiscal 2026 is $1,696 a month before deductions. The head is far over it and gets nothing. The question leaves open whether the help went straight to the people the head owed and was never due to the head, which SNAP doesn't count, so $894, three months at $298, counts too.",
+   "reason": "The question lists $50,000 of financial assistance besides the $312 of interest, and the first reading counts it as SNAP income: that is the whole reason for $0. With only $312 of income the head would get SNAP, as the record shows, so the text gives a false income and no true reason.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_029",
+   "variable": "state_refundable_credits",
+   "old_sha256": "3d4db8618c4dadc9ce40e68c2842d8f0df0fbe439ce56f075a299530114a18e0",
+   "new": "The answer is $40.00. All of it is Oklahoma's sales tax credit, which pays $40 for each person the return covers. The head is one person. For someone under 65 with no dependents and no disability, household income can't be over $20,000 a year. The reference takes the $50,000 of financial assistance as a gift, and Oklahoma's law leaves gifts out of that income. That leaves $312 of interest, far under the limit. The question leaves open whether the assistance was regular support, which Oklahoma counts and which puts the head over the limit, so $0 counts too.",
+   "reason": "Oklahoma's credit has no age requirement that a 21-year-old meets: 68 O.S. 5011 only raises the income limit from $20,000 to $50,000 for someone 65 or older, disabled or with dependents. The text also states income of $312 as settled, though the record leaves open whether the $50,000 of assistance counts (68 O.S. 5012 counts support money and leaves out gifts).",
+   "states": "$40.00"
+  },
+  {
+   "scenario_id": "scenario_030",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "a9bf7008e7073c1a89828db46c66567c4e5045e16f1bb3e76d90d6d0ff5935f4",
+   "new": "The answer is $0. The head earned $13,000 in wages. The standard deduction for a single person is $16,100 in 2026, so none of the pay is taxed. The $12,000 of financial assistance isn't taxed. The reference takes the $5,000 of educational assistance as untaxed too, as with a tax-free grant or a gift. As a taxable grant it would bring income to $18,000, and the tax on the $1,900 above the deduction would be $190 by the exact rates or $191 by the IRS's tax table. The question leaves open what kind of help it was, so both count too.",
+   "reason": "The question lists $30,000: $13,000 of wages, $12,000 of financial assistance and $5,000 of educational assistance. The text leaves out $17,000 without a word, and the $5,000 is the very item that the open fact is about. The household's SNAP text counts $25,000 and its WIC text $30,000.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_030",
+   "variable": "head_wic_eligible",
+   "old_sha256": "6aeb07ac7d926a299c27ce05f12e674c0f9811b802e358d49ed71a0ee0037b19",
+   "new": "The answer is yes. WIC serves pregnant women, and the head is pregnant. WIC can count the expected baby as part of the family, so the income limit for two people applies. That is 185 percent of the poverty line, or $40,034 a year from July 2026. The head has $13,000 of wages. Even with all $12,000 of financial help and $5,000 of help with education added, income is $30,000, under the limit. WIC also needs a finding that the person is at nutritional risk. The reference takes the finding as made, as the benchmark does for anyone who meets WIC's other rules. The question doesn't list one, and without it the head can't get WIC, so no counts too.",
+   "reason": "The prompt lists no Medicaid and no years in the US, and it says not to infer health coverage. WIC's eligibility rules (7 CFR 246.7(c)) have no five-year test.",
+   "states": 1
+  },
+  {
+   "scenario_id": "scenario_030",
+   "variable": "snap",
+   "old_sha256": "572420bbd10f4a6a488af0a50f4b493a8fae43fb16a4c3d04309c8ee2ddef084",
+   "new": "The answer is $288.00. That is $24 a month. The head's $13,000 of wages is $1,083.33 a month. The reference takes the $12,000 of financial assistance as regular cash, which SNAP counts, and leaves out the $5,000 for education. Income is then $2,083.33 a month, under Texas's limit of $2,151.88. SNAP takes off a fifth of the wages, $216.67, and a $209 standard deduction. It expects 30 percent of the rest to go to food, which rounds up to $498. That is more than $298, the most that one person can get, so the head gets the minimum. The reference uses July's figures all year. The question leaves open how the help was paid and which amounts to use from October, so other answers count too.",
+   "reason": "$298 and $24 are the most and the least for one person only through September 2026; from October they are $306 and $25 (USDA, fiscal 2027). The text gives both for each month of the year, so the accepted $291 looks wrong, although the record leaves the October amounts open.",
+   "states": "$288.00"
+  },
+  {
+   "scenario_id": "scenario_031",
+   "variable": "snap",
+   "old_sha256": "b6cf6df5617e3917e7777dd3d486dbfa638d9f38d5bdd4ef5d20f7ff0507af46",
+   "new": "The answer is $288.00. That is $24 a month, the least that SNAP pays one person who qualifies. The head's income is $1,987.75 a month: $9,445 a year of Social Security, $13,608 of pension and $800 from an IRA. California takes households with income up to twice the poverty line, about $2,608 a month here until October and $2,660 after. The $209 standard deduction leaves $1,778.75. SNAP expects 30 percent of that, about $534, to go to food. That is more than $298, the most that one person can get, so the head gets the least. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $291 counts too.",
+   "reason": "On the question's facts net income is $1,778.75 a month: $1,987.75 less the $209 standard deduction. The $1,611 needs a further $167.90, the usual Medicare Part B premium of $202.90 less $35. The question lists no such premium, and open_facts.md says that assuming one doesn't count in household 031.",
+   "states": "$288.00"
+  },
+  {
+   "scenario_id": "scenario_038",
+   "variable": "snap",
+   "old_sha256": "7923e1661aaa88bcdf04f7bd81aae2db5881765df9dd709ad918fad077525518",
+   "new": "The answer is $7,212.00. The head has $7,468 of wages and $15,525 of self-employment income, which is $22,993 a year or $1,916.08 a month. SNAP takes off a $223 standard deduction and 20 percent of earnings, or $383.22. That leaves $1,309.86, which rounds to $1,310. SNAP expects the household to spend 30 percent of that, $393, on food. The most that four people can get is $994 a month, so they get $601 in each of the 12 months. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $7,302 counts too.",
+   "reason": "The question's $7,468 and $15,525 make $22,993 a year, which is $1,916.08 a month, and the three figures that follow from it are off by 1 to 3 cents too. The answer doesn't change, because $1,309.86 also rounds to $1,310. The words also hold the $994 maximum for all twelve months, January through December. From October 2026 four people can get $1,023 (FNS, fiscal 2027), and the accepted $7,302 rests on that: $601 for nine months and $631 for three.",
+   "states": "$7,212.00"
+  },
+  {
+   "scenario_id": "scenario_043",
+   "variable": "snap",
+   "old_sha256": "f80ef763d5481fced1601749850f19d373e6a089258abc6e2e579e4733e5be5d",
+   "new": "The answer is $3,576.00. The head's wages and pensions come to $4,648 a year, or $387.33 a month. SNAP takes off a $209 standard deduction and a fifth of wages, $68.13. The head is 66, so medical costs over $35 a month come off too. The $4,500 of medical costs is $375 a month, which takes off $340. The deductions are more than the income, so none of it counts. The head gets the most that SNAP pays one person, $298 a month. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $3,600 counts too.",
+   "reason": "SNAP's maximum for one person is $306 from October 2026, so \"each month\" is false for the last three, and it makes the accepted $3,600 look wrong. The monthly income is off too: $4,648 a year is $387.33 a month and wages are $340.67, where the text has $387.35 and $340.68.",
+   "states": "$3,576.00"
+  },
+  {
+   "scenario_id": "scenario_045",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "108cfa9cce09053eef9356654949ffe504a9db2042e50735cc3ce21a4774aa04",
+   "new": "The answer is no. Michigan's Medicaid covers adults under 65 with income up to 138 percent of the poverty line, which is $22,024.80 a year for one person in 2026. The head earned $36,276, about 2.27 times the $15,960 poverty line. The question lists no disability, no pregnancy and no child in the home, which could open other routes. The reference takes the $21,208 health premium as paid by the employer, so all of the pay counts. The question leaves open whether the premium came out of pay before tax, which would leave $15,068 and bring the head under the limit, so yes counts too.",
+   "reason": "The question says nothing about the head coming from abroad or about 5 years in the country. The text tells a default of the engine as a fact about the household, and nothing was verified.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_046",
+   "variable": "payroll_tax",
+   "old_sha256": "9d9423f58899afb6b53f9372c796dfc669ea8528282f959c80e8b16f8c9fac87",
+   "new": "The answer is $7,038.00. The head earned $92,000 in wages, and nobody else in the household has pay. Workers pay 6.2 percent of their wages for Social Security, which is $5,704 here. They pay 1.45 percent for Medicare, which is $1,334. The two together make the answer. The $3 of interest isn't wages, so it adds nothing. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, so $5,415.59, $6,120 and $6,333.59 count too.",
+   "reason": "Workers pay 1.45 percent for Medicare (2.9 percent is the worker's and employer's shares together), and it goes by the $92,000 of wages. 2.9 percent of $92,003 would be $2,668, and the text's own figure is $1,334.",
+   "states": "$7,038.00"
+  },
+  {
+   "scenario_id": "scenario_046",
+   "variable": "state_income_tax_before_refundable_credits",
+   "old_sha256": "1e6cd5ca2d7a1cae95067cf2fc183105314e727359c45e4bc23beef0034659e8",
+   "new": "The answer is $2,739.14. The head's wages and the couple's interest come to $92,003. The reference takes the standard deduction, which is $12,700 for a couple in Oklahoma. The state also takes off $1,000 for each of the four people, which leaves $75,303 taxable. The tax on that by Oklahoma's 2026 rates is $2,959.14. A credit of 5 percent of the $4,400 federal child tax credit takes off $220. The reference takes neither health premium as coming out of pay before tax. The question leaves open points such as how the premiums were paid, which deduction the household takes and whether the tax goes by the exact rates or the state's printed tax table, so other answers count too.",
+   "reason": "The $75,303 comes from the $12,700 standard deduction: $92,003 - $4,000 - $12,700. With $22,429.78 itemized it would be $65,573.22. The first reading takes the standard deduction, so the text names the wrong one and its sum doesn't add up.",
+   "states": "$2,739.14"
+  },
+  {
+   "scenario_id": "scenario_049",
+   "variable": "payroll_tax",
+   "old_sha256": "5d1306c27a3fb89831746399c70bc454b0fa8e90c6904f2cd66a78c474a0f615",
+   "new": "The answer is $15,134.50. The spouse earned $253,000 in wages, overtime included, and the head has no pay. Workers pay 6.2 percent for Social Security on wages up to $184,500, which is $11,439. They pay 1.45 percent for Medicare on all wages, which is $3,668.50. A couple filing jointly also pays the Additional Medicare Tax, 0.9 percent of wages above $250,000. That is $27 on the last $3,000. The three together make the answer. The reference takes neither the $16,408 nor the $4,800 health premium as coming out of pay before tax. The question leaves that open, so $14,799.98, $14,869.58 and $15,037.90 count too.",
+   "reason": "The Additional Medicare Tax starts at $250,000 for a married couple filing jointly, by law and with no proportional adjustment (IRS Topic 560). $27 is 0.9 percent of the $3,000 above $250,000.",
+   "states": "$15,134.50"
+  },
+  {
+   "scenario_id": "scenario_051",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "29a9bf9d5fd04af3010ad9211a7a41bea3a8dde77bd997394e0daa4cfe7a2ffc",
+   "new": "The answer is $2,620.00. The head has $40,000 of wages and $180 of capital gains, or $40,180. The $16,100 standard deduction leaves $24,080 of taxable income. Gains reported without Schedule D are taxed like long-term gains, at 0 percent for a single person with taxable income up to $49,450. That leaves $23,900 for the ordinary rates. The first $12,400 is taxed at 10 percent, or $1,240, and the other $11,500 at 12 percent, or $1,380. The reference takes neither the $5,389 health premium nor the $3,000 one as coming out of pay before tax. The question leaves that open, and the tax can also go by the IRS's tax table, so other answers count too.",
+   "reason": "The prompt also lists $180 of capital gains, so gross income is $40,180 and taxable income is $24,080. The tax comes out the same because the rate on the $180 is 0 percent.",
+   "states": "$2,620.00"
+  },
+  {
+   "scenario_id": "scenario_051",
+   "variable": "payroll_tax",
+   "old_sha256": "516824bebc9fe6432de144210fe7ec3e97370282236cfbb554ba9fb0e0bfd093",
+   "new": "The answer is $3,060.00. The head earned $40,000 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $2,480 here. They pay 1.45 percent for Medicare, which is $580. The two together make the answer. The $180 of capital gains isn't wages, so it adds nothing. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, so $2,418.24, $2,647.74 and $2,830.50 count too.",
+   "reason": "The reason is false, since workers owe this tax on wages whoever heads the tax unit. \"Without any special exemptions or reductions\" also denies the open fact that a health premium may have come out of pay before tax, which lowers the taxed wages in three accepted answers.",
+   "states": "$3,060.00"
+  },
+  {
+   "scenario_id": "scenario_052",
+   "variable": "payroll_tax",
+   "old_sha256": "b4bf3f30ba553c4ac774f5b80aaae1ef18b914c15f34c83c09868b829b08ede5",
+   "new": "The answer is $20,939.00. The head earned $500,000 in wages, and the spouse has no pay. Workers pay 6.2 percent for Social Security on wages up to $184,500, which is $11,439. They pay 1.45 percent for Medicare on all wages, which is $7,250. A couple filing jointly pays another 0.9 percent on wages above $250,000, which is $2,250 here. The three together make the answer. Interest, dividends and capital losses don't change it. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, so $20,440.61, $20,558.11 and $20,821.50 count too.",
+   "reason": "The extra 0.9 percent goes by wages over $250,000 (IRS Topic 560), here $500,000. The $478,826 is wages with interest and dividends added and capital losses taken off. It triggers nothing, and 0.9 percent of what it has above $250,000 is $2,059.43, not the $2,250 in the text.",
+   "states": "$20,939.00"
+  },
+  {
+   "scenario_id": "scenario_054",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "c2147fb78f7e109c0bc86918cfd0ee5983e4ee25fe7df3b0471613ed28d81d1d",
+   "new": "The answer is $8,365.56. Two credits make it up. The head has $17,100 from self-employment. Half of the self-employment tax, $1,208.08, comes off, so earnings are $15,891.92. At this level a parent of two gets an earned income credit of 40 percent of that, or $6,356.77. The head owes no income tax, so the child tax credit is paid out. That part is 15 percent of earnings above $2,500, or $2,008.79, which is under its limit of $1,700 a child. The reference works out the earned income credit from the law's percentages. The IRS's credit table gives one amount for each $50 band of income. The question doesn't say which to use, so $8,358.79, by the table, counts too.",
+   "reason": "The prompt lists $17,100 of self-employment income, and both credits are worked out from it.",
+   "states": "$8,365.56"
+  },
+  {
+   "scenario_id": "scenario_054",
+   "variable": "snap",
+   "old_sha256": "b8ebe5204de9913d0ab23f581d9811f078acc392f2e99894296f0825b06bb37a",
+   "new": "The answer is $6,060.00. That is $505 a month. The head's $17,100 from self-employment is $1,425 a month. North Carolina gives SNAP to people with income up to twice the poverty line, whatever they have in the bank, so the family qualifies. SNAP takes off a fifth of earnings, $285, and a $209 standard deduction, which leaves $931. It expects 30 percent of that to go to food, which rounds up to $280. Three people can get at most $785, and that less $280 is $505. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $6,138 counts too.",
+   "reason": "$785 is the most for three people only through September 2026; from October it is $808, and the standard deduction is $217 in place of $209 (USDA, fiscal 2027). The text gives $785 and $505 for each month, January through December, so the accepted $6,138 looks wrong, although the record leaves the October amounts open.",
+   "states": "$6,060.00"
+  },
+  {
+   "scenario_id": "scenario_057",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "5471259b66cbc729f23571dc724b117e64d5c3ae7249165f8e88eb879136bab1",
+   "new": "The answer is $664.00. All of it is the federal earned income credit for a couple without children. The head earned $10,400 from self-employment. Half of the self-employment tax comes off that, which leaves $9,665.26 of earnings for the credit. The credit reaches its largest amount at $8,680 of earnings. For a couple it starts to fall only when income passes $18,140, so this household gets the largest amount. One spouse has to be at least 25 and under 65, and the head is 43. The reference takes the largest credit as the IRS prints it, in whole dollars. The law's percentage, 7.65 percent of $8,680, gives $664.02. The question leaves open which of the two to use, so that amount counts too.",
+   "reason": "The question lists $10,400 of self-employment income and $38 of disability benefits, $10,438 in all. At $38,000 a couple without children would be past $26,820, where the credit ends (Rev. Proc. 2025-32).",
+   "states": "$664.00"
+  },
+  {
+   "scenario_id": "scenario_059",
+   "variable": "snap",
+   "old_sha256": "c3592031c80ae3438236ed9e683d75d53acb92f204a9bf130b386c835d6eae12",
+   "new": "The answer is $0. The couple's Social Security comes to $37,104 a year, and the head took $25,600 from an IRA. The reference takes that as a regular retirement payment, so SNAP counts it. At $62,704 they exceed Florida's gross income limit, at most $43,280 for two. Both are over 60, so SNAP also checks net income. But their $5,225.33 a month leaves over $5,000 after the $209 standard deduction and $15 of medical costs, far too much for two. Without the IRA money the couple gets SNAP's minimum, $288 for the year, or $291 with the new amounts that start in October. The question leaves open whether the $25,600 was a one-time cash-out of savings, which SNAP doesn't count as income, so both amounts count too.",
+   "reason": "The couple has no earnings. All of the $62,704 is Social Security ($37,104) and money from an IRA ($25,600), and the text never names the IRA money, the part that decides the answer.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_062",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "9b4c762e8b0262c69620b5bc92f5cad0417ae8af5328436e3b1e6b4e1aa29744",
+   "new": "The answer is $0. The reference takes the $28,800 of survivor benefits as a death benefit that isn't taxed. A pension of $11,280, farm rent of $4,793 and interest of $257 make $16,330. Half of the $21,312 from Social Security lifts that to $26,986. Social Security becomes taxable above $25,000 for a single person, and half of the $1,986 excess, $993, counts. Income is then $17,323. The standard deduction is $16,100, plus $2,050 for a single person of 65 or older, and that $18,150 covers all of it. As a taxed pension the survivor benefits would bring the tax to $4,328.39 by the exact rates or $4,327 by the IRS's tax table. The question leaves open what kind of plan paid them, so both count too.",
+   "reason": "The question lists $66,442 of income. The $37,642 leaves out the $28,800 of survivor benefits without a word, the very item that the open fact is about.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "dependent1_medicaid_eligible",
+   "old_sha256": "26e3cd88cc526b3daba07b4104d28e2de4359520d9a46687dabc47a9c8f50519",
+   "new": "The answer is yes. Dependent 1 is 27, and the question lists no income for them. The reference takes them as a relative of the couple other than their child. Medicaid counts such a relative apart from the couple, even if the couple claims them on the tax return. Wisconsin covers adults without children up to 100 percent of the poverty line, which is $15,960 a year for one person in 2026. With no income, dependent 1 is under it. The couple's own child would count in the family of five, whose $114,422 of income is far over the limit. The question doesn't say how they're related, so no counts too.",
+   "reason": "Wisconsin hasn't taken up the expansion. It covers adults without children up to 100 percent of the poverty line, under a federal waiver. Medicaid.gov's table and the state's own page both say so.",
+   "states": 1
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "dependent2_medicaid_eligible",
+   "old_sha256": "fdb433ab8b7981fa1ace8047a8b1db3d80319abe5338e1d89b74c1ce81e665da",
+   "new": "The answer is no. Dependent 2 is 18. The reference takes them as the couple's own child, so Medicaid counts them in the family of five. The family has $97,295 of wages, $20,000 from a 401(k) and $19,350 of partnership income. The desired retirement contributions of $2,423, taken as made, a $16,800 farm loss and $3,000 of capital losses leave $114,422. That is about 296 percent of the $38,680 poverty line for five. Wisconsin's Medicaid limit for children aged 6 to 18 is 156 percent, or about $60,341. Another relative would count apart from them, with no income, and be under the limit. The question doesn't say how dependent 2 is related to the couple, so yes counts too.",
+   "reason": "The household's income in the first reading is $114,422, the figure in the release's federal tax text. The 2026 poverty line for five is $38,680, so the ratio is 2.96. The text also gives the couple's income as dependent 2's with no word that the record leaves the kinship open.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "payroll_tax",
+   "old_sha256": "743f7f222cfb8b1080dc87d80c998e5e467fc30c4360d84dfd66b07da6480b41",
+   "new": "The answer is $7,443.07. The head earned $97,295 in wages, and nobody else in the household has pay. Workers pay 6.2 percent of their wages for Social Security, which is $6,032.29 here. They pay 1.45 percent for Medicare, which is $1,410.78. The two together make the answer. The 6.2 percent stops at $184,500 of wages, far more than the head earned. Money put into a 401(k) owes these taxes too, so the retirement contributions don't change the answer. The reference takes none of the four health premiums as coming out of the head's pay before tax. The question leaves that open for each of them, so other answers count too.",
+   "reason": "The 2026 cap is $184,500. $168,600 was the cap for 2024.",
+   "states": "$7,443.07"
+  },
+  {
+   "scenario_id": "scenario_064",
+   "variable": "ssi",
+   "old_sha256": "e7b2cf613210448558a52607a5228722bc3b521d7fee0ef1e2582e1b782e050b",
+   "new": "The answer is $0. Supplemental Security Income (SSI) is for people with little income who are 65 or older, blind or disabled. Dependent 1 is the only person here whom the question calls disabled, and nobody is blind or 65. SSI has a medical test of its own, and the question doesn't say whether the disability meets it. The reference takes the disability as falling short of it, so nobody gets SSI. If it meets the test, dependent 1 can get SSI. The amount then depends on whether they pay their share of food and shelter and on whether Wisconsin's supplement counts. The question leaves all of this open, so other answers count too.",
+   "reason": "The prompt says that dependent 1 is disabled. The record leaves open whether that meets SSI's standard, and four amounts above zero are accepted.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_066",
+   "variable": "snap",
+   "old_sha256": "c2002f63425ed471bfe5779331fc013aaf1b29e2a7011ad4d2b4fc0a56a9819d",
+   "new": "The answer is $3,576.00. That is $298 a month for twelve months, the most that SNAP pays one person by the figures in force through September 2026. The head earned $520 in the year, which is $43.33 a month. The $209 standard deduction is more than that, so SNAP counts no income and pays the full amount. Virginia sets no limit on assets for SNAP, so the $14,000 in the bank doesn't matter. The head usually works 40 hours a week, which meets the work rules. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $3,600 counts too.",
+   "reason": "The maximum for one person is $298 only through September 2026 and $306 from October (USDA's fiscal 2027 table). The text calls $298 the maximum in every month, so the accepted $3,600 looks wrong, although the record leaves the October figures open.",
+   "states": "$3,576.00"
+  },
+  {
+   "scenario_id": "scenario_067",
+   "variable": "dependent1_medicaid_eligible",
+   "old_sha256": "f78946d2fc14f8570e352d197a641f8c765b298b2e7046b39be939f0a542f137",
+   "new": "The answer is yes. Dependent 1 is 23 and gets $10,800 a year of disability benefits. The reference takes it that an employer paid for the plan, so the benefits are taxed and count as income. It also takes it that nobody can claim dependent 1 on a tax return, so Medicaid counts dependent 1 alone. Indiana covers adults under 65 with income up to 138 percent of the poverty line, which is $22,024.80 a year for one person in 2026. Dependent 1 is under that. If dependent 1 is the couple's child and the benefits aren't taxed, Medicaid adds the couple's $87,302 of income, which is far over the limit. The question leaves these points open, so no counts too.",
+   "reason": "The first reading counts dependent 1's $10,800 of disability benefits as taxed income, about 0.68 times the $15,960 poverty line. It is zero only in the reading where the worker paid for the plan.",
+   "states": 1
+  },
+  {
+   "scenario_id": "scenario_067",
+   "variable": "ssi",
+   "old_sha256": "87dcb8297582e14c4a4dd2206e7e01a27234b9e5c0e578251b3a761695a21d9f",
+   "new": "The answer is $0. The head is 60 and the spouse is 58, both under SSI's age of 65, and the question doesn't list either as blind or disabled. Dependent 1 is 23 and is listed as disabled. SSI has a medical test of its own for that. The reference takes the disability as falling short of it, so nobody gets SSI. If dependent 1 meets the test and pays a share of the food and shelter, the full federal rate applies, $11,928 a year. SSI takes off the $10,800 of disability benefits, less $240 that it doesn't count, which leaves $1,368. The question leaves both points open, so that amount counts too.",
+   "reason": "The prompt says that dependent 1 is disabled. The record leaves open whether that disability meets SSI's standard, and the accepted $1,368 rests on it.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_070",
+   "variable": "payroll_tax",
+   "old_sha256": "b344401f4651befd5a13022eae4bd4424c2a55229b3ec2669804c7cdfa959628",
+   "new": "The answer is $2,907.00. The head earned $38,000 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $2,356. They pay 1.45 percent for Medicare, which is $551. The two together make the answer. The Social Security tax stops at $184,500 of wages, far more than the head earned. The $100 of interest isn't pay, so it adds nothing. Money put into a 401(k) owes these taxes too, so the retirement contributions don't change the answer. The reference takes the $300 health premium as paid by the employer, or by the household with money already taxed. The question leaves open whether it came out of the head's pay before tax, so $2,884.05 counts too.",
+   "reason": "Payroll tax falls on wages, whoever earns them; being the head has no part in it. \"Without any ... reductions\" also denies the reading in which the $300 premium came out of pay before tax, which gives the accepted $2,884.05.",
+   "states": "$2,907.00"
+  },
+  {
+   "scenario_id": "scenario_071",
+   "variable": "state_refundable_credits",
+   "old_sha256": "cb52052a6fe9aab4b2af177db5ac797b2076ec627b21cd21540fd97b5495dde4",
+   "new": "The answer is $0. New York pays some credits even to people who owe no income tax. The question lists no pay, no children and no rent or property tax, so the state's credits for those don't apply. The state also has a school tax credit for people who live in New York City, at incomes up to $250,000. The question names the state and no city. The reference takes the head as living outside the city, so they don't get it. The question leaves open whether the head lives in the city, where the credit is $62.50 in the state's law or $63 in the state's printed table, so both of those count too.",
+   "reason": "The record accepts $62.50 and $63: a head who lives in New York City gets the state's school tax credit at this same income (its limit is $250,000). The text says that New York has no refundable credit for this household.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_073",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "7120b949c8715d39f52b8a61192c036363fe45ae0f623f7a25ae725192e7cac9",
+   "new": "The answer is $0. The head has $22,646 of Social Security disability benefits and a $3,108 pension. Half of the benefits plus the pension comes to $14,431. That is under $25,000, so federal tax counts none of the benefits. The pension is the only income, and the $16,100 standard deduction is larger, so no taxable income is left. The reference leaves out the extra 10 percent tax on early retirement withdrawals, which the tax return adds later, or takes one of its exceptions as lifting it. With that tax the amount is $74.11, or $64.11 if the $100 of over-the-counter spending bought medical supplies or insulin. The question leaves these points open, so both amounts count too.",
+   "reason": "Adjusted gross income is the $3,108 pension: the head has no pay, so there is no deductible IRA contribution, and the accepted $74.11 works only with $3,108. The text also sets the 10 percent tax on early withdrawals (qualified_retirement_penalty) at $0 as a settled fact, while $74.11 and $64.11 with that tax count.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_073",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "e6a175beb7308bfded24634437685321b5586837fe6f80e59515cd33fbcd7fed",
+   "new": "The answer is no. The head is 57, and Medicare starts at 65 for most people. It starts sooner for people who get Social Security disability benefits, once those benefits have run for 24 months. The head gets those benefits, $22,646 for the year. The reference takes them as having run for less than 24 months, so Medicare hasn't started. If they have run for 24 months or more, the head is eligible. The question leaves open when they began, so yes counts too.",
+   "reason": "The head gets $22,646 of Social Security disability benefits, and Medicare starts after 24 months of them. The record leaves open how long they have run, so \"other qualifying conditions\" denies the accepted yes.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_073",
+   "variable": "snap",
+   "old_sha256": "766a8c9618d9ca4764264dc6f73d3e366fafb57185bcd6ec457f874dcd5adcea",
+   "new": "The answer is $288.00. The head's Social Security and pension come to $25,754 a year, or $2,146.17 a month. The head gets Social Security disability benefits, so medical costs over $35 a month come off. The $2,600 premium is $216.67 a month, which takes off $181.67. The standard deduction takes off $209. That leaves $1,755.50. SNAP expects 30 percent of it, about $527, to go to food. That is over the $298 maximum for one person, so the head gets the minimum, $24 a month. Michigan allows income up to twice the poverty line, so the head qualifies. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $291 counts too.",
+   "reason": "$25,754 a year is $2,146.17 a month, not $2,146.13. The $298 and $24 hold only through September: from October 2026 the maximum is $306 and the minimum $25. The text goes on to say that October comes \"without changing the $24 benefit\", which denies the accepted $291.",
+   "states": "$288.00"
+  },
+  {
+   "scenario_id": "scenario_074",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "96defced9c0e980296da93a13d950ad9c3507bfb22466588215771c0e60ccf25",
+   "new": "The answer is $0. The head has $33,640 of Social Security disability benefits, a $3,026 tax refund and a $384 taxable withdrawal from an IRA. The $11,228 pension is tax-exempt. Half of the Social Security plus the refund and the withdrawal is $20,230. A single person's benefits aren't taxed until that sum passes $25,000. So at most $3,410 is income for tax, and the $16,100 standard deduction covers it. The reference leaves out the extra 10 percent tax on early retirement withdrawals, which the tax return adds later. The question leaves open whether that tax counts and whether the head's disability lifts it, so $38.40, which is 10 percent of the $384, counts too.",
+   "reason": "The record accepts $38.40, the 10 percent tax on the $384 IRA withdrawal, which is due at any income. The text gives that tax as $0 and says that at this income no federal income tax can be due, so it settles both points that the record leaves open.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_074",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "3b9de6637ce6b05aca2801a75b7a9ecce819f2456be4ea8892e54732d46c58b0",
+   "new": "The answer is no. The head is 54, and Medicare starts at 65 for most people. It starts sooner for people who get Social Security disability benefits, once those benefits have run for 24 months. The head gets $33,640 of them in 2026. The reference takes them as having run for less than 24 months, so Medicare hasn't started. If they have run for 24 months or more, the head is eligible. The question leaves open when they began, so yes counts too.",
+   "reason": "The question lists Social Security disability income, and 42 U.S.C. 426(b) gives Medicare to people under 65 after 24 months of it. The record accepts yes. The text leaves that route out and rules Medicare out by age alone.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_077",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "fd8a11103fb004974403c42c0d1a2e968db425240c71576eaf1b10c1b2ba54d3",
+   "new": "The answer is $0. The head has no children, and the earned income credit for a single person without children ends at $19,540 in 2026. The law goes by earnings or income, whichever is higher. The head earned $26,006, which is over that. The $7,968 of capital losses doesn't help, because losses don't lower earnings. The reference takes the $8,389 health premium as paid by the employer, or by the household with money already taxed. If it came out of pay before tax, earnings would be $17,617. The credit would be $147.09 or $147.11 by the law's percentages, depending on how the largest credit is rounded, or $146 by the IRS's credit table. The question leaves that open, so those three count too.",
+   "reason": "The text gives $18,039 as the income level. At that income a single person without children does get the earned income credit, which ends at $19,540 in 2026. The head gets none because the law goes by the higher of earnings and income, and earnings are $26,006.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_077",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "2ff8887b7944df9ee3730d7d1b5a555f1f21573b01b093b86736b4ed1ff640dd",
+   "new": "The answer is no. Louisiana's Medicaid covers adults under 65 with income up to 138 percent of the poverty line, which is $22,024.80 a year for one person in 2026. The head earned $26,006. Tax law lets $3,000 of the $7,968 in capital losses come off, which leaves $23,006, about 1.44 times the $15,960 poverty line. The question lists no disability, no pregnancy and no child in the home, which could open other routes. The reference takes the $8,389 health premium as paid by the employer, or by the household with money already taxed. The question leaves open whether the premium came out of pay before tax, which would leave $14,617 and bring the head under the limit, so yes counts too.",
+   "reason": "The question says nothing about the head coming from abroad. The text tells a default of the engine as a fact about the household.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_077",
+   "variable": "snap",
+   "old_sha256": "8f307946e1528d613a40ea6eb7d26cbfbc5654189730e8a5af993fc8693e32ea",
+   "new": "The answer is $288.00. The head earned $26,006 in wages, which is $2,167.17 a month. Louisiana gives SNAP to people with income up to 200 percent of the poverty line, or $2,608.33 a month for one person, so the head qualifies. SNAP takes off a fifth of wages and a $209 standard deduction, and it expects 30 percent of the rest to go to food. Here that is more than $298, the most that one person can get. The head gets the minimum, $24 a month, all year. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $291 counts too.",
+   "reason": "The benchmark now accepts a year worked out with the new amounts from October, $291. The text says that the benchmark applies the fiscal 2026 schedule all year, which makes $291 look wrong.",
+   "states": "$288.00"
+  },
+  {
+   "scenario_id": "scenario_079",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "a85c14b752488abbebc0e5c4b599a48f746613100173397dba76d190fadc7f2c",
+   "new": "The answer is no. The head is 58, and Medicare starts at 65 for most people. It starts sooner for people who get Social Security disability benefits, once those benefits have run for 24 months. The head gets $7,560 of them in 2026. The reference takes them as having run for less than 24 months, so Medicare hasn't started. If they have run for 24 months or more, the head is eligible. The question leaves open when they began, so yes counts too.",
+   "reason": "People under 65 get Medicare after 24 months of Social Security disability benefits (42 CFR 406.12). The head gets $7,560 of them, and the record leaves open for how long, so yes is accepted.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_079",
+   "variable": "snap",
+   "old_sha256": "f8a57c2e65ac64df5032d58183df16271285ea5f9ff9e7a77dfa5a3785d4cee0",
+   "new": "The answer is $2,376.00. That is $198 a month. The head's $7,560 of Social Security is $630 a month. The question lists no Supplemental Security Income (SSI). The reference counts the $881 a month of it that the couple would get, so income is $1,511. SNAP takes off a $209 standard deduction and Arizona's $145 for medical costs, which leaves $1,157. It expects 30 percent of that to go to food, which rounds up to $348. Two people can get at most $546, and that less $348 is $198. The reference holds the amounts published by July 3, 2026, through December. The question leaves open whether SNAP counts the SSI and which amounts to use from October, so other answers count too.",
+   "reason": "$546 and $24 are the most and the least for two people only through September 2026; from October they are $562 and $25 (USDA, fiscal 2027). The text gives both for every month, so the accepted $2,445 looks wrong, although the record leaves the October amounts open.",
+   "states": "$2,376.00"
+  },
+  {
+   "scenario_id": "scenario_084",
+   "variable": "head_medicare_eligible",
+   "old_sha256": "7b5a6251018e0ef6a07523f7af0018f553dcff1f6890c454c81302900b3eb066",
+   "new": "The answer is no. The head is 62, and Medicare starts at 65 for most people. It starts sooner for people who get Social Security disability benefits, once those benefits have run for 24 months. The head receives those benefits, $24,828 for the year, and is listed as disabled and blind. The reference takes the benefits as having run for less than 24 months, so Medicare hasn't started. If they have run for 24 months or more, the head is eligible. The question leaves open when they began, so yes counts too.",
+   "reason": "The question lists the head as disabled and blind, with $24,828 of Social Security disability income. The record leaves open whether those benefits have run for 24 months, and accepts yes if they have.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_086",
+   "variable": "payroll_tax",
+   "old_sha256": "a8823d1ddf153b2226bfcfae3d91f4d18038409a768855642bfd6d3e2992e374",
+   "new": "The answer is $4,743.00. The head earned $62,000 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $3,844 here. They pay 1.45 percent for Medicare, which is $899. The two together make the answer. Another 0.9 percent for Medicare starts above $200,000 of wages for a head of household, so it doesn't apply. The head's Social Security benefits aren't wages, so they add nothing. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, so $3,120.59, $3,239.93 and $4,623.66 count too.",
+   "reason": "The $899 is 1.45 percent of $62,000. The extra 0.9 percent starts at $200,000 of wages for a head of household (IRS Topic 560). 2.35 percent would be $1,457.",
+   "states": "$4,743.00"
+  },
+  {
+   "scenario_id": "scenario_088",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "f0d0fc1ff5c68492bd957dc76ad755aa16536b3b89e520daec062a0ca50963d2",
+   "new": "The answer is $0. The head's income is at most $24,035: $18,577 of wages, $2,733 of unemployment benefits, a $1,862 pension, $188 of interest and dividends and the $675 tax refund. The itemized deductions come to more than that. They are $10,777 of mortgage interest, $10,037 of property tax and $4,940 of gifts to charity less 0.5 percent of income, or about $25,634 in all. So no income is left to tax. The reference leaves out the extra 10 percent tax on early retirement withdrawals, which the tax return adds later. The question leaves open whether that tax counts, and on the $1,862 pension it is $186.20, so that amount counts too.",
+   "reason": "The 2026 standard deduction is $16,100, or $18,150 with the $2,050 for a blind single person, and $23,359.76 is above both. The tax is zero because the itemized deductions come to more than the income. The text also gives the early withdrawal penalty as $0 with no word that the record leaves it open.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_091",
+   "variable": "payroll_tax",
+   "old_sha256": "6092ce600eb8190a108142175f8a3c898f01925522ea4cb39f5f903e30c57b40",
+   "new": "The answer is $2,065.50. The head earned $27,000 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $1,674.00 here. They pay 1.45 percent for Medicare, which is $391.50. The two together make the answer. The dividends, interest and capital gains aren't wages, so they add nothing. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, so $1,423.74, $1,561.44 and $1,927.80 count too.",
+   "reason": "The listed income is $37,152; the text leaves out the $1,170 of capital gains. Its last sentence also gives a false reason (\"classified as a tax unit head\") and says \"without any special exemptions or adjustments\", which denies that a premium may have come out of pay before tax.",
+   "states": "$2,065.50"
+  },
+  {
+   "scenario_id": "scenario_093",
+   "variable": "dependent1_medicaid_eligible",
+   "old_sha256": "d64caab779e35bd04d4459b5bba2d6f50024f793f5f6bc748b33288ae0363d71",
+   "new": "The answer is no. Dependent 1 is 27 and earned $45,000. Missouri covers adults under 65 with income up to 138 percent of the poverty line, which is $22,024.80 a year for one person in 2026. Dependent 1's income is 2.82 times the poverty line, so that coverage is out. Missouri also covers workers with disabilities under its Ticket to Work program, which has a disability standard of its own. The question lists dependent 1 as disabled, but the reference takes the disability as falling short of that standard. If they meet it, the listed income and resources allow the coverage. The question leaves that open, so yes counts too.",
+   "reason": "The prompt lists dependent 1 as disabled, and the record leaves open whether they meet the disability standard of Missouri's Ticket to Work coverage. If they do, yes counts.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_093",
+   "variable": "payroll_tax",
+   "old_sha256": "48fa6350f536b96902fc12d43b6a219d911060c40efe94c0c5b7ba8863b08eb5",
+   "new": "The answer is $12,469.50. Three people here have wages: the head with $53,000, the spouse with $65,000 and dependent 1 with $45,000. That is $163,000. Workers pay 6.2 percent of their wages for Social Security, which is $10,106.00 for the three. They pay 1.45 percent for Medicare, which is $2,363.50. The two together make the answer. The 6.2 percent stops at $184,500 of wages for each person, and none of them earned that much. The reference takes none of the health premiums as coming out of pay before tax. A premium that did would lower the wages that are taxed. The question leaves that open for each premium, so other answers count too.",
+   "reason": "Workers pay 1.45 percent for Medicare. The text's own $2,363.50 on $163,000 of wages is 1.45 percent.",
+   "states": "$12,469.50"
+  },
+  {
+   "scenario_id": "scenario_095",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "4d921fc8e13dcdb7c7ffb5953d438f1a149c874ed62d2493562517f7b8c75f5f",
+   "new": "The answer is no. New Jersey's Medicaid for people of 65 or older covers one person with income up to the poverty line, which is $1,330 a month in 2026. The head is 73. Social Security pays $14,022 a year and the 401(k) $11,385. Together that is $2,117.25 a month, far over the limit, even without the $4,198 from self-employment. The reference takes the 401(k) money as a regular retirement payment, which counts as income. The question leaves that open, and a one-time cash-out of savings doesn't count, which brings the head's countable income under the limit, so yes counts too.",
+   "reason": "The head is 73, and New Jersey's Medicaid covers people of 65 or older, so the head does meet a category and income alone decides. The question says nothing about 5 years in the country. The $29,605 also counts the 401(k) money as settled, while the record accepts a one-time cash-out, and yes.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_095",
+   "variable": "snap",
+   "old_sha256": "3f4ebe3c3a62d8aef7d2f6003768fe946fcb86fcfad1038d3957991d5b8755b2",
+   "new": "The answer is $0. Social Security of $14,022, a 401(k) payment of $11,385 and $4,198 from self-employment make $2,467.08 a month. New Jersey gives SNAP to people with income up to 185 percent of the poverty line. For one person that is $2,412.71 a month, and $2,460.50 from October, so the head is over it. The ordinary rules hold someone of 73 to a limit on income after deductions, $1,305 a month. Social Security and the 401(k) alone leave $1,908.25 after the $209 standard deduction. The reference takes the 401(k) money as a regular payment, which SNAP counts. The question leaves that open, and with a one-time cash-out, which SNAP doesn't count, the head gets New Jersey's $95 minimum each month, so $1,140 counts too.",
+   "reason": "For someone of 60 or older, being over the gross limit doesn't end the matter: the ordinary rules test only income after deductions (7 CFR 273.9(a), and New Jersey's own page says so). \"All pathways converge\" denies the accepted $1,140, where the 401(k) money was a one-time cash-out.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_099",
+   "variable": "payroll_tax",
+   "old_sha256": "d525996b3df8fdfb383bc32959a90a9fb0998cc4657867a9e002a4e63572674b",
+   "new": "The answer is $14,767.50. The head earned $85,000 in wages and the spouse $80,000, or $165,000 together. Workers pay 6.2 percent for Social Security, each on wages up to $184,500, which is $10,230 for the two. They pay 1.45 percent for Medicare, which is $2,392.50. California adds 1.3 percent for its disability insurance, which is $2,145. The three together make the answer. The reference takes none of the four health premiums as coming out of pay before tax. The question leaves that open, and any premium that did would lower the tax, so other answers count too.",
+   "reason": "$168,600 was the limit for 2024. For 2026 it is $184,500 for each worker (IRS Publication 15 for 2026).",
+   "states": "$14,767.50"
+  },
+  {
+   "scenario_id": "scenario_101",
+   "variable": "payroll_tax",
+   "old_sha256": "eac6ddbcc278a90ff08de19b449cf0986353c7d3bdc7576087bb42d55d4b3822",
+   "new": "The answer is $7,879.50. The head earned $103,000 in wages. Workers pay 6.2 percent of their wages for Social Security, which is $6,386.00 here, and 1.45 percent for Medicare, which is $1,493.50. The Social Security tax stops at $184,500 of wages in 2026, above this pay. The extra 0.9 percent for Medicare starts at $200,000 for a single person, so none is due. The reference takes the $1,920 health premium as paid by the employer, or by the household with money already taxed. The question leaves open whether the premium came out of pay before tax, and if it did, the tax is $7,732.62, so that counts too.",
+   "reason": "The reason is false: workers owe this tax on wages, whoever heads the tax unit. The $101,830 also leaves out the $2,308 of tax-exempt pension that the question lists, and the tax goes by the $103,000 of wages.",
+   "states": "$7,879.50"
+  },
+  {
+   "scenario_id": "scenario_102",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "9b742f3ed8466a5b077450f77a7a95a783892fd9ac752420d2612bbdde498afd",
+   "new": "The answer is no. North Carolina's Medicaid covers adults under 65 with income up to 138 percent of the poverty line, which is $29,863.20 a year for two people in 2026. The couple's income is $87,201, almost three times that. The state also has Medicaid coverage for workers with disabilities. Its income limit applies to unearned income, and the question lists none for the head. But the disability has to meet the program's medical standard. The question says that the head works and is disabled, and the reference takes the disability as falling short of that standard. The question leaves open whether it meets the standard, so yes counts too.",
+   "reason": "North Carolina's Medicaid for workers with disabilities limits unearned income and sets no cap on pay for eligibility (G.S. 108A-66.1(c)), so $87,201 of pay doesn't rule it out. The record accepts yes. The question lists the head as disabled and working, and the text passes over it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_102",
+   "variable": "spouse_medicaid_eligible",
+   "old_sha256": "3553721d92f2681c697c3f5ef59abd2c3c9d7b37fd5b8e941103669a5485c2cd",
+   "new": "The answer is no. North Carolina's Medicaid covers adults under 65 with income up to 138 percent of the poverty line, which is $29,863.20 a year for two people in 2026. The couple's income is $87,201, almost three times that. The state also has Medicaid coverage for workers with disabilities. Its income limit applies to unearned income, and the question lists none for the spouse. But the disability has to meet the program's medical standard. The question says that the spouse works and is disabled, and the reference takes the disability as falling short of that standard. The question leaves open whether it meets the standard, so yes counts too.",
+   "reason": "The same as for the head: the state's Medicaid for workers with disabilities limits unearned income and sets no cap on pay for eligibility (G.S. 108A-66.1(c)). The record accepts yes. The question lists the spouse as disabled and working, and the text passes over it.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_104",
+   "variable": "snap",
+   "old_sha256": "f34e4fc5c1302dc8e580c55f37c3b43abee0c48f8675a257bbf32740892fddd5",
+   "new": "The answer is $0. The head's Social Security and veterans benefits come to $34,616 a year, or $2,884.67 a month, less a $209 standard deduction. The reference allows $877 for heat paid separately outside New York City and Long Island. With $540.33 of rent, housing costs $79.50 more than half of what's left. That comes off too, leaving $2,596.17. At the head's age, SNAP's limit is on income after deductions, at most $1,330 a month in 2026. The reference takes the $8,389 health premium as paid by the employer. By the new amounts from October, a head in New York City who paid it, and paid for heat apart from the rent, would get $25 a month. The question leaves these points open, so $75 counts too.",
+   "reason": "Income of $34,616 doesn't rule out SNAP by itself. The head is 72, and a household with someone of 60 or older is tested on income after deductions (7 CFR 273.9(a)). With the same income, $75 is accepted if the head lives in New York City and paid the premium.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_104",
+   "variable": "state_refundable_credits",
+   "old_sha256": "fb5c8012c1bd25b8cff0ef4019c05a129b6ae14d8afedc6329998cf899ded95a",
+   "new": "The answer is $0. New York's real property tax credit can pay a renter of 65 or older up to $375. A renter can't get it if rent, not counting heat, gas and electricity, averages more than $450 a month. The head pays $6,484 a year, or about $540 a month. The reference takes that as rent for the home alone, so it is over the limit. The state also has a school tax credit for people who live in New York City. The reference takes the head as living outside the city, so they don't get it. The question leaves open which utilities the rent covers and where the head lives, so other answers count too.",
+   "reason": "The record leaves open what the rent includes and where in New York the head lives. Five amounts above zero are accepted, from $62.50 to $438.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_108",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "7ededd325f12261f9597347c133df60a964f1992bd4b6ea51ea4d75adb071d07",
+   "new": "The answer is no. The head is 85, past the age limit of Wisconsin's coverage for adults with low income. The state's Medicaid for people who are aged, blind or disabled stops at $1,330 a month for one person. The head gets $1,077.83 a month from Social Security and earns $638. Medicaid counts less than half of the pay, $286.50. That puts the head over the limit even without the $866 a month of survivor benefits. Wisconsin also covers disabled adults of any age who work, with income under 250 percent of the poverty line. The reference takes the head's disability as falling short of that program's medical standard. The question leaves that open, so yes counts too.",
+   "reason": "The question says nothing of the head coming from abroad; the 5 years are an engine default told as a fact about the household. Income of 1.29 times the guideline also opens no route in Wisconsin at 85: coverage by income alone is for people under 65.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_108",
+   "variable": "snap",
+   "old_sha256": "53aa8f1ae356f78575e545e2f3c2a3705e166b404cd3522c8da4f05076f47775",
+   "new": "The answer is $288.00. That is $24 a month, the least that SNAP pays one person. Wages, Social Security and survivor benefits come to $2,581.83 a month, under Wisconsin's limit of twice the poverty line. SNAP takes off 20 percent of the pay, a $209 standard deduction and $6.67 of medical costs, which leaves about $2,239. It expects 30 percent of that, about $672, to go to food. That is more than $298, the most for one person. SNAP pays more than the least only if the survivor benefits were one insurance payment and the rent leaves out heat. The reference takes at least one of these as untrue. It holds the amounts published by July 3, 2026, through December. The question leaves these open, so other answers count too.",
+   "reason": "On the question's facts net income is about $2,239 a month and 30 percent of it about $672. The $2,036 also takes off the usual $202.90 Medicare Part B premium, which the question doesn't list.",
+   "states": "$288.00"
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "child3_wic_eligible",
+   "old_sha256": "334830512fbc20b7358557a4aa6d561507a18177071c254611b195e61e253626",
+   "new": "The answer is yes. WIC covers children until their fifth birthday, and child 3 is under one. The family's income can be at most 185 percent of the poverty line, which is $71,558 a year for five people from July 2026. The head's $30,000 from self-employment is well under that. WIC also needs a finding that the person is at nutritional risk, and the reference takes that finding as made for child 3. The question doesn't list one, and if nobody in the family has one, child 3 can't get WIC, so no counts too.",
+   "reason": "The text settles that neither adult is a new mother. The record leaves open whether the head or the spouse gave birth to child 3, and accepts yes for either one's WIC.",
+   "states": 1
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "d92c903aee6458533509d3811183a9957f28f7a0626e3cce2ba3be1798754ebe",
+   "new": "The answer is $12,038.09. Two credits make it up. The head has $30,000 from self-employment, and half of the $4,238.87 self-employment tax comes off, which leaves $27,880.57 of earnings. The earned income credit for three children reaches its largest amount, $8,231, at $18,290 of earnings and starts to fall only above $31,160 for a couple. The couple owes no income tax, so the child tax credit is paid as a refund. That refund is 15 percent of earnings above $2,500, which is $3,807.09. The reference takes the largest earned income credit as the IRS prints it. The question leaves open whether to work it out from the law's percentages without rounding, which gives $8,230.50 and $12,037.59 in all, so that counts too.",
+   "reason": "For three children the credit is at its largest from $18,290 of earnings on and starts to fall above $31,160 for a couple. Earnings here are $27,880.57, so the credit has stopped rising. The text itself gives the largest amount, $8,231.",
+   "states": "$12,038.09"
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "384182cddeb70b58f0e5b03161b986fe1301c43e4b572753c33cd8c3c1901ac2",
+   "new": "The answer is no. Florida's Medicaid covers parents only with very low income. For a family of five the limit is $846 a month from April 2026. The head's $30,000 from self-employment, less half of the $4,238.87 self-employment tax, comes to $27,880.57 a year, or $2,323.38 a month, which is far over the limit. Florida has a much higher limit for pregnancy, and that coverage lasts for twelve months after it ends. The reference takes the head as having no such coverage. The question leaves open who gave birth to child 3 and whether Medicaid covered the pregnancy, and if it covered the head's, the coverage still runs, so yes counts too.",
+   "reason": "The five results are the five people, two adults and three children, and none is a pathway. The text also says that the head fits none of Florida's categories, while the record leaves open that the head gave birth to child 3 and keeps the Medicaid that covered the pregnancy.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "head_wic_eligible",
+   "old_sha256": "054a3f1d10b57a79ca7dedb93cdc2c67b31f9a224395294cf3763650b76a3c65",
+   "new": "The answer is no. Among adults, WIC covers women who are pregnant, women up to six months after a pregnancy and nursing mothers until the baby's first birthday. The family's $30,000 is under the income limit, which is 185 percent of the poverty line, or $71,558 a year for five people from July 2026. The question doesn't say that the head, who is 30, belongs to one of those groups, and the reference takes the head as outside them. Child 3 is under one, and a new mother found at nutritional risk can get WIC. The question leaves open whether the head gave birth to the baby, so yes counts too.",
+   "reason": "The text settles that neither adult is a new mother. The record leaves open whether the head gave birth to child 3 and accepts yes.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "snap",
+   "old_sha256": "dd888cfa953944dd3293514e8cb1c6a0bdb2c5589612e93f68e557ef0ca2a1e2",
+   "new": "The answer is $7,932.00. The family gets $661 a month all year. The head's $30,000 from self-employment is $2,500 a month. SNAP takes off a fifth of that, $500, and a $261 standard deduction for five people, which leaves $1,739. The $800 of rent takes off nothing more, because it's under half of what's left, $869.50. SNAP expects 30 percent of the $1,739 to go to food, which rounds up to $522. Five people can get at most $1,183, and that less $522 is $661. The reference holds the amounts published by July 3, 2026, through December. SNAP's amounts change each October, and the question leaves open whether to use the new ones, so $8,040 counts too.",
+   "reason": "The record leaves the October amounts open and accepts $8,040, in which the benefit rises from October. The text says that it stays $661 in October to December too, right after naming a figure that does change then.",
+   "states": "$7,932.00"
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "spouse_medicaid_eligible",
+   "old_sha256": "dd2c3f0e1ffd1ece7b6a25e943df0079516e538ebe00c4da99df3358fe180aff",
+   "new": "The answer is no. Florida's Medicaid covers parents only with very low income. For a family of five the limit is $846 a month from April 2026. The head's $30,000 from self-employment, less half of the $4,238.87 self-employment tax, comes to $27,880.57 a year, or $2,323.38 a month, which is far over the limit. Florida has a much higher limit for pregnancy, and that coverage lasts for twelve months after it ends. The reference takes the spouse as having no such coverage. The question leaves open who gave birth to child 3 and whether Medicaid covered the pregnancy, and if it covered the spouse's, the coverage still runs, so yes counts too.",
+   "reason": "Medicaid's income limits are upper limits, so being below one doesn't rule anyone out. The spouse is over Florida's limit for parents, $846 a month for five, and the state counts the family's income. The text also rules out every category, while the record leaves open that the spouse keeps the Medicaid that covered a pregnancy.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_109",
+   "variable": "spouse_wic_eligible",
+   "old_sha256": "7c9df474b5f066e1c5bd3621c1a8611a6c7e890b48aa28da22b922457f8ea9f4",
+   "new": "The answer is no. Among adults, WIC covers women who are pregnant, women up to six months after a pregnancy and nursing mothers until the baby's first birthday. The family's $30,000 is under the income limit, which is 185 percent of the poverty line, or $71,558 a year for five people from July 2026. The question doesn't say that the spouse, who is 29, belongs to one of those groups, and the reference takes the spouse as outside them. Child 3 is under one, and a new mother found at nutritional risk can get WIC. The question leaves open whether the spouse gave birth to the baby, so yes counts too.",
+   "reason": "Income is no reason: $30,000 is under the limit of $71,558 for five. WIC has no rule about \"dependent status\". The text settles that the spouse isn't a new mother, while the record leaves that open and accepts yes.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_110",
+   "variable": "payroll_tax",
+   "old_sha256": "a9a657e78bcf8c94919d19a38009f316d66d674dbd3a190b104d5d773ad26d2a",
+   "new": "The answer is $7,650.00. The head earned $100,000 in wages. Workers pay 6.2 percent for Social Security, which is $6,200, and 1.45 percent for Medicare, which is $1,450. The two together make the answer. The Social Security tax stops at $184,500 of wages in 2026, and the head earned less. Interest, dividends, capital gains and the estate's income aren't wages, so they add nothing. Money put into a 401(k) owes these taxes too, so the retirement contributions don't change the answer. The reference takes neither the $6,889 nor the $1,500 health premium as coming out of pay before tax. The question leaves that open, so $7,008.24, $7,122.99 and $7,535.25 count too.",
+   "reason": "The wage base for 2026 is $184,500 (IRS Publication 505); $168,600 was 2024's. The worker's Medicare rate is 1.45 percent, and 2.9 percent is the worker's and the employer's together. 2.9 percent of $100,000 would be $2,900, twice the $1,450 shown.",
+   "states": "$7,650.00"
+  },
+  {
+   "scenario_id": "scenario_114",
+   "variable": "self_employment_tax",
+   "old_sha256": "14bce7954df1e77ad851706e8c8c882034c48a561fdadd85becf57725e3fff30",
+   "new": "The answer is $0. The head has $24,362 of partnership or S corporation income. The reference takes it as business income that owes no self-employment tax, as from an S corporation, whose profit is taxed on its owners' own returns. The rest of the income owes none either: $22,700 of wages, which have payroll tax taken out, Social Security, a pension, money from an IRA and a little interest. The question leaves open what kind of business income it is, and a general partner's share owes 15.3 percent of 92.35 percent of it, which is $3,442.24, so that counts too.",
+   "reason": "The question lists $24,362 of partnership or S corporation income. The record leaves open whether it is a general partner's share, which owes the tax, and accepts $3,442.24. The text says as settled that the head doesn't run a business and never names this income.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_115",
+   "variable": "state_income_tax_before_refundable_credits",
+   "old_sha256": "c672c1908fb9820f94c506525116f19163c62e839c01a8317c554d1136a311dd",
+   "new": "The answer is $4.68. Alabama doesn't tax Social Security, so the head's $18,708 stays out. The other $4,734 is interest that is exempt from federal tax. The reference takes the bonds behind it as issued by another state or its towns, and Alabama taxes that interest. A single person at this income gets a $3,000 standard deduction and a $1,500 exemption. That leaves $234, taxed at 2 percent, Alabama's rate on the first $500. The question leaves open who issued the bonds and whether to use the state's printed tax table, so $0, for bonds of Alabama or its towns, and $5, by the table, count too.",
+   "reason": "The three amounts make $6,895.44, and the $4,500 is the first two. The question lists $150 of medical costs and $100 of over-the-counter spending. The $2,584.80 adds a Medicare Part B premium of $2,434.80 that the question doesn't list.",
+   "states": "$4.68"
+  },
+  {
+   "scenario_id": "scenario_117",
+   "variable": "payroll_tax",
+   "old_sha256": "1afa711b8d59cd175f48bc86551fbc547d5d6ad4f6de9cec36a1fd1a4fdbe90f",
+   "new": "The answer is $15,044.79. The spouse earned $248,675 in wages, overtime included. The question lists work hours for the head but no pay. Workers pay 6.2 percent for Social Security on wages up to $184,500, which is $11,439. They pay 1.45 percent for Medicare on all wages, which is $3,605.79. The two together make the answer. The Additional Medicare Tax starts at $250,000 of wages for a couple filing jointly, so none is due. The tax refund and the capital loss aren't wages, so they change nothing. The reference takes the $8,223 health premium as paid by the employer, or by the household with money already taxed. The question leaves open whether it came out of the spouse's pay before tax, so $14,925.55 counts too.",
+   "reason": "The question lists $248,675 of wages. The $250,733 also counts the $2,589 tax refund and the $530 loss, which aren't wages. 1.45 percent of $250,733 would be $3,635.63, so the $3,605.79 shown doesn't follow from it.",
+   "states": "$15,044.79"
+  },
+  {
+   "scenario_id": "scenario_121",
+   "variable": "head_medicaid_eligible",
+   "old_sha256": "cde0b886813a4376b7b5933528839447f9068a26928efe6c96d4e373ae02ae98",
+   "new": "The answer is no. The head is 53 and the question lists no child in the household, so the routes that fit are South Carolina's two for people with disabilities. The first is for people who are aged, blind or disabled, and it stops at $1,330 a month. The disability benefits are $1,087 a month and the pay is $2,138.75. Medicaid leaves out just over half of the pay, but the total is still over that limit. The second is for disabled people who work, with income under 250 percent of the poverty line, or $3,325 a month. It needs a disability that meets the federal standard for Supplemental Security Income. The reference takes the head's as falling short of it. The question leaves that open, so yes counts too.",
+   "reason": "South Carolina's Working Disabled program covers disabled workers under 250 percent of the guideline, so 1.61 times does fit a route, the one behind the accepted yes. The question says nothing of the head coming from abroad. The two programs it names are California's for former foster youth and Illinois's for immigrants, under wrong names.",
+   "states": 0
+  },
+  {
+   "scenario_id": "scenario_121",
+   "variable": "snap",
+   "old_sha256": "32243c99ccea75a22e8f54e177c0910b453e104014ad9ac0c4d9809c4558fa34",
+   "new": "The answer is $0. The head has $25,665 of pay, $13,044 of disability benefits and $1,200 of child support. That is $39,909 a year, or $3,325.75 a month. South Carolina's limit on total income for SNAP is 130 percent of the poverty line, $1,696 a month for one person until October. The head is far over it. That limit doesn't apply to someone who is disabled under SNAP's rules. The reference takes the disability benefits as coming from insurance or a retirement plan that the employer paid for, which doesn't make the head disabled under those rules. Government disability retirement can. The question leaves open what kind of plan paid the benefits, so other answers count too.",
+   "reason": "The text says that every way of working out SNAP ends at $0 because of the gross income limit. The record accepts six amounts from $3,420 to $3,600, where a government disability plan makes the head disabled under SNAP's rules and that limit doesn't apply.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_123",
+   "variable": "local_income_tax",
+   "old_sha256": "e697416bf45924a9b0c85b8b81b4a927e73fdc1c6de82b9e4efb68288c0bbd12",
+   "new": "The answer is $0. The question asks for four local taxes, and one of them is in Pennsylvania: Philadelphia's tax on wages. The question names the state and no city. The reference takes the household as living and working outside Philadelphia, so it owes none of the four. Other places in Pennsylvania tax income too, but the question doesn't ask for those taxes. The head earned $100,000 and child 1 earned $45,000. In Philadelphia the city's tax on that $145,000 is $5,419.38. The question leaves open where in Pennsylvania the household lives, so that amount counts too.",
+   "reason": "Pennsylvania has a state income tax. The text also guesses at exemptions and deductions, where the answer turns on whether the household lives in Philadelphia.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_007",
+   "variable": "federal_income_tax_before_refundable_credits",
+   "old_sha256": "2d632c28b5f6b371286312f0b1a262c39f3d8f4d16790c2908bb5b97e80cee7e",
+   "new": "The answer is $3,707.70. The head has a $35,280 pension, and $13,784.125 of the head's Social Security benefits counts for federal tax. That makes $49,064.125 of income. The $16,100 standard deduction leaves $32,964.125. The first $12,400 is taxed at 10 percent and the rest at 12 percent, which gives $3,707.695 before rounding. The reference leaves out the extra 10 percent tax on early retirement withdrawals, which the tax return adds later. The question leaves open whether that tax counts, who paid the health premium and whether to use the IRS's tax table, so other answers count too.",
+   "reason": "The published text's taxable income, $32,964.12, gives $3,707.69 and not the $3,707.70 that it states: the exact amount is $32,964.125. It also says that no additional tax was added, though whether the extra 10 percent tax on early withdrawals counts is open.",
+   "states": "$3,707.70"
+  },
+  {
+   "scenario_id": "scenario_120",
+   "variable": "payroll_tax",
+   "old_sha256": "678b0ca14eaefe1835ef048d6e3d8da73084db18c8e1fd5afddda96ad9af63e3",
+   "new": "The answer is $13,496.16. The head earned $165,597 in wages. Social Security takes 6.2 percent, or $10,267.01, and Medicare takes 1.45 percent, or $2,401.16. Connecticut's contribution for paid family and medical leave is half a percent, or $827.99. The three together make the answer. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, and any premium that did would lower the tax, so other answers count too.",
+   "reason": "The three parts in the published text add up to $13,496.15 and not to the $13,496.16 that it states: Connecticut's half a percent is $827.985.",
+   "states": "$13,496.16"
+  },
+  {
+   "scenario_id": "scenario_121",
+   "variable": "payroll_tax",
+   "old_sha256": "34a8412183ad6098ddecf082f86ff06864906b661c5434217bf2ac1b2dbc4817",
+   "new": "The answer is $1,963.37. The head earned $25,665 in wages. Social Security takes 6.2 percent, or $1,591.23, and Medicare takes 1.45 percent, or $372.14. The two together make the answer. The disability benefits and the child support add nothing to these taxes. The reference takes neither health premium as coming out of pay before tax. The question leaves that open, and any premium that did would lower the tax, so other answers count too.",
+   "reason": "The published text says that being the head of a tax unit set the filing status for payroll tax. These two taxes go by each worker's wages.",
+   "states": "$1,963.37"
+  },
+  {
+   "scenario_id": "scenario_023",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "b18af9380f9c835b7f59cc3dc0f34dd729403616edabe8dcdd1cc7369178414e",
+   "new": "The answer is $0. The question lists no qualifying child and no tuition, so only the earned income credit could pay something. For someone without children it ends at $19,540 of income in 2026. The reference counts $22,535: $17,443 of wages and $8,000 from a 403(b), less $2,908 put aside for retirement before tax. It takes the $8,089 health premium as paid by the employer. If that premium came out of pay before tax, income falls below the limit and the head gets the credit. The question leaves that open, and whether the retirement contributions were made, so other answers count too.",
+   "reason": "The published text says that the household doesn't qualify for any of these credits. The record accepts amounts above $0 where the $8,089 premium came out of pay before tax.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_045",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "38d91d8ffbba24be0e4af7bde66946e6abe57845bfb65f49b27d03f775f7ad1f",
+   "new": "The answer is $0. The question lists no qualifying child or education expenses, so only the earned income credit could pay something. For someone without children it ends at $19,540 of income in 2026, and the head earned $36,276. The reference takes the $21,208 health premium as paid by the employer, so all of the pay counts. If the premium came out of pay before tax, earnings fall to $15,068 and the head gets the credit. The question leaves that open, so $342, $342.09 and $342.11 count too.",
+   "reason": "The published text says that the household doesn't qualify for any of these credits. The record accepts amounts above $0 where the $21,208 premium came out of pay before tax.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_084",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "c2f25a07df6b3c3c21185f4227d165e8e3ebce138fd9199c18a02bc90742e32c",
+   "new": "The answer is $0. The question lists no qualifying child or education expenses, so only the earned income credit could pay something, and that takes earnings. The question lists no wages. The reference takes the $8,400 of disability benefits as income that doesn't count as earnings, such as insurance that the employer paid for. Payments from an employer's disability retirement plan do count as earnings until the plan's minimum retirement age. The question leaves open what kind of plan paid the benefits, so $642.60 and $645 count too.",
+   "reason": "The published text says that the household doesn't qualify for any of these credits. The record accepts amounts above $0 where the disability benefits count as earnings.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_121",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "ac328af288eecb837c791139fd4a05ec76dddd5378a37b918864d85d661a1618",
+   "new": "The answer is $0. The question lists no qualifying child or education expenses, so only the earned income credit could pay something. For someone without children it ends at $19,540 of income in 2026. The reference counts $38,709: $25,665 of wages and $13,044 of disability benefits. It takes the employer as paying the $8,389 health premium. If the benefits are tax-free and that premium came out of pay before tax, income falls below the limit and the head gets the credit. The question leaves both points open, so other answers count too.",
+   "reason": "The published text says that the household doesn't qualify for any of these credits. The record accepts amounts above $0 where the disability benefits are tax-free and the $8,389 premium came out of pay before tax.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_086",
+   "variable": "federal_refundable_credits",
+   "old_sha256": "fb197c8e40e4b8e754fb7fa5d80d09da7fb94000ec9839c05202cd1566505ea3",
+   "new": "The answer is $0. The head's income tax is larger than the child tax credit, so none of that credit is paid out. The earned income credit for a parent of one child ends at $51,593 of income in 2026, and the head earned $62,000. The reference takes neither health premium as coming out of pay before tax. If both did, wages fall by $19,648 and $1,560 to $40,792. Adding $10,900.40 of taxable Social Security and taking off $338 of educator expenses gives $51,354.40, low enough for a small credit. The question leaves that open, so $35, $37.99 and $38.19 count too.",
+   "reason": "The published text says that income and filing status didn't qualify for any refundable credit. The record accepts three amounts above $0 where both premiums came out of pay before tax.",
+   "states": "$0"
+  },
+  {
+   "scenario_id": "scenario_111",
+   "variable": "spouse_medicaid_eligible",
+   "old_sha256": "512cb2dac5d6b9edd9d93189b038d57159983edd64efa5fcf9a3ed8ae6b80396",
+   "new": "The answer is no. Washington's Medicaid covers adults under 65 with income up to 138 percent of the poverty line, which is $2,488.60 a month for two people in 2026. The reference counts the $18,240 from an IRA as regular income. With $25,400 of Social Security that makes $3,636.67 a month, which is over the limit. If the IRA money was a one-time cash-out and the test goes by the month, income is $2,116.67 in the other months, under the limit. The question leaves both points open, so yes counts too.",
+   "reason": "The published text says that the income is over the limits for every way into Medicaid. The record accepts yes where the IRA withdrawal was a one-time cash-out and the income test goes by the month.",
+   "states": 0
+  }
+ ],
+ "resolutions": []
+}

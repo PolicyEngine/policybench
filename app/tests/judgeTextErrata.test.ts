@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -20,13 +20,14 @@ import {
   PARSE_FAILURE_NOTE,
   auditJudgeNames,
   caseNoteErrata,
+  isJudgeWrittenNote,
   judgeTextErrataForCell,
   rowErrata,
   rowSpan,
   type JudgeTextErratum,
 } from "../src/lib/judgeTextErrata";
 import { MODEL_LABELS } from "../src/modelMeta";
-import type { ScenarioPrediction } from "../src/types";
+import type { ReferenceReadings, ScenarioPrediction } from "../src/types";
 
 const entries = JUDGE_TEXT_ERRATA.entries;
 
@@ -134,22 +135,28 @@ function parseCsv(text: string): string[][] {
 // 481 row spans, 22 case-note spans, and 2 reference hypotheses after later
 // releases re-judge subsets of those cells.
 const RELEASE_20261111_COMMIT = "e61eea4ca98eee51473e86990f5788410d3e028c";
+// Release dashboard-data-20261220 (PR #426) is version 1.1, which stays readable
+// as published after later releases judge its cells again.
+const VERSION_1_1_TAG = "dashboard-data-20261220";
+const VERSION_1_1_COMMIT = "20fbbb33d9a0e6e46fa0e2ca2ab8385e570210a4";
+const MANIFEST = "paper/snapshot/20260501/manifest.json";
+const ANNOTATIONS =
+  "annotations/us_full_run_20260612_policyengine_4_16_1_populace";
 const REPO_ROOT = new URL("../..", import.meta.url);
 
-function gitShow20261111(relPath: string): string {
-  return execFileSync("git", ["show", `${RELEASE_20261111_COMMIT}:${relPath}`], {
+function gitShow(commit: string, relPath: string): string {
+  return execFileSync("git", ["show", `${commit}:${relPath}`], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
 }
 
-function loadRelease20261111Texts() {
-  const annDir =
-    "annotations/us_full_run_20260612_policyengine_4_16_1_populace";
+/** A release's judge sentences: output ("scenario|variable"), then model. */
+function rowAnnotationsAt(commit: string): Map<string, Map<string, string>> {
   const rowAnnotations = new Map<string, Map<string, string>>();
   const [rHeader, ...rRows] = parseCsv(
-    gitShow20261111(`${annDir}/us_audit_row_annotations.csv`),
+    gitShow(commit, `${ANNOTATIONS}/us_audit_row_annotations.csv`),
   );
   const rAt = (name: string) => rHeader.indexOf(name);
   for (const r of rRows) {
@@ -162,11 +169,15 @@ function loadRelease20261111Texts() {
     }
     byModel.set(r[rAt("model")], r[rAt("annotation")]);
   }
+  return rowAnnotations;
+}
 
+function loadRelease20261111Texts() {
+  const rowAnnotations = rowAnnotationsAt(RELEASE_20261111_COMMIT);
   const caseNotes = new Map<string, string>();
   const hypotheses = new Map<string, string>();
   const [cHeader, ...cRows] = parseCsv(
-    gitShow20261111(`${annDir}/us_case_notes.csv`),
+    gitShow(RELEASE_20261111_COMMIT, `${ANNOTATIONS}/us_case_notes.csv`),
   );
   const cAt = (name: string) => cHeader.indexOf(name);
   for (const r of cRows) {
@@ -238,10 +249,15 @@ describe("judge-text errata data", () => {
       `# Errata for the judge's texts in release ${JUDGE_TEXT_ERRATA.release}`,
     );
     expect(JUDGE_TEXT_ERRATA.release).toBe("dashboard-data-20261111");
-    expect(artifact.tag).toBe("dashboard-data-20261220");
     const registry = parseDataVersionRegistry(registryJson);
     const live = registry.versions.find((v) => v.id === registry.default);
     expect(live && isLivePointerRef(live.artifact)).toBe(true);
+    // The two boards that show the errata: the live one, whatever its release,
+    // and version 1.1, which keeps its own.
+    expect(artifact.tag).toMatch(/^dashboard-data-\d{8}/);
+    expect(artifact.tag >= VERSION_1_1_TAG).toBe(true);
+    const archived = registry.versions.find((v) => v.id === "1.1");
+    expect(archived?.artifact).toMatchObject({ tag: VERSION_1_1_TAG });
   });
 
   test("each entry's models are the rows its where names", () => {
@@ -314,28 +330,46 @@ describe("judge-text errata data", () => {
     expect([...found].sort()).toEqual([...expected].sort());
   });
 
-  test("every quoted span on carried cells occurs verbatim in the live board text", () => {
-    const rejudged = new Set<string>();
-    for (const rel of [
-      "../../docs/adds1125/judge_provenance.json",
-      "../../docs/ergo/judge_provenance.json",
-    ]) {
-      const prov = JSON.parse(
-        readFileSync(new URL(rel, import.meta.url), "utf8"),
-      ) as { verdicts: { case_id: string }[] };
-      for (const v of prov.verdicts) {
-        rejudged.add(v.case_id);
+  /**
+   * The cells judged again since the errata page's own release. Each release's
+   * docs folder records the cases it judged and when, so a new release adds its
+   * cells here by itself.
+   */
+  function rejudgedCells(): Set<string> {
+    const docs = new URL("../../docs/", import.meta.url);
+    const cells = new Set<string>();
+    for (const release of readdirSync(docs)) {
+      const record = new URL(`${release}/judge_provenance.json`, docs);
+      if (!existsSync(record)) continue;
+      const { verdicts } = JSON.parse(readFileSync(record, "utf8")) as {
+        verdicts: { case_id: string; judged_at_utc: string }[];
+      };
+      for (const { case_id, judged_at_utc } of verdicts) {
+        // The page's release judged its own cells on November 11.
+        if (judged_at_utc >= "2026-11-12") cells.add(case_id);
       }
     }
-    const carriedEntries = entries.filter((entry) => !rejudged.has(entry.cell));
-    expect(carriedEntries.length).toBeGreaterThan(0);
+    return cells;
+  }
 
-    let checks = 0;
+  test("every quoted span on carried cells occurs verbatim in the live board text", () => {
+    const rejudged = rejudgedCells();
+    // The four releases since, up to version 1.1's, judged all but one of the 31
+    // cells again, and a later one may take the last.
+    const cells = new Set(entries.map((entry) => entry.cell));
+    const left = [...cells].filter((cell) => !rejudged.has(cell));
+    expect(left.length).toBeLessThanOrEqual(1);
+    // A cell with no judged row left has no text to hold: every answer on it is
+    // right now.
+    const carriedEntries = entries.filter(
+      (entry) =>
+        left.includes(entry.cell) &&
+        Object.values(cellTexts(entry)).some((texts) => texts.annotation),
+    );
     for (const entry of carriedEntries) {
       const texts = cellTexts(entry);
       for (const model of entry.models) {
         expect(texts[model]?.annotation ?? "").toContain(rowSpan(entry, model));
-        checks++;
       }
       if (entry.caseNote) {
         const notes = new Set(
@@ -345,10 +379,8 @@ describe("judge-text errata data", () => {
         );
         expect(notes.size).toBe(1);
         expect([...notes][0]).toContain(entry.span);
-        checks++;
       }
     }
-    expect(checks).toBeGreaterThan(0);
   });
 
   test("the row lookup finds exactly the named rows whose live text still contains the quoted span", () => {
@@ -376,25 +408,30 @@ describe("judge-text errata data", () => {
         }
       }
     }
-    expect(found.size).toBeGreaterThan(0);
+    // Both are empty once every quoted text has been judged again.
     expect([...found].sort()).toEqual([...expected].sort());
   });
 
-  test("names the judge models the frozen manifest records", () => {
-    const manifest = JSON.parse(
-      readFileSync(
-        new URL("../../paper/snapshot/20260501/manifest.json", import.meta.url),
-        "utf8",
-      ),
-    ) as {
-      audit_annotation_artifacts: {
-        judge_provenance: { by_judge: Record<string, unknown> };
-      };
-    };
-    const judges = Object.keys(
-      manifest.audit_annotation_artifacts.judge_provenance.by_judge,
-    ).map((id) => id.replace(/-(\d)-(\d)$/, "-$1.$2"));
-    expect([...AUDIT_JUDGE_MODELS].sort()).toEqual(judges.sort());
+  test("names the judge models that the live board's and version 1.1's manifests record", () => {
+    const judges = (manifest: string) =>
+      Object.keys(
+        (
+          JSON.parse(manifest) as {
+            audit_annotation_artifacts: {
+              judge_provenance: { by_judge: Record<string, unknown> };
+            };
+          }
+        ).audit_annotation_artifacts.judge_provenance.by_judge,
+      ).map((id) => id.replace(/-(\d)-(\d)$/, "-$1.$2"));
+    const live = readFileSync(
+      new URL(`../../${MANIFEST}`, import.meta.url),
+      "utf8",
+    );
+    const named = new Set([
+      ...judges(live),
+      ...judges(gitShow(VERSION_1_1_COMMIT, MANIFEST)),
+    ]);
+    expect([...AUDIT_JUDGE_MODELS].sort()).toEqual([...named].sort());
     expect(auditJudgeNames()).toBe("GPT-5.6 Sol, Claude Opus 5 or Claude Opus 5.5");
   });
 });
@@ -405,20 +442,31 @@ function entryFor(cell: string, where: string): JudgeTextErratum {
   return entry;
 }
 
+/**
+ * A wrong answer under a judge's sentence and case note that hold every text the
+ * errata quote from them. The live board's own texts change whenever a release
+ * judges the cell again; the tests above hold the quoted texts to a release.
+ */
 function row(
   scenarioId: string,
   variable: string,
   model: string,
 ): ScenarioPrediction {
-  const texts = explanations.scenarios[scenarioId][variable].models![model];
+  const cell = entries.filter(
+    (e) => e.scenarioId === scenarioId && e.variable === variable,
+  );
+  const spans = cell
+    .filter((e) => e.models.includes(model))
+    .map((e) => rowSpan(e, model));
+  const noted = cell.filter((e) => e.caseNote).map((e) => e.span);
   return {
     prediction: 1000,
     error: 500,
     groundTruth: 500,
     exact: 0,
     failureSource: "llm_error",
-    annotation: texts.annotation,
-    caseAnnotation: texts.caseAnnotation,
+    annotation: ["A judge's sentence.", ...spans].join(" "),
+    caseAnnotation: ["A judge's case note.", ...noted].join(" "),
   };
 }
 
@@ -429,12 +477,18 @@ function renderRow(
   {
     versionId = "1.1",
     pred = row(scenarioId, variable, model),
-  }: { versionId?: string; pred?: ScenarioPrediction } = {},
+    accepted,
+  }: {
+    versionId?: string;
+    pred?: ScenarioPrediction;
+    accepted?: ReferenceReadings;
+  } = {},
 ): string {
   return flat(renderToStaticMarkup(
     createElement(DetailContent, {
       selectedCell: { variable, model },
       errata: judgeTextErrataForCell(scenarioId, variable, versionId, "1.1"),
+      accepted,
       predictions: { [variable]: { [model]: pred } },
       country: "us",
       currencySymbol: "$",
@@ -467,8 +521,19 @@ describe("corrections beside the judge's texts", () => {
   });
 
   test("a row the cell's errata do not name gets no correction", () => {
-    const html = renderRow("scenario_000", federal, "claude-fable-5");
-    expect(row("scenario_000", federal, "claude-fable-5").annotation).toBeTruthy();
+    const model = "claude-fable-5";
+    const cell = entries.filter(
+      (e) => e.cell === `us__scenario_000__${federal}` && e.models.length > 0,
+    );
+    expect(cell.length).toBeGreaterThan(0);
+    expect(cell.some((e) => e.models.includes(model))).toBe(false);
+    // Not even under a sentence that holds the quoted text.
+    const pred = {
+      ...row("scenario_000", federal, model),
+      annotation: rowSpan(cell[0], cell[0].models[0]),
+    };
+    const html = renderRow("scenario_000", federal, model, { pred });
+    expect(html).toContain(escapeHtml(pred.annotation));
     expect(countCorrections(html)).toBe(0);
     expect(html).not.toContain("Correction from PolicyBench");
   });
@@ -479,15 +544,10 @@ describe("corrections beside the judge's texts", () => {
       (e) => e.cell === cell && e.models.includes("claude-fable-5.2"),
     );
     expect(named.length).toBeGreaterThan(1);
-    const pred = {
-      ...row("scenario_032", "state_refundable_credits", "claude-fable-5.2"),
-      annotation: named.map((entry) => rowSpan(entry, "claude-fable-5.2")).join(" "),
-    };
     const html = renderRow(
       "scenario_032",
       "state_refundable_credits",
       "claude-fable-5.2",
-      { pred },
     );
     expect(countCorrections(html)).toBe(named.length);
     for (const entry of named) {
@@ -563,6 +623,17 @@ describe("corrections beside the judge's texts", () => {
     expect(html).not.toContain('data-testid="judge-note-disclosure"');
   });
 
+  test("version 1.1 keeps its corrections and its judge line once a newer board is live", () => {
+    expect(
+      judgeTextErrataForCell("scenario_000", federal, "1.1", "1.2"),
+    ).toEqual(judgeTextErrataForCell("scenario_000", federal, "1.1", "1.1"));
+    expect(
+      judgeTextErrataForCell("scenario_000", federal, "1.1", "1.2").length,
+    ).toBeGreaterThan(0);
+    expect(isJudgeWrittenNote("A judge's sentence.", "1.1", "1.2")).toBe(true);
+    expect(isJudgeWrittenNote("A judge's sentence.", "1.0", "1.2")).toBe(false);
+  });
+
   const judgeLine =
     "This note began as text that a judge model (GPT-5.6 Sol, Claude Opus 5 or Claude Opus 5.5) wrote after scoring; PolicyBench has since reworded some of these notes and has checked only some of them, and the ";
   const errataClause = `<a href="${JUDGE_TEXT_ERRATA_URL}" class="underline underline-offset-2 hover:text-text">errata</a> list the statements release ${JUDGE_TEXT_ERRATA.release}’s check found wrong.`;
@@ -579,17 +650,16 @@ describe("corrections beside the judge's texts", () => {
     );
   });
 
-  test("the line says PolicyBench reworded notes while its amended wording shows on the live board", () => {
+  test("the line says PolicyBench reworded notes, as version 1.1 shows", () => {
     // PolicyBench's committed wording amendments replace text inside row notes
     // (each replaces its old text with its new text). Where a new text shows
     // and its old text does not, the shown note is not the judge's words alone;
-    // on some rows the whole note is the amendment's text.
-    const amendmentsUrl = new URL(
-      "../../annotations/us_full_run_20260612_policyengine_4_16_1_populace/us_wording-amendments.json",
-      import.meta.url,
-    );
-    expect(existsSync(amendmentsUrl)).toBe(true);
-    const { amendments } = JSON.parse(readFileSync(amendmentsUrl, "utf8")) as {
+    // on some rows the whole note is the amendment's text. A later release may
+    // judge every one of those notes again, and version 1.1 keeps its own.
+    const notes = rowAnnotationsAt(VERSION_1_1_COMMIT);
+    const { amendments } = JSON.parse(
+      gitShow(VERSION_1_1_COMMIT, `${ANNOTATIONS}/us_wording-amendments.json`),
+    ) as {
       amendments: {
         case_id: string;
         field: string;
@@ -604,8 +674,7 @@ describe("corrections beside the judge's texts", () => {
         return [];
       }
       const note =
-        explanations.scenarios[cell[1]]?.[cell[2]]?.models?.[amendment.model]
-          ?.annotation ?? "";
+        notes.get(`${cell[1]}|${cell[2]}`)?.get(amendment.model) ?? "";
       return note.includes(amendment.new) && !note.includes(amendment.old)
         ? [{ scenarioId: cell[1], variable: cell[2], model: amendment.model, note, amendment }]
         : [];
@@ -615,10 +684,59 @@ describe("corrections beside the judge's texts", () => {
       ({ note, amendment }) => note.trim() === amendment.new.trim(),
     );
     expect(whole).toBeDefined();
-    const html = renderRow(whole!.scenarioId, whole!.variable, whole!.model);
+    const pred = {
+      ...row(whole!.scenarioId, whole!.variable, whole!.model),
+      annotation: whole!.note,
+    };
+    const html = renderRow(whole!.scenarioId, whole!.variable, whole!.model, {
+      pred,
+    });
+    expect(html).toContain(escapeHtml(whole!.note));
     expect(html).toContain('data-testid="judge-note-disclosure"');
     expect(html).toContain(judgeLine);
     expect(html).toContain("PolicyBench has since reworded some of these notes");
+  });
+
+  test("where several answers count, the line says a fault can be right in another", () => {
+    const line =
+      "The note compares the model’s answer with the accepted answer used for scoring. What it calls a mistake can be right in another accepted answer.";
+    const accepted: ReferenceReadings = {
+      scenarioId: "scenario_000",
+      facts: [
+        {
+          fact: "The prompt doesn't say who paid the premium.",
+          outputs: [federal],
+          readings: [
+            { text: "The employer paid it", source: "" },
+            { text: "The household paid it", source: "" },
+          ],
+        },
+      ],
+      rowCount: 2,
+      acceptedValues: { [federal]: [100, 200] },
+      pickedRows: {},
+    };
+    expect(
+      renderRow("scenario_000", federal, "claude-fable-5", { accepted }),
+    ).toContain(`check found wrong. ${line}</p>`);
+    expect(renderRow("scenario_000", federal, "claude-fable-5")).not.toContain(
+      line,
+    );
+    // Some right answers have a note too, so the line can't speak of a miss.
+    const right = renderRow("scenario_000", federal, "claude-fable-5", {
+      accepted,
+      pred: {
+        ...row("scenario_000", federal, "claude-fable-5"),
+        prediction: 100,
+        groundTruth: 100,
+        error: 0,
+        score: 100,
+        exact: 100,
+      },
+    });
+    expect(right).toContain(">Correct<");
+    expect(right).toContain(line);
+    expect(line).not.toMatch(/miss|wrong/);
   });
 
   test("the fixed note for unparseable answers carries no judge line", () => {

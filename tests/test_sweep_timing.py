@@ -1,16 +1,21 @@
 """reference_audit/2026-10-09-engine-upgrade/scripts/sweep_timing.py: the
 October 2026 engine move's timing record and publication check, on MOCK PyPI
-data."""
+data. The last section is about the Claude Opus 5.6 release's own script."""
 
+import hashlib
 import importlib.util
 import json
 import math
+import shutil
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+
+from policybench.release_facts import load_release_facts
 
 REPO = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
@@ -867,3 +872,187 @@ def test_run_checks_the_file_the_builder_actually_writes(tmp_path, monkeypatch):
             ]
         )
     assert stopped.value.code == 1 and (tmp_path / "c.csv").is_file()
+
+
+# --- The Claude Opus 5.6 release's script: what a final build needs first -----
+
+
+@pytest.fixture(scope="module")
+def release():
+    facts = load_release_facts(REPO / "docs/claude56/release.json")
+    path = REPO / "reference_audit" / facts.audit_dir / "scripts/sweep_timing.py"
+    spec = importlib.util.spec_from_file_location("release_sweep_timing", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# What goes with a final build's actions file, and with a draft.
+LIST, ALLOW = ("--list", "L.json"), ("--allow-draft",)
+
+
+@pytest.fixture
+def built(release, tmp_path, monkeypatch):
+    """MOCK: a build that writes its files and counts itself, in place of the engine's,
+    and the record of the first sweep it repeats."""
+    out, into = tmp_path / "build", tmp_path / "audit"
+    path, builder = tmp_path / "actions.json", release.builder
+    final = {
+        **dict.fromkeys(builder.FINAL_KEYS),
+        "engine": release.FACTS.engine,
+        "previous_engine": "policyengine-us 2.0.0",
+        "date": "2026-12-23",
+        "draft": False,
+        "rehearsal": release.FACTS.rehearsal,
+    }
+    draft = {name: final[name] for name in builder.DRAFT_KEYS} | {"draft": True}
+    actions = {"final": json.dumps(final), "draft": json.dumps(draft)}
+    first = {
+        "engine": release.FACTS.engine_version,
+        "builder_sha256": release.sha256(release.BUILDER),
+        "first_output_sha256": hashlib.sha256(b"computed.csv").hexdigest(),
+    }
+    runs, meantime = [], []
+
+    def build(*args):
+        runs.append(args)
+        out.mkdir()
+        for change in meantime:
+            change()
+        for name in release.FINAL_BUILD_FILES:
+            (out / name).write_text(name)
+        done = SimpleNamespace(stdout="", stderr="", returncode=0)
+        return done, MOCK_INSTALL
+
+    monkeypatch.setattr(release, "run_on_engine", build)
+    monkeypatch.setattr(release, "birth_time", lambda path: path.stat().st_mtime)
+    held = release.timing_path(into)
+
+    def record(**changes):
+        held.parent.mkdir(parents=True, exist_ok=True)
+        rehearsal = {"rehearsal": True} if release.FACTS.rehearsal else {}
+        timing = {**rehearsal, "reference_sweep": first, **changes}
+        held.write_text(json.dumps(timing))
+
+    def run(*more, kind="final"):
+        path.write_text(actions[kind])
+        more = more or {"final": LIST, "draft": ALLOW}[kind]
+        step = ["run", "--venv", "v", "--receipt", "r", "--into", str(into), "--"]
+        files = ["--actions", str(path), "--out-dir", str(out)]
+        with pytest.raises(SystemExit) as stopped:
+            release.main([*step, *files, *more])
+        return stopped.value
+
+    return SimpleNamespace(
+        out=out,
+        path=held,
+        first=first,
+        runs=runs,
+        record=record,
+        run=run,
+        actions=path,
+        meantime=meantime,
+    )
+
+
+def test_a_final_build_adds_itself_to_the_first_sweeps_record(built, release):
+    built.record()
+    assert built.run().code == 0
+    final = json.loads(built.path.read_text())["final_build"]
+    assert final["builder_sha256"] == built.first["builder_sha256"]
+    assert final["checked_reform_sha256"] == release.sha256(release.CHECKED_REFORM)
+    assert set(final["build_sha256"]) == set(release.FINAL_BUILD_FILES)
+
+
+@pytest.mark.parametrize("fault", ["another run's", "engine", "builder_sha256"])
+def test_a_final_build_is_refused_before_it_runs(built, release, fault):
+    """A rehearsal's record in a real build, or a real one in a rehearsal, and a first
+    sweep of another engine or builder. A build takes long, and the file it leaves
+    would stop the next one."""
+    if fault == "another run's":
+        built.record(rehearsal=not release.FACTS.rehearsal)
+        message = "release.json says rehearsal"
+    else:
+        built.record(reference_sweep={**built.first, fault: "0"})
+        message = "the final build differs from the first sweep"
+    stopped = built.run()
+    assert isinstance(stopped, release.Refusal) and message in str(stopped)
+    assert built.runs == [] and not built.out.exists()
+
+
+def test_a_final_build_with_no_first_sweep_is_refused_before_it_runs(built, release):
+    stopped = built.run()
+    assert isinstance(stopped, release.Refusal) and "record the first" in str(stopped)
+    assert built.runs == []
+
+
+@pytest.mark.parametrize("fault", ["actions_sha256", "checked_reform_sha256"])
+def test_another_key_after_the_publication_check_is_refused_before_it_runs(
+    built, release, fault
+):
+    built.record()
+    assert built.run().code == 0
+    timing = json.loads(built.path.read_text())
+    timing["publication_check"] = {}
+    built.path.write_text(json.dumps(timing))
+    shutil.rmtree(built.out)
+    assert built.run().code == 0  # the same build again leaves the record as it was
+    assert json.loads(built.path.read_text()) == timing
+    shutil.rmtree(built.out)
+    timing["final_build"][fault] = "0" * 64
+    built.path.write_text(json.dumps(timing))
+    stopped = built.run()
+    assert isinstance(stopped, release.Refusal)
+    assert "differs from the publication record" in str(stopped)
+    assert len(built.runs) == 2 and not built.out.exists()
+
+
+def test_a_first_sweep_needs_no_record(built, release):
+    assert built.run(kind="draft").code == 0
+    receipt = json.loads(release.draft_receipt(built.out / "computed.csv").read_text())
+    assert receipt["checked_reform_sha256"] == release.sha256(release.CHECKED_REFORM)
+
+
+@pytest.mark.parametrize(
+    "kind, flags",
+    [
+        ("final", ["--regenerated-at", "x"]),
+        ("final", ALLOW),
+        ("final", [*LIST, *ALLOW]),
+        ("final", [*LIST, "--allow-d"]),
+        ("draft", ["--regenerated-at", "x"]),
+        ("draft", LIST),
+        ("draft", [*LIST, *ALLOW]),
+    ],
+)
+@pytest.mark.parametrize("rehearsal", [True, False])
+def test_the_actions_file_says_whether_a_run_is_a_draft(
+    built, release, kind, flags, rehearsal
+):
+    """Flags that say otherwise stop it before the engine starts, whatever the record.
+    --allow-draft with a final build's actions once passed the record's checks by."""
+    built.record(rehearsal=rehearsal)
+    stopped = built.run(*flags, kind=kind)
+    assert isinstance(stopped, release.Refusal)
+    assert "a draft takes --allow-draft and no --list" in str(stopped)
+    assert built.runs == [] and not built.out.exists()
+
+
+def test_a_run_never_writes_over_an_earlier_build(built, release):
+    """Nor where its computed.csv goes somewhere else."""
+    built.record()
+    built.out.mkdir()
+    (built.out / "reference_outputs.csv").write_text("")
+    stopped = built.run(*LIST, "--computed-csv", str(built.out.with_name("c.csv")))
+    assert isinstance(stopped, release.Refusal) and "fresh out-dir" in str(stopped)
+    assert built.runs == []
+
+
+def test_actions_that_change_while_the_builder_runs_are_refused(built, release):
+    built.record()
+    before = built.path.read_text()
+    built.meantime.append(lambda: built.actions.write_text("{}"))
+    stopped = built.run()
+    assert isinstance(stopped, release.Refusal)
+    assert "['actions.json'] changed while the builder was running" in str(stopped)
+    assert built.path.read_text() == before

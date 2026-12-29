@@ -6,6 +6,7 @@ import type {
   ProgramFailure,
 } from "../types";
 import { getVariableLabel } from "../types";
+import { acceptsSeveralAnswers } from "../lib/acceptedReadings";
 import { getVariableExplainer } from "../variableExplainers";
 
 function formatPct(value?: number | null) {
@@ -218,8 +219,11 @@ export default function FailureModes({ data }: { data: BenchData }) {
           For a reference of zero, we allow an error of up to {tolerance}.
           For eligibility flags, we require an exact match and show accuracy
           separately for positive and negative cases.
-          On the leaderboard, we accept answers within {tolerance} of any
-          reference amount by default.
+          On the leaderboard, the default score accepts answers within{" "}
+          {tolerance} of the accepted amount the model is scored on.
+          {acceptsSeveralAnswers(data)
+            ? " We group the cases by the PolicyEngine reference. Where a household’s accepted amounts differ from the reference, we compare an answer with the amount its model is scored on."
+            : null}
         </p>
       </div>
 

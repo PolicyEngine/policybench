@@ -11,6 +11,13 @@ import rawData from "../src/data-summary.json";
 import type { DashboardBundle } from "../src/types";
 
 const bench = (rawData as unknown as DashboardBundle).countries.us;
+// Claude Fable 5.1's rate on federal income tax, as the payload has it.
+const federalRate = bench.heatmap.find(
+  (cell) =>
+    cell.model === "claude-fable-5.1" &&
+    cell.condition === "no_tools" &&
+    cell.variable === "federal_income_tax_before_refundable_credits",
+)!.exact!;
 
 describe("program bars", () => {
   test("one bar per output group, descending by exact rate, with weight shares", () => {
@@ -21,7 +28,7 @@ describe("program bars", () => {
     const federal = bars.find(
       (b) => b.variable === "federal_income_tax_before_refundable_credits",
     )!;
-    expect(federal.exact).toBeCloseTo(92.73, 1);
+    expect(federal.exact).toBeCloseTo(federalRate, 6);
     expect(federal.weightShare).toBeCloseTo(0.191, 2);
     const total = bars.reduce((sum, b) => sum + (b.weightShare ?? 0), 0);
     expect(total).toBeCloseTo(1, 3);
@@ -37,10 +44,10 @@ describe("program bars", () => {
     );
     expect(html.match(/<li /g)?.length).toBe(18);
     expect(html).toContain("Federal tax before refundable credits");
-    expect(html).toContain(">92.7%<");
+    expect(html).toContain(`>${federalRate.toFixed(1)}%<`);
     expect(html).toContain(">19%<");
-    expect(html).toContain("92.7% exact");
-    expect(html).toContain("width:92.72727272727272%");
+    expect(html).toContain(`${federalRate.toFixed(1)}% exact`);
+    expect(html).toContain(`width:${federalRate}%`);
   });
 
   test("a child-only group's share precedes household rescaling", () => {
@@ -72,7 +79,7 @@ describe("program bars", () => {
     const html = renderToStaticMarkup(
       createElement(ProgramBars, { bars, country: "us" }),
     );
-    expect(html).toContain(">92.7%<");
+    expect(html).toContain(`>${federalRate.toFixed(1)}%<`);
     expect(html).not.toContain("population weights");
     expect(html).not.toContain("headline weight");
   });

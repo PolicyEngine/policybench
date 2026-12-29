@@ -18,6 +18,7 @@ from policybench.full_run_export import (
     export_country,
     reference_policyengine_bundles,
 )
+from policybench.saved_csv import read_csv
 
 
 class FoldError(ValueError):
@@ -26,7 +27,7 @@ class FoldError(ValueError):
 
 def _read_predictions(path: Path) -> pd.DataFrame:
     # Match the exporter's treatment of identifiers such as "001".
-    frame = pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
+    frame = read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
     for key in PREDICTION_KEY_DTYPES:
         if key not in frame or frame[key].isna().any():
             raise FoldError(f"{path}: missing {key} in predictions")
@@ -128,6 +129,7 @@ def fold_board(
         "reference_outputs.csv",
         "reference_outputs.csv.meta.json",
         "reference_exclusions.json",
+        "reference_readings.json",
         "scenarios.csv",
         "scenarios.csv.meta.json",
     )
@@ -158,7 +160,8 @@ def fold_board(
     # The reference sidecar records which policyengine-us generated the
     # references; the exporter reads it for the payload's provenance. The
     # exclusion record travels with the reference too: without it the export
-    # would silently score every output instead of the scored 1,973.
+    # would silently score every output instead of the scored 1,973. So does the
+    # readings record, without which each household would have one right answer.
     for destination in references.values():
         destination.unlink(missing_ok=True)
     for source, destination in references.items():
@@ -177,7 +180,7 @@ def fold_board(
         export_country(us_dir, reference_digest=reference_digest)
         summary_path = us_dir / "analysis" / "summary_by_model.csv"
         if summary_path.exists():
-            summary = pd.read_csv(summary_path)
+            summary = read_csv(summary_path)
 
     return {
         "folded": folded,

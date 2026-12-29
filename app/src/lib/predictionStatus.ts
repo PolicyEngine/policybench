@@ -1,14 +1,15 @@
 import type { ReferenceExclusion, ScenarioPrediction } from "../types";
+import { withinOneUnit } from "./canonicalScore";
 import { binaryFlag } from "./scoring";
 
 /**
  * What a model-output cell is evidence of.
  *
- * - "excluded": the output is scored for no model because its reference
- *   depends on an input the household data never carried. The prediction
- *   stays inspectable but is neither right nor wrong for scoring purposes.
+ * - "excluded": the output is scored for no model, for the reason its
+ *   exclusion record gives. The prediction stays inspectable but is neither
+ *   right nor wrong for scoring purposes.
  * - "unparsed": the model returned nothing the parser could read.
- * - "correct" / "off": the scored comparison against the frozen reference.
+ * - "correct" / "off": the comparison with the answer the model is scored on.
  */
 export type PredictionStatus = "excluded" | "unparsed" | "correct" | "off";
 
@@ -25,7 +26,6 @@ export function isPredictionCorrect(
 ): boolean {
   if (pred.prediction === null) return false;
   if (pred.exact !== undefined) return pred.exact >= 100;
-  if (pred.thresholdScore !== undefined) return pred.thresholdScore >= 100;
   if (isBinary) {
     const predictionFlag = binaryFlag(pred.prediction);
     const truthFlag = binaryFlag(truth);
@@ -35,10 +35,7 @@ export function isPredictionCorrect(
       predictionFlag === truthFlag
     );
   }
-  return (
-    Math.abs(pred.prediction - truth) <= Math.abs(truth) * 0.1 ||
-    (truth === 0 && Math.abs(pred.prediction) <= 1)
-  );
+  return withinOneUnit(truth, pred.prediction);
 }
 
 export function predictionStatus(
@@ -64,8 +61,10 @@ export function findReferenceExclusion(
 }
 
 const EXCLUSION_REASON_LABELS: Record<string, string> = {
+  // A lawful choice the facts leave open, such as which of two credits the filer
+  // takes, belongs here: the engine that picks one of them applies the law.
   reference_depends_on_unlisted_input:
-    "the reference depends on an input the household facts never listed",
+    "the reference depends on a fact or choice the household facts never listed",
   reference_engine_defect:
     "the engine that produced the reference misapplies the law on the stated facts",
   reference_law_published_after_freeze:
