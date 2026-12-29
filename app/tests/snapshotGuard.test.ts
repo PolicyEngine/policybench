@@ -76,6 +76,10 @@ beforeEach(() => {
   writeFileSync(join(src, "model-serving-config.json"), "{}");
   writeFileSync(join(src, "data.artifact.json"), JSON.stringify(live));
   writeFileSync(join(src, "data.versions.json"), JSON.stringify(registry));
+  writeFileSync(
+    join(src, "judgeNoteErrata.json"),
+    JSON.stringify({ release: "another-release", entries: [] }),
+  );
   writeFileSync(cached(live), payload);
   writeFileSync(cached(archive), archivedPayload);
   writeFileSync(
@@ -274,6 +278,7 @@ test("provenance stamp stays authoritative and first even if split summary inclu
   mkdirSync(join(src, "lib"));
   symlinkSync(join(realLib, "dataArtifact.ts"), join(src, "lib", "dataArtifact.ts"));
   symlinkSync(join(realLib, "dataVersions.ts"), join(src, "lib", "dataVersions.ts"));
+  symlinkSync(join(realLib, "judgeNoteErrata.ts"), join(src, "lib", "judgeNoteErrata.ts"));
   writeFileSync(
     join(src, "lib", "explanations.ts"),
     [
