@@ -4,6 +4,7 @@ import type {
   ScenarioPrediction,
   ScenarioPredictionsByVariable,
 } from "../types";
+import type { NoteCorrection } from "./judgeNoteErrata";
 
 /**
  * Free-text fields account for ~85% of data.json (the agent-written
@@ -26,15 +27,37 @@ export type ModelExplanation = Partial<Record<ModelTextField, string>>;
 export type CaseExplanations = {
   /** Deduplicated referenceExplanation — identical across models per case. */
   reference?: string;
+  /** Whether the reference text was written after the release. */
+  rewritten?: boolean;
   models?: Record<string, ModelExplanation>;
+  /** Corrections made after the release to a model's annotation, by model. */
+  noteErrata?: Record<string, NoteCorrection[]>;
 };
 
 export type ScenarioExplanations = Record<string, CaseExplanations>;
 
 export type ExplanationsFile = {
   country: CountryCode;
+  /** Whether GPT-6.3 Astra read every judge-written note in it (lib/judgeNoteErrata). */
+  notesRead?: boolean;
   scenarios: Record<string, ScenarioExplanations>;
 };
+
+/** What was added after the release to the texts on one model's answer. */
+export function laterTexts(
+  explanations: ExplanationsFile | null,
+  scenarioId: string | null | undefined,
+  { variable, model }: { variable: string; model: string },
+): { noteErrata?: NoteCorrection[]; notesRead?: boolean; rewritten?: boolean } {
+  const entry = scenarioId
+    ? explanations?.scenarios[scenarioId]?.[variable]
+    : undefined;
+  return {
+    noteErrata: entry?.noteErrata?.[model],
+    notesRead: explanations?.notesRead,
+    rewritten: entry?.rewritten,
+  };
+}
 
 export type SplitDashboard = {
   summary: DashboardBundle;

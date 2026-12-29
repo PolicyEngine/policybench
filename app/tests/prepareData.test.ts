@@ -23,10 +23,13 @@ test.each(["1e400", "-1e400"])("prepare-data rejects %s before writing the summa
     mkdirSync(join(appRoot, "scripts"));
     copyFileSync(new URL("../scripts/prepare-data.ts", import.meta.url), script);
     symlinkSync(fileURLToPath(new URL("../src/lib", import.meta.url)), join(src, "lib"), "dir");
-    copyFileSync(
-      new URL("../src/model-serving-config.json", import.meta.url),
-      join(src, "model-serving-config.json"),
-    );
+    for (const file of [
+      "model-serving-config.json",
+      "judgeNoteErrata.json",
+      "rewrittenExplanations.json",
+    ]) {
+      copyFileSync(new URL(`../src/${file}`, import.meta.url), join(src, file));
+    }
     const version = { id: "1.1", label: "1.1", description: "Fixture", artifact: { pointer: "live" } };
     writeFileSync(
       join(src, "data.versions.json"),

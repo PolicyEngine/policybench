@@ -37,12 +37,17 @@ import {
   predictionStatus,
 } from "../lib/predictionStatus";
 import { modelPageHref } from "../lib/boardScope";
-import { mergeScenarioExplanations } from "../lib/explanations";
+import { laterTexts, mergeScenarioExplanations } from "../lib/explanations";
 import {
   explanationSource,
   findReferenceOrigin,
   type ReferenceOrigin,
 } from "../lib/referenceCorrections";
+import {
+  JUDGE_NOTE_ERRATA_URL,
+  type NoteCorrection,
+} from "../lib/judgeNoteErrata";
+import { REWRITTEN_EXPLANATIONS_URL } from "../lib/rewrittenExplanations";
 import {
   JUDGE_TEXT_ERRATA,
   JUDGE_TEXT_ERRATA_URL,
@@ -60,6 +65,7 @@ import {
 import frozenServingConfig from "../model-serving-config.json";
 import AcceptedAnswersNote from "./AcceptedAnswersNote";
 import ExclusionNote from "./ExclusionNote";
+import JudgeNoteCorrections from "./JudgeNoteCorrections";
 import JudgeTextCorrections from "./JudgeTextCorrections";
 import ProviderMark from "./ProviderMark";
 import RequestShapeNotice from "./RequestShapeNotice";
@@ -348,6 +354,10 @@ export default function ScenarioExplorer({
         liveVersionId,
       )
     : [];
+  // Corrections to this model's note and a newer explanation, if there are any.
+  const selectedLaterTexts = selectedCell
+    ? laterTexts(explanations, resolvedScenarioId, selectedCell)
+    : undefined;
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const householdDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -990,6 +1000,7 @@ export default function ScenarioExplorer({
         accepted={selectedReadings}
         pickedReadingId={selectedPick}
         errata={selectedErrata}
+        {...selectedLaterTexts}
         predictions={filteredPredictions}
         country={country}
         currencySymbol={currencySymbol}
@@ -1070,6 +1081,9 @@ type DetailDialogProps = {
   /** The reading this model is scored under, unless the reference's own. */
   pickedReadingId?: string;
   errata?: JudgeTextErratum[];
+  noteErrata?: NoteCorrection[];
+  notesRead?: boolean;
+  rewritten?: boolean;
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
   currencySymbol: "$" | "£";
@@ -1079,7 +1093,10 @@ type DetailDialogProps = {
   onClose: () => void;
 };
 
-const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
+export const DetailDialog = React.forwardRef<
+  HTMLDialogElement,
+  DetailDialogProps
+>(
   function DetailDialog(
     {
       selectedCell,
@@ -1088,6 +1105,9 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
       accepted,
       pickedReadingId,
       errata,
+      noteErrata,
+      notesRead,
+      rewritten,
       predictions,
       country,
       currencySymbol,
@@ -1123,6 +1143,9 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
             accepted={accepted}
             pickedReadingId={pickedReadingId}
             errata={errata}
+            noteErrata={noteErrata}
+            notesRead={notesRead}
+            rewritten={rewritten}
             predictions={predictions}
             country={country}
             currencySymbol={currencySymbol}
@@ -1148,6 +1171,12 @@ export type DetailContentProps = {
   pickedReadingId?: string;
   /** The errata entries for this output (judgeTextErrataForCell). */
   errata?: JudgeTextErratum[];
+  /** The later corrections to this model's note (lib/judgeNoteErrata). */
+  noteErrata?: NoteCorrection[];
+  /** Whether GPT-6.3 Astra read every judge-written note in this release. */
+  notesRead?: boolean;
+  /** Whether the reference explanation is a later one (lib/rewrittenExplanations). */
+  rewritten?: boolean;
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
   currencySymbol: "$" | "£";
@@ -1168,6 +1197,9 @@ export function DetailContent({
   accepted,
   pickedReadingId,
   errata = [],
+  noteErrata = [],
+  notesRead = false,
+  rewritten = false,
   predictions,
   country,
   currencySymbol,
@@ -1368,6 +1400,21 @@ export function DetailContent({
               <p className="mt-2 text-sm text-text-secondary leading-relaxed whitespace-pre-wrap">
                 {pred.referenceExplanation}
               </p>
+              {rewritten ? (
+                <p
+                  className="mt-2 text-xs text-text-muted leading-relaxed"
+                  data-testid="rewritten-explanation"
+                >
+                  We rewrote this explanation on December 29, 2026.{" "}
+                  <a
+                    href={REWRITTEN_EXPLANATIONS_URL}
+                    className="underline underline-offset-2 hover:text-text"
+                  >
+                    The answer hasn&rsquo;t changed
+                  </a>
+                  .
+                </p>
+              ) : null}
             </>
           ) : explanationsStatus !== "ready" ? (
             <PendingExplanationNote status={explanationsStatus} />
@@ -1417,6 +1464,7 @@ export function DetailContent({
                 {pred.annotation}
               </p>
               <JudgeTextCorrections errata={annotationErrata} model={model} />
+              <JudgeNoteCorrections errata={noteErrata} />
               {judgeWrittenNote ? (
                 <p
                   className="mt-2 text-xs text-text-muted leading-relaxed"
@@ -1424,13 +1472,27 @@ export function DetailContent({
                 >
                   This note began as text that a judge model (
                   {auditJudgeNames()}) wrote after scoring; PolicyBench has
-                  since reworded some of these notes and has checked only some
-                  of them, and the{" "}
+                  since reworded some of these notes{" "}
+                  {notesRead ? (
+                    <>
+                      and has had GPT-6.3 Astra read them all. The{" "}
+                      <a
+                        href={JUDGE_NOTE_ERRATA_URL}
+                        className="underline underline-offset-2 hover:text-text"
+                      >
+                        corrections
+                      </a>{" "}
+                      list the statements that this reading found wrong, and
+                      the{" "}
+                    </>
+                  ) : (
+                    "and has checked only some of them, and the "
+                  )}
                   <a
                     href={JUDGE_TEXT_ERRATA_URL}
                     className="underline underline-offset-2 hover:text-text"
                   >
-                    errata
+                    {notesRead ? "earlier errata" : "errata"}
                   </a>{" "}
                   list the statements release {JUDGE_TEXT_ERRATA.release}&rsquo;s check found wrong.
                   {accepted
