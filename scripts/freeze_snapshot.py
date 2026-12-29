@@ -935,7 +935,14 @@ def _run_state_prediction_evidence(
     run_state_path: Path,
     frozen_predictions: pd.DataFrame,
     model: str,
+    read=read_csv,
 ) -> dict:
+    """Whether the run's own predictions.csv holds the frozen rows of a model.
+
+    ``read`` is the reader that the caller read ``frozen_predictions`` with. The
+    scripts of releases before this one read them with pandas' own, which can give a
+    long decimal another last bit than the package's.
+    """
     source_path = run_state_path.with_name("predictions.csv")
     compared_columns = list(PREDICTION_EVIDENCE_COLUMNS)
     frozen_rows_sha256 = _model_prediction_rows_sha256(frozen_predictions, model)
@@ -955,7 +962,7 @@ def _run_state_prediction_evidence(
 
     source_sha256 = sha256_file(source_path)
     try:
-        source_predictions = read_csv(source_path, low_memory=False)
+        source_predictions = read(source_path, low_memory=False)
         source_rows_sha256 = _model_prediction_rows_sha256(
             source_predictions,
             model,

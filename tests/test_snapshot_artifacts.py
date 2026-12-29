@@ -566,6 +566,33 @@ def test_freezer_full_row_hash_normalizes_empty_values_and_text_whitespace(
     assert evidence["source_rows_sha256"] == evidence["frozen_rows_sha256"]
 
 
+def test_the_row_check_reads_the_run_with_the_reader_its_caller_names(tmp_path):
+    from policybench.saved_csv import read_csv
+    from scripts.freeze_snapshot import _run_state_prediction_evidence
+
+    run_state_path = tmp_path / "run" / "run_state.json"
+    run_state_path.parent.mkdir()
+    run_state_path.write_text("{}")
+    source_path = run_state_path.with_name("predictions.csv")
+    # pandas' own reader makes this number 101.00000000000003.
+    source_path.write_text(
+        "model,scenario_id,variable,prediction,explanation,raw_response,"
+        "provider_resolved_model,prompt_tokens,completion_tokens,error\n"
+        "example-model,scenario_000,snap,101.00000000000001,why,raw,x,10,20,\n"
+    )
+    exact = read_csv(source_path, low_memory=False)
+    loose = pd.read_csv(source_path, low_memory=False)
+
+    def kind(frozen, *read):
+        found = _run_state_prediction_evidence(
+            run_state_path, frozen, "example-model", *read
+        )
+        return found["kind"]
+
+    assert kind(exact) == kind(loose, pd.read_csv) == "run_state"
+    assert kind(loose) == kind(exact, pd.read_csv) == "registry"
+
+
 def test_freezer_accepts_v3_fingerprint_and_compares_repair_rounds(tmp_path):
     from scripts.freeze_snapshot import (
         SUPPORTED_TREATMENT_FINGERPRINT_VERSIONS,

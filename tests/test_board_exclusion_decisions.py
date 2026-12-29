@@ -286,12 +286,12 @@ def test_no_adjudication_overlap_or_unbacked_ordinary_exclusion(grid):
             "*/us_adjudications.json"
         )
     )
-    ordinary = copy.deepcopy(
-        next(
-            e
-            for e in json.loads(from_snapshot.read_text())["adjudications"]
-            if e.get("excluded_from_scoring")
-        )
+    # The live board excludes nothing, so this makes an ordinary exclusion of a case.
+    ordinary = copy.deepcopy(json.loads(from_snapshot.read_text())["adjudications"][0])
+    ordinary.update(
+        adjudicated_failure_source="prompt_ambiguity",
+        reference_verdict="unlisted_input",
+        excluded_from_scoring=True,
     )
     record["adjudications"] = [ordinary]
     with pytest.raises(AdjudicationError, match="disagree"):

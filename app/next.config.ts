@@ -13,6 +13,11 @@ export const noteRedirects = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Only the browser loads an older board version's data. Left in, each file adds
+  // about 30 MB to the server functions, and Vercel's limit for one is 150 MB.
+  outputFileTracingExcludes: {
+    "/*": [".next/server/chunks/ssr/*data-summary_1_*"],
+  },
   async redirects() {
     return noteRedirects;
   },
