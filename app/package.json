@@ -14,22 +14,22 @@
     "test": "bun run prepare-data && bun test tests"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.2.4",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.18.8",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "eslint": "^9.38.0",
-    "eslint-config-next": "^16.2.6",
+    "eslint-config-next": "^16.5.3",
     "fast-check": "^4.10.2",
-    "next": "^16.2.6",
-    "tailwindcss": "^4.2.4",
+    "next": "^16.5.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3"
   },
   "dependencies": {
     "@lobehub/icons": "^5.10.0",
     "@policyengine/ui-kit": "^0.9.0",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.5"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "overrides": {
     "dompurify": "^3.4.8",

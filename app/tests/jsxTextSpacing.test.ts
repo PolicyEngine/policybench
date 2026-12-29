@@ -4,22 +4,21 @@ import { fileURLToPath } from "node:url";
 import { loadBindings, transform } from "next/dist/build/swc";
 import ts from "typescript";
 
-// Next 16.2's compiler (its own build of SWC) deletes whitespace that some JSX
+// Next's compiler (its own build of SWC) deletes whitespace that some JSX
 // texts show at their start or end, so two words run together on the page. A
 // JSX text is the run of characters between two tags or expressions. This
 // test compiles every text under src/ with Next's compiler and with
 // TypeScript's, which applies JSX's whitespace rules to the text as written,
 // and fails wherever Next's output has no whitespace at a place TypeScript's
-// has some. RULE_CASES below record the shapes the compiler mishandles, so a
-// compiler upgrade that changes them fails here too. Among them:
+// has some. RULE_CASES below record how the compiler treats each shape, so a
+// compiler upgrade that changes one fails here too.
 //
-// - A text that starts with spaces or tabs and holds a decoded entity and a
-//   line break loses those spaces: `{count} answer the\n question&apos;s`
-//   renders as "12answer the question's".
-// - An encoded line break (&#10;) at the start or end of a text vanishes with
-//   the whitespace around it.
-// - An encoded space (&#32;) after a line break at the end of a text vanishes
-//   too.
+// - Next 16.5 still drops an encoded line break (&#10;) at the start or end of
+//   a text, with the whitespace around it.
+// - Next 16.2 also dropped the spaces at the start of a text that holds a
+//   decoded entity and a line break: `{count} answer the\n question&apos;s`
+//   rendered as "12answer the question's". And it dropped an encoded space
+//   (&#32;) after a line break at the end of a text. 16.5 keeps both.
 //
 // Put a space the compiler would drop in an explicit {" "} instead.
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
@@ -174,17 +173,17 @@ async function droppedSpaces(path: string, source: string): Promise<string[]> {
 // [JSX, what Next's compiler renders, whether that drops a space]. The test
 // compiles each case with Next's compiler and with TypeScript's.
 const RULE_CASES: [string, string, boolean][] = [
-  // Leading spaces, in the two shapes the site had; then no entity, one line,
+  // Leading spaces, in the two shapes Next 16.2 dropped; then no entity, one line,
   // and an explicit {" "}, which all keep the space.
   [
     "<><B /> on 100\n  households from PolicyEngine&rsquo;s data.\n</>",
-    "<B />on 100 households from PolicyEngine\u2019s data.",
-    true,
+    "<B /> on 100 households from PolicyEngine\u2019s data.",
+    false,
   ],
   [
     "<>{x} reject forced calls, so\n  Fable 5.1&apos;s marker.\n</>",
-    "{x}reject forced calls, so Fable 5.1's marker.",
-    true,
+    "{x} reject forced calls, so Fable 5.1's marker.",
+    false,
   ],
   ["<><B /> on 100\n  real households.\n</>", "<B /> on 100 real households.", false],
   [
@@ -197,20 +196,20 @@ const RULE_CASES: [string, string, boolean][] = [
     "<B /> on 100 households from PolicyEngine\u2019s data.",
     false,
   ],
-  // A text that opens an element loses its space too.
+  // A text that opens an element keeps its space too.
   [
     "<>before<span> after\n one&apos;s</span></>",
-    "before<span>after one's</span>",
-    true,
+    "before<span> after one's</span>",
+    false,
   ],
-  // Any line break counts: a lone CR, U+2028, or an encoded one. A vertical
-  // tab is not a line break.
-  ["<>{x} after\r one&apos;s</>", "{x}after one's", true],
-  ["<>{x} after\u2028 one&apos;s</>", "{x}after one's", true],
-  ["<>{x} one&#10;two</>", "{x}one two", true],
+  // So it does with any line break: a lone CR, U+2028, or an encoded one. A
+  // vertical tab is not a line break.
+  ["<>{x} after\r one&apos;s</>", "{x} after one's", false],
+  ["<>{x} after\u2028 one&apos;s</>", "{x} after one's", false],
+  ["<>{x} one&#10;two</>", "{x} one two", false],
   ["<>{x} after\v one&apos;s</>", "{x} after\v one's", false],
   // An encoded space or &nbsp; at the start keeps the words apart.
-  ["<>{x} &nbsp;after\n one&apos;s</>", "{x}\u00a0after one's", false],
+  ["<>{x} &nbsp;after\n one&apos;s</>", "{x} \u00a0after one's", false],
   ["<>{x}&#32;after\n one&apos;s</>", "{x} after one's", false],
   // Whitespace that holds a literal line break goes in every compiler, as JSX
   // intends, so the source shows no space there to lose.
@@ -224,20 +223,20 @@ const RULE_CASES: [string, string, boolean][] = [
   ["<>{x}\n  word&#10;{y}</>", "{x}word{y}", true],
   ["<>{x}&#10;&#32;word</>", "{x} word", false],
   ["<>{x}\n  one&#10;two\n</>", "{x}one two", false],
-  // An encoded space after a line break at the end of a text vanishes.
-  ["<>{x}a&apos;\n&#32;{y}</>", "{x}a'{y}", true],
-  ["<>{x}a&apos;\n&#x20;{y}</>", "{x}a'{y}", true],
-  // Only an entity the compiler decodes counts: a name JSX lacks, or a JSX
-  // name in other capitals, stays as written and the space stays too.
+  // An encoded space after a line break at the end of a text stays.
+  ["<>{x}a&apos;\n&#32;{y}</>", "{x}a'  {y}", false],
+  ["<>{x}a&apos;\n&#x20;{y}</>", "{x}a'  {y}", false],
+  // The space stays whether or not the compiler decodes the entity: a name JSX
+  // lacks, or a JSX name in other capitals, stays as written.
   [
     "<>{x} after\n one&notAnEntity;s</>",
     "{x} after one&notAnEntity;s",
     false,
   ],
   ["<>{x} after\n one&APOS;s</>", "{x} after one&APOS;s", false],
-  ["<>{x} after\n AT&amp;T</>", "{x}after AT&T", true],
-  ["<>{x} after\n one&#39;s</>", "{x}after one's", true],
-  ["<>{x} after\n one&#x27;s</>", "{x}after one's", true],
+  ["<>{x} after\n AT&amp;T</>", "{x} after AT&T", false],
+  ["<>{x} after\n one&#39;s</>", "{x} after one's", false],
+  ["<>{x} after\n one&#x27;s</>", "{x} after one's", false],
 ];
 
 test(
