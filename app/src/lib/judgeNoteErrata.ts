@@ -13,12 +13,6 @@ import type { ExplanationsFile } from "./explanations";
 export const JUDGE_NOTE_ERRATA_URL =
   "https://github.com/PolicyEngine/policybench/tree/main/docs/claude56/judge_note_errata";
 
-/**
- * The board version whose judge notes GPT-6.3 Astra has read, every one. A release
- * with new notes under the same version needs a new reading, or another value here.
- */
-export const NOTES_READ_VERSION = "1.2";
-
 export type NoteCorrection = {
   /** The words as published, found once in the note. */
   published: string;
@@ -35,23 +29,26 @@ export type JudgeNoteErratum = NoteCorrection & {
 };
 
 export type JudgeNoteErrataFile = {
-  /** The tag of the data release whose notes the entries mend. */
+  /**
+   * The tag of the data release whose notes the entries mend. GPT-6.3 Astra has read
+   * every note of this release. All of them are on US households.
+   */
   release: string;
   entries: JudgeNoteErratum[];
 };
 
 /**
- * Put the corrections beside the notes they mend, for the release they were checked
- * on; any other release's texts come back as they are. Corrections to a question's own
- * note stay out, because the site doesn't show that note. Throws if a correction
- * doesn't fit the note it names.
+ * Put the corrections beside the notes they mend and mark the texts as read, for the
+ * US texts of the release they were checked on; any other texts come back as they are.
+ * Corrections to a question's own note stay out, because the site doesn't show that
+ * note. Throws if a correction doesn't fit the note it names or is there twice.
  */
 export function withNoteErrata(
   texts: ExplanationsFile,
   release: string | null,
   errata: JudgeNoteErrataFile,
 ): ExplanationsFile {
-  if (release !== errata.release) return texts;
+  if (release !== errata.release || texts.country !== "us") return texts;
   const scenarios = structuredClone(texts.scenarios);
   for (const { scenarioId, variable, model, ...correction } of errata.entries) {
     if (model === undefined) continue;
@@ -63,7 +60,14 @@ export function withNoteErrata(
           `doesn't have these words once: "${correction.published}"`,
       );
     }
-    ((entry.noteErrata ??= {})[model] ??= []).push(correction);
+    const corrections = ((entry.noteErrata ??= {})[model] ??= []);
+    if (corrections.some(({ published }) => published === correction.published)) {
+      throw new Error(
+        `judgeNoteErrata.json: ${scenarioId} ${variable} ${model} has two ` +
+          `corrections to the same words: "${correction.published}"`,
+      );
+    }
+    corrections.push(correction);
   }
-  return { ...texts, scenarios };
+  return { ...texts, notesRead: true, scenarios };
 }

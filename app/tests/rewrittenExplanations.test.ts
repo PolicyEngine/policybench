@@ -112,9 +112,12 @@ describe("putting the new explanations in place", () => {
 describe("showing a new explanation", () => {
   test("a line under it says that we rewrote it and the answer stands", () => {
     const html = render(true);
+    const text = html.indexOf(NEW);
     const line = html.indexOf('data-testid="rewritten-explanation"');
-    expect(line).toBeGreaterThan(html.indexOf(NEW));
+    expect(text).toBeGreaterThan(-1);
+    expect(line).toBeGreaterThan(text);
     expect(html).toContain("We rewrote this explanation on December 29, 2026.");
+    expect(html).toMatch(/<a [^>]*>The answer hasn(’|&rsquo;|&#x27;)t changed<\/a>/);
     expect(html).toContain(REWRITTEN_EXPLANATIONS_URL);
   });
 
@@ -123,6 +126,12 @@ describe("showing a new explanation", () => {
     expect(render(false)).not.toContain("rewritten-explanation");
   });
 });
+
+/** The release that the build prepared its texts from, or null for a local export. */
+function preparedTag(): string | null {
+  const summary = new URL("../src/data-summary.json", import.meta.url);
+  return JSON.parse(readFileSync(summary, "utf8")).source.artifactTag;
+}
 
 describe("the new explanations", () => {
   test("are for the live release and have the page that the site links to", () => {
@@ -134,7 +143,7 @@ describe("the new explanations", () => {
     expect(text).toContain(`${count} of the 1,984 explanations`);
   });
 
-  test("are in the texts that the build prepared", () => {
+  test("are in the texts that the build prepared, unless it used a local export", () => {
     const sidecar = new URL("../public/data/explanations-us.json", import.meta.url);
     expect(existsSync(sidecar)).toBe(true);
     const { scenarios }: ExplanationsFile = JSON.parse(readFileSync(sidecar, "utf8"));
@@ -143,7 +152,10 @@ describe("the new explanations", () => {
         .filter(([, entry]) => entry.rewritten)
         .map(([variable, entry]) => [`us__${scenarioId}__${variable}`, entry.reference]),
     );
-    const expected = Object.entries(live.explanations).map(([k, { text }]) => [k, text]);
+    const applies = preparedTag() === live.release;
+    const expected = Object.entries(applies ? live.explanations : {}).map(
+      ([k, { text }]) => [k, text],
+    );
     expect(shown.sort()).toEqual(expected.sort());
   });
 });

@@ -311,8 +311,8 @@
 **Note on the question**
 
 - Published: “Most models counted only wages,”
-- Should read: “Eight of the 15 models that answered Yes counted only wages,”
-- Why: Of the 62 models, 46 correctly answered No. Eight of the 15 that answered Yes counted wages alone or added at most the taxable part of Social Security.
+- Should read: “Seven of the 15 models that answered Yes counted only wages,”
+- Why: Of the 62 models, 46 correctly answered No. Seven of the 15 that answered Yes counted wages alone or added at most the taxable part of Social Security. Another gave income as 113.6% of FPL without saying what it counted.
 
 **Note on GPT-5.6 Terra's answer**
 
@@ -325,7 +325,7 @@
 **Note on the question**
 
 - Published: “Every model that answered 1 applied only that federal band and missed the state override.”
-- Should read: “Every model that answered 1 went by the federal income limits in this answer and didn't apply the state override.”
+- Should read: “Every model that answered 1 went by an income limit or range in this answer and didn't apply the state override.”
 - Why: Some models tested only the upper federal limit, and some had named Minnesota's free meals in their answer on free meals.
 
 **Note on Claude Opus 4.7's answer**
@@ -363,7 +363,7 @@
 **Note on Claude Opus 4.7's answer**
 
 - Published: “The model incorrectly used Minnesota broad-based categorical eligibility to bypass the failed SNAP gross-income screen, then contradicted”
-- Should read: “The model correctly used Minnesota broad-based categorical eligibility to get past the failed SNAP gross-income screen, but then contradicted”
+- Should read: “The model used Minnesota broad-based categorical eligibility to get past the failed SNAP gross-income screen, but then contradicted”
 - Why: PolicyEngine's calculation finds the household eligible for SNAP through broad-based categorical eligibility, although it is over the regular gross-income limit. The benefit is \$0 because 30 percent of its monthly net income, \$859, is more than the \$785 maximum.
 
 **Note on Claude Opus 4.8's answer**
@@ -386,7 +386,7 @@
 
 - Published: “Deductions used in the net-income calculation do not reverse the failed gross-income eligibility screen, and the young child's presence does not independently create SNAP eligibility.”
 - Should read: “Categorical eligibility does make the household eligible, but no allotment is left: even after deductions, 30% of its net income is \$859 a month, more than the \$785 maximum for three people.”
-- Why: PolicyEngine's calculation finds the household eligible for SNAP through broad-based categorical eligibility, although it is over the regular gross-income limit. The benefit is \$0 because 30 percent of its monthly net income, \$859, is more than the \$785 maximum.
+- Why: The old sentence is true but doesn't explain the \$0. PolicyEngine's calculation finds the household eligible for SNAP through broad-based categorical eligibility, although it is over the regular gross-income limit. The benefit is \$0 because 30 percent of its monthly net income, \$859, is more than the \$785 maximum.
 
 **Note on Gemini 3.1 Flash-Lite Preview's answer**
 
@@ -404,12 +404,12 @@
 
 - Published: “\$42,664 of gross income fails the SNAP gross-income screen.”
 - Should read: “30% of net income is \$859 a month, more than the \$785 maximum, so the benefit is \$0.”
-- Why: PolicyEngine's calculation finds the household eligible for SNAP through broad-based categorical eligibility, although it is over the regular gross-income limit. The benefit is \$0 because 30 percent of its monthly net income, \$859, is more than the \$785 maximum.
+- Why: The old sentence is true but doesn't explain the \$0. PolicyEngine's calculation finds the household eligible for SNAP through broad-based categorical eligibility, although it is over the regular gross-income limit. The benefit is \$0 because 30 percent of its monthly net income, \$859, is more than the \$785 maximum.
 
 **Note on Qwen3.8-Max's answer**
 
 - Published: “omits the decisive gross-income eligibility test. Wages and Social Security dependent benefits total \$42,664 annually, above the applicable limit, so no allotment is calculated.”
-- Should read: “is right, through Minnesota's broad-based categorical eligibility, but that alone doesn't produce a benefit: 30% of net income is \$859 a month, more than the \$785 maximum for three people, so the benefit is \$0.”
+- Should read: “is right only about eligibility, which comes through Minnesota's broad-based categorical eligibility. That alone doesn't produce a benefit: 30% of net income is \$859 a month, more than the \$785 maximum for three people, so the benefit is \$0.”
 - Why: PolicyEngine's calculation finds the household eligible for SNAP through broad-based categorical eligibility, although it is over the regular gross-income limit. The benefit is \$0 because 30 percent of its monthly net income, \$859, is more than the \$785 maximum.
 
 ### `spouse_chip_eligible`
@@ -448,11 +448,11 @@
 
 - Published: “then applies two Minnesota-specific subtractions the models ignored or undersized: the Minnesota Social Security benefit subtraction, which removes the entire \$1,916 for a joint filer at this income (far below the phase-out range), and the Minnesota dependent exemption for Child 1 (roughly \$5,300, indexed). That leaves \$29,000 of Minnesota income against a 2026 joint standard deduction of roughly \$30,700 plus the dependent exemption,”
 - Should read: “then applies the Minnesota Social Security benefit subtraction, which removes the entire \$1,916 for a joint filer at this income (far below the phase-out range). That leaves \$29,000 of Minnesota income against a 2026 joint standard deduction of \$30,600 plus a \$5,300 dependent exemption for Child 1,”
-- Why: Many models applied both subtractions and got the tax right. Even among the wrong answers, one removes all of the taxable Social Security and another says that it applied exemptions. Only the Social Security subtraction comes off to reach \$29,000. PolicyEngine's calculation then takes a standard deduction of \$30,600 and the \$5,300 dependent exemption, which the old wording counted twice.
+- Why: Many models applied both subtractions and got the tax right. Even among the wrong answers, one removes all of the taxable Social Security and another says that it applied exemptions. Only the Social Security subtraction comes off to reach \$29,000. PolicyEngine's calculation then takes a standard deduction of \$30,600 and the \$5,300 dependent exemption, which the old wording also listed among the subtractions that lead to \$29,000.
 
 - Published: “Every wrong answer pairs a too-small joint standard deduction with a missing Social Security subtraction and a missing dependent exemption, manufacturing a few hundred to a few thousand dollars of phantom taxable income taxed at the 5.35% first-bracket rate.”
 - Should read: “The six wrong answers make different mistakes. Four use a joint standard deduction that is too small, four leave out the Social Security subtraction, and one shows no calculation. The four that state their taxable income have between \$217 and \$13,000 of it, taxed at the 5.35% first-bracket rate.”
-- Why: No single description fits all six. One answer uses a standard deduction of \$30,699, about the right amount, one does subtract the Social Security, one says that it applied exemptions, and one shows no calculation.
+- Why: No single description fits all six. One answer uses a standard deduction of \$30,699, about the right amount, one does subtract the Social Security, two apply exemptions, and one shows no calculation.
 
 **Note on DeepSeek V4 Pro's answer**
 
@@ -702,7 +702,7 @@
 
 - Published: “That means it never applied the \$12,000 OBBBA senior deduction, which brings taxable income down to \$35,951.”
 - Should read: “That suggests it left out the \$12,000 OBBBA senior deduction. With that and the \$35,500 standard deduction, taxable income is \$35,951.”
-- Why: The model states no deductions. Taking \$12,000 off \$50,150 leaves \$38,150, so \$35,951 also needs the full \$35,500 standard deduction.
+- Why: The model names the standard deduction without an amount and says nothing about the senior deduction. Taking \$12,000 off \$50,150 leaves \$38,150, so \$35,951 also needs the full \$35,500 standard deduction.
 
 **Note on Grok 4.6's answer**
 
@@ -731,7 +731,7 @@
 **Note on Claude Haiku 4.5's answer**
 
 - Published: “It then gave \$8,074, which doesn't follow from its own bracket math (its figures give about \$5,000).”
-- Should read: “It then gave \$8,074, which doesn't follow from its figures: 10% of \$11,600 plus 12% of the rest of its \$44,220 is \$5,074.40.”
+- Should read: “It then gave \$8,074, which doesn't follow from its figures. It put the tax on the first \$44,725 at \$3,809, while 10% of \$11,600 plus 12% of the rest of its \$44,220 is \$5,074.40.”
 - Why: The model put the tax on the first \$44,725 at \$3,809, so its own working doesn't give about \$5,000. The 10% and 12% rates on its taxable income give \$5,074.40.
 
 **Note on DeepSeek V4 Flash 0731's answer**
@@ -1201,7 +1201,7 @@
 **Note on Claude Sonnet 5's answer**
 
 - Published: “Its final \$6,800 does not even follow from its own \$570–600/month range.”
-- Should read: “Its \$994 maximum less 30% of its net income, which it put at \$280 to \$300, gives \$694 to \$714 a month, not the \$570 to \$600 behind its \$6,800.”
+- Should read: “Its \$994 maximum less the \$280 to \$300 that it took off for income gives \$694 to \$714 a month, not the \$570 to \$600 behind its \$6,800.”
 - Why: Twelve months at \$570 are \$6,840, close to the model's approximate \$6,800. What doesn't follow is the monthly range: \$994 less \$280 to \$300 is \$694 to \$714.
 
 **Note on DeepSeek V4 Pro 0813's answer**
@@ -1283,7 +1283,7 @@
 - Why: PolicyEngine's calculation for free school meals puts income of \$22,992.50 at 70 percent of the poverty guideline. The 66 percent is the ratio for MAGI, which is lower than that income.
 
 - Published: “so even the adult pathway it chose returns eligible.”
-- Should read: “so the income doesn't exceed even the adult limit it chose.”
+- Should read: “so the income doesn't exceed that limit.”
 - Why: PolicyEngine's calculation shows the 18-year-old spouse eligible in the older child category. Passing the adult income limit doesn't by itself show eligibility as an adult.
 
 **Note on Gemini 3.5 Flash-Lite's answer**
@@ -1348,8 +1348,8 @@
 
 **Note on Gemini 3.5 Flash's answer**
 
-- Published: “a \$25,000 MFJ standard deduction”
-- Should read: “a \$25,676 MFJ standard deduction”
+- Published: “a \$25,000 MFJ standard deduction at a flat 3%”
+- Should read: “a \$25,676 MFJ standard deduction and taxes the rest at a flat 3%”
 - Why: PolicyEngine's calculation has a Louisiana standard deduction of \$25,676 for a joint return in 2026. The \$25,000 was the amount for 2025.
 
 **Note on GPT-5.6 Sol's answer**
@@ -1378,8 +1378,8 @@
 
 **Note on MiniMax M3's answer**
 
-- Published: “the 2025 reform's \$25,000 MFJ standard deduction and flat 3% rate, which”
-- Should read: “the 2025 reform's flat 3% rate and MFJ standard deduction, \$25,676 in 2026, which”
+- Published: “the 2025 reform's \$25,000 MFJ standard deduction and flat 3% rate, which bring”
+- Should read: “the 2025 reform's flat 3% rate or its MFJ standard deduction, \$25,676 in 2026, which brings”
 - Why: PolicyEngine's calculation has a Louisiana standard deduction of \$25,676 for a joint return in 2026. The \$25,000 was the amount for 2025.
 
 ### `state_refundable_credits`
@@ -1652,7 +1652,7 @@
 
 - Published: “The wrong answers all manufacture a positive base either by shrinking the deduction — inventing \$20,000, \$22,000, or an unstated \~\$22,700 figure, in two cases by grafting a federal-style age-65 add-on Arizona does not have — or by leaving Social Security in the Arizona base.”
 - Should read: “The five wrong answers go wrong in different ways. Two use too small a deduction, \$20,000 and \$22,000, and tie it to age 65, although Arizona's standard deduction adds nothing for age. One first taxes Social Security. One says some income could remain, although its own deduction of about \$32,100 exceeds \$28,000. One shows no calculation.”
-- Why: One model named deductions of about \$32,600 and \$32,100, both above the \$28,000 of wages, so it did not shrink the deduction. Another gave no deduction at all. Arizona's standard deduction has no extra amount for age, but the state gives each spouse a separate \$2,100 exemption for being 65 or older.
+- Why: One model named deductions of about \$32,600 and \$32,100, both above the \$28,000 of wages, so neither leaves any income to tax. Another gave no deduction at all. Arizona's standard deduction has no extra amount for age, but the state gives each spouse a separate \$2,100 exemption for being 65 or older.
 
 - Published: “One model produced the zero result and then overrode it, and one returned nothing at all.”
 - Should read: “Of the five, two have steps that lead to zero tax but submit a positive amount, and one more model returned nothing at all.”
@@ -1709,13 +1709,13 @@
 **Note on the question**
 
 - Published: “The household satisfies no applicable Arizona refundable-credit eligibility pathway in 2026,”
-- Should read: “The household's income is too high for them in 2026,”
+- Should read: “The household qualifies for the property tax credit, but that credit is \$0 at its income, and its income is over the limit for the excise tax credit in 2026,”
 - Why: In PolicyEngine's calculation the household is eligible for Arizona's property tax credit, but the credit is \$0 at its \$28,000 of income. Its federal AGI of \$32,300 is also over the \$25,000 limit for the excise tax credit.
 
 **Note on Claude Opus 4.7's answer**
 
 - Published: “this household qualifies for neither,”
-- Should read: “this household's income is too high for either,”
+- Should read: “this household's property tax credit is \$0 at its income, and its income is over the limit for the excise tax credit,”
 - Why: In PolicyEngine's calculation the household is eligible for Arizona's property tax credit, but the credit is \$0 at its \$28,000 of income. Its federal AGI of \$32,300 is also over the \$25,000 limit for the excise tax credit.
 
 ## Household 042
@@ -1810,7 +1810,7 @@
 
 - Published: “by excluding substantial Social Security, taxable IRA distributions, pension income, dividends, interest, and capital gains,”
 - Should read: “by excluding Social Security, taxable IRA distributions and pension income,”
-- Why: In its state tax answer the model has \$9,720 left from dividends, interest, capital gains and the farm loss. Adding the \$4,700 of tax-exempt IRA distributions gives exactly its \$14,420, so it kept the dividends, interest and capital gains.
+- Why: In its state tax answer the model has \$9,720 left from dividends, qualified BDC income, interest, capital gains and the farm loss. Adding the \$4,700 of tax-exempt IRA distributions gives exactly its \$14,420, so it kept the dividends, interest and capital gains.
 
 ## Household 043
 
@@ -1819,7 +1819,7 @@
 **Note on the question**
 
 - Published: “All four models jumped straight to the phase-in arithmetic on earned income and never applied the age test, three of them landing on 7.65% × \~\$4,088 ≈ \$312–313 and one on a fabricated 15.3% rate.”
-- Should read: “All four wrong answers missed the upper age limit. Three used the 7.65% rate and got between \$311.58 and \$313, and one used a fabricated 15.3% rate and got \$625.”
+- Should read: “All four wrong answers missed the upper age limit. Three used the 7.65% rate and got between \$311.58 and \$313, and one used the 15.3% rate that applied only in 2021 and got \$625.”
 - Why: Not all four skipped the age question. One model said that "age 65+ is allowed", and one of the three answers at 7.65 percent is \$311.58.
 
 **Note on GLM-5.2's answer**
@@ -1963,7 +1963,7 @@
 **Note on the question**
 
 - Published: “The head’s approximately \$4,642 of individual income exceeds the applicable SSI income limit, so the income-eligibility gate fails and no SSI is payable”
-- Should read: “The head’s \$1,974.07 of countable income for the year is far below the benefit rate of \$994 a month, but the \$2,800 in the bank is above the \$2,000 resource limit, so no SSI is payable”
+- Should read: “The head’s \$1,974.07 of countable income for the year is far below the benefit rate of \$11,928, but the \$2,800 in the bank is above the \$2,000 resource limit, so no SSI is payable”
 - Why: PolicyEngine's calculation counts \$1,974.07 of the head's income for the year, below the benefit rate of \$11,928. The head fails the resource test instead, with \$2,800 of assets.
 
 **Note on Claude Fable 5.1's answer**
@@ -2096,7 +2096,7 @@
 
 - Published: “which it rounded to \$104 instead of \$102.62”
 - Should read: “which it put at about \$104 instead of \$102.62, in line with 30% of its \$345 federal EITC”
-- Why: The model estimated the federal credit at \$345, and 30 percent of that is \$103.50. The gap comes from that estimate and not from rounding.
+- Why: The model estimated the federal credit at \$345, and 30 percent of that is \$103.50. Most of the gap comes from that estimate and the rest from rounding.
 
 **Note on GPT-6.1 Sol's answer**
 
@@ -2188,9 +2188,9 @@
 
 **Note on the question**
 
-- Published: “The household’s \$34,626 annual income exceeds the applicable \$17,420 SNAP eligibility threshold for a one-person Ohio household in 2026, so”
-- Should read: “The household’s net income for SNAP is \$2,356 a month, above the 2026 limit of about \$1,304 for one person (\$1,330 from October), so”
-- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,304.17 a month through September and \$1,330 from October.
+- Published: “The household’s \$34,626 annual income exceeds the applicable \$17,420 SNAP eligibility threshold for a one-person Ohio household in 2026, so SNAP eligibility ends before any minimum-allotment calculation.”
+- Should read: “The household’s net income for SNAP is \$2,356 a month, above the 2026 limit of \$1,305 for one person (\$1,330 from October), so it isn't eligible.”
+- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 **Note on Claude Opus 4.7's answer**
 
@@ -2201,14 +2201,14 @@
 **Note on Claude Opus 5's answer**
 
 - Published: “The household’s \$34,626 income exceeds the \$17,420 eligibility threshold, so”
-- Should read: “The household’s net income for SNAP is \$2,356 a month, above the limit of about \$1,304 for one person (\$1,330 from October), so”
-- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,304.17 a month through September and \$1,330 from October.
+- Should read: “The household’s net income for SNAP is \$2,356 a month, above the limit of \$1,305 for one person (\$1,330 from October), so”
+- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “That income exceeds the \$17,420 limit for a one-person household, producing \$0.”
-- Should read: “After SNAP’s deductions that income is \$2,356 a month, above the limit of about \$1,304 for one person (\$1,330 from October), producing \$0.”
-- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,304.17 a month through September and \$1,330 from October.
+- Should read: “After SNAP’s deductions that income is \$2,356 a month, above the limit of \$1,305 for one person (\$1,330 from October), producing \$0.”
+- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 ### `state_income_tax_before_refundable_credits`
 
@@ -2495,8 +2495,8 @@
 **Note on the question**
 
 - Published: “The far misses applied pre-TCJA 'sunset' law, added the Additional Medicare Tax (a payroll tax), or never ran the bracket arithmetic.”
-- Should read: “Some of the far misses applied pre-TCJA 'sunset' law or added the Additional Medicare Tax (a payroll tax). Others showed no bracket arithmetic or submitted a number that their own work doesn't give.”
-- Why: The models that answered \$121,500 and \$165,473.58 did run the brackets. They then submitted a different number.
+- Should read: “Some of the far misses applied pre-TCJA 'sunset' law. Others showed no bracket arithmetic or submitted a number that their own work doesn't give.”
+- Why: No wrong answer adds the Additional Medicare Tax; two mention it and leave it out. The models that answered \$121,500 and \$165,473.58 did run the brackets. They then submitted a different number.
 
 **Note on Claude Opus 5's answer**
 
@@ -2629,7 +2629,7 @@
 **Note on Claude Haiku 5.5's answer**
 
 - Published: “It applied 5.3% to taxable income of \$66,969 minus the standard deduction and never took Idaho's \$5,000 subtraction”
-- Should read: “It applied about 5.3% to federal taxable income after the standard deduction, without giving that income, and never mentioned Idaho's \$5,000 subtraction”
+- Should read: “It applied about 5.3% to what it called federal-based taxable income after the standard deduction, without giving that income, and never mentioned Idaho's \$5,000 subtraction”
 - Why: The model didn't say which income it taxed. In its federal answer it also took the \$3,389 premium off.
 
 - Published: “matches 5.3% of about \$45,900, the standard-deduction-only base above the zero bracket, when”
@@ -3025,7 +3025,7 @@
 **Note on the question**
 
 - Published: “Two independent paths lead to \$0 of North Carolina tax. First, the only income fact listed is the SSTB \*component\* input; total self-employment income is unlisted and therefore 0 under the prompt's "treat any unlisted numeric input as 0" rule, so the engine's trace shows essentially no income entering nc\_income\_tax. Second, even crediting the full \$17,100 as net self-employment earnings,”
-- Should read: “North Carolina tax is \$0 because the standard deduction is larger than income. With the \$17,100 as net self-employment earnings,”
+- Should read: “North Carolina tax is \$0 because the standard deduction is larger than income. With the \$17,100 as self-employment profit,”
 - Why: PolicyEngine's calculation counts the \$17,100 as self-employment income and has federal AGI of \$15,891.92. So only the second of the two paths is real.
 
 **Note on Claude Sonnet 5's answer**
@@ -3038,7 +3038,7 @@
 
 - Published: “The model applied the \$12,750 single-filer standard deduction rather than the \$19,125 head-of-household deduction the head qualifies for with two dependent children, and used the 2025 rate rather than the 2026 flat rate of 3.99%: \$15,892 − \$12,750 = \$3,142 taxed at 4.5% is \$141.39, matching its \$142.”
 - Should read: “The model said it applied North Carolina's 2026 flat rate after the standard deduction, but it gave no figures behind its \$142. The head's \$19,125 head-of-household deduction is more than the \$15,892 AGI.”
-- Why: The model named no deduction, rate, or taxable income. The note's own reconstruction gives \$141.39, which rounds to \$141 and not to \$142.
+- Why: The model gave no figure for the deduction, the rate or taxable income. The note's own reconstruction gives \$141.39, which rounds to \$141 and not to \$142.
 
 **Note on Gemini 3.5 Flash-Lite's answer**
 
@@ -3089,8 +3089,8 @@
 **Note on Qwen3.8-Max's answer**
 
 - Published: “So it applied none of the \$18,150 standard, \$1,123.46 senior or \$1,000 charitable deductions, and used wrong bracket parameters on top of that.”
-- Should read: “It doesn't say which deductions or brackets it used.”
-- Why: The model gave no deductions, taxable income or brackets. An answer above that tax doesn't show which of them were wrong.
+- Should read: “It names the 2026 federal tax brackets but gives no taxable income or deductions.”
+- Why: The model gave no deductions, taxable income or tax rates. An answer above that tax doesn't show which of them were wrong.
 
 ## Household 056
 
@@ -3132,7 +3132,7 @@
 
 - Published: “The model said the household has no net self-employment income.”
 - Should read: “The model said the household has no net self-employment income subject to self-employment tax.”
-- Why: The model's sentence ends with "subject to self-employment tax", which the note left out.
+- Why: The model qualified its statement with the words "subject to self-employment tax", which the note left out.
 
 **Note on GPT-5.4 mini's answer**
 
@@ -3180,12 +3180,6 @@
 
 - Published: “The head would also qualify under Louisiana's adult expansion, because household MAGI is only 0.45× FPL, far below the 138% limit.”
 - Should read: “The head's income is also under the limit for Louisiana's adult expansion: household MAGI is only 0.45× FPL, far below 138%.”
-- Why: The head's income is under the expansion limit, but the expansion group is only for adults who don't already qualify through a group such as SSI recipients. PolicyEngine qualifies the head as an SSI recipient, not as an expansion adult.
-
-**Note on MiniMax M3's answer**
-
-- Published: “so the head qualifies on income.”
-- Should read: “so the head's income is under the limit.”
 - Why: The head's income is under the expansion limit, but the expansion group is only for adults who don't already qualify through a group such as SSI recipients. PolicyEngine qualifies the head as an SSI recipient, not as an expansion adult.
 
 ### `head_medicare_eligible`
@@ -3251,7 +3245,7 @@
 **Note on the question**
 
 - Published: “minus half of the head's net self-employment earnings (92.35% of \$10,400) and \$14 of disability benefits, after the \$20 and \$65 exclusions.”
-- Should read: “minus half of the head's monthly income after the \$20 and \$65 exclusions, rounded up to the next cent. That income is \$9,618.40 a year, or \$801.53 a month: net self-employment earnings (92.35% of \$10,400) plus \$14 of disability benefits.”
+- Should read: “minus half of the head's monthly income after the \$20 and \$65 exclusions, rounded up to the next cent. Before those exclusions, the income is \$9,618.40 a year, or \$801.53 a month: net self-employment earnings (92.35% of \$10,400) plus \$14 of disability benefits.”
 - Why: The \$10,400 and the \$14 are annual amounts, while the \$994 and the exclusions are monthly. The sum now shows the step from the year to the month.
 
 **Note on Gemini 3.1 Flash-Lite Preview's answer**
@@ -3348,8 +3342,8 @@
 
 **Note on Gemini 3.7 Flash's answer**
 
-- Published: “equals a \$1,486 couple FBR minus \$4,709 of countable income from gross \$10,400.”
-- Should read: “equals a \$17,832 couple rate (\$1,486 a month) minus \$4,709 a year of countable income from gross \$10,400.”
+- Published: “The \$13,123 equals a \$1,486 couple FBR minus \$4,709 of countable income from gross \$10,400.”
+- Should read: “The \$13,123 fits a couple rate of \$17,832 a year (\$1,486 a month) minus \$4,709 a year of countable income from gross \$10,400, although the model gave neither figure.”
 - Why: The note subtracted an annual amount from a monthly rate. Twelve times \$1,486 is \$17,832, and \$17,832 minus \$4,709 is \$13,123.
 
 - Published: “The scored reading pays only the head at \$994, and”
@@ -3412,8 +3406,8 @@
 
 **Note on the question**
 
-- Published: “only taxable income is \$10,400 of SSTB self-employment income, yielding federal AGI of about \$9,665 after”
-- Should read: “only taxable income is \$10,400 of SSTB self-employment income and \$38 of disability benefits, yielding federal AGI of about \$9,703 after”
+- Published: “This household's only taxable income is \$10,400 of SSTB self-employment income, yielding federal AGI of about \$9,665 after”
+- Should read: “This household's only income that counts for tax is \$10,400 of SSTB self-employment income and \$38 of disability benefits, yielding federal AGI of about \$9,703 after”
 - Why: PolicyEngine's calculation has federal AGI of \$9,703.26: \$10,400 of self-employment income and \$38 of disability benefits, less \$734.74 for half of the self-employment tax.
 
 **Note on DeepSeek V4 Flash 0731's answer**

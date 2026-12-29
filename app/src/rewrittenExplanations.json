@@ -43,7 +43,7 @@
     },
     "us__scenario_000__snap": {
       "replaces": "c84e0ce10f6b039fb97a53d4ce1f55d38fb21c198046535e0468966c88d0ec7a",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $8,921 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $8,921 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_000__ssi": {
       "replaces": "f1d4866bd90505b04111a30358b91d9d1a75b901a42356db6d05775574cfb002",
@@ -103,7 +103,7 @@
     },
     "us__scenario_001__snap": {
       "replaces": "6f7ca05ccaea79400b6f7e05c553664439eb5cc843fad556d253f76badefcc7a",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,997 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,997 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804."
     },
     "us__scenario_001__spouse_chip_eligible": {
       "replaces": "bdacc9265df9e23252c47606b735ca66c71f54f52b17806011f90ef66483c72a",
@@ -131,7 +131,7 @@
     },
     "us__scenario_001__state_refundable_credits": {
       "replaces": "57a0a129edc7f4fd5677f91da2e31d89f31249e5800d10907181d0318d0c1d7b",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Virginia."
+      "text": "The answer is $0. Virginia pays a share of the federal earned income tax credit, and this household gets no federal credit. For a couple without a child, the earned income tax credit needs one spouse aged 25 to 64, and the head is 71 and the spouse is 69. No other refundable credit applies."
     },
     "us__scenario_001__tanf": {
       "replaces": "81eb98fca50d80db4dca261e547e4a5b32fbb9ceede93cc2072d0de74d7c18ac",
@@ -179,7 +179,7 @@
     },
     "us__scenario_002__snap": {
       "replaces": "e45cb427f2ab54f7cfb48e4dd11bf41a0546c79701fcb8f13a24a74c93ee409c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $10,655 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $6,800 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $10,655 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $6,800 of savings and other assets are over the asset limit."
     },
     "us__scenario_002__spouse_chip_eligible": {
       "replaces": "6d18ed8f75943cc2926a72d3e40aa32f51c49d3952c06afc21bfd9f17727c547",
@@ -231,7 +231,7 @@
     },
     "us__scenario_003__head_medicare_eligible": {
       "replaces": "b202d37864887e198ac64c7e29f17cd599dd5fe14080c42087bc2ad1ef2e34e2",
-      "text": "The answer is no. The head is 64, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 64, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_003__head_wic_eligible": {
       "replaces": "63548a4bb22a25bfc9b370eaf9c02be52a59d0134fa9b0a033964eef0b6eb0f7",
@@ -267,7 +267,7 @@
     },
     "us__scenario_003__spouse_medicare_eligible": {
       "replaces": "f758bda23cc9783a7a868401ff6dae07905f07fe105b6ebb9e7e32a13f1970aa",
-      "text": "The answer is no. The spouse is 61, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 61, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_003__spouse_wic_eligible": {
       "replaces": "3d7381bd9f23bae64397d5b799003fefa212adb78ef4fde23c72a22720fbd088",
@@ -311,7 +311,7 @@
     },
     "us__scenario_004__head_medicare_eligible": {
       "replaces": "c1a82a53dd258c0b8f3ffe98f632e9a1d264b23d2dfcd72c6f4df1b78f1d85cd",
-      "text": "The answer is no. The head is 62, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 62, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_004__head_wic_eligible": {
       "replaces": "21558411d1dcc23255344d9d226c5f4101ce663d04bc098eb3d2d7ea36fecc39",
@@ -331,7 +331,7 @@
     },
     "us__scenario_004__snap": {
       "replaces": "12f7fdafe2272465ea3fd2392fe59229aca54a9de0b804f00584bc64c9ab8ad8",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,174 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $120,047 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,174 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $120,047 of savings and other assets are over the asset limit."
     },
     "us__scenario_004__spouse_chip_eligible": {
       "replaces": "2327c8109e5c3f440e097d77bf4c38bdef88d23bba142e81dd9b68193e0a6b74",
@@ -343,7 +343,7 @@
     },
     "us__scenario_004__spouse_medicare_eligible": {
       "replaces": "5288271373bf04862d504a89e26319c0bb52bbf9b64367568b9bce1b3bb8ae41",
-      "text": "The answer is no. The spouse is 51, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 51, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_004__spouse_wic_eligible": {
       "replaces": "047f6a3a69287f4e0632db30ec766e0c9c7e3606e4954423886d56a7e4ddeb78",
@@ -379,7 +379,7 @@
     },
     "us__scenario_005__head_medicare_eligible": {
       "replaces": "c97774ea2164724aa9307bde567aa0a193c96bc32f7a7de847c0cfa53db5650a",
-      "text": "The answer is no. The head is 35, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 35, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_005__head_wic_eligible": {
       "replaces": "1eb6281d339ba66e195a48097e20d40a8ab9cfcfa48aa92e2d9b2bf4b8bbdf8d",
@@ -411,7 +411,7 @@
     },
     "us__scenario_005__spouse_medicare_eligible": {
       "replaces": "1b2992a341c96b92d3df07c0f767886277af843e7cc4f60d9ebe0d11f2be27b2",
-      "text": "The answer is no. The spouse is 33, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 33, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_005__spouse_wic_eligible": {
       "replaces": "8c7a2f0b6617d104960047e5cf435e442338702cf670db123933de14f6db0618",
@@ -423,7 +423,7 @@
     },
     "us__scenario_005__state_refundable_credits": {
       "replaces": "83fa286feab1bb6d7e876347cb320116a58eeb63407494628b90d897144ff0d6",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from California."
+      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. This household's income of $543,076 is over the limit."
     },
     "us__scenario_005__tanf": {
       "replaces": "20d30a072544dae22561a03f6da54f0836434a694ded4a589a827a20ea138a41",
@@ -467,7 +467,7 @@
     },
     "us__scenario_007__snap": {
       "replaces": "8cc72609c559bae74a6d5bf9e386077ad8f0f58b90a6022b429d54fb99d036f2",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,211 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $71,500 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,211 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $71,500 of savings and other assets are over the asset limit."
     },
     "us__scenario_007__ssi": {
       "replaces": "cfa01cf71be63d43643ac7b73270558fafbd14509c272d80b5863857e333df63",
@@ -491,7 +491,7 @@
     },
     "us__scenario_008__child1_head_start_eligible": {
       "replaces": "b5ccb11db3cb6d34f20ce9e9042e40c2e3c3f897360551a3b44ab152bdbb802f",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 17."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 17."
     },
     "us__scenario_008__child1_medicaid_eligible": {
       "replaces": "6b6eec7c3a86375cdcace4fb980a9630d565e76f8d0a4969b8e31f61697ece75",
@@ -499,7 +499,7 @@
     },
     "us__scenario_008__child1_medicare_eligible": {
       "replaces": "9cbd1d2bf728c9f2451bfd2d1c2a28eaaef2c909db495d8f28027c2f2d81a0e4",
-      "text": "The answer is no. Child 1 is 17, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 17, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__child1_wic_eligible": {
       "replaces": "c0a32439f9928b27d9986d170d32d2dc15a501ececdffd37114721e6b38fbe63",
@@ -515,7 +515,7 @@
     },
     "us__scenario_008__child2_head_start_eligible": {
       "replaces": "d50cc0dbf3dda8edb8310762e223e395fbd03eff86e2af5de292448aa71ac98a",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 14."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 14."
     },
     "us__scenario_008__child2_medicaid_eligible": {
       "replaces": "973812c0fc9e928a38dac26301c94960259b4621007012f876c3b8cd134b3a96",
@@ -523,7 +523,7 @@
     },
     "us__scenario_008__child2_medicare_eligible": {
       "replaces": "ea06b25bf5d65c0a9ecf4d76d395d689868639629e30092d41a80368ccaa01a4",
-      "text": "The answer is no. Child 2 is 14, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 14, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__child2_wic_eligible": {
       "replaces": "a2be5db13b367f2e64d632f851807882278ecdb771b5e83ee760d575bf2d70a6",
@@ -539,7 +539,7 @@
     },
     "us__scenario_008__child3_head_start_eligible": {
       "replaces": "7bad9f1299ebfd2d5c668bab27d091810f9fedb9d59ecb0fcb93320bf67f408b",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 3 is 12."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 3 is 12."
     },
     "us__scenario_008__child3_medicaid_eligible": {
       "replaces": "6c9c23787f7f17525dd344ebb5745965239a453f3e9f1f2f2c93983abe66a30a",
@@ -547,7 +547,7 @@
     },
     "us__scenario_008__child3_medicare_eligible": {
       "replaces": "ae563ed95b5e553dfbfed0fb80197f08a96647d0b10e34dd496ef6e4fe0f7865",
-      "text": "The answer is no. Child 3 is 12, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 3 is 12, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__child3_wic_eligible": {
       "replaces": "722068391e19ebbbb3bfdc6f6d3851f695fb641d44d46f7c2962fdbe8e8b6559",
@@ -563,7 +563,7 @@
     },
     "us__scenario_008__child4_head_start_eligible": {
       "replaces": "c69ad15bc1241a82d809af7181d66c698b7e537757d98a95aef53b8cc6620b22",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 4 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 4 is 10."
     },
     "us__scenario_008__child4_medicaid_eligible": {
       "replaces": "c2ad380352a239a18829ebffd5dd356329d3577e06e6603f8f812e8def86bac7",
@@ -571,7 +571,7 @@
     },
     "us__scenario_008__child4_medicare_eligible": {
       "replaces": "a92bcceda62e4c5422a100368c8a65b341ce31e881dcc163e9eb93551942b3f0",
-      "text": "The answer is no. Child 4 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 4 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__child4_wic_eligible": {
       "replaces": "006469859a59e3c68586ebc45888c006026505227bd35f883267080c3a3ca19e",
@@ -595,7 +595,7 @@
     },
     "us__scenario_008__child5_medicare_eligible": {
       "replaces": "98a837ffd309a75d7abc392480d8e5f1b43e05283a89f51ac9c8436ba144c9ca",
-      "text": "The answer is no. Child 5 is 5, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 5 is 5, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__child5_wic_eligible": {
       "replaces": "ac1f4b8c10c7cab556528f55952d7565e1fdc3529f6286f1f9a0e341f2e452c1",
@@ -619,7 +619,7 @@
     },
     "us__scenario_008__child6_medicare_eligible": {
       "replaces": "a9529f2b036137c78fc507ad4c238abf345d9e56b29a8cf5caa32650d830dcda",
-      "text": "The answer is no. Child 6 is 1, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 6 is 1, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__child6_wic_eligible": {
       "replaces": "eea0f8d8bc3aa223c48b7d06365d168fbd67bc56743a9c8843b9b8a51d800d26",
@@ -647,7 +647,7 @@
     },
     "us__scenario_008__head_medicare_eligible": {
       "replaces": "ee82150e69a239503e8af4c9a916b2f1c2c90d309a9960f6af4c0e5f8554b862",
-      "text": "The answer is no. The head is 42, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 42, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_008__head_wic_eligible": {
       "replaces": "fbb395f98408731c77b5df34a49e2c49e2e5220900cefbc5f4fe6f822cf41e08",
@@ -715,7 +715,7 @@
     },
     "us__scenario_009__head_medicare_eligible": {
       "replaces": "01017006530f842889a73665b08cbc1c84c0383453d9e84d26f0d1ae2f00fd0f",
-      "text": "The answer is no. The head is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_009__head_wic_eligible": {
       "replaces": "16c449b4c403597623d2c7bdbdcaabf861372e7ab25863ee0781a5468237adef",
@@ -747,7 +747,7 @@
     },
     "us__scenario_009__spouse_medicare_eligible": {
       "replaces": "a15ca408ce6f415be9e4e2fd0bddb3ac93cd2107b1463626a436db61ec671a67",
-      "text": "The answer is no. The spouse is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_009__spouse_wic_eligible": {
       "replaces": "fadc6344a53ba2cc9b36581efe68f94a910e40cbc444937844dfda9d5d57b2eb",
@@ -763,7 +763,7 @@
     },
     "us__scenario_009__state_refundable_credits": {
       "replaces": "f1b7faa6062a3eca75285bf5ca5b2cb810e5d642d281df3e401065ebbcbee986",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_009__tanf": {
       "replaces": "5ffec9916c38c5b86bdb38218425ec170bb0fa055378e7872150b473d5350012",
@@ -779,7 +779,7 @@
     },
     "us__scenario_012__child1_head_start_eligible": {
       "replaces": "8a1de4c853e6df7bf33d52e2f9174a42f7cec2e8ba73f66dff26b52ef1161b38",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 10."
     },
     "us__scenario_012__child1_medicaid_eligible": {
       "replaces": "08a29fe121ac8853f3930e16f05e86458c9c1e833afe79c8ebf54b7f32c208dc",
@@ -787,7 +787,7 @@
     },
     "us__scenario_012__child1_medicare_eligible": {
       "replaces": "5e3b46c4ae2b73c9ca989fa28680df620d14f6262337c47dd771020275630a9d",
-      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_012__child1_wic_eligible": {
       "replaces": "32653e04d3d436739b24f4cd5f7d92a12b026530213dc9990579acab738ef38f",
@@ -815,7 +815,7 @@
     },
     "us__scenario_012__head_medicare_eligible": {
       "replaces": "16a279a9e6a66156ec5c6a6fb8dcc2ddf9ff6710ea2c1afcd4b061e88ec38496",
-      "text": "The answer is no. The head is 40, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 40, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_012__head_wic_eligible": {
       "replaces": "c2722248527f7b4cc9743c0fdf600442ca82bc64dfc3ae72a959548d15f8d89e",
@@ -847,7 +847,7 @@
     },
     "us__scenario_012__spouse_medicare_eligible": {
       "replaces": "2fc6949408700554e2e1cb24837d6e61b0cbdfc393374a9e561159a90d998825",
-      "text": "The answer is no. The spouse is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_012__ssi": {
       "replaces": "3368edea1ca71fc4721a1aabb96c3b8a05422c64f4d3843a88443597af4f35af",
@@ -859,7 +859,7 @@
     },
     "us__scenario_012__state_refundable_credits": {
       "replaces": "eb50ac888e83bdca46cb1a6fcaaba3452119db1e2bdf344108e166fb4ec124a5",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Mississippi."
+      "text": "The answer is $0. Mississippi has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_012__tanf": {
       "replaces": "f6d6dc8d5ff8c615185f609e1e8616fdffd3553024c2ed3fd9a2cee28e47e3f7",
@@ -943,7 +943,7 @@
     },
     "us__scenario_014__head_medicare_eligible": {
       "replaces": "5d7a102694cf5558a57010633da34332942485578ceb1cdb0835df9c697cd60b",
-      "text": "The answer is no. The head is 41, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 41, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_014__head_wic_eligible": {
       "replaces": "35151630e95c7272bca926a769ce7a70db9aa78036bca8a64d67d9f743c9239c",
@@ -975,7 +975,7 @@
     },
     "us__scenario_014__spouse_medicare_eligible": {
       "replaces": "e31da25b00b35ab4e522ae482118c3571bd6d63186e096e0a416630f2816b7fd",
-      "text": "The answer is no. The spouse is 38, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 38, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_014__spouse_wic_eligible": {
       "replaces": "6b7bf56185ce5e8ea51f0cec5a3e14dcaa50e8b21424b5790d5067d956997017",
@@ -987,7 +987,7 @@
     },
     "us__scenario_014__state_refundable_credits": {
       "replaces": "3e5ed28a3e13a859f33382ef534f30685fe56d71ab493288e1c4818ddf9d3b71",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from West Virginia."
+      "text": "The answer is $0. West Virginia's refundable credits are for property tax on a home, and the question lists none."
     },
     "us__scenario_014__tanf": {
       "replaces": "b350340e1ee07fbb2b509a81b4179532a39b2ac7853cbce5fe94f9455e4679fd",
@@ -1031,7 +1031,7 @@
     },
     "us__scenario_015__state_refundable_credits": {
       "replaces": "71117965af7951a5c15d907e1c3ad762a8131709bd7f6f8ef63cbe3a9c8333d0",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Indiana."
+      "text": "The answer is $0. Indiana pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $43,958 is over the limit for the earned income tax credit, which is about $19,540 without a child. Its credit for older people starts at 65, and nobody here is that old."
     },
     "us__scenario_015__tanf": {
       "replaces": "3f7135c4da3c593cb2a50409abdb34d31291042a2187427f3d8f776f2de8b4c6",
@@ -1059,7 +1059,7 @@
     },
     "us__scenario_016__head_medicare_eligible": {
       "replaces": "e6dacd495dd20fbe3627ffe3b530308433a3041305e806d8e255d4eb76fbd2d3",
-      "text": "The answer is no. The head is 49, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 49, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_016__head_wic_eligible": {
       "replaces": "7acf09cf82cc3c574d240a45591de0aa33d5e1d15b7eb1f3abef2d8719df5b11",
@@ -1115,7 +1115,7 @@
     },
     "us__scenario_018__head_medicare_eligible": {
       "replaces": "0692d72df921eb2d2bf59d993fa4f618c8754a5ddd494ecb5670c2d890e0b5ad",
-      "text": "The answer is no. The head is 53, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 53, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_018__head_wic_eligible": {
       "replaces": "0380c69db2133696521641aba0bdf3c060be60c47dbc10cbaee73bd1597c3af0",
@@ -1147,7 +1147,7 @@
     },
     "us__scenario_018__state_refundable_credits": {
       "replaces": "45766cc13a6b42bec68b4b6ec4e0eb0c790f3263023c67b1381041d172d9450f",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Arizona."
+      "text": "The answer is $0. Arizona's increased excise tax credit stops at an adjusted gross income of $12,500 for single people, and this household has $61,592. Its property tax credit is for people who are 65 or older or get SSI."
     },
     "us__scenario_018__tanf": {
       "replaces": "a6069e56c07c52477165dec2083b3d85ac4df740beec6434490309d0142a230c",
@@ -1171,7 +1171,7 @@
     },
     "us__scenario_020__head_medicare_eligible": {
       "replaces": "3c0343fe8a3f006eb58468b8e9d80e2f365824f224081c383a579813b07a5035",
-      "text": "The answer is no. The head is 36, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 36, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_020__head_wic_eligible": {
       "replaces": "29c1ec36237332509abc9cfde1547918166579221243613529acd95fd4b02b92",
@@ -1259,7 +1259,7 @@
     },
     "us__scenario_021__snap": {
       "replaces": "e530690d2aa54d9d9f9e0d4640f6d2f8e350329c538f9966d7695b39d4bd7162",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $1,891 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $5,900 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $1,891 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $5,900 of savings and other assets are over the asset limit."
     },
     "us__scenario_021__ssi": {
       "replaces": "c550e550daeaf1ace425c3e009c5e716a4e5ae5b6846916cbe98abe4c4cb9329",
@@ -1271,7 +1271,7 @@
     },
     "us__scenario_021__state_refundable_credits": {
       "replaces": "3b3e59cce25b4321d1394e72db2ed821c408b374128e1c0544fe7384378c9840",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Missouri."
+      "text": "The answer is $0. Missouri's refundable credit gives back property tax or rent to older and disabled people with little income. The question lists no property tax or rent."
     },
     "us__scenario_021__tanf": {
       "replaces": "38aaec02f359ff5578f8b6236f7ecaa99eff2b052776d46a427d1a0cf9c606ae",
@@ -1319,7 +1319,7 @@
     },
     "us__scenario_022__snap": {
       "replaces": "70fe476a67a03340f4cb2be113f40734b55a4891cbb892ebae0e7a3feeafb187",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $7,889 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $266,200 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $7,889 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $266,200 of savings and other assets are over the asset limit."
     },
     "us__scenario_022__ssi": {
       "replaces": "2c095ca4d5c653996f2ad344070f4d887d6c24b2b7f6756685243d9acf73e802",
@@ -1327,7 +1327,7 @@
     },
     "us__scenario_022__state_refundable_credits": {
       "replaces": "fbaf5cb4b5c934520a119b956a039282a65ca3cf1463429f04d27305b3869499",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from California."
+      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. This household's income of $109,149 is over the limit."
     },
     "us__scenario_022__tanf": {
       "replaces": "077384e15a3a7f589f9f43e9e8536eb214eb05a84714515e93978e9460165578",
@@ -1343,7 +1343,7 @@
     },
     "us__scenario_023__head_medicare_eligible": {
       "replaces": "a3ca0bc4e701379081c025e4e14fcb1bb58a6c23cd59cf41eb229405ac049c03",
-      "text": "The answer is no. The head is 28, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The head is 28, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_023__head_wic_eligible": {
       "replaces": "5786e167715b50dd73462197d1f7f6e592171a3a811a5b018db1c1667e010c8a",
@@ -1383,7 +1383,7 @@
     },
     "us__scenario_025__head_medicare_eligible": {
       "replaces": "8b0bcfd76b807823004c916576dee0ea5f02b176a527dc2de7a5f3d935cc9bb8",
-      "text": "The answer is no. The head is 61, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 61, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_025__head_wic_eligible": {
       "replaces": "e8fd7cd26d7cba77a95f7e1d2b7bae0cb97e4b3450f469405a052ff4e0e693ce",
@@ -1403,7 +1403,7 @@
     },
     "us__scenario_025__snap": {
       "replaces": "7b864395f237f7e0c30e539af547e105a8d25cee64e6270b945cec594938d5b1",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,083 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $54,394 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,083 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $54,394 of savings and other assets are over the asset limit."
     },
     "us__scenario_025__spouse_chip_eligible": {
       "replaces": "6ffb851d97e9d95b694694daef23a589e4fe4bcd3435cd56351eeb08b1b50cfb",
@@ -1415,7 +1415,7 @@
     },
     "us__scenario_025__spouse_medicare_eligible": {
       "replaces": "8e90daec7a6dafdeb2b94794b5ffbccc0f33ded75a78c3e3c45f93b759c06ddb",
-      "text": "The answer is no. The spouse is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_025__spouse_wic_eligible": {
       "replaces": "60fade806efcd58c2d83db1a8d51a757989117b8207031e1a0a2cd0c41eae823",
@@ -1427,7 +1427,7 @@
     },
     "us__scenario_025__state_refundable_credits": {
       "replaces": "ffbfb0a4175cdbb3535751d391535bc7d6fcd18b1b1ef4f3e6d8bb0c224f5f75",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Ohio."
+      "text": "The answer is $0. Ohio's earned income tax credit isn't refundable, and no other refundable credit applies here."
     },
     "us__scenario_025__tanf": {
       "replaces": "f325971f3c8585ca7bd0cd939b319a5e8bcbdcffde76598d2843cb51ea9cb293",
@@ -1443,7 +1443,7 @@
     },
     "us__scenario_026__child1_head_start_eligible": {
       "replaces": "c501c610167db46c6d5abbd90e852dc89db918e7c2f949a744e758c1f463571f",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 11."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 11."
     },
     "us__scenario_026__child1_medicaid_eligible": {
       "replaces": "0240794580f2f836c84c85f0fac2f774c322dee63260d72b8ce1f2b9e21a8ade",
@@ -1451,7 +1451,7 @@
     },
     "us__scenario_026__child1_medicare_eligible": {
       "replaces": "d1a2141229e509bacea85883ae6254ab3dc7419fc0bfb6d04c270f8f6d4aec5c",
-      "text": "The answer is no. Child 1 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_026__child1_wic_eligible": {
       "replaces": "8572a555abca67810c52597a098fd28c9121f0baea153b75f4b07ac44c74663d",
@@ -1467,7 +1467,7 @@
     },
     "us__scenario_026__child2_head_start_eligible": {
       "replaces": "4fd8651b9a5eb43b2b16502d0596d1a0205b00a244be03c10304d58264e46b14",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 11."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 11."
     },
     "us__scenario_026__child2_medicaid_eligible": {
       "replaces": "b337636edee24f21a71034900ea94e03a9e164e6362242ec0082b59c2df04e38",
@@ -1475,7 +1475,7 @@
     },
     "us__scenario_026__child2_medicare_eligible": {
       "replaces": "383858fbe552bb56aeac7bad9595df9976742a06ca817789af0d902a27f07977",
-      "text": "The answer is no. Child 2 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_026__child2_wic_eligible": {
       "replaces": "defe7fb98ca0663626d6b2a8f4d0476a5a0071ce013d5d74a706946684e38dc0",
@@ -1491,7 +1491,7 @@
     },
     "us__scenario_026__child3_head_start_eligible": {
       "replaces": "8a3f05bf24a329be73bea4efaca954c062c01274ac07608cb922d8a2ca483747",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 3 is 9."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 3 is 9."
     },
     "us__scenario_026__child3_medicaid_eligible": {
       "replaces": "e8ce6120d38ecfe7698a214ef149a01e3025d3717758306512957bcf2baadf53",
@@ -1499,7 +1499,7 @@
     },
     "us__scenario_026__child3_medicare_eligible": {
       "replaces": "6ac0bf1226dfc0318db6a366e830050068e5ed2ec7b2d27308bebe6ab00616c1",
-      "text": "The answer is no. Child 3 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 3 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_026__child3_wic_eligible": {
       "replaces": "02d98515b6369c05ef54968e729a533ac06d2494e9287095a66371ef38bc68b9",
@@ -1523,7 +1523,7 @@
     },
     "us__scenario_026__head_medicare_eligible": {
       "replaces": "2abfb01654b2aa8d8ba667416e4df90d495c1058e2c242b3a0a06952b899b6ed",
-      "text": "The answer is no. The head is 48, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 48, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_026__head_wic_eligible": {
       "replaces": "d03286d5c4293a8d2671534b418f2072423de4002d7953b24df46b78434f8a63",
@@ -1555,7 +1555,7 @@
     },
     "us__scenario_026__spouse_medicare_eligible": {
       "replaces": "8f3b82b3af714ce62199081410b368a758029608f65f1d4ca2af7e3d8d75a85a",
-      "text": "The answer is no. The spouse is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_026__spouse_wic_eligible": {
       "replaces": "b374b8c44c4f9ea1562b0f3fea2d92bce0e83348f5de4d7ad9d3657acee8cd7e",
@@ -1567,7 +1567,7 @@
     },
     "us__scenario_026__state_refundable_credits": {
       "replaces": "f77530f801557501993521d4f7576596268d673e39dff4b47833b0513d21a3f7",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_026__tanf": {
       "replaces": "89601d049995f55a65fd8060833dbc00bc1e27f03c182870f00d5477481c76f9",
@@ -1627,7 +1627,7 @@
     },
     "us__scenario_027__spouse_medicare_eligible": {
       "replaces": "1cfb71647e558425d63f6bb3b4c9287048460639e7638f4dafe7559f0f14be02",
-      "text": "The answer is no. The spouse is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The spouse is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_027__spouse_wic_eligible": {
       "replaces": "88c841cd038dbc6be73585c9fd7f9824878d7ebf786e6ea30c9d70e3e122b7d1",
@@ -1643,7 +1643,7 @@
     },
     "us__scenario_027__state_refundable_credits": {
       "replaces": "b2bd784ff6257de25760a02d5675fa78c40e11782600a1b89f031f5734b963bf",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Connecticut."
+      "text": "The answer is $0. Connecticut pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and nobody has any. No other refundable credit applies."
     },
     "us__scenario_027__tanf": {
       "replaces": "9cd8906bcca8b1434bb75d21f351703f56da3054a930c95ed003dfe27061e499",
@@ -1655,7 +1655,7 @@
     },
     "us__scenario_028__child1_head_start_eligible": {
       "replaces": "53fd3a34541cf809e3940f659f71864e059f4e0541dc8cec3e36305481cddf73",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 10."
     },
     "us__scenario_028__child1_medicaid_eligible": {
       "replaces": "011dad3fc3227bd5d56eca918589e5d5ad896111ef2f3aeb6e25b11cd75ca9e0",
@@ -1663,7 +1663,7 @@
     },
     "us__scenario_028__child1_medicare_eligible": {
       "replaces": "2c6f0897e18c2bbb080c2d73f363e2a5ed02a88b35976c215aa4342fef02d928",
-      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_028__child1_wic_eligible": {
       "replaces": "2d400e76b610ea345c827b054b8e05874d8f27e8221ccd8c716ddd861f5f3ca6",
@@ -1675,7 +1675,7 @@
     },
     "us__scenario_028__child2_head_start_eligible": {
       "replaces": "1f60d648515bc182e362e1b2d8f2445906357939479388cccde39bc3d30138d9",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 10."
     },
     "us__scenario_028__child2_medicaid_eligible": {
       "replaces": "dce2010921a0b3a16b6386f0bd31070782e37a1415cb52d740c0fd1b3514996b",
@@ -1683,7 +1683,7 @@
     },
     "us__scenario_028__child2_medicare_eligible": {
       "replaces": "7629d8425f40b39a4d3039abc7d407d985cc6e7d3a2df42a647b770048bb0e84",
-      "text": "The answer is no. Child 2 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_028__child2_wic_eligible": {
       "replaces": "f51a0447ffb211eb1f3c83d8eea3129b1d7fa1696f4077694027c5ef57a33a25",
@@ -1699,7 +1699,7 @@
     },
     "us__scenario_028__child3_head_start_eligible": {
       "replaces": "5172a3beeb9d95e55fa7ff16ec21dc0d21859e66a24f9b561e4e057cae45a93d",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 3 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 3 is 10."
     },
     "us__scenario_028__child3_medicaid_eligible": {
       "replaces": "314090e72a9bcc50f3fce328caa124afb1980d27ceea8bf4ef35c3937d37534b",
@@ -1707,7 +1707,7 @@
     },
     "us__scenario_028__child3_medicare_eligible": {
       "replaces": "b44afdae923f11235eaa2aae1a873b7526ab8e2d2068944c340b60f92de7824a",
-      "text": "The answer is no. Child 3 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 3 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_028__child3_wic_eligible": {
       "replaces": "a4efd53899a548bd2ba84470440729fe1e4b3ff3c438cfe5e07a13290aa8c3d3",
@@ -1735,7 +1735,7 @@
     },
     "us__scenario_028__head_medicare_eligible": {
       "replaces": "775c5590fd2c2845f860b19db3f9f03b2cb43bbfeac6757ae7ad57be8d4d0cc1",
-      "text": "The answer is no. The head is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_028__head_wic_eligible": {
       "replaces": "9914ead1746254e282d15dda7b2c97d1fb1c17d8ec55fcbcf7334e6717bd7376",
@@ -1795,7 +1795,7 @@
     },
     "us__scenario_029__head_medicare_eligible": {
       "replaces": "29ab919a98ac3946274a1af135ab53101d14b086c9e1b1d2bba4e38d23a980bf",
-      "text": "The answer is no. The head is 21, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 21, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_029__head_wic_eligible": {
       "replaces": "88e88a798915e615ea7739e60bf34396603b88d15c618b41b01f9c02edd3b762",
@@ -1847,7 +1847,7 @@
     },
     "us__scenario_030__head_medicare_eligible": {
       "replaces": "db61814e932b1a3ab4c7f3e6f880a894463eb05a2c9774c00e4db047cfe78b4c",
-      "text": "The answer is no. The head is 23, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 23, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_030__local_income_tax": {
       "replaces": "b6faf37475446ccf35b1b1deda0ef2457bf24f472803dad109a73a9beba49063",
@@ -1931,7 +1931,7 @@
     },
     "us__scenario_031__state_refundable_credits": {
       "replaces": "b4f9347d56b2f0ab320296f026262d13f32b8990b3c4eb51c5db0fe4b684d51d",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from California."
+      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. The head has no earnings."
     },
     "us__scenario_031__tanf": {
       "replaces": "4ff9b45bb99035c95c7e1240b846e6bc26e1bebc5ebe957cddd867c99df040eb",
@@ -1947,7 +1947,7 @@
     },
     "us__scenario_032__child1_head_start_eligible": {
       "replaces": "5bd73e2685f029718d3bf6e9166ef7b6d32f0418b06bf5cb371aecfac8808732",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 6."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 6."
     },
     "us__scenario_032__child1_medicaid_eligible": {
       "replaces": "ac10cbb863828c174047212cdd51b338303935587672316d5439d7afd75bdb48",
@@ -1955,7 +1955,7 @@
     },
     "us__scenario_032__child1_medicare_eligible": {
       "replaces": "d49b6a9d6577f1a954fbcb5b882cdf27cc968020447214504d4f75a28c0f6031",
-      "text": "The answer is no. Child 1 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_032__child1_wic_eligible": {
       "replaces": "f4136b4ebe0850c9d04fbbc558c495afbe334005ab76ea34bf5472b0ba0cc049",
@@ -1983,7 +1983,7 @@
     },
     "us__scenario_032__head_medicare_eligible": {
       "replaces": "22234278052879b024f9add7c4f5fd2c926fc6ecf29ba6d1f9e531f60cbdabb7",
-      "text": "The answer is no. The head is 50, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 50, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_032__head_wic_eligible": {
       "replaces": "ff9339edf0910e27e90fc3e06d6f20d58f97926cc3f5fdb56a59f1234edd8029",
@@ -2015,7 +2015,7 @@
     },
     "us__scenario_032__spouse_medicare_eligible": {
       "replaces": "31588251062efea8996961bb6098dd21d16d7d814702b0d37f69361c7542b96f",
-      "text": "The answer is no. The spouse is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_032__spouse_wic_eligible": {
       "replaces": "7d3062232eb929002217700d8c2931bdcf6ef8c5a44a7c14de7726caf448a98c",
@@ -2079,7 +2079,7 @@
     },
     "us__scenario_033__snap": {
       "replaces": "6f2bacf969b040f03c5a544ff681fb48882e13441b3248bd36ac85c31d9d85b4",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,318 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $303,494 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,318 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $303,494 of savings and other assets are over the asset limit."
     },
     "us__scenario_033__spouse_chip_eligible": {
       "replaces": "0f15a7353b5c286f2f201d3cab8110e6cda555d9e4e8d7135ede6c24ff5bc993",
@@ -2135,7 +2135,7 @@
     },
     "us__scenario_036__head_medicare_eligible": {
       "replaces": "fa5c7dbbfa687e3bbb62f267783acce084cf746773b5be85fb89e342b2a2034d",
-      "text": "The answer is no. The head is 56, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 56, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_036__head_wic_eligible": {
       "replaces": "41dada8b5ad00ce7733b49d3e86bfefc7395c7070624f7127cc6428d7f0c8ec1",
@@ -2171,7 +2171,7 @@
     },
     "us__scenario_036__state_refundable_credits": {
       "replaces": "9917af4bb8d8775a96dcb02bb74a8f5563dffe196fa43a97b5d68c4f0413950f",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from New Jersey."
+      "text": "The answer is $0. New Jersey pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its other refundable credits are for young children, child care costs, and property tax or rent, and the question lists none of these."
     },
     "us__scenario_036__tanf": {
       "replaces": "f63c9f5cc962bb7d83ef7f84f7c3fe28e1c620c10a82a02572cbda618936fd1e",
@@ -2195,7 +2195,7 @@
     },
     "us__scenario_037__head_medicare_eligible": {
       "replaces": "9fe36b31a89642ae7feedf6d56b9f1dec35424205ad0381be65a2cd03e3a76e3",
-      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_037__head_wic_eligible": {
       "replaces": "5d563bed4b42d4003e6e0b1110e38d227ceac75f8ade477ea51e2de7b32edf4a",
@@ -2223,7 +2223,7 @@
     },
     "us__scenario_037__state_refundable_credits": {
       "replaces": "ca135633eb9381001e1eeaf519724d84b97e86bcab6fea678813b678cef7888e",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_037__tanf": {
       "replaces": "6c7b033c686ae18f706cd15f9ec09d72eb83d4747166ed9fdbf4955b21a2d32e",
@@ -2239,7 +2239,7 @@
     },
     "us__scenario_038__child1_head_start_eligible": {
       "replaces": "f301bf1577226b079ef0f97405c892366a3bac270be25a87a3950b1481f2a42f",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 7."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 7."
     },
     "us__scenario_038__child1_medicaid_eligible": {
       "replaces": "b063903e7e97341fcfd53ce43a5da2e5e409caea68c554a417c72c4d861865ea",
@@ -2247,7 +2247,7 @@
     },
     "us__scenario_038__child1_medicare_eligible": {
       "replaces": "15177f6581d4ffa656cf226debf773e34bcbd62c1a58ade41c900e4423a5d4b2",
-      "text": "The answer is no. Child 1 is 7, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 7, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_038__child1_wic_eligible": {
       "replaces": "c2e626bfe8259fb1f14b5cd004cb7b0e72b85dc7e0ec2c95ffbf8dc72a937235",
@@ -2263,7 +2263,7 @@
     },
     "us__scenario_038__child2_head_start_eligible": {
       "replaces": "edb924266d2688620e4057c156a09138081ee6c6d575e182fb1d10446d60dc7d",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 6."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 6."
     },
     "us__scenario_038__child2_medicaid_eligible": {
       "replaces": "c98aa15bdb223a890783b4a10adb74a6ca58667ab56501a797c863a742e97b34",
@@ -2271,7 +2271,7 @@
     },
     "us__scenario_038__child2_medicare_eligible": {
       "replaces": "7827ae2aac3127aaace57a19f7461254e9c2046d61c4b64db6bd73aeadf2cc36",
-      "text": "The answer is no. Child 2 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_038__child2_wic_eligible": {
       "replaces": "972374c7b3c3a973a5f86e89df2176e48e356c7cb2a2dfca068bf436088bb7ac",
@@ -2295,7 +2295,7 @@
     },
     "us__scenario_038__head_medicare_eligible": {
       "replaces": "540e1e3e1e105a6facb1d07ded5d545556c987ce1219ae4aa4cf9295ab10bc6d",
-      "text": "The answer is no. The head is 25, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 25, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_038__head_wic_eligible": {
       "replaces": "18ecec62e15c3daeff0ce84225b9142c150d0a4462894d094f79b31da78e1e20",
@@ -2323,7 +2323,7 @@
     },
     "us__scenario_038__spouse_medicare_eligible": {
       "replaces": "f5efb2a300563d174df7839b1964ea76173c902ef1aa0c82407450a27b61d418",
-      "text": "The answer is no. The spouse is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_038__spouse_wic_eligible": {
       "replaces": "a6ce8d658235d48bb89c40b893401d57cb9558af635d1b5d7b20ca0a68a83cd2",
@@ -2383,11 +2383,11 @@
     },
     "us__scenario_039__snap": {
       "replaces": "577ec533d9508bb72e5752d5123074e97875a875547539ab5297d7fe0a46b5a0",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,821 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $16,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,821 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $16,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_039__ssi": {
       "replaces": "6fc0af970b5adc6ee9c31168020cfa7dcc3098e2042951d80348cce36f12975e",
-      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The question calls the head disabled, but SSI has a stricter test of its own. The question doesn't say that it is met, and the reference takes it as not met."
+      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The head has $16,000 of savings. That is over SSI's limit of $2,000."
     },
     "us__scenario_039__state_income_tax_before_refundable_credits": {
       "replaces": "253ef9b3cec059da653fc15a46efb394a8a71cb14bfb3e61ecabeccaf7f1d762",
@@ -2395,7 +2395,7 @@
     },
     "us__scenario_039__state_refundable_credits": {
       "replaces": "a32b6fc2d454a2996011d4650428dc8771b79ee0b768d9f393f1c344df29fb11",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Virginia."
+      "text": "The answer is $0. Virginia pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. No other refundable credit applies."
     },
     "us__scenario_039__tanf": {
       "replaces": "5d86076d8c348bd36c719e82be865a860af04a6caa52827f8306cd8df9ddc84c",
@@ -2447,7 +2447,7 @@
     },
     "us__scenario_040__snap": {
       "replaces": "a4158b831a988e59cfaa1fa5629f8c7c8a201f54f8db44d2b7b18232fe13ba6d",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,654 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $33,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,654 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $33,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_040__spouse_chip_eligible": {
       "replaces": "b58fda671e99db3d2b7eff4971116bb7936105b4d8bfe854b48065b61ab52bcf",
@@ -2475,7 +2475,7 @@
     },
     "us__scenario_040__state_refundable_credits": {
       "replaces": "d899040906e0a3cbddaaaebc6d9114138ad8acfd3ad901f9f5a7b8b6395dada6",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Arizona."
+      "text": "The answer is $0. Arizona's increased excise tax credit stops at an adjusted gross income of $25,000 for couples, and this household has $32,300. Its property tax credit shrinks with income, and at $28,000 nothing is left."
     },
     "us__scenario_040__tanf": {
       "replaces": "8e3ff537d26e5baddca6430901dc1e0625ec9e6cb4e5c0d75d4506434f88e5fe",
@@ -2523,7 +2523,7 @@
     },
     "us__scenario_042__snap": {
       "replaces": "ec1a5a35a346dc70348a3bdda1d5a58486d9e28e3430882e942f47f65d5d1b5c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,051 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $822,100 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,051 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $822,100 of savings and other assets are over the asset limit."
     },
     "us__scenario_042__ssi": {
       "replaces": "244d66997971e10aa28d18e29a519c46aaa7e6a532994c4f7384cc7684e9cdbb",
@@ -2535,7 +2535,7 @@
     },
     "us__scenario_042__state_refundable_credits": {
       "replaces": "0ef9577cad25d7eed016298181b327503dfdd7b4fafdf09918fe57db9c143dcc",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Wisconsin."
+      "text": "The answer is $0. Wisconsin's homestead credit is for household income up to $24,680, and this household's is $66,707. Its earned income tax credit is for families with children."
     },
     "us__scenario_042__tanf": {
       "replaces": "6bca52acf215910ad4f7b677ccd0d883e0cefa8ec348a17a795543fd4ab4b7c8",
@@ -2591,7 +2591,7 @@
     },
     "us__scenario_043__state_refundable_credits": {
       "replaces": "f529261227914084626f063827d3f64d149ba3558574a5f943bc07607050a0d2",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Colorado."
+      "text": "The answer is $0. Colorado pays a share of the federal earned income tax credit, and this household gets no federal credit. Without a child, the earned income tax credit needs an age of 25 to 64, and the head is 66. Its credits for children don't apply, and the state pays no sales tax refund for 2026."
     },
     "us__scenario_043__tanf": {
       "replaces": "6b1fa4898a63051d0546c2fdf7bac6e6f24bc582329c14c9a82b36dbc92048ff",
@@ -2655,7 +2655,7 @@
     },
     "us__scenario_044__spouse_medicare_eligible": {
       "replaces": "ad69f2293f5fa1483eb4838b7b214c1a21abfc29e158100a1f68faef4a007273",
-      "text": "The answer is no. The spouse is 61, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 61, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_044__spouse_wic_eligible": {
       "replaces": "f1baf0e444d942bccf33cb4a21e988bbca4b0dbc26751aaad6c4e32b6dba7a5e",
@@ -2671,7 +2671,7 @@
     },
     "us__scenario_044__state_refundable_credits": {
       "replaces": "58121924e56229f8115b176f507b84235ed1a8b4c97d166e653c63c5d43edbe1",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Kansas."
+      "text": "The answer is $0. Kansas pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and nobody has any. No other refundable credit applies."
     },
     "us__scenario_044__tanf": {
       "replaces": "5aa6b3f783f3dadadc065f5edd2c9e122dd92ea6aebf78585ccd86f9ed9248ba",
@@ -2687,7 +2687,7 @@
     },
     "us__scenario_045__head_medicare_eligible": {
       "replaces": "fa1d2c8dce0fd490a854a2a5f95f78c8161101b5f748492a4627af083839fe94",
-      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_045__head_wic_eligible": {
       "replaces": "b521f86b508fd074a1f8919d0287ae5708bfc02e67d6ddde3cf00e3eec50755d",
@@ -2723,7 +2723,7 @@
     },
     "us__scenario_046__child1_head_start_eligible": {
       "replaces": "17c0267138407834105285ea8f928fcbad66ebbc56e0b4069b51b0a6a12e5dee",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 10."
     },
     "us__scenario_046__child1_medicaid_eligible": {
       "replaces": "0d81f53b12c29d8c83cb97e751ceebe35b72d5fc23ebd814be25c6c8ba876f2a",
@@ -2731,7 +2731,7 @@
     },
     "us__scenario_046__child1_medicare_eligible": {
       "replaces": "c2da88235288db1f861ff3cd41f7c93345416b9b1c4cac3201765078d34efd42",
-      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_046__child1_wic_eligible": {
       "replaces": "cb7fbbe4197e5c86929c939e8534c46d2074c1e4ecc91e661150734b008fd53b",
@@ -2743,7 +2743,7 @@
     },
     "us__scenario_046__child2_head_start_eligible": {
       "replaces": "a5cdf746b46c7a158ce3e2c2badf63fa272d9801b828d789ee3f4f9c82828f17",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 9."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 9."
     },
     "us__scenario_046__child2_medicaid_eligible": {
       "replaces": "685d04ba170c2314078c93f1539f3fa55876b1557a32801d923dff8a0eae7cfe",
@@ -2751,7 +2751,7 @@
     },
     "us__scenario_046__child2_medicare_eligible": {
       "replaces": "a21496bb870a6cf3250a2440ed42b1cbf185ca3925405830c6c5c9a9d6081ec2",
-      "text": "The answer is no. Child 2 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_046__child2_wic_eligible": {
       "replaces": "52bb5fbe96489ca6dc8d959b823cbcb1f9af4f72f819c63dc4fbb3ca2f6f2aba",
@@ -2775,7 +2775,7 @@
     },
     "us__scenario_046__head_medicare_eligible": {
       "replaces": "bd31e2be810c66360792eb47597050c03004dd3b14cffffb0f2e69724eb214a7",
-      "text": "The answer is no. The head is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_046__head_wic_eligible": {
       "replaces": "59ca26497afead7f278b593446f69d8e2e9e5407df7895e5273f2633b1216cd9",
@@ -2807,7 +2807,7 @@
     },
     "us__scenario_046__spouse_medicare_eligible": {
       "replaces": "eb0b3e0069bc6169688f7b65e6cbbcd86eec41ed3b0f7beacf8f34538668d102",
-      "text": "The answer is no. The spouse is 38, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 38, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_046__spouse_wic_eligible": {
       "replaces": "f377bb3bfee3983f1f3b0fe204d44235aabf406c384dc15852a877a44aea98f1",
@@ -2819,7 +2819,7 @@
     },
     "us__scenario_046__state_refundable_credits": {
       "replaces": "4df7674fe8f9a5df6f7610dbe977607734fff283282fa1139d807e855e72a95b",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Oklahoma."
+      "text": "The answer is $0. Oklahoma's refundable credits are a small share of the federal earned income tax credit and credits for sales tax and property tax. All have income limits, and this household's $92,003 is over them."
     },
     "us__scenario_046__tanf": {
       "replaces": "32520834cc2e868e0eafe2e429c85be0b85debc3443412492c3c37f3d5853557",
@@ -2871,7 +2871,7 @@
     },
     "us__scenario_048__snap": {
       "replaces": "68fc14a0607485e67780210b7fb49b55137d5f413320a1a517b595630576c716",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,356 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,356 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_048__ssi": {
       "replaces": "6cbe623b76dba33d785cbef338f88b0dab6fdfaa395797a74c6fda76c3377b85",
@@ -2883,7 +2883,7 @@
     },
     "us__scenario_048__state_refundable_credits": {
       "replaces": "f8a9c85ab29ed55da9a545f6cdabb55d22569d4c57e05832ff4a7e563a62b7c5",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Ohio."
+      "text": "The answer is $0. Ohio's earned income tax credit isn't refundable, and no other refundable credit applies here."
     },
     "us__scenario_048__tanf": {
       "replaces": "b0f4dccec1afd79f1a2b10ba0bf640d09978eabda3332b1da45e4f310e9e6397",
@@ -2907,7 +2907,7 @@
     },
     "us__scenario_049__head_medicare_eligible": {
       "replaces": "de99cde36a431d87240b36fb53f21203e38ebcc18ae5742812d881c3fd5cd953",
-      "text": "The answer is no. The head is 53, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 53, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_049__head_wic_eligible": {
       "replaces": "cd6ad23b8e5f7573beed91acf2c5f8840a49097c2f6f9a41860b5f264bc985c4",
@@ -2939,7 +2939,7 @@
     },
     "us__scenario_049__spouse_medicare_eligible": {
       "replaces": "4f7cfccc996b5395e46f32885776c1dba66d452fa477f3e0d2429d2496470959",
-      "text": "The answer is no. The spouse is 52, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 52, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_049__spouse_wic_eligible": {
       "replaces": "4c1e2af6399ccd4ac1b455caba0649be157540744df3e12f4a1fc67543900d0d",
@@ -2979,7 +2979,7 @@
     },
     "us__scenario_051__head_medicare_eligible": {
       "replaces": "5127fea19022defc221b1b98dbc0933f0bc170f7f238b8032ad87704496b3ba6",
-      "text": "The answer is no. The head is 25, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 25, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_051__head_wic_eligible": {
       "replaces": "7bf975c7bfe1112bc0cc26f4c6ee18789d64a6bf79540153be67a037685d6a47",
@@ -3007,7 +3007,7 @@
     },
     "us__scenario_051__state_refundable_credits": {
       "replaces": "217ec6394147d656409583a7ff0fc89baf0869ee72dab0d50c41eeb301fc5ced",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Louisiana."
+      "text": "The answer is $0. Louisiana pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $40,180 is over the limit for the earned income tax credit, which is about $19,540 without a child. No other refundable credit applies."
     },
     "us__scenario_051__tanf": {
       "replaces": "e69e23658a2e37d998d1c9cbb6417fb87b2726a2af95292af36921bd849eca2d",
@@ -3031,7 +3031,7 @@
     },
     "us__scenario_052__head_medicare_eligible": {
       "replaces": "0f8e755b0425fb9db9c4a42bc393a073dc16e910c0b1e12d6a04690781da1f55",
-      "text": "The answer is no. The head is 59, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 59, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_052__head_wic_eligible": {
       "replaces": "6aff3f5ec238b776a29c56d57c8200f8d505926f30fe510005a9290237270327",
@@ -3063,7 +3063,7 @@
     },
     "us__scenario_052__spouse_medicare_eligible": {
       "replaces": "ed984ebea9d98669cc8ebbfea6b41e6659daf5fe27d9ebe25786054f919e041b",
-      "text": "The answer is no. The spouse is 55, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 55, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_052__spouse_wic_eligible": {
       "replaces": "1f947fde9001700339395b3c1b85892620764fc71a3115bc504f641d03fcb366",
@@ -3103,7 +3103,7 @@
     },
     "us__scenario_053__head_medicare_eligible": {
       "replaces": "06441a35e953680890b5903336b132e52fd56cd0ee7b150bf776fa17f0709f35",
-      "text": "The answer is no. The head is 25, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 25, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_053__head_wic_eligible": {
       "replaces": "5c480ae0090d36f37ad49156d48b542a2e4e15a0311019b94db34e69b064cad2",
@@ -3143,7 +3143,7 @@
     },
     "us__scenario_054__child1_head_start_eligible": {
       "replaces": "5de2ca53677aae317d78c66761e78fd2b9ebb7909e9902776e9696b6a75f57a1",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 10."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 10."
     },
     "us__scenario_054__child1_medicaid_eligible": {
       "replaces": "3a97ca9d8342af77c5710b787eda298c5cd588989198d0dfe006263739e8ba8c",
@@ -3151,7 +3151,7 @@
     },
     "us__scenario_054__child1_medicare_eligible": {
       "replaces": "fd27c5e088712e92a8043d7a64d93726705bff254fae249124cdad1bd05dab85",
-      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 10, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_054__child1_wic_eligible": {
       "replaces": "ea25f0e1270f914264724efb62d72b6831a8163729dc40cdfc138143f8fa7ba4",
@@ -3175,7 +3175,7 @@
     },
     "us__scenario_054__child2_medicare_eligible": {
       "replaces": "ffbbdb902988e542cfa896bfdbdfffb3acc837a10d860e6919aadc81812eb090",
-      "text": "The answer is no. Child 2 is 2, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 2, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_054__child2_wic_eligible": {
       "replaces": "09fffb91b9d9f0597777c54d29d3d857fc17333c1d1b7451c33c5be61298c2e8",
@@ -3199,7 +3199,7 @@
     },
     "us__scenario_054__head_medicare_eligible": {
       "replaces": "f97dea3357362de24c9e23508a0fc5230643c1c6aafaf66a27998eba8adc6c76",
-      "text": "The answer is no. The head is 40, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 40, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_054__head_wic_eligible": {
       "replaces": "3196a08c5c6f77417548fc19fc8cca4890b767031565b7e93f9ca93de1681a53",
@@ -3231,7 +3231,7 @@
     },
     "us__scenario_054__state_refundable_credits": {
       "replaces": "261c06585a71735a0cd08abde3b561dc55c2da2f2f0192b4d8227a247027c8e2",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_054__tanf": {
       "replaces": "e86f1048ce83b9cb5b566365373d0fc33949f57041ff243b7c80a07beff7603b",
@@ -3275,7 +3275,7 @@
     },
     "us__scenario_055__snap": {
       "replaces": "e1850d1cf5da8d7004e92076d05ad04b57030fcc89261b8776e4c0a0f75744af",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $11,118 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $17,621 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $11,118 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $17,621 of savings and other assets are over the asset limit."
     },
     "us__scenario_055__ssi": {
       "replaces": "a87a9772b51e0b99151f1b51226cf279418885b0fb61e0ad534076b46be7656a",
@@ -3315,7 +3315,7 @@
     },
     "us__scenario_056__head_medicare_eligible": {
       "replaces": "b23ef7213663d69b7f09f1e52424f70a153eb80b9511ad82505064b49119f1af",
-      "text": "The answer is no. The head is 20, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 20, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_056__head_wic_eligible": {
       "replaces": "04f3e5f6b847e10db25318d1dc78af4c2ff5f2366745ed0dcfb8f98950e94eb3",
@@ -3531,7 +3531,7 @@
     },
     "us__scenario_060__snap": {
       "replaces": "c0698eea224a056ad16397665c10452569bcfd26c162b7ac237bb40cb8a4a557",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,507 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,507 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_060__ssi": {
       "replaces": "4581394caef76aa3bb4d0392f0d8c92e5f4072cba10728cdae79a9c3a7cf8fd5",
@@ -3591,7 +3591,7 @@
     },
     "us__scenario_062__snap": {
       "replaces": "9138fab234f612ef3c59a02d57917325a04785af9921f617751ed1e01d843ff5",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,827 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $29,100 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,827 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $29,100 of savings and other assets are over the asset limit."
     },
     "us__scenario_062__ssi": {
       "replaces": "b000c0fe32f97fe67720d73ec32afb26af37a3c296715fd05f1963db4e6f3fde",
@@ -3615,7 +3615,7 @@
     },
     "us__scenario_064__child1_head_start_eligible": {
       "replaces": "5473f09a8b3a551f08e45ca13a86fb2735f974e1a12f43be45aa2009ff4454c6",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 12."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 12."
     },
     "us__scenario_064__child1_medicaid_eligible": {
       "replaces": "2e99592dd8e8bc02c4904c746ec431cb87fc33f95f1a083fa8cc070a31b9c2b9",
@@ -3623,7 +3623,7 @@
     },
     "us__scenario_064__child1_medicare_eligible": {
       "replaces": "5affa28158193de9be2a7405e8c7f44821d67ddf659341aeef7b65265f4a0407",
-      "text": "The answer is no. Child 1 is 12, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 12, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_064__child1_wic_eligible": {
       "replaces": "41a8796857e29f763286a7a771c90d97968045836c5665b29d221b3ec7736a8e",
@@ -3639,7 +3639,7 @@
     },
     "us__scenario_064__dependent2_medicare_eligible": {
       "replaces": "3a421fec2ca15b746f20fc9f0585540ef4cad4c0631c1b53ec493e4979152475",
-      "text": "The answer is no. Dependent 2 is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Dependent 2 is 18, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_064__dependent2_wic_eligible": {
       "replaces": "34adb4b125f7bbf915659d32f0b4c875e8c4296804b7e77e15898ecb99edfefc",
@@ -3663,7 +3663,7 @@
     },
     "us__scenario_064__head_medicare_eligible": {
       "replaces": "e56b5dfc8f3162a311189d6eeb29bcd91ca316b34e0d303aa9a614ed5a0e2e67",
-      "text": "The answer is no. The head is 48, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 48, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_064__head_wic_eligible": {
       "replaces": "498431d6704ac4a5d741adea4199a7693fa499f5dce5cdc701df518dcec96496",
@@ -3695,7 +3695,7 @@
     },
     "us__scenario_064__spouse_medicare_eligible": {
       "replaces": "82f342bc86640e5cd99d711ba6d816c744172d2a517485f82d21f4ea1d285abe",
-      "text": "The answer is no. The spouse is 47, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 47, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_064__spouse_wic_eligible": {
       "replaces": "a8f7eb4bcd7ac83162e48a28953811fd5993ed63d129d1454eff7cec1b853f0f",
@@ -3703,7 +3703,7 @@
     },
     "us__scenario_064__state_refundable_credits": {
       "replaces": "d6b8e9eb06d288637fce4f185db01d17ab0d649b45c9243dcff251c76dcf9228",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Wisconsin."
+      "text": "The answer is $0. Wisconsin's homestead credit is for household income up to $24,680, and this household's is $133,585. Income is also over the limit for its earned income tax credit."
     },
     "us__scenario_064__tanf": {
       "replaces": "b6cbf171eaf48fcc68d40f12e2d7372708fd41b600ffc1f291b6cd844c54a08a",
@@ -3731,7 +3731,7 @@
     },
     "us__scenario_066__head_medicare_eligible": {
       "replaces": "37ad371a6a1c1e9334088f2313421732af87fcb7040f03564e20ea6ced1f4bdd",
-      "text": "The answer is no. The head is 40, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 40, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_066__head_wic_eligible": {
       "replaces": "0fbe174c3919883bda70893e9b923874a6bc999e1d95ae810aa30e4b66ce112a",
@@ -3795,7 +3795,7 @@
     },
     "us__scenario_067__head_medicare_eligible": {
       "replaces": "86cd5ec2da49023cb3d8cf7ee249ba767c6c280cb4736b97f1753886cd9dbfcf",
-      "text": "The answer is no. The head is 60, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 60, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_067__head_wic_eligible": {
       "replaces": "49ca21e3afd07d1bbd0bd7e405ec65b0563427c5062057569f36add385e51698",
@@ -3827,7 +3827,7 @@
     },
     "us__scenario_067__spouse_medicare_eligible": {
       "replaces": "c0f016e18917b293d4571847465e5915e0f3f990f10d7bd234079b043e39b62e",
-      "text": "The answer is no. The spouse is 58, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 58, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_067__spouse_wic_eligible": {
       "replaces": "d44c670a45b35f5fbde0d9e74b10611a966e2c6518fcc75083ac79967c11ba4a",
@@ -3835,7 +3835,7 @@
     },
     "us__scenario_067__state_refundable_credits": {
       "replaces": "0c7a4329dacd7c57a8647bb6ca75b281693d4cf91d904399e4789a4de222493c",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Indiana."
+      "text": "The answer is $0. Indiana pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $87,302 is over the limit for the earned income tax credit, which is about $26,820 without a child. Its credit for older people starts at 65, and nobody here is that old."
     },
     "us__scenario_067__tanf": {
       "replaces": "6425c329e3ac629604c8fd10d12ea947c9a93498b0515c9f016199ce9ab37f8e",
@@ -3859,7 +3859,7 @@
     },
     "us__scenario_068__head_medicare_eligible": {
       "replaces": "fdf1a5a26f82187b944f6ecc383b7bb272ac383def22362d3082ad6f4370b9fb",
-      "text": "The answer is no. The head is 31, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 31, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_068__head_wic_eligible": {
       "replaces": "b6e01792993d37a50a718af0e10668a136b32aea0cd96018a3d5a5bacaecfb08",
@@ -3887,7 +3887,7 @@
     },
     "us__scenario_068__state_refundable_credits": {
       "replaces": "f0411f49b9f7cd1eef337d05e98edf1a5cf4160fad6253dce87867793fc7dfc9",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Maryland."
+      "text": "The answer is $0. Maryland's earned income tax credit is for low incomes, and this household's $34,084 is over the limit. Its other refundable credits need a child."
     },
     "us__scenario_068__tanf": {
       "replaces": "b42caa1c183e1c1b9741c310187161c8e2b826f9a7a1cba742534e3f5fbf9881",
@@ -3911,7 +3911,7 @@
     },
     "us__scenario_070__head_medicare_eligible": {
       "replaces": "cddfef0ed145744e7574a0a6b57037086f2037a8463cf308dbb19f72b0d1795a",
-      "text": "The answer is no. The head is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 57, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_070__head_wic_eligible": {
       "replaces": "f42970c1a4cdf1c49027755b8e7601effaf0f34a0ddb81ded7ae87a2dd37edb8",
@@ -3939,7 +3939,7 @@
     },
     "us__scenario_070__state_refundable_credits": {
       "replaces": "2c6eb678320d48f1d454c0f644bda0c3135691556dec1a36aca8016b506fc065",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Illinois."
+      "text": "The answer is $0. Illinois pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $36,515 is over the limit for the earned income tax credit, which is about $19,540 without a child. No other refundable credit applies."
     },
     "us__scenario_070__tanf": {
       "replaces": "8ebed51f5206a29ccb01f199f3812fe1be9d1d7ae72a016786d1a3352b92280c",
@@ -3987,7 +3987,7 @@
     },
     "us__scenario_071__snap": {
       "replaces": "ff775940a9c551731de97ed5c34bcbad729f380e0c3c70ddb5040c6a13d24b1d",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,662 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $62,291 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,662 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $62,291 of savings and other assets are over the asset limit."
     },
     "us__scenario_071__ssi": {
       "replaces": "ea9a43545094e8085227f21c174e4dda621cbf2aa28036a376fbe9f037ac603f",
@@ -4047,7 +4047,7 @@
     },
     "us__scenario_072__snap": {
       "replaces": "713d005cd9d8d3ac309714bdf074e9cd8959022bff0720beef8bee0f885664a2",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,418 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $149,400 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,418 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $149,400 of savings and other assets are over the asset limit."
     },
     "us__scenario_072__spouse_chip_eligible": {
       "replaces": "616679617d25a64771f3f021ad688c8e673eac4772d78672cca3f7e72c8b5cb1",
@@ -4075,7 +4075,7 @@
     },
     "us__scenario_072__state_refundable_credits": {
       "replaces": "9963c863ba04e97d73749795c3ce800d410eddbd17f4d39f6e1f09a18ace8b01",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Michigan."
+      "text": "The answer is $0. Michigan pays a share of the federal earned income tax credit, and this household gets no federal credit. For a couple without a child, the earned income tax credit needs one spouse aged 25 to 64, and the head is 80 and the spouse is 77. Household resources of $37,104 are too high for its home heating credit, and its property tax credit needs property tax or rent, which the question doesn't list."
     },
     "us__scenario_072__tanf": {
       "replaces": "dd0185818433e4346d6e09727b3d3dface97fbf027a57f9d6914d87ef22d3ac3",
@@ -4167,11 +4167,11 @@
     },
     "us__scenario_074__snap": {
       "replaces": "cb34b44db8b9cdbbfd9b1ed56d175ba9975056297a24cf872e94bed345956630",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,362 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,362 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_074__ssi": {
       "replaces": "937d047e1b59d3d60babc75dc28b8128095803dabcc45c9019916402921e5232",
-      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The head is 54 and gets disability benefits, but SSI has a test of its own. The question doesn't say that it is met, and the reference takes it as not met."
+      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The head gets $3,771 a month in benefits, pensions and other income that isn't from work. After a $20 exclusion, that is still more than the $994 a month that SSI pays at most."
     },
     "us__scenario_074__state_income_tax_before_refundable_credits": {
       "replaces": "63018567e3c2f78bf8fa2ab1ef7b4cfe6b6d3824e5a3379467f85ef90bf34feb",
@@ -4179,7 +4179,7 @@
     },
     "us__scenario_074__state_refundable_credits": {
       "replaces": "0abec3bc258ad93ad0ee85da3c55446cfef569512e707ab2d5367e6b2d9992a6",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Louisiana."
+      "text": "The answer is $0. Louisiana pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. No other refundable credit applies."
     },
     "us__scenario_074__tanf": {
       "replaces": "e808a1aa7873f1b35cc940807b3397118637f6b7243a3d2ab5a3b90d3b181c9c",
@@ -4219,11 +4219,11 @@
     },
     "us__scenario_075__snap": {
       "replaces": "d5f71962338ea871dbd256d71a0bc2ea50ca28b47aa7097b43d249287fd840d6",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $8,384 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $782,294 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $8,384 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $782,294 of savings and other assets are over the asset limit."
     },
     "us__scenario_075__ssi": {
       "replaces": "e9058ef99e232437c6e2bcc71a0e9079d2c10399fa567e0092bca210c5b595cf",
-      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The question calls the head disabled, but SSI has a stricter test of its own. The question doesn't say that it is met, and the reference takes it as not met."
+      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The head has $782,294 of savings and other assets. That is over SSI's limit of $2,000."
     },
     "us__scenario_075__state_income_tax_before_refundable_credits": {
       "replaces": "5ab81662ba87be4b2a8be5f48154b877f4b096b05f759cdca57b84361466df95",
@@ -4247,7 +4247,7 @@
     },
     "us__scenario_076__child1_head_start_eligible": {
       "replaces": "222737e8b79daa0cf4e627e6783c6e898386b93540da4b938eed0a1531a11ff0",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 13."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 13."
     },
     "us__scenario_076__child1_medicaid_eligible": {
       "replaces": "0c6e0860ec43186322b06a53ccb59d611b2f1a487e2e46460e0846ba11450f72",
@@ -4255,7 +4255,7 @@
     },
     "us__scenario_076__child1_medicare_eligible": {
       "replaces": "db224e4e598cac2370b07a889b346bc2e3e7a0f747a733922eb22400512cbd53",
-      "text": "The answer is no. Child 1 is 13, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 13, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_076__child1_wic_eligible": {
       "replaces": "c80dfd7637b6e184ef946d2c4d2e7f2969bd6e13df69acc8af7afe907f59f312",
@@ -4267,7 +4267,7 @@
     },
     "us__scenario_076__child2_head_start_eligible": {
       "replaces": "ae9eb3ab770a58546d390845d64540de26128147716891a62bf7621eb3983bf3",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 8."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 8."
     },
     "us__scenario_076__child2_medicaid_eligible": {
       "replaces": "80d6b922d5835bc18c45cd9349bf954f331bb773560cab6e547f965f21679069",
@@ -4275,7 +4275,7 @@
     },
     "us__scenario_076__child2_medicare_eligible": {
       "replaces": "cd9c136e880dfdc88c1ccfe43a5080ae2a581f03c824289e511c8e173e151368",
-      "text": "The answer is no. Child 2 is 8, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 8, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_076__child2_wic_eligible": {
       "replaces": "4ba726a99b83654ac68998c802855b60226cff59108b3fbd62172bc9a4865c33",
@@ -4303,7 +4303,7 @@
     },
     "us__scenario_076__head_medicare_eligible": {
       "replaces": "ad025bbc12a731bbd8c0e4900cf932d4ad010331319afc45962c68d97676cd37",
-      "text": "The answer is no. The head is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_076__head_wic_eligible": {
       "replaces": "f647d1972be46a8c6e92fb574c0e62aed1d79b174c2bd38877e97bf8fddc8ea7",
@@ -4351,7 +4351,7 @@
     },
     "us__scenario_077__head_medicare_eligible": {
       "replaces": "e1449d97afdef6587fc431c579a4a065d81755e62fc928b37c9a75f7206a05c2",
-      "text": "The answer is no. The head is 37, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 37, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_077__head_wic_eligible": {
       "replaces": "325e034851be18182fc3f884b8dda0aceefbb07b404cb8513212d038f3ae52fd",
@@ -4375,7 +4375,7 @@
     },
     "us__scenario_077__state_refundable_credits": {
       "replaces": "81d4c91691a858853345e8902ef855ee90768723537fa5520daa013a832e8583",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Louisiana. The question doesn't say how the health premium was paid. If it came out of pay before tax, a small credit of about $7 is left, so that counts too."
+      "text": "The answer is $0. Louisiana pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $26,006 is over the limit for the earned income tax credit, which is about $19,540 without a child. No other refundable credit applies. The question doesn't say how the health premium was paid. If it came out of pay before tax, a small credit of about $7 is left, so that counts too."
     },
     "us__scenario_077__tanf": {
       "replaces": "9e1fa6c942ff8c0662e1c9bcbecf6dbc94c94783b70ce0e56e8b539d180b3e26",
@@ -4399,7 +4399,7 @@
     },
     "us__scenario_078__head_medicare_eligible": {
       "replaces": "f3d3b144b7a26d9f1cfeb6b4adc5b08ce95cd8da447556f805de543ed572aa9d",
-      "text": "The answer is no. The head is 19, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 19, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_078__head_wic_eligible": {
       "replaces": "296fe233b1d3ebf791f32d7b61a69c444d035d2b82487b5024c31c84dd12b4c7",
@@ -4431,7 +4431,7 @@
     },
     "us__scenario_078__state_refundable_credits": {
       "replaces": "287bfa970e77eab8c0fdfec6c533a8f999a043d08adeefae31c927428080389c",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Maryland."
+      "text": "The answer is $0. Maryland's earned income tax credit is for low incomes, and this household's $200,137 is over the limit. Its other refundable credits need a child."
     },
     "us__scenario_078__tanf": {
       "replaces": "7f39d15f04084d559e7f7d9dd21029cd85073c44927a9b9838830010dd90c11e",
@@ -4527,7 +4527,7 @@
     },
     "us__scenario_080__head_medicare_eligible": {
       "replaces": "a3c5a5b449b08ae6dfc396134df57b6c58b0cc56497801da66fd50f3c576213d",
-      "text": "The answer is no. The head is 41, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The head is 41, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_080__head_wic_eligible": {
       "replaces": "54de80eb61af73638044b49de0b08897b4cadb5566a9571da425a0d0bbbed3e0",
@@ -4551,7 +4551,7 @@
     },
     "us__scenario_080__ssi": {
       "replaces": "7c1dceb8dc183993e51712518579d8fe16e876d5375179d3f32a4f89cb17201f",
-      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The question calls the head disabled, but SSI has a stricter test of its own. The question doesn't say that it is met, and the reference takes it as not met."
+      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The head has $19,828 of savings. That is over SSI's limit of $2,000."
     },
     "us__scenario_080__state_income_tax_before_refundable_credits": {
       "replaces": "d13476444604283b05d6dbe787a6f607970de3c0ac99d81b81e40237f06dea44",
@@ -4559,7 +4559,7 @@
     },
     "us__scenario_080__state_refundable_credits": {
       "replaces": "5304521e8d97097181d212ab7301715f0e559f400312d9efe6d309c9e8a82a11",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Pennsylvania."
+      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its refundable child care credit needs child care costs, and the question lists none."
     },
     "us__scenario_080__tanf": {
       "replaces": "454f30eedd7d9ea9d49a9a52e5e4f5425f1f135945a2ec05adfc330aa2c6315d",
@@ -4583,7 +4583,7 @@
     },
     "us__scenario_081__head_medicare_eligible": {
       "replaces": "edd8606d03765d3f20ece789256e3dcd87f66a926fdbd3acaa1c201ee7a2d4c5",
-      "text": "The answer is no. The head is 30, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 30, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_081__head_wic_eligible": {
       "replaces": "7568467593b96c71dff441554f0a234c66236047138c27350989f8d2aa47fbcd",
@@ -4611,7 +4611,7 @@
     },
     "us__scenario_081__state_refundable_credits": {
       "replaces": "0d6a69ac13c26db8feaf5ee405095aa05acdeaff0da45095f064d5f0a6c49860",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Massachusetts."
+      "text": "The answer is $0. Massachusetts pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $175,002 is over the limit for the earned income tax credit, which is about $19,540 without a child. Its other refundable credits are for families with children or dependents and for people aged 65 or older."
     },
     "us__scenario_081__tanf": {
       "replaces": "ae9e0c71692c889aacb512f732b609d94dd77255254c5932faa7192e6d31dfd9",
@@ -4631,7 +4631,7 @@
     },
     "us__scenario_082__child1_medicare_eligible": {
       "replaces": "70e0ceeed4a456191cc7fd4041f983c685b9a2c0fc3aff4f1fae12d051cc5be0",
-      "text": "The answer is no. Child 1 is 1, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 1, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_082__child1_wic_eligible": {
       "replaces": "4ad844a2169762d8abfcae3eda5f4ee3c3b1df269a97d6b533abf45b96f7b4e1",
@@ -4655,7 +4655,7 @@
     },
     "us__scenario_082__head_medicare_eligible": {
       "replaces": "1dd70d9ccb95ab6569299bd4a07060b87345117abc6f7549934141e887e71ca0",
-      "text": "The answer is no. The head is 23, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 23, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_082__head_wic_eligible": {
       "replaces": "f57ea815c418a700e8236e79f37f116c17242aadb257bbc0fe8269ce104e667b",
@@ -4711,7 +4711,7 @@
     },
     "us__scenario_083__head_medicare_eligible": {
       "replaces": "59674d0af8e15963c8c2ae28ea545178f2674f321aef9f9f35b63ac65e31f38b",
-      "text": "The answer is no. The head is 20, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 20, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_083__head_wic_eligible": {
       "replaces": "d8bcdd0011505f64fceed35721e9f8d56ad7a287fea5f7e1b4c3ac37dd21a65d",
@@ -4723,7 +4723,7 @@
     },
     "us__scenario_083__payroll_tax": {
       "replaces": "3cdf7088ee0278916d9f4741eef8f85c54e614821a8d9d538364658ade4e3564",
-      "text": "The answer is $539.33. The head earned $7,050 in wages. Workers pay 6.2 percent for Social Security, or $437.10, and 1.45 percent for Medicare, or $102.22."
+      "text": "The answer is $539.33. The head earned $7,050 in wages. Workers pay 6.2 percent for Social Security and 1.45 percent for Medicare. That is 7.65 percent in all, or $539.325, which rounds to the answer."
     },
     "us__scenario_083__reduced_price_school_meals_eligible": {
       "replaces": "4af5f65e543ebf3acaed1527bed0394b4c8500dae0af7a555322601ab5852d68",
@@ -4791,7 +4791,7 @@
     },
     "us__scenario_084__snap": {
       "replaces": "a1231b5e1731fac912a1511b231428efca0f551a8dea6b9cf4107141eec9ebdc",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,120 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $56,500 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,120 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $56,500 of savings and other assets are over the asset limit."
     },
     "us__scenario_084__ssi": {
       "replaces": "7a83d370ed55420e7607a603fe4455ccea7e045a454d29ef48156ab73cef4923",
@@ -4803,7 +4803,7 @@
     },
     "us__scenario_084__state_refundable_credits": {
       "replaces": "3207ba9fdbc6b1c3653a7cd1a2c14e6d91ef079486885706066b6e7e6b2d1476",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_084__tanf": {
       "replaces": "fa582f7610310de66dfa530b61e2178fb9e9541feafe7f10b29ca082517cce80",
@@ -4851,7 +4851,7 @@
     },
     "us__scenario_085__snap": {
       "replaces": "ff14744b1d73e04c063bc4a803692158065ab7de61a9626757e7ab86c7031c4c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,227 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $133,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,227 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $133,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_085__ssi": {
       "replaces": "d874387968f628a6fccefb33de0761248a95c93e772b852e68e77984e1ecc94f",
@@ -4863,7 +4863,7 @@
     },
     "us__scenario_085__state_refundable_credits": {
       "replaces": "cd829e1db3900efadb8335cdc952ea2d9965384fa59ab4b71e60398dd604ddd2",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Pennsylvania."
+      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its refundable child care credit needs child care costs, and the question lists none."
     },
     "us__scenario_085__tanf": {
       "replaces": "875128fb3ed89b7f155a3a7814b0bebf1383e7a638353dc5f5426ec7472e1eff",
@@ -4875,7 +4875,7 @@
     },
     "us__scenario_086__child1_head_start_eligible": {
       "replaces": "009d067ac7725fbe8ddb1207099e6782ab53346e061510b87282f3cc51288ab6",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 12."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 12."
     },
     "us__scenario_086__child1_medicaid_eligible": {
       "replaces": "4c335e8eca9e13f8c4c7b7a86331aee68bfbc1d1f15653ad002d3daf7b177df9",
@@ -4883,7 +4883,7 @@
     },
     "us__scenario_086__child1_medicare_eligible": {
       "replaces": "e2f6eea6956f7cb1a66a72cb243804683c8790ce8e1ee4e4897c2947b8d1fcdc",
-      "text": "The answer is no. Child 1 is 12, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 12, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_086__child1_wic_eligible": {
       "replaces": "ceab00ce9ff4ef91a40a6e67cc8d8b2709f00ecf408c87ae33d307db5001b0a1",
@@ -4903,7 +4903,7 @@
     },
     "us__scenario_086__head_medicare_eligible": {
       "replaces": "383fc0ffe29fb377f7105abed37f4578fc788f6310d17a8bf07fc19f76c4d926",
-      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_086__head_wic_eligible": {
       "replaces": "745c20e0c28f81fa5a15d668745bebdb97756e7392b1d535e57dbe477b522238",
@@ -4931,7 +4931,7 @@
     },
     "us__scenario_086__state_refundable_credits": {
       "replaces": "f0cb459ddd1126af27455ad9bdcd6af7b261c0adc9f688bc681a421bf04f9c1d",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Georgia."
+      "text": "The answer is $0. Georgia has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_086__tanf": {
       "replaces": "c65702876e4646f5ab8746a1aae9a662f6f72c39bf9312a87d992d1bc1b87ef9",
@@ -4955,7 +4955,7 @@
     },
     "us__scenario_088__head_medicare_eligible": {
       "replaces": "c84d3f2ecabe3ca1b0c758677a59bb6f8d9747aafe214cf3f358027ee5769cf3",
-      "text": "The answer is no. The head is 56, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The head is 56, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_088__head_wic_eligible": {
       "replaces": "d6474449a9be22fe9bc91ca8fa208a3ae268464c5d16811c59d7f660d93f3ae1",
@@ -5011,7 +5011,7 @@
     },
     "us__scenario_089__head_medicare_eligible": {
       "replaces": "e7f344191d84ed2de40674e509b2744dd3c614224299614d735f54d86283d72c",
-      "text": "The answer is no. The head is 47, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 47, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_089__head_wic_eligible": {
       "replaces": "df77a0c0e432ddc76e8e06b14648e9a6ba98ed5d18040f29d51ad37af13d074f",
@@ -5039,7 +5039,7 @@
     },
     "us__scenario_089__spouse_medicare_eligible": {
       "replaces": "e5519d28e86c2ad5a2297d2cccd8339e65dc39069bb2a508850458984aec05ef",
-      "text": "The answer is no. The spouse is 46, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 46, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_089__spouse_wic_eligible": {
       "replaces": "6a363801817554b0eb62c5abfd82d2cc94f757c2ec77c22cfff40c4b977316fd",
@@ -5051,7 +5051,7 @@
     },
     "us__scenario_089__state_refundable_credits": {
       "replaces": "5d1e27a823cba13d8565bcd79cd36a8dc188219fc6d0a2fa0ac95c4bef570ee7",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_089__tanf": {
       "replaces": "1449f63cee3792bacfa3f40cc0685df3faf3e450d44aceb295fedd43cd23e9e7",
@@ -5079,7 +5079,7 @@
     },
     "us__scenario_090__head_medicare_eligible": {
       "replaces": "efd666273898dc491bf20c7cb0406b106ee329389082a74ae17c895d782706d9",
-      "text": "The answer is no. The head is 22, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 22, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_090__head_wic_eligible": {
       "replaces": "1087a0de7263df7032ead76c3daecaff39ea2ee0f6fb999ce4db8ce2ce8ff558",
@@ -5115,7 +5115,7 @@
     },
     "us__scenario_090__state_refundable_credits": {
       "replaces": "9e213dfa2ada2f4b322f3cc99534775f8d3a792cf8e8bc822f8cbf48d911f432",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Kansas."
+      "text": "The answer is $0. Kansas pays a share of the federal earned income tax credit, and this household gets no federal credit. Without a child, the earned income tax credit needs an age of 25 to 64, and the head is 22. No other refundable credit applies."
     },
     "us__scenario_090__tanf": {
       "replaces": "d6e90c096498e32930bc5377f25cea7dc843bb1f08308a016e8d34586754e640",
@@ -5127,7 +5127,7 @@
     },
     "us__scenario_091__free_school_meals_eligible": {
       "replaces": "3d2f7df91d0718abe637b31bcc7f5376ca9893e909b45acaad1e0cac52f9ac46",
-      "text": "The answer is no. School meals are for schoolchildren, and the question doesn't list the 22-year-old head as going to school."
+      "text": "The answer is no. School meals are for schoolchildren, and the only person here is 22 and in higher education."
     },
     "us__scenario_091__head_chip_eligible": {
       "replaces": "9afe5a39ce0d8f805911c1f8646edc7775e2e2325a1a3dbac3a05f35b122dcb6",
@@ -5139,7 +5139,7 @@
     },
     "us__scenario_091__head_medicare_eligible": {
       "replaces": "1ab1412ae79e558bd4c4e63f9c4bc1a7f84d6c36cf76cb72e36c357a8bee1440",
-      "text": "The answer is no. The head is 22, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 22, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_091__head_wic_eligible": {
       "replaces": "15f82699f072b7518030bd3b9660fdd959498c6b6cd03e5d8f0c65804c0686aa",
@@ -5151,7 +5151,7 @@
     },
     "us__scenario_091__reduced_price_school_meals_eligible": {
       "replaces": "e78cdf984bb38c5f3a4156adb2f28bff98af5f637f72c312b0f92b1c479feba5",
-      "text": "The answer is no. School meals are for schoolchildren, and the question doesn't list the 22-year-old head as going to school."
+      "text": "The answer is no. School meals are for schoolchildren, and the only person here is 22 and in higher education."
     },
     "us__scenario_091__self_employment_tax": {
       "replaces": "b09252b9d9e115fc364724a71bdfbab513e99113f7a5a67c6888b37c8dde05b0",
@@ -5167,7 +5167,7 @@
     },
     "us__scenario_091__state_refundable_credits": {
       "replaces": "24be4da97de46c052f5a3f5e65056ab13916f18f2b24cbec4ec1fafaef8dddc2",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Wisconsin."
+      "text": "The answer is $0. Wisconsin's homestead credit is for household income up to $24,680, and this household's is $35,352. Its earned income tax credit is for families with children."
     },
     "us__scenario_091__tanf": {
       "replaces": "c0089cf6417afad69f008fbbe9294074c5702273609c9b495906bde344ce6ea1",
@@ -5219,7 +5219,7 @@
     },
     "us__scenario_092__snap": {
       "replaces": "304a7920012d4feec01b61e66f9e9f85a97433cc993fff8f958a13f346bb772e",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,314 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $19,382 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,314 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $19,382 of savings and other assets are over the asset limit."
     },
     "us__scenario_092__ssi": {
       "replaces": "fa0d5f7d777453da9d1e8b6362d6a696df2fd7535ad7ccefc56d79022c9517ad",
@@ -5231,7 +5231,7 @@
     },
     "us__scenario_092__state_refundable_credits": {
       "replaces": "329a7b2071c5258c384a0df1049f27716891d3411922458a0f5a140a6e6f34f2",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Alabama."
+      "text": "The answer is $0. Alabama has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_092__tanf": {
       "replaces": "b45d599239d4db0385266104d3bf655a8618a3a25a54ef187c89902ee0e92392",
@@ -5263,7 +5263,7 @@
     },
     "us__scenario_093__head_medicare_eligible": {
       "replaces": "ecb39e867bb44961d02b3a19559344e2c061acd4aa1ad57aa8551a9291da173f",
-      "text": "The answer is no. The head is 51, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 51, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_093__head_wic_eligible": {
       "replaces": "c54eedaa614c14087b3105555c2552f2906e370d56ae9151759efd8c075f57cf",
@@ -5295,7 +5295,7 @@
     },
     "us__scenario_093__spouse_medicare_eligible": {
       "replaces": "30ae2fe6ec4fde83a2d96a445a5990fef7a88f379fecca097920313f4441870b",
-      "text": "The answer is no. The spouse is 49, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 49, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_093__spouse_wic_eligible": {
       "replaces": "0316a45a85d8072b22de0acdc472a7e1af3f8aa3684166a8366cf47eba4463d1",
@@ -5307,7 +5307,7 @@
     },
     "us__scenario_093__state_refundable_credits": {
       "replaces": "e9334ab6be1d621c5a71289f923b6cf7a7dd1d2bb27a0d875da5518c805ddfaa",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Missouri."
+      "text": "The answer is $0. Missouri's refundable credit gives back property tax or rent to older and disabled people with little income. The question lists no property tax or rent."
     },
     "us__scenario_093__tanf": {
       "replaces": "19de4b2a607626a262737bdeed7bbccfa0de277950fe5fa192526a66fe562fab",
@@ -5411,7 +5411,7 @@
     },
     "us__scenario_098__snap": {
       "replaces": "727b1982ce1fd7ce3fb7207f72e8f84cdfa0e36c617e049662c56e34910d63be",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,006 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $11,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,006 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $11,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_098__ssi": {
       "replaces": "bf219deec1c4c23b44aea7047d89ad4427182bfa76e16b9fba0e5f5c0c1c62e1",
@@ -5423,7 +5423,7 @@
     },
     "us__scenario_098__state_refundable_credits": {
       "replaces": "51d1941d2d1c91a92ee8f07a5cf7bd55646322b380b4d51c900c1db6d6f614c5",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Illinois."
+      "text": "The answer is $0. Illinois pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. No other refundable credit applies."
     },
     "us__scenario_098__tanf": {
       "replaces": "313f904f781c03c24578ea275c5088fe26a68c0e970b6fd220a2d8983d761ee4",
@@ -5435,7 +5435,7 @@
     },
     "us__scenario_099__child1_head_start_eligible": {
       "replaces": "12e41be71ca29af48ff6beddeeb64bf7af34eb8718ff2f26777c7d4cbfed0313",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 9."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 9."
     },
     "us__scenario_099__child1_medicaid_eligible": {
       "replaces": "6730b920ee7116af55c5d21fcae9ea20a3b7eeb1703db2f09f5f67b824680e5f",
@@ -5443,7 +5443,7 @@
     },
     "us__scenario_099__child1_medicare_eligible": {
       "replaces": "8d34fdd2e091a50b9f5395fa25da42e2349cce1b091d67f09653a556caf42b80",
-      "text": "The answer is no. Child 1 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_099__child1_wic_eligible": {
       "replaces": "e5d4714dcb02836925455fc86bce5de72465c02afaa34b0089f9e3758949c2bb",
@@ -5463,7 +5463,7 @@
     },
     "us__scenario_099__child2_medicare_eligible": {
       "replaces": "8990f27eed5604d657f07a991691a4a3c2d0491d98a967d3239760c7c9e3ecc8",
-      "text": "The answer is no. Child 2 is 4, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 4, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_099__child2_wic_eligible": {
       "replaces": "e565cd53343b38a702e840eddd8c035c95802125d1fec250fa1b20212fe5d9a3",
@@ -5487,7 +5487,7 @@
     },
     "us__scenario_099__head_medicare_eligible": {
       "replaces": "7df4084fbfe8b1bcfe97bc0dad9df775bfc2c75e310c38bdc2f89b4872245900",
-      "text": "The answer is no. The head is 42, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 42, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_099__head_wic_eligible": {
       "replaces": "1348b9898e589b368f0fb3f53e4b54c8f61ac43d8fbabffb19abc99d607c6bda",
@@ -5519,7 +5519,7 @@
     },
     "us__scenario_099__spouse_medicare_eligible": {
       "replaces": "a7e995f007df81bc779fe775f5fc1405847d500976b534a84be1d9a3233660b0",
-      "text": "The answer is no. The spouse is 41, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 41, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_099__spouse_wic_eligible": {
       "replaces": "b0f8d733d096fe2de7d1d87110775661385d8f0d032277aac3d349188f3e1f59",
@@ -5531,7 +5531,7 @@
     },
     "us__scenario_099__state_refundable_credits": {
       "replaces": "1660504ed3c2c07f3ea3ae155a94fdb9f1b46d4876eeb280b626bf91eb467657",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from California."
+      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. This household's income of $159,729 is over the limit."
     },
     "us__scenario_099__tanf": {
       "replaces": "2811495151230b011bcf51ca90a9fd644cece6cf7e88f539512f41eef4b23e73",
@@ -5547,7 +5547,7 @@
     },
     "us__scenario_100__child1_head_start_eligible": {
       "replaces": "5878851e275cab5fe431e85e4ed1fe75fa0137bda5e4cfba7a3bcf8a501d682a",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 6."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 6."
     },
     "us__scenario_100__child1_medicaid_eligible": {
       "replaces": "bdacaeb0a4c7584d2df3e84d000fdf6cf6a9181e38806d0a6c7bdf4f730e524c",
@@ -5555,7 +5555,7 @@
     },
     "us__scenario_100__child1_medicare_eligible": {
       "replaces": "b4ec19dea2a814a3804e4082ee019bbcb797395055ab2b53dad545d8c8e4e88c",
-      "text": "The answer is no. Child 1 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_100__child1_wic_eligible": {
       "replaces": "af3ecfa43c19c0b272192c7bed613256b4d594baaa995c7a2a3f3199fd33846f",
@@ -5579,7 +5579,7 @@
     },
     "us__scenario_100__child2_medicare_eligible": {
       "replaces": "55956926e539f517056f9196da89e9f4bed76214c9fa8515711ab44d8096e955",
-      "text": "The answer is no. Child 2 is 5, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 5, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_100__child2_wic_eligible": {
       "replaces": "9ddd9f8ffef44faa6004b1f2cdbf0f835d35e55bb75f15a0e38f117a58d921e0",
@@ -5603,7 +5603,7 @@
     },
     "us__scenario_100__head_medicare_eligible": {
       "replaces": "541e2226883c3857e8122387b5673207dc953de4c9750d3bc2fd2d7e54c98b9a",
-      "text": "The answer is no. The head is 46, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The head is 46, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_100__head_wic_eligible": {
       "replaces": "26c55710cd4021ed8c78ba5841c4ed6627b6d0cede0b1caeba374c92831b2db1",
@@ -5623,7 +5623,7 @@
     },
     "us__scenario_100__ssi": {
       "replaces": "604b24c75bd942f94795fd9cbbd71f8313a5cd3001c9506d855a41c2518d2752",
-      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The question calls the head disabled, but SSI has a stricter test of its own. The question doesn't say that it is met, and the reference takes it as not met."
+      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The head has $2,800 of savings. That is over SSI's limit of $2,000."
     },
     "us__scenario_100__state_income_tax_before_refundable_credits": {
       "replaces": "d579cebdfcccf2d50b89e2ce94f83696f07c1098e9d5096bdf9f50afc9417fed",
@@ -5651,7 +5651,7 @@
     },
     "us__scenario_101__head_medicare_eligible": {
       "replaces": "7e502295de39028957095d785b73fbbcd0bdf04c1704001fd2a8832c3239c4b6",
-      "text": "The answer is no. The head is 47, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 47, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_101__head_wic_eligible": {
       "replaces": "a377b4d4134199c17050b23aad2d03947842cfb9e50e0cd629c8ad9f28f49156",
@@ -5747,7 +5747,7 @@
     },
     "us__scenario_102__state_refundable_credits": {
       "replaces": "7790b7041254842243dae57ba65f892bbd6cec351c7942f65f644f22d24b76ad",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from North Carolina."
+      "text": "The answer is $0. North Carolina has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_102__tanf": {
       "replaces": "500d6a0eec0dce5efbd54045455aaff30e5f6672c810ab38f16557ee2e13b034",
@@ -5843,7 +5843,7 @@
     },
     "us__scenario_107__snap": {
       "replaces": "cfc664f265a90305f18c45c0bff3bbe06c1073536827ca774df53b28feac8a1e",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,642 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,642 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_107__ssi": {
       "replaces": "bf802b8b43ff7bd8b862d4fcb877d5b924690312dbebfd58fed193e81045e2ca",
@@ -5855,7 +5855,7 @@
     },
     "us__scenario_107__state_refundable_credits": {
       "replaces": "eb464233471ff724615af0ec26dd3a543abc08055fd8d0733552033aa0fa9853",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Ohio."
+      "text": "The answer is $0. Ohio's earned income tax credit isn't refundable, and no other refundable credit applies here."
     },
     "us__scenario_107__tanf": {
       "replaces": "553a4df4e9e1a6eec98d681267fe0863d09f78c566e089e1a7f980bb90bb91dd",
@@ -5919,7 +5919,7 @@
     },
     "us__scenario_109__child1_head_start_eligible": {
       "replaces": "d19cc3fe0fbefde2fe0453b2dec0d30a8d3102f496617775d23c71068a3bd780",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 9."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 9."
     },
     "us__scenario_109__child1_medicaid_eligible": {
       "replaces": "90e9e861c6495c588dca0a846618950cb00561dd2209e1f20185c8381b94dd45",
@@ -5927,7 +5927,7 @@
     },
     "us__scenario_109__child1_medicare_eligible": {
       "replaces": "70aaf0429f7a953039672b162d3447937ccb6e375b0ef97d1b333d3b809c34f5",
-      "text": "The answer is no. Child 1 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 9, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_109__child1_wic_eligible": {
       "replaces": "726a00b460c794c97779822077641028f060b559a9f1beab60f787f7e195f5df",
@@ -5943,7 +5943,7 @@
     },
     "us__scenario_109__child2_head_start_eligible": {
       "replaces": "57de49cb0e5017c6023a7c31306fb5bf072d5aae369338de57cd42a73dd81100",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 6."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 6."
     },
     "us__scenario_109__child2_medicaid_eligible": {
       "replaces": "2e263b23f086a29362498b1ad39b77686864af6a72d95c938bfc307856a4a900",
@@ -5951,7 +5951,7 @@
     },
     "us__scenario_109__child2_medicare_eligible": {
       "replaces": "4bc0a09ffc232f6a2182e9244881782aed42074dc5c03392343b277137116e9c",
-      "text": "The answer is no. Child 2 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 6, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_109__child2_wic_eligible": {
       "replaces": "52c754df789899e79fc0428ce17b5a8e06da964518e4ff0d0460b12c2e738627",
@@ -5975,7 +5975,7 @@
     },
     "us__scenario_109__child3_medicare_eligible": {
       "replaces": "3a9e07f848e0fed326dfab8072b4d63cfafd324a1b7e797f03108d8b29d555ff",
-      "text": "The answer is no. Child 3 is under 1, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 3 is under 1, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_109__federal_income_tax_before_refundable_credits": {
       "replaces": "cfe249ae8bdf15e1a6256523ff6b47ee0703722640e066879f1ff891e41e8b63",
@@ -5991,7 +5991,7 @@
     },
     "us__scenario_109__head_medicare_eligible": {
       "replaces": "c7987f91a4753534eb5c24e9907d839836b4aec0c40c274f0109294d767dca75",
-      "text": "The answer is no. The head is 30, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 30, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_109__local_income_tax": {
       "replaces": "78d274172e0caa8161eb1dfd56cb8570e647b8307e02f359ed8ef088c593c786",
@@ -6015,7 +6015,7 @@
     },
     "us__scenario_109__spouse_medicare_eligible": {
       "replaces": "7db6a89b9fa9ebfddf5c0745d028ea608283fe1e0b5b490715d292d15a397644",
-      "text": "The answer is no. The spouse is 29, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 29, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_109__ssi": {
       "replaces": "cb33c2b320f9dd736e941582fc39b62b1bae2e0c98fd521815540ed8621a2e34",
@@ -6051,7 +6051,7 @@
     },
     "us__scenario_110__head_medicare_eligible": {
       "replaces": "d6d8d291572c0a1d66a3d01cd4b7065ea5237c4f24f6da1f748462c24a70a535",
-      "text": "The answer is no. The head is 51, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 51, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_110__head_wic_eligible": {
       "replaces": "05ee38126019172ffd7266add30af3fcce1e835ea4aa1f8abd2841ab96f51795",
@@ -6083,7 +6083,7 @@
     },
     "us__scenario_110__state_refundable_credits": {
       "replaces": "ee9b8b6dcf20b331eb7960adb870c239dd7325ad9f9fa0bfc6924813ead6029b",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Ohio."
+      "text": "The answer is $0. Ohio's earned income tax credit isn't refundable, and no other refundable credit applies here."
     },
     "us__scenario_110__tanf": {
       "replaces": "76dc80854c293a0ab4e2ee4f7f730946dbdc3ca2717ac7489cdc643666ca382e",
@@ -6135,7 +6135,7 @@
     },
     "us__scenario_111__snap": {
       "replaces": "66f043348c36259320201781191ab1e5812572a414a77f9d62f4655854da6961",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,218 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803. The question leaves open whether the money from the IRA came as regular payments, so other answers count too."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,218 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804. The question leaves open whether the money from the IRA came as regular payments, so other answers count too."
     },
     "us__scenario_111__spouse_chip_eligible": {
       "replaces": "49b8602d704d10d7c1706c8203289d8a7ba65b4bd709aac750fe48f4e179a889",
@@ -6143,7 +6143,7 @@
     },
     "us__scenario_111__spouse_medicare_eligible": {
       "replaces": "f3d8d520118c12a8a501495cf2e257b4e90148105c6ca8a896ceb4fe3d52456e",
-      "text": "The answer is no. The spouse is 49, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The spouse is 49, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_111__spouse_wic_eligible": {
       "replaces": "3de6c105ee9cd4da8d536b8928e19ebd21e8137ee94743f7297a8548e0f13725",
@@ -6183,7 +6183,7 @@
     },
     "us__scenario_112__head_medicare_eligible": {
       "replaces": "d920e969a56425a893eb1681aab9633b95b4685a197ee8510ee7b41d477f6486",
-      "text": "The answer is no. The head is 31, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 31, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_112__head_wic_eligible": {
       "replaces": "8c3fc392f8c47f000be8aca2cb3e95a78cd73165588d485d6c803dd829eba6fe",
@@ -6255,7 +6255,7 @@
     },
     "us__scenario_114__snap": {
       "replaces": "71a885060616fa62652cd133adddcb23bac8a12a359d22a30e3b32d2a51c6808",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,556 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $24,179 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,556 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $24,179 of savings and other assets are over the asset limit."
     },
     "us__scenario_114__ssi": {
       "replaces": "304f870ca03453d071eb3bbcabd3e5d9a4f7f3bbb46afe48b7a05987493e229f",
@@ -6263,7 +6263,7 @@
     },
     "us__scenario_114__state_refundable_credits": {
       "replaces": "923e9c590355d1568143de3f9be1672b3c426be46deea2e3e13f3ec95e4129fb",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Virginia."
+      "text": "The answer is $0. Virginia pays a share of the federal earned income tax credit, and this household gets no federal credit. Without a child, the earned income tax credit needs an age of 25 to 64, and the head is 69. No other refundable credit applies."
     },
     "us__scenario_114__tanf": {
       "replaces": "45d37bfe684b2b6d438b662824a7cf188ea07fb5dba1ac35d5902c9268b1399f",
@@ -6315,7 +6315,7 @@
     },
     "us__scenario_115__snap": {
       "replaces": "43f1bc37511ebbe998277fcb4a182daf9f2efd037c2716ff515b9da7a972fabc",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $1,745 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $1,745 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_115__ssi": {
       "replaces": "61cb19ab9068b1284e85535476329e10686774414a73f98260a299898f70319a",
@@ -6323,7 +6323,7 @@
     },
     "us__scenario_115__state_refundable_credits": {
       "replaces": "31c537d4c72d9974bd7bf6d09772e6434afd5e0c6f73bcfedb7cd89f0907838b",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Alabama."
+      "text": "The answer is $0. Alabama has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_115__tanf": {
       "replaces": "359c24000e33517914e5633c581bc7d00dad951c34b71d457adb6129415c3eba",
@@ -6351,7 +6351,7 @@
     },
     "us__scenario_116__head_medicare_eligible": {
       "replaces": "ac26eba10ed5d334650b81d98f19a7b626d9a19751468760e89e9f06ed4097b1",
-      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_116__head_wic_eligible": {
       "replaces": "c8ac43b480aae88b692d1f7cdd22a1cc727a83165b30cb9279da92f3913821da",
@@ -6391,7 +6391,7 @@
     },
     "us__scenario_116__ssi": {
       "replaces": "52ee66b3722484e313264244379cc4fad3f81ee61bfc6b5e31f61817e137ebb0",
-      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The question calls the spouse disabled, but SSI has a stricter test of its own. The question doesn't say that it is met, and the reference takes it as not met."
+      "text": "The answer is $0. SSI is for people with little income and savings who are 65 or older, blind or disabled. The spouse has $4,870 of savings. That is over SSI's limit, which is $3,000 for a couple."
     },
     "us__scenario_116__state_income_tax_before_refundable_credits": {
       "replaces": "70c4d01a4e0eb5f1434bed4415c8a0356d0c3e5699dc5e5e824b9fb95b58f5e8",
@@ -6415,7 +6415,7 @@
     },
     "us__scenario_117__child1_head_start_eligible": {
       "replaces": "43d211323e7ccda37a069ec00e7ac80ea0c93df8071a6a0bb034ecccebb04c64",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 16."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 16."
     },
     "us__scenario_117__child1_medicaid_eligible": {
       "replaces": "f12e30be66736d9df9b991f638294177cfaa55f601b2c7629eac448501c9d52d",
@@ -6423,7 +6423,7 @@
     },
     "us__scenario_117__child1_medicare_eligible": {
       "replaces": "0c420d6ba073cc1b2a6c08863df702bda670a3e654acbb9ee2afda9e6f1585f5",
-      "text": "The answer is no. Child 1 is 16, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 16, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_117__child1_wic_eligible": {
       "replaces": "d9b87818c8710b8cea335d05d33124732fc90d9779cf299bfb612c0fa14e1e6a",
@@ -6439,7 +6439,7 @@
     },
     "us__scenario_117__child2_head_start_eligible": {
       "replaces": "cd03d5f20f81ccf5154f81ccd84e864a112e22dad4babf75f265999bcf6b9b59",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 11."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 11."
     },
     "us__scenario_117__child2_medicaid_eligible": {
       "replaces": "e7fc09d56611cf6364e6a3a894616ee7cfd701807576c278b6aeb17dca3e2319",
@@ -6447,7 +6447,7 @@
     },
     "us__scenario_117__child2_medicare_eligible": {
       "replaces": "32b6e85003fc17ed15a582390894a1f88f41af85a44bb28617ea230d75d6e55b",
-      "text": "The answer is no. Child 2 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_117__child2_wic_eligible": {
       "replaces": "1ea4603a44752870098d200ed808d0fb949f5d59f8b329a3f2f4b3f14418a177",
@@ -6471,7 +6471,7 @@
     },
     "us__scenario_117__child3_medicare_eligible": {
       "replaces": "def9e9ef17c409a788d4264d4527f94309f9699caffe91ef24510ea9884b3d09",
-      "text": "The answer is no. Child 3 is 2, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 3 is 2, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_117__child3_wic_eligible": {
       "replaces": "6e9fe731031fe3205e1d53dc4bffe9932f4b21a54ca914194f98338b5088b33c",
@@ -6495,7 +6495,7 @@
     },
     "us__scenario_117__head_medicare_eligible": {
       "replaces": "91f6322bb1f37e0a6a51c9360a880ea35ac757548047b8ca0de21fde02d8d298",
-      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 44, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_117__head_wic_eligible": {
       "replaces": "1bdfaaf460ac28c9ccb3b82ca00083c81ec5dbb8645d405b4200e2b14981b562",
@@ -6527,7 +6527,7 @@
     },
     "us__scenario_117__spouse_medicare_eligible": {
       "replaces": "df58af556f9b87c3773695d86afa394340141b9e0aa10f03e21e72d76e56beb6",
-      "text": "The answer is no. The spouse is 34, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 34, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_117__spouse_wic_eligible": {
       "replaces": "dde25d334f5876a950dc3e0aba3012dbd335dcf5ea7d2fb5dc49f3d709051177",
@@ -6539,7 +6539,7 @@
     },
     "us__scenario_117__state_refundable_credits": {
       "replaces": "6a58776ba5c797b5e9667bee5fa84a83afed88cb31046de20301b230c69530f9",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Arkansas."
+      "text": "The answer is $0. Arkansas has no earned income tax credit, and no other refundable credit applies here."
     },
     "us__scenario_117__tanf": {
       "replaces": "d682fc6a4a93cc304e83e1d527a5967504b41bb639379855341b400af19eb753",
@@ -6603,7 +6603,7 @@
     },
     "us__scenario_119__child1_head_start_eligible": {
       "replaces": "0ff927348faa769e8f4c7dd60ca49f829caa13048756c6fe3c873b9bb487fb36",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 14."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 14."
     },
     "us__scenario_119__child1_medicaid_eligible": {
       "replaces": "3f35ffe6e4478c570de7754d6e396a74f62c51e22c3e2239afb37a5378f64569",
@@ -6611,7 +6611,7 @@
     },
     "us__scenario_119__child1_medicare_eligible": {
       "replaces": "4fc734a6e562f385665ab97c5bbdaaf7976da5b57dc81acdff7bbf88b21af657",
-      "text": "The answer is no. Child 1 is 14, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 14, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_119__child1_wic_eligible": {
       "replaces": "e8c551d88a616c2a13b27acb1760c72e51c0e475b3d24882a2283b99ad866b89",
@@ -6623,7 +6623,7 @@
     },
     "us__scenario_119__child2_head_start_eligible": {
       "replaces": "0ff927348faa769e8f4c7dd60ca49f829caa13048756c6fe3c873b9bb487fb36",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 2 is 11."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 2 is 11."
     },
     "us__scenario_119__child2_medicaid_eligible": {
       "replaces": "d85f484141d154c1c9d23d7f0fbb7d9461854fd82a502aa8421020d112b20a77",
@@ -6631,7 +6631,7 @@
     },
     "us__scenario_119__child2_medicare_eligible": {
       "replaces": "e054b3d092358afdb3c002cac1f77d51fe4aaf3ca050be3520a92a90a0095399",
-      "text": "The answer is no. Child 2 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 2 is 11, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_119__child2_wic_eligible": {
       "replaces": "0860b1a5292d613acca8767c1f805cdd85d6f1588c3da5ba8b325ae20a23a98a",
@@ -6655,7 +6655,7 @@
     },
     "us__scenario_119__head_medicare_eligible": {
       "replaces": "ce78320f564e61a1539de4ff494b8477246518a1613bcc1504bf9028129b60ff",
-      "text": "The answer is no. The head is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 45, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_119__head_wic_eligible": {
       "replaces": "afa3fc96e68f772ee85a1b70b21a62ac1177b2ed560542697a5e2c35c4ad5444",
@@ -6727,7 +6727,7 @@
     },
     "us__scenario_120__snap": {
       "replaces": "6eee97758dae94e618228054571865214ca43d7624a907bd1b8524f0639e9ae2",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $17,171 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $124,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $17,171 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $124,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_120__ssi": {
       "replaces": "57fbdb4db7150dc957c94d460bb970e3cb2725a9c5127ce7a1298222f23cb8b7",
@@ -6735,7 +6735,7 @@
     },
     "us__scenario_120__state_refundable_credits": {
       "replaces": "212f67843c07e5716ca2a440f5c3ba6ac7558b846dafc409f39c0af8d1ac34f8",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Connecticut."
+      "text": "The answer is $0. Connecticut pays a share of the federal earned income tax credit, and this household gets no federal credit. Without a child, the earned income tax credit needs an age of 25 to 64, and the head is 76. No other refundable credit applies."
     },
     "us__scenario_120__tanf": {
       "replaces": "2bbea05aa1c2cc44a2eb044dedd3d37d75baac335547a4d91945fee77f59e968",
@@ -6751,7 +6751,7 @@
     },
     "us__scenario_121__head_medicare_eligible": {
       "replaces": "a60bcf153b22d53ec8841186d334e89e3d8eea5d6e5c93123385da5347dca9c3",
-      "text": "The answer is no. The head is 53, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these. A disability alone isn't enough."
+      "text": "The answer is no. The head is 53, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these. A disability alone isn't enough."
     },
     "us__scenario_121__head_wic_eligible": {
       "replaces": "673d4564fab6d9addd96c6070ece8e967331cc2263ee697223a7c7aaf34d509e",
@@ -6775,7 +6775,7 @@
     },
     "us__scenario_121__state_refundable_credits": {
       "replaces": "2e650f961a8a9268b89847bf01852d9df4572727ac3ab76e4112affb868a38b2",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from South Carolina."
+      "text": "The answer is $0. South Carolina's earned income tax credit isn't refundable. Its refundable tuition credit is for college costs, and the question lists none."
     },
     "us__scenario_121__tanf": {
       "replaces": "5b71f1d6b6417b4d427a72dbcbe438e303386b6867cf589b578721f1fd8181d3",
@@ -6823,7 +6823,7 @@
     },
     "us__scenario_122__snap": {
       "replaces": "c59886c72f7b215f111ab8f5d650514cdf9a86b725a5f3f1c40ab1b53a05ba39",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,035 a month after deductions is over the limit for one person, which is $1,304 and from October $1,330, and its $221,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,035 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $221,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_122__ssi": {
       "replaces": "09ed0e4738ddcb17efd18da468540d46a66fd362fa2e08d8b214cb6408a4bce2",
@@ -6839,7 +6839,7 @@
     },
     "us__scenario_123__child1_head_start_eligible": {
       "replaces": "0d80809cc4b58813b808c0188a81e4f0b47ab4a5cb79447fac901a1c4c19c37f",
-      "text": "The answer is no. Head Start is for children aged 3 to 5, and Child 1 is 16."
+      "text": "The answer is no. In PolicyEngine's rules, Head Start is for children aged 3 to 5, and Child 1 is 16."
     },
     "us__scenario_123__child1_medicaid_eligible": {
       "replaces": "3463e4d02a69409d281bbfb3766e966935f63b215e200bc4966e9fc61e6405ff",
@@ -6847,7 +6847,7 @@
     },
     "us__scenario_123__child1_medicare_eligible": {
       "replaces": "10cc28ceadfefe88c75d3b03bcde47bdb135acc9758d2ac47125795312534f25",
-      "text": "The answer is no. Child 1 is 16, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. Child 1 is 16, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_123__child1_wic_eligible": {
       "replaces": "42c46da05bbaa15976f75ec806331b9ee46fe1ad0e911bb996ad382e017c4ea1",
@@ -6871,7 +6871,7 @@
     },
     "us__scenario_123__head_medicare_eligible": {
       "replaces": "a2338e1b93d627597a892a6dd19b685b7ae268dcb97d3c15297ed50ad1db57bf",
-      "text": "The answer is no. The head is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The head is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_123__head_wic_eligible": {
       "replaces": "009162af99fe2ae3f454c96564f52618b0b82b0e9e42656f6c71a6ffb431cd3a",
@@ -6903,7 +6903,7 @@
     },
     "us__scenario_123__spouse_medicare_eligible": {
       "replaces": "18e876f1c13d5fb70c9d778be004b1ffa4c31ffb61f6e9be255efc6f0a3252db",
-      "text": "The answer is no. The spouse is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have kidney failure. The question lists none of these."
+      "text": "The answer is no. The spouse is 39, and Medicare starts at 65. It can start sooner, mainly for people who have had Social Security disability benefits for 24 months, who get those benefits and have ALS, or who have permanent kidney failure that needs regular dialysis or a transplant. The question lists none of these."
     },
     "us__scenario_123__spouse_wic_eligible": {
       "replaces": "8b60131c78710c5f2454237a1749f796d484a351ae805f5ac31c11ed0349e3f8",
@@ -6915,7 +6915,7 @@
     },
     "us__scenario_123__state_refundable_credits": {
       "replaces": "b26aa17cb561105cbceeaeea262fe6df2c33c40bcc72fd5e7846993fe3030fa4",
-      "text": "The answer is $0. PolicyEngine's calculation gives this household no refundable income tax credit from Pennsylvania."
+      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $100,002 is over the limit for the earned income tax credit, which is about $58,860 with one child. Its refundable child care credit needs child care costs, and the question lists none."
     },
     "us__scenario_123__tanf": {
       "replaces": "098f5427eb5b61b55f7ee7ff031d5bc71887a5c682f66a89987789e0827d1456",

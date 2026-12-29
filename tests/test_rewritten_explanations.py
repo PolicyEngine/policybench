@@ -16,6 +16,12 @@ PUBLISHED = (
     / "annotations/us_full_run_20260612_policyengine_4_16_1_populace"
     / "us_case_reference_explanations.csv"
 )
+SPEC = ROOT / "docs/claude56/spec.json"
+HAND_CORRECTED = (
+    ROOT
+    / "reference_audit/2026-12-22-engine-upgrade"
+    / "hand_corrected_narratives.json"
+)
 ANSWER = re.compile(r"The answer is (yes|no|\$([\d,]+(?:\.\d\d)?))\. ")
 
 
@@ -34,9 +40,17 @@ def published():
         }
 
 
+def test_all_the_older_explanations_are_replaced_and_no_others(rewritten, published):
+    """The release itself brought new texts for the outputs in these two lists."""
+    new = {
+        (row["scenario_id"], row["variable"])
+        for row in json.loads(SPEC.read_text())["wording"]
+    } | {tuple(key.split("|")) for key in json.loads(HAND_CORRECTED.read_text())}
+    older = set(published) - {"__".join(("us", *key)) for key in new}
+    assert set(rewritten) == older
+
+
 def test_each_text_replaces_the_published_one(rewritten, published):
-    assert rewritten
-    assert set(rewritten) <= set(published)
     for key, entry in rewritten.items():
         text = published[key]["explanation"]
         assert entry["replaces"] == hashlib.sha256(text.encode()).hexdigest(), key

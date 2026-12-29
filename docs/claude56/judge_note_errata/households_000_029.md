@@ -89,7 +89,7 @@
 **Note on the question**
 
 - Published: “SNAP first applies the gross-income eligibility limit to this two-person household. Its \$44,289 annual gross income exceeds the applicable 2026 limit, so the calculation ends with no eligibility and deductions cannot produce a benefit.”
-- Should read: “SNAP waives the gross-income limit for this two-person household because both members are elderly, but the net-income limit still applies. Its \$44,289 a year is \$3,690.75 a month, and \$693.40 of deductions leave \$2,997, above the limit of about \$1,763 (\$1,803 from October). The household is therefore ineligible and gets \$0.”
+- Should read: “SNAP waives the gross-income limit for this two-person household because both members are elderly, but the net-income limit still applies. Its \$44,289 a year is \$3,690.75 a month, and \$693.40 of deductions leave \$2,997, above the limit of \$1,763 (\$1,804 from October). The household is therefore ineligible and gets \$0.”
 - Why: PolicyEngine's calculation passes the household on the gross-income test, because both members are 60 or older, and fails it on the net-income test in every month.
 
 **Note on Claude Sonnet 5's answer**
@@ -100,7 +100,7 @@
 
 - Published: “the \$44,289 gross income instead fails the threshold and yields value = 0.”
 - Should read: “net income of \$2,997 a month is above the two-person limit and yields value = 0.”
-- Why: The household fails the net-income test, not the gross-income test. Income of \$3,690.75 a month less \$693.40 of deductions is \$2,997, and the limit is about \$1,763 a month, or \$1,803 from October.
+- Why: The household fails the net-income test, not the gross-income test. Income of \$3,690.75 a month less \$693.40 of deductions is \$2,997, and the limit is \$1,763 a month, or \$1,804 from October.
 
 ### `spouse_medicaid_eligible`
 
@@ -239,7 +239,7 @@
 **Note on Claude Haiku 4.5's answer**
 
 - Published: “(giving \$16,299 instead of the joint result of \$23,663)”
-- Should read: “(giving \$16,299 instead of the joint result of \$23,663, since it also left half of the benefits out of the income it tested)”
+- Should read: “(giving \$16,299 instead of the joint result of \$23,663, since it also left half of the benefits out of the income it tested and used \$8,870 instead of \$4,500 for the first tier)”
 - Why: The model compared \$42,740 with the thresholds. With half of the Social Security added, that income is \$64,780, and the single thresholds alone would give \$30,663.
 
 **Note on Gemini 3 Flash Preview's answer**
@@ -413,7 +413,7 @@
 - Why: New York's four lowest rates for 2026 are 3.9, 4.4, 5.15 and 5.4 percent. The note used the rates for 2025.
 
 - Published: “, i.e. the household's \$52,540 of gross receipts less a standard-deduction-sized subtraction — so it ran the full \$51,475 Social Security benefit through the NY brackets.”
-- Should read: “. That is close to the household's \$52,540 of gross receipts less a standard deduction, which suggests that the model taxed the Social Security benefit. It showed no calculation.”
+- Should read: “. That is close to the household's \$52,540 of income, Social Security included, less a standard deduction, which suggests that the model taxed the Social Security benefit. It showed no calculation.”
 - Why: The model gives no figures besides its answer. With the full benefit and the \$16,050 standard deduction, taxable income would be \$36,490, not about \$35,450.
 
 **Note on Gemini 3.5 Flash-Lite's answer**
@@ -525,7 +525,7 @@
 **Note on GPT-5.6 Luna's answer**
 
 - Published: “That overshoot equals 6.2% on about \$10,000 of spouse wages above \$184,500, so it used a Social Security wage base above the 2026 base.”
-- Should read: “That overshoot equals 6.2% of about \$10,000. A Social Security wage base above \$184,500 would explain it, but the model gave no amounts.”
+- Should read: “That overshoot equals 6.2% of about \$10,000. A Social Security wage base above \$184,500 would explain it, but the model gave no figure for that base.”
 - Why: The model says it used the 2026 wage base and names no figure for it. The size of the gap doesn't prove which part was wrong.
 
 **Note on Inkling's answer**
@@ -573,7 +573,7 @@
 **Note on Gemini Hydrogen's answer**
 
 - Published: “Its projected 2026 brackets gave about \$250 less tax than the 2025 schedule, which yields \$39,278.54 on \$498,938.26.”
-- Should read: “On its own \$497,617.02 base, its projected 2026 brackets gave about \$250 less tax than the 2025 schedule. That schedule yields \$39,278.54 on the scored reading's \$498,938.26.”
+- Should read: “On its own \$497,617.02 base, its \$38,906.01 of tax is about \$250 less than the 2025 schedule gives. That schedule yields \$39,278.54 on the scored reading's \$498,938.26.”
 - Why: The 2025 schedule gives \$39,155.66 on the model's own base, about \$250 more than its \$38,906.01. The \$39,278.54 belongs to a different base.
 
 **Note on GLM-5.2's answer**
@@ -823,13 +823,13 @@
 - Why: One of the eleven wrong answers mentions no income at all. Two others also note that no health coverage is listed, so not every model tested only the ceiling.
 
 - Published: “Several went further and used the household's poverty and receipt of housing assistance as supporting evidence for CHIP, inverting”
-- Should read: “Two of the ten also cited the household's housing assistance in support of CHIP, inverting”
+- Should read: “Two of the ten also cited housing assistance as a sign of low income that favors CHIP, inverting”
 - Why: Only two of the wrong answers to this question mention housing assistance.
 
 **Note on Claude Haiku 4.5's answer**
 
 - Published: “The model applied only NJ CHIP's upper income limit for a family of 8 and never ran the prior Medicaid screen, so it missed that at \~\$30,915 (\~56% FPL for 8) child3 is under New Jersey's Medicaid income threshold for children ages 6-18 and qualifies in the OLDER\_CHILD category, which bars CHIP.”
-- Should read: “At \~\$30,915 (\~56% FPL for 8), child3 is under New Jersey's Medicaid income threshold for children ages 6-18 and qualifies in the OLDER\_CHILD category, which bars CHIP. The model itself answered yes on Medicaid for child3, but did not let that rule out CHIP.”
+- Should read: “At \~\$30,632 of MAGI (\~55% FPL for 8), child3 is under New Jersey's Medicaid income threshold for children ages 6-18 and qualifies in the OLDER\_CHILD category, which bars CHIP. The model itself answered yes on Medicaid for child3, but did not let that rule out CHIP.”
 - Why: The model did not miss that the child qualifies for Medicaid, because its own answer to that question was yes. It also considered housing assistance and other disqualifying factors, not only the income limit.
 
 **Note on Claude Sonnet 4.6's answer**
@@ -886,7 +886,7 @@
 
 - Published: “, and PolicyEngine’s approximately \$30,915 household income exceeds its applicable WIC ceiling.”
 - Should read: “, and that alone makes the child ineligible.”
-- Why: The household's \$30,915 is below the WIC income limit of 185 percent of the poverty guideline, which is \$103,082 for eight people.
+- Why: The household's \$30,915 is below the WIC income limit. For eight people that limit is \$103,082, which is 185 percent of the poverty guideline of \$55,720.
 
 ### `child5_chip_eligible`
 
@@ -1020,14 +1020,14 @@
 
 **Note on Grok Build 0.1's answer**
 
-- Published: “used the 0.9235-scaled \$30,494 instead of \$30,517.41”
-- Should read: “used \$30,494 (wages plus 92.35% of SE income) instead of \$30,517.41 (wages plus SE income minus half of SE tax)”
+- Published: “ACTC used the 0.9235-scaled \$30,494 instead of \$30,517.41”
+- Should read: “ACTC fits earnings of \$30,494 (wages plus 92.35% of SE income) instead of \$30,517.41 (wages plus SE income minus half of SE tax)”
 - Why: The self-employment parts are only \$3,694 and \$3,717.41. Both totals also include \$26,800 of wages.
 
 **Note on Muse Wonder's answer**
 
-- Published: “on the 0.9235-scaled \$30,494 instead of \$30,517.41 (SE income minus half of SE tax)”
-- Should read: “on \$30,494 (wages plus 92.35% of SE income) instead of \$30,517.41 (wages plus SE income minus half of SE tax)”
+- Published: “It computed the ACTC on the 0.9235-scaled \$30,494 instead of \$30,517.41 (SE income minus half of SE tax)”
+- Should read: “Its ACTC fits earnings of \$30,494 (wages plus 92.35% of SE income) instead of \$30,517.41 (wages plus SE income minus half of SE tax)”
 - Why: The self-employment parts are only \$3,694 and \$3,717.41. Both totals also include \$26,800 of wages.
 
 ### `head_medicaid_eligible`
@@ -1193,7 +1193,7 @@
 **Note on Gemini 3.6 Flash's answer**
 
 - Published: “It based the NJ EITC on a federal EITC of about \$8,049 instead of the 2026 maximum of \$8,231 (\$3,219.60 vs \$3,292.40).”
-- Should read: “It put the NJ EITC at \$3,219.60, which implies a federal EITC of about \$8,049, instead of the \$3,292.40 that the 2026 maximum of \$8,231 gives.”
+- Should read: “It put the NJ EITC at \$3,219.60 instead of \$3,292.40. At New Jersey's 40 percent, that implies a federal EITC of about \$8,049, not the 2026 maximum of \$8,231.”
 - Why: The model named no federal credit in this answer. The \$8,049 is only what \$3,219.60 works out to at 40 percent, and its federal answer used \$8,046.
 
 **Note on Gemini 3.8 Flash's answer**
@@ -1569,7 +1569,7 @@
 **Note on the question**
 
 - Published: “Almost every model either did not know this credit exists, mixed it up with the property tax credit, family credit, or EITC, or used the wrong income test or per-person amount.”
-- Should read: “Of the 62 models, 21 returned \$25. Of the 41 others, 36 never named this credit, four named it but gave \$0, and one counted three \$25 amounts for one person.”
+- Should read: “Of the 62 models, 21 returned \$25. Of the 41 others, 36 never named this credit, four named it but gave \$0, and one named it but gave \$75.”
 - Why: 21 of the 62 models returned the correct \$25, so the errors weren't made by almost every model. Five of the 41 wrong answers named the credit.
 
 **Note on Claude Opus 4.7's answer**
@@ -1666,7 +1666,7 @@
 
 - Published: “The model treated the head's lack of earned income as though Medicaid were tested on the head's income alone, omitting the spouse's wages and other amounts included in household tax-unit MAGI. The resulting MAGI is”
 - Should read: “The model said the household's MAGI is below the West Virginia adult Medicaid limit, the opposite of what it said for the spouse. The household's MAGI is”
-- Why: The model wrote that household MAGI is below the adult limit, so it did not rely on the head's income alone. For the spouse, it wrote that household MAGI exceeds the limit.
+- Why: The model wrote that household MAGI is below the adult limit, and it doesn't say whose income it counted. For the spouse, it wrote that household MAGI exceeds the limit.
 
 ### `payroll_tax`
 
@@ -2055,8 +2055,8 @@
 **Note on GPT-5.4 mini's answer**
 
 - Published: “itemized deductions (\$14,030)”
-- Should read: “itemized deductions (at most \$14,030)”
-- Why: The \$14,030 counts the \$196 gift in full. From 2026, an itemized gift counts only above 0.5 percent of income, about \$1,500 here.
+- Should read: “itemized deductions (\$15,428.53)”
+- Why: PolicyEngine's calculation has \$15,428.53 of itemized deductions, all of it state and local tax.
 
 **Note on Qwen3.7-Max's answer**
 
@@ -2087,10 +2087,6 @@
 ### `head_medicaid_eligible`
 
 **Note on the question**
-
-- Published: “At 85 and on Medicare, the head”
-- Should read: “At 85, the head”
-- Why: The prompt gives the head's age but lists no Medicare coverage, and it says not to infer health coverage.
 
 - Published: “After the \$20 general disregard, countable income is still about 172% of FPL”
 - Should read: “After the general disregard of \$20 a month, countable income is still about 171% of FPL”
@@ -2240,7 +2236,7 @@
 
 - Published: “which treats the \$8,089 premium as employer-paid.”
 - Should read: “which doesn't subtract the \$8,089 premium.”
-- Why: The same \$22,535 results when the head paid the premium with money already taxed. The model's state tax answer takes a medical deduction of about \$7,499, the amount that results if the head paid the \$8,089.
+- Why: The same \$22,535 results when the head paid the premium with money already taxed. The model's answer to this question doesn't say who paid the \$8,089.
 
 - Published: “Its other answers take that premium out of pay before tax.”
 - Should read: “Its scored reading takes that premium out of pay before tax.”
@@ -2277,7 +2273,7 @@
 **Note on the question**
 
 - Published: “a person is Medicare eligible only if they are at least 65, have end-stage renal disease, or have received Social Security disability benefits for the 24-month waiting period.”
-- Should read: “a person is Medicare eligible from age 65, or earlier with end-stage renal disease or with Social Security disability benefits, after 24 months or right away with ALS.”
+- Should read: “a person is Medicare eligible from age 65, or earlier with end-stage renal disease, after 24 months of Social Security disability benefits, or right away with those benefits and ALS.”
 - Why: The list left out ALS. With it, Social Security disability benefits bring Medicare without the 24 months.
 
 - Published: “Every model that answered treated the \`is\_disabled\` flag alone as enough for Medicare eligibility under age 65.”
@@ -2491,7 +2487,7 @@
 **Note on Claude Opus 5's answer**
 
 - Published: “It asserted the nonrefundable CTC is only \$500 per child because \$1,700 per child is refundable;”
-- Should read: “It put the nonrefundable CTC at \$500 per child, because \$1,700 per child is refundable, plus an unexplained \$1,650;”
+- Should read: “It counted \$1,700 per child as refundable and so took only \$500 per child, plus an unexplained \$1,650, off the tax;”
 - Why: The model took off \$1,500 and then another \$1,650, so it used \$3,150 of credit in all and not only \$500 per child.
 
 - Published: “, and its own subtraction (\$5,450 minus \$1,500 minus \$1,650) does not produce the \$2,300 it submitted.”
@@ -2677,12 +2673,6 @@
 - Published: “or assumed blindness or disability alone qualifies without applying the resource and income tests.”
 - Should read: “or used a disability-based route that the couple's \$48,000 in assets closes.”
 - Why: Some of these models did look at income or assets. One of them wrongly said that \$48,000 is below Connecticut's asset limit for a couple.
-
-**Note on Claude Sonnet 4.6's answer**
-
-- Published: “It never applied the ABD resource test,”
-- Should read: “This answer left out the ABD resource test,”
-- Why: The model did apply asset limits in other answers. Its SSI answer says that \$48,000 is far above the \$3,000 limit for a couple.
 
 **Note on Qwen3.8-Max's answer**
 
@@ -2897,8 +2887,8 @@
 **Note on the question**
 
 - Published: “The models either left out the child support or set the 185% limit above \$61,277 by using an inflated guideline.”
-- Should read: “Of the eight Yes answers, two left out the child support, two put the 185% limit above \$61,277, and four said the income was within the limit without giving the limit in dollars.”
-- Why: Four of the eight Yes answers give no dollar limit. One of them counts the child support and still calls the income just under the limit.
+- Should read: “Of the eight Yes answers, two left out the child support, two put the 185% limit above \$61,277, and the other four said the income was within the limit without giving the limit in dollars.”
+- Why: Five of the eight Yes answers give no dollar limit, among them one of the two that left out the child support. One of them counts the child support and still calls the income just under the limit.
 
 ### `state_income_tax_before_refundable_credits`
 

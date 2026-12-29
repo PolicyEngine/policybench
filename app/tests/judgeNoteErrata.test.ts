@@ -5,12 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { DetailContent } from "../src/components/ScenarioExplorer";
 import pointer from "../src/data.artifact.json";
-import registry from "../src/data.versions.json";
 import errataJson from "../src/judgeNoteErrata.json";
 import type { ExplanationsFile } from "../src/lib/explanations";
 import {
   JUDGE_NOTE_ERRATA_URL,
-  NOTES_READ_VERSION,
   withNoteErrata,
   type JudgeNoteErrataFile,
   type NoteCorrection,
@@ -60,11 +58,12 @@ function makeTexts(): ExplanationsFile {
   };
 }
 
-function render(noteErrata?: NoteCorrection[]): string {
+function render(noteErrata?: NoteCorrection[], notesRead = true): string {
   return renderToStaticMarkup(
     createElement(DetailContent, {
       selectedCell: { variable: cell.variable, model: cell.model },
       noteErrata,
+      notesRead,
       predictions: {
         [cell.variable]: {
           [cell.model]: {
@@ -92,6 +91,7 @@ describe("putting the corrections beside the notes", () => {
     const texts = makeTexts();
     const result = withNoteErrata(texts, "dashboard-data-1", errata);
     const { noteErrata, ...rest } = result.scenarios.scenario_001.snap;
+    expect(result.notesRead).toBe(true);
     expect(noteErrata).toEqual({ [cell.model]: [correction] });
     expect(rest).toEqual(makeTexts().scenarios.scenario_001.snap);
     expect(texts).toEqual(makeTexts());
@@ -101,6 +101,18 @@ describe("putting the corrections beside the notes", () => {
     for (const release of ["dashboard-data-2", null]) {
       expect(withNoteErrata(makeTexts(), release, errata)).toEqual(makeTexts());
     }
+  });
+
+  test("the texts of another country stay as they are", () => {
+    const uk: ExplanationsFile = { ...makeTexts(), country: "uk" };
+    expect(withNoteErrata(uk, "dashboard-data-1", errata)).toEqual(uk);
+  });
+
+  test("a correction that is there twice stops the build", () => {
+    const entries = [errata.entries[0], errata.entries[0]];
+    expect(() =>
+      withNoteErrata(makeTexts(), "dashboard-data-1", { ...errata, entries }),
+    ).toThrow("two corrections to the same words");
   });
 
   test("a correction that doesn't fit its note stops the build", () => {
@@ -138,7 +150,7 @@ describe("showing the corrections", () => {
     expect(html).not.toContain("should read");
   });
 
-  test("the line under a note says that all of this version's notes were read", () => {
+  test("the line under a note says that all of the release's notes were read", () => {
     const html = render();
     expect(html).toContain(
       "PolicyBench has since reworded some of these notes and has had GPT-6.3 Astra read them all. The <a ",
@@ -148,16 +160,28 @@ describe("showing the corrections", () => {
     expect(html).not.toContain("has checked only some of them");
   });
 
+  test("the line doesn't say so for texts that weren't, such as a local export", () => {
+    const html = render(undefined, false);
+    expect(html).toContain("has checked only some of them, and the <a ");
+    expect(html).toContain(">errata</a> list the statements release ");
+    expect(html).not.toContain("GPT-6.3 Astra read them all");
+  });
+
   test("a note without a correction shows none", () => {
     expect(render()).not.toContain("judge-note-corrections");
     expect(render([])).not.toContain("judge-note-corrections");
   });
 });
 
+/** The release that the build prepared its texts from, or null for a local export. */
+function preparedTag(): string | null {
+  const summary = new URL("../src/data-summary.json", import.meta.url);
+  return JSON.parse(readFileSync(summary, "utf8")).source.artifactTag;
+}
+
 describe("the published corrections", () => {
   test("are for the live release and for models with a name", () => {
     expect(published.release).toBe(pointer.tag);
-    expect(NOTES_READ_VERSION).toBe(registry.default);
     expect(published.entries.length).toBeGreaterThan(0);
     for (const { model } of published.entries) {
       if (model !== undefined) expect(MODEL_LABELS[model]).toBeDefined();
@@ -170,15 +194,33 @@ describe("the published corrections", () => {
     expect(readFileSync(readme, "utf8")).toContain(published.release);
   });
 
-  test("are in the texts that the build prepared", () => {
+  test("are in the texts that the build prepared, unless it used a local export", () => {
     const sidecar = new URL("../public/data/explanations-us.json", import.meta.url);
     expect(existsSync(sidecar)).toBe(true);
     const texts: ExplanationsFile = JSON.parse(readFileSync(sidecar, "utf8"));
-    const shown = Object.values(texts.scenarios)
-      .flatMap((outputs) => Object.values(outputs))
-      .flatMap((entry) => Object.values(entry.noteErrata ?? {}))
-      .flat();
-    const onAnswers = published.entries.filter((entry) => entry.model);
-    expect(shown).toHaveLength(onAnswers.length);
+    const shown = Object.entries(texts.scenarios).flatMap(([scenarioId, outputs]) =>
+      Object.entries(outputs).flatMap(([variable, entry]) =>
+        Object.entries(entry.noteErrata ?? {}).flatMap(([model, corrections]) =>
+          corrections.map(({ published: words, corrected, reason }) =>
+            JSON.stringify([scenarioId, variable, model, words, corrected, reason]),
+          ),
+        ),
+      ),
+    );
+    const applies = preparedTag() === published.release;
+    const expected = published.entries
+      .filter((entry) => applies && entry.model)
+      .map((entry) =>
+        JSON.stringify([
+          entry.scenarioId,
+          entry.variable,
+          entry.model,
+          entry.published,
+          entry.corrected,
+          entry.reason,
+        ]),
+      );
+    expect(texts.notesRead).toBe(applies ? true : undefined);
+    expect(shown.sort()).toEqual(expected.sort());
   });
 });

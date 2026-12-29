@@ -38,6 +38,8 @@ export type ScenarioExplanations = Record<string, CaseExplanations>;
 
 export type ExplanationsFile = {
   country: CountryCode;
+  /** Whether every note was read again after the release (lib/judgeNoteErrata). */
+  notesRead?: boolean;
   scenarios: Record<string, ScenarioExplanations>;
 };
 

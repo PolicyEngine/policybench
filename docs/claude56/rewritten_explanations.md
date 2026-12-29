@@ -16,7 +16,7 @@ for that household.
 
 A script writes most of the new texts from the values that PolicyEngine calculated for
 this release (`policyengine-us` 2.276.19). Claude Opus 5.6 wrote the script, and wrote
-77 texts by hand where the script had no rule that fits. GPT-6.3 Astra then read all 1,730
+78 texts by hand where the script had no rule that fits. GPT-6.3 Astra then read all 1,730
 beside PolicyEngine's values, and we fixed what it found.
 
 The other 254 explanations were written for this release.

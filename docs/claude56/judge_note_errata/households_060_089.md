@@ -9,7 +9,7 @@
 **Note on the question**
 
 - Published: “Both models skipped the age test and gave the full 7.65% phase-in credit”
-- Should read: “Both models wrongly said that a filer this old can claim the EITC and gave the full 7.65% phase-in credit”
+- Should read: “The two wrong answers said that a filer this old can claim the EITC and gave the full 7.65% phase-in credit”
 - Why: Both models addressed the filer's age. One said that a childless worker aged 70 can claim the credit, and the other said the same of single filers aged 65 or older.
 
 **Note on Ergo 1.0's answer**
@@ -36,13 +36,13 @@
 
 - Published: “the fourth counted it, derived ineligibility correctly, and then submitted a positive number anyway.”
 - Should read: “the fourth counted it, found the household ineligible, and then submitted a positive number anyway.”
-- Why: The conclusion was right, but the working wasn't. The model used the monthly \$204 standard deduction and \$35 medical threshold as if they were yearly amounts, so its net income of \$3,994 a month is too high.
+- Why: The conclusion was right, but the working wasn't. The model took its \$204 standard deduction and the \$35 medical threshold only once for the year, although both apply every month, so its net income of \$3,994 a month is too high.
 
 **Note on Claude Opus 4.7's answer**
 
 - Published: “The model's own derivation is correct through the end: it counted the \$45,600”
-- Should read: “The model rightly found the household ineligible, although it used the monthly \$204 standard deduction and \$35 medical threshold as if they were yearly amounts. It counted the \$45,600”
-- Why: The model took \$204 and \$35 once from a full year of income, although both amounts apply every month. PolicyEngine's calculation has net income of \$3,507 a month, not \$3,994.
+- Should read: “The model rightly found the household ineligible, although it took the monthly standard deduction, which it put at \$204, and the \$35 monthly medical threshold only once for the year. It counted the \$45,600”
+- Why: The model took \$204 and \$35 once from a full year of income, although both apply every month. The standard deduction is \$209. PolicyEngine's calculation has net income of \$3,507 a month, not \$3,994.
 
 - Published: “the uncapped excess medical deduction over \$35/month, and the uncapped elderly shelter deduction”
 - Should read: “the uncapped medical deduction, and the uncapped elderly shelter deduction”
@@ -101,8 +101,8 @@
 - Why: The old total left out the head's \$28,800 of other survivor benefits. PolicyEngine counts them for SSI, and it doesn't count the farm rent or the interest.
 
 - Published: “All six models manufactured a yes by importing a pathway outside the eligibility determination — medically needy share-of-cost spend-down, Medicare Savings Programs, or spousal/institutional protections — or by excluding Social Security survivor benefits from SSI-related countable income, where they count in full past the \$20 general disregard.”
-- Should read: “Five of the six wrong answers relied on the medically needy program, Medicare Savings Programs, spousal protections or SSI receipt, or treated Social Security survivor benefits as largely excluded from SSI-related countable income, where they count in full past the \$20 general disregard. The sixth said, without giving figures, that income and assets were low enough.”
-- Why: One of the six models named no such route and said, without giving figures, that countable income and assets were low enough. Another assumed the head receives SSI, and none of the six mentions institutional protections.
+- Should read: “Five of the six wrong answers relied on the medically needy program, Medicare Savings Programs, spousal protections or the automatic Medicaid of SSI recipients, or treated Social Security survivor benefits as largely excluded from SSI-related countable income, where they count in full past the \$20 general disregard. The sixth said, without giving figures, that income and assets were low enough.”
+- Why: One of the six models named no such route and said, without giving figures, that countable income and assets were low enough. Another cited the automatic Medicaid of SSI recipients, and none of the six mentions institutional protections.
 
 **Note on Claude Haiku 4.5's answer**
 
@@ -117,8 +117,8 @@
 **Note on Claude Opus 4.8's answer**
 
 - Published: “past the \$20 general disregard, raising countable income from its stated \$16,330 to about \$37,600 — roughly three times the”
-- Should read: “past the \$20 general disregard, and so are the \$28,800 of other survivor benefits. That makes countable income \$61,152, not the model's stated \$16,330 — roughly five times the”
-- Why: Adding the \$21,312 to the model's \$16,330 gives \$37,642, and the \$20 monthly disregard takes off \$240 a year, which leaves \$37,402. This sum still left out the head's \$28,800 of other survivor benefits. The old total left out the head's \$28,800 of other survivor benefits. PolicyEngine counts \$21,312 of Social Security, those \$28,800 and \$11,280 of pension, less \$240 a year, which is \$61,152.
+- Should read: “past the \$20 general disregard, and so are the \$28,800 of other survivor benefits. PolicyEngine leaves out the rent and interest that the model counted. Its countable income is \$61,152 — roughly five times the”
+- Why: The old total left out the head's \$28,800 of other survivor benefits. PolicyEngine counts \$21,312 of Social Security, those \$28,800 and \$11,280 of pension, less \$240 a year, which is \$61,152.
 
 - Published: “and it never applied the \$2,000 resource limit to \$29,100 of bank assets”
 - Should read: “and this answer never applied the \$2,000 resource limit to \$29,100 of bank assets, although the model's SSI answer did”
@@ -157,7 +157,7 @@
 - Why: PolicyEngine counts \$21,312 of Social Security, \$28,800 of other survivor benefits and \$11,280 of pension, which add up to \$61,392.
 
 - Published: “Its offsetting of the \$4,000 in health insurance premiums and \$240 of over-the-counter expenses is a medically-needy spend-down device with no role in the SSI countable-income test”
-- Should read: “It cited over-the-counter expenses and the \$4,000 in health insurance premiums, but deducting such costs is a medically needy spend-down step with no role in the SSI countable-income test”
+- Should read: “It cited over-the-counter expenses and the \$4,000 in health insurance premiums, but the SSI countable-income test deducts neither (deducting premiums is a step of the medically needy program)”
 - Why: The model named the premiums and over-the-counter expenses as a reason the head would qualify. It didn't subtract them from income, and it gave no amount for the over-the-counter expenses.
 
 ### `self_employment_tax`
@@ -326,7 +326,7 @@
 
 - Published: “on roughly \$66,800 of taxable income, so it left the head's \$19,648 employer-sponsored premium in taxable wages.”
 - Should read: “on roughly \$66,800 of taxable income, close to the \$66,017 that would be left with the head's \$19,648 employer-sponsored premium still in taxable wages. But the model's payroll answer takes that premium out, and its federal answer shows no working.”
-- Why: The model's payroll tax of \$5,940 is 7.65% of \$97,295 less \$19,648. Its federal answer doesn't say how it treated the premium.
+- Why: The model's payroll tax of \$5,940 is 7.65% of \$77,647, which is \$97,295 less the \$19,648 premium. Its federal answer doesn't say how it treated the premium.
 
 **Note on Gemini 3.8 Flash's answer**
 
@@ -370,7 +370,7 @@
 
 - Published: “income is multiples of the MFJ one-child phaseout ceiling”
 - Should read: “income is above the credit's limit for joint filers”
-- Why: The 2026 limit for joint filers is about \$59,000 with one child and \$70,224 with three. The household's adjusted gross income of \$114,421.41 is less than twice either.
+- Why: The 2026 limit for joint filers is about \$59,000 with one child and about \$70,200 with three. The household's adjusted gross income of \$114,421.41 is less than twice either.
 
 - Published: “Every wrong model reported either the full CTC or the \$1,700 ACTC ceiling as if refundability were automatic rather than conditional on unused credit.”
 - Should read: “Three of the four wrong answers were \$2,000, \$1,700 and twice \$1,700, as if refundability were automatic rather than conditional on unused credit. The fourth, \$2,351, has no saved explanation.”
@@ -512,8 +512,8 @@
 
 **Note on GPT-5.4 mini's answer**
 
-- Published: “It explicitly restricted the base to the positive \$14,000 partnership self-employment income, deliberately excluding the -\$16,800 farm loss”
-- Should read: “It based the tax on the positive partnership self-employment income, which the prompt lists as \$14,000, without mentioning the -\$16,800 farm loss”
+- Published: “It explicitly restricted the base to the positive \$14,000 partnership self-employment income, deliberately excluding the -\$16,800 farm loss that section 1402(a) nets into net earnings from self-employment and drives the base below zero”
+- Should read: “It based the tax on the positive partnership self-employment income, which the prompt lists as \$14,000, without mentioning the \$16,800 farm loss, which section 1402(a) takes off net earnings from self-employment and which drives the base below zero”
 - Why: The model's explanation doesn't mention the farm loss or give an amount for the base, so it shows no explicit or deliberate exclusion.
 
 **Note on Kimi K2.6's answer**
@@ -599,7 +599,7 @@
 **Note on the question**
 
 - Published: “Most models said No because they treated current coverage as a bar,”
-- Should read: “Ten of the 62 models said No, and seven of those treated current coverage as a bar,”
+- Should read: “Ten of the 62 models answered No, and seven of those treated current coverage as a bar,”
 - Why: Only 10 of the 62 models said No. The other three of those ten gave none of the listed reasons.
 
 **Note on Gemini 3.1 Flash-Lite Preview's answer**
@@ -613,7 +613,7 @@
 **Note on the question**
 
 - Published: “Two mistakes account for 28 of the 34 wrong answers: 10 models applied an asset limit”
-- Should read: “Two mistakes account for 27 of the 34 wrong answers: 9 models applied an asset limit”
+- Should read: “Two mistakes fit 27 of the 34 wrong answers: 9 models applied an asset limit”
 - Why: A tenth model only named the household's assets as one possible reason for paying nothing. It applied no limit.
 
 **Note on Claude Sonnet 4.6's answer**
@@ -683,8 +683,8 @@
 **Note on the question**
 
 - Published: “The models went wrong by adding wages for the spouse, putting non-wage income into the tax base, or making rounding and arithmetic errors in the simple 7.65% calculation.”
-- Should read: “Two models added wages for the spouse, one said the tax covers pension and disability income "where applicable", and three worked from the head's wages alone but gave a wrong total.”
-- Why: No model shows that it taxed a pension or disability amount. One only says that such income is covered "where applicable", and another gives a wrong total without any calculation.
+- Should read: “One model worked out \$6,300.54 but submitted \$12,554.41, one mentioned wages of the spouse without an amount, one said the tax covers pension and disability income "where applicable", and three worked from the head's wages alone but gave a wrong total.”
+- Why: Neither of the two answers that mention the spouse's wages shows an amount for them. No model shows that it taxed a pension or disability amount. One only says that such income is covered "where applicable".
 
 **Note on Gemini 3.5 Flash-Lite's answer**
 
@@ -866,7 +866,7 @@
 
 - Published: “That small exemption difference is what separates their answers from \$1,650.58 (or \$1,635.73).”
 - Should read: “For 16 of them, apart from rounding, that small exemption difference is all that separates their answers from \$1,650.58 (or \$1,635.73).”
-- Why: Three models with the right AGI and an earlier exemption then submitted a different amount from the one they had worked out: \$1,659.83, \$1,699 and \$1,726.
+- Why: Three models with the right AGI and an earlier exemption submitted amounts that differ from what that exemption gives: \$1,659.83, \$1,699 and \$1,726.
 
 **Note on Gemini 3.5 Flash-Lite's answer**
 
@@ -913,7 +913,7 @@
 **Note on the question**
 
 - Published: “That is far above the gross income limit for a two-person household in Michigan in 2026, so PolicyEngine finds the household ineligible and the benefit is \$0.”
-- Should read: “A household with a member aged 60 or older doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of \$2,418 a month and \$149,400 in the bank, so the benefit is \$0.”
+- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of \$2,418 a month and \$149,400 in the bank, so the benefit is \$0.”
 - Why: PolicyEngine's calculation passes this household on gross income and fails it on net income and assets. Its net income of \$2,418 a month is above the poverty guideline for two people, about \$1,800 a month, which is the limit.
 
 - Published: “The model applied no gross income test at all. It went straight to a net-income calculation, used a medical deduction”
@@ -923,7 +923,7 @@
 **Note on DeepSeek V4.1 Flash's answer**
 
 - Published: “The model treated the elderly household as exempt from any income screen and never compared its \$73,974 gross income with Michigan's two-person gross income limit, which the household far exceeds, so SNAP is \$0. It also reached”
-- Should read: “The model treated the elderly household as exempt from any income screen. Such a household is exempt only from the gross income limit. It still has to pass the net income and asset tests, and this one fails both, with net income of \$2,418 a month and \$149,400 in the bank, so SNAP is \$0. The model also reached”
+- Should read: “The model put net income at \$332 a month and mentioned no asset test. The household doesn't have to meet the gross income limit, but it fails the net income and asset tests, with net income of \$2,418 a month and \$149,400 in the bank, so SNAP is \$0. The model reached”
 - Why: PolicyEngine's calculation passes this household on gross income, because both members are over 60. It fails the household on net income, \$2,418 a month, and on its \$149,400 of assets.
 
 ### `state_income_tax_before_refundable_credits`
@@ -932,7 +932,7 @@
 
 - Published: “Every model instead applied only personal exemptions,”
 - Should read: “Most of the 20 wrong answers instead applied only personal exemptions,”
-- Why: Of the 62 models, 42 answered correctly, so this wasn't every model. One of the wrong answers, \$850, is exactly 4.25% of \$20,000 with no exemptions taken off.
+- Why: Of the 62 models, 42 answered correctly, so this wasn't every model. One of the wrong answers mentions no exemptions, and another, \$850, equals 4.25% of the \$20,000 of wages with nothing taken off.
 
 - Published: “One model found the \$40,000 deduction but cut it by Social Security benefits, and no such reduction exists.”
 - Should read: “One wrong answer found the \$40,000 deduction but cut it by all \$34,608 of Social Security benefits, and no such reduction exists.”
@@ -1050,7 +1050,7 @@
 
 - Published: “Every model stopped at \$0 for one of two reasons: it never computed the Home Heating Credit (only the EITC or the homestead property-tax credit, or it wrongly required heating costs), or it compared 3.5% of the gross \$25,754 against a one-exemption allowance, missing both the disability exemption and the subtraction of the health premium.”
 - Should read: “All 62 models answered \$0. Forty-four of them don't mention the Home Heating Credit. Of the 18 that do, 11 say household resources or income are too high for it, and the other seven say that facts it would need aren't listed.”
-- Why: A model that turned the credit down for lack of rent fits neither of the note's two reasons. Eight of the 11 models that call resources or income too high don't say how many exemptions they counted.
+- Why: A model that turned the credit down for lack of rent fits neither of the note's two reasons. None of the 11 models that call resources or income too high says how many exemptions it counted.
 
 **Note on Claude Fable 5.1's answer**
 
@@ -1083,7 +1083,7 @@
 **Note on Claude Sonnet 5's answer**
 
 - Published: “dismissed the Home Heating Credit for lack of heating-cost information”
-- Should read: “dismissed the Home Heating Credit because no information for it was provided”
+- Should read: “dismissed the Home Heating Credit, saying that no information for it was provided”
 - Why: The model says no home heating credit information was provided. It doesn't name heating costs.
 
 **Note on Claude Sonnet 5.6's answer**
@@ -1234,13 +1234,13 @@
 
 - Published: “Most wrong answers went wrong in one of two ways.”
 - Should read: “Two mistakes were common.”
-- Why: Nine of the 28 wrong answers assumed the sunset, and five show both one of the listed deductions and bracket tops that are too low. Together that is half of them, not most.
+- Why: Nine of the 28 wrong answers assumed the sunset, and four show both one of the listed deductions and bracket tops that are too low. Together that is fewer than half of them, not most.
 
 **Note on Gemini 3.5 Flash-Lite's answer**
 
 - Published: “so it undertaxed the pension income.”
-- Should read: “so it undertaxed that income.”
-- Why: The taxable pension alone, after the standard deduction, would be taxed \$10,974.40, which is less than the model's \$11,843. The answer shows only that the ordinary income as a whole was undertaxed.
+- Should read: “so its whole answer is less than the tax on that income alone.”
+- Why: The taxable pension alone, after the standard deduction, would be taxed \$10,974.40, which is less than the model's \$11,843. The answer gives no breakdown of tax or credits.
 
 **Note on MiniMax M3's answer**
 
@@ -1632,7 +1632,7 @@
 
 - Published: “a figure that matches taxing income with no itemized deductions.”
 - Should read: “which is the tax on about \$195,364 of Maryland taxable income.”
-- Why: Without any deduction, the model's \$198,505 of Maryland income would owe \$9,927.78, not \$9,755.
+- Why: With no itemized deductions, Maryland's \$3,350 standard deduction would leave \$195,155 of the model's \$198,505, and the tax would be \$9,743.53, not \$9,755.
 
 **Note on Claude Opus 4.8's answer**
 
@@ -1780,7 +1780,7 @@
 
 - Published: “The model only considered child-based and property-tax credits.”
 - Should read: “The model said that no refundable credit applies and gave the lack of dependent children and of property tax credits as examples.”
-- Why: The model introduced children and property tax credits with "e.g.", so they are examples and not everything it considered.
+- Why: The model introduced children and property tax credits with "e.g.", so they are examples, and it doesn't say whether it considered anything else.
 
 **Note on GPT-5.4 nano's answer**
 
@@ -1843,7 +1843,7 @@
 **Note on GPT-5.4 mini's answer**
 
 - Published: “the lack of listed wages and immigration details”
-- Should read: “the lack of household income or immigration details”
+- Should read: “the lack of household income or immigration details that would show eligibility”
 - Why: The model wrote of household income or immigration details. It never mentions wages in this answer.
 
 **Note on GPT-5.4 nano's answer**
@@ -1926,7 +1926,7 @@
 
 - Published: “which plays no role in SNAP.”
 - Should read: “which doesn't rule out SNAP.”
-- Why: The old wording said that children never matter for SNAP, which goes too far. What counts here is that this one-person household gets a benefit without children in every answer the benchmark accepts.
+- Why: The old wording said that having no school-age children plays no role in SNAP, which goes too far. What counts here is that this one-person household gets a benefit without children in every answer the benchmark accepts.
 
 **Note on MiniMax M3's answer**
 
@@ -1963,12 +1963,6 @@
 - Published: “and said no deductions or credits apply.”
 - Should read: “and said PA allows no deductions for this income.”
 - Why: The model ruled out deductions and said nothing about credits here. In its answer on state refundable credits it calls the Tax Forgiveness Credit nonrefundable.
-
-**Note on GLM-5.3-Flash (preview)'s answer**
-
-- Published: “It missed that PA Special Tax Forgiveness, a nonrefundable credit, fully forgives the tax at this income and leaves \$0 before refundable credits.”
-- Should read: “It counted PA Special Tax Forgiveness in its answer on state refundable credits instead. That credit is nonrefundable, so it comes off here: it forgives the whole tax at this income and leaves \$0 before refundable credits.”
-- Why: In its answer on state refundable credits the model says the forgiveness is 100% and refunds the entire \$28.86. It knew of the forgiveness but took it for a refundable credit.
 
 **Note on Qwen3.7-Max's answer**
 
@@ -2160,10 +2154,6 @@
 
 **Note on Claude Sonnet 5's answer**
 
-- Published: “That figure is New York's Child Health Plus (CHIP) ceiling.”
-- Should read: “That is close to the 400% FPL ceiling of Child Health Plus, New York's CHIP program.”
-- Why: The note on this question puts the Child Health Plus ceiling at 400% of the poverty line, not 405%. The model itself used 400% for that program in its CHIP answer.
-
 - Published: “The model also asserted that income falls 'well under' the limit without counting the roughly \$20.5k of dividends, which put MAGI at 5.43 times FPL, above even the CHIP ceiling.”
 - Should read: “The model also asserted that income falls 'well under' the limit, although MAGI is 5.43 times FPL, above even the CHIP ceiling.”
 - Why: The model counted other income on top of wages. Its answers on CHIP and on federal income tax include the dividends.
@@ -2209,8 +2199,8 @@
 **Note on the question**
 
 - Published: “The answers of about \$9,734 missed only”
-- Should read: “The five answers of \$9,734 or \$9,733.96 missed only”
-- Why: Five answers are \$154 above the reference, to the dollar. The nearby \$9,732.20 also deducted the \$8 IRA contribution, so it missed more than the gift.
+- Should read: “The five answers of \$9,734 or \$9,733.96 are the tax without”
+- Why: Five answers are \$154 above the reference, to the dollar. Two of them also made mistakes that cancel out, so the gift isn't all they missed.
 
 **Note on Claude Sonnet 5's answer**
 
@@ -2564,7 +2554,7 @@
 
 - Published: “A \$384 refundable portion means it assumed only about \$1,816 of tax was available to absorb the \$2,200 CTC. That understates the tax.”
 - Should read: “Its \$384 refundable portion doesn't fit its own income tax answer, which has \$4,364 of tax before credits, enough to absorb the whole \$2,200 CTC. In the scored reading the tax is higher still.”
-- Why: In its income tax answer the model worked out \$4,364 of tax before credits. It didn't assume that only \$1,816 of tax was available.
+- Why: In its income tax answer the model worked out \$4,364 of tax before credits. So its two answers don't fit together, and the old wording took one of them as its view of the tax.
 
 **Note on Qwen3.8-Max's answer**
 
@@ -2607,7 +2597,7 @@
 **Note on the question**
 
 - Published: “Every wrong model ran the phase-out on earned income alone, or on a max-credit shortcut, and never applied the AGI leg of the test.”
-- Should read: “None of the six wrong answers ran the phase-out on the AGI of \$24,035. Three ran it on earned income of \$18,577, one ran it on an AGI of about \$12,035, and two showed no phase-out.”
+- Should read: “None of the six wrong answers ran the phase-out on the AGI of \$24,035. Two ran it on earned income of \$18,577, one ran it on an AGI of about \$12,035, and three showed no phase-out calculation.”
 - Why: The answer of \$605 comes from a phase-out on an AGI of about \$12,035, not on earned income. The answer of \$173 came without any phase-out calculation.
 
 **Note on DeepSeek V4 Flash 0731's answer**
@@ -2644,12 +2634,12 @@
 
 - Published: “At roughly \$23,375 of income and with no SSI receipt”
 - Should read: “At \$24,035 of income and with no SSI receipt”
-- Why: The \$23,375 is the model's figure. The head's listed taxable income adds up to \$24,034.76, and PolicyEngine counts that amount for Medicaid's income test.
+- Why: The \$23,375 is the model's figure. The head's adjusted gross income is \$24,034.76, and PolicyEngine counts that amount for Medicaid's income test.
 
 **Note on Claude Sonnet 4.6's answer**
 
 - Published: “recognized that it exceeded the approximately \$11,604 SSI-linked limit, and then discarded that result to award eligibility based on disability and blindness alone.”
-- Should read: “recognized that it exceeded the SSI-linked limit (\$11,928 in 2026), and then set that result aside. It guessed that PolicyEngine might use other income limits or disregards, or count the head as eligible because of disability and blindness.”
+- Should read: “recognized that it exceeded the SSI-linked limit, which it put at \$11,604 (it is \$11,928 in 2026), and then set that result aside. It guessed that PolicyEngine might use other income limits or disregards, or count the head as eligible because of disability and blindness.”
 - Why: The model also speculated about different income thresholds and disregards. Disability and blindness weren't its only grounds. The 2026 SSI rate for one person is \$994 a month, or \$11,928 a year. The \$11,604 is the 2025 amount.
 
 **Note on Grok 4.3's answer**
@@ -2664,14 +2654,14 @@
 
 - Published: “All six models converted the household's \`is\_disabled\` (and \`is\_blind\`) boolean directly into Medicare entitlement, skipping the SSDI-receipt precondition that actually gates the under-65 pathway; blindness in particular is”
 - Should read: “All six wrong answers treated the disability as enough for Medicare. One of them named the 24-month SSDI condition but didn't apply it. Blindness in particular is”
-- Why: One wrong answer states that Medicare before 65 takes 24 months of disability insurance, so it didn't skip that condition. Another 56 models answered correctly.
+- Why: One wrong answer states that Medicare before 65 takes 24 months of disability insurance, so it didn't overlook that condition, although it didn't check it. Another 56 models answered correctly.
 
 ### `snap`
 
 **Note on the question**
 
 - Published: “Every wrong model took the disability-based waiver of the gross income test and went straight to the net-income and shelter-deduction calculation.”
-- Should read: “Three of the five wrong answers said that the disability puts the household on the net income test, and all five worked from net income and a shelter deduction.”
+- Should read: “Three of the five wrong answers said that the disability puts the household on the net income test, and all five worked from net income, at least four of them with a shelter deduction.”
 - Why: Two of the wrong answers mention the disability and the shelter costs but say nothing about which income test applies.
 
 **Note on GLM-5.2's answer**
@@ -2740,7 +2730,7 @@
 
 - Published: “putting self-employment income into the base”
 - Should read: “adding half of the self-employment tax”
-- Why: No wrong answer shows a calculation with self-employment income in the base. One model worked out the tax on the wages and then added \$2,145.68, half of the self-employment tax.
+- Why: No wrong answer ends up taxing self-employment income. One lists it among the wages but works out the tax on \$69,348. Another adds \$2,145.68, half of its own estimate of the self-employment tax.
 
 **Note on Claude Haiku 4.5's answer**
 
@@ -2817,7 +2807,7 @@
 **Note on Gemini Carbon's answer**
 
 - Published: “to submit \$3,241.05.”
-- Should read: “that gives \$3,241.05, and finally claimed that 3.99% 'after adjustments' yields the same amount.”
+- Should read: “that it said gives \$3,241.05, and finally claimed that 3.99% 'after adjustments' yields the same amount.”
 - Why: The model tried 4.046 percent on the way, but its final sentence says that the 3.99 percent rate after adjustments yields \$3,241.05.
 
 **Note on GLM-5.2's answer**

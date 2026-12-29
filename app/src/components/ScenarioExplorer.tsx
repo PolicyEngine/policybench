@@ -45,7 +45,6 @@ import {
 } from "../lib/referenceCorrections";
 import {
   JUDGE_NOTE_ERRATA_URL,
-  NOTES_READ_VERSION,
   type NoteCorrection,
 } from "../lib/judgeNoteErrata";
 import { REWRITTEN_EXPLANATIONS_URL } from "../lib/rewrittenExplanations";
@@ -1008,6 +1007,7 @@ export default function ScenarioExplorer({
         pickedReadingId={selectedPick}
         errata={selectedErrata}
         noteErrata={selectedNoteErrata}
+        notesRead={explanations?.notesRead}
         rewritten={selectedRewritten}
         predictions={filteredPredictions}
         country={country}
@@ -1090,6 +1090,7 @@ type DetailDialogProps = {
   pickedReadingId?: string;
   errata?: JudgeTextErratum[];
   noteErrata?: NoteCorrection[];
+  notesRead?: boolean;
   rewritten?: boolean;
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
@@ -1110,6 +1111,7 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
       pickedReadingId,
       errata,
       noteErrata,
+      notesRead,
       rewritten,
       predictions,
       country,
@@ -1147,6 +1149,7 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
             pickedReadingId={pickedReadingId}
             errata={errata}
             noteErrata={noteErrata}
+            notesRead={notesRead}
             rewritten={rewritten}
             predictions={predictions}
             country={country}
@@ -1175,6 +1178,8 @@ export type DetailContentProps = {
   errata?: JudgeTextErratum[];
   /** The later corrections to this model's note (lib/judgeNoteErrata). */
   noteErrata?: NoteCorrection[];
+  /** Whether every note of this release was read again (lib/judgeNoteErrata). */
+  notesRead?: boolean;
   /** Whether the reference explanation is a later one (lib/rewrittenExplanations). */
   rewritten?: boolean;
   predictions: Record<string, Record<string, ScenarioPrediction>>;
@@ -1198,6 +1203,7 @@ export function DetailContent({
   pickedReadingId,
   errata = [],
   noteErrata = [],
+  notesRead = false,
   rewritten = false,
   predictions,
   country,
@@ -1472,7 +1478,7 @@ export function DetailContent({
                   This note began as text that a judge model (
                   {auditJudgeNames()}) wrote after scoring; PolicyBench has
                   since reworded some of these notes{" "}
-                  {versionId === NOTES_READ_VERSION ? (
+                  {notesRead ? (
                     <>
                       and has had GPT-6.3 Astra read them all. The{" "}
                       <a
@@ -1491,7 +1497,7 @@ export function DetailContent({
                     href={JUDGE_TEXT_ERRATA_URL}
                     className="underline underline-offset-2 hover:text-text"
                   >
-                    {versionId === NOTES_READ_VERSION ? "earlier errata" : "errata"}
+                    {notesRead ? "earlier errata" : "errata"}
                   </a>{" "}
                   list the statements release {JUDGE_TEXT_ERRATA.release}&rsquo;s check found wrong.
                   {accepted
