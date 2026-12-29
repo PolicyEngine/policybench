@@ -514,6 +514,9 @@ def main() -> None:
         cwd=PAPER_DIR,
         env=env,
     )
+    # Quarto copies index.qmd beside the page. The PDF's render reads every .qmd under
+    # paper/, and it can't find the appendix that this copy includes.
+    remove_public_web_extras(html_out_dir)
     subprocess.run(
         [
             quarto,

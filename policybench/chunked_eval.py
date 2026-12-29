@@ -19,6 +19,7 @@ from policybench.eval_no_tools import (
     expected_output_counts,
     is_infrastructure_error_text,
 )
+from policybench.saved_csv import read_csv
 from policybench.scenarios import Scenario, load_scenarios_from_manifest
 from policybench.spec import expand_programs_for_scenario
 from policybench.spend_ledger import (
@@ -276,7 +277,7 @@ def merge_chunks(
     chunk_paths: list[Path],
     output_path: Path,
 ) -> None:
-    frames = [pd.read_csv(path) for path in chunk_paths]
+    frames = [read_csv(path) for path in chunk_paths]
     merged = pd.concat(frames, ignore_index=True)
     duplicate_count = merged.duplicated(["model", "scenario_id", "variable"]).sum()
     if duplicate_count:

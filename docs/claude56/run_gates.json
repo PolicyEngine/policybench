@@ -1,0 +1,73 @@
+{
+  "caps": {
+    "d4498": {
+      "bound_usd": 10.234514,
+      "cap_usd": 25.0,
+      "gate": "pass",
+      "models": [
+        "opus",
+        "sonnet"
+      ],
+      "outside_runs_usd": 0.181274,
+      "runs_repriced_usd": 10.05324,
+      "unknown_calls_at_ceiling_usd": 0.0,
+      "verified_bound_usd": 10.234514
+    }
+  },
+  "manifest_sha256": "71b16212f0c0b3e5d13d8694ce57e362c23248665806c4d6dea7b23ef472858a",
+  "note": "The eleven run-folder gates of the release, written by scripts/finish_claude56.py --step run-gates from each run folder and docs/claude56/spec.json. prepare runs the gates again and requires this record as committed; export requires it to pass on the run files docs/claude56/input_pins.json pins.",
+  "runs": {
+    "opus": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "665a89456d74257f372f896040017ebe2d06cd8a279bb3bd4566e4662dfdda52",
+        "run_state.json": "ea49ce2aa19be602ada58c2dbff110dd9ea96e7733d6ea3e163dc2cb569b0b47",
+        "scenarios": "15e6d41370a29e3efa41a4a5337e2e1a47f1f7e5e56acfa26e880a0f6e9a2b87",
+        "supervisor.log": "1d987fec2d600d480222d9a1739dc07e39da23d75884fb386956d257d313e6be"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "claude-opus-5.6",
+      "repriced_usd": 6.2248,
+      "run": "claude56-runs/opus/run",
+      "spec_block_sha256": "cd4fb31c9d51904131bf84ac41fa50ae3d3dd69f443bdff7294edc034d75cebc",
+      "unknown_calls_at_ceiling_usd": 0.0
+    },
+    "sonnet": {
+      "card": "pass",
+      "files_sha256": {
+        "predictions.csv": "4470cbbcc4a81383a3936b6fb88c53ee17ed14ea79ddf04b80d29e75be8f4981",
+        "run_state.json": "711549651db588ddd368d4a13ac57af139d0222bed56696b3c77b574f09245bd",
+        "scenarios": "a7dbe99ec4f0bb71f5a2656b3d2514e11e681ed808b276242e3924a21a82dad8",
+        "supervisor.log": "e4dec0cd22dd02b88321f1629f787170f3aedc5c79fac09a90a14a8b56c76d0e"
+      },
+      "gates": {
+        "1": "pass",
+        "11": "pass",
+        "2": "pass",
+        "3": "pass",
+        "4": "pass",
+        "5": "pass",
+        "6": "pass",
+        "7": "pass",
+        "8": "pass",
+        "9": "pass"
+      },
+      "model": "claude-sonnet-5.6",
+      "repriced_usd": 3.82844,
+      "run": "claude56-runs/sonnet/run",
+      "spec_block_sha256": "15d5b9cd7a55fb9e134af8cb11f94f2d0eb7000f7fb9a52e56a20cf3f86f8833",
+      "unknown_calls_at_ceiling_usd": 0.0
+    }
+  }
+}

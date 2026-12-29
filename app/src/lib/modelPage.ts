@@ -5,6 +5,9 @@
  * the pages are statically generated and ship no extra client JS.
  */
 
+import { sameAmount } from "../format";
+import { scoredValue } from "./acceptedReadings";
+import { withinOneUnit } from "./canonicalScore";
 import type {
   BenchData,
   CountryCode,
@@ -34,8 +37,10 @@ export type HardCase = {
   scenarioId: string;
   variable: string;
   groundTruth: number;
+  /** The amount the model is scored on, where it isn't the reference. */
+  acceptedValue?: number;
   prediction: number | null;
-  /** Relative error for positive references; null for unparsed predictions. */
+  /** Error relative to the amount scored on; null for unparsed predictions. */
   relativeError: number | null;
 };
 
@@ -100,9 +105,9 @@ export function programRows(bench: BenchData, model: string): ProgramRow[] {
 }
 
 /**
- * The model's worst misses, including unparsed answers, on positive reference
- * amounts. Binary eligibility flags are excluded — a flipped flag has no
- * meaningful error magnitude to rank by.
+ * The model's worst misses, including unparsed answers, where the amount it is
+ * scored on is positive. Binary eligibility flags are excluded — a flipped flag
+ * has no meaningful error magnitude to rank by.
  */
 export function hardestCases(
   bench: BenchData,
@@ -117,24 +122,29 @@ export function hardestCases(
       const record = modelMap[model];
       if (!record || record.scored === false) continue;
       if (isBinaryVariable(variable, bench.country)) continue;
-      const truth = record.groundTruth;
-      if (truth <= 0) continue;
+      // Relative error needs an amount to divide by, so a case scored on zero, or on
+      // a trace of a cent, is left out.
+      const truth = scoredValue(record);
+      if (truth <= 0 || sameAmount(truth, 0)) continue;
       if (record.prediction === null || Number.isNaN(record.prediction)) {
         cases.push({
           scenarioId,
           variable,
-          groundTruth: truth,
+          groundTruth: record.groundTruth,
+          acceptedValue: record.acceptedValue,
           prediction: null,
           relativeError: null,
         });
         continue;
       }
+      if (withinOneUnit(truth, record.prediction)) continue;
       const relativeError = Math.abs(record.prediction - truth) / Math.abs(truth);
       if (relativeError <= 0.01) continue;
       cases.push({
         scenarioId,
         variable,
-        groundTruth: truth,
+        groundTruth: record.groundTruth,
+        acceptedValue: record.acceptedValue,
         prediction: record.prediction,
         relativeError,
       });
@@ -166,7 +176,7 @@ export function coverageAccuracy(
       total += 1;
       const predictionFlag =
         record.prediction === null ? null : binaryFlag(record.prediction);
-      const truthFlag = binaryFlag(record.groundTruth);
+      const truthFlag = binaryFlag(scoredValue(record));
       if (
         predictionFlag !== null &&
         truthFlag !== null &&

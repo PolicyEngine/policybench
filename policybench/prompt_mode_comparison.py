@@ -8,6 +8,8 @@ from pathlib import Path
 import pandas as pd
 
 from policybench.analysis import analyze_no_tools
+from policybench.reference_readings import refuse_readings
+from policybench.saved_csv import read_csv
 
 
 def _write_frame(frame: pd.DataFrame, path: Path) -> None:
@@ -184,9 +186,10 @@ def compare_prompt_modes(
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
 
-    ground_truth = pd.read_csv(reference_outputs)
-    multi = pd.read_csv(multi_predictions)
-    single = pd.read_csv(single_predictions)
+    refuse_readings(reference_outputs, "The prompt-mode comparison")
+    ground_truth = read_csv(reference_outputs)
+    multi = read_csv(multi_predictions)
+    single = read_csv(single_predictions)
 
     multi_analysis = analyze_no_tools(ground_truth, multi)
     single_analysis = analyze_no_tools(ground_truth, single)

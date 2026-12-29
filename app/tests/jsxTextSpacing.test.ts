@@ -276,7 +276,8 @@ test(
 
 // The texts that follow, in the compiled code, the array child containing
 // `before` and that start with `words` once leading whitespace is set aside.
-// Each text joins the string children up to the next child of another kind.
+// Each text joins the string children up to the next child of another kind, and takes
+// the words a template starts with.
 function textsAfter(code: string, before: string, words: string): string[] {
   const file = ts.createSourceFile(
     "compiled.js",
@@ -294,6 +295,7 @@ function textsAfter(code: string, before: string, words: string): string[] {
         let text = "";
         for (let next = index + 1; next < items.length; next += 1) {
           const child = items[next];
+          if (ts.isTemplateExpression(child)) text += child.head.text;
           if (!ts.isStringLiteral(child)) break;
           text += child.text;
         }
@@ -313,7 +315,7 @@ const FIXED_SPACES: [string, string, string][] = [
   ["components/ExpandCoverageCopy.tsx", 'context: "frontier"', "on 100 households"],
   ["components/ModelLeaderboard.tsx", "forcedToolRejectingClaudeLabels", "reject forced calls"],
   ["components/Methodology.tsx", "chunkedRowsPhrase", "answer the same facts"],
-  ["components/Methodology.tsx", "max(0, 1", "when the reference is nonzero"],
+  ["components/Methodology.tsx", "max(0, 1", "when the"],
   ["components/Methodology.tsx", "annotatedExactMissCount", "of the snapshot"],
 ];
 

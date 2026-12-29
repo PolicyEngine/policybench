@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "freeze": "~/reviews/policybench-claude-5-6/runs/corrected-build/build/final/FREEZE.json",
+  "freeze_sha256": "d33c090dcae3fb320c5a2adb64aa68d7ea0e017da6ed8a0f26178558347bb323",
+  "review": {
+    "packet": "~/reviews/policybench-claude-5-6/runs/reason-lock-5",
+    "job": "20261227-225345-pb-release-final-10"
+  },
+  "worked_out_with": "policyengine-us 2.247.2",
+  "first_sweep": "~/PolicyEngine/policybench-wt/claude-5-6-cards/results/local/claude56-key/first/computed.csv",
+  "first_sweep_sha256": "0598abd22f88d33473192158d43279875ea7a2c759c508b8c2a21dde34e7d50f",
+  "more_runs": [
+    {
+      "asked": "~/reviews/policybench-claude-5-6/engine-newest/full/in/h1-08-both.json.gz",
+      "asked_sha256": "0cf8507c934d7b185f1c08ab16a6115a66de5f0fc4170ab9b9315ec872ff1789",
+      "gave": "~/reviews/policybench-claude-5-6/engine-newest/full/out/2.247.2/h1-08-both.json.gz",
+      "gave_sha256": "b832d2933d2470c2a057cda8997c476d67d7875a718729e954e4503bf608e6ae"
+    },
+    {
+      "asked": "~/reviews/policybench-claude-5-6/engine-newest/full/in/h1-10-both.json.gz",
+      "asked_sha256": "16b1021128fa4b72efa838a2684add72419bb24722393e3141c5fa0a988f8b8c",
+      "gave": "~/reviews/policybench-claude-5-6/engine-newest/full/out/2.247.2/h1-10-both.json.gz",
+      "gave_sha256": "ee00ae8bbc7ba2a706549bf0bcfa6831fd42bf1fde534eb3a16967373c08e3a1"
+    },
+    {
+      "asked": "~/reviews/policybench-claude-5-6/engine-newest/full/in/h2-07-both.json.gz",
+      "asked_sha256": "9cbbf77b4954603d367494c3b81ba0986a5b45428bd84590e5588d128b444990",
+      "gave": "~/reviews/policybench-claude-5-6/engine-newest/full/out/2.247.2/h2-07-both.json.gz",
+      "gave_sha256": "34fd342ca209e3a0a5c83b852086fb67fccf2e842bf5390c8407e3aae6953af5"
+    },
+    {
+      "asked": "~/reviews/policybench-claude-5-6/engine-newest/full/in/h2-09-both.json.gz",
+      "asked_sha256": "2367f2866e382acfe86001b7eb37b8b930b07df3004748d12a11edf8aa526705",
+      "gave": "~/reviews/policybench-claude-5-6/engine-newest/full/out/2.247.2/h2-09-both.json.gz",
+      "gave_sha256": "10de5e10f55c5bc020e037ad0b8f2efe2e464170235c041dc0ca9fd5c14d96f5"
+    },
+    {
+      "asked": "~/reviews/policybench-claude-5-6/engine-newest/full/in/h2-11-both.json.gz",
+      "asked_sha256": "88bddd0242e2b5c1bbed19e17eb378bf0cf707899c38747f5245c47a70ec9a58",
+      "gave": "~/reviews/policybench-claude-5-6/engine-newest/full/out/2.247.2/h2-11-both.json.gz",
+      "gave_sha256": "0d7faeadecdcce38745f5b9da9f42d7139bd18a61f839f8e80db865c0431770f"
+    }
+  ]
+}

@@ -582,10 +582,10 @@ MODEL_CARDS: dict[str, ModelCard] = {
             "$2/$10 per 1M with $0.20 cache reads."
         ),
     ),
-    # Both 5.6 cards keep the corresponding 5.5 request settings and use its
-    # onboarding estimate until measured. Anthropic documents the output
-    # limits, always-on adaptive thinking, forced tool risk and effort defaults
-    # in these guides (read 2026-12-21).
+    # Both 5.6 cards keep the corresponding 5.5 request settings, and their
+    # expected costs are the board runs' own. Anthropic documents the output
+    # limits, always-on adaptive thinking and effort defaults in these guides
+    # (read 2026-12-21); one probe of each model showed the forced tool error.
     # https://platform.claude.com/docs/en/models/opus-5-6/overview
     # https://platform.claude.com/docs/en/models/sonnet-5-6/overview
     # https://platform.claude.com/docs/en/build-with-claude/effort
@@ -595,15 +595,19 @@ MODEL_CARDS: dict[str, ModelCard] = {
         request_timeout_seconds=600,
         thinking_budget=True,
         provider_max_completion_tokens=128_000,
-        expected_cost_per_scenario_usd=0.057,
+        expected_cost_per_scenario_usd=0.062,
         notes=(
-            "Written 2026-12-21 from Anthropic's documentation. Onboarding "
-            "has not run. Forced tool use can return HTTP 400, so the board "
-            "requests JSON for the whole scenario. Adaptive thinking is always "
-            "on and default effort is medium, as on Opus 5.5. The board sends "
-            "no thinking or effort parameter. The $0.057 per scenario estimate "
-            "comes from Opus 5.5 onboarding. Opus 5.6 requires 30-day data "
-            "retention unless the organization is eligible for zero data retention."
+            "Onboarded 2026-12-22, the day after release, with one probe and a "
+            "two-household trial. The API rejects forced tool use on this model "
+            "with a 400, as on Opus 5.5, so the row answers as a JSON object "
+            "for the whole household. Adaptive thinking is always on. "
+            "PolicyBench sends no thinking or effort parameter, so the row runs "
+            "at the API's default effort, medium, as on Opus 5.5. Anthropic's "
+            "API adds an unbilled note about the model's writing speed to the "
+            "system prompt, and no request parameter turns it off. The model "
+            "requires 30-day data retention unless the organization is eligible "
+            "for zero data retention. The 100 households cost $6.22 at $4/$20 "
+            "per 1M tokens with $0.20 cache reads."
         ),
     ),
     "claude-sonnet-5-6": ModelCard(
@@ -612,14 +616,18 @@ MODEL_CARDS: dict[str, ModelCard] = {
         request_timeout_seconds=600,
         thinking_budget=True,
         provider_max_completion_tokens=128_000,
-        expected_cost_per_scenario_usd=0.027,
+        expected_cost_per_scenario_usd=0.038,
         notes=(
-            "Written 2026-12-21 from Anthropic's documentation. Onboarding "
-            "has not run. Forced tool use can return HTTP 400, so the board "
-            "requests JSON for the whole scenario. Adaptive thinking is always "
-            "on and default effort is medium. Sonnet 5.5 defaulted to high. "
-            "The board sends no thinking or effort parameter. The $0.027 per "
-            "scenario estimate comes from Sonnet 5.5 onboarding."
+            "Onboarded 2026-12-22, the day after release, with one probe and a "
+            "two-household trial. The API rejects forced tool use on this model "
+            "with a 400, as on Sonnet 5.5, so the row answers as a JSON object "
+            "for the whole household. Adaptive thinking is always on. "
+            "PolicyBench sends no thinking or effort parameter, so the row runs "
+            "at the API's default effort, medium; Sonnet 5.5's default is high. "
+            "Anthropic's API adds an unbilled note about the model's writing "
+            "speed to the system prompt, and no request parameter turns it off. "
+            "The 100 households cost $3.83 at $2/$10 per 1M tokens with $0.10 "
+            "cache reads."
         ),
     ),
     # Every field below comes from the 2026-10-08 onboarding record in

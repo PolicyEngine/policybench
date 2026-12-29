@@ -1055,9 +1055,11 @@ def load_board(snapshot: Path = SNAPSHOT):
         read_reference_csv,
         split_reference,
     )
+    from policybench.reference_readings import refuse_readings
     from policybench.scenarios import scenario_from_dict
     from policybench.spec import expand_programs_for_scenario
 
+    refuse_readings(snapshot / "reference_outputs.csv", "The tool pilot")
     meta = json.loads((snapshot / "reference_outputs.csv.meta.json").read_text())
     exclusions = load_reference_exclusions(snapshot)
     reference = read_reference_csv(snapshot / "reference_outputs.csv", exclusions)

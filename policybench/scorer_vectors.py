@@ -108,6 +108,7 @@ def canonical_filtered_scores(
     active_groups: set[str],
     reference_filter: str,
     field: str,
+    accepted_values: dict[tuple[str, str, str], float] | None = None,
 ) -> tuple[dict[str, float], dict[str, bool]]:
     """Canonical per-model score (0–100) under a program + reference filter.
 
@@ -121,6 +122,10 @@ def canonical_filtered_scores(
     contributed only zero-weight kept rows (denominator 0). Zero-weight
     households are excluded from the mean; if no household is scoreable, the
     score map is empty.
+
+    ``accepted_values`` maps (model, scenario, output) to the amount that model is
+    scored against instead of the reference. The reference filter stays on the
+    reference, so every model keeps the same rows.
     """
     if field not in SCORE_FIELDS:
         raise ValueError(f"Unknown score field {field!r}. Valid: {SCORE_FIELDS}.")
@@ -190,6 +195,7 @@ def canonical_filtered_scores(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _with_accepted_values(merged, accepted_values)
     if field == "continuous":
         merged["row_score"] = [
             bounded_row_score(variable, truth, prediction)
@@ -221,9 +227,25 @@ def canonical_filtered_scores(
     return scores, household_zero_weight
 
 
+def _with_accepted_values(
+    merged: pd.DataFrame, accepted_values: dict[tuple[str, str, str], float] | None
+) -> pd.DataFrame:
+    """``merged`` with each listed cell's value replaced by its accepted amount."""
+    if not accepted_values:
+        return merged
+    keys = zip(merged["model"], merged["scenario_id"], merged["variable"], strict=True)
+    return merged.assign(
+        value=[
+            accepted_values.get(key, value)
+            for key, value in zip(keys, merged["value"], strict=True)
+        ]
+    )
+
+
 def _scenario_predictions_payload(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
+    accepted_values: dict[tuple[str, str, str], float] | None = None,
 ) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
     """Build the dense ``scenarioPredictions`` payload the app consumes.
 
@@ -256,6 +278,8 @@ def _scenario_predictions_payload(
             ),
             "groundTruth": _round10(row["value"]),
         }
+    for (model, scenario_id, variable), value in (accepted_values or {}).items():
+        payload[scenario_id][variable][model]["acceptedValue"] = value
     return payload
 
 
@@ -299,6 +323,7 @@ def _vector(
     reference_filter: str,
     field: str,
     weights_view: str = "household",
+    accepted_values: dict[tuple[str, str, str], float] | None = None,
 ) -> dict[str, Any]:
     """Assemble one parity vector with Python-computed expected scores.
 
@@ -315,8 +340,11 @@ def _vector(
         active_groups,
         reference_filter,
         field,
+        accepted_values,
     )
-    scenario_predictions = _scenario_predictions_payload(ground_truth, predictions)
+    scenario_predictions = _scenario_predictions_payload(
+        ground_truth, predictions, accepted_values
+    )
     # Expose all three views with the same weights so the TypeScript side, which
     # reads ``globalWeights[view]``, can pick the requested one. Only the chosen
     # view's numbers matter for the assertion.
@@ -684,6 +712,48 @@ def build_vectors(seed: int = 20260610) -> dict[str, Any]:
                 field=field,
             )
         )
+
+    # 8. Accepted-amount vectors. A model scored under another right reading of a
+    #    household has its own amount there; its reference stays the key's, and the
+    #    reference filter still reads the key's.
+    for reference_filter in ("all", "zeros"):
+        for field in SCORE_FIELDS:
+            gt, pred = _build_case(
+                rng, n_scenarios=int(rng.integers(4, 7)), variables=mixed
+            )
+            weights = _positive_weights_for(mixed, rng)
+            truth = gt.set_index(["scenario_id", "variable"])["value"]
+            accepted: dict[tuple[str, str, str], float] = {}
+            for row in pred.itertuples(index=False):
+                if row.variable in _BINARY_VARIABLES or rng.random() < 0.5:
+                    continue
+                own = truth[row.scenario_id, row.variable]
+                answer = row.prediction
+                given = None if answer is None or pd.isna(answer) else float(answer)
+                # The answer itself, a $0 that replaces a positive reference, or an
+                # amount nobody gave.
+                choice = int(rng.integers(0, 3))
+                value = {0: given, 1: 0.0}.get(choice, float(rng.integers(1, 30_001)))
+                if value is not None and value != own:
+                    key = (row.model, row.scenario_id, row.variable)
+                    accepted[key] = _round10(value)
+            suffix = "" if reference_filter == "all" else f"_{reference_filter}"
+            vectors.append(
+                _vector(
+                    name=f"accepted_amounts{suffix}_{field}",
+                    description=(
+                        "Some cells are scored against another accepted amount, "
+                        "which may be 0, instead of the reference."
+                    ),
+                    ground_truth=gt,
+                    predictions=pred,
+                    weights_by_group=weights,
+                    active_groups=set(weights),
+                    reference_filter=reference_filter,
+                    field=field,
+                    accepted_values=accepted,
+                )
+            )
 
     return {
         "version": FIXTURE_VERSION,

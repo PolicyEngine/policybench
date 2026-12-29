@@ -64,6 +64,7 @@ from policybench.analysis import (
 )
 from policybench.config import PRICE_OVERRIDES_PER_1M
 from policybench.reference_exclusions import scored_reference_for
+from policybench.reference_readings import refuse_readings
 from policybench.scorer_vectors import canonical_filtered_scores
 from policybench.snapshot_payload import read_run_payload
 from policybench.spec import output_group_id
@@ -194,6 +195,7 @@ class ScoringInputs:
 
 def scoring_inputs(run_dir: Path = RUN_DIR) -> ScoringInputs:
     """The frozen snapshot's scored reference, scenarios and board weights."""
+    refuse_readings(run_dir / "reference_outputs.csv", "The effort comparison")
     reference, excluded = scored_reference_for(run_dir / "reference_outputs.csv")
     scenarios = pd.read_csv(run_dir / "scenarios.csv")
     payload = read_run_payload(run_dir)

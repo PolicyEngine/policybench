@@ -18,8 +18,9 @@ export const PARSE_FAILURE_NOTE =
   "All wrong responses were missing or unparseable predictions.";
 
 /**
- * The judge models that wrote the live board's audit notes, as the frozen
- * manifest's audit_annotation_artifacts.judge_provenance records them.
+ * The judge models that wrote the audit notes of the live board and of version
+ * 1.1, as each one's frozen manifest records them
+ * (audit_annotation_artifacts.judge_provenance).
  */
 export const AUDIT_JUDGE_MODELS = [
   "gpt-5.6-sol",
@@ -64,8 +65,21 @@ export type JudgeTextErrataFile = {
 export const JUDGE_TEXT_ERRATA = errataJson as unknown as JudgeTextErrataFile;
 
 /**
- * The errata for one output on the board being shown. Archived boards return
- * none (`versionId !== liveVersionId`). On the live board, entries checked
+ * Archived boards that carry the judge texts the errata quote. Version 1.1 was
+ * the live board when the entries were checked and is frozen as published, so
+ * its corrections stay on it.
+ */
+const ARCHIVED_WITH_JUDGE_TEXTS: readonly string[] = ["1.1"];
+
+function carriesJudgeTexts(versionId: string, liveVersionId: string): boolean {
+  return (
+    versionId === liveVersionId || ARCHIVED_WITH_JUDGE_TEXTS.includes(versionId)
+  );
+}
+
+/**
+ * The errata for one output on the board being shown. Boards older than 1.1
+ * return none. On the live board and on 1.1, entries checked
  * against `file.release` (dashboard-data-20261111) are returned here and
  * filtered at render time by `rowErrata` and `caseNoteErrata` so an entry
  * attaches only where the shown text still contains its quoted span.
@@ -77,9 +91,22 @@ export function judgeTextErrataForCell(
   liveVersionId: string,
   file: JudgeTextErrataFile = JUDGE_TEXT_ERRATA,
 ): JudgeTextErratum[] {
-  if (versionId !== liveVersionId) return [];
+  if (!carriesJudgeTexts(versionId, liveVersionId)) return [];
   return file.entries.filter(
     (entry) => entry.scenarioId === scenarioId && entry.variable === variable,
+  );
+}
+
+/**
+ * Whether a correction says its output is excluded. The entries were checked
+ * on a board that left those outputs out, so such a correction is false beside
+ * an output that is scored.
+ */
+export function saysOutputIsExcluded(
+  entry: Pick<JudgeTextErratum, "correction">,
+): boolean {
+  return /\bexcluded from scoring\b|\boutput is excluded\b|\bexclude[sd] (?:the|this) output\b|\bexcluded output\b/.test(
+    entry.correction,
   );
 }
 
@@ -127,7 +154,8 @@ export function auditJudgeNames(): string {
 
 /**
  * Whether a row's audit note on the shown board began as a judge model's text:
- * the live board's notes did, except the fixed note for unparseable answers.
+ * the live board's notes and version 1.1's did, except the fixed note for
+ * unparseable answers.
  * Some of them show wording PolicyBench amended later
  * (annotations/.../us_wording-amendments.json), and the payload does not mark
  * which, so the line under every such note says so.
@@ -139,7 +167,7 @@ export function isJudgeWrittenNote(
 ): boolean {
   return (
     !!annotation &&
-    versionId === liveVersionId &&
+    carriesJudgeTexts(versionId, liveVersionId) &&
     annotation.trim() !== PARSE_FAILURE_NOTE
   );
 }

@@ -296,20 +296,63 @@ def test_every_later_upgrade_change_is_explained(tree):
     exact-match tolerance; a change to an output the upgrade restores is its
     regeneration; a change to an output it newly excludes has a record decided
     that day on the new engine; and every other change is to an output scored
-    before and after. Each rechecked output stays excluded, keeps its
-    reference and moves on the new engine."""
+    before and after, or excluded before and returned by the upgrade. Each
+    rechecked output stays excluded, keeps its reference and moves on the new
+    engine. It was excluded before the upgrade, or the upgrade itself excludes it.
+    An output the upgrade excludes names the engine that gave the value it keeps:
+    the one before, if the new engine moves it.
+
+    An upgrade that records its accepted answers (accepted_readings) counts a move
+    of more than a cent, not more than the exact-match dollar. Every such change to
+    a scored output is a correction, which cites its authorities. So is a value a
+    ruling keeps: it doesn't move, and its entry gives the engine's other value, or
+    none where the engine gives the same amount in other last digits. A ruling can also
+    move a reference by less than a cent. Where the law sets it, the engine gives
+    another amount, and not the same one to the cent."""
+    from policybench.cents import same_to_the_cent
     from policybench.paper_results import (
         engine_upgrades_from,
         moves_beyond_tolerance,
         references_as_of,
     )
+    from policybench.reference_record import (
+        ANOTHER_REASON,
+        FROM_ENGINE,
+        FROM_WHOLE_DOLLARS,
+        recorded_source,
+    )
 
     revisions = tree.sidecar["revisions"]
     upgrades = engine_upgrades_from(revisions, tree.exclusions)
-    records = {(e["scenario_id"], e["variable"]): e for e in tree.exclusions}
     for upgrade in upgrades[1:]:
         revision = upgrade.revision
+        # Each output's record then: the one a later upgrade was first to remove, or
+        # else today's.
+        records = {(e["scenario_id"], e["variable"]): e for e in tree.exclusions}
+        for later in reversed(upgrades):
+            if later.date > upgrade.date:
+                records |= {
+                    (e["scenario_id"], e["variable"]): e["record"]
+                    for name in ("regenerated_exclusions", "returned_exclusions")
+                    for e in later.revision.get(name, [])
+                }
         references = references_as_of(tree.references, revisions, upgrade.date)
+        to_the_cent = "accepted_readings" in revision
+        returned = {
+            (e["scenario_id"], e["variable"])
+            for e in revision.get("returned_exclusions", [])
+        }
+
+        def moves(variable: str, before: float, after: float) -> bool:
+            if to_the_cent and not variable.endswith("_eligible"):
+                return abs(after - before) > 0.01 + 1e-9
+            return moves_beyond_tolerance(variable, before, after)
+
+        def gives_another(variable: str, value: float, engine_value: float) -> bool:
+            if to_the_cent:
+                return not same_to_the_cent(variable, value, engine_value)
+            return moves_beyond_tolerance(variable, value, engine_value)
+
         for change in upgrade.changes:
             key = (change["scenario_id"], change["variable"])
             assert str(change.get("cause", "")).strip(), key
@@ -319,6 +362,31 @@ def test_every_later_upgrade_change_is_explained(tree):
             )
             if change["cause"] == "engine_upgrade_within_1":
                 assert not beyond, key
+            corrected = "authorities" in change
+            # Only a ruling's entry says what the engine gives. The engine's own moves
+            # end at its value.
+            assert "engine_value" not in change or corrected, key
+            if to_the_cent:
+                moved = moves(key[1], change["previous"], change["regenerated"])
+                source = recorded_source(change) if corrected else FROM_ENGINE
+                if source == ANOTHER_REASON:
+                    assert gives_another(
+                        key[1], change["regenerated"], change["engine_value"]
+                    ), key
+                elif source == FROM_WHOLE_DOLLARS:
+                    # The engine gives this one from the question's whole dollars.
+                    # With the cents it can round to the same amount.
+                    assert change["regenerated"] != change["engine_value"], key
+                # A move of more than a cent rests on a ruling. A ruling can also move
+                # a reference by less, or keep one that the engine doesn't give. The
+                # engine's own moves are all within a cent, and say so.
+                assert corrected or not moved, key
+                assert corrected or change["cause"] == "engine_upgrade_within_1", key
+                # What stays is in the list only because a ruling keeps it.
+                assert corrected or change["previous"] != change["regenerated"], key
+            if corrected:
+                assert change["cause"] != "engine_upgrade_within_1", key
+                assert change["authorities"] and key not in upgrade.excluded, key
             if key in upgrade.restored:
                 assert change["cause"] == "regenerated_upstream_fix", key
             elif key in upgrade.excluded:
@@ -336,20 +404,34 @@ def test_every_later_upgrade_change_is_explained(tree):
                 assert record["engine_version"] == revision["engine_version"], key
                 assert beyond, key
             else:
-                assert key not in upgrade.excluded_before, key
-        for entry in revision.get("excluded_outputs_rechecked", []):
+                assert key not in upgrade.excluded_before - returned, key
+        added = {
+            (e["scenario_id"], e["variable"])
+            for e in revision.get("new_exclusions", [])
+        }
+        rechecked = {(e["scenario_id"], e["variable"]) for e in upgrade.rechecked}
+        assert len(rechecked) == len(upgrade.rechecked), revision["date"]
+        if "new_exclusions" in revision:
+            assert len(added) == len(revision["new_exclusions"]), revision["date"]
+            assert added == upgrade.excluded - upgrade.excluded_before, revision["date"]
+        for key in added:
+            gave = "previous_engine_version" if key in rechecked else "engine_version"
+            assert records[key]["engine_version"] == revision[gave], key
+        for entry in upgrade.rechecked:
             key = (entry["scenario_id"], entry["variable"])
-            assert key in upgrade.excluded_before & upgrade.excluded, key
+            assert key in upgrade.excluded, key
+            assert key in upgrade.excluded_before | added, key
             assert abs(entry["kept_value"] - references[key]) < 1e-6, key
-            assert moves_beyond_tolerance(
+            assert gives_another(
                 key[1], entry["kept_value"], upgrade.rechecked_value(entry)
             ), key
 
 
 def test_an_exclusion_leaves_the_record_only_through_a_listed_restoration(tree):
     """An output release 20261006 excluded leaves the record only when a later
-    revision lists it in regenerated_exclusions with the record it removes,
-    so the paper can still tell what was excluded at each upgrade. A restored
+    revision lists it in regenerated_exclusions (the engine fixed its defect) or
+    returned_exclusions (a ruling scores it again) with the record it removes,
+    so the paper can still tell what was excluded at each upgrade. A removed
     record release 20261006 did not hold was decided after it (a later
     release's record that an upgrade in that release removes). Every record
     the tree adds was decided after the 2026-10-05 review, and no restored
@@ -357,23 +439,27 @@ def test_an_exclusion_leaves_the_record_only_through_a_listed_restoration(tree):
     before = _exclusions()
     now = {(e["scenario_id"], e["variable"]): e for e in tree.exclusions}
     later = tree.sidecar["revisions"][len(_sidecar_on_engine()["revisions"]) :]
-    restored = {
-        (entry["scenario_id"], entry["variable"]): entry
+    removed = [
+        entry
         for revision in later
-        for entry in revision.get("regenerated_exclusions", [])
-    }
-    assert set(before) - set(now) <= set(restored)
-    for key in set(restored) & set(now):
+        for name in ("regenerated_exclusions", "returned_exclusions")
+        for entry in revision.get(name, [])
+    ]
+    restored = {(entry["scenario_id"], entry["variable"]) for entry in removed}
+    assert set(before) - set(now) <= restored
+    for key in restored & set(now):
         # Outputs restored from earlier engine defects may be re-excluded by a
         # later unlisted-input ruling (2026-12-18 d4418 / d4067), never by the
         # old engine-defect record returning.
         assert now[key]["reason_code"] == "reference_depends_on_unlisted_input", key
         assert now[key]["decided_on"] > "2026-10-13", key
-    for key, entry in restored.items():
-        record = entry["record"]
+    held = dict(before)
+    for entry in removed:
+        key, record = (entry["scenario_id"], entry["variable"]), entry["record"]
         assert (record["scenario_id"], record["variable"]) == key
-        if key in before:
-            assert record == before[key], key
+        # The record release 20261006 held leaves once. Any other came later.
+        if key in held:
+            assert record == held.pop(key), key
         else:
             assert record["decided_on"] > "2026-10-05", key
     for key in set(now) - set(before):

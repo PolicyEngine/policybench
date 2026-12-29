@@ -12,6 +12,10 @@ import {
   getPerformanceTextColor,
   orderModels,
 } from "../modelMeta";
+import {
+  SEVERAL_ANSWERS_RULE,
+  acceptsSeveralAnswers,
+} from "../lib/acceptedReadings";
 import { programIsActive, type ProgramOption } from "../lib/programFilters";
 import ProgramFilterDropdown from "./ProgramFilterDropdown";
 
@@ -31,6 +35,10 @@ const SCORE_LEGEND = [
   { label: "80-89%", score: 85 },
   { label: "90%+", score: 95 },
 ] as const;
+
+const NO_ANSWERS_NOTE =
+  "“No answers” means the model gave no readable answer for the program. " +
+  "The averages count it as 0%.";
 
 export default function ProgramHeatmap({
   data,
@@ -52,12 +60,14 @@ export default function ProgramHeatmap({
   const country = data.country;
   const [metric, setMetric] = useState<HeatmapMetricId>(DEFAULT_HEATMAP_METRIC);
   const activeMetric = HEATMAP_METRICS.find((m) => m.id === metric)!;
-  const { grid, variables } = useMemo(() => {
+  const { grid, unanswered, variables } = useMemo(() => {
     // Build lookup: model+variable → rate under the selected metric
     const lookup: Record<string, number> = {};
+    const unanswered = new Set<string>();
     for (const h of data.heatmap) {
       if (h.condition !== "no_tools") continue;
       lookup[`${h.model}|${h.variable}`] = heatmapValue(h, metric);
+      if (h.mae === null) unanswered.add(`${h.model}|${h.variable}`);
     }
 
     // Get unique variables sorted by average score (worst first for impact)
@@ -74,7 +84,7 @@ export default function ProgramHeatmap({
       return avgB - avgA;
     });
 
-    return { grid: lookup, variables };
+    return { grid: lookup, unanswered, variables };
   }, [activeProgramIds, data, metric]);
 
   const models = orderModels(
@@ -92,6 +102,9 @@ export default function ProgramHeatmap({
     }
     return averages;
   }, [grid, models, variables]);
+  const showsUnanswered = variables.some((v) =>
+    models.some((m) => unanswered.has(`${m}|${v}`)),
+  );
 
   return (
     <div>
@@ -108,10 +121,12 @@ export default function ProgramHeatmap({
       >
         {activeMetric.label} by program and model (AI alone).{" "}
         {activeMetric.description}{" "}
+        {acceptsSeveralAnswers(data) ? `${SEVERAL_ANSWERS_RULE} ` : null}
         Each cell shows the model&apos;s unweighted
         rate on the program&apos;s outputs. The leaderboard weights outputs by
         household impact, so a model&apos;s cells do not average to its headline
         score.
+        {showsUnanswered ? ` ${NO_ANSWERS_NOTE}` : null}
       </p>
 
       <div
@@ -185,14 +200,14 @@ export default function ProgramHeatmap({
                     return (
                       <td key={m} className="py-2.5 px-2 text-center">
                         <div
-                          className="inline-block px-3 py-1 rounded-md font-[family-name:var(--font-mono)] text-xs font-medium transition-all"
+                          className="inline-block whitespace-nowrap px-3 py-1 rounded-md font-[family-name:var(--font-mono)] text-xs font-medium transition-all"
                           style={{
                             backgroundColor: cellColor(pct),
                             color: textColor(pct),
                             animationDelay: `${240 + vi * 40 + mi * 20}ms`,
                           }}
                         >
-                          {pct}%
+                          {unanswered.has(`${m}|${v}`) ? "No answers" : `${pct}%`}
                         </div>
                       </td>
                     );

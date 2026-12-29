@@ -96,6 +96,23 @@ describe("parseDataVersionRegistry", () => {
         ?.snapshotLabel,
     ).toBe(`Snapshot ${paperSnapshot.snapshotDate}`);
   });
+
+  test("every board but the default has a loader for its own summary", async () => {
+    const source = await Bun.file(
+      new URL("../src/lib/dataVersionsRuntime.ts", import.meta.url),
+    ).text();
+    const loaders = [
+      ...source.matchAll(
+        /^  "([^"]+)": \(\) => import\("\.\.\/data-summary\.([^."]+)\.json"\),$/gm,
+      ),
+    ].map(([, id, slug]) => [id, slug]);
+    const registry = parseDataVersionRegistry(registryJson);
+    expect(loaders).toEqual(
+      registry.versions
+        .filter((version) => version.id !== registry.default)
+        .map((version) => [version.id, versionSlug(version.id)]),
+    );
+  });
 });
 
 describe("versionSlug", () => {

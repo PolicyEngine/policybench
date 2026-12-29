@@ -1,13 +1,18 @@
 """Outputs whose reference depends on an unlisted input are scored for no model."""
 
 import json
+import subprocess
 from collections import Counter
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from policybench.analysis import analyze_no_tools, build_dashboard_payload
+from policybench.analysis import (
+    _reference_exclusion_payload,
+    analyze_no_tools,
+    build_dashboard_payload,
+)
 from policybench.reference_exclusions import (
     FILENAME,
     ReferenceExclusionError,
@@ -23,6 +28,7 @@ from policybench.reference_exclusions import (
 ROOT = Path(__file__).resolve().parents[1]
 RUN_LABEL = "us_full_run_20260612_policyengine_4_16_1_populace"
 RUN_DIR = ROOT / "paper" / "snapshot" / "20260501" / "runs" / RUN_LABEL
+RELEASE_20261220_COMMIT = "20fbbb33d9a0e6e46fa0e2ca2ab8385e570210a4"
 
 
 def _entry(**overrides: object) -> dict:
@@ -123,8 +129,10 @@ def test_read_reference_csv_checks_exclusion_keys_for_file_url(tmp_path):
         json.dumps({"exclusions": [_entry(scenario_id="001")]})
     )
 
+    url = reference_path.as_uri()
+    assert read_reference_csv(url)["scenario_id"].tolist() == ["001"]
     with pytest.raises(ReferenceExclusionError, match="was parsed as"):
-        read_reference_csv(reference_path.as_uri())
+        read_reference_csv(url, dtype={"scenario_id": int})
 
 
 def test_scored_reference_rejects_nonfinite_excluded_csv_value(tmp_path):
@@ -197,8 +205,41 @@ def test_scoring_ignores_excluded_outputs_symmetrically(tmp_path: Path):
     assert plain["modelStats"][0]["n"] == 3
 
 
-def test_frozen_snapshot_carries_the_exclusion_record():
+@pytest.fixture(scope="module")
+def release_20261220(tmp_path_factory) -> Path:
+    """Release dashboard-data-20261220's references and exclusion record, from git."""
+    run = tmp_path_factory.mktemp("20261220")
+    for name in ("reference_outputs.csv", FILENAME):
+        path = (RUN_DIR / name).relative_to(ROOT).as_posix()
+        blob = subprocess.run(
+            ["git", "-C", str(ROOT), "show", f"{RELEASE_20261220_COMMIT}:{path}"],
+            check=True,
+            capture_output=True,
+        ).stdout
+        (run / name).write_bytes(blob)
+    return run
+
+
+def test_frozen_snapshot_carries_the_exclusion_record(release_20261220):
+    """This tree's record is release 20261220's, less what a later release returned to
+    scoring and with what it took out."""
+    before = exclusion_keys(load_reference_exclusions(release_20261220 / FILENAME))
+    meta = json.loads((RUN_DIR / "reference_outputs.csv.meta.json").read_text())
+    for revision in meta["revisions"]:
+        if revision["date"] > "2026-12-20":
+            before |= exclusion_keys(revision["new_exclusions"])
+            before -= exclusion_keys(revision["returned_exclusions"])
     scored, exclusions = scored_reference_for(RUN_DIR / "reference_outputs.csv")
+    assert exclusion_keys(exclusions) == before
+    reference = pd.read_csv(RUN_DIR / "reference_outputs.csv")
+    assert len(scored) == len(reference) - len(exclusions)
+    verify_exclusions_against_reference(reference, exclusions)
+
+
+def test_release_20261220_carries_its_exclusion_record(release_20261220):
+    scored, exclusions = scored_reference_for(
+        release_20261220 / "reference_outputs.csv"
+    )
     # 52 through release 20260922c; the 2026-09-29 engine upgrade added three
     # unlisted-input records (taxability of a state and local tax refund), and
     # the audit excluded one more on review (scenario_023's head Medicaid
@@ -288,9 +329,20 @@ def test_frozen_snapshot_carries_the_exclusion_record():
     assert {e["engine_version"] for e in october.values()} == {
         "policyengine-us 2.15.17"
     }
-    reference = pd.read_csv(RUN_DIR / "reference_outputs.csv")
+    reference = pd.read_csv(release_20261220 / "reference_outputs.csv")
     assert len(scored) == len(reference) - len(exclusions)
     verify_exclusions_against_reference(reference, exclusions)
+
+
+def _later_law_entry(**overrides: object) -> dict:
+    return _defect_entry(
+        **{
+            "reason_code": "reference_law_published_after_freeze",
+            "root_cause": "r13_snap_fy2027_parameters",
+            "published": "USDA-FNS FY2027 SNAP COLA memo, 2026-08-21",
+            **overrides,
+        }
+    )
 
 
 def _defect_entry(**overrides: object) -> dict:
@@ -323,6 +375,30 @@ def test_engine_defect_entries_validate_and_name_their_root_cause(tmp_path):
     ]
     scored, excluded = split_reference(_reference(), entries)
     assert len(scored) == 1 and len(excluded) == 2
+
+
+def test_a_corrected_value_worked_out_from_the_law_says_so_on_the_board():
+    """The board credits a defect's or a later law's other value to the engine unless
+    the record gives another source, and an unlisted input's never gains the field."""
+    by_law = "20% of a federal credit of $500"
+    for source, shown in (
+        (None, None),
+        ("policyengine-us 1.755.4", None),
+        (by_law, by_law),
+    ):
+        for made in (_defect_entry, _later_law_entry):
+            entry = made(**({"alternative_source": source} if source else {}))
+            assert _reference_exclusion_payload(entry).get("alternativeSource") == shown
+    entry = _entry(alternative_source="reviewed legal reading")
+    assert "alternativeSource" not in _reference_exclusion_payload(entry)
+
+
+def test_no_published_exclusion_changes_on_the_board():
+    """No record decided by the 2026-12-20 release gives such a source, so none gains
+    the field."""
+    for entry in load_reference_exclusions(RUN_DIR / FILENAME):
+        if entry["decided_on"] <= "2026-12-20":
+            assert "alternativeSource" not in _reference_exclusion_payload(entry)
 
 
 def test_engine_defect_entries_require_the_defect_fields(tmp_path):

@@ -70,14 +70,24 @@ from policybench.adjudications import (
     verify_annotation_csv_bytes,
 )
 from policybench.analysis import (
+    accepted_readings_in_run,
     refuse_reasoning_effort_override,
     render_markdown_report,
     score_single_prediction,
 )
 from policybench.full_run_export import reference_policyengine_bundles
+from policybench.paper_results import (
+    otherwise_set_references,
+    payload_readings,
+    reference_source_phrase,
+    run_readings,
+    whole_dollar_references,
+)
 from policybench.publish_dashboard import load_dashboard_json
 from policybench.reference_exclusions import (
     ENGINE_DEFECT,
+    LATER_LAW,
+    UNLISTED_INPUT,
     exclusion_basis,
     exclusion_keys,
     load_reference_exclusions,
@@ -85,6 +95,17 @@ from policybench.reference_exclusions import (
     scored_reference_for,
     verify_exclusions_against_reference,
 )
+from policybench.reference_readings import AcceptedReadings
+from policybench.reference_record import (
+    BUILDER_SCRIPT,
+    WHOLE_DOLLARS_CAUSE,
+    builder_folder,
+    builder_note,
+    exclusion_summary_note,
+    exclusions_by_basis,
+    exclusions_by_reason,
+)
+from policybench.saved_csv import read_csv
 from policybench.snapshot_payload import (
     PAYLOAD_NAME,
     read_run_payload,
@@ -159,6 +180,8 @@ ANNOTATIONS_DEST = ROOT / "annotations" / RUN_LABEL
 ADJUDICATIONS_NAME = "us_adjudications.json"
 # Outputs removed from scoring for every model (policybench.reference_exclusions).
 EXCLUSIONS_NAME = "reference_exclusions.json"
+# The households scored under more than one reading (policybench.reference_readings).
+READINGS_NAME = "reference_readings.json"
 # The publish bundle omits this immutable reference-generation sidecar. Reuse
 # the committed copy after checking the manifest's CSV and sidecar pins.
 REFERENCE_META_SOURCE = RUN_DEST / "reference_outputs.csv.meta.json"
@@ -372,6 +395,137 @@ def reference_exclusions_block() -> dict:
         )
     reference = read_reference_csv(RUN_DEST / "reference_outputs.csv", exclusions)
     verify_exclusions_against_reference(reference, exclusions)
+    name = EXCLUSIONS_NAME if exclusions else None
+    scored = int(len(reference) - len(exclusions))
+    if described_by_a_past_release():
+        return past_exclusions_block(exclusions, name, scored)
+    by_basis = exclusions_by_basis(exclusions)
+    return {
+        "file": name,
+        "outputs": len(exclusions),
+        "by_reason": exclusions_by_reason(exclusions),
+        "by_unlisted_input": by_basis[UNLISTED_INPUT],
+        "by_engine_defect_root_cause": by_basis[ENGINE_DEFECT],
+        "by_later_law_root_cause": by_basis[LATER_LAW],
+        "scored_outputs_per_model": scored,
+        "note": exclusion_summary_note(exclusions),
+    }
+
+
+def reference_readings_block() -> dict:
+    """The manifest's entry for the outputs with several accepted answers, empty
+    where every output has one."""
+    entries = run_readings(RUN_DEST)
+    if not entries:
+        return {}
+    return {
+        "reference_readings": {
+            "file": READINGS_NAME,
+            "households": len(entries),
+            "outputs": sum(len(entry["outputs"]) for entry in entries),
+            "note": (
+                "Scored outputs that accept several answers, with the answer under "
+                "each listed reading. Each model is scored on the one set of answers "
+                "for a household that gives it the highest weighted exact-match rate "
+                "there. "
+                "reference_outputs.csv holds each output's first answer."
+            ),
+        }
+    }
+
+
+def references_beside_the_engines() -> tuple[int, int]:
+    """How many scored references a ruling took from the whole dollars that the
+    question shows, and how many it set to another value than the engine's for another
+    reason."""
+    sidecar = json.loads(REFERENCE_META_SOURCE.read_text())
+    excluded = exclusion_keys(load_reference_exclusions(RUN_DEST / EXCLUSIONS_NAME))
+    revisions = sidecar.get("revisions", [])
+    return (
+        len(whole_dollar_references(revisions, excluded)),
+        len(otherwise_set_references(revisions, excluded)),
+    )
+
+
+def reference_source(engine: str) -> str:
+    """Where the scored references come from, up to the name of the engine call: the
+    paper's own words where some aren't from the engine's run, and otherwise the words
+    every earlier manifest has."""
+    whole_dollars, other = references_beside_the_engines()
+    if not (whole_dollars or other):
+        return "computes each scored reference output with"
+    return reference_source_phrase(other, engine, whole_dollars)
+
+
+def reference_answer_notes() -> list[str]:
+    """What the reproducibility notes say of the scored answers that are not one value
+    of the engine's own run: where to find those that a ruling worked out from the
+    question's whole dollars or set to another value for another reason, each with its
+    basis, and the outputs that accept several. Empty where there are none of these."""
+    notes = []
+    whole_dollars, other = references_beside_the_engines()
+    if whole_dollars:
+        reference, entry, gives = (
+            ("reference", "entry", "the same amount")
+            if whole_dollars == 1
+            else ("references", "entries", "the same amounts")
+        )
+        notes.append(
+            f"The reference sidecar names the scored {reference} worked out from the "
+            f"question's whole dollars: its changed {entry} whose cause is "
+            f"{WHOLE_DOLLARS_CAUSE!r}. The engine gives {gives}, to within half a "
+            "cent, from the same whole dollars. The engine_value there is from its own "
+            "run, on the household data with its cents. The basis says what else "
+            "changed, if anything did."
+        )
+    if other:
+        reference, entry, its = (
+            ("reference that differs", "entry", "Its")
+            if other == 1
+            else ("references that differ", "entries", "Each one's")
+        )
+        notes.append(
+            f"The reference sidecar names the scored {reference} from the engine's "
+            f"value for another reason: its changed {entry} with an engine_value"
+            f"{', and another cause than the whole dollars' if whole_dollars else ''}. "
+            f"{its} basis gives the reason."
+        )
+    block = reference_readings_block().get("reference_readings")
+    if block:
+        households = "household" if block["households"] == 1 else "households"
+        outputs, accept = (
+            ("scored output", "accepts")
+            if block["outputs"] == 1
+            else ("scored outputs", "accept")
+        )
+        notes.append(
+            f"{block['outputs']:,} {outputs} in {block['households']:,} {households} "
+            f"{accept} several answers; the run's {READINGS_NAME} lists them."
+        )
+    return notes
+
+
+def described_by_a_past_release() -> bool:
+    """Whether the frozen references are a past release's: their sidecar's last
+    engine upgrade was built in a folder of UPGRADE_BUILDERS, or by the earlier
+    upgrade, or they have no engine upgrade. Those releases published the exclusion
+    record under past_exclusions_block, and freeze again as they were."""
+    sidecar = RUN_DEST / "reference_outputs.csv.meta.json"
+    if not sidecar.exists():
+        return True
+    notes = [
+        revision.get("builder")
+        for revision in json.loads(sidecar.read_text()).get("revisions", [])
+        if revision.get("kind") == "engine_upgrade"
+    ]
+    return not notes or notes[-1] in UPGRADE_BUILDERS or not builder_folder(notes[-1])
+
+
+def past_exclusions_block(
+    exclusions: list[dict], name: str | None, scored: int
+) -> dict:
+    """The description the releases up to UPGRADE_BUILDERS' last published. It counts
+    the outputs that rest on later law among the unlisted inputs."""
     by_input: dict[str, int] = {}
     by_root_cause: dict[str, int] = {}
     for entry in exclusions:
@@ -379,11 +533,11 @@ def reference_exclusions_block() -> dict:
         key = exclusion_basis(entry)
         bucket[key] = bucket.get(key, 0) + 1
     return {
-        "file": EXCLUSIONS_NAME if exclusions else None,
+        "file": name,
         "outputs": len(exclusions),
         "by_unlisted_input": dict(sorted(by_input.items())),
         "by_engine_defect_root_cause": dict(sorted(by_root_cause.items())),
-        "scored_outputs_per_model": int(len(reference) - len(exclusions)),
+        "scored_outputs_per_model": scored,
         "note": (
             "Outputs are removed from scoring for every model, symmetrically, "
             "when the reference depends on an input or definition the prompt "
@@ -533,7 +687,7 @@ def model_response_window(
         )
     # round_trip keeps every recorded digit: the default parser can round a
     # time just before UTC midnight up to midnight and so onto the next day.
-    frame = pd.read_csv(
+    frame = read_csv(
         predictions, usecols=columns, dtype="float64", float_precision="round_trip"
     )
     completed = frame["request_completed_at"].dropna()
@@ -801,7 +955,7 @@ def _run_state_prediction_evidence(
 
     source_sha256 = sha256_file(source_path)
     try:
-        source_predictions = pd.read_csv(source_path, low_memory=False)
+        source_predictions = read_csv(source_path, low_memory=False)
         source_rows_sha256 = _model_prediction_rows_sha256(
             source_predictions,
             model,
@@ -968,6 +1122,7 @@ def household_impact_summary_by_model(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
     floor_share: float = HOUSEHOLD_IMPACT_SCORE_FLOOR,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Reconstruct the legacy ``impact_summary_by_model.csv`` metric.
 
@@ -976,7 +1131,8 @@ def household_impact_summary_by_model(
     ``score_single_prediction`` and ``net_income_sign_for_output``. Each
     household contributes equally; within a household every requested output row
     gets a blended ``floor_share / K`` equal floor plus ``(1 - floor_share)``
-    times its absolute reference-value share.
+    times its absolute reference-value share. Answers are compared with the
+    amounts of each model's ``accepted`` reading; the weights stay the reference's.
     """
     if floor_share < 0 or floor_share > 1:
         raise ValueError("floor_share must be between 0 and 1.")
@@ -992,6 +1148,8 @@ def household_impact_summary_by_model(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    if accepted is not None:
+        merged = accepted.score_against(merged)
 
     base_weights = ground_truth.copy()
     base_weights["net_income_sign"] = base_weights["variable"].map(
@@ -1108,7 +1266,7 @@ def regenerate_analysis(dest_dir: Path) -> None:
     throwaway.unlink(missing_ok=True)
 
     report_tables = {
-        key: pd.read_csv(dest_dir / filename)
+        key: read_csv(dest_dir / filename)
         for key, filename in {
             "metrics": "metrics.csv",
             "model_summary": "summary_by_model.csv",
@@ -1135,9 +1293,16 @@ def regenerate_analysis(dest_dir: Path) -> None:
     # Score the same outputs as every other published metric: the frozen
     # reference minus the outputs reference_exclusions.json removes for every
     # model (the record was copied beside the reference CSV above).
-    ground_truth, _ = scored_reference_for(RUN_DEST / "reference_outputs.csv")
-    predictions = pd.read_csv(RUN_DEST / "predictions.csv.gz")
-    impact = household_impact_summary_by_model(ground_truth, predictions)
+    ids = {"scenario_id": str}
+    ground_truth, _ = scored_reference_for(
+        RUN_DEST / "reference_outputs.csv", dtype=ids
+    )
+    predictions = read_csv(RUN_DEST / "predictions.csv.gz", dtype=ids)
+    impact = household_impact_summary_by_model(
+        ground_truth,
+        predictions,
+        accepted=accepted_readings_in_run(RUN_DEST, ground_truth, predictions),
+    )
     impact.to_csv(dest_dir / "impact_summary_by_model.csv", index=False)
 
 
@@ -1191,6 +1356,16 @@ def validate_run_inputs() -> tuple[dict, bytes]:
         raise SystemExit(
             "Extracted country payload does not recombine to the published artifact."
         )
+    # The pinned sidecar says whether the references came with a readings record, and
+    # which. The bundle may have none of its own.
+    payload_readings(country_payload, SOURCE_US, json.loads(reference_metadata_bytes))
+    record = SOURCE_US / READINGS_NAME
+    found = sha256_file(record) if record.exists() else None
+    if found != reference_pins.get(READINGS_NAME):
+        raise SystemExit(
+            f"Publish {READINGS_NAME} is {found or 'missing'}, and the reference "
+            f"pins say {reference_pins.get(READINGS_NAME) or 'the run has none'}."
+        )
     return country_payload, reference_metadata_bytes
 
 
@@ -1221,6 +1396,8 @@ def freeze_run(
     exclusions_source = SOURCE_US / EXCLUSIONS_NAME
     if exclusions_source.exists():
         copy_exact(exclusions_source, RUN_DEST / EXCLUSIONS_NAME)
+    if (SOURCE_US / READINGS_NAME).exists():
+        copy_exact(SOURCE_US / READINGS_NAME, RUN_DEST / READINGS_NAME)
     (RUN_DEST / "reference_outputs.csv.meta.json").write_bytes(reference_metadata_bytes)
 
     # analysis/ CSVs + report.md.
@@ -1242,6 +1419,8 @@ def freeze_run(
         files[name] = sha256_file(RUN_DEST / name)
     if (RUN_DEST / EXCLUSIONS_NAME).exists():
         files[EXCLUSIONS_NAME] = sha256_file(RUN_DEST / EXCLUSIONS_NAME)
+    if (RUN_DEST / READINGS_NAME).exists():
+        files[READINGS_NAME] = sha256_file(RUN_DEST / READINGS_NAME)
 
     return dict(sorted(files.items()))
 
@@ -1361,7 +1540,7 @@ def freeze_serving_configuration(destination: Path) -> None:
     if not scenarios:
         raise SystemExit("Frozen serving configuration has no scenarios.")
     first_scenario_variables = expand_programs_for_scenario(PROGRAMS, scenarios[0])
-    frozen_predictions = pd.read_csv(
+    frozen_predictions = read_csv(
         RUN_DEST / "predictions.csv.gz",
         low_memory=False,
     )
@@ -1624,9 +1803,9 @@ def freeze_annotations() -> dict[str, str]:
     # adjudicated classes; refuse to freeze a bundle that disagrees with the
     # committed record.
     adjudications = load_adjudications(adjudications_path)
-    frozen_cases = pd.read_csv(ANNOTATIONS_DEST / "us_case_notes.csv")
+    frozen_cases = read_csv(ANNOTATIONS_DEST / "us_case_notes.csv")
     verify_adjudications_applied(
-        pd.read_csv(ANNOTATIONS_DEST / "us_audit_row_annotations.csv"),
+        read_csv(ANNOTATIONS_DEST / "us_audit_row_annotations.csv"),
         frozen_cases,
         adjudications,
     )
@@ -1700,7 +1879,7 @@ def read_reference_refresh() -> dict[str, str | int]:
         "generated_at_utc": meta["generated_at_utc"],
         "snapshot_date": SNAPSHOT_DATE,
         "reference_csv_sha256": sha256_file(RUN_DEST / "reference_outputs.csv"),
-        "row_count": len(pd.read_csv(RUN_DEST / "reference_outputs.csv")),
+        "row_count": len(read_csv(RUN_DEST / "reference_outputs.csv")),
         "policyengine_version": bundle["policyengine_version"],
         "policyengine_us_version": bundle["model_version"],
         "policyengine_us_data_build_id": bundle["certified_data_build_id"],
@@ -1752,15 +1931,13 @@ UPGRADE_MODULE_PATHS = {
         "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json"
     ),
 }
-# Each later builder's note, oldest first. Each builds households as the
-# 2026-09-29 upgrade did and pins the same inherited setup. The sidecar
-# retains all earlier revisions, so their notes must remain valid.
+# The past releases' later builder notes, oldest first. Each builder builds
+# households as the 2026-09-29 upgrade did and pins the same inherited setup. The
+# sidecar retains all earlier revisions, so their notes must remain valid. The list
+# is closed: a release after these is recognized by its own sidecar
+# (upgrade_builder_folder), and adds nothing here.
 UPGRADE_BUILDERS = tuple(
-    f"reference_audit/{folder}/scripts/"
-    "build_references_upgrade.py; households from "
-    "policybench.scenarios.Scenario.to_pe_household through "
-    "reference_audit/2026-09-28/scripts/sweep.py build_situation, as in the "
-    "2026-09-29 upgrade"
+    builder_note(f"reference_audit/{folder}")
     for folder in (
         "2026-10-09-engine-upgrade",
         "2026-10-12-engine-upgrade",
@@ -1774,6 +1951,31 @@ UPGRADE_BUILDERS = tuple(
     )
 )
 UPGRADE_BUILDER = UPGRADE_BUILDERS[-1]
+
+
+def upgrade_builder_folder(upgrade: dict) -> str | None:
+    """The audit folder whose builder made an ``engine_upgrade`` revision, or None
+    when its note is not a later upgrade builder's.
+
+    A past release's note is enough. After those, the revision has to come from the
+    builder it names: the sha256 it recorded (provenance.builder_sha256) must be that
+    of the script committed in the folder.
+    """
+    note = upgrade.get("builder")
+    if note in UPGRADE_BUILDERS:
+        return note.split("/scripts/")[0]
+    folder = builder_folder(note)
+    if folder is None:
+        return None
+    provenance = upgrade.get("provenance")
+    pinned = provenance.get("builder_sha256") if isinstance(provenance, dict) else None
+    committed = committed_sha256(f"{folder}/{BUILDER_SCRIPT}")
+    if committed is None or pinned != committed:
+        raise SystemExit(
+            f"the engine_upgrade revision says {folder}/{BUILDER_SCRIPT} built it at "
+            f"sha256 {pinned!r}, but the committed script is {committed}"
+        )
+    return folder
 
 
 def read_reference_engine_setup() -> dict[str, int]:
@@ -1823,7 +2025,7 @@ def read_reference_engine_setup() -> dict[str, int]:
     if not isinstance(builder, str):
         raise SystemExit("the engine_upgrade builder note must be a string")
     inherited_builder = (
-        builder in UPGRADE_BUILDERS
+        upgrade_builder_folder(upgrade) is not None
         and set(others) == expected | UPGRADE_SUPPORT_MODULES
         and any(
             isinstance(previous.get("builder"), str)
@@ -1833,7 +2035,11 @@ def read_reference_engine_setup() -> dict[str, int]:
     )
     if STATED_HOURS_INPUT not in builder and not inherited_builder:
         raise SystemExit("the engine_upgrade builder note names no stated-hours alias")
-    verify_fix_module_pins(fix_modules, upgrades[:-1] if inherited_builder else [])
+    verify_fix_module_pins(
+        fix_modules,
+        upgrades[:-1] if inherited_builder else [],
+        upgrade_builder_folder(upgrade) if inherited_builder else None,
+    )
     verify_regeneration_target_pins(upgrade)
     return {
         "convention_count": len(conventions),
@@ -1857,17 +2063,36 @@ def committed_sha256(path: str) -> str | None:
     return sha256_bytes(shown.stdout) if shown.returncode == 0 else None
 
 
-def verify_fix_module_pins(fix_modules: list[dict], earlier: list[dict]) -> None:
+def verify_fix_module_pins(
+    fix_modules: list[dict], earlier: list[dict], folder: str | None = None
+) -> None:
     """Each module the final engine_upgrade revision pins is the file its path
     names, at the bytes committed there, so the published reproduction pin is
     the one that ran: the path is the module's (UPGRADE_MODULE_PATHS, else
     under UPGRADE_FIXES_DIR) and the sha256 the committed file's. A later
     upgrade that inherits the conventions (``earlier``, the upgrades before
     it) also keeps the earlier upgrades' modules at their earlier pins, and
-    their convention set."""
+    their convention set. It may add conventions of its own, each committed in
+    its audit ``folder``'s fixes/."""
+    known = {
+        item["module"]: item.get("path", f"{UPGRADE_FIXES_DIR}/{item['module']}")
+        for previous in earlier
+        for item in previous.get("fix_modules") or []
+        if isinstance(item, dict)
+        and str(item.get("module")).startswith(CONVENTION_MODULE_PREFIX)
+    }
+    own = {
+        entry["module"]: entry["path"]
+        for entry in fix_modules
+        if folder is not None
+        and entry["module"].startswith(CONVENTION_MODULE_PREFIX)
+        and entry["module"] not in known
+        and entry.get("path") == f"{folder}/fixes/{entry['module']}"
+    }
+    paths = {**UPGRADE_MODULE_PATHS, **known, **own}
     for entry in fix_modules:
         module = entry["module"]
-        expected = UPGRADE_MODULE_PATHS.get(module, f"{UPGRADE_FIXES_DIR}/{module}")
+        expected = paths.get(module, f"{UPGRADE_FIXES_DIR}/{module}")
         path = entry.get("path", expected)
         if path != expected:
             raise SystemExit(
@@ -1894,16 +2119,17 @@ def verify_fix_module_pins(fix_modules: list[dict], earlier: list[dict]) -> None
                     f"engine_upgrade fix_modules {item['module']} is not the earlier "
                     "upgrade's pin it inherits"
                 )
+    if earlier:
         inherited = {
             item["module"]
-            for item in before
+            for item in earlier[-1]["fix_modules"]
             if item["module"].startswith(CONVENTION_MODULE_PREFIX)
         }
         latest = {m for m in pins if m.startswith(CONVENTION_MODULE_PREFIX)}
-        if inherited != latest:
+        if inherited != latest - set(own):
             raise SystemExit(
                 "the engine_upgrade conventions are not the earlier upgrade's: "
-                f"{sorted(inherited ^ latest)}"
+                f"{sorted(inherited ^ (latest - set(own)))}"
             )
 
 
@@ -2003,7 +2229,7 @@ def build_manifest(
         row["condition"] == "no_tools" for row in country_payload["modelStats"]
     )
     annotation_row_count = len(
-        pd.read_csv(ANNOTATIONS_DEST / "us_audit_row_annotations.csv")
+        read_csv(ANNOTATIONS_DEST / "us_audit_row_annotations.csv")
     )
 
     population_weight_path = ROOT / "policybench" / "population_weights.json"
@@ -2050,8 +2276,9 @@ def build_manifest(
             "Model responses were collected in waves between "
             f"{_response_window_phrase(response_window)}, as models were "
             "added to the board; each model's full 100-household run is a "
-            "single consistent wave. PolicyBench computes each scored "
-            "reference output with policyengine_us.Simulation from "
+            "single consistent wave. PolicyBench "
+            f"{reference_source(reference_refresh['policyengine_us_version'])} "
+            "policyengine_us.Simulation from "
             f"policyengine-us {reference_refresh['policyengine_us_version']}, "
             "using the household's own listed inputs, the "
             f"{NUMBER_WORDS[engine_setup['convention_count']]} publication "
@@ -2067,6 +2294,7 @@ def build_manifest(
             "reference_output_refresh dataset fields name the reference "
             "runtime's default dataset, which reference computation does not "
             "read.",
+            *reference_answer_notes(),
             "Canonical prediction files include parser recovery. Later "
             "waves ran under the resumable supervised runner, which retries "
             "failed or timed-out scenarios in bounded rounds; every model's "
@@ -2173,6 +2401,7 @@ def build_manifest(
             ),
         },
         "reference_exclusions": reference_exclusions_block(),
+        **reference_readings_block(),
         "population_weight_artifact": {
             "path": "policybench/population_weights.json",
             "sha256": sha256_file(population_weight_path),

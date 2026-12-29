@@ -37,6 +37,14 @@ function renderFable5Chip(): string {
   );
 }
 
+/** What the chip prints for a re-run: its score and place, and its gain. */
+function printed(autoExact: number, boardExact: number, rank: number) {
+  return {
+    chip: `auto ${autoExact.toFixed(1)} · #${rank}`,
+    gain: `(${formatDelta(autoExact, boardExact)} against its ${boardExact.toFixed(1)}% on the unfiltered board)`,
+  };
+}
+
 describe("serving sensitivity", () => {
   test("covers exactly the five Claude rows with an auto re-run", () => {
     expect(Object.keys(SERVING_SENSITIVITY).sort()).toEqual([
@@ -61,11 +69,15 @@ describe("serving sensitivity", () => {
         wouldRank: rank,
       }),
     );
-    expect(rank).toBe(15);
-    expect(html).toContain("auto 95.9 · #15");
+    const summary = Object.values(augustSummary.runs).find(
+      (run) => run.model === "claude-fable-5",
+    )!;
+    expect(rank).toBe(summary.sensitivity.would_rank);
+    const says = printed(sensitivity.autoExact, board.exact ?? board.score, rank);
+    expect(html).toContain(says.chip);
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
-    expect(html).toContain("would rank #15");
-    expect(html).toContain("(+5.8 against its 90.1% on the unfiltered board)");
+    expect(html).toContain(`would rank #${rank}`);
+    expect(html).toContain(says.gain);
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");
     expect(html).toContain("issues/139");
   });
@@ -82,12 +94,11 @@ describe("serving sensitivity", () => {
         wouldRank: rank,
       }),
     );
-    // The would-rank comes from the unrounded score: 96.253 sits between
-    // GPT-6 Astra's 96.517 and GPT-6 Luna's 96.128.
+    // The would-rank comes from the unrounded score.
     expect(rank).toBe(fable51Summary.sensitivity.would_rank);
-    expect(rank).toBe(12);
-    expect(html).toContain("auto 96.3 · #12");
-    expect(html).toContain("(+0.7 against its 95.6% on the unfiltered board)");
+    const says = printed(sensitivity.autoExact, board.exact ?? board.score, rank);
+    expect(html).toContain(says.chip);
+    expect(html).toContain(says.gain);
     expect(html).toContain("rejects forced tool calls");
     expect(html).toContain("compares transports");
     expect(html).toContain('href="/notes/2026-09-01-claude-fable-5-1-added"');
@@ -106,10 +117,10 @@ describe("serving sensitivity", () => {
       }),
     );
     expect(rank).toBe(haiku55Summary.sensitivity.would_rank);
-    expect(rank).toBe(28);
-    expect(html).toContain("auto 93.6 · #28");
+    const says = printed(sensitivity.autoExact, board.exact ?? board.score, rank);
+    expect(html).toContain(says.chip);
     expect(html).toContain("switches Claude&#x27;s extended thinking off");
-    expect(html).toContain("(+4.8 against its 88.8% on the unfiltered board)");
+    expect(html).toContain(says.gain);
     expect(html).toContain("sensitivity/claude-thinking-2026-08.md");
   });
 
@@ -144,16 +155,11 @@ describe("serving sensitivity", () => {
     // 88.183 − 86.945 = 1.238 → +1.2; rounding first would have said +1.3.
     expect(formatDelta(88.183, 86.945)).toBe("+1.2");
     expect(formatDelta(88.2, 86.945)).toBe("+1.3");
-    // The pinned Fable 5.1 pair on the frozen board: 96.253 − 95.602 = 0.651.
-    expect(
-      formatDelta(fable51Summary.sensitivity.exact, fable51Summary.board.exact),
-    ).toBe("+0.7");
+    // Release 20261220's Fable 5.1 pair: 96.253 − 95.602 = 0.651.
+    expect(formatDelta(96.253, 95.602)).toBe("+0.7");
     expect(formatDelta(80.775, 80.8)).toBe("−0.0");
-    const fable5 = Object.values(augustSummary.runs).find(
-      (run) => run.model === "claude-fable-5",
-    )!;
-    // 95.918 − 90.091 = 5.827 → +5.8.
-    expect(formatDelta(fable5.sensitivity.exact, fable5.board.exact)).toBe("+5.8");
+    // And its Fable 5 pair: 95.918 − 90.091 = 5.827.
+    expect(formatDelta(95.918, 90.091)).toBe("+5.8");
   });
 
   test("the open panel stays inside the viewport, horizontally and vertically", () => {

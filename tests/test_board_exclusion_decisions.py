@@ -212,7 +212,7 @@ def test_refuse_malformed_or_misattributed_decisions(grid, change):
         "extra_blank",
         "filled",
         "swap_missing",
-        "nan",
+        "infinite",
         "duplicate",
         "drop",
         "budget",
@@ -232,8 +232,8 @@ def test_grid_recomputed_from_each_raw_prediction(grid, operation):
     elif operation == "swap_missing":
         rows.loc[blank, "prediction"] = "0"
         rows.loc[blank + 1, "prediction"] = ""
-    elif operation == "nan":
-        rows.loc[blank, "prediction"] = "NaN"
+    elif operation == "infinite":
+        rows.loc[blank, "prediction"] = "inf"
     elif operation == "duplicate":
         rows.loc[1, "model"] = rows.loc[2, "model"]
     elif operation == "drop":

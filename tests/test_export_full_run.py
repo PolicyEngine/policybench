@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -8,13 +9,24 @@ import pytest
 from policybench import annotation_validation
 from policybench.analysis import REASONING_EFFORT_OVERRIDE_ENV
 from policybench.case_annotations import wrong_prediction_rows
+from policybench.dashboard_schema import validate_country_payload
 from policybench.full_run_export import (
+    CASE_VALUE_COLUMNS,
+    ROW_VALUE_COLUMNS,
     ReferenceProvenanceError,
     load_annotations,
     load_case_annotations,
     load_predictions,
     merge_annotations,
     merge_case_annotations,
+)
+from policybench.reference_exclusions import split_reference_csv
+from policybench.reference_record import WHOLE_DOLLARS_CAUSE
+from tests.test_accepted_readings_in_run import (
+    judged,
+    name_the_record,
+    write_notes,
+    write_run,
 )
 
 
@@ -39,11 +51,15 @@ def test_load_predictions_prefers_by_model_outputs(tmp_path: Path) -> None:
     _write_predictions(country_dir / "by_model" / "model_b.csv", "model_b")
     (country_dir / "by_model" / "directory.csv").mkdir()
 
+    combined = country_dir / "predictions.csv"
+    before = combined.read_bytes()
     predictions = load_predictions(country_dir)
-
     assert sorted(predictions["model"]) == ["model_a", "model_b"]
-    written = pd.read_csv(country_dir / "predictions.csv")
-    assert sorted(written["model"]) == ["model_a", "model_b"]
+    assert combined.read_bytes() == before
+
+    # The combined file is written only where a caller asks for it.
+    load_predictions(country_dir, save=True)
+    assert sorted(pd.read_csv(combined)["model"]) == ["model_a", "model_b"]
 
 
 def test_load_predictions_rejects_dangling_shard_before_rewrite(tmp_path):
@@ -55,7 +71,7 @@ def test_load_predictions_rejects_dangling_shard_before_rewrite(tmp_path):
     (shards / "broken.csv").symlink_to(shards / "missing")
 
     with pytest.raises(ValueError, match="broken.csv"):
-        load_predictions(tmp_path)
+        load_predictions(tmp_path, save=True)
 
     assert combined.read_bytes() == original
 
@@ -72,7 +88,7 @@ def test_load_predictions_rejects_duplicate_keys_with_mixed_csv_inference(
     (by_model / "second.csv").write_bytes(original + b"model-a,s002,snap,0\n")
 
     with pytest.raises(ValueError, match="Duplicate prediction rows"):
-        load_predictions(tmp_path)
+        load_predictions(tmp_path, save=True)
 
     assert combined.read_bytes() == original
 
@@ -187,6 +203,72 @@ def test_load_annotations_reads_run_annotations(tmp_path: Path) -> None:
             "failure_subtype": "thresholds_rates",
         }
     ]
+
+
+NOTE = {
+    "country": "us",
+    "scenario_id": "s001",
+    "annotation": "MOCK note.",
+    "failure_source": "llm_error",
+    "failure_subtype": "other",
+}
+
+
+@pytest.mark.parametrize("name", ["scored_against", "judged_reference"])
+def test_load_annotations_keeps_what_a_note_was_written_about(tmp_path, name):
+    """The column is read as text. An empty cell stays empty, and no text in it is
+    taken for a missing value."""
+    folder = tmp_path / "full_run" / "annotations"
+    folder.mkdir(parents=True)
+    values = ["$1,250.00", "", "No", "NA", "0"]
+    rows = [
+        {**NOTE, "model": f"m{n}", "variable": "snap", name: value}
+        for n, value in enumerate(values)
+    ]
+    path = folder / "us_audit_row_annotations.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    loaded = load_annotations(tmp_path / "full_run" / "us")
+    assert loaded[name].tolist() == values
+    # The notes of a second file without the column name nothing.
+    other = {**NOTE, "model": "m9", "variable": "ssi"}
+    pd.DataFrame([other]).to_csv(folder / "us_other_annotations.csv", index=False)
+    loaded = load_annotations(tmp_path / "full_run" / "us")
+    assert loaded[name].tolist() == [*values, ""]
+    # Without the column nowhere, the table has none.
+    path.unlink()
+    loaded = load_annotations(tmp_path / "full_run" / "us")
+    assert list(loaded.columns) == [
+        "model",
+        "scenario_id",
+        "variable",
+        "annotation",
+        "failure_source",
+        "failure_subtype",
+    ]
+
+
+def test_load_case_annotations_keeps_what_a_note_was_written_about(tmp_path):
+    folder = tmp_path / "full_run" / "annotations"
+    folder.mkdir(parents=True)
+    note = {
+        "scenario_id": "s001",
+        "case_annotation": "MOCK note.",
+        "case_failure_sources": "llm_error",
+        "case_failure_subtypes": "other",
+    }
+    named = {"case_judged_reference": "$3.00", "case_scored_against": '{"m": "$1.00"}'}
+    rows = [
+        {**note, "variable": "snap", **named},
+        {**note, "variable": "ssi", **dict.fromkeys(named, "")},
+    ]
+    path = folder / "us_case_notes.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    loaded = load_case_annotations(tmp_path / "full_run" / "us")
+    for column, value in named.items():
+        assert loaded[column].tolist() == [value, ""]
+    pd.DataFrame(rows).drop(columns=list(named)).to_csv(path, index=False)
+    loaded = load_case_annotations(tmp_path / "full_run" / "us")
+    assert list(loaded.columns) == ["scenario_id", "variable", *list(note)[1:]]
 
 
 def test_load_annotations_rejects_duplicate_prediction_keys(tmp_path: Path) -> None:
@@ -725,6 +807,377 @@ def test_export_full_run_cli_fails_closed_without_reference_sidecar(
     assert not app_payload.exists()
 
 
+def _write_sidecar(reference: Path, **more) -> str:
+    """A reference sidecar without a digest of its own; returns the pin it needs. What
+    a sidecar that is there already says of the run's revisions stays."""
+    bundle = {
+        "model_package": "policyengine-us",
+        "model_version": "1.755.4",
+        "data_package": "populace-data",
+        "data_version": "0.1.0",
+        "default_dataset": "populace_us_2024",
+        "default_dataset_uri": "hf://example/dataset@revision",
+    }
+    path = reference.with_name(reference.name + ".meta.json")
+    held = json.loads(path.read_text()) if path.exists() else {}
+    provenance = {"country": "us", "policyengine_bundles": {"us": bundle}}
+    path.write_text(json.dumps({**held, **provenance, **more}))
+    return hashlib.sha256(reference.read_bytes()).hexdigest()
+
+
+def _annotated_run(tmp_path, seed: int, *, column: bool) -> tuple[Path, str]:
+    """A MOCK run with accepted answers and a judge's note on every miss, in the files
+    a release's triage writes. Without ``column`` they don't say what each note is
+    about."""
+    us = write_run(tmp_path / "run", seed, "us")
+    pin = _write_sidecar(us / "reference_outputs.csv")
+    rows, cases = judged(us, tmp_path / "audit")
+    if not column:
+        rows = rows.drop(columns=list(ROW_VALUE_COLUMNS))
+        cases = cases.drop(columns=list(CASE_VALUE_COLUMNS))
+    write_notes(us, rows, cases)
+    return us, pin
+
+
+@pytest.mark.parametrize("seed", [0, 2, 5])
+@pytest.mark.parametrize("column", [True, False])
+def test_a_miss_on_another_accepted_answer_is_exported_with_its_note(
+    tmp_path, monkeypatch, seed, column
+):
+    """From the annotation file to the payload. A model scored on another accepted
+    answer still misses some outputs of the household. Each miss was judged against
+    that answer, so its note goes out and the payload can be published. Without the
+    columns no note says what it is about, and publishing stops."""
+    from policybench.full_run_export import export_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    us, pin = _annotated_run(tmp_path, seed, column=column)
+    rows = load_annotations(us).set_index(["model", "scenario_id", "variable"])
+    cases = load_case_annotations(us).set_index(["scenario_id", "variable"])
+    payload = export_country(us, reference_digest=pin)
+    misses = {
+        (model, scenario, variable): cell
+        for scenario, outputs in payload["scenarioPredictions"].items()
+        for variable, cells in outputs.items()
+        for model, cell in cells.items()
+        if cell["thresholdScore"] < 100
+    }
+    assert {"acceptedValue" in cell for cell in misses.values()} == {True, False}
+    assert misses.keys() == set(rows.index)
+    for key, cell in misses.items():
+        fields = ("annotation", "failureSource", "caseAnnotation")
+        assert tuple(cell.get(name) for name in fields) == (
+            (
+                rows.at[key, "annotation"],
+                rows.at[key, "failure_source"],
+                cases.at[key[1:], "case_annotation"],
+            )
+            if column
+            else (None, None, None)
+        )
+    errors = validate_country_payload(
+        payload, country="us", require_failure_annotations=True
+    )
+    assert len(errors) == (0 if column else len(misses)), errors[:3]
+    assert all("no judged failureSource" in error for error in errors)
+
+
+CHANGE = {"frozen": 99.0, "previous": 99.0, "regenerated": 100.0, "basis": "MOCK"}
+WITHIN_A_CENT = {**CHANGE, "cause": "engine_upgrade_within_1"}
+BY_ENGINE = {**CHANGE, "cause": "MOCK", "authorities": ["MOCK law"]}
+NOT_THE_ENGINES = {**BY_ENGINE, "engine_value": 90.0}
+FROM_WHOLE = {**NOT_THE_ENGINES, "cause": WHOLE_DOLLARS_CAUSE}
+# A ruling that holds a reference at the value it has. It corrects nothing.
+HELD = {**BY_ENGINE, "previous": 100.0}
+
+
+@pytest.mark.parametrize(
+    "revisions, corrected",
+    [
+        (None, None),
+        ([], None),
+        ([{"kind": "engine_upgrade"}], None),
+        ([{"changed": []}], None),
+        ([{"changed": [("s001", WITHIN_A_CENT)]}], None),
+        ([{"changed": [("s002", BY_ENGINE)]}], [("s002", "engine")]),
+        ([{"changed": [("s002", HELD)]}], None),
+        (
+            [{"changed": [("s002", BY_ENGINE)]}, {"changed": [("s002", HELD)]}],
+            [("s002", "engine")],
+        ),
+        (
+            [{"changed": [("s002", NOT_THE_ENGINES), ("s001", BY_ENGINE)]}],
+            [("s001", "engine"), ("s002", "another reason")],
+        ),
+        # A correction stands whatever a later revision does to other references.
+        (
+            [
+                {"changed": [("s001", NOT_THE_ENGINES)]},
+                {"changed": [("s002", NOT_THE_ENGINES)]},
+            ],
+            [("s001", "another reason"), ("s002", "another reason")],
+        ),
+        (
+            [
+                {"changed": [("s001", NOT_THE_ENGINES), ("s002", BY_ENGINE)]},
+                {"changed": []},
+                {"kind": "convention"},
+            ],
+            [("s001", "another reason"), ("s002", "engine")],
+        ),
+        # An engine upgrade that doesn't list a value it didn't give now gives it.
+        (
+            [
+                {"changed": [("s001", NOT_THE_ENGINES), ("s002", BY_ENGINE)]},
+                {"kind": "engine_upgrade", "changed": []},
+            ],
+            [("s002", "engine")],
+        ),
+        (
+            [
+                {"changed": [("s001", NOT_THE_ENGINES), ("s002", NOT_THE_ENGINES)]},
+                {"kind": "engine_upgrade", "changed": [("s002", NOT_THE_ENGINES)]},
+            ],
+            [("s002", "another reason")],
+        ),
+        # A later change to the same reference ends it, or takes its place.
+        (
+            [
+                {"changed": [("s001", BY_ENGINE), ("s002", NOT_THE_ENGINES)]},
+                {"changed": [("s001", WITHIN_A_CENT)]},
+            ],
+            [("s002", "another reason")],
+        ),
+        (
+            [
+                {"changed": [("s001", NOT_THE_ENGINES)]},
+                {"changed": [("s001", BY_ENGINE)]},
+            ],
+            [("s001", "engine")],
+        ),
+        # Outputs the run doesn't score are left out.
+        ([{"changed": [("s003", NOT_THE_ENGINES), ("s009", NOT_THE_ENGINES)]}], None),
+        # One worked out from the question's whole dollars corrects nothing. It has a
+        # list of its own.
+        ([{"changed": [("s002", FROM_WHOLE)]}], [("s002", "whole dollars")]),
+        (
+            [
+                {
+                    "changed": [
+                        ("s002", FROM_WHOLE),
+                        ("s001", NOT_THE_ENGINES),
+                        ("s003", FROM_WHOLE),
+                    ]
+                }
+            ],
+            [("s001", "another reason"), ("s002", "whole dollars")],
+        ),
+    ],
+)
+def test_the_payload_lists_the_references_that_rest_on_a_correction(
+    tmp_path, monkeypatch, revisions, corrected
+):
+    from policybench.full_run_export import export_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    us = tmp_path / "us"
+    us.mkdir()
+    reference = us / "reference_outputs.csv"
+    households = ("s001", "s002", "s003")
+    reference.write_text(
+        "scenario_id,variable,value\n"
+        + "".join(f"{scenario},snap,100\n" for scenario in households)
+        + "s003,ssi,100\n"
+    )
+    (us / "scenarios.csv").write_text(
+        "scenario_id,country,state,num_adults,num_children,total_income\n"
+        + "".join(f"{scenario},us,CA,1,0,10000\n" for scenario in households)
+    )
+    (us / "predictions.csv").write_text(
+        "model,scenario_id,variable,prediction\n"
+        + "".join(f"mock,{scenario},snap,100\n" for scenario in households)
+        + "mock,s003,ssi,100\n"
+    )
+    # A later release dropped one of the third household's outputs.
+    dropped = {
+        "scenario_id": "s003",
+        "variable": "snap",
+        "reason_code": "reference_depends_on_unlisted_input",
+        "unlisted_input": "MOCK",
+        "alternative_reading": "MOCK",
+        "frozen_value": 100.0,
+        "alternative_value": 90.0,
+        "engine_version": "0",
+        "decided_on": "2026-12-22",
+        "decided_by": "MOCK",
+    }
+    (us / "reference_exclusions.json").write_text(json.dumps({"exclusions": [dropped]}))
+    more = {}
+    if revisions is not None:
+        more["revisions"] = [
+            {
+                name: [
+                    {"scenario_id": scenario, "variable": "snap", **change}
+                    for scenario, change in value
+                ]
+                if name == "changed"
+                else value
+                for name, value in revision.items()
+            }
+            for revision in revisions
+        ]
+    payload = export_country(us, reference_digest=_write_sidecar(reference, **more))
+    assert json.loads((us / "data.json").read_text()) == payload
+    # The engine's own answers are corrections, and each other reference comes with its
+    # basis. No list calls one the law's.
+    lists = {"referenceCorrections": [], "referenceDifferences": []}
+    for scenario, source in corrected or []:
+        item = {"scenarioId": scenario, "variable": "snap", "source": source}
+        if source == "engine":
+            lists["referenceCorrections"].append(item)
+        else:
+            lists["referenceDifferences"].append({**item, "basis": "MOCK"})
+    for name, listed in lists.items():
+        assert payload.get(name, []) == listed
+        assert (name in payload) == bool(listed)
+
+
+def _analyze(us: Path, pin: str, monkeypatch) -> dict:
+    """The payload the analyze command writes for a run folder."""
+    from policybench.cli import main
+
+    dashboard = us.parent / "dashboard.json"
+    command = ["policybench", "analyze", "--reference-digest", pin]
+    for option, path in (
+        ("-g", us / "reference_outputs.csv"),
+        ("-p", us / "predictions.csv"),
+        ("-s", us / "scenarios.csv"),
+        ("-o", us.parent / "analysis"),
+        ("--app-data-output", dashboard),
+    ):
+        command += [option, str(path)]
+    monkeypatch.setattr(sys, "argv", command)
+    main()
+    return json.loads(dashboard.read_text())["countries"]["us"]
+
+
+@pytest.mark.parametrize("readings", [True, False])
+def test_the_analyze_command_writes_the_exports_payload(
+    tmp_path, monkeypatch, readings
+):
+    """MOCK: the same accepted answers, corrected references and references worked
+    out from whole dollars."""
+    from policybench.full_run_export import export_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    us = write_run(tmp_path / "run", 1, "us")
+    if not readings:
+        (us / "reference_readings.json").unlink()
+        name_the_record(us)
+    reference = us / "reference_outputs.csv"
+    revisions = json.loads((us / f"{reference.name}.meta.json").read_text())
+    corrected = {"scenario_id": "s2", "variable": "snap", **NOT_THE_ENGINES}
+    whole = {"scenario_id": "s1", "variable": "snap", **FROM_WHOLE}
+    own = {"scenario_id": "s2", "variable": "tanf", **BY_ENGINE}
+    pin = _write_sidecar(
+        reference,
+        revisions=[*revisions["revisions"], {"changed": [corrected, whole, own]}],
+    )
+    exported = export_country(us, reference_digest=pin)
+    assert ("referenceReadings" in exported) == readings
+    assert exported["referenceCorrections"] == [
+        {"scenarioId": "s2", "variable": "tanf", "source": "engine"}
+    ]
+    assert [
+        (item["scenarioId"], item["source"], item["basis"])
+        for item in exported["referenceDifferences"]
+    ] == [("s1", "whole dollars", "MOCK"), ("s2", "another reason", "MOCK")]
+    assert _analyze(us, pin, monkeypatch) == json.loads(json.dumps(exported))
+
+
+@pytest.mark.parametrize(
+    ("spoil", "says"),
+    [
+        ("lost", "is missing, and the reference sidecar names it"),
+        ("unnamed", "the reference sidecar names no record"),
+        ("another", "is not the record the reference sidecar names"),
+    ],
+)
+def test_no_payload_is_written_for_a_run_that_lost_its_record(
+    tmp_path, monkeypatch, spoil, says
+):
+    """MOCK: scoring it anyway would hold every answer to the reference alone."""
+    from policybench.full_run_export import export_country
+    from policybench.reference_readings import ReferenceReadingError
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    us = write_run(tmp_path / "run", 1, "us")
+    record = us / "reference_readings.json"
+    pin = _write_sidecar(us / "reference_outputs.csv")
+    if spoil == "lost":
+        record.unlink()
+    elif spoil == "unnamed":
+        _write_sidecar(us / "reference_outputs.csv", revisions=[])
+    else:
+        record.write_text(record.read_text() + "\n")
+    with pytest.raises(ReferenceReadingError, match=says):
+        export_country(us, reference_digest=pin)
+    with pytest.raises(ReferenceReadingError, match=says):
+        _analyze(us, pin, monkeypatch)
+    assert not (us / "data.json").exists()
+    assert not (us.parent / "dashboard.json").exists()
+
+
+def test_the_committed_corrections_are_the_ones_the_paper_counts():
+    """The published run's sidecar and key, read by the exporter, by the paper and by
+    hand."""
+    from policybench.full_run_export import (
+        reference_corrections,
+        reference_differences,
+    )
+    from policybench.paper_results import PaperResults
+
+    root = Path(__file__).resolve().parents[1] / "paper/snapshot/20260501"
+    (run,) = (root / "runs").iterdir()
+    reference = run / "reference_outputs.csv"
+    sidecar = json.loads((run / "reference_outputs.csv.meta.json").read_text())
+    scored, _, _ = split_reference_csv(reference)
+    values = {
+        (scenario, variable): value
+        for scenario, variable, value in zip(
+            scored["scenario_id"], scored["variable"], scored["value"], strict=True
+        )
+    }
+    last = {}
+    for revision in sidecar["revisions"]:
+        if revision["kind"] == "engine_upgrade":
+            last = {k: c for k, c in last.items() if "engine_value" not in c}
+        for change in revision["changed"]:
+            last[change["scenario_id"], change["variable"]] = change
+    standing = {k: c for k, c in last.items() if "authorities" in c and k in values}
+    whole = {k for k, c in standing.items() if c["cause"] == WHOLE_DOLLARS_CAUSE}
+    other = {k for k, c in standing.items() if "engine_value" in c} - whole
+    listed = reference_corrections(reference, set(values))
+    assert [(item["scenarioId"], item["variable"]) for item in listed] == sorted(
+        standing.keys() - whole - other
+    )
+    listed = reference_differences(reference, set(values)).get(
+        "referenceDifferences", []
+    )
+    assert [(item["scenarioId"], item["variable"]) for item in listed] == sorted(
+        whole | other
+    )
+    for item in listed:
+        key = item["scenarioId"], item["variable"]
+        assert (item["source"] == "whole dollars") == (key in whole)
+        assert item["basis"] == standing[key]["basis"]
+    assert other == PaperResults().otherwise_set_references.keys()
+    assert whole == PaperResults().whole_dollar_references.keys()
+    # Each correction's value is the one in the key.
+    for key in standing:
+        assert values[key] == pytest.approx(last[key]["regenerated"], abs=1e-6)
+
+
 def _legacy_reference_run(tmp_path):
     """A country run whose reference sidecar predates ``reference_csv_sha256``."""
     run_dir = tmp_path / "run"
@@ -733,24 +1186,72 @@ def _legacy_reference_run(tmp_path):
     reference = country_dir / "reference_outputs.csv"
     reference.write_text("scenario_id,variable,value\ns001,income_tax,100\n")
     (country_dir / "scenarios.csv").write_text("scenario_id,country\ns001,us\n")
-    (country_dir / "reference_outputs.csv.meta.json").write_text(
-        json.dumps(
-            {
-                "country": "us",
-                "policyengine_bundles": {
-                    "us": {
-                        "model_package": "policyengine-us",
-                        "model_version": "1.755.4",
-                        "data_package": "populace-data",
-                        "data_version": "0.1.0",
-                        "default_dataset": "populace_us_2024",
-                        "default_dataset_uri": "hf://example/dataset@revision",
-                    }
-                },
-            }
-        )
-    )
+    _write_sidecar(reference)
     return run_dir, country_dir, reference
+
+
+@pytest.mark.parametrize("missing_from", ["both tables", "the scenario file"])
+def test_a_household_in_one_file_alone_stops_the_export(
+    tmp_path, monkeypatch, missing_from
+):
+    """With no row in the reference or the answers, a household would be listed on the
+    dashboard and count for no score."""
+    from policybench.full_run_export import export_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    us = write_run(tmp_path / "run", 1, "us")
+    names = ["scenarios.csv"]
+    if missing_from == "both tables":
+        names = ["reference_outputs.csv", "predictions.csv"]
+        (us / "reference_exclusions.json").write_text(json.dumps({"exclusions": []}))
+    for name in names:
+        rows = pd.read_csv(us / name, dtype=str, keep_default_na=False)
+        rows[rows["scenario_id"] != "s2"].to_csv(us / name, index=False)
+    pin = _write_sidecar(us / "reference_outputs.csv")
+    with pytest.raises(ValueError, match=r"name other households: \['s2'\]"):
+        export_country(us, reference_digest=pin)
+    assert not (us / "data.json").exists()
+
+
+def test_a_household_the_output_set_empties_stops_the_export(tmp_path, monkeypatch):
+    """MOCK: s2 has outputs from outside the headline set alone. The export leaves
+    those out, and would then list s2 with no score."""
+    from policybench.full_run_export import build_country
+
+    monkeypatch.delenv(REASONING_EFFORT_OVERRIDE_ENV, raising=False)
+    us = write_run(tmp_path / "run", 1, "us")
+    (us / "reference_exclusions.json").write_text(json.dumps({"exclusions": []}))
+    whole, _ = build_country(us, provenance=False)
+    assert set(whole["scenarios"]) == {"s0", "s1", "s2"}
+    for name in ("reference_outputs.csv", "predictions.csv"):
+        rows = pd.read_csv(us / name, dtype=str, keep_default_na=False)
+        last = rows["scenario_id"] == "s2"
+        rows.loc[last, "variable"] = "MOCK_" + rows.loc[last, "variable"]
+        rows.to_csv(us / name, index=False)
+    with pytest.raises(ValueError, match=r"No scored output with a weight.*\['s2'\]"):
+        build_country(us, provenance=False)
+
+
+def test_an_audit_leaves_the_saved_answers_as_they_are(tmp_path):
+    """MOCK: the combined file has six models, and one has a file of its own. Only an
+    export puts the files together."""
+    from policybench import annotation_validation, case_annotations
+    from policybench.audit import build_audit_cases
+
+    us = write_run(tmp_path / "run", 1, "us")
+    combined = us / "predictions.csv"
+    rows = pd.read_csv(combined, dtype=str, keep_default_na=False)
+    (us / "by_model").mkdir()
+    rows[rows["model"] == "m0"].to_csv(us / "by_model" / "m0.csv", index=False)
+    before = combined.read_bytes()
+    for reader in (
+        annotation_validation.validate_run_audit,
+        annotation_validation.wrong_prediction_rows,
+        case_annotations.wrong_prediction_rows,
+        build_audit_cases,
+    ):
+        reader(us)
+        assert combined.read_bytes() == before
 
 
 def test_export_country_rejects_a_legacy_sidecar_without_a_digest_pin(tmp_path):
@@ -910,7 +1411,8 @@ def _write_ssi_exclusion(country_dir, scenario_id):
     )
 
 
-def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
+def test_export_country_takes_an_exclusion_id_as_written(tmp_path, monkeypatch):
+    """A household called NA is NA, and an exclusion of <NA> is of another one."""
     import hashlib
 
     from policybench.full_run_export import export_country
@@ -929,7 +1431,7 @@ def test_export_country_rejects_coerced_exclusion_id(tmp_path, monkeypatch):
     _write_ssi_exclusion(country_dir, "<NA>")
     pin = hashlib.sha256(reference.read_bytes()).hexdigest()
 
-    with pytest.raises(ReferenceExclusionError, match="was parsed as"):
+    with pytest.raises(ReferenceExclusionError, match="'<NA>', 'ssi'.*not a reference"):
         export_country(country_dir, reference_digest=pin)
 
 

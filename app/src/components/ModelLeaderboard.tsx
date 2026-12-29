@@ -16,6 +16,10 @@ import {
 import ProviderMark from "./ProviderMark";
 import { ProgramFilterPanel } from "./ProgramFilterDropdown";
 import { programIsActive, type ProgramOption } from "../lib/programFilters";
+import {
+  SEVERAL_ANSWERS_RULE,
+  acceptsSeveralAnswers,
+} from "../lib/acceptedReadings";
 import { leaderboardScores } from "../lib/leaderboardScores";
 import { wouldRank } from "../lib/wouldRank";
 import { isCurrentBoard, modelPageHref } from "../lib/boardScope";
@@ -38,6 +42,7 @@ import {
   jsonContractClaudeModels,
   numberWord,
 } from "../lib/servingConfig";
+import { EFFORT_HELP, effortLabel, effortPhrase } from "../lib/claudeEffort";
 import {
   SENSITIVITY_VIEWS,
   modelScoresForView,
@@ -87,16 +92,37 @@ const costHelp =
 
 type ScoringMode = "exact" | "within1pct" | "continuous";
 
+/** What the reference filters go by on a board that accepts several answers. */
+const REFERENCE_FILTER_RULE =
+  "Where we accept several answers, the filter goes by the reference alone. A model can be scored there on another accepted answer, which may be zero where the reference isn't, or the other way round.";
+
 /** The rule behind each scoring button, in the board's currency. */
-export function scoringHelp(mode: ScoringMode, currencySymbol: string): string {
-  const flags = "Eligibility flags must match.";
+export function scoringHelp(
+  mode: ScoringMode,
+  currencySymbol: string,
+  severalAccepted = false,
+): string {
+  const flags = severalAccepted
+    ? `Eligibility flags must match. ${SEVERAL_ANSWERS_RULE}`
+    : "Eligibility flags must match.";
+  const [target, itself] = severalAccepted
+    ? ["the accepted amount the model is scored on", "that amount"]
+    : ["the PolicyEngine reference", "the reference"];
   if (mode === "exact") {
-    return `An amount counts when it is within ${currencySymbol}1 of the PolicyEngine reference. ${flags}`;
+    return `An amount counts when it is within ${currencySymbol}1 of ${target}. ${flags}`;
   }
   if (mode === "within1pct") {
-    return `An amount counts when it is within 1% of the PolicyEngine reference, or within ${currencySymbol}1 when the reference is zero. Below ${currencySymbol}100 this is stricter than Exact: an answer of 13 against 12.78 passes Exact and misses here. ${flags}`;
+    return `An amount counts when it is within 1% of ${target}, or within ${currencySymbol}1 when ${itself} is zero. For nonzero amounts below ${currencySymbol}100 this is stricter than Exact: an answer of 13 against 12.78 passes Exact and misses here. ${flags}`;
   }
-  return `An amount earns partial credit by its relative error. When the reference is zero, only an answer of zero counts. ${flags}`;
+  return severalAccepted
+    ? `An amount earns partial credit by its relative error from ${target}. When ${itself} is zero, only an answer of zero counts. ${flags}`
+    : `An amount earns partial credit by its relative error. When the reference is zero, only an answer of zero counts. ${flags}`;
+}
+
+/** The formula behind the Continuous button. */
+export function continuousHelp(severalAccepted: boolean): string {
+  const target = severalAccepted ? "target" : "reference";
+  return `Bounded score: amount outputs use max(0, 1 - |prediction - ${target}| / |${target}|), clipped to [0, 1], with exact-zero handling when the ${target} is zero; boolean variables require exact 0/1 matching. Awards partial credit for close amount answers; useful for tracking conceptual progress while exact rates remain low.${severalAccepted ? ` The target is the accepted amount the model is scored on. ${SEVERAL_ANSWERS_RULE}` : ""}`;
 }
 
 function fmtCost(usd: number | null | undefined, digits: number) {
@@ -113,11 +139,12 @@ function runCosts(stat: ModelStat) {
   };
 }
 
-/** Costs and release date on one line, for the narrow layout. */
-function mobileFacts(stat: ModelStat): string {
+/** Effort, costs and release date on one line, for the narrow layout. */
+function mobileFacts(stat: ModelStat, effort?: string): string {
   const { perHousehold, total } = runCosts(stat);
   const released = MODEL_RELEASE_DATES[stat.model];
   return [
+    effort,
     perHousehold && `${perHousehold} per household`,
     total && `${total} total`,
     !perHousehold && !total && "cost not recorded",
@@ -167,6 +194,7 @@ export default function ModelLeaderboard({
   onToggleProgram: (variable: string) => void;
   onSelectOnlyProgram: (variable: string) => void;
 }) {
+  const severalAccepted = acceptsSeveralAnswers(data);
   const [sensitivityView, setSensitivityView] =
     useState<SensitivityViewId>("household");
   // Headline scoring defaults to "exact": within one currency unit for
@@ -348,7 +376,12 @@ export default function ModelLeaderboard({
             are older models that don&apos;t think by default.{" "}
             {forcedToolRejectingClaudeLabels}{" "}
             reject forced calls, so PolicyBench selects JSON answers for them, and
-            they still think.
+            they still think. PolicyBench sends no model an effort setting, so
+            each of these runs at Anthropic&apos;s default:{" "}
+            {`${effortPhrase(
+              jsonContractClaudeModels(),
+              (model) => MODEL_LABELS[model] ?? model,
+            )}.`}
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
             We re-ran {numberWord(reruns)} Claude rows with{" "}
@@ -477,7 +510,10 @@ export default function ModelLeaderboard({
                       ) : null}
                     </div>
                     <div className="mt-1.5 pl-[26px] font-[family-name:var(--font-mono)] text-[11px] text-text-muted">
-                      {mobileFacts(m)}
+                      {mobileFacts(
+                        m,
+                        showSensitivity ? effortLabel(m.model) : undefined,
+                      )}
                     </div>
                   </div>
 
@@ -520,6 +556,14 @@ export default function ModelLeaderboard({
                         baseNoTools,
                       )}
                     />
+                  ) : null}
+                  {showSensitivity && effortLabel(m.model) ? (
+                    <span
+                      className="shrink-0 text-[11px] text-text-muted"
+                      title={EFFORT_HELP}
+                    >
+                      {effortLabel(m.model)}
+                    </span>
                   ) : null}
                 </div>
 
@@ -636,16 +680,16 @@ export default function ModelLeaderboard({
             >
               {(
                 [
-                  ["exact", "Exact", scoringHelp("exact", currencySymbol)],
+                  ["exact", "Exact", scoringHelp("exact", currencySymbol, severalAccepted)],
                   [
                     "within1pct",
                     "Within 1%",
-                    scoringHelp("within1pct", currencySymbol),
+                    scoringHelp("within1pct", currencySymbol, severalAccepted),
                   ],
                   [
                     "continuous",
                     "Continuous",
-                    "Bounded score: amount outputs use max(0, 1 - |prediction - reference| / |reference|), clipped to [0, 1], with exact-zero handling when the reference is zero; boolean variables require exact 0/1 matching. Awards partial credit for close amount answers; useful for tracking conceptual progress while exact rates remain low.",
+                    continuousHelp(severalAccepted),
                   ],
                 ] as const
               ).map(([id, label, description]) => {
@@ -669,7 +713,7 @@ export default function ModelLeaderboard({
               })}
             </div>
             <span className="text-[11px] text-text-muted">
-              {scoringHelp(scoringMode, currencySymbol)}
+              {scoringHelp(scoringMode, currencySymbol, severalAccepted)}
             </span>
           </div>
 
@@ -695,12 +739,16 @@ export default function ModelLeaderboard({
                   [
                     "positives",
                     "Positives only",
-                    "Restrict to cases where the PolicyEngine reference is nonzero (the household receives the benefit or owes the tax). Most references are zero, so this filter keeps only the amounts a model has to compute.",
+                    severalAccepted
+                      ? `Restrict to outputs whose reference is nonzero. Most references are zero. ${REFERENCE_FILTER_RULE}`
+                      : "Restrict to cases where the PolicyEngine reference is nonzero (the household receives the benefit or owes the tax). Most references are zero, so this filter keeps only the amounts a model has to compute.",
                   ],
                   [
                     "zeros",
                     "Zeros only",
-                    "Restrict to cases where the PolicyEngine reference is zero (no benefit, no tax). Measures eligibility hedging — does the model correctly say zero when it should?",
+                    severalAccepted
+                      ? `Restrict to outputs whose reference is zero. ${REFERENCE_FILTER_RULE}`
+                      : "Restrict to cases where the PolicyEngine reference is zero (no benefit, no tax). Measures eligibility hedging — does the model correctly say zero when it should?",
                   ],
                 ] as const
               ).map(([id, label, description]) => {

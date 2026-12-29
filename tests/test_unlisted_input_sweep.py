@@ -17,17 +17,20 @@ import json
 import os
 import re
 from enum import Enum
+from fractions import Fraction
+from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from policybench import output_scope
 from policybench import unlisted_input_sweep as sweep
+from policybench.reference_readings import ReferenceReadingError
 from policybench.scenarios import (
     Person,
     Scenario,
@@ -36,7 +39,10 @@ from policybench.scenarios import (
     scenario_to_dict,
 )
 from policybench.unlisted_input_sweep import _package_sha256 as real_package_sha256
+from tests import release_20261220
 
+ROOT = Path(__file__).resolve().parents[1]
+RELEASE_AUDIT = ROOT / "reference_audit/2026-12-22-engine-upgrade"
 YEAR = "2026"
 INCOME_TAX_STATES = {"MD", "CA"}
 NO_LOCAL_SALES_TAX_STATES = {"CT"}
@@ -582,10 +588,15 @@ def test_amount_moves_only_past_the_dollar_tolerance():
     assert sweep.output_moved(100.0, 98.99, binary=False)
 
 
-def test_flag_moves_only_when_it_flips():
+def test_a_flag_is_never_rounded():
     assert sweep.output_moved(0.0, 1.0, binary=True)
     assert not sweep.output_moved(1.0, 1.0, binary=True)
-    assert not sweep.output_moved(1.0, 0.9, binary=True)
+    assert sweep.output_moved(1.0, 0.9, binary=True)
+    assert not sweep.reproduces(0.0, 0.4, binary=True)
+    assert sweep.reproduces(1.0, 1.0, binary=True)
+    for value, fits in ((0.0, True), (1.0, True), (0.4, False), (2.0, False)):
+        assert sweep.is_answer("head_medicare_eligible", value) is fits
+        assert sweep.is_answer("snap", value)
 
 
 amounts = st.floats(min_value=-1e7, max_value=1e7, allow_nan=False)
@@ -593,13 +604,17 @@ amounts = st.floats(min_value=-1e7, max_value=1e7, allow_nan=False)
 
 @settings(max_examples=200, deadline=None)
 @given(a=amounts, b=amounts, binary=st.booleans())
+@example(a=2.64, b=1.64, binary=False)
+@example(a=1.0, b=-1e-300, binary=False)
 def test_moves_are_symmetric_and_never_reflexive(a, b, binary):
     assert sweep.output_moved(a, b, binary=binary) == sweep.output_moved(
         b, a, binary=binary
     )
     assert not sweep.output_moved(a, a, binary=binary)
     if not binary:
-        assert sweep.output_moved(a, b, binary=False) == (abs(a - b) > 1.0)
+        # By the numbers as they are written: two floats' difference is rounded.
+        apart = abs(Fraction(repr(a)) - Fraction(repr(b)))
+        assert sweep.output_moved(a, b, binary=False) == (apart > 1)
 
 
 def test_binary_outputs_follow_the_spec_metric_type():
@@ -692,15 +707,19 @@ def test_acknowledged_moves_are_scored_outputs_awaiting_a_ruling():
             "exclusions"
         ]
     }
+    meta = json.loads((run / "reference_outputs.csv.meta.json").read_text())
+    from_law = sweep.law_engine_values(meta, excluded)
     for (sid, variable, estimate, _), entry in acknowledgements.items():
         assert (sid, variable) in outputs
         assert (sid, variable) not in excluded, (sid, variable)
         assert estimate == "*" or estimate in sweep.ESTIMATES_BY_ID
         # Each names who rules: a decision id, or the PolicyBench hub.
-        assert re.match(r"pending (d\d+|PolicyBench hub)\b", entry["status"]), entry[
-            "status"
-        ]
-        assert entry.get("note"), (sid, variable)
+        assert re.match(
+            r"(pending (d\d+|PolicyBench hub)|ruled d\d+)\b", entry["status"]
+        ), entry["status"]
+        # A ruling on what the law gives is spent once the engine gives it too.
+        if entry["status"].startswith("ruled"):
+            assert (sid, variable) in from_law, (sid, variable)
 
 
 def test_registered_person_inputs_never_reach_a_prompt():
@@ -1709,7 +1728,8 @@ def test_evaluate_marks_scored_excluded_and_acknowledged_moves():
         },
         ("s2", FED): {"reason_code": "reference_engine_defect"},
     }
-    acknowledgements = {("s3", FED, "county", "*"): {"status": "pending d999"}}
+    known = {"status": "pending d999", "note": "The county awaits a ruling."}
+    acknowledgements = {("s3", FED, "county", "*"): known}
     report = sweep.evaluate(results, frame(results), exclusions, acknowledgements)
     moves = report.moves.set_index(["scenario_id", "variable"])
     assert moves.loc[("s1", FED), "status"] == "scored"
@@ -1725,6 +1745,7 @@ def test_evaluate_marks_scored_excluded_and_acknowledged_moves():
     assert report.summary["counts"] == {
         "scored": 1,
         "acknowledged": 1,
+        "accepted": 0,
         "prompt_rules_out": 1,
         "excluded_same_input": 1,
         "excluded_other_reason": 1,
@@ -1736,6 +1757,321 @@ def test_evaluate_marks_scored_excluded_and_acknowledged_moves():
     assert (
         sweep.exit_code(report.summary, strict=True, allow_baseline_mismatch=False) == 2
     )
+
+
+def test_evaluate_marks_moves_to_an_accepted_answer():
+    """An answer on one of the listed readings counts, so its move needs no record."""
+    moves = {FED: 1_400.0, STATE: 700.0, "head_medicaid_eligible": 1.0}
+    base = {FED: 1_000.0, STATE: 500.0, "head_medicaid_eligible": 0.0}
+    results = [
+        result_for(s, base, [reading("state_withheld_income_tax", "zero", moves)])
+        for s in ("s1", "s2")
+    ]
+    outputs = [FED, "head_medicaid_eligible"]
+    accepted = {
+        "s1": sweep.AcceptedRows(outputs, [[1_000.0, 0.0], [1_401.0, 1.0]]),
+        "s2": sweep.AcceptedRows(outputs, [[1_000.0, 0.0], [1_401.01, 1.0]]),
+    }
+    # The record says nothing of the state tax, so nothing clears until it is settled.
+    report = sweep.evaluate(results, frame(results), {}, accepted=accepted)
+    assert set(report.moves["status"]) == {"scored"}
+    note = {"status": "pending d1234", "note": "x"}
+    known = {(s, STATE, "*", "*"): note for s in ("s1", "s2")}
+    report = sweep.evaluate(results, frame(results), {}, known, accepted=accepted)
+    status = report.moves.set_index(["scenario_id", "variable"])["status"]
+    assert status["s1", FED] == status["s1", "head_medicaid_eligible"] == "accepted"
+    assert status["s1", STATE] == status["s2", STATE] == "acknowledged"
+    # $1.01 from the nearest listed amount.
+    assert status["s2", FED] == status["s2", "head_medicaid_eligible"] == "scored"
+    assert report.summary["counts"]["accepted"] == 2
+    assert report.summary["counts"]["scored"] == 2
+
+
+@pytest.mark.parametrize(
+    ("moves", "status"),
+    [
+        ({FED: 200.0, STATE: 200.0}, ["accepted", "accepted"]),
+        # Each answer is on the list, and no reading has both.
+        ({FED: 200.0, STATE: 100.0}, ["scored"]),
+        ({FED: 100.0, STATE: 200.0}, ["scored"]),
+        # Unmoved is within the tolerance: here it still has to fit the same row.
+        ({FED: 200.0, STATE: 101.0}, ["scored"]),
+        ({FED: 200.6, STATE: 199.4}, ["accepted", "accepted"]),
+    ],
+)
+def test_one_accepted_combination_has_to_have_all_of_a_readings_answers(moves, status):
+    base = {FED: 100.0, STATE: 100.0}
+    results = [
+        result_for("s1", base, [reading("state_withheld_income_tax", "zero", moves)])
+    ]
+    accepted = {
+        "s1": sweep.AcceptedRows([FED, STATE], [[100.0, 100.0], [200.0, 200.0]])
+    }
+    report = sweep.evaluate(results, frame(results), {}, accepted=accepted)
+    assert list(report.moves["status"]) == status
+    code = sweep.exit_code(report.summary, strict=True, allow_baseline_mismatch=False)
+    assert code == (2 if "scored" in status else 0)
+
+
+@pytest.mark.parametrize(
+    ("beside", "status"), [(100.9, "accepted"), (101.0005, "scored")]
+)
+def test_an_output_with_one_answer_has_to_be_right_beside_the_list(beside, status):
+    """Within the tolerance of the engine's own $100.0005, $101.0005 is no move. It
+    misses the published $100, so no model that answers so is right on everything."""
+    base, moves = {FED: 100.0, STATE: 100.0005}, {FED: 200.0, STATE: beside}
+    results = [
+        result_for("s1", base, [reading("state_withheld_income_tax", "zero", moves)])
+    ]
+    published = pd.Series({("s1", FED): 100.0, ("s1", STATE): 100.0})
+    accepted = {"s1": sweep.AcceptedRows([FED], [[100.0], [200.0]])}
+
+    def statuses(exclusions=None, acknowledged=None):
+        report = sweep.evaluate(
+            results, published, exclusions or {}, acknowledged, accepted=accepted
+        )
+        return list(report.moves["status"])
+
+    assert statuses() == [status]
+    excluded = {("s1", STATE): {"reason_code": "reference_engine_defect"}}
+    assert statuses(excluded) == ["accepted"]
+
+
+def test_a_reading_that_lacks_an_output_clears_nothing():
+    """What it doesn't say of the state tax can't be right, so its federal tax is no
+    accepted answer, and the sweep fails and names what is missing."""
+    accepted = {"s1": sweep.AcceptedRows([FED], [[100.0], [200.0]])}
+
+    def swept(outputs, **more):
+        entry = {**reading("state_withheld_income_tax", "zero", outputs), **more}
+        results = [result_for("s1", {FED: 100.0, STATE: 100.0}, [entry])]
+        summary = sweep.evaluate(results, frame(results), {}, accepted=accepted).summary
+        code = sweep.exit_code(summary, strict=True, allow_baseline_mismatch=True)
+        missing = [
+            (entry["variable"], entry["value"], entry["reading"])
+            for entry in summary["nonfinite_values"]
+        ]
+        counts = {k: v for k, v in summary["counts"].items() if v}
+        return counts, missing, code
+
+    assert swept({FED: 200.0, STATE: 100.0}) == ({"accepted": 1}, [], 0)
+    lacks_state = (STATE, "missing", "zero")
+    assert swept({FED: 200.0}) == ({"scored": 1}, [lacks_state], 1)
+    both = [(FED, "missing", "zero"), lacks_state]
+    for nothing in ({}, None):
+        assert swept(nothing, noop=False) == ({}, both, 1)
+    # One that changes nothing in the household isn't simulated.
+    assert swept(None) == ({}, [], 0)
+
+
+def test_a_move_is_measured_as_an_answer_is():
+    for one, other, moved in (
+        (1.64, 2.64, False),
+        (255.26, 256.26, False),
+        (100.0, 101.0000001, True),
+        (0.0, 1.0, False),
+        (float("nan"), 1.0, True),
+    ):
+        assert sweep.output_moved(one, other, binary=False) is moved
+        assert sweep.output_moved(other, one, binary=False) is moved
+
+
+def test_only_an_acknowledged_move_is_left_out_of_the_comparison():
+    """An output that didn't move is compared whatever the list says. One the reading
+    doesn't give fits no combination. What a locality flag moved is compared too: it
+    has to be on the same row as the rest."""
+    base, moves = {FED: 100.0, STATE: 100.0}, {FED: 200.0, STATE: 700.0}
+    accepted = {
+        "s1": sweep.AcceptedRows([FED, STATE], [[100.0, 100.0], [200.0, 200.0]])
+    }
+    one = reading("state_withheld_income_tax", "zero", moves)
+    note = {"status": "pending d1234", "note": "x"}
+    known = {("s1", STATE, "state_withheld_income_tax", "*"): note}
+
+    def statuses(entry, acknowledged):
+        results = [result_for("s1", base, [entry])]
+        report = sweep.evaluate(
+            results, frame(results), {}, acknowledged, accepted=accepted
+        )
+        return dict(zip(report.moves["variable"], report.moves["status"], strict=True))
+
+    assert statuses(one, {}) == {FED: "scored", STATE: "scored"}
+    assert statuses(one, known) == {FED: "accepted", STATE: "acknowledged"}
+    for still in (100.0, 100.4):
+        stays = {**one, "outputs": {FED: 200.0, STATE: still}}
+        assert statuses(stays, known) == {FED: "scored"}
+        every = {("s1", STATE, "*", "*"): note}
+        assert statuses(stays, every) == {FED: "scored"}
+    local = {**one, "localities": ["in_nyc"], "locality_outputs": [STATE]}
+    assert statuses(local, {}) == {FED: "scored", STATE: "prompt_rules_out"}
+    # Both amounts are on one row: the list accepts a household that lives there.
+    local = {**local, "outputs": {FED: 200.0, STATE: 200.0}}
+    assert statuses(local, {}) == {FED: "accepted", STATE: "prompt_rules_out"}
+    short = {**one, "outputs": {FED: 200.0}}
+    assert statuses(short, {}) == {FED: "scored"}
+
+
+def test_evaluate_holds_a_reference_taken_from_the_law_to_the_engines_value():
+    """The swept system has to give the engine's value. A move of that output needs a
+    reason of its own: nobody has worked out what the law adds under the reading."""
+    base, moves = {FED: 1_000.0, STATE: 100.0}, {FED: 1_400.0, STATE: 200.0}
+    results = [
+        result_for("s1", base, [reading("state_withheld_income_tax", "zero", moves)])
+    ]
+    published = pd.Series({("s1", FED): 1_945.0, ("s1", STATE): 100.0})
+    rows = [[1_945.0, 100.0], [2_345.0, 200.0]]
+    accepted = {"s1": sweep.AcceptedRows([FED, STATE], rows)}
+    engine = {("s1", FED): 1_000.0}
+
+    def statuses(acknowledged=None):
+        report = sweep.evaluate(
+            results,
+            published,
+            {},
+            acknowledged,
+            engine_values=engine,
+            accepted=accepted,
+        )
+        assert not report.summary["baseline_scored_mismatches"]
+        assert report.baseline.set_index("variable")["reference"][FED] == 1_945.0
+        return dict(zip(report.moves["variable"], report.moves["status"], strict=True))
+
+    assert statuses() == {FED: "scored", STATE: "scored"}
+    note = {"status": "accepted d1234", "note": "26 U.S.C. 1 adds $945 here too"}
+    known = {("s1", FED, "state_withheld_income_tax", "*"): note}
+    assert statuses(known) == {FED: "acknowledged", STATE: "accepted"}
+    # A note is what clears it: an entry without one clears nothing.
+    known = {("s1", FED, "state_withheld_income_tax", "*"): {**note, "note": " "}}
+    assert statuses(known) == {FED: "scored", STATE: "scored"}
+    # However little the engine's value moves, the law's amount there isn't known.
+    known = {("s1", FED, "state_withheld_income_tax", "*"): note}
+    results[0]["readings"][0]["outputs"][FED] = 1_000.4
+    assert statuses() == {FED: "scored", STATE: "scored"}
+    assert statuses(known) == {FED: "acknowledged", STATE: "accepted"}
+    # Where it doesn't move at all, its reference has to be the row's.
+    results[0]["readings"][0]["outputs"][FED] = 1_000.0
+    assert statuses() == statuses(known) == {STATE: "scored"}
+    accepted = {"s1": sweep.AcceptedRows([FED, STATE], [rows[0], [1_945.0, 200.0]])}
+    assert statuses() == {STATE: "accepted"}
+    results[0]["readings"][0]["outputs"][FED] = 1_400.0
+    # Without the ruling's record the difference is a mismatch and the move is open.
+    plain = sweep.evaluate(results, published, {}, accepted=accepted)
+    assert len(plain.summary["baseline_scored_mismatches"]) == 1
+    assert set(plain.moves["status"]) == {"scored"}
+
+
+@pytest.mark.parametrize("listed", [[], [FED], [FED, STATE]])
+def test_a_reference_taken_from_the_law_never_moves_unseen(listed):
+    """Whether it accepts several amounts, one beside an output with several, or one
+    in a household that lists none, 80 cents need a note."""
+    rows = {FED: (100.0, 200.0), STATE: (100.0, 101.5)}
+    accepted = {}
+    if listed:
+        table = list(zip(*(rows[v] for v in listed), strict=True))
+        accepted["s1"] = sweep.AcceptedRows(listed, table)
+    published = pd.Series({("s1", FED): 100.0, ("s1", STATE): 100.0})
+    note = {"status": "ruled d1234", "note": "The law adds $50 here too."}
+    known = {("s1", STATE, "*", "*"): note}
+
+    def swept(outputs, acknowledged=None, **more):
+        entry = {**reading("state_withheld_income_tax", "zero", outputs), **more}
+        report = sweep.evaluate(
+            [result_for("s1", {FED: 100.0, STATE: 50.0}, [entry])],
+            published,
+            {},
+            acknowledged,
+            engine_values={("s1", STATE): 50.0},
+            accepted=accepted,
+        )
+        status = dict(
+            zip(report.moves["variable"], report.moves["status"], strict=True)
+        )
+        return status, sweep.exit_code(
+            report.summary, strict=True, allow_baseline_mismatch=False
+        )
+
+    both, alone = {FED: 200.0, STATE: 50.8}, {FED: 100.0, STATE: 50.8}
+    assert swept(both) == ({FED: "scored", STATE: "scored"}, 2)
+    assert swept(alone) == ({STATE: "scored"}, 2)
+    assert swept(alone, known) == ({STATE: "acknowledged"}, 0)
+    fed, code = ("accepted", 0) if listed else ("scored", 2)
+    assert swept(both, known) == ({FED: fed, STATE: "acknowledged"}, code)
+    local = {"localities": ["in_nyc"], "locality_outputs": [STATE]}
+    assert swept({FED: 100.0, STATE: 90.0}, **local) == ({STATE: "scored"}, 2)
+    assert swept({FED: 100.0, STATE: 50.0}) == ({}, 0)
+
+
+def test_law_engine_values_come_from_the_standing_corrections():
+    def change(variable, **more):
+        return {
+            "scenario_id": "s1",
+            "variable": variable,
+            "to": 5.0,
+            "authorities": ["26 U.S.C. 1"],
+            **more,
+        }
+
+    meta = {
+        "revisions": [
+            {"kind": "engine_upgrade", "changed": [change("snap", engine_value=9.0)]},
+            {
+                "kind": "engine_upgrade",
+                "changed": [
+                    change(FED, engine_value=4.0),
+                    change(STATE),
+                    change("ssi", engine_value=3.0),
+                ],
+            },
+        ]
+    }
+    assert sweep.law_engine_values(meta, [("s1", "ssi")]) == {("s1", FED): 4.0}
+    assert sweep.law_engine_values({}, []) == {}
+
+
+def test_accepted_rows_read_the_runs_record(tmp_path):
+    assert sweep.accepted_rows(tmp_path) == {}
+    record = {
+        "households": [
+            {
+                "scenario_id": "s1",
+                "facts": [
+                    {
+                        "fact": "Who paid the premium isn't stated.",
+                        "outputs": [FED],
+                        "readings": [
+                            {"text": "The employer", "source": "26 U.S.C. 106(a)"},
+                            {"text": "The worker", "source": "26 U.S.C. 213"},
+                        ],
+                    }
+                ],
+                "outputs": [FED],
+                "rows": [
+                    {"readings": [0], "values": [1_000.0]},
+                    {"readings": [1], "values": [900.0]},
+                ],
+            }
+        ]
+    }
+    path = tmp_path / "reference_readings.json"
+    path.write_text(json.dumps(record))
+    # A record the references being swept don't name is no record of theirs.
+    with pytest.raises(ReferenceReadingError, match="names no record"):
+        sweep.accepted_rows(tmp_path)
+    named = {
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "households": 1,
+        "outputs": 1,
+    }
+    meta = {"revisions": [{"accepted_readings": named}]}
+    (rows,) = sweep.accepted_rows(tmp_path, meta).values()
+    assert rows.outputs == (FED,)
+    assert rows.has({FED: 900.0}) and rows.has({FED: 1_001.0})
+    assert not rows.has({FED: 950.0}) and not rows.has({})
+    (tmp_path / "reference_outputs.csv.meta.json").write_text(json.dumps(meta))
+    assert set(sweep.accepted_rows(tmp_path)) == {"s1"}
+    path.unlink()
+    with pytest.raises(ReferenceReadingError, match="is missing"):
+        sweep.accepted_rows(tmp_path, meta)
 
 
 def test_evaluate_flags_baseline_mismatches_on_scored_outputs_only():
@@ -1790,6 +2126,24 @@ def test_nonfinite_outputs_always_fail_the_gate(bad, source, excluded, variable)
         assert invalid["reading"] == "zero"
     for allow in (True, False):
         assert sweep.exit_code(summary, strict=True, allow_baseline_mismatch=allow) == 1
+
+
+@pytest.mark.parametrize("source", ["baseline", "reading"])
+@pytest.mark.parametrize("bad", [0.4, 0.6, 2.0, -1.0])
+def test_a_flag_other_than_zero_or_one_fails_the_gate(bad, source):
+    flag = "head_medicare_eligible"
+    base, value = (bad, 0.0) if source == "baseline" else (0.0, bad)
+    entry = reading("local_sales_tax", "zero", {flag: value})
+    result = result_for("s1", {flag: base}, [entry])
+    report = sweep.evaluate([result], pd.Series({("s1", flag): 0.0}), {})
+    (invalid,) = report.summary["nonfinite_values"]
+    assert (invalid["source"], invalid["value"]) == (source, str(bad))
+    assert report.moves.empty
+    for allow in (True, False):
+        code = sweep.exit_code(
+            report.summary, strict=False, allow_baseline_mismatch=allow
+        )
+        assert code == 1
 
 
 @pytest.mark.parametrize("amount", [np.inf, np.float32(np.inf)])
@@ -1872,10 +2226,9 @@ def test_exclusion_rejects_partial_prose_matches(estimate, text):
 
 
 def test_exact_estimates_named_by_frozen_exclusions():
-    """Check all records, including those naming multiple estimates or none."""
-    root = Path(__file__).resolve().parents[1]
-    run = root / sweep.DEFAULT_RUN_DIR
-    records = json.loads((run / "reference_exclusions.json").read_text())["exclusions"]
+    """Check all records, including those naming multiple estimates or none. They are
+    release 20261220's: a later one returns those outputs to scoring."""
+    records = release_20261220.exclusions()
     assert len(records) == 143
     named = {
         (record["scenario_id"], record["variable"]): {
@@ -1930,6 +2283,7 @@ def test_acknowledgements_require_the_key_fields(tmp_path):
                         "variable": FED,
                         "estimate": "county",
                         "status": "pending",
+                        "note": "The county awaits a ruling.",
                     }
                 ]
             }
@@ -1944,6 +2298,21 @@ def test_acknowledgements_require_the_key_fields(tmp_path):
     assert sweep._acknowledgement_for(every, "s1", FED, "other", "x") == {
         "status": "pending d963"
     }
+
+
+@pytest.mark.parametrize("note", [True, 1, None, " ", "...", "\u200b", ["x"]])
+def test_an_acknowledgement_needs_a_note_in_words(tmp_path, note):
+    entry = {"scenario_id": "s1", "variable": FED, "estimate": "*", "status": "x"}
+    path = tmp_path / "ack.json"
+    for wordless in ({**entry, "note": note}, entry):
+        path.write_text(json.dumps({"acknowledged": [wordless]}))
+        with pytest.raises(SystemExit, match="needs a note in words"):
+            sweep.load_acknowledgements(path)
+        moved = reading("county", "each_county", {FED: 9.0})
+        results = [result_for("s1", {FED: 0.0}, [moved])]
+        known = {("s1", FED, "*", "*"): wordless}
+        report = sweep.evaluate(results, frame(results), {}, known)
+        assert list(report.moves["status"]) == ["scored"]
 
 
 def test_scope_lists_must_agree_across_workers():
@@ -2543,6 +2912,7 @@ def test_command_writes_every_artifact_and_gates_on_scored_moves(
                         "variable": row.variable,
                         "estimate": row.estimate,
                         "status": "pending",
+                        "note": "It awaits a ruling.",
                     }
                     for row in moves.itertuples()
                 ]
@@ -2602,9 +2972,10 @@ def test_resume_after_a_different_run_preserves_the_scored_move(tmp_path, monkey
         ("snap", "1e999"),
         ("withheld", "1e999"),
         ("withheld", "1" + "0" * 309),
+        ("a reading without its answer", ""),
     ],
 )
-def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, field, token):
+def test_an_invalid_checkpoint_is_simulated_again(tmp_path, monkeypatch, field, token):
     scenario = make_scenario()
     engine = make_engine()
     run = write_run(tmp_path, [scenario], engine, programs=["snap"])
@@ -2620,6 +2991,11 @@ def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, field, t
         net["trace"][0]["withheld"] = "broken"
     elif field == "snap":
         result["baseline"]["snap"] = "broken"
+    elif not token:
+        del readings_of(result, "state_withheld_income_tax", "net")[0]["outputs"][
+            "snap"
+        ]
+        saved["result_sha256"] = sweep._result_sha256(result)
     else:
         # Also reject overflow and invalid constants outside the scanned fields.
         result["seconds"] = "broken"
@@ -2628,6 +3004,77 @@ def test_nonfinite_checkpoint_is_simulated_again(tmp_path, monkeypatch, field, t
     assert sweep.run(args) == 0
     assert FakeSimulation.instances > before
     json.loads(checkpoint.read_text(), parse_constant=pytest.fail)
+
+
+def test_always_marks_the_readings_that_every_household_has():
+    """This one works its stated hours, and nothing else about it applies."""
+    head = {"is_tax_unit_head": True, "hours_worked_last_week": 40}
+    engine = make_engine(county_states=frozenset({"MD"}))
+    job = make_job(make_scenario(state="TX", head_inputs=head), combined=False)
+    given = sweep.sweep_household(job, engine)["readings"]
+    assert [(r["estimate"], r["reading"]) for r in given] == [
+        (estimate.id, reading.id)
+        for estimate in sweep.ESTIMATES
+        for reading in estimate.readings
+        if reading.always
+    ]
+
+
+@pytest.mark.parametrize(
+    ("estimates", "lost", "sealed"),
+    [
+        # Every household has these, whatever the saved file says of itself.
+        (["local_sales_tax"], "local_sales_tax", True),
+        (["local_sales_tax", "state_withheld_income_tax"], "local_sales_tax", True),
+        (["state_withheld_income_tax"], "state_withheld_income_tax", True),
+        # Not every household has these, but the saved sha256 is of one that did.
+        (["county"], "county", False),
+        (["weekly_hours_worked_before_lsr"], "weekly_hours_worked_before_lsr", False),
+        (
+            ["local_sales_tax", "state_withheld_income_tax"],
+            sweep.COMBINED_ESTIMATE,
+            False,
+        ),
+        # A reading that is there and doesn't say what it moved.
+        (["local_sales_tax"], None, False),
+    ],
+)
+def test_a_restored_household_has_every_reading_it_was_asked_for(
+    tmp_path, monkeypatch, estimates, lost, sealed
+):
+    """MOCK: any setting moves federal tax from $100 to $120. A saved household that
+    lost a reading is simulated again, so the move still stops --strict."""
+
+    class MovedTax(FakeSimulation):
+        def _v_income_tax_before_refundable_credits(self):
+            given = {*self.tax_unit, *self.household, *self.people[0]}
+            return np.array([120.0 if given & set(sweep.ESTIMATES_BY_ID) else 100.0])
+
+    engine = make_engine(MovedTax)
+    run = write_run(tmp_path, [make_scenario()], engine, programs=[FED])
+    out = tmp_path / "out"
+    options = [option for name in estimates for option in ("--estimate", name)]
+    args = sweep_args(run, out, *options, "--strict", "--resume")
+    monkeypatch.setattr(sweep, "build_engine", lambda _: (engine, None))
+
+    def exit_code_and_restored():
+        code = sweep.run(args)
+        summary = json.loads((out / "summary.json").read_text())
+        return code, summary["run"]["restored_households"]
+
+    assert exit_code_and_restored() == (2, 0)
+    assert exit_code_and_restored() == (2, 1)
+    path = out / "households" / "scenario_test.json"
+    saved = json.loads(path.read_text())
+    readings = saved["result"]["readings"]
+    if lost is None:
+        readings[0].update(noop=True, outputs=None)
+    else:
+        del readings[[reading["estimate"] for reading in readings].index(lost)]
+    if sealed:
+        saved["result_sha256"] = sweep._result_sha256(saved["result"])
+    path.write_text(json.dumps(saved))
+    assert exit_code_and_restored() == (2, 0)
 
 
 def test_checkpoint_write_rejects_nonfinite_metadata(tmp_path):
@@ -3037,6 +3484,150 @@ def test_command_resumes_from_the_households_a_stopped_run_saved(tmp_path, monke
     assert summary["reference_rows_not_recomputed"] == []
 
 
+def test_a_resumed_sweep_reuses_nothing_from_a_fix_that_rests_on_other_files(
+    tmp_path, monkeypatch, capsys
+):
+    """``<fix>_sources.py`` is asked before a saved household is read, with the
+    references' own sidecar and the hashes of the files being swept."""
+    from policybench.cli import main
+
+    engine = make_engine()
+    run = write_run(tmp_path, [make_scenario("scenario_b", "TX", income=1.0)], engine)
+    out, fixes = tmp_path / "out", tmp_path / "fixes"
+    fixes.mkdir()
+    (fixes / "one.py").write_text("reform = None\n")
+    pin = tmp_path / "pin.txt"
+    pin.write_text("first")
+    (fixes / "one_sources.py").write_text(
+        "from pathlib import Path\n"
+        "def sources(meta, swept):\n"
+        f"    text = Path({str(pin)!r}).read_text()\n"
+        "    if text == 'wrong':\n"
+        "        raise ValueError('another build')\n"
+        "    programs = str(len(meta['programs']))\n"
+        "    return {'pin.txt': text, 'programs': programs, **swept}\n"
+    )
+    swept = {
+        f"{name}_sha256": hashlib.sha256((run / file).read_bytes()).hexdigest()
+        for name, file in (
+            ("scenarios", "scenarios.csv"),
+            ("reference", "reference_outputs.csv"),
+            ("exclusions", "reference_exclusions.json"),
+        )
+    }
+    built = []
+
+    def counting_build(config):
+        built.append(config)
+        return engine, None
+
+    monkeypatch.setattr(sweep, "build_engine", counting_build)
+    argv = [*sweep_command(run, out), "--fix", str(fixes / "one.py"), "--resume"]
+    monkeypatch.setattr("sys.argv", argv)
+    for text, times in (("first", 1), ("first", 1), ("second", 2)):
+        pin.write_text(text)
+        main()
+        assert len(built) == times
+        summary = json.loads((out / "summary.json").read_text())["run"]
+        assert summary["fix_sources_sha256"] == {
+            "pin.txt": text,
+            "programs": str(len(PROGRAMS)),
+            **swept,
+        }
+    pin.write_text("wrong")
+    with pytest.raises(SystemExit, match="one_sources.py: another build"):
+        main()
+    assert len(built) == 2
+    assert sweep.fix_sources(tmp_path / "plain.py", {}, {}) == {}
+
+
+@pytest.mark.parametrize(
+    "fault", ["another amount", "another exclusion", "no exclusions"]
+)
+def test_a_release_sweep_takes_only_its_builds_references_and_exclusions(
+    tmp_path, monkeypatch, capsys, fault
+):
+    """The release's own ``board_release_sources.py``, on a MOCK build. The run keeps
+    the build's sidecar. One amount is a law's, so the baseline is held to the engine's
+    own value and would let any other through."""
+    import policybench
+    from policybench.cli import main
+
+    engine = make_engine()
+    run = write_run(tmp_path, [make_scenario("s1", "TX", income=1.0)], engine)
+    key, record = run / "reference_outputs.csv", run / "reference_exclusions.json"
+    rows = pd.read_csv(key).set_index("variable")
+    change = {
+        "scenario_id": "s1",
+        "variable": "snap",
+        "authorities": ["MOCK"],
+        "engine_value": rows.loc["snap", "value"],
+    }
+
+    def publish(amount):
+        rows.loc["snap", "value"] = amount
+        rows.reset_index().to_csv(key, index=False)
+
+    publish(change["engine_value"] + 12)
+    fixes, root = tmp_path / "fixes", tmp_path / "checkout"
+    fixes.mkdir()
+    (fixes / "one.py").write_text("reform = None\n")
+    source = RELEASE_AUDIT / "fixes/board_release_sources.py"
+    (fixes / "one_sources.py").write_bytes(source.read_bytes())
+    pins = {}
+    for name in ("build_references_upgrade.py", "board_exclusions.py"):
+        path = root / RELEASE_AUDIT.relative_to(ROOT) / "scripts" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+        pins[name] = hashlib.sha256(name.encode()).hexdigest()
+    revision = {
+        "kind": "engine_upgrade",
+        "engine_version": f"policyengine-us {version('policyengine-us')}",
+        "changed": [change],
+        "fix_modules": [],
+        "provenance": {
+            "builder_sha256": pins["build_references_upgrade.py"],
+            "importer_sha256": pins["board_exclusions.py"],
+            "harness": str(path.relative_to(root)),
+            "harness_sha256": pins["board_exclusions.py"],
+            "policyengine_core": version("policyengine-core"),
+        },
+    }
+    meta = {
+        "programs": PROGRAMS,
+        "reference_csv_sha256": hashlib.sha256(key.read_bytes()).hexdigest(),
+        "revisions": [revision],
+    }
+    Path(f"{key}.meta.json").write_text(json.dumps(meta))
+    build = path.parents[1] / "reference-build"
+    build.mkdir()
+    for file in (Path(f"{key}.meta.json"), record):
+        (build / file.name).write_bytes(file.read_bytes())
+    monkeypatch.setattr(policybench, "__file__", str(root / "policybench/__init__.py"))
+    built = []
+
+    def counting_build(config):
+        built.append(config)
+        return engine, None
+
+    monkeypatch.setattr(sweep, "build_engine", counting_build)
+    argv = [*sweep_command(run, tmp_path / "out"), "--fix", str(fixes / "one.py")]
+    monkeypatch.setattr("sys.argv", [*argv, "--resume"])
+    main()
+    assert len(built) == 1
+    if fault == "another amount":
+        publish(50_000.0)
+    elif fault == "another exclusion":
+        entry = {"scenario_id": "s1", "variable": "ssi", "reason_code": "MOCK"}
+        record.write_text(json.dumps({"exclusions": [entry]}))
+    else:
+        record.unlink()
+    what = "outputs.csv" if fault == "another amount" else "exclusions.json"
+    with pytest.raises(SystemExit, match=f"reference_{what} .* isn't the build's"):
+        main()
+    assert len(built) == 1
+
+
 @pytest.mark.parametrize("source", ["unplanned", "worker", "empty"])
 def test_command_fails_when_a_reference_row_is_not_recomputed(
     tmp_path, monkeypatch, capsys, source
@@ -3148,6 +3739,18 @@ def test_csv_overrides_hash_the_original_bytes(
     )
 
 
+def test_a_sweep_of_references_that_lost_their_record_is_refused(tmp_path):
+    """The sidecar the sweep reads is the one beside the references it is given."""
+    run = write_run(tmp_path, [make_scenario()], make_engine())
+    path = run / "reference_outputs.csv.meta.json"
+    named = {"sha256": "MOCK", "households": 1, "outputs": 1}
+    meta = json.loads(path.read_text())
+    meta["revisions"] = [{"accepted_readings": named}]
+    path.write_text(json.dumps(meta))
+    with pytest.raises(ReferenceReadingError, match="is missing, and the reference"):
+        sweep.run(sweep_args(run, tmp_path / "out"))
+
+
 @pytest.mark.parametrize(
     "filename, key",
     [
@@ -3156,7 +3759,7 @@ def test_csv_overrides_hash_the_original_bytes(
         ("reference_outputs.csv", "variable"),
     ],
 )
-@pytest.mark.parametrize("value", ["", "  \t ", "NaN", None])
+@pytest.mark.parametrize("value", ["", "  \t ", None])
 def test_missing_or_blank_identity_is_refused(tmp_path, filename, key, value):
     run = write_run(tmp_path, [make_scenario()], make_engine())
     path = run / filename
@@ -3333,7 +3936,6 @@ def test_command_rejects_a_run_without_its_reference(tmp_path, monkeypatch):
 # Real engine (slow)
 # ---------------------------------------------------------------------------
 
-ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "reference_audit/2026-12-18-engine-upgrade/fixes/board_release.py"
 SALES_TABLE = ROOT / "reference_audit/2026-09-22/fixes/r19_irs_sales_tax_2025.json"
 

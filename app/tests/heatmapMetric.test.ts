@@ -56,11 +56,12 @@ describe("program heatmap metric", () => {
 
   test("exact and bounded rates differ where partial credit is large", () => {
     const federal = fable51("federal_income_tax_before_refundable_credits");
-    expect(Math.round(heatmapValue(federal, "exact"))).toBe(93);
-    expect(Math.round(heatmapValue(federal, "score"))).toBe(98);
     const stateTax = fable51("state_income_tax_before_refundable_credits");
-    expect(Math.round(heatmapValue(stateTax, "exact"))).toBe(85);
-    expect(Math.round(heatmapValue(stateTax, "score"))).toBe(94);
+    for (const cell of [federal, stateTax]) {
+      expect(heatmapValue(cell, "exact")).toBe(cell.exact!);
+      expect(heatmapValue(cell, "score")).toBe(cell.score);
+      expect(cell.score - cell.exact!).toBeGreaterThan(3);
+    }
   });
 
   test("the rendered heatmap shows exact-match cells and says so", () => {
@@ -87,7 +88,6 @@ describe("program heatmap metric", () => {
     const boundedRates = entries.map((e) => Math.round(e.score)).sort((a, b) => a - b);
     expect(cells).toEqual(exactRates);
     expect(cells).not.toEqual(boundedRates);
-    expect(cells).toContain(93);
     expect(html).toContain('aria-pressed="true"');
   });
 
@@ -123,6 +123,19 @@ describe("program heatmap metric", () => {
     expect(averages.map((match) => match[1])).toEqual(["80", "79"]);
   });
 
+  test("a model with no readable answer reads as no answers, not 0%", () => {
+    const wrong = { ...fable51("snap"), model: "a", exact: 0, within1pct: 0, score: 0 };
+    const silent = { ...wrong, model: "b", mae: null, nParsed: 0, coverage: 0 };
+    const right = { ...wrong, model: "c", exact: 100 };
+    const html = renderHeatmap([wrong, silent, right]);
+    expect(html.match(/>0%<\/div>/g)).toHaveLength(1);
+    expect(html.match(/>No answers<\/div>/g)).toHaveLength(1);
+    // It still counts as a miss in the average.
+    expect(html).toContain(">33%</span>");
+    expect(html).toContain("The averages count it as 0%.");
+    expect(renderHeatmap([wrong, right])).not.toContain("No answers");
+  });
+
   test("metric help uses currency-neutral units and requires matching flags", () => {
     for (const { description } of HEATMAP_METRICS) {
       expect(description).not.toMatch(/\$|dollar/i);
@@ -146,13 +159,15 @@ describe("program heatmap metric", () => {
     expect(scorePrediction("self_employment_tax", "us", 0, 0.14)).toBe(0);
     expect(scorePrediction("self_employment_tax", "us", 0, 0)).toBe(1);
     const byId = Object.fromEntries(HEATMAP_METRICS.map((m) => [m.id, m.description]));
-    expect(byId.within1pct).toContain("within 1% of the reference");
+    expect(byId.within1pct).toContain("within 1% of the accepted amount");
     expect(byId.within1pct).toContain(
-      "within one currency unit when the reference is zero",
+      "within one currency unit when that amount is zero",
     );
     expect(byId.score).toContain(
-      "nonzero answer to a zero reference scores zero",
+      "nonzero answer scores zero when that amount is zero",
     );
-    expect(byId.exact).toContain("within one currency unit of the reference");
+    expect(byId.exact).toContain(
+      "within one currency unit of the accepted amount",
+    );
   });
 });
