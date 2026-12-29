@@ -1,16 +1,20 @@
 """Checks for data-driven manuscript values."""
 
+import ast
 import csv
 import functools
 import gzip
+import hashlib
 import io
 import json
+import math
 import re
 import subprocess
 import sys
 import tempfile
 from collections import Counter
 from copy import deepcopy
+from fractions import Fraction
 from pathlib import Path
 
 import pandas as pd
@@ -18,9 +22,13 @@ import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
+from policybench.accepted_engines import said as engines_said
 from policybench.analysis import model_cost_latency
+from policybench.audit import build_audit_cases
 from policybench.config import MODELS, PRICE_OVERRIDES_PER_1M
+from policybench.outside_review import APPROVED, reviewed_line
 from policybench.paper_results import (
+    FURTHER_DEFECT,
     INDETERMINATE,
     MODEL_DISPLAY_NAMES,
     MODEL_RELEASE_DATES,
@@ -32,17 +40,33 @@ from policybench.paper_results import (
     partition_review_sweep_moves,
     r,
 )
-from policybench.reference_exclusions import load_reference_exclusions
+from policybench.publication_check import COMPARED, STILL_NEWEST, still_newest
+from policybench.reference_exclusions import (
+    ENGINE_DEFECT,
+    LATER_LAW,
+    UNLISTED_INPUT,
+    load_reference_exclusions,
+)
+from policybench.reference_record import REASONS, is_correction
+from policybench.reviewed_files import (
+    FILENAME,
+    REPORT,
+    REVIEWED,
+    SENT,
+    in_checkout,
+)
+from policybench.saved_csv import read_csv
 from tests.second_engine_upgrade import (
     paper_results_for,
     release_20261006,
     with_second_upgrade,
 )
+from tests.test_accepted_readings_in_run import payload_for, write_run
 
 
 def test_frozen_roster_has_display_names_and_release_dates():
     roster = {row["model"] for row in r.model_stats}
-    assert len(roster) == 60
+    assert len(roster) == len(r.model_stats) == r.n_models
     assert "gpt-6.3-astra" in roster
     assert "gemini-helium" in roster
     assert set(MODEL_DISPLAY_NAMES) == roster
@@ -130,8 +154,7 @@ def test_model_display_names_match_app_and_figures():
         ("claude-sonnet-5.6", "Claude Sonnet 5.6"),
     ],
 )
-def test_claude_5_6_display_names_are_pending(model, name):
-    assert model not in MODEL_DISPLAY_NAMES
+def test_claude_5_6_has_its_names_and_release_date(model, name):
     assert r.model_name(model) == name
     assert MODEL_RELEASE_DATES[model] == "2026-12-21"
 
@@ -242,23 +265,21 @@ def test_app_release_dates_mirror_the_paper_registry():
     assert MODEL_RELEASE_DATES["deepseek-v4.1-flash"] == "2026-09-10"
 
 
+def _scored_rows(release: PaperResults) -> list[tuple[str, str, str, dict]]:
+    """Every (model, household, output, row) that the frozen payload scores."""
+    return [
+        (model, scenario_id, variable, row)
+        for scenario_id, outputs in release.dashboard["scenarioPredictions"].items()
+        for variable, models in outputs.items()
+        for model, row in models.items()
+        if row.get("scored") is not False
+    ]
+
+
 def test_parse_contract_failure_counts_come_from_frozen_dashboard():
-    # Release 20260930's 652 (Kimi K2.6 390, GLM-5.2 133) less the eight on
-    # the outputs the 2026-10-05 review excluded (seven Kimi K2.6, one GLM-5.2;
-    # test_the_review_moves_the_paper_counts_by_its_eight_outputs_alone): 644
-    # in release 20261006 (Kimi K2.6 383, GLM-5.2 132, GLM-5.3 71, Kimi K3
-    # 58). Release 20261010's eight new exclusions take out four (Kimi K2.6)
-    # and the 14 outputs its engine upgrade returns to scoring bring back 19
-    # (Kimi K2.6 11, GLM-5.2 four, GLM-5.3 two, Kimi K3 two): 659. Claude
-    # Haiku 5.5 parsed every answer. Release 20261013's ten outputs the 2.41.0
-    # upgrade returns to scoring bring back 10 (Kimi K2.6 seven, GLM-5.3 two,
-    # Kimi K3 one): 669. Muse Wonder parsed every answer, and so did Gemini 4
-    # Argon, Muse Spark 1.3 and GPT-6.1 Terra; release 20261027's four changed
-    # references are answered by every model. Claude Fable 5.2 parsed every
-    # answer, and release 20261111's exclusion of scenario_122's state
-    # refundable credits (decision d2180) takes out Kimi K2.6's parse failure
-    # there: 668.
-    assert r.parse_contract_failure_counts == Counter(
+    # Release 20261220 had 576 of 110,460 scored answers (60 models x 1,841 outputs).
+    earlier = _release_20261220()
+    assert earlier.parse_contract_failure_counts == Counter(
         {
             "kimi-k2.6": 331,
             "glm-5.2": 124,
@@ -266,59 +287,99 @@ def test_parse_contract_failure_counts_come_from_frozen_dashboard():
             "kimi-k3": 52,
         }
     )
-    assert r.parse_contract_failure_count == 576
-    assert r.parse_contract_failure_count_fmt == "576"
-    # 576 of the 60-model board's 110,460 scored answers (60 x 1,841).
-    assert r.n_canonical_rows == 110_460
-    assert r.parse_contract_failure_pct_fmt == "0.5"
+    assert earlier.n_canonical_rows == 110_460
+    assert earlier.parse_contract_failure_pct_fmt == "0.5"
+    # The release in this tree, counted from its payload.
+    rows = _scored_rows(r)
+    failed = Counter(
+        model
+        for model, _, _, row in rows
+        if row.get("failureSource") == "parse_contract_failure"
+    )
+    assert failed and r.parse_contract_failure_counts == failed
+    assert r.parse_contract_failure_count == failed.total()
+    assert r.parse_contract_failure_count_fmt == f"{failed.total():,}"
+    assert r.n_canonical_rows == len(rows) == r.n_models * r.scored_outputs_per_model
+    pct = 100 * failed.total() / len(rows)
+    assert r.parse_contract_failure_pct_fmt == f"{pct:.1f}"
+
+
+def test_every_blank_answer_is_counted_in_one_of_the_two_classes():
+    # Release 20261220 had two classes of blank answers too.
+    for results in (_release_20261220(), r):
+        rows = _scored_rows(results)
+        blank = Counter(m for m, _, _, row in rows if row.get("prediction") is None)
+        ceiling = Counter(
+            model
+            for model, _, _, row in rows
+            if row.get("failureSource") == "budget_exhausted_at_ceiling"
+        )
+        assert ceiling and results.token_ceiling_blank_counts == ceiling
+        assert results.no_parsable_answer_counts == blank
+        total = results.parse_contract_failure_count + ceiling.total()
+        assert results.no_parsable_answer_count == blank.total() == total
+        assert results.no_parsable_answer_count_fmt == f"{total:,}"
+        assert results.no_parsable_answer_pct_fmt == f"{100 * total / len(rows):.1f}"
+        for model, count in blank.items():
+            named = f"{results.model_name(model)} ({count:,})"
+            assert named in results.no_parsable_answer_breakdown_fmt
 
 
 def test_audit_universe_counts_come_from_frozen_rows_and_annotations():
-    # Release 20260930's counts (7,860 annotated, 7,856 misses, 2,107
-    # unannotated) less the 333 annotated misses and the 35 exact hits on the
-    # eight outputs the 2026-10-05 review excluded: 7,527, 7,523 and 2,072 in
-    # release 20261006. Release 20261010 adds Claude Haiku 5.5's rows and
-    # moves the scored outputs: 8,001, 7,997 and 2,138. Release 20261013 adds
-    # Muse Wonder's rows and returns nine outputs to scoring: 8,503, 8,499 and
-    # 2,218. Release 20261014 adds Gemini 4 Argon's 118 and Muse Spark 1.3's
-    # 144 annotated misses, on unchanged references and exclusions, and 111
-    # of their rows outside that selection with a bounded score below full:
-    # 8,765, 8,761 and 2,329. Release 20261027 adds GPT-6.1 Terra's 96
-    # annotated misses on scored outputs, and its four changed references
-    # make 189 more incumbent rows misses (192 on the three school-meal flags
-    # and scenario_031's SNAP, less the three models that now give the new
-    # SNAP): 9,050, 9,046 and 2,407. Release 20261111 adds Claude Fable 5.2's
-    # 91 annotated misses and 90 of its rows outside that selection with a
-    # bounded score below full, and its exclusion of scenario_122's state
-    # refundable credits (decision d2180) takes out that output's 9 annotated
-    # misses: 9,132, 9,128 and 2,497.
-    assert r.audit_annotated_row_count == 6_512
-    assert r.audit_annotated_row_count_fmt == "6,512"
+    # Release 20261220's counts, read from git, and then this tree's, counted from its
+    # payload. test_disclosures and test_snapshot_artifacts count them again from the
+    # frozen annotations.
+    earlier = _release_20261220()
+    assert earlier.audit_annotated_row_count == 6_512
+    assert earlier.exact_match_miss_count == 6_509
+    assert earlier.annotated_exact_miss_count == 6_509
+    assert earlier.annotated_exact_hit_count == 3
+    assert earlier.unannotated_below_full_bounded_score_count == 2_147
+    rows = [row for *_, row in _scored_rows(r)]
+    annotated = [row for row in rows if row["thresholdScore"] < 100]
+    counts = {
+        "audit_annotated_row_count": len(annotated),
+        "exact_match_miss_count": sum(row["exact"] < 100 for row in rows),
+        "annotated_exact_miss_count": sum(row["exact"] < 100 for row in annotated),
+        "annotated_exact_hit_count": sum(row["exact"] >= 100 for row in annotated),
+        "unannotated_below_full_bounded_score_count": sum(
+            row["boundedScore"] < 100 <= row["thresholdScore"] for row in rows
+        ),
+    }
+    for name, count in counts.items():
+        assert getattr(r, name) == count, name
+        assert getattr(r, f"{name}_fmt") == f"{count:,}", name
     assert r.audit_selection_rule == ("rows whose legacy threshold score is below 1")
-    assert r.exact_match_miss_count == 6_509
-    assert r.exact_match_miss_count_fmt == "6,509"
-    assert r.annotated_exact_miss_count == 6_509
-    assert r.annotated_exact_miss_count_fmt == "6,509"
-    assert r.annotated_exact_hit_count == 3
-    assert r.annotated_exact_hit_count_fmt == "3"
-    assert r.unannotated_below_full_bounded_score_count == 2_147
-    assert r.unannotated_below_full_bounded_score_count_fmt == "2,147"
 
 
 def test_contract_violations_are_counted_both_ways():
-    """576 scored rows never parsed a number (rows on excluded outputs are outside
-    every count); 59 more parsed a number but carry no explanation.
-    The manuscript reports both, not just the first."""
-    assert dict(r.explanation_missing_counts) == {
+    """Some scored rows never parsed a number, and others parsed a number but carry no
+    explanation (rows on excluded outputs are outside every count). The manuscript
+    reports both, not just the first."""
+    earlier = _release_20261220()
+    assert dict(earlier.explanation_missing_counts) == {
         "grok-4.3": 55,
         "kimi-k2.6": 3,
         "claude-haiku-4.5": 1,
     }
-    assert r.explanation_missing_count_fmt == "59"
-    assert r.contract_violation_count_fmt == "635"
-    assert r.explanation_missing_breakdown_fmt == (
+    # That release's paper said 635: it left out 81 answers blank at the token ceiling.
+    assert earlier.token_ceiling_blank_count_fmt == "81"
+    assert earlier.contract_violation_count_fmt == "716"
+    assert earlier.explanation_missing_breakdown_fmt == (
         "Grok 4.3 (55), Kimi K2.6 (3), and Claude Haiku 4.5 (1)"
     )
+    missing = Counter(
+        model
+        for model, _, _, row in _scored_rows(r)
+        if row.get("prediction") is not None
+        and not str(row.get("explanation") or "").strip()
+    )
+    assert missing and r.explanation_missing_counts == missing
+    assert r.explanation_missing_count_fmt == f"{missing.total():,}"
+    both = r.no_parsable_answer_count + missing.total()
+    assert r.contract_violation_count_fmt == f"{both:,}"
+    for model, count in missing.items():
+        assert f"{r.model_name(model)} ({count})" in r.explanation_missing_breakdown_fmt
 
 
 def test_raw_response_preservation_is_stated_with_its_exceptions():
@@ -412,22 +473,33 @@ def test_serving_evidence_caption_comes_from_frozen_configuration():
             "completion ceiling",
         ],
     }
-    # GPT-6.1 Sol's, Claude Haiku 5.5's, Muse Wonder's, Gemini 4 Argon's,
-    # Muse Spark 1.3's, GPT-6.1 Terra's and Claude Fable 5.2's supervised runs
-    # fingerprint all four fields, and their reasoning setup and timeouts.
+    # Each supervised run's fingerprint pins the four fields, except where its record
+    # keeps an older label for the tool choice. Newer ones pin the reasoning setup and
+    # the timeouts too.
+    evidence = [row["evidence"] for row in r.serving_config["models"].values()]
+    runs = [e for e in evidence if e["kind"] == "run_state"]
+    assert summary == {"registry": len(evidence) - len(runs), "run_state": len(runs)}
+    tools = sum("legacy_tool_choice_label" not in e for e in runs)
     assert r.serving_evidence_pinned_counts == {
-        "answer contract": 31,
-        "request shape": 31,
-        "tool choice": 30,
-        "completion ceiling": 31,
+        "answer contract": len(runs),
+        "request shape": len(runs),
+        "tool choice": tools,
+        "completion ceiling": len(runs),
     }
-    assert summary == {"registry": 29, "run_state": 31}
+    assert tools == len(runs) - 1
+    older = sum(
+        row["evidence"]["kind"] == "run_state"
+        and {"reasoning_setup", "request_timeout_seconds"} & {*row["registry_derived"]}
+        != set()
+        for row in r.serving_config["models"].values()
+    )
+    assert older == 10
     assert r.serving_evidence_caption == (
         "Supervised-run fingerprints pin answer contract, request shape, "
-        "and completion ceiling for 31 rows; tool choice for 30 rows; reasoning "
-        "setup and timeouts for 21 rows. Reasoning setup and timeouts for the "
-        "other ten fingerprinted rows, and all fields for the other "
-        f"{summary['registry']} rows, are the harness registry as frozen in the "
+        f"and completion ceiling for {len(runs)} rows; tool choice for {tools} rows; "
+        f"reasoning setup and timeouts for {len(runs) - older} rows. Reasoning setup "
+        "and timeouts for the other ten fingerprinted rows, and all fields for the "
+        f"other {summary['registry']} rows, are the harness registry as frozen in the "
         "snapshot's serving-configuration file."
     )
 
@@ -437,15 +509,18 @@ def test_serving_evidence_counts_exclude_legacy_or_unrecorded_fields():
     results.serving_config = deepcopy(r.serving_config)
     fable_evidence = results.serving_config["models"]["claude-fable-5.1"]["evidence"]
 
-    assert results.serving_evidence_pinned_counts["tool choice"] == 30
+    runs = r.serving_config["evidence_summary"]["run_state"]
+    assert results.serving_evidence_pinned_counts["tool choice"] == runs - 1
     del fable_evidence["legacy_tool_choice_label"]
-    assert results.serving_evidence_pinned_counts["tool choice"] == 31
+    assert results.serving_evidence_pinned_counts["tool choice"] == runs
     del fable_evidence["treatment_fingerprint"]["answer_contract"]
-    assert results.serving_evidence_pinned_counts["answer contract"] == 30
+    assert results.serving_evidence_pinned_counts["answer contract"] == runs - 1
 
 
 def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
-    table = r.federal_state_joint_accuracy.set_index("Model")
+    """Release 20261220's table, read from git, and then this tree's."""
+    earlier = _release_20261220()
+    table = earlier.federal_state_joint_accuracy.set_index("Model")
 
     assert table.loc["Claude Fable 5.1"].tolist() == [100.0, 94.4, 94.4]
     assert table.loc["Claude Opus 5.5"].tolist() == [100.0, 92.2, 92.2]
@@ -457,7 +532,7 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
     assert table.loc["GPT-6.1 Sol"].tolist() == [100.0, 94.4, 94.4]
     assert table.loc["Claude Fable 5.2"].tolist() == [100.0, 95.6, 95.6]
     assert table.loc["GPT-6.3 Astra"].tolist() == [100.0, 94.4, 94.4]
-    assert r.joint_credit_accuracy_exceptions == [
+    assert earlier.joint_credit_accuracy_exceptions == [
         "Claude Fable 5.2",
         "Gemini Neon",
         "Claude Fable 5.1",
@@ -477,7 +552,7 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
         "GPT-6.1 Terra",
         "Claude Sonnet 5.5",
     ]
-    assert r.joint_credit_accuracy_note == (
+    assert earlier.joint_credit_accuracy_note == (
         "The joint hit rate can be no higher than either marginal and is "
         "strictly lower than both for every model except Claude Fable 5.2, "
         "Gemini Neon, Claude Fable 5.1, GPT-6.1 Sol, GPT-6.2 Astra, "
@@ -485,9 +560,13 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
         "Claude Opus 5.5, Gemini Carbon, GPT-6 Astra, GPT-5.6 Sol, "
         "GPT-6 Sol, Muse Wonder, Grok 4.7, GPT-6.1 Terra, and Claude Sonnet 5.5."
     )
-    other_models = table.drop(index=r.joint_credit_accuracy_exceptions)
-    assert (other_models["Joint within 10%"] < other_models["Federal within 10%"]).all()
-    assert (other_models["Joint within 10%"] < other_models["State within 10%"]).all()
+    for release in (earlier, r):
+        table = release.federal_state_joint_accuracy.set_index("Model")
+        named = release.joint_credit_accuracy_exceptions
+        lower = table[["Federal within 10%", "State within 10%"]].min(axis=1)
+        assert (table["Joint within 10%"] <= lower).all()
+        assert set(named) == set(table.index[table["Joint within 10%"] == lower])
+        assert all(name in release.joint_credit_accuracy_note for name in named)
 
     paper = (ROOT / "paper/index.qmd").read_text()
     assert "`{python} r.joint_credit_accuracy_note`" in paper
@@ -496,7 +575,7 @@ def test_joint_credit_accuracy_exceptions_come_from_frozen_table():
 
 def test_joint_credit_accuracy_prose_tracks_changed_table_exceptions():
     results = PaperResults()
-    table = r.federal_state_joint_accuracy.copy()
+    table = _release_20261220().federal_state_joint_accuracy.copy()
     table.loc[table["Model"] == "Claude Fable 5.1", "Joint within 10%"] = 89.0
     results.federal_state_joint_accuracy = table
 
@@ -540,53 +619,38 @@ def test_judge_provenance_is_frozen_in_the_manifest():
         sum(entry["cases"] for entry in prov["by_judge"].values())
         == (prov["cases_judged"])
     )
-    # The older judges' counts fall release to release (Opus 5 had 183 cases
-    # and GPT-5.6 Sol 314 on 20260922c, 132 and 303 on 20260929) because
-    # Claude Opus 5.5 re-judged their cases: after the reference revisions,
-    # and on 2026-09-30 for the 134 cases GPT-6.1 Sol joined (16 of them Opus
-    # 5's, 5 GPT-5.6 Sol's), and again on 2026-10-08 and 2026-10-09 for the
-    # cases Claude Haiku 5.5 re-opened (116, 260 and 298 in release 20261006;
-    # 94, 314 and 269 in release 20261010), and on 2026-10-13 for the 151
-    # cases Muse Wonder re-opened (one of them Opus 5's; 93, 315 and 269 in
-    # release 20261013), and again that day for the five carried-over
-    # verdicts the judge-isolation audit could not clear (one of them Opus
-    # 5's, three GPT-5.6 Sol's, one Opus 5.5's own; release 20261013b), and
-    # on 2026-10-13 and 2026-10-14 for the 196 cases Gemini 4 Argon and Muse
-    # Spark 1.3 re-opened (one new; two of them GPT-5.6 Sol's, scenario_043
-    # head Medicaid and scenario_056 self-employment tax; 92, 322 and 264 in
-    # release 20261014, of 678), and on 2026-10-27 for the 130 cases GPT-6.1
-    # Terra and the 2.60.0 references re-opened (three new; 92, 325 and 264
-    # in release 20261027, of 681), and on 2026-11-11 for the 122 cases Claude
-    # Fable 5.2 re-opened (none new; one of them Opus 5's, one GPT-5.6 Sol's;
-    # 91, 327 and 263 in release 20261111, of 681). A re-judged case with an
-    # adjudication keeps the replaced verdict under judge_previous.
-    assert prov["by_judge"]["claude-opus-5"]["cases"] == 82
-    assert prov["by_judge"]["claude-opus-5"]["judged_on_utc"] == ["2026-09-05"]
-    assert prov["by_judge"]["claude-opus-5-5"]["cases"] == 348
-    assert "2026-09-30" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-10-09" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-10-13" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-10-14" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-10-27" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-11-11" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-12-01" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-12-06" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-12-15" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert "2026-12-20" in prov["by_judge"]["claude-opus-5-5"]["judged_on_utc"]
-    assert prov["by_judge"]["gpt-5.6-sol"]["cases"] == 252
-    assert r.audit_case_count_fmt == "682"
-    assert r.audit_opus_judged_case_count_fmt == "82"
-    assert r.audit_opus55_judged_case_count_fmt == "348"
-    assert r.audit_sol_judged_case_count_fmt == "252"
+    # The older judges' counts only fall from release to release, because Claude Opus
+    # 5.5 judges a case again once a new model misses it or its reference changes. A
+    # re-judged case with an adjudication keeps the replaced verdict under
+    # judge_previous.
+    before = _release_20261220().audit_judge_provenance
+    assert before["cases_judged"] == 682
+    counts = {"claude-opus-5": 82, "claude-opus-5-5": 348, "gpt-5.6-sol": 252}
+    assert {k: v["cases"] for k, v in before["by_judge"].items()} == counts
+    opus, sol, opus55 = (
+        prov["by_judge"][judge]
+        for judge in ("claude-opus-5", "gpt-5.6-sol", "claude-opus-5-5")
+    )
+    assert opus["cases"] <= counts["claude-opus-5"]
+    assert sol["cases"] <= counts["gpt-5.6-sol"]
+    assert opus["judged_on_utc"] == ["2026-09-05"]
+    assert opus55["judged_on_utc"] == sorted(set(opus55["judged_on_utc"]))
+    assert opus55["judged_on_utc"][-1] <= r.snapshot_date
+    assert r.audit_case_count_fmt == f"{prov['cases_judged']:,}"
+    assert r.audit_opus_judged_case_count_fmt == f"{opus['cases']:,}"
+    assert r.audit_opus55_judged_case_count_fmt == f"{opus55['cases']:,}"
+    assert r.audit_sol_judged_case_count_fmt == f"{sol['cases']:,}"
 
 
 def test_joint_credit_table_orders_ties_deterministically():
-    table = r.federal_state_joint_accuracy
-    joint = table["Joint within 10%"].tolist()
-    assert joint == sorted(joint, reverse=True)
-    # Ties break by model id: claude-fable-5.1 before gpt-6.1-sol before
-    # gpt-6.2-astra before gpt-6.3-astra, and gpt-5.6-sol before gpt-6-sol
-    # before muse-wonder.
+    ids = {r.model_name(model): model for model in MODEL_DISPLAY_NAMES}
+    for release in (_release_20261220(), r):
+        table = release.federal_state_joint_accuracy
+        rows = list(zip(table["Joint within 10%"], table["Model"], strict=True))
+        # Ties break by model id: claude-fable-5.1 before gpt-6.1-sol before
+        # gpt-6.2-astra. No two of the table's rates differ by less than it shows.
+        assert rows == sorted(rows, key=lambda row: (-row[0], ids[row[1]]))
+    table = _release_20261220().federal_state_joint_accuracy
     tied = table[table["Joint within 10%"] == 94.4]["Model"].tolist()
     assert tied == [
         "Claude Fable 5.1",
@@ -594,13 +658,87 @@ def test_joint_credit_table_orders_ties_deterministically():
         "GPT-6.2 Astra",
         "GPT-6.3 Astra",
     ]
-    tied = table[table["Joint within 10%"] == 92.2]["Model"].tolist()
-    assert tied == ["Claude Opus 5.5", "Gemini Carbon"]
-    tied = table[table["Joint within 10%"] == 90.0]["Model"].tolist()
-    assert tied == ["GPT-5.6 Sol", "GPT-6 Sol", "Muse Wonder"]
 
 
-def test_excluded_outputs_are_outside_the_scored_audit_universe():
+# Release dashboard-data-20261220's commit: the last release that leaves these outputs
+# out of scoring, and the base of the Claude Opus 5.6 and Sonnet 5.6 release.
+RELEASE_20261220_COMMIT = "20fbbb33d9a0e6e46fa0e2ca2ab8385e570210a4"
+
+
+@functools.cache
+def _release_20261220() -> PaperResults:
+    """PaperResults over release 20261220's own snapshot and annotations, read from git
+    at its commit, so what it left out holds whatever a later release scores."""
+    base = PaperResults()
+    snapshot = "paper/snapshot/20260501"
+
+    def blob(path: str) -> bytes:
+        return _git_blob(path, RELEASE_20261220_COMMIT)
+
+    base.manifest = json.loads(blob(f"{snapshot}/manifest.json"))
+    run = f"{snapshot}/runs/{base.us_run_label}"
+    base.serving_config = json.loads(blob(f"{snapshot}/model_serving_config.json"))
+    base.dashboard = json.loads(gzip.decompress(blob(f"{run}/data.json.gz")))
+    sidecar = json.loads(blob(f"{run}/reference_outputs.csv.meta.json"))
+    base.reference_revisions = sidecar["revisions"]
+    base.reference_readings = []
+    with tempfile.TemporaryDirectory() as scratch:
+        record = Path(scratch) / "reference_exclusions.json"
+        record.write_bytes(blob(f"{run}/reference_exclusions.json"))
+        base.reference_exclusions = load_reference_exclusions(record)
+    rows = read_csv(io.BytesIO(blob(f"{run}/reference_outputs.csv")))
+    base.frozen_references = {
+        (row.scenario_id, row.variable): float(row.value)
+        for row in rows.itertuples(index=False)
+    }
+    left_out = {(e["scenario_id"], e["variable"]) for e in base.reference_exclusions}
+    base._reference_values = [
+        value for key, value in base.frozen_references.items() if key not in left_out
+    ]
+    annotation_dir = base.manifest["audit_annotation_artifacts"]["path"]
+    rows = blob(f"{annotation_dir}/us_audit_row_annotations.csv").decode()
+    base._audit_rows = list(csv.DictReader(io.StringIO(rows)))
+    return base
+
+
+def test_the_snapshot_leaves_out_what_its_own_rulings_leave_out():
+    """The release in the working tree, whichever it is. Release 20261220 left 143
+    outputs out. A later one has a ruling for each that it returns or adds."""
+    left_out = _release_20261220().excluded_output_count
+    if r.engine_upgrade_date > _release_20261220().engine_upgrade_date:
+        audit = ROOT / r.engine_upgrade_audit_dir
+        rulings = json.loads((audit / "rulings.json").read_text())
+        left_out += len(rulings["approved"]) - len(rulings["returned"])
+    assert r.excluded_output_count == left_out
+    assert r.scored_outputs_per_model == 1984 - left_out
+    for stats in r.model_stats:
+        assert stats["n"] == r.scored_outputs_per_model
+    _check_excluded_rows_carry_their_exclusions_class(r)
+
+
+def _check_excluded_rows_carry_their_exclusions_class(release: PaperResults) -> None:
+    """No scored row carries a descriptive class; every excluded-output row carries its
+    exclusion's class unless it never parsed or hit ceiling."""
+    scored_sources = {
+        row["failure_source"]
+        for row in release._audit_rows
+        if not release._is_excluded(row)
+    }
+    described = {"prompt_ambiguity", "reference_engine_defect", "reference_later_law"}
+    assert not scored_sources & described
+    for row in release._excluded_output_annotation_rows:
+        assert row["failure_source"] in {
+            *described,
+            "parse_contract_failure",
+            "budget_exhausted_at_ceiling",
+        }
+
+
+def test_release_20261220s_excluded_outputs_are_outside_its_audit_universe():
+    r = _release_20261220()
+    assert r.manifest["published_dashboard_artifact"]["tag"] == (
+        "dashboard-data-20261220"
+    )
     assert r.excluded_output_count == 143
     assert r.excluded_output_phrase == "143 outputs"
     assert r.excluded_output_households_phrase == "62 households"
@@ -609,6 +747,13 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     assert r.engine_defect_root_cause_count == 3
     assert r.snap_engine_defect_exclusion_count == 1
     assert r.engine_defect_unflagged_count == 0
+    # A manifest can't count more flagged defects than the record holds.
+    results = PaperResults()
+    results.audit_developer_adjudications = {
+        "judge_flagged_by_reference_verdict": {"engine_defect": 6}
+    }
+    with pytest.raises(ValueError, match="counts 6 flagged engine defects, and the"):
+        results.engine_defect_unflagged_count
     # The September 22 regenerations, made on policyengine-us 1.755.4; the
     # engine upgrade's own changes are counted separately below.
     assert r.regenerated_reference_count == 26
@@ -682,24 +827,7 @@ def test_excluded_outputs_are_outside_the_scored_audit_universe():
     assert (
         r.excluded_output_annotation_row_count - r.excluded_descriptive_row_count == 148
     )
-    # No scored row carries a descriptive class; every excluded-output row
-    # carries its exclusion's class unless it never parsed or hit ceiling.
-    scored_sources = {
-        row["failure_source"] for row in r._audit_rows if not r._is_excluded(row)
-    }
-    assert not scored_sources & {
-        "prompt_ambiguity",
-        "reference_engine_defect",
-        "reference_later_law",
-    }
-    for row in r._excluded_output_annotation_rows:
-        assert row["failure_source"] in {
-            "prompt_ambiguity",
-            "reference_engine_defect",
-            "reference_later_law",
-            "parse_contract_failure",
-            "budget_exhausted_at_ceiling",
-        }
+    _check_excluded_rows_carry_their_exclusions_class(r)
     for stats in r.model_stats:
         assert stats["n"] == 1841
 
@@ -817,9 +945,9 @@ def test_engine_upgrade_accessors_follow_the_last_upgrade(results):
     assert results.engine_upgrade_rechecked_count == len(
         last.revision["excluded_outputs_rechecked"]
     )
-    assert sum(len(group) for group in last.partition.values()) == len(
-        last.revision["changed"]
-    )
+    # A ruling's own change is no change of the move.
+    moved = [x for x in last.revision["changed"] if not is_correction(x)]
+    assert sum(len(group) for group in last.partition.values()) == len(moved)
     # Excluded outputs keep the values they were decided on, each on an
     # engine the references were on; the counts cover every record.
     by_engine = results.excluded_outputs_by_engine_version
@@ -1040,7 +1168,9 @@ def test_engine_upgrade_partition_is_exact_and_disjoint(revision):
         for change in partition[name]:
             key = (change["scenario_id"], change["variable"])
             assert key not in excluded and key not in restored
-            moved = abs(change["regenerated"] - change["previous"])
+            # As they are written, like the scorer: a float's difference rounds.
+            new, old = (Fraction(str(change[k])) for k in ("regenerated", "previous"))
+            moved = abs(new - old)
             limit = 1 if change["variable"] in _AMOUNT_OUTPUTS else 0
             assert (moved > limit) == (name == "scored_changes")
     # Without restorations the partition is the three groups it always was.
@@ -1074,9 +1204,11 @@ def _day(n: int) -> str:
 def _exclusion_histories(draw):
     """A random reference history: engine upgrades on distinct days, exclusion
     records decided on any day, some of them removed by a later upgrade that
-    lists the removed record, and convention revisions in between. Returns the
-    sidecar revisions, the exclusion record left at the end, and for each
-    upgrade the outputs excluded just before it and once it was decided."""
+    lists the removed record, as an engine fix or as a ruling's return, and
+    convention revisions in between. Returns the sidecar revisions, the exclusion
+    record left at the end, and for each upgrade the outputs excluded just before
+    it, those excluded once it was decided, those an engine fix restored and
+    those a ruling returned."""
     days = sorted(draw(st.sets(_DAY, min_size=1, max_size=4)))
     outputs = draw(
         st.lists(
@@ -1097,7 +1229,22 @@ def _exclusion_histories(draw):
             "variable": key[1],
             "decided_on": _day(decided),
         }
+        record["removal"] = draw(
+            st.sampled_from(["regenerated_exclusions", "returned_exclusions"])
+        )
         records.append((record, removed_by))
+
+    def removed(index: int, name: str) -> list[dict]:
+        return [
+            {
+                "scenario_id": record["scenario_id"],
+                "variable": record["variable"],
+                "record": record,
+            }
+            for record, removed_by in records
+            if removed_by == index and record["removal"] == name
+        ]
+
     revisions = []
     for index, day in enumerate(days):
         if draw(st.booleans()):
@@ -1109,15 +1256,8 @@ def _exclusion_histories(draw):
                 "engine_version": f"policyengine-us 2.{index + 1}.0",
                 "previous_engine_version": f"policyengine-us 2.{index}.0",
                 "excluded_outputs_rechecked": [],
-                "regenerated_exclusions": [
-                    {
-                        "scenario_id": record["scenario_id"],
-                        "variable": record["variable"],
-                        "record": record,
-                    }
-                    for record, removed_by in records
-                    if removed_by == index
-                ],
+                "regenerated_exclusions": removed(index, "regenerated_exclusions"),
+                "returned_exclusions": removed(index, "returned_exclusions"),
                 "changed": [],
             }
         )
@@ -1135,12 +1275,11 @@ def _exclusion_histories(draw):
             for rec, removed_by in records
             if rec["decided_on"] <= date and (removed_by is None or removed_by > index)
         }
-        restored = {
-            (rec["scenario_id"], rec["variable"])
-            for rec, removed_by in records
-            if removed_by == index
-        }
-        truth.append((before, after, restored))
+        restored, returned = (
+            {(item["scenario_id"], item["variable"]) for item in removed(index, name)}
+            for name in ("regenerated_exclusions", "returned_exclusions")
+        )
+        truth.append((before, after, restored, returned))
     return revisions, current, truth
 
 
@@ -1158,11 +1297,14 @@ def test_each_upgrade_sees_the_exclusion_record_as_it_stood(history):
     assert [u.revision for u in upgrades] == [
         rev for rev in revisions if rev["kind"] == "engine_upgrade"
     ]
-    for upgrade, (before, after, restored) in zip(upgrades, truth, strict=True):
+    for upgrade, (before, after, restored, returned) in zip(
+        upgrades, truth, strict=True
+    ):
         assert upgrade.excluded_before == before
         assert upgrade.excluded == after
         assert upgrade.restored == restored
-        assert upgrade.restored <= upgrade.excluded_before - upgrade.excluded
+        assert upgrade.returned == returned
+        assert restored | returned <= upgrade.excluded_before - upgrade.excluded
 
 
 def test_an_upgrade_that_changes_an_output_it_kept_excluded_is_refused():
@@ -1378,7 +1520,7 @@ def _release_20261006() -> PaperResults:
     # Parsed with pandas, as paper_results parses the frozen references (its
     # float parser differs from float() in the last place for three values,
     # which the review sweeps' exact baseline checks would refuse).
-    rows = pd.read_csv(io.BytesIO(blob(f"{run}/reference_outputs.csv")))
+    rows = read_csv(io.BytesIO(blob(f"{run}/reference_outputs.csv")))
     base.frozen_references = {
         (row.scenario_id, row.variable): float(row.value)
         for row in rows.itertuples(index=False)
@@ -1511,7 +1653,18 @@ def test_the_review_sweeps_move_exactly_the_records_the_review_added():
     assert r.review_date == REVIEW_DATE == "2026-10-05"
     assert r.review_sweep_count == len(REVIEW_SWEEPS) == 3
     assert r.review_sweep_count_word == "three"
-    assert r.review_new_exclusion_count == len(r.review_adjudications) == 8
+    assert r.review_new_exclusion_count == 8
+    # Release 20261220's decisions on them, which leave the record once they return.
+    held = json.loads(
+        _git_blob(
+            f"annotations/{r.us_run_label}/us_adjudications.json",
+            RELEASE_20261220_COMMIT,
+        )
+    )["adjudications"]
+    assert sum(entry.get("adjudicated_on") == REVIEW_DATE for entry in held) == 8
+    assert len(r.review_adjudications) == len(
+        r.review_exclusion_keys & r._excluded_output_keys
+    )
     assert r.review_new_exclusion_count_word == "eight"
     # The review ran on the engine the 2026-09-29 upgrade moved to, the
     # reference engine then, whatever engine later releases move to.
@@ -1610,8 +1763,8 @@ def test_no_judge_had_flagged_the_reviews_outputs():
 
 def test_marylands_withholding_estimate_moves_only_an_excluded_federal_output():
     """The paper: policyengine-us reads Maryland's withholding allowance only
-    in its withholding estimate, and the one Maryland federal output that
-    estimate moves is excluded (reference_audit/2026-10-05)."""
+    in its withholding estimate, and earlier releases excluded the one Maryland
+    federal output that the estimate moves (reference_audit/2026-10-05)."""
     frame = r.review_sweep_rows["salt_withholding"]
     _, baseline, readings = REVIEW_SWEEPS["salt_withholding"]
     maryland = frame[frame["state"] == "MD"]
@@ -1622,8 +1775,18 @@ def test_marylands_withholding_estimate_moves_only_an_excluded_federal_output():
     }
     assert moved == {("scenario_078", "federal_income_tax_before_refundable_credits")}
     assert moved <= r.excluded_before_review_keys
+    # The paper dates the exclusion once a release scores the output again.
+    left_out = (
+        "the one Maryland federal output that estimate moves is excluded "
+        "(`reference_audit/2026-10-05`)"
+    )
+    scored = (
+        "earlier releases excluded the one Maryland federal output that the estimate "
+        "moves (`reference_audit/2026-10-05`), and this one scores it"
+    )
+    still = moved <= {(e["scenario_id"], e["variable"]) for e in r.reference_exclusions}
     paper = re.sub(r"\s+", " ", (ROOT / "paper/index.qmd").read_text())
-    assert "the one Maryland federal output that estimate moves is excluded" in paper
+    assert (left_out in paper, scored in paper) == (still, not still)
     assert (
         "which reaches federal tax through the state and local tax deduction."
         not in (paper)
@@ -1725,13 +1888,11 @@ def _rehearsal_tree():
     second upgrade, as build_references_upgrade.py writes it."""
     import tomllib
 
-    import pandas as pd
-
     from tests.second_engine_upgrade import Tree
 
     if not (REHEARSAL_BUILD / "reference_outputs.csv.meta.json").is_file():
         pytest.skip("needs the local 2.37.2 rehearsal build")
-    frame = pd.read_csv(REHEARSAL_BUILD / "reference_outputs.csv")
+    frame = read_csv(REHEARSAL_BUILD / "reference_outputs.csv")
     return Tree(
         sidecar=json.loads(
             (REHEARSAL_BUILD / "reference_outputs.csv.meta.json").read_text()
@@ -1836,9 +1997,9 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
         r.upgrade_view(RESTORING_MOVE),
         r.upgrade_view("2.60.0"),
         r.upgrade_view("2.238.19"),
-        r,
+        r.upgrade_view("2.239.12"),
     )
-    for view in views:
+    for view in (*views, r):
         last = view.last_engine_upgrade
         fixes = view.engine_upgrade_restored_fixes
         entries = last.revision["regenerated_exclusions"]
@@ -1882,11 +2043,11 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
             }
         records = [
             e
-            for e in view.reference_exclusions
+            for e in view._exclusions_after_last_upgrade
             if (e["scenario_id"], e["variable"]) in added
         ]
         assert len(records) == view.engine_upgrade_new_exclusion_count == len(added)
-        if "decisions_sha256" in last.revision.get("provenance", {}):
+        if added and "decisions_sha256" in last.revision.get("provenance", {}):
             moved = len(last.partition["new_exclusions"])
             unchanged = view.engine_upgrade_new_exclusion_count - moved
             assert (
@@ -1959,7 +2120,7 @@ def test_the_upgrade_sentences_name_what_the_sidecar_records():
         "engine_upgrade_new_exclusion_sentence",
     ):
         # The discrepancy table's row for each October move (october_upgrade_row).
-        assert f"{{view.{accessor}}}" in paper
+        assert re.search(rf"\bview\.{accessor}\b", paper)
     assert "`{python} r12.engine_upgrade_restored_target_sentence`" in paper
     assert "RELEASE AUTHOR" not in paper
     assert "restored outputs take" not in paper
@@ -2045,11 +2206,11 @@ def test_the_fixed_outputs_split_into_returned_and_still_scored():
     of returning all of them to scoring. The 2.41.0 move that followed
     restores nine outputs, all of them excluded before, and no ruled one; the
     2.60.0 move after it restores none."""
-    assert (r.engine_upgrade_restored_count, r.engine_upgrade_restored_ruled_count) == (
-        0,
-        0,
-    )
-    assert r.engine_upgrade_restored_split_sentence == ""
+    december = r.upgrade_view("2.239.12")
+    for none in (december, r):
+        assert none.engine_upgrade_restored_count == 0
+        assert none.engine_upgrade_restored_ruled_count == 0
+        assert none.engine_upgrade_restored_split_sentence == ""
     restoring = r.upgrade_view(RESTORING_MOVE)
     assert (
         restoring.engine_upgrade_restored_count,
@@ -2088,9 +2249,12 @@ def test_the_fixed_outputs_split_into_returned_and_still_scored():
         "fixes the engine defects behind 9 outputs (earlier releases excluded "
         "them, and they return to scoring at the new version's values)"
     )
-    assert r.engine_upgrade_restored_split_clause == (
-        "returns no excluded output to scoring"
-    )
+    # A release whose rulings return outputs says so elsewhere.
+    clauses = ("returns no excluded output to scoring",)
+    assert december.engine_upgrade_restored_split_clause in clauses
+    if r.last_engine_upgrade.revision.get("returned_exclusions"):
+        clauses = ("fixes no engine defect behind an excluded output",)
+    assert r.engine_upgrade_restored_split_clause in clauses
     paper = (ROOT / "paper/index.qmd").read_text()
     assert "`{python} r12.engine_upgrade_restored_split_sentence`" in paper
     assert "excluded outputs to scoring" not in paper
@@ -2359,33 +2523,19 @@ def test_an_unnamed_root_cause_or_change_stops_the_sentence():
         _with_restored(unnamed).engine_upgrade_restored_sentence
     with pytest.raises(ValueError, match="names no upstream pull request"):
         _with_restored(unfiled).engine_upgrade_restored_sentence
-    # The last move with scored changes beyond tolerance (2.238.19): a cause
-    # with no name stops both the sentence and the details that carry it.
+    # A move with scored changes beyond tolerance (2.238.19): a cause with no name
+    # stops both the sentence and the details that carry it.
     results = PaperResults()
-    revisions = deepcopy(r.reference_revisions)
-    while revisions and not any(
-        entry.get("cause")
-        for entry in revisions[-1].get("changed", [])
-        if abs(entry["regenerated"] - entry["previous"]) > 1.0
-    ):
-        revisions.pop()
-    results.reference_revisions = revisions
-    scored_keys = {
-        (c["scenario_id"], c["variable"])
-        for c in results.last_engine_upgrade.partition["scored_changes"]
-    }
-    first_scored = next(
-        entry
-        for entry in results.reference_revisions[-1]["changed"]
-        if (entry["scenario_id"], entry["variable"]) in scored_keys
-    )
+    results.reference_revisions = deepcopy(r.reference_revisions)
+    view = results.upgrade_view("2.238.19")
+    first_scored = view.last_engine_upgrade.partition["scored_changes"][0]
     first_scored["cause"] = "MOCK_unnamed_change"
     for accessor in (
         "engine_upgrade_scored_change_sentence",
         "engine_upgrade_change_details",
     ):
         with pytest.raises(ValueError, match="no paper name for the change cause"):
-            getattr(results, accessor)
+            getattr(view, accessor)
 
 
 @given(st.lists(st.text("abc", min_size=1, max_size=4), max_size=6))
@@ -2403,8 +2553,19 @@ def test_a_series_keeps_every_part_in_order(parts):
 
 
 def _MOCK_october_timing(check: dict) -> dict:
-    """MOCK timing record for the frozen engine, never a real sweep's."""
+    """MOCK timing record for the frozen engine, never a real sweep's. Its publication
+    check has the form that sweep_timing.py writes, with what ``check`` says of it."""
     engine = r.policyengine_us_version
+    if check["engine"] == engine:
+        named = dict.fromkeys(STILL_NEWEST) | {"result": still_newest(engine)}
+    else:
+        outputs = check.get("outputs", 1984)
+        scored = check.get("scored_outputs", outputs)
+        named = dict.fromkeys(COMPARED)
+        named |= {"outputs": outputs, "same": outputs, "differ": []}
+        named |= {"scored_outputs": scored, "scored_same": scored}
+        named |= {"scored_differ": [], "excluded_differ": []}
+    check = {name: check.get(name, value) for name, value in named.items()}
     return {
         "pypi": {
             "read_at_utc": "2026-10-10T08:15:00Z",
@@ -2419,14 +2580,35 @@ def _MOCK_october_timing(check: dict) -> dict:
     }
 
 
-def _with_timing(tmp_path, monkeypatch, record: dict | None) -> PaperResults:
+def _with_timing(
+    tmp_path, monkeypatch, record: dict | None, *, table: bool = False
+) -> PaperResults:
+    """``table`` is whether the check's table is read, which these records lack."""
     from policybench import paper_results
 
     path = tmp_path / "sweep_timing.json"
     if record is not None:
         path.write_text(json.dumps(record))
-    monkeypatch.setattr(paper_results, "OCTOBER_SWEEP_TIMING", path)
+    # Whichever audit made the last upgrade.
+    monkeypatch.setattr(paper_results, "sweep_timing_path", lambda audit: path)
+    if not table:
+        monkeypatch.setattr(paper_results, "checked_table", lambda *place: None)
     return PaperResults()
+
+
+def test_the_paper_says_nothing_of_a_newer_engine_without_the_checks_table(
+    tmp_path, monkeypatch
+):
+    """Its sentence gives how many excluded outputs moved. The record alone could say
+    none, so the paper takes it only where the table is there and gives that number
+    (tests/test_publication_check.py has the figures)."""
+    record = _MOCK_october_timing({"engine": "9999.0.0"})
+    held = _with_timing(tmp_path, monkeypatch, record)
+    assert "policyengine-us 9999.0.0, the newest" in held.engine_upgrade_timing_sentence
+    monkeypatch.undo()
+    held = _with_timing(tmp_path, monkeypatch, record, table=True)
+    with pytest.raises(ValueError, match="names None as its table, and it writes"):
+        held.engine_upgrade_timing_sentence
 
 
 def test_a_landed_defect_record_with_no_stated_reason_is_refused():
@@ -2492,17 +2674,23 @@ def test_the_upgrade_timing_sentence_states_the_timing_record(tmp_path, monkeypa
     still = _with_timing(
         tmp_path, monkeypatch, _MOCK_october_timing({"engine": engine})
     )
+    accepted = r.last_engine_upgrade.revision.get("accepted_readings")
+    again = ""
+    if accepted and "run_again" in accepted:
+        again = f" The other accepted answers were {engines_said(accepted)}."
     assert still.engine_upgrade_timing_sentence == (
         f"policyengine-us {engine} was the newest release when PolicyBench began "
         "sweeping the references on 2026-10-10 (uploaded 02:20 UTC). It was still "
         "the newest release when PolicyBench checked PyPI on 2026-10-10 at 08:15 UTC."
+        + again
     )
     same = {"engine": "9.9.9", "outputs": 1984, "same": 1984, "differ": []}
     newer = _with_timing(tmp_path, monkeypatch, _MOCK_october_timing(same))
+    others = _other_answers(r.last_engine_upgrade.revision.get("accepted_readings"))
     assert newer.engine_upgrade_timing_sentence.endswith(
         "policyengine-us 9.9.9, the newest release when PolicyBench checked PyPI on "
         f"2026-10-10 at 08:15 UTC, gives the same value as {engine} for all 1,984 "
-        "outputs under the same conventions and adapter."
+        f"outputs under the same conventions and adapter.{others}"
     )
     fixes = {
         "engine": "9.9.9",
@@ -2518,7 +2706,7 @@ def test_the_upgrade_timing_sentence_states_the_timing_record(tmp_path, monkeypa
     assert later.engine_upgrade_timing_sentence.endswith(
         f"gives the same value as {engine} for all 1,915 scored outputs under the "
         "same conventions and adapter, and moves two of the excluded outputs, "
-        "which keep the values they were decided on."
+        f"which keep the values they were decided on.{others}"
     )
     moved = {
         **fixes,
@@ -2526,10 +2714,21 @@ def test_the_upgrade_timing_sentence_states_the_timing_record(tmp_path, monkeypa
         "scored_differ": ["s|v"],
         "excluded_differ": ["a|v"],
     }
-    with pytest.raises(ValueError, match="state what the publication check found"):
+    with pytest.raises(ValueError, match="moves scored outputs .'s.v'.: do not publi"):
         _with_timing(
             tmp_path, monkeypatch, _MOCK_october_timing(moved)
         ).engine_upgrade_timing_sentence
+    # A record that names the references' own engine, and has a moved answer or a
+    # count beside it, is no record of a check that found nothing newer.
+    for more, why in (
+        ({"scored_differ": ["s|v"]}, "moves scored outputs"),
+        ({"scored_differ": [], "scored_same": 0}, "too many"),
+        ({"moves_refused": "MOCK"}, "too many"),
+    ):
+        odd = _MOCK_october_timing({"engine": engine})
+        odd["publication_check"] |= more
+        with pytest.raises(ValueError, match=why):
+            _with_timing(tmp_path, monkeypatch, odd).engine_upgrade_timing_sentence
     unchecked = _MOCK_october_timing({"engine": engine})
     del unchecked["publication_check"]
     with pytest.raises(ValueError, match="records no publication check"):
@@ -2544,15 +2743,608 @@ def test_the_upgrade_timing_sentence_states_the_timing_record(tmp_path, monkeypa
     )
 
 
+# Made up: what guesses score under the three ways of scoring.
+_MOCK_GUESSES = {
+    "zeros, all no": {
+        "accepting": 61.25,
+        "least row": 58.04,
+        "single answers only": 70.0,
+    },
+    "zeros, fair yes/no guesses": {
+        "accepting": 50.0,
+        "least row": 45.5,
+        "single answers only": 55.0,
+    },
+    "shares": {"mean weight where yes and no both count": 3.21},
+}
+
+
+def test_the_guessing_sentence_gives_each_guess_under_each_way_of_scoring():
+    from policybench.paper_results import guessing_controls_sentence
+
+    sentence = guessing_controls_sentence(_MOCK_GUESSES)
+    assert (
+        "scores 61.2% against the accepted answers, 58.0% against one fixed reading of "
+        "each household (the one with the lowest value for its alphabetically first "
+        "output, then its second, and so on), and 70.0% with the outputs that accept "
+        "several answers left out. With zero for every amount and a coin toss for each "
+        "eligibility question, the averages over 1,000 trials are 50.0%, 45.5%, and "
+        "55.0%."
+    ) in sentence
+    assert sentence.endswith("hold 3.2% of the average household's weight.")
+
+    # Leaving those outputs out can empty a household, and then has no score.
+    fewer = deepcopy(_MOCK_GUESSES)
+    for guess in ("zeros, all no", "zeros, fair yes/no guesses"):
+        fewer[guess]["single answers only"] = None
+    sentence = guessing_controls_sentence(fewer)
+    assert "left out" not in sentence
+    assert "trials are 50.0% and 45.5%." in sentence
+    fewer["zeros, all no"]["least row"] = None
+    with pytest.raises(ValueError, match="no score for 'zeros, all no'"):
+        guessing_controls_sentence(fewer)
+
+
+def test_the_paper_says_what_the_release_does_with_state_tax_tables(
+    tmp_path, monkeypatch
+):
+    """MOCK amounts. The paper counts the outputs from the release's record, and one
+    counts only where the table alone moves the tax by more than $1. Which reading is
+    the table's comes from its place in the record, whatever its words, and what it
+    moves is said beside it. The households behind the ones left out are real, since
+    the snapshot says where they live."""
+    from types import SimpleNamespace
+
+    from policybench import paper_results
+    from policybench.paper_results import state_table_outputs, state_table_sentence
+
+    assert "is not scored where" in state_table_sentence(0, accepted=False)
+    both = "from its rate schedule and from its printed table or schedule. The two "
+    for count, said in (
+        (0, "never differ by more than $1 here."),
+        (1, "differ by more than $1 for one output here."),
+        (5, "differ by more than $1 for five outputs here."),
+    ):
+        assert state_table_sentence(count).endswith(both + said)
+    left_out = {
+        ("Iowa",): "One more output, for a household in Iowa, is not scored. An "
+        "earlier release excluded it for another reason, which its exclusion record "
+        "gives. There is a further reason: the state's return calls for a tax table, "
+        "and when PolicyBench froze the references, nothing public settled what the "
+        "2026 table gives.",
+        ("Iowa", "Iowa"): "Two more outputs, for households in Iowa, are not scored. "
+        "An earlier release excluded each for another reason, which its exclusion "
+        "record gives. There is a further reason: the state's return",
+        ("Utah", "Iowa"): "Two more outputs, for households in Iowa and Utah, are not "
+        "scored. An earlier release excluded each for another reason, which its "
+        "exclusion record gives. There is a further reason: each state's return",
+    }
+    for states, words in left_out.items():
+        assert f"five outputs here. {words}" in state_table_sentence(5, states)
+    assert "`{python} r.state_table_sentence`" in (ROOT / "paper/index.qmd").read_text()
+
+    tax = "state_income_tax_before_refundable_credits"
+
+    def fact(*texts, outputs=(tax,)):
+        readings = [{"text": text} for text in texts]
+        return {"fact": "MOCK", "outputs": list(outputs), "readings": readings}
+
+    table = fact("From the rate schedule", "From the state's tax table")
+    paid = fact("after tax", "before tax")
+
+    def home(*amounts, facts=(table, paid), outputs=(tax,)):
+        """An amount of None has no row: another has the same answers."""
+        rows = [
+            {"readings": list(at), "values": [amount]}
+            for at, amount in zip([(0, 0), (1, 0), (0, 1), (1, 1)], amounts)
+            if amount is not None
+        ]
+        return {
+            "scenario_id": "s1",
+            "outputs": list(outputs),
+            "facts": list(facts),
+            "rows": rows,
+        }
+
+    ways = ["schedule", "table"]
+
+    def named(methods, others, apart=True, **changes):
+        """The file about the MOCK record 'a'. Its facts are s1's."""
+        return {
+            "reference_readings_sha256": "a",
+            "tax_methods": [["s1", i, how, apart] for i, how in methods],
+            "other_facts": {"s1": others} if others else {},
+            "unsettled": [],
+            **changes,
+        }
+
+    first, second = named([[0, ways]], [1]), named([[1, ways]], [0])
+    near = named([[0, ways]], [1], apart=False)
+    odd = [
+        ("Use the state rate schedule, not the state tax table", "Use the table"),
+        (
+            "From the state's rate schedule. Federal tax is unchanged",
+            "From the state's tax table. Federal tax is unchanged",
+        ),
+        ("By the statute's brackets", "One amount for each band of income"),
+        ("From the table's own rate schedule", "From the IRS-style tax table"),
+    ]
+    three = fact("The schedule", "The table", "The schedule, another deduction")
+    counts = {
+        "the table under the second premium reading alone": (
+            home(100, 100.5, 90, 88.5),
+            first,
+        ),
+        "facts in the other order": (
+            home(100, 90, 98.9, 90, facts=(paid, table)),
+            second,
+        ),
+        "a cent over $1": (home(127.02, 128.03), first),
+        **{
+            f"words {k}": (home(100, 120, facts=(fact(*words), paid)), first)
+            for k, words in enumerate(odd)
+        },
+        "a table among three readings": (
+            home(100, 120, facts=(three, paid)),
+            named([[0, [*ways, "schedule"]]], [1]),
+        ),
+        # The table gives $101 whoever paid, and the schedule $100 or $99.80.
+        "a table's answers that another row has": (home(100, 101, 99.8), first),
+        "a schedule's answers that another row has": (
+            home(100, 100.5, None, 102),
+            first,
+        ),
+    }
+    doesn_t = {
+        "a table within $1, and a premium worth more": (
+            home(100, 100.5, 90, 89.5),
+            near,
+        ),
+        # As floats, a little over $1 apart.
+        "a table $1 away": (home(127.02, 128.02), near),
+        "a combination that can't be": (home(100, 100.5, 90), near),
+        "facts with a table in their words": (
+            home(100, 50, 90, 40, facts=(table, paid)),
+            named([], [0, 1]),
+        ),
+        "another tax": (
+            home(
+                100, 50, outputs=["snap"], facts=[fact("a", "b", outputs=["snap"])] * 2
+            ),
+            named([], []),
+        ),
+    }
+    for what, (entry, file) in counts.items():
+        assert state_table_outputs([entry], "a", file) == ["s1"], what
+    for what, (entry, file) in doesn_t.items():
+        assert state_table_outputs([entry], "a", file) == [], what
+    # What the rows show or rule out, the file can't deny.
+    beside = fact("after tax", "before tax", outputs=("payroll_tax", tax))
+    federal_too = home(
+        100, 101, 90, facts=(table, beside), outputs=("payroll_tax", tax)
+    )
+    for row, payroll in zip(federal_too["rows"], (5, 5, 6)):
+        row["values"].insert(0, payroll)
+    for entry, file in (
+        (home(100, 101.5), near),
+        (home(100, 50, 90, 90.5), near),
+        (home(100, 100.5, 90, 89.5), first),
+        (home(127.02, 128.02), first),
+        # Only who paid moves the payroll tax, so no row can be the missing table's.
+        (federal_too, first),
+    ):
+        with pytest.raises(ValueError, match=r"than \$1 .* is wrong for \[\('s1', 0"):
+            state_table_outputs([entry], "a", file)
+    # Each fact that moves a state income tax has to be named once, for what it is.
+    entry = home(100, 50, 90, 40)
+    federal = fact("a", "b", outputs=("federal_refundable_credits", tax))
+    for file, facts, why in (
+        (named([], [1]), (table, paid), "leaves out these, .*: \\[\\('s1', 0"),
+        (named([[0, ways]], []), (table, paid), "it leaves out these"),
+        (named([[0, ways]], [1, 2]), (table, paid), "move no state income tax"),
+        (
+            named([[0, ways]], [1], other_facts={"s1": [1], "s2": [0]}),
+            (table, paid),
+            "move no state income tax: \\[\\('s2', 0",
+        ),
+        (named([[0, ways]], [0, 1]), (table, paid), "names these twice"),
+        (named([[0, ways], [0, ways]], [1]), (table, paid), "names these twice"),
+        (named([[0, [*ways, "table"]]], [1]), (table, paid), "aren't a state's tax"),
+        (named([[0, ["table", "schedule"]]], [1]), (table, paid), "aren't a state's"),
+        (named([[0, ["schedule", "sched"]]], [1]), (table, paid), "aren't a state's"),
+        (named([[1, ways]], [0]), (table, federal), "aren't a state's tax method"),
+        (named([[0, ways]], [1], apart="yes"), (table, paid), "aren't a state's"),
+        (
+            named([], [1], tax_methods=[["s1", 0, ways]]),
+            (table, paid),
+            "aren't a state's",
+        ),
+        (
+            named([[0, ways]], [1], reference_readings_sha256="b"),
+            (table, paid),
+            "about other accepted answers",
+        ),
+        ({**first, "more": []}, (table, paid), "needs exactly"),
+        ({"unsettled": []}, (table, paid), "needs exactly"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            state_table_outputs([{**entry, "facts": list(facts)}], "a", file)
+
+    results = PaperResults()
+    earlier = {("scenario_121", tax), ("scenario_022", tax), ("scenario_121", "ssi")}
+    homes = [{**home(100, 120), "scenario_id": household} for household in ("s1", "s2")]
+    last = SimpleNamespace(revision={"accepted_readings": {"sha256": "a"}})
+    vars(results).update(
+        reference_readings=homes,
+        reference_exclusions=[
+            {"scenario_id": household, "variable": variable}
+            for household, variable in (*earlier, ("scenario_000", tax))
+        ],
+        # What the release before left out. This one adds scenario_000's.
+        engine_upgrades=[SimpleNamespace(excluded=earlier), last],
+        reference_revisions=[{}, last.revision],
+    )
+    monkeypatch.setattr(PaperResults, "engine_upgrade_audit_dir", "MOCK-audit")
+    monkeypatch.setattr(paper_results, "ROOT", tmp_path)
+    path = tmp_path / "MOCK-audit" / paper_results.STATE_TABLES
+    path.parent.mkdir()
+
+    def write(unsettled=(), **changes):
+        file = {
+            "reference_readings_sha256": "a",
+            "tax_methods": [["s1", 0, ways, True], ["s2", 0, ways, True]],
+            "other_facts": {"s1": [1], "s2": [1]},
+            "unsettled": [list(output) for output in unsettled],
+        }
+        path.write_text(json.dumps({**file, **changes}))
+        _MOCK_approve(path.parent, paper_results.STATE_TABLES)
+
+    write()
+    assert results.state_table_sentence.endswith("for two outputs here.")
+    # Another fact on the list fits the same record. Only what the reader was sent can
+    # tell that a health premium isn't a state's tax table.
+    approved = path.read_text()
+    path.write_text(approved.replace('"tax_methods": [', '"tax_methods":  ['))
+    with pytest.raises(ValueError, match="isn't as an outside reader approved it"):
+        results.state_table_sentence
+    path.write_text(approved)
+    assert results.state_table_sentence.endswith("for two outputs here.")
+    write(other_facts={"s1": [True], "s2": [1]})
+    with pytest.raises(ValueError, match="counts a fact as .*True"):
+        results.state_table_sentence
+    write()
+    write([("scenario_121", tax)])
+    one = "here. One more output, for a household in South Carolina, is not scored. An"
+    assert one in results.state_table_sentence
+    write([("scenario_121", tax), ("scenario_022", tax)])
+    assert "in California and South Carolina, are not" in results.state_table_sentence
+    for unsettled in (
+        [("s1", tax)],
+        [("scenario_000", tax)],
+        [("scenario_121", "ssi")],
+        [("scenario_121", tax), ("scenario_121", tax)],
+    ):
+        write(unsettled)
+        with pytest.raises(ValueError, match="doesn't fit the release"):
+            results.state_table_sentence
+    # The installed record is the one that the file is about.
+    write(reference_readings_sha256="b")
+    with pytest.raises(ValueError, match="about other accepted answers"):
+        results.state_table_sentence
+    # A later release may install another record without moving the engine.
+    results.reference_revisions = [
+        last.revision,
+        {"accepted_readings": {"sha256": "b"}},
+    ]
+    write()
+    with pytest.raises(ValueError, match="about other accepted answers"):
+        results.state_table_sentence
+    write(reference_readings_sha256="b")
+    assert results.state_table_sentence.endswith("for two outputs here.")
+    results.reference_revisions = [last.revision, {}]
+    write(tax_methods=[["s1", 0, ways, True]])
+    with pytest.raises(ValueError, match="it leaves out these"):
+        results.state_table_sentence
+    write(tax_methods=[], other_facts={"s1": [0, 1], "s2": [0, 1]})
+    assert results.state_table_sentence == ""
+    path.unlink()
+    with pytest.raises(ValueError, match="state_tables.json is missing"):
+        results.state_table_sentence
+    path.write_text(approved)
+    (path.parent / FILENAME).unlink()
+    with pytest.raises(ValueError, match="nobody has approved"):
+        results.state_table_sentence
+
+
+def _MOCK_approve(audit: Path, *names: str) -> None:
+    """MOCK: an outside reader approved these files as they are."""
+    now = {n: hashlib.sha256((audit / n).read_bytes()).hexdigest() for n in names}
+    (audit / REPORT).parent.mkdir(exist_ok=True)
+    sent = "".join(
+        f"{sha}  ./files/W/{in_checkout(audit, n)}\n" for n, sha in now.items()
+    )
+    (audit / SENT).write_text(sent)
+    line = reviewed_line(hashlib.sha256(sent.encode()).hexdigest(), REVIEWED)
+    (audit / REPORT).write_text(f"{APPROVED}\n{line}\n")
+    doc = {"schema_version": 2, "rehearsal": True, "packet": None, "job": None}
+    (audit / FILENAME).write_text(json.dumps(doc))
+
+
+def _MOCK_guessing_record(**changes) -> dict:
+    """A whole MOCK record around ``_MOCK_GUESSES``."""
+    controls = deepcopy(_MOCK_GUESSES)
+    controls["blank"] = dict.fromkeys(
+        ("accepting", "least row", "single answers only"), 0.0
+    )
+    for guess in ("zeros, all yes", "random amounts, fair yes/no guesses"):
+        controls[guess] = {
+            "accepting": 40.0,
+            "least row": 39.0,
+            "single answers only": 41.5,
+        }
+    for guess, scores in controls.items():
+        if guess != "shares":
+            for way in ("least row", "single answers only"):
+                rest = scores[way]
+                gain = None if rest is None else scores["accepting"] - rest
+                scores[f"gain over {way}"] = gain
+    controls["shares"] |= {
+        "mean weight of amounts that can match $0": 30.0,
+        "of them accept several": 1,
+    }
+    return {
+        "reference_readings_sha256": "MOCK",
+        "trials": 1000,
+        "controls": controls,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    ("spoil", "says"),
+    [
+        (lambda r: r.update(trials=100), "100 trials, not 1000"),
+        (lambda r: r["controls"].pop("zeros, all yes"), "guesses ["),
+        (lambda r: r["controls"].update({"mine": {}}), "guesses ["),
+        (
+            lambda r: r["controls"]["zeros, all no"].pop("gain over least row"),
+            "'zeros, all no' gives no gain over least row",
+        ),
+        (
+            lambda r: r["controls"]["blank"].update(
+                {"single answers only": None, "gain over single answers only": None}
+            ),
+            "only some guesses have a score for 'single answers only'",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all yes"].update({"least row": None}),
+            "no score for 'zeros, all yes', least row",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all yes"].pop("single answers only"),
+            "no score for 'zeros, all yes', single answers only",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all no"].update(accepting=float("nan")),
+            "'zeros, all no', accepting is nan",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all no"].update(accepting=161.25),
+            "accepting is 161.25",
+        ),
+        (
+            lambda r: r["controls"]["blank"].update(accepting=0.1),
+            "blank answers score 0.1",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all no"].update({"least row": 58.05}),
+            "'zeros, all no' gains",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all no"].update(
+                {"least row": 62.25, "gain over least row": -1.0}
+            ),
+            "'zeros, all no' gains -1.0 over least row",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all no"].update(
+                {"least row": 61.25 + 2e-10, "gain over least row": -2e-10}
+            ),
+            "'zeros, all no' gains -2e-10 over least row",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all yes"].update(
+                {"gain over least row": True}
+            ),
+            "'zeros, all yes' gains True over least row",
+        ),
+        (
+            lambda r: r["controls"]["zeros, all yes"].update(
+                {"gain over single answers only": None}
+            ),
+            "'zeros, all yes' gains None over single answers only",
+        ),
+        (
+            lambda r: r["controls"]["shares"].update(
+                {"mean weight where yes and no both count": None}
+            ),
+            "the mean weight where yes and no both count is None",
+        ),
+        (
+            lambda r: r["controls"]["shares"].update({"of them accept several": 2}),
+            "2 outputs with several answers, where the release has 1",
+        ),
+    ],
+)
+def test_the_guessing_record_has_to_be_whole(spoil, says):
+    from policybench.paper_results import check_guessing_record
+
+    record = _MOCK_guessing_record()
+    assert check_guessing_record(record, 1) == record["controls"]
+    spoil(record)
+    with pytest.raises(ValueError, match=re.escape(says)):
+        check_guessing_record(record, 1)
+
+
+@pytest.mark.parametrize(
+    ("sha256", "always_zero", "stops"),
+    [
+        ("MOCK", 61.25, None),
+        ("OTHER", 61.25, "is about other accepted answers"),
+        ("MOCK", 61.26, "always zero scores 61.26 here and 61.25"),
+    ],
+)
+def test_the_guessing_record_is_about_this_release(
+    tmp_path, monkeypatch, sha256, always_zero, stops
+):
+    """MOCK record. It names the accepted answers it was made with, and its
+    always-zero score has to be the package's."""
+    from policybench import paper_results
+
+    path = tmp_path / "MOCK-audit" / paper_results.GUESSING_CONTROLS
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(_MOCK_guessing_record(reference_readings_sha256=sha256)))
+    _MOCK_approve(tmp_path / "MOCK-audit", paper_results.GUESSING_CONTROLS)
+    monkeypatch.setattr(paper_results, "ROOT", tmp_path)
+    results = PaperResults()
+    vars(results).update(
+        several_answer_keys=frozenset({("scenario_000", "snap")}),
+        _always_zero_weighted_rates={"exact": always_zero, "within1pct": 0.0},
+        reference_revisions=[
+            {
+                "kind": "engine_upgrade",
+                "date": "2099-01-01",
+                "engine_version": "policyengine-us 9.9.9",
+                "previous_engine_version": "policyengine-us 9.9.8",
+                "changed": [],
+                "builder": "MOCK-audit/scripts/build.py",
+                "accepted_readings": {"sha256": "MOCK"},
+            }
+        ],
+    )
+    if stops:
+        with pytest.raises(ValueError, match=stops):
+            results.guessing_controls_sentence
+    else:
+        assert results.guessing_controls_sentence.startswith("Accepting several")
+        approved = path.read_text()
+        path.write_text(approved + " ")
+        with pytest.raises(ValueError, match="isn't as an outside reader approved it"):
+            results.guessing_controls_sentence
+        path.write_text(approved)
+    # The last record installed counts, whether or not its release moved the engine.
+    later = {"kind": "output_correction", "accepted_readings": {"sha256": "LATER"}}
+    results.reference_revisions = [*results.reference_revisions, later]
+    with pytest.raises(ValueError, match="is about other accepted answers"):
+        results.guessing_controls_sentence
+    results.several_answer_keys = frozenset()
+    assert results.guessing_controls_sentence == ""
+
+
+def test_always_zero_is_scored_on_the_reading_it_fits_best():
+    """MOCK key: two households alike, and an accepted answer of $0 in one of them."""
+    from policybench.paper_results import always_zero_weighted_rates
+
+    tax = "federal_income_tax_before_refundable_credits"
+    homes = ["scenario_000", "scenario_001"]
+    scored = pd.DataFrame(
+        [(home, *row) for home in homes for row in ((tax, 500.0), ("snap", 0.0))],
+        columns=["scenario_id", "variable", "value"],
+    )
+    scenarios = pd.DataFrame({"scenario_id": homes, "total_income": 1000})
+    rows = [{"readings": [k], "values": [x]} for k, x in enumerate((500.0, 0.0))]
+    entry = {"scenario_id": homes[0], "facts": [], "outputs": [tax], "rows": rows}
+    one = always_zero_weighted_rates(scored, scenarios, [])
+    several = always_zero_weighted_rates(scored, scenarios, [entry])
+    assert 0 < one["exact"] < 100
+    assert several["exact"] == pytest.approx((one["exact"] + 100) / 2)
+
+
+def _other_answers(accepted: dict | None) -> str:
+    """What the timing sentence adds where outputs accept other answers too."""
+    if accepted is None:
+        return ""
+    return (
+        " The check does not recompute the other accepted answers, which were "
+        f"{engines_said(accepted)}."
+    )
+
+
+def test_the_timing_sentence_names_both_engines_of_the_accepted_answers(
+    tmp_path, monkeypatch
+):
+    """MOCK records. The answers were worked out with one engine and run again on the
+    references' own: the sentence says both, from the sidecar, with or without a newer
+    engine to check."""
+    engine = r.policyengine_us_version
+    accepted = {
+        "engine_version": "policyengine-us 0.0.1",
+        "run_again": {
+            "engine_version": f"policyengine-us {engine}",
+            "readings": 5,
+            "sha256": "0" * 64,
+        },
+    }
+    said = (
+        f"worked out with policyengine-us 0.0.1 and run again on {engine} with the "
+        "same results."
+    )
+    for newest, lead in (
+        (engine, " The other accepted answers were "),
+        ("9.9.9", " The check does not recompute the other accepted answers, which "),
+    ):
+        check = {"engine": newest, "outputs": 1984, "same": 1984, "differ": []}
+        results = _with_timing(tmp_path, monkeypatch, _MOCK_october_timing(check))
+        results.reference_revisions = deepcopy(r.reference_revisions)
+        last = next(
+            revision
+            for revision in reversed(results.reference_revisions)
+            if revision.get("kind") == "engine_upgrade"
+        )
+        last["accepted_readings"] = accepted
+        sentence = results.engine_upgrade_timing_sentence
+        assert lead in sentence and sentence.endswith(said)
+
+
+@pytest.mark.parametrize("newest", [None, "9.9.9"])
+@pytest.mark.parametrize("several", [False, True])
+def test_the_timing_sentence_leaves_the_other_accepted_answers_out_of_the_check(
+    tmp_path, monkeypatch, newest, several
+):
+    """MOCK records. A newer engine's sweep has one value for each output, so the
+    sentence can't say it gives an output's other accepted answers. With no newer
+    engine there is nothing to recompute, and an upgrade whose outputs each have one
+    answer has none to mention."""
+    engine = r.policyengine_us_version
+    check = {"engine": newest or engine, "outputs": 1984, "same": 1984, "differ": []}
+    results = _with_timing(tmp_path, monkeypatch, _MOCK_october_timing(check))
+    results.reference_revisions = deepcopy(r.reference_revisions)
+    last = next(
+        revision
+        for revision in reversed(results.reference_revisions)
+        if revision.get("kind") == "engine_upgrade"
+    )
+    last.pop("accepted_readings", None)
+    accepted = {"engine_version": "policyengine-us 9.9.8"} if several else None
+    if several:
+        last["accepted_readings"] = accepted
+    sentence = results.engine_upgrade_timing_sentence
+    says = "The check does not recompute the other accepted answers" in sentence
+    assert says is (several and newest is not None)
+    if says:
+        assert sentence.endswith(_other_answers(accepted))
+
+
 def _with_check_build(
     tmp_path, monkeypatch, check: dict, kept: list[dict]
 ) -> PaperResults:
-    """MOCK timing record whose publication check names a MOCK reference
-    build holding the exclusion records ``kept``."""
-    build = tmp_path / "build"
-    build.mkdir(exist_ok=True)
+    """MOCK timing record of a publication check on a MOCK reference build, in the
+    MOCK audit folder, holding the exclusion records ``kept``."""
+    build = tmp_path / "MOCK-audit/reference-build"
+    build.mkdir(parents=True, exist_ok=True)
     (build / "reference_exclusions.json").write_text(json.dumps({"exclusions": kept}))
-    record = _MOCK_october_timing({**check, "build": str(build)})
+    monkeypatch.setattr(PaperResults, "engine_upgrade_audit_dir", str(build.parent))
+    record = _MOCK_october_timing({"build": str(build), **check})
     return _with_timing(tmp_path, monkeypatch, record)
 
 
@@ -2567,7 +3359,10 @@ def test_the_check_scope_sentence_explains_a_differing_scored_count(
     the build does not explain stops the render."""
     engine = r.policyengine_us_version
     scored = r.scored_outputs_per_model
-    records = r.reference_exclusions
+    # Records to leave out: the committed ones and the ones a release returned, so
+    # there are some where nothing is left out of scoring.
+    records = _exclusion_records()
+    monkeypatch.setattr(PaperResults, "reference_exclusions", records)
     check = {
         "engine": "9.9.9",
         "outputs": 1984,
@@ -2606,6 +3401,12 @@ def test_the_check_scope_sentence_explains_a_differing_scored_count(
         _with_check_build(
             tmp_path, monkeypatch, counting(scored + 1), [*records[1:], foreign]
         ).engine_upgrade_check_scope_sentence
+    # Nor does another folder than the audit's own, whatever the record names.
+    elsewhere = {**counting(scored + 1), "build": str(tmp_path / "elsewhere")}
+    with pytest.raises(ValueError, match="run the check again on that folder"):
+        _with_check_build(
+            tmp_path, monkeypatch, elsewhere, records[1:]
+        ).engine_upgrade_check_scope_sentence
     # The timing sentence states no scored count, so there is none to explain.
     for stated in (
         {"engine": engine},
@@ -2635,10 +3436,9 @@ def test_the_check_scope_sentence_explains_a_differing_scored_count(
 
 
 def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
-    """The frozen record: the 2026-12-03 publication check scores the same
-    1,934 outputs this snapshot scores (all 50 exclusions are already in the
-    2.165.7 reference build), so the scope sentence is empty and the combined
-    publication sentence equals the timing sentence."""
+    """The frozen record: the publication check scores the same outputs this snapshot
+    scores (every exclusion is already in its reference build), so the scope sentence
+    is empty and the combined publication sentence equals the timing sentence."""
     check = r.engine_upgrade_timing["publication_check"]
     built = {
         (e["scenario_id"], e["variable"])
@@ -2650,7 +3450,7 @@ def test_the_frozen_check_scope_sentence_counts_the_ruled_output():
         if (e["scenario_id"], e["variable"]) not in built
     ]
     assert since == []
-    assert check["scored_outputs"] == r.scored_outputs_per_model == 1841
+    assert check["scored_outputs"] == r.scored_outputs_per_model
     assert r.engine_upgrade_check_scope_sentence == ""
     assert r.engine_upgrade_publication_sentence == r.engine_upgrade_timing_sentence
     assert r.engine_upgrade_publication_sentence != ""
@@ -2667,9 +3467,19 @@ _EXPECTED_RENDERED_UPGRADE_STRINGS = (
     "policyengine-us 2.173.0 to 2.238.19",
     "On 2026-12-20 PolicyBench moved the references from "
     "policyengine-us 2.238.19 to 2.239.12",
-    "It was still the newest release when PolicyBench checked PyPI on "
-    "2026-12-20 at 15:48 UTC",
 )
+
+
+def _expected_rendered_upgrade_strings() -> tuple[str, ...]:
+    """Those, and the last move's own, whichever release made it."""
+    read_at = r.engine_upgrade_timing["pypi"]["read_at_utc"]
+    return (
+        *_EXPECTED_RENDERED_UPGRADE_STRINGS,
+        f"On {r.engine_upgrade_date} PolicyBench moved the references from "
+        f"policyengine-us {r.previous_policyengine_us_version} to "
+        f"{r.policyengine_us_version}",
+        f"PolicyBench checked PyPI on {read_at[:10]} at {read_at[11:16]} UTC",
+    )
 
 
 def test_rendered_paper_has_no_raw_python_and_dates_october_23_upgrade():
@@ -2677,7 +3487,7 @@ def test_rendered_paper_has_no_raw_python_and_dates_october_23_upgrade():
     expressions and dates the October 23 and December 3 upgrades accurately."""
     html = (ROOT / "app/public/paper/web/index.html").read_text(encoding="utf-8")
     assert "{python}" not in html
-    for needle in _EXPECTED_RENDERED_UPGRADE_STRINGS:
+    for needle in _expected_rendered_upgrade_strings():
         assert needle in html
 
 
@@ -2701,29 +3511,38 @@ def test_rendered_paper_pdf_has_no_raw_python_and_dates_october_23_upgrade():
         pdf_raw = "\n".join(page.extract_text() or "" for page in reader.pages)
     pdf_text = " ".join(pdf_raw.split())
     assert "{python}" not in pdf_text
-    for needle in _EXPECTED_RENDERED_UPGRADE_STRINGS:
+    for needle in _expected_rendered_upgrade_strings():
         assert needle in pdf_text
 
 
-def test_fixed_but_kept_engine_defect_records_are_counted_apart():
+@pytest.mark.parametrize("release", ["this tree's", "20261220"])
+def test_fixed_but_kept_engine_defect_records_are_counted_apart(release):
     """An engine-defect record the last upgrade rechecked whose new-engine
     value is its corrected value has a fixed defect: the paper counts it with
     the unstated inputs that keep it excluded, never as a defect "upstream
     has not fixed". Each such record names its second reason."""
+    r = _release_20261220() if release == "20261220" else PaperResults()
+    from policybench.cents import same_to_the_cent
     from policybench.paper_results import moves_beyond_tolerance
 
     last = r.last_engine_upgrade
+
+    def gives(variable, value, engine_value):
+        if "accepted_readings" in last.revision:
+            return same_to_the_cent(variable, value, engine_value)
+        return not moves_beyond_tolerance(variable, value, engine_value)
+
     field = "value_on_" + last.engine_version.replace(".", "_")
     records = {(e["scenario_id"], e["variable"]): e for e in r.reference_exclusions}
     # The audit's fix-module evidence: corrected values on an engine that still
     # has the defect (where later engine changes moved the output).
     import hashlib
 
-    from policybench.paper_results import OCTOBER_UPGRADE_AUDITS, exclusion_basis
+    from policybench.paper_results import exclusion_basis
 
     paths = [
         path
-        for audit in OCTOBER_UPGRADE_AUDITS
+        for audit in r.upgrade_audits
         for path in sorted((ROOT / audit / "evidence").glob("*.json"))
     ]
     evidence: dict = {}
@@ -2759,26 +3578,26 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
             continue
         recheck_val = float(item[field])
         targets = [float(record["alternative_value"]), *evidence.get(key, [])]
-        matched_exact = any(
-            not moves_beyond_tolerance(key[1], target, recheck_val)
-            for target in targets
-        )
+        matched_exact = any(gives(key[1], target, recheck_val) for target in targets)
         matched_moved = False
         if not matched_exact and key in still_fixed:
             ev = still_fixed[key]
             assert ev["root_cause"] in exclusion_basis(record).split("+")
-            assert not moves_beyond_tolerance(
-                key[1], float(ev["engine_value"]), recheck_val
-            )
+            assert gives(key[1], float(ev["engine_value"]), recheck_val)
             matched_moved = True
         if matched_exact or matched_moved:
             # Each landed record stays excluded for one stated reason: the
-            # unstated input its note names (or a recheck finding the output
-            # indeterminate on the stated facts), or a further engine defect.
-            if "(unlisted input)" in record["note"] or INDETERMINATE in item["reason"]:
+            # unstated input a published record's note names (or a recheck finding
+            # the output indeterminate on the stated facts), or a further engine
+            # defect.
+            noted = key in last.excluded_before and (
+                "(unlisted input)" in record.get("note", "")
+            )
+            if noted or INDETERMINATE in item["reason"]:
                 (expected_exact if matched_exact else expected_moved).add(key)
                 assert (
-                    "second reason" in item["reason"]
+                    INDETERMINATE in item["reason"]
+                    or "second reason" in item["reason"]
                     or "unlisted-input reason" in item["reason"]
                 ), key
             else:
@@ -2789,7 +3608,8 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     assert r.engine_defect_fixed_kept_moved_keys == expected_moved
     assert r.engine_defect_fixed_kept_keys == expected
     assert r.engine_defect_further_defect_keys == further
-    assert expected, "the release keeps scenario_081's Massachusetts output"
+    if release == "20261220":
+        assert expected, "it keeps scenario_081's Massachusetts output"
     assert (
         r.engine_defect_unfixed_count
         + r.engine_defect_fixed_kept_count
@@ -2813,6 +3633,12 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
         <= (r.engine_defect_root_cause_count)
     )
     sentence = r.engine_defect_fixed_kept_sentence
+    if not r.engine_defect_exclusion_count:
+        assert sentence == ""
+        assert r.engine_defect_unfixed_sentence == (
+            "No output is excluded for an engine defect."
+        )
+        return
     assert f"policyengine-us {r.policyengine_us_version} computes" in sentence
     from policybench.paper_results import count_word
 
@@ -2836,8 +3662,11 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     paper = (ROOT / "paper/index.qmd").read_text()
     # Both sentences render inside engine_defect_class_sentence, which is never
     # empty, so an empty one never shows as code (final review finding 4).
+    assert "`{python} excluded_classes_text`" in paper
+    assert "excluded_classes_text = Markdown(r.excluded_classes_passage)" in paper
     assert (
-        "`reference_engine_defect` `{python} r.engine_defect_class_sentence`" in paper
+        f"`reference_engine_defect` {r.engine_defect_class_sentence}"
+        in r.excluded_classes_passage
     )
     assert "`{python} r.engine_defect_fixed_kept_sentence`" not in paper
     assert "`{python} r.engine_defect_further_defect_sentence`" not in paper
@@ -2852,7 +3681,8 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     # from the records it fixes but keeps (pre-T review finding 4), and say so
     # when it still has none (release 20261013).
     assert "`{python} r.abstract_exclusion_sentence`" in paper
-    assert "`{python} r.engine_defect_unfixed_sentence`" in paper
+    assert "`{python} r.engine_defect_record_sentence`" in paper
+    assert r.engine_defect_unfixed_sentence in r.engine_defect_record_sentence
     if r.engine_defect_unfixed_count:
         assert (
             f"still has the defect behind {r.engine_defect_unfixed_count} of them"
@@ -2875,6 +3705,1431 @@ def test_fixed_but_kept_engine_defect_records_are_counted_apart():
     assert "They stay excluded until references built on a fixed engine" not in paper
 
 
+def _MOCK_release(fixed: list[str], unfixed: int = 0, unlisted: int = 0):
+    """The committed snapshot with a MOCK later release on MOCK households. It drops
+    ``unlisted`` outputs for a fact left open and ``unfixed`` for a defect its engine
+    still has. Its engine fixes the defect behind one more for each of ``fixed``, and
+    that is what the recheck says still keeps it out."""
+    results = PaperResults()
+    last = r.last_engine_upgrade.revision
+    records, rechecked = [], []
+    for index in range(unlisted + unfixed + len(fixed)):
+        record = {
+            "scenario_id": f"MOCK_{index}",
+            "variable": "snap",
+            "reason_code": UNLISTED_INPUT if index < unlisted else ENGINE_DEFECT,
+            "root_cause": "MOCK_defect",
+            "unlisted_input": "MOCK input",
+            # Only a note an earlier release published counts.
+            "note": "MOCK (unlisted input)",
+            "frozen_value": 0.0,
+            "alternative_value": 50.0,
+            "engine_version": last["engine_version"],
+            "decided_on": "2099-01-01",
+        }
+        records.append(record)
+        if index >= unlisted + unfixed:
+            key = {name: record[name] for name in ("scenario_id", "variable")}
+            says = fixed[index - unlisted - unfixed]
+            rechecked.append(
+                {**key, "kept_value": 0.0, "value_on_9_9_9": 50.4, "reason": says}
+            )
+    results.reference_exclusions = [*r.reference_exclusions, *records]
+    results.reference_revisions = [
+        *r.reference_revisions,
+        {
+            "kind": "engine_upgrade",
+            "date": "2099-01-01",
+            "engine_version": "policyengine-us 9.9.9",
+            "previous_engine_version": last["engine_version"],
+            "changed": [],
+            "new_exclusions": records,
+            "excluded_outputs_rechecked": rechecked,
+            "regenerated_exclusions": [],
+            "builder": last["builder"],
+            "provenance": {"decisions_sha256": "MOCK"},
+        },
+    ]
+    return results
+
+
+_OPEN = f"MOCK. The answer is {INDETERMINATE}: MOCK."
+_FURTHER = f"MOCK. The answer {FURTHER_DEFECT}: MOCK."
+_KEEPS = "which keeps the value it was scored on. policyengine-us 9.9.9 gives it"
+
+
+@pytest.mark.parametrize(
+    ("mock", "sentence"),
+    [
+        (
+            {"fixed": [_OPEN]},
+            f"The release excludes one output, {_KEEPS} another value. Its reference "
+            "rests on a defect that policyengine-us 9.9.9 fixes but still depends on "
+            "facts the prompt leaves open.",
+        ),
+        (
+            {"fixed": [_OPEN, _OPEN]},
+            "The release excludes two outputs, which keep the values they were scored "
+            "on. policyengine-us 9.9.9 gives each another value. Their references "
+            "rest on defects that policyengine-us 9.9.9 fixes but still depend on "
+            "facts the prompts leave open.",
+        ),
+        (
+            {"fixed": [_FURTHER]},
+            f"The release excludes one output, {_KEEPS} another value. Its reference "
+            "rests on a defect that policyengine-us 9.9.9 fixes and on a further one "
+            "it still has.",
+        ),
+        (
+            {"fixed": [_OPEN], "unfixed": 2},
+            "The release excludes three outputs, which keep the values they were "
+            "scored on. policyengine-us 9.9.9 gives one of them another value. Of "
+            "these, two rest on defects that policyengine-us 9.9.9 still has and one "
+            "rests on a defect that policyengine-us 9.9.9 fixes but still depends on "
+            "facts the prompts leave open.",
+        ),
+        (
+            {"fixed": [_OPEN, _FURTHER, _OPEN], "unfixed": 1, "unlisted": 4},
+            "The release excludes eight outputs, which keep the values they were "
+            "scored on. policyengine-us 9.9.9 gives three of them another value. Of "
+            "these, four depend on facts the prompts leave open, one rests on a "
+            "defect that policyengine-us 9.9.9 still has, two rest on defects that "
+            "policyengine-us 9.9.9 fixes but still depend on facts the prompts leave "
+            "open and one rests on a defect that policyengine-us 9.9.9 fixes and on a "
+            "further one it still has.",
+        ),
+        (
+            {"fixed": [], "unfixed": 1},
+            "The release excludes one output, whose value stayed the same. Its "
+            "reference rests on a defect that policyengine-us 9.9.9 still has.",
+        ),
+    ],
+)
+def test_the_paper_never_says_the_engine_has_a_defect_it_fixed(mock, sentence):
+    results = _MOCK_release(**mock)
+    assert results.engine_upgrade_new_exclusion_sentence == sentence
+    assert sentence in results.engine_upgrade_change_details
+    # Every other sentence goes by the same classification.
+    counts = Counter(mock["fixed"])
+    assert results.engine_defect_fixed_kept_count == counts[_OPEN]
+    assert results.engine_defect_further_defect_count == counts[_FURTHER]
+    still = r.engine_defect_exclusion_count + mock.get("unfixed", 0)
+    assert results.engine_defect_unfixed_count == still
+
+
+def test_a_new_records_own_note_is_no_second_reason():
+    """MOCK: only a note an earlier release published says why a fixed defect stays
+    out. A new record's comes from this release's own wording."""
+    results = _MOCK_release(fixed=["MOCK reason that states nothing"])
+    assert "(unlisted input)" in results.reference_exclusions[-1]["note"]
+    with pytest.raises(ValueError, match="names neither"):
+        results.engine_upgrade_new_exclusion_sentence
+
+
+@pytest.mark.parametrize("moved", [1, 2])
+def test_a_changed_value_and_another_engines_value_are_told_apart(moved):
+    from policybench.paper_results import _new_exclusion_lead
+
+    lead = _new_exclusion_lead(3, moved, 1, "MOCK.1")
+    assert lead == (
+        f"{_new_exclusion_lead(3, moved)} policyengine-us MOCK.1 gives one of them "
+        "another value."
+    )
+
+
+_ENTRY = {
+    "scenario_id": "MOCK",
+    "facts": [
+        {
+            "fact": "Not stated: MOCK.",
+            "outputs": ["snap", "ssi"],
+            "readings": [
+                {"text": "One.", "source": "MOCK"},
+                {"text": "Two.", "source": "MOCK"},
+            ],
+        }
+    ],
+    "outputs": ["snap", "ssi"],
+    "rows": [
+        {"readings": [0], "values": [1.0, 2.0]},
+        {"readings": [1], "values": [50.0, 60.0]},
+    ],
+}
+
+
+def _MOCK_run(folder: Path, entries: list[dict]) -> Path:
+    """MOCK: a run folder whose sidecar names its readings record, as a release
+    leaves it, after a revision that installed an older one."""
+    record = folder / "reference_readings.json"
+    record.write_text(json.dumps({"households": entries}))
+    pin = {
+        "sha256": hashlib.sha256(record.read_bytes()).hexdigest(),
+        "households": len(entries),
+        "outputs": sum(len(entry["outputs"]) for entry in entries),
+    }
+    old = {"sha256": "MOCK", "households": 9, "outputs": 9}
+    revisions = [{"accepted_readings": old}, {"accepted_readings": pin}, {}]
+    (folder / "reference_outputs.csv.meta.json").write_text(
+        json.dumps({"revisions": revisions})
+    )
+    return folder
+
+
+def test_a_run_reads_the_readings_record_its_sidecar_names(tmp_path):
+    from policybench.paper_results import run_readings
+
+    assert run_readings(_MOCK_run(tmp_path, [_ENTRY])) == [_ENTRY]
+
+
+def test_a_readings_record_of_no_household_is_refused(tmp_path):
+    """Even one its sidecar names. A run with one answer for each output has no
+    record."""
+    from policybench.paper_results import payload_readings, run_readings
+
+    _MOCK_run(tmp_path, [])
+    message = "reference_readings.json: 'households' must be a nonempty list"
+    with pytest.raises(ValueError, match=message):
+        run_readings(tmp_path)
+    with pytest.raises(ValueError, match=message):
+        payload_readings({}, tmp_path)
+
+
+def test_a_run_without_a_readings_record_has_one_answer_for_each_output(tmp_path):
+    from policybench.paper_results import run_readings
+
+    sidecar = tmp_path / "reference_outputs.csv.meta.json"
+    sidecar.write_text(json.dumps({"revisions": [{}]}))
+    assert run_readings(tmp_path) == []
+    (tmp_path / "reference_readings.json").write_text(
+        json.dumps({"households": [_ENTRY]})
+    )
+    with pytest.raises(ValueError, match="the reference sidecar names no record"):
+        run_readings(tmp_path)
+
+
+def test_a_lost_or_changed_readings_record_is_refused(tmp_path):
+    from policybench.paper_results import run_readings
+
+    record = _MOCK_run(tmp_path, [_ENTRY]) / "reference_readings.json"
+    record.write_text(record.read_text() + "\n")
+    with pytest.raises(ValueError, match="is not the record the reference sidecar"):
+        run_readings(tmp_path)
+    record.unlink()
+    with pytest.raises(ValueError, match="is missing, and the reference sidecar"):
+        run_readings(tmp_path)
+
+
+def test_a_readings_record_with_other_counts_than_its_sidecar_is_refused(tmp_path):
+    from policybench.paper_results import run_readings
+
+    sidecar = _MOCK_run(tmp_path, [_ENTRY]) / "reference_outputs.csv.meta.json"
+    meta = json.loads(sidecar.read_text())
+    meta["revisions"][1]["accepted_readings"]["outputs"] = 3
+    sidecar.write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match="the reference sidecar says otherwise"):
+        run_readings(tmp_path)
+
+
+def test_a_payload_scored_with_another_readings_record_is_refused(tmp_path):
+    from policybench.paper_results import payload_readings
+    from policybench.reference_readings import reference_readings_payload
+
+    shown = {"referenceReadings": reference_readings_payload([_ENTRY], {})}
+    assert payload_readings(shown, _MOCK_run(tmp_path, [_ENTRY])) == [_ENTRY]
+    with pytest.raises(ValueError, match="is not the record the payload was scored"):
+        payload_readings({}, tmp_path)
+    (tmp_path / "reference_readings.json").unlink()
+    sidecar = tmp_path / "reference_outputs.csv.meta.json"
+    sidecar.write_text(json.dumps({"revisions": [{}]}))
+    assert payload_readings({}, tmp_path) == []
+    for payload in (shown, {"readingPicks": {"MOCK": {"MOCK": "1"}}}):
+        with pytest.raises(ValueError, match="the run's record has none"):
+            payload_readings(payload, tmp_path)
+
+
+_SEVERAL_BECAUSE = (
+    "the prompt or the question leaves a fact open, because a printed table or a "
+    "rounding gives another amount than the exact rates, or because SNAP's amounts "
+    "from October 2026, published after the reference freeze, count beside the earlier "
+    "ones"
+)
+
+
+def _exclusion_records() -> list[dict]:
+    """Real exclusion records to make a MOCK release from: the committed ones, and the
+    ones that the release returned. So there are as many as the base release had,
+    however few of them this one leaves out."""
+    returned = r.last_engine_upgrade.revision.get("returned_exclusions", [])
+    pool = [*r.reference_exclusions, *(item["record"] for item in returned)]
+    return list({(x["scenario_id"], x["variable"]): x for x in pool}.values())
+
+
+def _before_the_returns() -> list[dict]:
+    """The frozen reference revisions up to the last that returned no output, since a
+    MOCK release returns the same ones."""
+    revisions = list(r.reference_revisions)
+    while revisions[-1].get("returned_exclusions"):
+        revisions.pop()
+    return revisions
+
+
+# How many outputs a MOCK release can return.
+_EXCLUDED = len(_exclusion_records())
+
+
+def _MOCK_open_release(
+    *,
+    readings=0,
+    corrected=0,
+    settled=0,
+    scored=(0, 0),
+    law=0,
+    kept=0,
+    both=0,
+    whole=0,
+):
+    """The committed snapshot with a MOCK release that scores open questions.
+
+    It returns ``readings`` excluded outputs that accept several answers, one a
+    household, ``corrected`` with a corrected reference and ``settled`` as they were.
+    ``scored`` more outputs accept several answers or are corrected and were scored
+    all along. ``both`` of the returned outputs with several answers are corrected as
+    well. The engine gives another value for the last ``law`` corrections, and the last
+    ``kept`` of those keep the published value. The first ``whole`` corrections are
+    worked out from the question's whole dollars, and only the cents move them.
+    """
+    from policybench.reference_record import WHOLE_DOLLARS_CAUSE
+
+    results = PaperResults()
+    earlier = _before_the_returns()
+    last = earlier[-1]
+    records = _exclusion_records()
+    total = readings + corrected + settled
+    gone, left = records[:total], records[total:]
+    because = ["readings"] * readings + ["corrected"] * corrected
+    because += ["settled"] * settled
+    returned = [
+        {
+            "scenario_id": record["scenario_id"],
+            "variable": record["variable"],
+            "because": why,
+            "decision": "MOCK",
+            "record": record,
+        }
+        for record, why in zip(gone, because, strict=True)
+    ]
+    several = [(item["scenario_id"], item["variable"]) for item in returned][:readings]
+    fixed = several[:both]
+    fixed += [
+        (item["scenario_id"], item["variable"])
+        for item in returned
+        if item["because"] == "corrected"
+    ]
+    several += [(f"MOCK_{index}", "snap") for index in range(scored[0])]
+    fixed += [(f"MOCK_fixed_{index}", "snap") for index in range(scored[1])]
+    changed = [
+        {
+            "scenario_id": scenario_id,
+            "variable": variable,
+            "previous": 900.0
+            if index >= len(fixed) - kept
+            else (5.0 if index < whole else 0.0),
+            "regenerated": 900.0,
+            "cause": WHOLE_DOLLARS_CAUSE
+            if index < whole
+            else ("a MOCK rule" if index % 2 == 0 else "another MOCK rule"),
+            "basis": "MOCK.",
+            "authorities": ["MOCK"],
+            **(
+                {"engine_value": 5.0}
+                if index < whole or index >= len(fixed) - law
+                else {}
+            ),
+        }
+        for index, (scenario_id, variable) in enumerate(fixed)
+    ]
+    pin = {"sha256": "MOCK", "households": 0, "outputs": len(several)}
+    pin |= {"engine_version": "policyengine-us 9.9.9"}
+    results.reference_exclusions = left
+    results.reference_readings = [
+        {
+            "scenario_id": scenario_id,
+            "outputs": [v for s, v in several if s == scenario_id],
+        }
+        for scenario_id in dict.fromkeys(s for s, _ in several)
+    ]
+    results.reference_revisions = [
+        *earlier,
+        {
+            "kind": "engine_upgrade",
+            "date": "2099-01-01",
+            "engine_version": "policyengine-us 9.9.9",
+            "previous_engine_version": last["engine_version"],
+            "changed": changed,
+            "new_exclusions": [],
+            "excluded_outputs_rechecked": [],
+            "regenerated_exclusions": [],
+            "returned_exclusions": returned,
+            "accepted_readings": pin,
+            "builder": last["builder"],
+            "provenance": {"decisions_sha256": "MOCK"},
+        },
+    ]
+    return results
+
+
+@pytest.mark.parametrize(
+    ("mock", "sentence"),
+    [
+        ({}, "The release returns no excluded output to scoring."),
+        (
+            {"readings": 1},
+            "The release returns one excluded output to scoring. It accepts several "
+            "answers.",
+        ),
+        (
+            {"corrected": 1},
+            "The release returns one excluded output to scoring. It has one answer, "
+            "which the release changes.",
+        ),
+        (
+            {"settled": 1},
+            "The release returns one excluded output to scoring. It has one answer, "
+            "which the prompt settles.",
+        ),
+        (
+            {"readings": 3, "both": 1},
+            "The release returns three excluded outputs to scoring. Each accepts "
+            "several answers.",
+        ),
+        (
+            {"readings": 1, "corrected": 1},
+            "The release returns two excluded outputs to scoring. Of these, one "
+            "accepts several answers and one has one answer, which the release "
+            "changes.",
+        ),
+        (
+            {"settled": 2},
+            "The release returns two excluded outputs to scoring. Each has one "
+            "answer, which the prompt settles.",
+        ),
+        (
+            {"readings": 4, "corrected": 1, "settled": 2},
+            "The release returns seven excluded outputs to scoring. Of these, four "
+            "accept several answers and three have one answer. The release changes "
+            "one of those three, and the prompt settles the others.",
+        ),
+        (
+            {"corrected": 2, "settled": 1},
+            "The release returns three excluded outputs to scoring. Each has one "
+            "answer. The release changes two of those three, and the prompt settles "
+            "the other.",
+        ),
+        (
+            {"corrected": 1, "law": 1, "kept": 1},
+            "The release returns one excluded output to scoring. It has one answer, "
+            "whose published value the release keeps.",
+        ),
+        (
+            {"corrected": 2, "law": 2, "kept": 2},
+            "The release returns two excluded outputs to scoring. Each has one "
+            "answer, whose published value the release keeps.",
+        ),
+        (
+            {"readings": 2, "corrected": 1, "law": 1, "kept": 1},
+            "The release returns three excluded outputs to scoring. Of these, two "
+            "accept several answers and one has one answer, whose published value "
+            "the release keeps.",
+        ),
+        (
+            {"corrected": 2, "law": 1, "kept": 1},
+            "The release returns two excluded outputs to scoring. Each has one "
+            "answer. The release changes one of those two and keeps the published "
+            "value of the other.",
+        ),
+        (
+            {"corrected": 3, "law": 2, "kept": 2},
+            "The release returns three excluded outputs to scoring. Each has one "
+            "answer. The release changes one of those three and keeps the published "
+            "values of the others.",
+        ),
+        (
+            {"corrected": 1, "settled": 2, "law": 1, "kept": 1},
+            "The release returns three excluded outputs to scoring. Each has one "
+            "answer. The release keeps the published value of one of those three, and "
+            "the prompt settles the others.",
+        ),
+        (
+            {"readings": 1, "corrected": 3, "settled": 1, "law": 2, "kept": 2},
+            "The release returns five excluded outputs to scoring. Of these, one "
+            "accepts several answers and four have one answer. The release changes "
+            "one of those four and keeps the published values of two more, and the "
+            "prompt settles the other.",
+        ),
+        (
+            # An output with several answers is counted with them, kept or not.
+            {"readings": 1, "both": 1, "law": 1, "kept": 1},
+            "The release returns one excluded output to scoring. It accepts several "
+            "answers.",
+        ),
+    ],
+)
+def test_the_paper_says_how_the_returned_outputs_are_scored(mock, sentence):
+    results = _MOCK_open_release(**mock)
+    assert results.engine_upgrade_returned_sentence == sentence
+    total = sum(mock.get(name, 0) for name in ("readings", "corrected", "settled"))
+    assert results.engine_upgrade_returned_count == total
+    assert results.engine_upgrade_returned_with_one_answer_count == total - mock.get(
+        "readings", 0
+    )
+    # A return is not an engine fix.
+    assert results.engine_upgrade_restored_count == 0
+    assert (sentence in results.engine_upgrade_change_details) == bool(total)
+    assert results.excluded_output_count == _EXCLUDED - total
+
+
+@pytest.mark.parametrize(
+    ("mock", "sentence"),
+    [
+        ({}, "The release changes no reference."),
+        (
+            {"corrected": 1},
+            "The release changes one reference, for this reason: a MOCK rule. "
+            "policyengine-us 9.9.9 gives the new value.",
+        ),
+        (
+            {"scored": (0, 1), "law": 1},
+            "The release changes one reference, for this reason: a MOCK rule. "
+            "policyengine-us 9.9.9 gives another value.",
+        ),
+        (
+            {"corrected": 2, "scored": (0, 1)},
+            "The release changes three references, for these reasons: a MOCK rule "
+            "(two) and another MOCK rule (one). policyengine-us 9.9.9 gives each "
+            "new value.",
+        ),
+        (
+            {"corrected": 2, "law": 2},
+            "The release changes two references, for these reasons: a MOCK rule (one) "
+            "and another MOCK rule (one). policyengine-us 9.9.9 gives another value "
+            "for each.",
+        ),
+        (
+            {"readings": 1, "both": 1, "scored": (0, 2), "law": 1},
+            "The release changes three references, for these reasons: a MOCK rule "
+            "(two) and another MOCK rule (one). policyengine-us 9.9.9 gives two of the "
+            "new values, and another value for the other one.",
+        ),
+        (
+            {"corrected": 1, "law": 1, "kept": 1},
+            "The release keeps one published reference that policyengine-us 9.9.9 "
+            "doesn't give, for this reason: a MOCK rule.",
+        ),
+        (
+            {"corrected": 2, "law": 2, "kept": 2},
+            "The release keeps two published references that policyengine-us 9.9.9 "
+            "doesn't give, for these reasons: a MOCK rule (one) and another MOCK rule "
+            "(one).",
+        ),
+        (
+            {"corrected": 2, "law": 2, "kept": 1},
+            "The release changes one reference, for this reason: a MOCK rule. "
+            "policyengine-us 9.9.9 gives another value. The release also keeps one "
+            "published reference that policyengine-us 9.9.9 doesn't give, for this "
+            "reason: another MOCK rule.",
+        ),
+        (
+            {"corrected": 5, "law": 4, "kept": 2},
+            "The release changes three references, for these reasons: a MOCK rule "
+            "(two) and another MOCK rule (one). policyengine-us 9.9.9 gives one of the "
+            "new values, and another value for the other two. The release also "
+            "keeps two published references that policyengine-us 9.9.9 doesn't give, "
+            "for these reasons: another MOCK rule (one) and a MOCK rule (one).",
+        ),
+    ],
+)
+def test_the_paper_says_how_many_references_were_corrected_and_why(mock, sentence):
+    results = _MOCK_open_release(**mock)
+    assert results.engine_upgrade_corrected_sentence == sentence
+    count = results.engine_upgrade_corrected_count
+    kept = mock.get("kept", 0)
+    total = mock.get("corrected", 0) + mock.get("both", 0)
+    total += mock.get("scored", (0, 0))[1]
+    assert count == total - kept
+    details = results.engine_upgrade_change_details
+    assert (sentence in details) == bool(count + kept)
+    # The engine's own moves are counted without them.
+    assert results.engine_upgrade_scored_change_count == 0
+    leads = ["The move", "Apart from the reference that a ruling changes, the move"]
+    leads.append("Apart from the references that rulings change, the move")
+    assert results.engine_upgrade_change_summary_sentence == (
+        f"{leads[min(count, 2)]} changes no scored reference, by any amount, and "
+        "removes no output from scoring."
+    )
+    assert len(results.otherwise_set_references) == mock.get("law", 0)
+    # A reference that the engine doesn't give isn't a defect of the engine's.
+    lead = results.engine_defect_limitation_lead
+    assert lead.count("outputs") == 1 and "another value" not in lead
+    assert f"{results.engine_defect_present_count} outputs, recorded as " in lead
+
+
+_WHOLE = (
+    "{} from the whole dollars that the {}. policyengine-us 9.9.9 gives the same {}, "
+    "to within half a cent, when it gets the same whole dollars. Its own run uses the "
+    "household data with its cents, which no model saw, and gives {}."
+)
+_ONE = ("question shows", "amount", "another")
+_MORE = ("questions show", "amounts", "others")
+
+
+@pytest.mark.parametrize(
+    ("mock", "corrected", "returned", "summary", "phrase"),
+    [
+        (
+            {"scored": (0, 1), "whole": 1},
+            "The release changes one of the {} references, and works "
+            + _WHOLE.format("it out", *_ONE),
+            "The release returns no excluded output to scoring.",
+            "Apart from the reference worked out from the questions' whole dollars, "
+            "the move changes no scored reference",
+            "works out one scored reference from the whole dollars that the question "
+            "shows, and computes each of the others with",
+        ),
+        (
+            {"corrected": 2, "scored": (0, 3), "whole": 3, "law": 1},
+            "The release changes five of the {} references. Two of them change for "
+            "these reasons: another MOCK rule (one) and a MOCK rule (one). "
+            "policyengine-us 9.9.9 gives one of those values, and another value for "
+            "the other one. The release works "
+            + _WHOLE.format("out the other three of the five", *_MORE),
+            "The release returns two excluded outputs to scoring. Each has one answer, "
+            "which the release works out from the question's whole dollars.",
+            "Apart from the references that rulings change and the ones worked out "
+            "from the questions' whole dollars, the move changes no scored reference",
+            "works out three scored references from the whole dollars that the "
+            "questions show, sets one to another value than policyengine-us "
+            "{engine}'s, for a reason that the reference sidecar gives, and computes "
+            "each of the others with",
+        ),
+        (
+            {"scored": (0, 2), "whole": 1, "law": 1},
+            "The release changes two of the {} references. One of them changes for "
+            "this reason: another MOCK rule. policyengine-us 9.9.9 gives another "
+            "value. The release works " + _WHOLE.format("out the other one", *_ONE),
+            "The release returns no excluded output to scoring.",
+            "Apart from the reference that a ruling changes and the one worked out ",
+            None,
+        ),
+        (
+            {"scored": (0, 2), "whole": 2},
+            "The release changes two of the {} references, and works "
+            + _WHOLE.format("out both", *_MORE),
+            "The release returns no excluded output to scoring.",
+            "Apart from the references worked out from the questions' whole dollars, ",
+            None,
+        ),
+        (
+            {"scored": (0, 5), "whole": 3, "law": 1, "kept": 1},
+            None,
+            "The release returns no excluded output to scoring.",
+            "Apart from the reference that a ruling changes and the ones worked out ",
+            None,
+        ),
+        (
+            {"readings": 2, "corrected": 4, "settled": 1, "whole": 3, "law": 1},
+            None,
+            "The release returns seven excluded outputs to scoring. Of these, two "
+            "accept several answers and five have one answer. Of those five, the "
+            "release changes one and works out three from the question's whole "
+            "dollars, and the prompt settles one.",
+            "Apart from the reference that a ruling changes and the ones worked out "
+            "from the questions' whole dollars, the move changes",
+            None,
+        ),
+        (
+            {"corrected": 4, "whole": 1, "law": 2, "kept": 1},
+            None,
+            "The release returns four excluded outputs to scoring. Each has one "
+            "answer. Of those four, the release changes two, keeps the published "
+            "value of one, and works out one from the question's whole dollars.",
+            "Apart from the references that rulings change and the one worked out from",
+            None,
+        ),
+    ],
+)
+def test_the_paper_names_the_references_from_whole_dollars_apart(
+    mock, corrected, returned, summary, phrase
+):
+    """They aren't called corrected, and no count takes them for one that is."""
+    from policybench.paper_results import count_word
+
+    results = _MOCK_open_release(**mock)
+    said = results.engine_upgrade_corrected_sentence
+    if corrected:
+        assert said == corrected.format(f"{results.total_outputs_per_model:,}")
+    # The first number is every reference that changes, by its rows, and the two that
+    # follow are its parts.
+    changed = sum(
+        change["previous"] != change["regenerated"]
+        for change in results.last_engine_upgrade.corrections
+    )
+    assert f"The release changes {count_word(changed)} of the " in said
+    parts = results.engine_upgrade_corrected_count, mock["whole"]
+    assert sum(parts) == changed
+    assert "whole dollars (" not in results.engine_upgrade_corrected_sentence
+    assert results.engine_upgrade_returned_sentence == returned
+    assert results.engine_upgrade_change_summary_sentence.startswith(summary)
+    if phrase:
+        engine = results.policyengine_us_version
+        assert results.reference_source_phrase == phrase.format(engine=engine)
+    assert len(results.whole_dollar_references) == mock["whole"]
+    assert len(results.otherwise_set_references) == mock.get("law", 0)
+
+
+@pytest.mark.parametrize(
+    ("moved", "says"),
+    [
+        (0, None),
+        (1, "One of them also moves for another reason, which the reference sidecar"),
+        (2, "Two of them also move for another reason, which the reference sidecar"),
+    ],
+)
+def test_the_paper_says_how_many_whole_dollar_references_also_moved_otherwise(
+    moved, says
+):
+    """MOCK: the engine's own run no longer gives the published amount for the first
+    ``moved``, so more than the cents is behind those. A cent isn't a move."""
+    results = _MOCK_open_release(scored=(0, 3), whole=3)
+    changes = results.reference_revisions[-1]["changed"]
+    changes[2]["previous"] = 5.01
+    for change in changes[:moved]:
+        change["previous"] = 30.0
+    sentence = results.engine_upgrade_corrected_sentence
+    assert ("another reason" in sentence) == bool(says)
+    if says:
+        assert sentence.endswith(f"{says} gives.")
+
+
+def test_the_parts_have_to_add_up_to_the_references_that_change():
+    """MOCK: a whole-dollar reference at its published value is no change, so the first
+    number would be too high."""
+    results = _MOCK_open_release(scored=(0, 3), whole=3)
+    changes = results.reference_revisions[-1]["changed"]
+    assert "changes three of the" in results.engine_upgrade_corrected_sentence
+    changes[0]["previous"] = changes[0]["regenerated"]
+    with pytest.raises(ValueError, match="2 references have another value than the"):
+        results.engine_upgrade_corrected_sentence
+
+
+@pytest.mark.parametrize(
+    ("rulings", "whole", "engines", "says"),
+    [
+        (
+            1,
+            0,
+            1,
+            "The release changes two of the 1,984 references. One of them changes for "
+            "this reason: a MOCK rule. policyengine-us 9.9.9 gives that value. The "
+            "other one of the two changes because policyengine-us 9.9.9 gives another "
+            "value.",
+        ),
+        (
+            0,
+            0,
+            1,
+            "The release changes one of the 1,984 references, because policyengine-us "
+            "9.9.9 gives another value.",
+        ),
+        (
+            0,
+            0,
+            2,
+            "The release changes two of the 1,984 references, because policyengine-us "
+            "9.9.9 gives other values.",
+        ),
+        (
+            2,
+            0,
+            0,
+            "The release changes two references, for this reason: a MOCK rule. "
+            "policyengine-us 9.9.9 gives each new value.",
+        ),
+    ],
+)
+def test_every_reference_that_changes_counts(rulings, whole, engines, says):
+    """MOCK: the ones that only the engine moves too, by a hair, with no reference from
+    whole dollars."""
+    assert _told(rulings, whole, engines) == says
+
+
+@pytest.mark.parametrize("rulings", [0, 2])
+def test_the_engines_own_moves_count_beside_whole_dollars(rulings):
+    told, total = _told(rulings, 3, 2), "seven" if rulings else "five"
+    assert told.startswith(f"The release changes {total} of the 1,984 references. ")
+    lead = "Two of them change for" if rulings else "It works out three of them from"
+    assert f"references. {lead}" in told
+    assert told.count("works out three of them from the whole dollars") == 1
+    assert told.endswith(
+        f" The other two of the {total} change because policyengine-us 9.9.9 gives "
+        "other values."
+    )
+    # The parts have to give every change a place.
+    with pytest.raises(ValueError, match=" references have another value than the"):
+        _told(rulings, 3, 2, lost=1)
+    with pytest.raises(ValueError, match="1 references have another value than the"):
+        _told(0, 0, 0, lost=1)
+
+
+def _told(rulings: int, whole: int, engines: int, lost: int = 0) -> str:
+    """The sentences on so many MOCK changes. ``lost`` ones have a ruling, and the
+    list of corrections lacks them."""
+    from policybench.paper_results import corrected_references_sentence
+    from policybench.reference_record import WHOLE_DOLLARS_CAUSE
+
+    moved = {"variable": "snap", "previous": 10.0, "regenerated": 10.001}
+    ruled = {**moved, "authorities": ["MOCK"], "cause": "a MOCK rule"}
+    dollars = {**ruled, "cause": WHOLE_DOLLARS_CAUSE, "engine_value": 10.0}
+    corrections = [ruled] * rulings + [dollars] * whole
+    changes = [*corrections, *[moved] * engines, *[ruled] * lost]
+    return corrected_references_sentence(corrections, "9.9.9", 1984, changes)
+
+
+def test_the_references_that_change_are_split_as_the_card_does():
+    """MOCK: more reasons than a sentence holds, and one published value kept."""
+    from policybench.paper_results import corrected_references_sentence
+    from policybench.reference_record import WHOLE_DOLLARS_CAUSE
+
+    def change(cause, **more):
+        return {
+            "variable": "snap",
+            "previous": 1.0,
+            "regenerated": 2.0,
+            "cause": cause,
+            **more,
+        }
+
+    changes = [
+        *(change(f"MOCK {n}") for n in range(6)),
+        *(change(f"MOCK {n}", engine_value=3.0) for n in range(41)),
+        change("a MOCK premium", regenerated=1.0, engine_value=3.0),
+        *(change(WHOLE_DOLLARS_CAUSE, engine_value=3.0) for _ in range(7)),
+        *(change(WHOLE_DOLLARS_CAUSE, engine_value=1.0) for _ in range(71)),
+        # Whole dollars can move a reference by less than half a cent. It's another
+        # value in the file, so it counts.
+        *(
+            change(WHOLE_DOLLARS_CAUSE, regenerated=1.002, engine_value=1.0)
+            for _ in range(5)
+        ),
+    ]
+    assert corrected_references_sentence(changes, "9.9.9", 1984) == (
+        "The release changes 130 of the 1,984 references. For 47 of them the reference "
+        "sidecar gives the reason. policyengine-us 9.9.9 gives six of those values, "
+        "and another value for the other 41. The release also keeps one published "
+        "reference that policyengine-us 9.9.9 doesn't give, for this reason: a MOCK "
+        "premium. The release works out the other 83 of the 130 from the whole dollars "
+        "that the questions show. policyengine-us 9.9.9 gives the same amounts, to "
+        "within half a cent, when it gets the same whole dollars. Its own run uses the "
+        "household data with its cents, which no model saw, and gives others. Seven of "
+        "them also move for another reason, which the reference sidecar gives."
+    )
+    # A ruling can change one by less than half a cent, and that's a change as well.
+    changes.append(change("a MOCK rule", regenerated=1.001))
+    told = corrected_references_sentence(changes, "9.9.9", 1984)
+    assert told.startswith("The release changes 131 of the 1,984 references. For 48 ")
+    assert "also keeps one published reference" in told
+
+
+def test_more_reasons_than_a_sentence_holds_are_left_to_the_sidecar():
+    from policybench.paper_results import MOST_CAUSES, corrected_references_sentence
+
+    changes = [
+        {"variable": "snap", "previous": 1.0, "regenerated": 2.0, "cause": f"MOCK {n}"}
+        for n in range(MOST_CAUSES + 1)
+    ]
+    few = corrected_references_sentence(changes[1:], "9.9.9", 1984)
+    assert "MOCK 1 (one)" in few and "sidecar" not in few
+    many = corrected_references_sentence(changes, "9.9.9", 1984)
+    assert "MOCK" not in many
+    assert many.startswith(
+        "The release changes six references, each for the reason that the reference "
+        "sidecar gives for it. "
+    )
+
+
+def test_a_reference_that_keeps_its_value_is_not_called_corrected():
+    """MOCK: one that the engine doesn't give is kept against it, and the engine's own
+    is neither corrected nor kept."""
+    results = _MOCK_open_release(corrected=2, scored=(0, 1), law=1)
+    changes = results.reference_revisions[-1]["changed"]
+    for change in changes[1:]:
+        change["previous"] = change["regenerated"]
+    assert results.engine_upgrade_corrected_count == 1
+    assert results.engine_upgrade_corrected_sentence == (
+        "The release changes one reference, for this reason: a MOCK rule. "
+        "policyengine-us 9.9.9 gives the new value. The release also keeps one "
+        "published reference that policyengine-us 9.9.9 doesn't give, for this "
+        "reason: a MOCK rule."
+    )
+    assert results.engine_upgrade_returned_counts == {
+        "several": 0,
+        "corrected": 1,
+        "kept": 0,
+        "settled": 1,
+    }
+    # Another value is a correction, however near it is.
+    [amount, *_] = [c for c in changes[1:] if type(c["regenerated"]) is float]
+    amount["previous"] = math.nextafter(amount["regenerated"], math.inf)
+    assert results.engine_upgrade_corrected_count == 2
+    assert "The release changes two ref" in results.engine_upgrade_corrected_sentence
+
+
+def test_every_passage_on_exclusions_reads_well_with_none(monkeypatch):
+    """MOCK: a release that scores every output again."""
+    results = _MOCK_open_release(settled=_EXCLUDED - 1, readings=1, scored=(1, 0))
+    assert results.reference_exclusions == []
+    monkeypatch.setattr(
+        PaperResults, "_audit_rows", [{"failure_source": "llm_error"}], raising=True
+    )
+    assert results.abstract_exclusion_sentence == (
+        "PolicyBench excludes no output from scoring."
+    )
+    assert results.excluded_outputs_passage == "No output is excluded from scoring."
+    assert results.engine_defect_record_sentence == (
+        "No output is excluded for an engine defect now."
+    )
+    assert results.engine_upgrade_rechecked_sentence == (
+        "The move leaves no output excluded."
+    )
+    total = results.total_outputs_per_model_fmt
+    assert results.scored_outputs_passage == (
+        f"Every model is scored on all {total} of its requested outputs. The record of "
+        "accepted answers (`reference_readings.json`) travels with the frozen run and "
+        "the manifest pins it."
+    )
+    classes = results.excluded_classes_passage
+    assert "No output is excluded from scoring in this snapshot, so no row has one" in (
+        classes
+    )
+    assert results.engine_defect_limitation_lead == (
+        "the reference engine can carry defects the audits have not found"
+    )
+    # No passage counts to zero.
+    for text in (classes, results.scored_outputs_passage):
+        assert not re.search(r"\b(0|no) (outputs|exclusions|households)\b", text)
+    # A row that still has a class for excluded outputs stops the paper.
+    rows = [{"failure_source": "reference_later_law"}]
+    monkeypatch.setattr(PaperResults, "_audit_rows", rows, raising=True)
+    with pytest.raises(ValueError, match="no output is excluded, and rows have"):
+        results.excluded_classes_passage
+
+
+def passages_on_exclusions_read_well(results: PaperResults) -> None:
+    """For a release that excludes one output or more, of any reasons."""
+    count = results.engine_defect_exclusion_count
+    lead = f"The exclusion record holds {count} engine-defect exclusion"
+    starts = {
+        0: "No output is excluded for an engine defect now.",
+        1: f"{lead} in 1 household across 1 root cause, and ",
+    }
+    record = results.engine_defect_record_sentence
+    assert record.startswith(starts.get(count, f"{lead}s in "))
+    assert not count or record.endswith(results.engine_defect_unfixed_sentence)
+    classes = results.excluded_classes_passage
+    assert results.engine_defect_class_sentence in classes
+    assert f"({results.unlisted_input_exclusion_count} in this snapshot)" in classes
+    assert f"Together they remove {results.excluded_output_phrase} in" in classes
+    assert results.excluded_output_phrase.startswith(
+        "one output" if results.excluded_output_count == 1 else ""
+    )
+    scored, asked = (
+        results.scored_outputs_per_model_fmt,
+        results.total_outputs_per_model_fmt,
+    )
+    assert results.scored_outputs_passage.startswith(
+        f"Every model is scored on {scored} of its {asked} requested outputs. "
+        "The exclusion record "
+    )
+    for part in (
+        results.engine_upgrade_rechecked_sentence,
+        results.still_excluded_sentence,
+        results.excluded_outputs_by_engine_sentence,
+    ):
+        assert part in results.excluded_outputs_passage
+    text = f"{record} {classes} {results.excluded_outputs_passage}"
+    assert not re.search(r"\b(1|one) (outputs|exclusions|households|records)\b", text)
+
+
+def test_the_passages_on_exclusions_keep_their_words_where_there_are_some():
+    """The committed snapshot's own record."""
+    if not r.reference_exclusions:
+        pytest.skip("the committed snapshot excludes no output")
+    passages_on_exclusions_read_well(r)
+
+
+@pytest.mark.parametrize("reason", REASONS)
+@pytest.mark.parametrize("left", [1, 3])
+def test_the_passages_on_exclusions_read_well_with_one_or_a_few_left(left, reason):
+    """MOCK: a release that leaves one output out, or a few, for one reason."""
+    records = [
+        record for record in _exclusion_records() if record["reason_code"] == reason
+    ][:left]
+    if len(records) < left and reason != LATER_LAW:
+        pytest.skip(f"the committed records have {len(records)} for {reason}")
+    results = _MOCK_open_release(settled=_EXCLUDED - 1, readings=1, scored=(1, 0))
+    results.reference_exclusions = records
+    # They stay out, so they aren't among the returned ones.
+    kept = {(record["scenario_id"], record["variable"]) for record in records}
+    last = results.reference_revisions[-1]
+    last["returned_exclusions"] = [
+        item
+        for item in last["returned_exclusions"]
+        if (item["scenario_id"], item["variable"]) not in kept
+    ]
+    # The freeze counts the flagged ones among what the release leaves out.
+    results.manifest = deepcopy(r.manifest)
+    made = results.manifest["audit_annotation_artifacts"]["developer_adjudications"]
+    flagged = made["judge_flagged_by_reference_verdict"]
+    flagged["engine_defect"] = min(
+        flagged.get("engine_defect", 0), results.engine_defect_exclusion_count
+    )
+    passages_on_exclusions_read_well(results)
+    assert results.excluded_output_count == len(records)
+
+
+def test_the_whole_dollar_claim_needs_a_run_of_the_named_engine():
+    """The paper says that the references' engine gives the same amounts from the whole
+    dollars. Only the readings show that, so that engine has to have run them."""
+    results = _MOCK_open_release(readings=1, scored=(0, 2), law=2, whole=2)
+    last = results.reference_revisions[-1]
+    claim = (
+        "gives the same amounts, to within half a cent, when it gets the same whole "
+        "dollars"
+    )
+    for ran in (
+        {"engine_version": "policyengine-us 9.9.8"},
+        {},
+    ):
+        last["accepted_readings"] = ran
+        with pytest.raises(ValueError, match="has no run of policyengine-us 9.9.9 on"):
+            results.engine_upgrade_corrected_sentence
+    for ran in (
+        {"engine_version": "policyengine-us 9.9.9"},
+        {
+            "engine_version": "policyengine-us 9.9.8",
+            "run_again": {"engine_version": "policyengine-us 9.9.9"},
+        },
+    ):
+        last["accepted_readings"] = ran
+        assert claim in results.engine_upgrade_corrected_sentence
+
+
+def test_one_reason_for_several_corrections_is_given_once():
+    from policybench.paper_results import corrected_references_sentence
+
+    changes = [{"cause": "a MOCK rule"}] * 2
+    assert corrected_references_sentence(changes, "9.9.9", 1984) == (
+        "The release changes two references, for this reason: a MOCK rule. "
+        "policyengine-us 9.9.9 gives each new value."
+    )
+
+
+@pytest.mark.parametrize(
+    ("mock", "sentence"),
+    [
+        ({}, "Each scored output has one accepted answer."),
+        (
+            {"scored": (1, 0)},
+            f"One scored output accepts several answers, because {_SEVERAL_BECAUSE}.",
+        ),
+        (
+            {"scored": (12, 0)},
+            "12 scored outputs in 12 households accept several answers, because "
+            f"{_SEVERAL_BECAUSE}.",
+        ),
+    ],
+)
+def test_the_paper_says_how_many_outputs_accept_several_answers(mock, sentence):
+    results = _MOCK_open_release(**mock)
+    assert results.several_answers_sentence.startswith(sentence)
+    assert results.several_answer_count == mock.get("scored", (0,))[0]
+    # How a model is scored on them is said only where there are any.
+    told = "the highest weighted exact-match rate there. Every other score keeps"
+    assert (told in results.several_answers_sentence) == bool(mock)
+
+
+def test_several_outputs_of_one_household_share_its_open_facts():
+    from policybench.paper_results import several_answers_sentence
+
+    assert several_answers_sentence(3, 1).startswith(
+        "Three scored outputs in one household accept several answers, because "
+        f"{_SEVERAL_BECAUSE}."
+    )
+
+
+def test_an_output_cannot_be_excluded_and_accept_several_answers():
+    results = _MOCK_open_release()
+    record = _exclusion_records()[0]
+    results.reference_exclusions = [record]
+    results.reference_readings = [
+        {"scenario_id": record["scenario_id"], "outputs": [record["variable"]]}
+    ]
+    with pytest.raises(ValueError, match="both excluded and accepted"):
+        results.several_answer_count
+
+
+@pytest.mark.parametrize("why", ["readings", "corrected", "settled", "MOCK"])
+def test_a_return_that_gives_another_reason_than_the_records_is_refused(why):
+    results = _MOCK_open_release(readings=1, corrected=1, settled=1)
+    entries = results.reference_revisions[-1]["returned_exclusions"]
+    for entry in entries:
+        entry["because"] = why
+    with pytest.raises(ValueError, match=f"scored again because '{why}'"):
+        results.engine_upgrade_returned_counts
+
+
+def test_an_upgrade_can_return_an_output_before_any_has_several_answers():
+    """MOCK: no revision installs a readings record, so nothing it returns can have
+    accepted several answers."""
+    results = _MOCK_open_release(settled=1)
+    results.reference_revisions = [
+        {name: value for name, value in revision.items() if name != "accepted_readings"}
+        for revision in results.reference_revisions
+    ]
+    assert results.engine_upgrade_returned_counts == {
+        "several": 0,
+        "corrected": 0,
+        "kept": 0,
+        "settled": 1,
+    }
+    del results.engine_upgrade_returned_counts
+    results.reference_revisions[-1]["returned_exclusions"][0]["because"] = "readings"
+    with pytest.raises(ValueError, match="scored again because 'readings'"):
+        results.engine_upgrade_returned_counts
+
+
+def test_a_later_readings_record_does_not_change_what_an_upgrade_returned():
+    """MOCK: once another release installs its own record, this release's list says
+    which of its returned outputs accepted several answers."""
+    results = _MOCK_open_release(readings=2, corrected=1)
+    results.reference_readings = []
+    later = {"accepted_readings": {"sha256": "MOCK later"}}
+    results.reference_revisions = [*results.reference_revisions, later]
+    assert results.engine_upgrade_returned_counts == {
+        "several": 2,
+        "corrected": 1,
+        "kept": 0,
+        "settled": 0,
+    }
+
+
+def test_an_output_cannot_be_both_an_engine_fix_and_a_return():
+    results = _MOCK_open_release(readings=1)
+    revision = results.reference_revisions[-1]
+    revision["regenerated_exclusions"] = revision["returned_exclusions"]
+    with pytest.raises(ValueError, match="both as an engine fix and as a return"):
+        results.engine_upgrades
+
+
+@pytest.mark.parametrize("kept", [0, 1, _EXCLUDED - 2])
+def test_the_paper_says_how_many_outputs_stay_excluded_and_why(kept):
+    results = _MOCK_open_release(settled=_EXCLUDED - kept)
+    sentence = results.still_excluded_sentence
+    assert results.still_excluded_count == kept
+    if kept == 0:
+        assert sentence == "No output that an earlier release excluded stays excluded."
+    elif kept == 1:
+        assert sentence.startswith(
+            "One output that an earlier release excluded stays excluded, because its "
+            "reference "
+        )
+    else:
+        assert sentence.startswith(
+            f"{kept} outputs that earlier releases excluded stay excluded: "
+        )
+
+
+def test_each_reason_for_staying_excluded_is_counted_once():
+    from policybench.paper_results import still_excluded_sentence
+
+    three = {UNLISTED_INPUT: 1, ENGINE_DEFECT: 0, LATER_LAW: 2}
+    assert still_excluded_sentence(three) == (
+        "Three outputs that earlier releases excluded stay excluded: one depends on "
+        "an input the prompt does not state and two rest on law or an official amount "
+        "published after the reference freeze."
+    )
+    assert still_excluded_sentence({ENGINE_DEFECT: 12}) == (
+        "12 outputs that earlier releases excluded stay excluded, because their "
+        "references rest on an engine defect."
+    )
+
+
+def _MOCK_excluding(**counts: int) -> PaperResults:
+    """MOCK: a snapshot whose first references exclude so many outputs for each
+    reason."""
+    codes = {"unlisted": UNLISTED_INPUT, "defect": ENGINE_DEFECT, "law": LATER_LAW}
+    results = PaperResults()
+    results.reference_revisions = []
+    results.reference_exclusions = [
+        {
+            "scenario_id": f"MOCK_{name}_{index}",
+            "variable": "snap",
+            "reason_code": codes[name],
+            "root_cause": "MOCK_cause",
+            "unlisted_input": "MOCK input",
+            "frozen_value": 0.0,
+            "alternative_value": 50.0,
+            "engine_version": "policyengine-us 9.9.9",
+            "decided_on": "2099-01-01",
+        }
+        for name, count in counts.items()
+        for index in range(count)
+    ]
+    return results
+
+
+_NO_DEFECT = (
+    " No excluded output rests on an engine defect the audits found that "
+    f"policyengine-us {r.policyengine_us_version} still has."
+)
+_EXCLUDES = "PolicyBench excludes from scoring, for every model, the "
+
+
+@pytest.mark.parametrize(
+    ("counts", "sentence"),
+    [
+        ({}, "PolicyBench excludes no output from scoring."),
+        (
+            {"unlisted": 1},
+            f"{_EXCLUDES}one output whose reference depends on an input the prompt "
+            f"does not state.{_NO_DEFECT}",
+        ),
+        (
+            {"law": 2},
+            f"{_EXCLUDES}two outputs whose references rest on law or an official "
+            f"amount published after the freeze.{_NO_DEFECT}",
+        ),
+        (
+            {"unlisted": 5, "law": 1},
+            f"{_EXCLUDES}5 outputs whose references depend on an input the prompt "
+            "does not state and the one whose reference rests on law or an official "
+            f"amount published after the freeze.{_NO_DEFECT}",
+        ),
+        (
+            {"defect": 1},
+            f"{_EXCLUDES}one output whose reference rests on an engine defect the "
+            "audits found and upstream has not fixed.",
+        ),
+        (
+            {"defect": 3, "unlisted": 1, "law": 4},
+            f"{_EXCLUDES}3 outputs whose references rest on engine defects the audits "
+            "found and upstream has not fixed, the one whose reference depends on an "
+            "input the prompt does not state, and four whose references rest on law or "
+            "an official amount published after the freeze.",
+        ),
+    ],
+)
+def test_the_abstract_names_only_the_reasons_there_are(counts, sentence):
+    assert _MOCK_excluding(**counts).abstract_exclusion_sentence == sentence
+
+
+def test_the_exclusion_sentences_hold_with_no_exclusion_and_with_one():
+    empty, one = _MOCK_excluding(), _MOCK_excluding(defect=1)
+    version = r.policyengine_us_version
+    assert empty.excluded_output_households_by_reason == {
+        UNLISTED_INPUT: 0,
+        ENGINE_DEFECT: 0,
+        LATER_LAW: 0,
+    }
+    assert empty.excluded_outputs_by_engine_sentence == (
+        "No output is excluded from scoring."
+    )
+    assert one.excluded_outputs_by_engine_sentence == (
+        "The one excluded output keeps the value it was decided on, computed with "
+        "policyengine-us 9.9.9."
+    )
+    assert empty.engine_defect_unfixed_sentence == (
+        "No output is excluded for an engine defect."
+    )
+    assert one.engine_defect_unfixed_sentence == (
+        f"policyengine-us {version} still has the recorded defect behind it."
+    )
+    assert empty.engine_defect_class_sentence == (
+        "marks an output where the engine version behind the kept value misapplies "
+        "the law on stated facts, and no "
+        "output is excluded for one now."
+    )
+    assert one.engine_defect_class_sentence.startswith(
+        "marks the one output where the engine version behind the kept value "
+        "misapplies the law on stated facts."
+    )
+
+
+def test_a_reference_the_engine_does_not_give_is_no_known_defect():
+    results = _MOCK_open_release(settled=_EXCLUDED - 1, corrected=1, law=1)
+    assert results.reference_exclusions == []
+    assert results.engine_defect_limitation_lead == (
+        "the reference engine can carry defects the audits have not found"
+    )
+
+
+def test_a_later_change_replaces_a_reference_the_engine_does_not_give():
+    results = _MOCK_open_release(corrected=2, law=2)
+    (first, second) = results.reference_revisions[-1]["changed"]
+    moved = {k: v for k, v in first.items() if k not in ("authorities", "engine_value")}
+    results.reference_revisions = [*results.reference_revisions, {"changed": [moved]}]
+    assert list(results.otherwise_set_references.values()) == [second]
+
+
+def test_the_outputs_kept_on_older_engines_are_counted_by_engine():
+    assert _MOCK_excluding(defect=2).excluded_outputs_by_engine_sentence == (
+        "The 2 excluded outputs keep the values they were decided on, computed with "
+        "policyengine-us 9.9.9."
+    )
+    assert not r.reference_exclusions or r.excluded_outputs_by_engine_sentence == (
+        f"The {r.excluded_output_count} excluded outputs keep the values they were "
+        f"decided on ({r.excluded_outputs_by_engine_version_phrase})."
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "sentence"),
+    [
+        ([], "No excluded output's value differed from the one it kept."),
+        (
+            [500.0],
+            "PolicyBench re-reviewed the one excluded output whose value differed from "
+            "the one it kept by more than $1; it stayed excluded.",
+        ),
+        (
+            [500.0, 0.09],
+            "PolicyBench re-reviewed the 2 excluded outputs whose values differed from "
+            "the ones they kept by a cent or more; all stayed excluded.",
+        ),
+        (
+            [0.01],
+            "PolicyBench re-reviewed the one excluded output whose value differed from "
+            "the one it kept by a cent or more; it stayed excluded.",
+        ),
+    ],
+)
+def test_the_recheck_sentence_gives_the_amount_its_list_goes_down_to(values, sentence):
+    results = _MOCK_open_release()
+    records = results.reference_exclusions[: len(values)]
+    results.reference_revisions[-1]["excluded_outputs_rechecked"] = [
+        {
+            "scenario_id": record["scenario_id"],
+            "variable": "snap",
+            "kept_value": 0.0,
+            "value_on_9_9_9": value,
+            "reason": "MOCK",
+        }
+        for record, value in zip(records, values, strict=True)
+    ]
+    assert results.engine_upgrade_rechecked_sentence == sentence
+
+
+@pytest.mark.parametrize(
+    ("engine_value", "records_answers", "computed"),
+    [
+        (50.0, True, True),
+        (50.004, True, True),
+        (49.99, True, False),
+        (50.01, True, False),
+        (49.99, False, True),
+        (48.9, False, False),
+    ],
+)
+def test_the_engine_computes_a_corrected_value_only_to_the_cent(
+    engine_value, records_answers, computed
+):
+    """MOCK: the paper says the engine computes a dropped answer's corrected value
+    only where it gives that amount to the cent. An upgrade that recorded no accepted
+    answers listed nothing under a dollar, and keeps its own rule."""
+    results = _MOCK_excluding(defect=1)
+    (record,) = results.reference_exclusions
+    assert record["alternative_value"] == 50.0
+    record["decided_on"] = "2098-01-01"
+    results.upgrade_fix_evidence = {}
+    results.defect_still_fixed_evidence = {}
+    results.reference_revisions = [
+        {
+            "kind": "engine_upgrade",
+            "date": "2099-01-01",
+            "engine_version": "policyengine-us 9.9.9",
+            "previous_engine_version": "policyengine-us 9.9.8",
+            "changed": [],
+            "excluded_outputs_rechecked": [
+                {
+                    "scenario_id": record["scenario_id"],
+                    "variable": record["variable"],
+                    "kept_value": record["frozen_value"],
+                    "value_on_9_9_9": engine_value,
+                    "reason": f"Reviewed on MOCK: the answer is {INDETERMINATE}",
+                }
+            ],
+            **({"accepted_readings": {}} if records_answers else {}),
+        }
+    ]
+    assert results.engine_defect_fixed_kept_count == int(computed)
+
+
+@pytest.mark.parametrize(
+    ("reasons", "sentence"),
+    [
+        (
+            ["Recomputed on MOCK"],
+            "The one excluded output whose value on policyengine-us 9.9.9 differed "
+            "from the one it kept by more than $1 stayed excluded.",
+        ),
+        (
+            ["Recomputed on MOCK", "Reviewed on MOCK"],
+            "The 2 excluded outputs whose values on policyengine-us 9.9.9 differed "
+            "from the ones they kept by more than $1 stayed excluded. PolicyBench "
+            "re-reviewed the one whose value this move changed.",
+        ),
+        (
+            ["Reviewed on MOCK", "Recomputed on MOCK", "Reviewed on MOCK"],
+            "The 3 excluded outputs whose values on policyengine-us 9.9.9 differed "
+            "from the ones they kept by more than $1 stayed excluded. PolicyBench "
+            "re-reviewed the two whose values this move changed.",
+        ),
+    ],
+)
+def test_a_value_nobody_looked_at_again_is_not_called_re_reviewed(reasons, sentence):
+    results = _MOCK_open_release()
+    results.reference_revisions[-1]["excluded_outputs_rechecked"] = [
+        {
+            "scenario_id": f"MOCK_{index}",
+            "variable": "snap",
+            "kept_value": 0.0,
+            "value_on_9_9_9": 500.0,
+            "reason": reason,
+        }
+        for index, reason in enumerate(reasons)
+    ]
+    assert results.engine_upgrade_rechecked_sentence == sentence
+
+
+def test_an_earlier_move_keeps_its_own_exclusions_after_they_return(monkeypatch):
+    """MOCK: the outputs the December 19 move excluded all return later. Its
+    sentences still count them, and the ruled records still add up."""
+    view = r.upgrade_view("2.238.19")
+    counts = view.engine_upgrade_new_exclusions_by_reason
+    sentence = view.engine_upgrade_new_exclusion_sentence
+    assert sum(counts.values()) == view.engine_upgrade_new_exclusion_count > 0
+    later = _MOCK_open_release(settled=_EXCLUDED)
+    assert later.reference_exclusions == []
+    for name in ("reference_exclusions", "reference_revisions"):
+        monkeypatch.setattr(PaperResults, name, getattr(later, name))
+    after = PaperResults().upgrade_view("2.238.19")
+    assert after.engine_upgrade_new_exclusions_by_reason == counts
+    assert after.engine_upgrade_new_exclusion_sentence == sentence
+    assert later.ruled_exclusion_count == r.ruled_exclusion_count
+    assert later.ruled_regenerated_count == r.ruled_regenerated_count
+    assert later.ruled_returned_count == r.ruled_kept_count + r.ruled_returned_count
+    assert later.ruled_kept_count == 0
+
+
 def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator(
     tmp_path, monkeypatch
 ):
@@ -2885,6 +5140,15 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
     import policybench.paper_results as pr_mod
     from policybench.paper_results import PaperResults
 
+    # Release 20261220, the last that leaves this output out of scoring.
+    r = _release_20261220()
+    frozen = {
+        name: getattr(r, name)
+        for name in (
+            *("manifest", "serving_config", "dashboard", "reference_revisions"),
+            *("reference_readings", "reference_exclusions", "frozen_references"),
+        )
+    }
     key = ("scenario_120", "federal_income_tax_before_refundable_credits")
     audit = r.engine_upgrade_audit_dir
     ev_rel = f"{audit}/evidence/pe{r.policyengine_us_version}_defect_check.json"
@@ -2893,7 +5157,7 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
 
     def _run_with(edit):
         fake_root = tmp_path / f"case_{abs(hash(str(edit)))}"
-        for rel in pr_mod.OCTOBER_UPGRADE_AUDITS:
+        for rel in r.upgrade_audits:
             ev_dir = ROOT / rel / "evidence"
             if ev_dir.is_dir():
                 dst = fake_root / rel / "evidence"
@@ -2912,6 +5176,8 @@ def test_defect_still_fixed_evidence_requires_matching_value_cause_and_generator
         (fake_root / ev_rel).write_text(json.dumps(doc))
         monkeypatch.setattr(pr_mod, "ROOT", fake_root)
         res = PaperResults(snapshot_dir=ROOT / "paper/snapshot/20260501")
+        for name, value in frozen.items():
+            setattr(res, name, value)
         return res.engine_defect_fixed_kept_moved_keys
 
     assert key in _run_with(lambda d: None)
@@ -3055,3 +5321,220 @@ def test_restored_fix_groups_keep_every_output_cause_and_pull_request(entries):
         ), entry
     for _, _, numbers in fixes:
         assert len(numbers) == len(set(numbers))
+
+
+# --- A judge's note beside an answer scored on another listed amount --------------
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize(
+    "named",
+    [
+        "the scored value",
+        "only another answer",
+        "another value",
+        "no other answer",
+        "another reference",
+        "no reference",
+    ],
+)
+def test_a_note_stays_with_the_value_the_judge_read_it_against(tmp_path, seed, named):
+    """MOCK run. The audit's rows say which reference the judge read
+    (judged_reference) and which other listed value each answer was judged against
+    (scored_against, empty for the reference). The note goes out where the reference
+    and the value the answer is scored on are still those, and with no other answer.
+    A note on the whole case names each miss it is about and that miss's value, so it
+    stays only while all of them hold, and one that names none goes out nowhere."""
+    us = write_run(tmp_path, seed, "us")
+    rows = [
+        {
+            "model": model,
+            "scenario_id": case.scenario_id,
+            "variable": case.variable,
+            "scored_against": value,
+            "judged_reference": case.reference_value,
+        }
+        for case in build_audit_cases(us)
+        for model, value in case.to_manifest_row().get("scored_against", {}).items()
+        if value
+    ]
+    assert rows
+    notes = pd.DataFrame(rows).assign(
+        annotation="MOCK: too high.",
+        failure_source="llm_error",
+        failure_subtype="other",
+        case_annotation="MOCK: too high.",
+        case_failure_sources="llm_error",
+        case_failure_subtypes="other",
+    )
+    if named == "another value":
+        notes["scored_against"] += " MOCK"
+    elif named == "only another answer":
+        same = notes["scored_against"] == notes["judged_reference"]
+        assert same.any() and not same.all()
+        notes.loc[same, "scored_against"] = ""
+    elif named == "no other answer":
+        notes = notes.drop(columns="scored_against")
+    elif named == "another reference":
+        notes["judged_reference"] += " MOCK"
+    elif named == "no reference":
+        notes = notes.drop(columns="judged_reference")
+    if "judged_reference" in notes:
+        notes["case_judged_reference"] = notes["judged_reference"]
+    if "scored_against" in notes:
+        about = "scored_against" if named == "another value" else "judged"
+        notes["judged"] = [row["scored_against"] for row in rows]
+        case_of = ["scenario_id", "variable"]
+        judged = {
+            key: json.dumps(dict(zip(misses["model"], misses[about], strict=True)))
+            for key, misses in notes.groupby(case_of)
+        }
+        keys = notes[case_of].itertuples(index=False, name=None)
+        notes["case_scored_against"] = [judged[key] for key in keys]
+        notes = notes.drop(columns="judged")
+    predictions = payload_for(us, notes)["scenarioPredictions"]
+    held = {
+        key: predictions[key[1]][key[2]][key[0]]
+        for key in notes[["model", "scenario_id", "variable"]].itertuples(
+            index=False, name=None
+        )
+    }
+    moved = [cell for cell in held.values() if "acceptedValue" in cell]
+    still = [cell for cell in held.values() if "acceptedValue" not in cell]
+    # The cases whose every miss is on the reference, and the ones with another.
+    other = {key[1:] for key, cell in held.items() if "acceptedValue" in cell}
+    plain = [cell for key, cell in held.items() if key[1:] not in other]
+    mixed = [cell for key, cell in held.items() if key[1:] in other]
+    assert moved and still and mixed
+    row = {"annotation", "failureSource", "failureSubtype"}
+    case = {"caseAnnotation", "caseFailureSources", "caseFailureSubtypes"}
+    # A row's note that names its reference and no other answer is about the reference.
+    said = ("the scored value", "only another answer")
+    for cells, names, kept in (
+        (moved, row, said),
+        (mixed, case, said),
+        (plain, case, said),
+        (still, row, (*said, "no other answer")),
+    ):
+        want = names if named in kept else set()
+        assert all(names & set(c) == want for c in cells)
+
+
+# --- The paper's setup block ----------------------------------------------------
+
+_PAPER = Path(__file__).resolve().parents[1] / "paper/index.qmd"
+
+
+def _paper_setup() -> ast.Module:
+    block = re.search(
+        r"^```\{python\}\n(.*?)^```$", _PAPER.read_text(), re.MULTILINE | re.DOTALL
+    )
+    return ast.parse(block.group(1))
+
+
+def test_every_scorer_in_the_paper_is_given_the_accepted_answers():
+    """The board scores each model on the answers it picks (acceptedValue). A scorer
+    called without them would give the paper other scores than the board's."""
+    scorers = {
+        "aggregate_weight_scores_by_model",
+        "bootstrap_headline_cis",
+        "bounded_household_scores",
+        "equal_weight_scores_by_model",
+        "weighted_hit_rate_scores_by_model",
+    }
+    calls = [
+        node
+        for node in ast.walk(_paper_setup())
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) in scorers
+    ]
+    assert {call.func.id for call in calls} == scorers
+    without = [
+        ast.unparse(call.func)
+        for call in calls
+        if "accepted" not in {keyword.arg for keyword in call.keywords}
+    ]
+    assert without == []
+
+
+@pytest.mark.parametrize(
+    ("release", "sentences"),
+    [
+        (None, None),
+        (
+            {},
+            ["The move from policyengine-us 2.239.12 returns no excluded output"],
+        ),
+        (
+            {"settled": 1},
+            [
+                "The move from policyengine-us 2.239.12 fixes no engine defect behind "
+                "an excluded output.",
+                "The release returns one excluded output to scoring.",
+            ],
+        ),
+        (
+            {"readings": 2, "corrected": 1, "scored": (0, 1), "law": 1},
+            [
+                "The release returns three excluded outputs to scoring.",
+                "The release changes two references",
+            ],
+        ),
+        (
+            {"corrected": 1, "law": 1, "kept": 1},
+            [
+                "The move from policyengine-us 2.239.12 fixes no engine defect behind "
+                "an excluded output. The move changes no scored reference",
+                "whose published value the release keeps.",
+                "The release keeps one published reference",
+            ],
+        ),
+        (
+            {"settled": _EXCLUDED},
+            [f"The release returns {_EXCLUDED} excluded outputs"],
+        ),
+    ],
+)
+def test_the_papers_table_of_moves_holds_when_exclusions_return(
+    release, sentences, monkeypatch
+):
+    """MOCK releases. The setup block's own statements on the engine moves, the
+    November 1 ruling and the discrepancy table run on each, and no table row says
+    of an output that has returned that it is still excluded."""
+    named = {
+        *("r10", "r12", "r22", "r03", "r06", "r19", "r20"),
+        *("engine_moves", "crp_record", "october_upgrade_row", "reference_audit"),
+    }
+
+    def names(node: ast.stmt) -> set[str]:
+        if isinstance(node, ast.FunctionDef):
+            return {node.name}
+        if isinstance(node, ast.Assign | ast.If | ast.Assert):
+            return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} & named
+        return set()
+
+    imports = {"import pandas as pd"}
+    kept = [
+        node
+        for node in _paper_setup().body
+        if names(node) & named
+        or ast.unparse(node) in imports
+        or (isinstance(node, ast.ImportFrom) and "paper_results" in node.module)
+    ]
+    held = r if release is None else _MOCK_open_release(**release)
+    monkeypatch.setattr("policybench.paper_results.r", held)
+    setup: dict = {}
+    exec(compile(ast.Module(kept, []), str(_PAPER), "exec"), setup)
+    moves = setup["engine_moves"]
+    assert len(moves) == len({m.last_engine_upgrade.engine_version for m in moves})
+    assert moves[-1].last_engine_upgrade.engine_version == (
+        held.last_engine_upgrade.engine_version
+    )
+    rows = setup["reference_audit"]["Review outcome"]
+    for text in rows:
+        assert not re.search(r"\b(are|is|stay|stays) excluded\b", text), text
+        assert "  " not in text
+    if release is None:
+        return
+    row = setup["october_upgrade_row"](moves[-1])[1]
+    for sentence in sentences:
+        assert sentence in row

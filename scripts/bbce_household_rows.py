@@ -37,6 +37,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from policybench.reference_readings import refuse_readings
 from policybench.snapshot_payload import read_run_payload, run_payload_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -210,6 +211,7 @@ def _write(
 
 
 def main() -> None:
+    refuse_readings(RUN_DIR / "reference_outputs.csv", "The BBCE household table")
     payload = read_run_payload(RUN_DIR)
     pathways = read_pathways()
     households = bbce_households(pathways)

@@ -49,6 +49,8 @@ import {
   findReferenceExclusion,
   predictionStatus,
 } from "../src/lib/predictionStatus";
+import { formatCurrency } from "../src/format";
+import { hardestCases } from "../src/lib/modelPage";
 import * as explanationHooks from "../src/lib/useExplanations";
 import type {
   BenchData,
@@ -314,17 +316,17 @@ describe("scenario answer grid", () => {
     expect(html).toContain(">Structured prompt</pre>");
   });
 
-  test("the detail identifies generated reference text only when present", () => {
+  test("the detail says where the reference comes from, and never who wrote the text", () => {
     const html = renderDetail(
       { ...hit, referenceExplanation: "Sample narrative." },
       { model },
     );
-    expect(html).toContain(
-      "A language model wrote this from PolicyEngine&#x27;s calculation trace.",
-    );
+    const source = "PolicyEngine&#x27;s calculation gives this reference.";
+    expect(html).toContain(source);
+    expect(html).not.toContain("language model");
     expect(html).toContain("Sample narrative.");
     expect(html).not.toContain("PolicyEngine derivation");
-    expect(renderDetail(hit, { model })).not.toContain("language model wrote");
+    expect(renderDetail(hit, { model })).not.toContain(source);
   });
 });
 
@@ -364,6 +366,92 @@ describe("prediction detail for excluded outputs", () => {
       expect(html).toContain(`never listed (${expected}). The prediction above`);
       expect(html).not.toContain("<code");
     }
+  });
+
+  test("a cent between the frozen and the other value shows, whatever the answer", () => {
+    const html = renderDetail(excludedRow({ groundTruth: 100.01, prediction: 100.015 }), {
+      exclusion: { ...SSI_EXCLUSION, frozenValue: 100.01, alternativeValue: 100.02 },
+    });
+    expect(html).toContain("$100.01<");
+    expect(html).toContain("$100.02<");
+    expect(html).not.toContain("$100<");
+  });
+
+  test("half a cent below zero shows as another amount too", () => {
+    const html = renderDetail(excludedRow({ groundTruth: -100.015, prediction: -100.01 }), {
+      exclusion: { ...SSI_EXCLUSION, frozenValue: -100.015, alternativeValue: -100.01 },
+    });
+    const shown = [...html.matchAll(/>(-?\$[\d.,]+)</g)].map((match) => match[1]);
+    expect(shown).toEqual(["-$100.02", "-$100.01", "-$100.01", "-$100.02"]);
+  });
+
+  test("a cent shows in every order of the three amounts, and below zero", () => {
+    const cents = (value: number) => formatCurrency(value, "$", true);
+    const triples = [
+      [100.015, 100.01, 100.02],
+      [100.4999, 100.5001, 101.2],
+      [100.014, 100.01, 100.018],
+    ];
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    for (const triple of [...triples, ...triples.map((t) => t.map((v) => -v))]) {
+      for (const order of orders) {
+        const amounts = order.map((i) => triple[i]);
+        const [frozenValue, alternativeValue, prediction] = amounts;
+        const html = renderDetail(excludedRow({ groundTruth: frozenValue, prediction }), {
+          exclusion: { ...SSI_EXCLUSION, frozenValue, alternativeValue },
+        });
+        // The reference and the answer, then the note's other value and the frozen one.
+        const shown = [...html.matchAll(/>(-?\$[\d.,]+)</g)].map((match) => match[1]);
+        expect(shown).toHaveLength(4);
+        const [reference, answer, other, frozen] = shown;
+        expect(frozen).toBe(reference);
+        const texts = [reference, other, answer];
+        for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+          expect(texts[i] === texts[j]).toBe(cents(amounts[i]) === cents(amounts[j]));
+        }
+      }
+    }
+  });
+
+  test("a miss told in cents has its two amounts in cents", () => {
+    const amounts = (groundTruth: number, prediction: number) =>
+      [...renderDetail({ prediction, groundTruth, error: null, exact: 0 }, {}).matchAll(/>(-?\$[\d.,]+)/g)].map(
+        (match) => match[1],
+      );
+    expect(amounts(10.4, 11.6)).toEqual(["$10.40", "$11.60", "$1.20"]);
+    expect(amounts(11.6, 10.4)).toEqual(["$11.60", "$10.40", "$1.20"]);
+    expect(amounts(10.4, 12.4)).toEqual(["$10", "$12", "$2"]);
+  });
+
+  test("the error is the two amounts' own difference, rounded once", () => {
+    const shown = (groundTruth: number, prediction: number) => {
+      const html = renderDetail({ prediction, groundTruth, error: null, exact: 0 }, {});
+      return [
+        ...[...html.matchAll(/>(-?\$[\d.,]+)</g)].map((match) => match[1]),
+        html.match(/(?:just over )?\$[\d.,]+ (?:over|under)/)![0],
+      ];
+    };
+    // As floats, each difference is a hair under its half.
+    expect(shown(11.415, 10.4)).toEqual(["$11.42", "$10.40", "$1.02 under"]);
+    expect(shown(-10.4, -11.415)).toEqual(["-$10.40", "-$11.42", "$1.02 under"]);
+    expect(shown(1.6, 4.1)).toEqual(["$2", "$4", "$3 over"]);
+    // It never reads as $1 where the answer is wrong.
+    expect(shown(100, 101.004)).toEqual(["$100.00", "$101.004", "just over $1 over"]);
+  });
+
+  test("the error names the accepted amount that the dialog shows", () => {
+    const html = renderDetail(
+      excludedRow({
+        groundTruth: 0,
+        acceptedValue: 0.004,
+        prediction: -1,
+        scored: true,
+        excludedReason: undefined,
+        excludedInput: undefined,
+      }),
+      {},
+    );
+    expect(html).toContain("just over $1 under an accepted answer of $0.004");
   });
 
   test("an excluded answer matching the frozen value is not labeled Correct", () => {
@@ -463,6 +551,25 @@ describe("predictionStatus", () => {
     ).toBe("off");
   });
 
+  test("an amount without a stored mark goes by the model page's rule", () => {
+    const statusOf = (prediction: number, groundTruth: number, more = {}) =>
+      predictionStatus({ prediction, groundTruth, error: null, ...more }, groundTruth, false);
+    expect(statusOf(103, 100)).toBe("off");
+    expect(statusOf(101, 100)).toBe("correct");
+    expect(statusOf(1.64, 2.64)).toBe("correct");
+    expect(statusOf(1.004, 0)).toBe("off");
+    // The threshold score also asks for 1%, so it can't stand for the mark.
+    expect(statusOf(13, 12.78, { thresholdScore: 75 })).toBe("correct");
+    const bench = {
+      country: "us",
+      scenarioPredictions: {
+        miss: { ssi: { m: { prediction: 103, groundTruth: 100, error: 3 } } },
+        hit: { ssi: { m: { prediction: 13, groundTruth: 12.78, error: 0.22 } } },
+      },
+    } as unknown as BenchData;
+    expect(hardestCases(bench, "m").map((entry) => entry.scenarioId)).toEqual(["miss"]);
+  });
+
   test("findReferenceExclusion matches on scenario and variable", () => {
     expect(
       findReferenceExclusion([SSI_EXCLUSION], "scenario_064", "ssi"),
@@ -515,10 +622,85 @@ describe("engine-defect exclusion note", () => {
     expect(html).toContain("$30,703");
     expect(html).toContain("$30,544");
     expect(html).toContain("PolicyEngine/policyengine-us#0000");
+    expect(html).toContain(
+      "Corrected value computed with policyengine-us 1.755.4 and a sandbox fix of the rule",
+    );
     // The engine-defect note never presents the root cause as an unlisted input.
     expect(html).not.toContain("never listed");
     expect(html).not.toContain("<code");
   });
+
+  test("says a corrected value came from the law when no engine gave it", async () => {
+    const { default: ExclusionNote } = await import("../src/components/ExclusionNote");
+    const html = renderToStaticMarkup(
+      createElement(ExclusionNote, {
+        pred: excludedRow({ excludedReason: "reference_engine_defect" }),
+        exclusion: {
+          ...DEFECT_EXCLUSION,
+          alternativeSource: "20% of a federal credit of $500",
+        },
+        isBinary: false,
+        currencySymbol: "$",
+      }),
+    );
+    expect(html).toContain(
+      "Corrected value from the law: 20% of a federal credit of $500. The frozen value comes from policyengine-us 1.755.4",
+    );
+    expect(html).not.toContain("sandbox");
+  });
+
+  test("says where a later law's value came from", async () => {
+    const { default: ExclusionNote } = await import("../src/components/ExclusionNote");
+    const shown = (source?: string) =>
+      renderToStaticMarkup(
+        createElement(ExclusionNote, {
+          pred: excludedRow({ excludedReason: "reference_law_published_after_freeze" }),
+          exclusion: {
+            ...DEFECT_EXCLUSION,
+            reasonCode: "reference_law_published_after_freeze",
+            published: "USDA published the 2027 figures on August 21, 2026",
+            alternativeSource: source,
+          },
+          isBinary: false,
+          currencySymbol: "$",
+        }),
+      );
+    expect(shown()).toContain(
+      "Both values computed with policyengine-us 1.755.4; excluded by the developers on 2026-09-22.",
+    );
+    const byLaw = shown("nine months at $298 and three at $306");
+    expect(byLaw).toContain(
+      "Value under the published figure from the law: nine months at $298 and three at $306. The frozen value comes from policyengine-us 1.755.4; excluded by the developers on 2026-09-22.",
+    );
+    expect(byLaw).not.toContain("Both values");
+  });
+});
+
+test("a lawful choice the facts leave open never reads as an engine error", async () => {
+  const { default: ExclusionNote } = await import("../src/components/ExclusionNote");
+  const choice = "whether the filer chose the refundable or the nonrefundable credit";
+  const html = renderToStaticMarkup(
+    createElement(ExclusionNote, {
+      pred: excludedRow({ prediction: 100, excludedInput: choice }),
+      exclusion: {
+        ...SSI_EXCLUSION,
+        variable: "state_refundable_credits",
+        unlistedInput: choice,
+        alternativeReading:
+          "The filer can choose either credit. This reading has the filer choose the refundable one.",
+        alternativeValue: 100,
+        law: "Made-up Code 1(b)(3); the nonrefundable credit is in 1(b)(2)",
+      },
+      isBinary: false,
+      currencySymbol: "$",
+    }),
+  );
+  expect(html).toContain(`fact or choice the household facts never listed (${choice})`);
+  expect(html).toContain("Under that reading the reference is");
+  expect(html).toContain(
+    "The alternative follows Made-up Code 1(b)(3); the nonrefundable credit is in 1(b)(2).",
+  );
+  expect(html).not.toMatch(/misapplies|defect|[Cc]orrected value/);
 });
 
 test("credits a reviewed Medicaid alternative to the legal reading", async () => {

@@ -32,6 +32,7 @@ from policybench.eval_no_tools import (
 )
 from policybench.redaction import redact
 from policybench.reparse_predictions import reparse_predictions_frame
+from policybench.saved_csv import read_csv
 from policybench.scenarios import load_scenarios_from_manifest
 from policybench.spend_ledger import _deduplicate_records, spend_ledger_path
 from policybench.supervisor import Supervisor
@@ -104,7 +105,7 @@ def _check_repair_inputs(
 
 
 def _read_prediction_csv(path: str | Path) -> pd.DataFrame:
-    return pd.read_csv(path, dtype=dict.fromkeys(KEY_COLUMNS, str))
+    return read_csv(path, dtype=dict.fromkeys(KEY_COLUMNS, str))
 
 
 def _source_predictions_copy_path(output_dir: Path, source_predictions: Path) -> Path:

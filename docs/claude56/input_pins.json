@@ -1,0 +1,19 @@
+{
+  "inputs": {
+    "opus": {
+      "run": "claude56-runs/opus/run",
+      "sha256": {
+        "predictions.csv": "665a89456d74257f372f896040017ebe2d06cd8a279bb3bd4566e4662dfdda52",
+        "run_state.json": "ea49ce2aa19be602ada58c2dbff110dd9ea96e7733d6ea3e163dc2cb569b0b47"
+      }
+    },
+    "sonnet": {
+      "run": "claude56-runs/sonnet/run",
+      "sha256": {
+        "predictions.csv": "4470cbbcc4a81383a3936b6fb88c53ee17ed14ea79ddf04b80d29e75be8f4981",
+        "run_state.json": "711549651db588ddd368d4a13ac57af139d0222bed56696b3c77b574f09245bd"
+      }
+    }
+  },
+  "note": "The sha256 of each new model's supervised run files as the run finished, written by scripts/finish_claude56.py --step pin-inputs from the run directory. prepare copies them into the stage's inputs/<slug>/; export and the freeze refuse a staged copy that is not these bytes, and read this file as committed at HEAD."
+}

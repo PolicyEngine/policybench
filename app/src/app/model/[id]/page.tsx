@@ -13,14 +13,20 @@ import ArchivedBoardNotice from "../../../components/ArchivedBoardNotice";
 import SiteHeader from "../../../components/SiteHeader";
 import ProgramBars from "../../../components/ProgramBars";
 import ProviderMark from "../../../components/ProviderMark";
-import { formatCurrency } from "../../../format";
+import { markedAmounts } from "../../../format";
 import {
   coverageAccuracy,
   hardestCases,
   listModels,
   modelCountrySummaries,
   programRows,
+  type HardCase,
 } from "../../../lib/modelPage";
+import {
+  SEVERAL_ANSWERS_RULE,
+  acceptsSeveralAnswers,
+} from "../../../lib/acceptedReadings";
+import { withinOneUnit } from "../../../lib/canonicalScore";
 import {
   AUDIT_SELECTION_RULE,
   summarizeAuditUniverse,
@@ -127,6 +133,10 @@ export default async function ModelPage({
   if (summaries.length === 0) notFound();
 
   const label = MODEL_LABELS[id] ?? id;
+  const severalAnswers = summaries.some((summary) => {
+    const bench = dashboard.countries[summary.country];
+    return bench !== undefined && acceptsSeveralAnswers(bench);
+  });
   const provider = getProviderForModel(id);
   const providerLabel = provider ? PROVIDER_LABELS[provider] : null;
 
@@ -199,6 +209,14 @@ export default async function ModelPage({
           const coverage = coverageAccuracy(bench, id);
           const sensitivity = servingSensitivityFor(id);
           const currencySymbol = summary.country === "uk" ? "£" : "$";
+          const amount = (entry: HardCase, value: number) =>
+            markedAmounts(
+              entry.acceptedValue ?? entry.groundTruth,
+              entry.prediction,
+              [entry.groundTruth],
+              withinOneUnit,
+              currencySymbol,
+            )(value);
           return (
             <section
               key={summary.country}
@@ -340,13 +358,13 @@ export default async function ModelPage({
                   <h3 className="text-sm font-medium text-text">
                     Hardest cases
                     <span className="ml-2 text-text-muted font-normal">
-                      worst misses on positive references
+                      worst misses on positive amounts
                     </span>
                   </h3>
                   <ul className="mt-3 space-y-3">
                     {cases.length === 0 && (
                       <li className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-text-muted">
-                        No misses beyond 1% on positive references.
+                        No misses beyond 1% on positive amounts.
                       </li>
                     )}
                     {cases.map((entry) => (
@@ -367,17 +385,23 @@ export default async function ModelPage({
                         <div className="mt-1 text-xs text-text-secondary">
                           Reference{" "}
                           <span className="font-[family-name:var(--font-mono)]">
-                            {formatCurrency(entry.groundTruth, currencySymbol)}
+                            {amount(entry, entry.groundTruth)}
                           </span>
+                          {entry.acceptedValue !== undefined && (
+                            <>
+                              {" "}
+                              · scored on{" "}
+                              <span className="font-[family-name:var(--font-mono)]">
+                                {amount(entry, entry.acceptedValue)}
+                              </span>
+                            </>
+                          )}
                           {entry.prediction !== null && (
                             <>
                               {" "}
                               · predicted{" "}
                               <span className="font-[family-name:var(--font-mono)]">
-                                {formatCurrency(
-                                  entry.prediction,
-                                  currencySymbol,
-                                )}
+                                {amount(entry, entry.prediction)}
                               </span>
                             </>
                           )}
@@ -402,8 +426,9 @@ export default async function ModelPage({
           Scores are from the current dashboard snapshot under the AI-alone
           condition: structured responses over the same household facts
           (whole-scenario or in output subsets, per the serving-configuration
-          table), no tools, graded against PolicyEngine reference outputs. See
-          the{" "}
+          table), no tools, graded against PolicyEngine reference outputs.{" "}
+          {severalAnswers ? `${SEVERAL_ANSWERS_RULE} ` : null}
+          See the{" "}
           <Link
             href="/"
             className="underline underline-offset-2 hover:text-text"

@@ -201,11 +201,6 @@ def test_merges_reject_overlap(tmp_path, by_model, offset):
     assert not spend_ledger_path(output).exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: merge_chunks drops leading zeros from household IDs",
-)
 @PROPERTY
 @given(number=st.integers(0, 9999))
 def test_chunk_merge_preserves_padded_household_id(number):

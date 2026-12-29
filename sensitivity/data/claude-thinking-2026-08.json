@@ -1,8 +1,8 @@
 {
-  "release": "dashboard-data-20261220",
+  "release": "dashboard-data-20261229",
   "run_dates": "2026-08",
   "condition": "tool_choice auto (POLICYBENCH_TOOL_CHOICE=auto); Fable 5 and Sonnet 5 also whole-scenario (POLICYBENCH_CHUNK_OVERRIDE=none)",
-  "scored_against": "the frozen 60-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with the 143 outputs listed in the run's reference_exclusions.json removed from scoring as they are for every board row (1,841 scored outputs); per-variable rates likewise on the scored outputs",
+  "scored_against": "the frozen 62-model board's reference outputs and household output-group weights (paper/snapshot/20260501), with no output removed from scoring (1,984 scored outputs) and several accepted answers for the 240 outputs listed in the run's reference_readings.json; per-variable rates likewise on the scored outputs",
   "runs": {
     "claude-fable-5-thinking": {
       "model": "claude-fable-5",
@@ -13,26 +13,26 @@
           "bytes": 221318
         },
         "sensitivity-claude-fable-5-thinking-by-variable.csv.gz": {
-          "sha256": "b6bf416139451417c0c5d081e32123d9c96fc910ac85574a0113c37b2a4184fa",
-          "bytes": 847
+          "sha256": "a02be0e8352c71ebf91abadc3345822c9c885c6f3f3a873ad810b2cfda4c2236",
+          "bytes": 697
         }
       },
       "board": {
-        "exact": 90.091,
-        "within1pct": 90.252,
-        "score": 93.644,
-        "n": 1841,
-        "n_parsed": 1841
-      },
-      "sensitivity": {
-        "exact": 95.918,
-        "within1pct": 96.709,
-        "score": 97.773,
-        "would_rank": 15,
+        "exact": 81.9409454649534,
+        "within1pct": 83.08179693817192,
+        "score": 92.97556769773938,
         "n": 1984,
         "n_parsed": 1984
       },
-      "delta_exact": 5.827
+      "sensitivity": {
+        "exact": 90.63617493015116,
+        "within1pct": 92.24496781065716,
+        "score": 97.03362366419655,
+        "would_rank": 17,
+        "n": 1984,
+        "n_parsed": 1984
+      },
+      "delta_exact": 8.695229465197755
     },
     "claude-opus-5-thinking": {
       "model": "claude-opus-5",
@@ -43,26 +43,26 @@
           "bytes": 186361
         },
         "sensitivity-claude-opus-5-thinking-by-variable.csv.gz": {
-          "sha256": "a240c0cb576903eba3dd05af8bb14ba0be192f279c7e427a992eba33df7cc70a",
-          "bytes": 838
+          "sha256": "9cda6a500619d048cf6ea4a84f949749e6a4a13fcc545a79f73746cb1dceee42",
+          "bytes": 726
         }
       },
       "board": {
-        "exact": 91.447,
-        "within1pct": 91.925,
-        "score": 94.845,
-        "n": 1841,
-        "n_parsed": 1841
+        "exact": 81.43849867666403,
+        "within1pct": 82.51075486869189,
+        "score": 92.5868828132856,
+        "n": 1984,
+        "n_parsed": 1984
       },
       "sensitivity": {
-        "exact": 94.804,
-        "within1pct": 95.461,
-        "score": 96.675,
+        "exact": 89.8738894507275,
+        "within1pct": 91.83836079689014,
+        "score": 96.67516737435918,
         "would_rank": 19,
         "n": 1984,
         "n_parsed": 1984
       },
-      "delta_exact": 3.357
+      "delta_exact": 8.435390774063478
     },
     "claude-sonnet-5-thinking": {
       "model": "claude-sonnet-5",
@@ -73,26 +73,26 @@
           "bytes": 219240
         },
         "sensitivity-claude-sonnet-5-thinking-by-variable.csv.gz": {
-          "sha256": "bd9701af8cd6ecc602040d5be39709db97afea2b8a41a34bde0892656477bcf1",
-          "bytes": 978
+          "sha256": "1b0175f5c339940fb28e9a01c83201dcd461f5985749141f62c7f12f6c304ba6",
+          "bytes": 772
         }
       },
       "board": {
-        "exact": 80.351,
-        "within1pct": 81.353,
-        "score": 83.795,
-        "n": 1841,
-        "n_parsed": 1841
+        "exact": 72.0030505666369,
+        "within1pct": 74.24173069677161,
+        "score": 83.46106588397724,
+        "n": 1984,
+        "n_parsed": 1984
       },
       "sensitivity": {
-        "exact": 92.227,
-        "within1pct": 94.443,
-        "score": 95.697,
-        "would_rank": 34,
+        "exact": 82.30852903322176,
+        "within1pct": 86.06089319879204,
+        "score": 94.22345224022604,
+        "would_rank": 39,
         "n": 1984,
         "n_parsed": 1928
       },
-      "delta_exact": 11.876
+      "delta_exact": 10.305478466584859
     }
   }
 }

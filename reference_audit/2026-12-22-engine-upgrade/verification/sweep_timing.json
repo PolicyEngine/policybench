@@ -1,0 +1,70 @@
+{
+  "note": "When PolicyBench began sweeping the references for this engine upgrade, which policyengine-us release was the newest then and at publication, and the publication check. The check sweeps the references again; it does not recompute the other accepted answers, whose record names the engine they were calculated on. Times are UTC. The PyPI upload times were read from the PyPI JSON API; the install and first-output times are filesystem birth times (st_birthtime) of the engine's dist-info directory and of the first file the sweep wrote. pypi_after_sweep is the initial read and pypi is the latest publication read.",
+  "pypi_after_sweep": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-29T01:23:53Z",
+    "newest_at_read": "2.276.19",
+    "wheel_uploaded_at_utc": {
+      "2.276.19": "2026-12-25T12:31:02.291825Z"
+    },
+    "yanked_newer": {}
+  },
+  "reference_sweep": {
+    "engine": "2.276.19",
+    "builder_sha256": "207429c3c90e3db2a44171845b0d21199957a5456aec771b0e4756639780c38c",
+    "checked_reform_sha256": "aaf827d20d0e6a74bf18097839aaa6e9ba80cd8f5cc34381fb29706364f400dd",
+    "exit_code": 1,
+    "engine_installed_at_utc": "2026-12-27T07:57:44Z",
+    "engine_installed_evidence": "outside the checkout: site-packages/policyengine_us-2.276.19.dist-info",
+    "engine_install": {
+      "version": "2.276.19",
+      "files_verified": 19035,
+      "editable": false,
+      "imported_from_package": true,
+      "fresh_bytecode_cache": true
+    },
+    "script": "reference_audit/2026-12-22-engine-upgrade/scripts/build_references_upgrade.py (first pass, draft actions)",
+    "first_output_at_utc": "2026-12-28T00:16:03Z",
+    "first_output": "results/local/claude56-key-2.276.19/first/computed.csv",
+    "first_output_sha256": "bea1a16ccf9f89f10fb818be49558d259bda75e415c59e12ad0007f6b4f38994"
+  },
+  "final_build": {
+    "engine": "2.276.19",
+    "started_at_utc": "2026-12-29T01:23:53Z",
+    "ended_at_utc": "2026-12-29T01:27:58Z",
+    "builder_sha256": "207429c3c90e3db2a44171845b0d21199957a5456aec771b0e4756639780c38c",
+    "checked_reform_sha256": "aaf827d20d0e6a74bf18097839aaa6e9ba80cd8f5cc34381fb29706364f400dd",
+    "actions_sha256": "b3c42937d8c27da00db9963eb5b970c572ae929650cb5c015ed8045c471da65b",
+    "build_sha256": {
+      "computed.csv": "bea1a16ccf9f89f10fb818be49558d259bda75e415c59e12ad0007f6b4f38994",
+      "reference_outputs.csv": "db0ca8a17a6105334a75c341a81520a59882461f4962921a5ac4bb057b951545",
+      "reference_outputs.csv.meta.json": "40ab050a71082ff4b9bb7be427fef37fca58741dbcd622d796a4a1cea3193968",
+      "reference_exclusions.json": "f82666fa21869390c11a8c3d63d3de09ece3b1b2787c6c1f37f41aa007c04e3d",
+      "reference_readings.json": "448fd1380c3852732c0307ec2abf0efae0a7493c5f616c278f4cff488661d19c",
+      "reference_traces.json": "20e4f1092162c8561466a9ad3dad14c4373f05817c4754622ba42d06dc9d98a7"
+    }
+  },
+  "pypi": {
+    "source": "https://pypi.org/pypi/policyengine-us/json",
+    "read_at_utc": "2026-12-29T14:08:53Z",
+    "newest_at_read": "2.276.19",
+    "wheel_uploaded_at_utc": {
+      "2.276.19": "2026-12-25T12:31:02.291825Z"
+    },
+    "yanked_newer": {}
+  },
+  "publication_check": {
+    "engine": "2.276.19",
+    "result": "policyengine-us 2.276.19, the reference engine, was still the newest release when PolicyBench read PyPI",
+    "build": "reference_audit/2026-12-22-engine-upgrade/reference-build",
+    "build_sha256": {
+      "computed.csv": "bea1a16ccf9f89f10fb818be49558d259bda75e415c59e12ad0007f6b4f38994",
+      "reference_outputs.csv": "db0ca8a17a6105334a75c341a81520a59882461f4962921a5ac4bb057b951545",
+      "reference_outputs.csv.meta.json": "40ab050a71082ff4b9bb7be427fef37fca58741dbcd622d796a4a1cea3193968",
+      "reference_exclusions.json": "f82666fa21869390c11a8c3d63d3de09ece3b1b2787c6c1f37f41aa007c04e3d",
+      "reference_readings.json": "448fd1380c3852732c0307ec2abf0efae0a7493c5f616c278f4cff488661d19c",
+      "builder": "207429c3c90e3db2a44171845b0d21199957a5456aec771b0e4756639780c38c"
+    },
+    "scored_outputs": 1984
+  }
+}

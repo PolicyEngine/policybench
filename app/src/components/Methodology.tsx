@@ -13,6 +13,11 @@ import {
   AUDIT_SELECTION_RULE,
   summarizeAuditUniverse,
 } from "../lib/auditUniverse";
+import { acceptsSeveralAnswers } from "../lib/acceptedReadings";
+import {
+  referencesApart,
+  referenceSourceSentence,
+} from "../lib/referenceCorrections";
 import { excludedOutputEngineSentence } from "../lib/referenceEngine";
 import { PROMPT_EXAMPLE_KNOWN_ISSUE } from "../lib/knownIssues";
 import {
@@ -89,6 +94,7 @@ export default function Methodology({
     (m) => m.condition === "no_tools",
   );
   const modelNames = noToolsModels.map((m) => MODEL_LABELS[m.model] || m.model);
+  const severalAccepted = acceptsSeveralAnswers(benchData);
   const variables = [...benchData.programStats]
     .map((program) => program.variable)
     .sort((a, b) =>
@@ -111,19 +117,31 @@ export default function Methodology({
     numberWord(chunkedServingModels().length),
   )} of the ${noToolsModels.length} models`;
   const excludedOutputsSentence =
-    currentBoard && country === "us"
+    country === "us"
       ? excludedOutputEngineSentence(
           benchData.referenceExclusions,
           referenceEngineVersion,
         )
       : null;
-  const benchmarkDescription = currentBoard
-    ? country === "uk"
-      ? "This app shows the current no-tools UK benchmark on a fixed test set, with PolicyEngine reference outputs computed by PolicyEngine-UK for fiscal year 2026-27."
-      : "This app shows the current no-tools US benchmark on a fixed test set, with PolicyEngine reference outputs computed by PolicyEngine-US for tax year 2026."
-    : country === "uk"
-      ? `This app is showing the archived ${versionLabel} board on a fixed test set, with PolicyEngine reference outputs computed by PolicyEngine-UK for fiscal year 2026-27.`
-      : `This app is showing the archived ${versionLabel} board on a fixed test set, with PolicyEngine reference outputs computed by PolicyEngine-US for tax year 2026.`;
+  // A board published before questions could have several answers has no
+  // readings record, and keeps its rule on states' printed tables.
+  const openQuestionSentence =
+    benchData.referenceReadings === undefined
+      ? " A state income tax output is not scored where the state's printed tax table and its rate schedule differ by more than $1."
+      : acceptsSeveralAnswers(benchData)
+        ? " An answer from a printed table counts too: the IRS Tax Table for taxable income under $100,000, the IRS's credit table, and the printed tables or schedules of 13 states. Where several answers count, the reference is the first of them."
+        : "";
+  // Not said where its run doesn't give some of them; the reference card has those.
+  const computedBy = referencesApart(benchData).length
+    ? ""
+    : ` computed by ${referenceOutputSource}`;
+  const benchmarkDescription = `${
+    currentBoard
+      ? `This app shows the current no-tools ${country.toUpperCase()} benchmark`
+      : `This app is showing the archived ${versionLabel} board`
+  } on a fixed test set, with PolicyEngine reference outputs${computedBy} for ${
+    country === "uk" ? "fiscal year 2026-27" : "tax year 2026"
+  }.`;
   const auditSummary =
     currentBoard && country === "us"
       ? summarizeAuditUniverse(benchData)
@@ -230,7 +248,7 @@ export default function Methodology({
         <SectionCard title="Reference outputs">
           {country === "uk"
             ? "PolicyEngine-UK computes the PolicyEngine reference output for every household-variable pair in UK fiscal year 2026-27. The displayed variables define the benchmark scope for this snapshot."
-            : `PolicyEngine-US${referenceEngineVersion ? ` (policyengine-us ${referenceEngineVersion})` : ""} computes each scored PolicyEngine reference output in tax year 2026.${excludedOutputsSentence ? ` ${excludedOutputsSentence}` : ""} Income tax references follow the rate schedules: federal tax applies the section 1 schedules, which the questions name, and state tax applies each state's rate schedule. Because the questions name only the federal schedules, a state income tax output is not scored where the state's printed tax table and its rate schedule differ by more than $1. The displayed variables define the benchmark scope for this snapshot.`}
+            : `${referenceSourceSentence(referenceEngineVersion, benchData)}${excludedOutputsSentence ? ` ${excludedOutputsSentence}` : ""} Income tax references follow the rate schedules: federal tax applies the section 1 schedules, and state tax applies each state's rate schedule.${openQuestionSentence} The displayed variables define the benchmark scope for this snapshot.`}
         </SectionCard>
 
         <SectionCard title="Output selection">
@@ -255,20 +273,19 @@ export default function Methodology({
           across the population.
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li>
-              <strong>Exact</strong> counts an amount as correct if it differs
-              from the PolicyEngine reference by at most one currency unit.
+              <strong>Exact</strong>{" "}
+              {severalAccepted
+                ? "counts an amount as correct if it differs from its target by at most one currency unit. The target is the PolicyEngine reference or, where we accept several answers, the amount under the reading the model is scored on."
+                : "counts an amount as correct if it differs from the PolicyEngine reference by at most one currency unit."}
             </li>
             <li>
-              <strong>Within 1%</strong> allows a relative error of at most 1%
-              for a nonzero reference and uses the Exact rule for a zero
-              reference. Relative error is the absolute difference divided by
-              the absolute reference amount.
+              <strong>Within 1%</strong>{" "}
+              {`allows a relative error of at most 1% for a nonzero ${severalAccepted ? "target" : "reference"} and uses the Exact rule for a zero ${severalAccepted ? "target" : "reference"}. Relative error is the absolute difference divided by the absolute ${severalAccepted ? "target" : "reference"} amount.`}
             </li>
             <li>
               <strong>Continuous</strong> gives partial credit using{" "}
               <code>max(0, 1 - relative error)</code>{" "}
-              when the reference is nonzero. For a zero reference, only an
-              answer of zero earns credit.
+              {`when the ${severalAccepted ? "target" : "reference"} is nonzero. For a zero ${severalAccepted ? "target" : "reference"}, only an answer of zero earns credit.`}
             </li>
           </ul>
           <p className="mt-3">
@@ -279,11 +296,65 @@ export default function Methodology({
             Within each benchmark household, PolicyBench splits each output
             group&apos;s weight equally among its scored rows. For example,
             household members share the weight of a per-person eligibility flag.
-            PolicyBench skips households with zero total weight. In each other
-            household, it rescales the row weights to sum to one and computes
-            a weighted average of the row scores. It then averages the remaining
-            household scores equally.
+            In each household, it rescales the row weights to sum to one and
+            computes a weighted average of the row scores. It then averages the
+            household scores equally. A filtered view leaves out the households
+            that have no weighted row in it.
           </p>
+          {benchData.referenceReadings?.length ? (
+            <p className="mt-3">
+              {`In ${numberWord(benchData.referenceReadings.length)} of the households, some questions have more than one right answer. The prompt or the question leaves a fact open, a printed table or a rounding gives another amount than the exact rates, or SNAP's new amounts from October count beside the earlier ones. We list the readings of each household by a written standard, from the prompt and from rules and figures published by July 3, 2026. SNAP's amounts from October are the one exception, because they came out later. We use the single combination of readings that gives the answers the most credit together, allowing $1 either way on each listed amount. We work from the whole dollars that the prompt shows. An amount between two listed ones counts only within $1 of the one in that combination. A few yes-or-no questions give credit for either answer, so a guess earns it too. Blanks always receive zero. Among combinations with equal credit, we use the one that credits the alphabetically first outputs, then the first listed. Every other metric uses the same combination. Filters by reference amount go by the reference, which is the answer in the first combination we list.`}
+            </p>
+          ) : null}
+          {severalAccepted ? (
+            <p className="mt-3">
+              GPT-6.3 Astra wrote the standard and judged the readings, with
+              Claude Opus 5.6 as second reader. After provisional decisions,
+              GPT-6.3 Astra reviewed anonymous counts and quotations from the 62
+              evaluated models, including its own answers and those of Claude
+              Opus 5.6 and Claude Sonnet 5.6, alongside the second reader&apos;s
+              objections. It changed 28 decisions, and reported seeing no
+              scores. PolicyBench&apos;s maintainer decided two kinds of filing
+              status before that audit, and overruled it on 12 more kinds of
+              facts. An AI agent that runs on Claude Opus 5.6 prepared the
+              release and advised him. GPT-6.3 Astra and Claude Opus 5.6 are
+              both on this leaderboard. The maintainer allowed either answer on
+              deducting car loan interest. This raised Claude Opus 5.6&apos;s
+              score by 1.39 points, the largest increase, against 0.22 on
+              average. Gemini Helium gained almost as much. The audit and the maintainer&apos;s
+              decisions came after we had scored models on earlier lists, and he
+              had been sent those scores. After a later scoring run, whose
+              scores he and the agent had seen, we corrected state taxes and
+              credits in five households to follow state law. GPT-6.3 Astra
+              flagged four of them, and the agent&apos;s helpers the fifth. Two
+              of the corrections also changed federal tax answers. The
+              corrections left Claude Opus 5.6&apos;s score unchanged and
+              widened its lead over GPT-6.2 Astra from 0.43 to 0.70 points.
+              With neither the corrections nor the car loan decision, it would
+              be third. The{" "}
+              <a
+                href="https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts.md"
+                className="underline underline-offset-2 hover:text-text"
+              >
+                list of the facts that prompts leave open
+              </a>{" "}
+              says which answers count for each fact, and why.{" "}
+              <a
+                href="https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts_method.md"
+                className="underline underline-offset-2 hover:text-text"
+              >
+                How PolicyBench decided which answers count
+              </a>{" "}
+              gives the rule and who decided what, and the{" "}
+              <a
+                href="https://github.com/PolicyEngine/policybench/blob/main/docs/disclosures.md"
+                className="underline underline-offset-2 hover:text-text"
+              >
+                disclosures
+              </a>{" "}
+              say who did the work.
+            </p>
+          ) : null}
           <p className="mt-3">
             The leaderboard reports a point estimate on this fixed test set.
             The Equal and Aggregate views use equal and budget weights,
@@ -302,9 +373,10 @@ export default function Methodology({
         </SectionCard>
 
         <SectionCard title="Sensitivity checks">
-          The manuscript reports alternative ranking views for equal-output
-          groups, amount-only outputs, binary coverage, positive-reference
-          cases, zero-reference cases, and country-only results. In the
+          The manuscript compares US rankings under the exact match, within 1%,
+          the bounded score, equal output-group weights, amount-only outputs,
+          yes-or-no outputs, positive-reference cases and zero-reference
+          cases. In the
           equal-output-group view, person-level outputs are grouped by program
           before the country average. These checks are used to interpret rank
           stability; they do not replace the public exact-match leaderboard.

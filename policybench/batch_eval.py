@@ -95,6 +95,7 @@ from policybench.eval_no_tools import (
 )
 from policybench.model_cards import PROMPT_CONTRACT_VERSION
 from policybench.redaction import redact
+from policybench.saved_csv import read_csv
 from policybench.scenarios import Scenario
 from policybench.spec import expand_programs_for_scenario
 from policybench.spend_ledger import (
@@ -1198,7 +1199,7 @@ def _read_csv_with_digest(
             return digest, None
         csv.seek(0)
         try:
-            frame = pd.read_csv(csv)
+            frame = read_csv(csv)
         except pd.errors.EmptyDataError:
             if not allow_empty:
                 raise

@@ -4,9 +4,9 @@ Each thinking sensitivity run ships a ``*-by-variable.csv.gz`` beside its
 predictions: one row per output group with the run's unweighted hit rates,
 the same rows the dashboard exporter writes into ``heatmap``. This script
 recomputes them against the scored reference (the frozen CSV minus
-``reference_exclusions.json``) so the tables in
-``sensitivity/claude-thinking-2026-08.md`` describe the same outputs the
-board scores, and prints those tables.
+``reference_exclusions.json``, with each answer ``reference_readings.json``
+accepts) so the tables in ``sensitivity/claude-thinking-2026-08.md`` describe
+the same outputs the board scores, and prints those tables.
 
     uv run python scripts/sensitivity_by_variable.py            # regenerate all
     uv run python scripts/sensitivity_by_variable.py --tables   # print doc tables
@@ -20,8 +20,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.analysis import analyze_no_tools
+from policybench.analysis import accepted_readings_in_run, analyze_no_tools
+from policybench.paper_results import payload_readings, run_readings
 from policybench.reference_exclusions import scored_reference_for
+from policybench.saved_csv import read_csv
 from policybench.snapshot_payload import read_run_payload
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,7 +73,7 @@ ASSET_COLUMNS = [
 
 def load_predictions(path: Path) -> pd.DataFrame:
     with gzip.open(path, "rt", encoding="utf-8", newline="") as source:
-        return pd.read_csv(
+        return read_csv(
             source, usecols=["model", "scenario_id", "variable", "prediction"]
         )
 
@@ -80,10 +82,14 @@ def by_variable_rates(
     predictions: pd.DataFrame,
     reference: pd.DataFrame,
     scenarios: pd.DataFrame,
+    readings: list[dict] | None = None,
 ) -> pd.DataFrame:
     """One row per output group with the run's rates, as the exporter's heatmap
-    reports them (percentages; ``n`` counts the scored rows in the group)."""
-    metrics = analyze_no_tools(reference, predictions, scenarios=scenarios)["metrics"]
+    reports them (percentages; ``n`` counts the scored rows in the group).
+    ``readings`` are the households with several accepted answers."""
+    metrics = analyze_no_tools(
+        reference, predictions, scenarios=scenarios, reference_readings=readings
+    )["metrics"]
     rows = []
     for _, row in metrics.sort_values(["variable", "model"]).iterrows():
         rows.append(
@@ -105,10 +111,30 @@ def by_variable_rates(
     return pd.DataFrame(rows, columns=ASSET_COLUMNS)
 
 
-def scored_inputs(run_dir: Path = RUN_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
+def scored_inputs(run_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
+    """The scored reference, the scenarios and the households with several
+    accepted answers, which the run's reference sidecar pins."""
     reference, _ = scored_reference_for(run_dir / "reference_outputs.csv")
-    scenarios = pd.read_csv(run_dir / "scenarios.csv")
-    return reference, scenarios
+    scenarios = read_csv(run_dir / "scenarios.csv")
+    return reference, scenarios, run_readings(run_dir)
+
+
+def accepted_values(
+    run_dir: Path, reference: pd.DataFrame, predictions: pd.DataFrame
+) -> dict[tuple[str, str, str], float]:
+    """The amount each answer is scored against where that is not the reference, by
+    (model, scenario, output). The answers are picked as the board picks them, from
+    the scored ``reference``."""
+    if not run_readings(run_dir):
+        return {}
+    grid = reference.merge(predictions[["model"]].drop_duplicates(), how="cross")
+    accepted = accepted_readings_in_run(run_dir, reference, predictions)
+    rows = accepted.score_against(grid)
+    rows = rows[rows["value"] != rows["reference_value"]]
+    return {
+        (row.model, row.scenario_id, row.variable): float(row.value)
+        for row in rows.itertuples(index=False)
+    }
 
 
 def write_asset(frame: pd.DataFrame, path: Path) -> None:
@@ -145,12 +171,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tables", action="store_true", help="print doc tables only")
     args = parser.parse_args()
-    reference, scenarios = scored_inputs()
+    reference, scenarios, readings = scored_inputs(RUN_DIR)
     payload = read_run_payload(RUN_DIR)
+    payload_readings(payload, RUN_DIR)
     for model, (stem, board_model) in RUNS.items():
         predictions = load_predictions(DATA / f"{stem}-predictions.csv.gz")
         assert set(predictions["model"]) == {model}, model
-        frame = by_variable_rates(predictions, reference, scenarios)
+        frame = by_variable_rates(predictions, reference, scenarios, readings)
         if not args.tables:
             write_asset(frame, DATA / f"{stem}-by-variable.csv.gz")
             print(f"wrote {stem}-by-variable.csv.gz ({len(frame)} groups)")

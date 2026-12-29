@@ -341,7 +341,7 @@ def test_freeze_analysis_reads_only_staged_run_paths(tmp_path, monkeypatch):
         return pd.DataFrame()
 
     monkeypatch.setattr(freeze_snapshot.subprocess, "run", run_analysis)
-    monkeypatch.setattr(freeze_snapshot.pd, "read_csv", read_csv)
+    monkeypatch.setattr(freeze_snapshot, "read_csv", read_csv)
     reports = []
 
     def render_report(tables, *, published_model_costs):
@@ -351,11 +351,14 @@ def test_freeze_analysis_reads_only_staged_run_paths(tmp_path, monkeypatch):
         reports.append(tables)
         return "Frozen report"
 
+    def impact_summary(references, predictions, accepted=None):
+        # The staged run has no record of accepted readings.
+        assert accepted is None
+        return pd.DataFrame({"model": ["model-a"]})
+
     monkeypatch.setattr(freeze_snapshot, "render_markdown_report", render_report)
     monkeypatch.setattr(
-        freeze_snapshot,
-        "household_impact_summary_by_model",
-        lambda references, predictions: pd.DataFrame({"model": ["model-a"]}),
+        freeze_snapshot, "household_impact_summary_by_model", impact_summary
     )
     freeze_snapshot.regenerate_analysis(staged_run / "analysis")
     assert analyzed_inputs

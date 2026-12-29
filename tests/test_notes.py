@@ -205,6 +205,9 @@ SUPERSEDED_RELEASES = {
     # the US references to policyengine-us 2.239.12, and applies 12 queued
     # wording amendments.
     "dashboard-data-20261219": "2026-12-19",
+    # Superseded by the release that adds Claude Opus 5.6 and Claude Sonnet 5.6, returns
+    # the 143 outputs that this one left out, and accepts several answers to a question.
+    "dashboard-data-20261220": "2026-12-20",
 }
 # The frozen release's board snapshot is its manifest's snapshot date.
 CURRENT_RELEASE_SNAPSHOT = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())[
@@ -241,6 +244,8 @@ RELEASE_20261203_COMMIT = "b49840595777eadeeddacbb59c5d95596d77c149"
 RELEASE_20261206_COMMIT = "4246d1217d4a58cdf409789c03567c9a30a80fdd"
 # The squash merge of #425, which froze release dashboard-data-20261219.
 RELEASE_20261219_COMMIT = "842eaa57e44a49ad6f8a317e8b7829b9f0c9f950"
+# The squash merge of #426, which froze release dashboard-data-20261220.
+RELEASE_20261220_COMMIT = "20fbbb33d9a0e6e46fa0e2ca2ab8385e570210a4"
 RELEASE_COMMITS = {
     "dashboard-data-20260929": RELEASE_20260929_COMMIT,
     "dashboard-data-20260930": RELEASE_20260930_COMMIT,
@@ -253,6 +258,7 @@ RELEASE_COMMITS = {
     "dashboard-data-20261203": RELEASE_20261203_COMMIT,
     "dashboard-data-20261206": RELEASE_20261206_COMMIT,
     "dashboard-data-20261219": RELEASE_20261219_COMMIT,
+    "dashboard-data-20261220": RELEASE_20261220_COMMIT,
 }
 
 
@@ -2881,9 +2887,11 @@ def test_september_3_note_describes_the_later_release() -> None:
     corrects it, and by stating how PolicyBench scores its six households
     from release dashboard-data-20260922c on. No reference revision after
     that release changes any of their SNAP references, and no exclusion of
-    any of them postdates it, so the frozen release's references and
-    exclusions for the six are 20260922c's and recompute the paragraph's
-    figures."""
+    any of them postdates it, up to release 20261220, whose references and
+    exclusions for the six are therefore 20260922c's and recompute the
+    paragraph's figures. The release after it scores the Texas household's
+    amount again."""
+    root = _release_root(RELEASE_20261220)
     previous, bbce = _note(SNAP_NOTE), _note(BBCE_NOTE)
     later_note = _month_day(bbce["date"])
     assert previous["paragraphs"][-1] == (
@@ -2910,7 +2918,7 @@ def test_september_3_note_describes_the_later_release() -> None:
     # changes the six's SNAP references.
     audit_day = "2026-09-22"
     denied = previous["facts"]["deniedScenarios"]
-    meta = _load_json(REFERENCE_META_PATH)
+    meta = _load_json(_in(root, REFERENCE_META_PATH))
     later = [r for r in meta["revisions"] if r["date"] > audit_day]
     assert "engine_upgrade" in {r.get("kind") for r in later}
     for revision in later:
@@ -2921,12 +2929,12 @@ def test_september_3_note_describes_the_later_release() -> None:
         } & set(denied)
     snap_exclusions = {
         e["scenario_id"]: e
-        for e in _load_json(EXCLUSIONS_PATH)["exclusions"]
+        for e in _load_json(_in(root, EXCLUSIONS_PATH))["exclusions"]
         if e["variable"] == "snap"
     }
     for scenario_id in set(denied) & set(snap_exclusions):
         assert snap_exclusions[scenario_id]["decided_on"] <= audit_day
-    references = _snap_references()
+    references = _snap_references(_in(root, REFERENCES_PATH))
     scored = [s for s in denied if s not in snap_exclusions]
     at_minimum = [s for s in scored if references[s] > 0]
     # Four of the six are scored at $288, the Michigan worker at $0, and the
@@ -2941,7 +2949,7 @@ def test_september_3_note_describes_the_later_release() -> None:
     assert snap_exclusions["scenario_112"]["unlisted_input"] == (
         "weekly_hours_worked_before_lsr"
     )
-    payload = _dashboard()
+    payload = _payload_at(root)
     assert payload["scenarios"]["scenario_045"]["state"] == "MI"
     assert payload["scenarios"]["scenario_112"]["state"] == "TX"
     r33 = next(
@@ -5192,9 +5200,13 @@ def test_release_20261010_note_claims() -> None:
                 hashlib.sha256(path.read_bytes()).hexdigest() == probe["source_sha256"]
             )
     assert "as Claude Opus 5's row does" in card.notes
-    # "Under the same publication conventions": the move keeps every
-    # convention module of the move before it.
-    upgrades = [x for x in r.reference_revisions if x.get("kind") == "engine_upgrade"]
+    # "Under the same publication conventions": the note's move keeps every
+    # convention module of the move before it. A later move may add some.
+    upgrades = [
+        x
+        for x in r.reference_revisions
+        if x.get("kind") == "engine_upgrade" and x["date"] <= note["date"]
+    ]
     conventions = [
         {m["module"] for m in u["fix_modules"] if m["module"].startswith("latest_c")}
         for u in upgrades[-2:]
@@ -8168,6 +8180,7 @@ def test_release_20261206_note() -> None:
 
 HELIUM_NOTE = "2026-12-20-gemini-helium-joins-the-board"
 RELEASE_20261220 = "dashboard-data-20261220"
+CLAUDE_56_NOTE = "*-claude-opus-5-6-and-claude-sonnet-5-6-with-a-new-answer-key.json"
 
 
 def test_release_20261220_note() -> None:
@@ -8352,6 +8365,92 @@ def test_release_20261220_note() -> None:
         ):
             if href.startswith(prefix):
                 assert (ROOT / href.removeprefix(prefix)).exists(), href
+
+
+def test_claude_5_6_release_note() -> None:
+    """The release note's facts recompute from the frozen payload of its release and
+    from the last release's. ``_release_root`` finds both, also once a later release
+    has superseded this one."""
+    from policybench.paper_results import MODEL_DISPLAY_NAMES
+
+    paths = list(NOTES_DIR.glob(CLAUDE_56_NOTE))
+    if _frozen_release() == RELEASE_20261220:
+        assert paths == []
+        pytest.skip("the note comes with the release that it is about")
+    (path,) = paths
+    note = _load_json(path)
+    facts = note["facts"]
+    now = _payload_at(_release_root(note["release"]))
+    then = _payload_at(_release_root(RELEASE_20261220))
+
+    def exact(payload: dict) -> dict[str, float]:
+        rows = [r for r in payload["modelStats"] if r["condition"] == "no_tools"]
+        return {r["model"]: r["exact"] for r in rows}
+
+    def scored(payload: dict) -> list[tuple[str, str]]:
+        return [
+            (scenario_id, variable)
+            for scenario_id, outputs in payload["scenarioPredictions"].items()
+            for variable, by_model in outputs.items()
+            if any(entry["scored"] for entry in by_model.values())
+        ]
+
+    def federal_share(payload: dict) -> float:
+        """The share of the score that federal income tax makes up, in percent."""
+        weights = payload["globalWeights"]["household"]
+        by_household: dict[str, dict[str, float]] = {}
+        for scenario_id, variable in scored(payload):
+            groups = by_household.setdefault(scenario_id, {})
+            group = re.sub(
+                r"^(?:head|spouse|(?:child|dependent)\d+)_", "person_", variable
+            )
+            groups[group] = weights[group]
+        shares = [
+            groups.get(FEDERAL_INCOME_TAX, 0) / sum(groups.values())
+            for groups in by_household.values()
+        ]
+        return 100 * sum(shares) / len(shares)
+
+    board, earlier = exact(now), exact(then)
+    order = sorted(board, key=lambda model: -board[model])
+    assert set(board) - set(earlier) == {"claude-opus-5.6", "claude-sonnet-5.6"}
+    assert set(earlier) <= set(board)
+    outputs = [v for by in now["scenarioPredictions"].values() for v in by]
+    before = [v for by in then["scenarioPredictions"].values() for v in by]
+    assert "This release leaves out none" in " ".join(_note_body_text(note))
+    assert len(scored(now)) == len(outputs) == len(before)
+
+    recomputed = {
+        "nModels": len(board),
+        "earlierModels": len(earlier),
+        "opusExact": f"{board['claude-opus-5.6']:.1f}",
+        "opusRank": order.index("claude-opus-5.6") + 1,
+        "sonnetExact": f"{board['claude-sonnet-5.6']:.1f}",
+        "sonnetRank": order.index("claude-sonnet-5.6") + 1,
+        "second": MODEL_DISPLAY_NAMES[order[1]],
+        "secondExact": f"{board[order[1]]:.1f}",
+        "households": len(now["scenarioPredictions"]),
+        "totalOutputs": len(outputs),
+        "earlierDrops": len(before) - len(scored(then)),
+        "severalAnswers": len(
+            {
+                (entry["scenarioId"], variable)
+                for entry in now["referenceReadings"]
+                for variable in entry["acceptedValues"]
+            }
+        ),
+        "meanBefore": f"{sum(earlier.values()) / len(earlier):.2f}",
+        "meanAfter": f"{sum(board[model] for model in earlier) / len(earlier):.2f}",
+        "fedBefore": f"{federal_share(then):.2f}",
+        "fedNow": f"{federal_share(now):.2f}",
+    }
+    # The facts that remain are the texts of the note's links.
+    labels = {"openFacts", "fullAccount", "disclosures"}
+    assert {k: v for k, v in facts.items() if k not in labels} == recomputed
+    prefix = "https://github.com/PolicyEngine/policybench/blob/main/"
+    for entry in note["data"]:
+        if entry["href"].startswith(prefix):
+            assert (ROOT / entry["href"].removeprefix(prefix)).exists(), entry["href"]
 
 
 SCORE_DEFINITION = (

@@ -27,6 +27,7 @@ from policybench.ground_truth import (
     get_us_situation_simulation_class,
 )
 from policybench.redaction import redact
+from policybench.saved_csv import read_csv
 from policybench.scenarios import scenario_from_dict
 
 REFERENCE_MODEL = "claude-haiku-4-5"
@@ -526,8 +527,8 @@ def generate_country_explanations(
     """
     country_dir = run_dir / country
     key_types = {"scenario_id": str, "variable": str}
-    scenarios_df = pd.read_csv(country_dir / "scenarios.csv", dtype=key_types)
-    ground_truth = pd.read_csv(country_dir / "reference_outputs.csv", dtype=key_types)
+    scenarios_df = read_csv(country_dir / "scenarios.csv", dtype=key_types)
+    ground_truth = read_csv(country_dir / "reference_outputs.csv", dtype=key_types)
 
     wrong_cases: set[tuple[str, str]] | None = None
     if only_wrong:
@@ -539,7 +540,7 @@ def generate_country_explanations(
                 f"No annotation files for {country!r} under {annotations_dir}"
             )
         ann = pd.concat(
-            [pd.read_csv(f, dtype=key_types) for f in ann_files], ignore_index=True
+            [read_csv(f, dtype=key_types) for f in ann_files], ignore_index=True
         )
         wrong_cases = set(zip(ann["scenario_id"], ann["variable"]))
 

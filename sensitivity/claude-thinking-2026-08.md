@@ -67,31 +67,26 @@ runs also use the canonical whole-scenario request
 (`POLICYBENCH_CHUNK_OVERRIDE=none`); their deltas therefore combine two
 shape changes, while Claude Opus 5's isolates thinking alone.
 
-All ranks are on the 60-model board (2026-12-20). Scores are on the
-1,841 outputs the board scores; the 143 outputs `reference_exclusions.json`
-lists (engine defects, references that depend on an input the prompt never
-states, and references that rest on an amount a state published after the
-freeze) are excluded for every model, sensitivity runs included. On
-all 1,984 outputs the thinking runs scored 87.1, 86.1 and 80.1.
+All ranks are on the 62-model board (2026-12-29). PolicyBench scored the
+runs again on that release's answers. No output is left out of scoring, and
+240 of the 1,984 accept several answers. On all 1,984 outputs the thinking
+runs scored 90.6, 89.9 and 82.3.
 
 | | board exact | thinking exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Fable 5 | 90.1 (#41) | **95.9** | +5.8 | **#15** | $0.541 → $0.323 | 54 | 1,984/1,984 |
-| Claude Opus 5 | 91.4 (#36) | **94.8** | +3.4 | #19 | $0.067 → $0.152 | 51 | 1,984/1,984 |
-| Claude Sonnet 5 | 80.4 (#58) | **92.2** | +11.9 | #34 | $0.172 → $0.086 | 64 | 1,928/1,984 |
+| Claude Fable 5 | 81.9 (#40) | **90.6** | +8.7 | **#17** | $0.541 → $0.323 | 54 | 1,984/1,984 |
+| Claude Opus 5 | 81.4 (#43) | **89.9** | +8.4 | #19 | $0.067 → $0.152 | 51 | 1,984/1,984 |
+| Claude Sonnet 5 | 72.0 (#60) | **82.3** | +10.3 | #39 | $0.172 → $0.086 | 64 | 1,928/1,984 |
 
-In this table and the tables below, deltas are differences of the
-unrounded scores, so a delta can differ by 0.1 from the difference of the
-rounded scores shown; the per-program tables subtract the rounded rates.
-Each would-rank places the unrounded score on the board, so a score that
-rounds level with a board row's can rank on either side of it: Claude Fable
-5's 95.918 rounds level with Muse Wonder's 95.937 and ranks below it, and
-Claude Opus 5's 94.804 rounds level with Inkling's 94.795 and ranks above it.
+In this table and the tables below, deltas are differences of the unrounded
+scores, so a delta can differ by 0.1 from the difference of the rounded
+scores shown; the per-program tables subtract the rounded rates. Each
+would-rank places the unrounded score on the board, so a score that rounds
+level with a board row's can rank on either side of it.
 
 Under `auto`, Fable 5 and Opus 5 chose to call the answer tool on every
 response; Sonnet 5 failed to produce a parseable tool call on 56 of its
-1,984 answers (54 on scored outputs and two on excluded outputs), and the 54
-on scored outputs count as misses inside its 92.2. Fable 5's
+1,984 answers, and they count as misses inside its 82.3. Fable 5's
 sensitivity run also costs less than its leaderboard run: whole-scenario
 requests drop its per-household spend from $0.541 to $0.323 even with
 thinking on.
@@ -111,24 +106,24 @@ probes confirming reliable tool calling under `auto`, and shipped as a
 versioned re-run, never an edit to existing scores; the plan is
 [policybench#139](https://github.com/PolicyEngine/policybench/issues/139).
 
-## Where thinking helps (Claude Fable 5, per program)
+## Claude Fable 5, program by program
 
-Per-variable within-$1 rates, board (forced) vs `auto`, on the 1,841
-scored outputs. These are unweighted leaf rates from the heatmap; the
-headline weights by dollar magnitude, so these do not average to 95.9.
+Per-variable within-$1 rates, board (forced) vs `auto`, on the 1,984 scored
+outputs. These are unweighted leaf rates from the heatmap; the headline
+weights by dollar magnitude, so these need not average to 90.6.
 
 | program | board | auto | delta |
 |---|---|---|---|
-| federal_income_tax_before_refundable_credits | 78.2 | 90.9 | +12.7 |
-| state_income_tax_before_refundable_credits | 76.5 | 86.8 | +10.3 |
-| federal_refundable_credits | 89.5 | 97.9 | +8.4 |
-| person_medicare_eligible | 91.3 | 99.4 | +8.1 |
-| payroll_tax | 88.7 | 94.4 | +5.7 |
-| state_refundable_credits | 85.1 | 90.4 | +5.3 |
-| snap | 82.6 | 85.9 | +3.3 |
-| ssi | 96.9 | 100.0 | +3.1 |
-| self_employment_tax | 96.9 | 99.0 | +2.1 |
-| person_medicaid_eligible | 95.3 | 96.5 | +1.2 |
+| federal_income_tax_before_refundable_credits | 55.0 | 77.0 | +22.0 |
+| state_income_tax_before_refundable_credits | 57.0 | 68.0 | +11.0 |
+| federal_refundable_credits | 86.0 | 96.0 | +10.0 |
+| payroll_tax | 82.0 | 91.0 | +9.0 |
+| person_medicare_eligible | 91.5 | 99.4 | +7.9 |
+| state_refundable_credits | 81.0 | 87.0 | +6.0 |
+| snap | 77.0 | 80.0 | +3.0 |
+| ssi | 96.0 | 99.0 | +3.0 |
+| self_employment_tax | 98.0 | 100.0 | +2.0 |
+| person_medicaid_eligible | 97.7 | 98.9 | +1.2 |
 | person_wic_eligible | 99.4 | 100.0 | +0.6 |
 | local_income_tax | 100.0 | 100.0 | +0.0 |
 | person_early_head_start_eligible | 100.0 | 100.0 | +0.0 |
@@ -138,14 +133,14 @@ headline weights by dollar magnitude, so these do not average to 95.9.
 | free_school_meals_eligible | 96.0 | 95.0 | -1.0 |
 | person_chip_eligible | 98.9 | 97.2 | -1.7 |
 
-Thinking pays off on the hardest arithmetic: the two income-tax lines,
-refundable credits, and payroll tax. Near-ceiling programs stay flat;
-the two small negatives sit at noise scale for n=100-177. Per-variable
-CSVs for all three models are committed under `sensitivity/data/` as
+By program, the largest gains are in federal income tax (22.0 points), state
+income tax (11.0) and federal refundable credits (10.0). Two programs fall,
+by at most 1.7 points. Per-variable CSVs for all three models are committed
+under `sensitivity/data/` as
 `sensitivity-claude-*-thinking-by-variable.csv.gz`, regenerated on the
 scored outputs by `scripts/sensitivity_by_variable.py` and pinned in
 `sensitivity/data/claude-thinking-2026-08.json`; the copies attached to the
-`dashboard-data-20260805` release predate the exclusion and score all 1,984.
+`dashboard-data-20260805` release are scored on that release's references.
 
 ## Claude Fable 5.1 (September 2026)
 
@@ -159,105 +154,108 @@ and Qwen3.8-Max already have; under litellm that request carries the
 prompt alone (`response_format: json_object` maps to no Anthropic
 parameter), so the board row reasons at the API default.
 
-The sensitivity run for this model isolates request shape under thinking: the answer tool declared with `tool_choice:
-"auto"` (`POLICYBENCH_CONTRACT_OVERRIDE=tool` together with
+The sensitivity run for this model isolates request shape under thinking:
+the answer tool declared with `tool_choice: "auto"`
+(`POLICYBENCH_CONTRACT_OVERRIDE=tool` together with
 `POLICYBENCH_TOOL_CHOICE=auto`), against the JSON board row. Both rows
-reason. The ranks are on the 60-model board (2026-12-20).
+reason. The ranks are on the 62-model board (2026-12-29).
 
 | | board exact | auto exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Fable 5.1 | 95.6 (#16) | **96.3** | +0.7 | #12 | $0.257 → $0.348 | 49 → 53 | 1,984/1,984 |
+| Claude Fable 5.1 | 90.4 (#17) | **90.7** | +0.3 | #17 | $0.257 → $0.348 | 49 → 53 | 1,984/1,984 |
 
-The two rows sit 0.7 points apart, and no program moves more than 2.9
-points between them (table below). Read against Claude Fable 5, the
-picture matches August: Fable 5.1's JSON board row (95.6) is 5.5 points
-above Fable 5's forced-tool board row (90.1) and 0.3 below Fable 5's
-`auto` run (95.9); Fable 5.1's own `auto` run (96.3) is 0.3 above Fable
-5's under the identical request. Scores are on the 1,841 scored outputs;
-on all 1,984 the auto run scored 88.0. The model called the answer tool on every
-one of its 1,984 answers under `auto`.
+The two rows sit 0.3 points apart, and no program moves more than 3.0 points
+between them (table below). Fable 5.1's JSON board row (90.4) is 8.5 points
+above Fable 5's forced-tool board row (81.9) and 0.2 points below Fable 5's
+`auto` run (90.6); Fable 5.1's own `auto` run (90.7) is 0.1 points above
+Fable 5's under the identical request. No output is left out of scoring; on
+all 1,984 the auto run scored 90.7. The model called the answer tool on
+every one of its 1,984 answers under `auto`.
 
 Per-variable within-$1 rates for Claude Fable 5.1, board (JSON) vs `auto`
 (tool declared); unweighted leaf rates on the scored outputs, as above.
 
 | program | board (JSON) | auto (tool declared) | delta |
 |---|---|---|---|
-| state_income_tax_before_refundable_credits | 85.3 | 88.2 | +2.9 |
-| federal_income_tax_before_refundable_credits | 92.7 | 94.5 | +1.8 |
-| person_medicare_eligible | 96.5 | 98.3 | +1.8 |
+| state_income_tax_before_refundable_credits | 65.0 | 68.0 | +3.0 |
+| person_medicare_eligible | 96.6 | 98.3 | +1.7 |
 | free_school_meals_eligible | 95.0 | 96.0 | +1.0 |
 | reduced_price_school_meals_eligible | 99.0 | 100.0 | +1.0 |
-| ssi | 99.0 | 100.0 | +1.0 |
-| person_medicaid_eligible | 97.1 | 97.7 | +0.6 |
+| ssi | 98.0 | 99.0 | +1.0 |
+| person_medicaid_eligible | 99.4 | 100.0 | +0.6 |
+| federal_refundable_credits | 97.0 | 97.0 | +0.0 |
 | local_income_tax | 100.0 | 100.0 | +0.0 |
-| payroll_tax | 94.4 | 94.4 | +0.0 |
+| payroll_tax | 90.0 | 90.0 | +0.0 |
 | person_early_head_start_eligible | 100.0 | 100.0 | +0.0 |
 | person_head_start_eligible | 100.0 | 100.0 | +0.0 |
 | person_wic_eligible | 100.0 | 100.0 | +0.0 |
 | self_employment_tax | 100.0 | 100.0 | +0.0 |
-| snap | 87.0 | 87.0 | +0.0 |
 | tanf | 99.0 | 99.0 | +0.0 |
-| federal_refundable_credits | 100.0 | 98.9 | -1.1 |
-| state_refundable_credits | 92.6 | 91.5 | -1.1 |
+| state_refundable_credits | 88.0 | 87.0 | -1.0 |
 | person_chip_eligible | 97.2 | 96.0 | -1.2 |
+| federal_income_tax_before_refundable_credits | 80.0 | 78.0 | -2.0 |
+| snap | 82.0 | 80.0 | -2.0 |
 
 The run's predictions and per-variable rates are committed under
-`sensitivity/data/` as `sensitivity-claude-fable-5-1-thinking-predictions.csv.gz`
-and `sensitivity-claude-fable-5-1-thinking-by-variable.csv.gz` (pinned in
+`sensitivity/data/` as
+`sensitivity-claude-fable-5-1-thinking-predictions.csv.gz` and
+`sensitivity-claude-fable-5-1-thinking-by-variable.csv.gz` (pinned in
 `claude-fable-5-1-thinking.json`; the rates are on the scored outputs). The
-copies attached to the `dashboard-data-20260901c` release predate the
-exclusion.
+copies attached to the `dashboard-data-20260901c` release are scored on that
+release's references.
 
 ## Claude Haiku 5.5 (October 2026)
 
 Claude Haiku 5.5, onboarded on October 8, 2026, the day after its release,
 reasons by default like the Claude 5 models above: a request with no
 thinking parameter returned a thinking block. Unlike Claude Sonnet 5.5 and
-Claude Opus 5.5, its API accepts forced tool use, so its board row takes
-the board's forced answer tool, and the forced-tool probe returned no
-thinking block: the row answers without extended thinking, as Claude Opus
-5's does (its model card's notes). Its sensitivity run is the August
-condition: the answer tool declared with `tool_choice: "auto"`, over the
-whole scenario, as the board row also requests it. The ranks are on the
-60-model board (2026-12-20).
+Claude Opus 5.5, its API accepts forced tool use, so its board row takes the
+board's forced answer tool, and the forced-tool probe returned no thinking
+block: the row answers without extended thinking, as Claude Opus 5's does
+(its model card's notes). Its sensitivity run is the August condition: the
+answer tool declared with `tool_choice: "auto"`, over the whole scenario, as
+the board row also requests it. The ranks are on the 62-model board
+(2026-12-29).
 
 | | board exact | auto exact | delta | would rank | cost/hh | median s/hh | parsed |
 |---|---|---|---|---|---|---|---|
-| Claude Haiku 5.5 | 88.8 (#45) | **93.6** | +4.8 | #28 | $0.0013 → $0.0027 | 5.1 → 17.4 | 1,984/1,984 |
+| Claude Haiku 5.5 | 77.9 (#51) | **87.2** | +9.3 | #23 | $0.0013 → $0.0027 | 5.1 → 17.4 | 1,984/1,984 |
 
 The model called the answer tool on every one of its 1,984 answers under
 `auto`. Its median household used 3,743 completion tokens against the board
-row's 1,199 and took 17.4 seconds against 5.1, as when thinking engages.
-The harness did not yet read Anthropic's thinking-token count (above), so
-the run records 0 reasoning tokens. Scores are on the 1,841
-scored outputs; on all 1,984 the auto run scored 85.2. Among the Claude rows
-only Claude Sonnet 5 and Claude Fable 5 gain more under `auto`. Most of the gain is in
-federal income tax and payroll tax; SNAP, state refundable credits, CHIP
-eligibility and state income tax fall by one to seven and a third points.
+row's 1,199 and took 17.4 seconds against 5.1, as when thinking engages. The
+harness did not yet read Anthropic's thinking-token count (above), so the
+run records 0 reasoning tokens. No output is left out of scoring; on all
+1,984 the auto run scored 87.2. Among the five Claude models rerun under
+`auto`, only Claude Sonnet 5 (+10.3 points) has a higher delta than Claude
+Haiku 5.5 (+9.3 points). By program, the largest gains are in payroll tax
+(25.0 points) and federal income tax (22.0). Together they make up more than
+half of all the gains, counting each program equally. Three programs fall,
+by at most 3.4 points.
 
 Per-variable within-$1 rates for Claude Haiku 5.5, board (forced tool) vs
 `auto`; unweighted leaf rates on the scored outputs, as above.
 
 | program | board (forced tool) | auto (tool declared) | delta |
 |---|---|---|---|
-| federal_income_tax_before_refundable_credits | 78.2 | 96.4 | +18.2 |
-| payroll_tax | 77.5 | 94.4 | +16.9 |
+| payroll_tax | 67.0 | 92.0 | +25.0 |
+| federal_income_tax_before_refundable_credits | 51.0 | 73.0 | +22.0 |
+| federal_refundable_credits | 86.0 | 93.0 | +7.0 |
 | person_head_start_eligible | 89.5 | 94.7 | +5.2 |
-| federal_refundable_credits | 90.5 | 94.7 | +4.2 |
-| self_employment_tax | 95.9 | 100.0 | +4.1 |
-| person_medicaid_eligible | 89.5 | 92.4 | +2.9 |
-| person_medicare_eligible | 97.1 | 100.0 | +2.9 |
-| local_income_tax | 98.0 | 100.0 | +2.0 |
+| self_employment_tax | 96.0 | 100.0 | +4.0 |
+| local_income_tax | 97.0 | 100.0 | +3.0 |
+| person_medicare_eligible | 97.2 | 100.0 | +2.8 |
+| person_medicaid_eligible | 93.2 | 94.9 | +1.7 |
 | person_wic_eligible | 97.7 | 98.9 | +1.2 |
-| ssi | 97.9 | 99.0 | +1.1 |
 | free_school_meals_eligible | 96.0 | 96.0 | +0.0 |
 | person_early_head_start_eligible | 100.0 | 100.0 | +0.0 |
 | reduced_price_school_meals_eligible | 100.0 | 100.0 | +0.0 |
+| snap | 78.0 | 78.0 | +0.0 |
+| ssi | 97.0 | 97.0 | +0.0 |
 | tanf | 99.0 | 99.0 | +0.0 |
-| snap | 83.7 | 82.6 | -1.1 |
-| state_refundable_credits | 83.0 | 81.9 | -1.1 |
+| state_refundable_credits | 80.0 | 79.0 | -1.0 |
+| state_income_tax_before_refundable_credits | 60.0 | 58.0 | -2.0 |
 | person_chip_eligible | 98.3 | 94.9 | -3.4 |
-| state_income_tax_before_refundable_credits | 83.8 | 76.5 | -7.3 |
 
 The run's predictions and per-variable rates are committed under
 `sensitivity/data/` as `sensitivity-claude-haiku-5-5-thinking-predictions.csv.gz`

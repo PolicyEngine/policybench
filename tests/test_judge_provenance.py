@@ -27,6 +27,7 @@ from policybench.audit import (  # noqa: E402
     prompt_hash_problems,
     template_version_problems,
 )
+from policybench.judge_answer import ACCEPTED, ANSWER_TOOL_DESCRIPTION  # noqa: E402
 from policybench.judge_template import template_header  # noqa: E402
 
 VERDICT = {
@@ -146,9 +147,10 @@ def _fake_cli(
 
 
 # Fake claude: reports a lane login, keeps a real-shaped session transcript
-# where Claude Code does (the prompt it read as the one user text message,
-# thinking and text turns at the requested effort, one StructuredOutput call
-# and its result) and prints the CLI JSON envelope with the verdict. It reads
+# where Claude Code does (the prompt it read as the one user text message, the
+# case's form as the one tool it was given, thinking and text turns at the
+# requested effort, one StructuredOutput call, the output recorded from it and
+# its result) and prints the CLI JSON envelope with the verdict. It reads
 # its canned output from fake.json beside it: the runner gives claude calls an
 # allowlisted environment. fake.json may also give the call another answer
 # than the envelope's verdict, an environment snapshot and further events.
@@ -168,26 +170,34 @@ if args[:1] == ["auth"]:
 fake = json.loads(Path(__file__).with_name("fake.json").read_text())
 prompt = sys.stdin.buffer.read().decode("utf-8")
 effort = args[args.index("--effort") + 1]
+form = json.loads(args[args.index("--json-schema") + 1])
 envelope = json.loads(Path(fake["envelope"]).read_text())
 verdict = envelope["structured_output"]
+answer = fake.get("answer", verdict)
 turns = [
     {"type": "thinking", "thinking": "", "signature": "sig"},
     {"type": "text", "text": json.dumps(verdict)},
     {"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput",
-     "input": fake.get("answer", verdict)},
+     "input": answer},
 ]
 events = [{"type": "user", "message": {"role": "user", "content": prompt}}]
 if "snapshot" in fake:
     events.append({"type": "attachment", "attachment": {
         "type": "environment", "snapshot": fake["snapshot"]}})
+events.append({"type": "attachment", "attachment": {
+    "type": "prompt_snapshot", "tools": [{"name": "StructuredOutput", "schema": {
+        "name": "StructuredOutput", "description": fake["tool_description"],
+        "input_schema": form}}]}})
 events += [
     {"type": "assistant", "effort": effort,
-     "message": {"role": "assistant", "content": [part]}}
+     "message": {"role": "assistant", "model": next(iter(envelope["modelUsage"])),
+                 "content": [part]}}
     for part in turns
 ]
+events.append({"type": "attachment", "attachment": {
+    "type": "structured_output", "data": answer, "toolUseID": "toolu_1"}})
 events.append({"type": "user", "message": {"role": "user", "content": [
-    {"type": "tool_result", "tool_use_id": "toolu_1",
-     "content": "Structured output provided successfully"}]}})
+    {"type": "tool_result", "tool_use_id": "toolu_1", "content": fake["accepted"]}]}})
 events += fake.get("events", [])
 project = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / "p"
 project.mkdir(parents=True, exist_ok=True)
@@ -235,7 +245,14 @@ def _claude_audit(tmp_path: Path, **fake) -> tuple[Path, Path, dict]:
     verdict_path = tmp_path / "canned_verdict.json"
     verdict_path.write_text(json.dumps(VERDICT))
     (bin_dir / "fake.json").write_text(
-        json.dumps({"envelope": str(envelope_path), **fake})
+        json.dumps(
+            {
+                "envelope": str(envelope_path),
+                "accepted": ACCEPTED,
+                "tool_description": ANSWER_TOOL_DESCRIPTION,
+                **fake,
+            }
+        )
     )
     (bin_dir / "claude").write_text(f"#!{sys.executable}\n{FAKE_CLAUDE}")
     (bin_dir / "claude").chmod(0o755)
@@ -356,7 +373,7 @@ def test_rejudging_through_the_other_runner_replaces_provenance(tmp_path: Path):
         # The judge's one accepted answer is not the envelope's verdict.
         (
             {"answer": {**VERDICT, "rationale": "Another answer."}},
-            "the verdict is not the judge's answer",
+            "the judge's answer is not the verdict",
         ),
         # An event of a type the stage's isolated transcripts never carry.
         ({"events": [{"type": "progress", "data": {}}]}, "an event of type 'progress'"),
@@ -373,7 +390,7 @@ def test_rejudging_through_the_other_runner_replaces_provenance(tmp_path: Path):
                     }
                 ]
             },
-            "an e-mail address at line 6.attachment.systemPrompt[0]",
+            "an e-mail address at line 8.attachment.systemPrompt[0]",
         ),
         # A key naming an account, nested in the environment snapshot.
         (

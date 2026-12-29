@@ -92,7 +92,7 @@ export default function DatasetSelector({
           id={listboxId}
           role="listbox"
           aria-label="Dataset version"
-          className="absolute right-0 z-50 mt-2 w-72 max-w-[80vw] overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg backdrop-blur"
+          className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[80vw] overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg backdrop-blur"
         >
           {DATA_VERSIONS.map((version) => {
             const selected = version.id === active.id;

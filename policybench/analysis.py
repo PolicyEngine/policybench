@@ -2,11 +2,14 @@
 
 import json
 import os
+from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from policybench.cents import as_written
 from policybench.config import (
     BINARY_PROGRAMS,
     PRICE_OVERRIDES_PER_1M,
@@ -14,11 +17,24 @@ from policybench.config import (
 )
 from policybench.dashboard_schema import dump_dashboard_payload
 from policybench.population_weights import (
+    load_population_weight_payload,
     normalize_weights,
     required_population_weight_series,
 )
 from policybench.prompts import make_no_tools_batch_prompt
-from policybench.reference_exclusions import exclusion_basis
+from policybench.reference_exclusions import (
+    ENGINE_DEFECT,
+    LATER_LAW,
+    exclusion_basis,
+)
+from policybench.reference_readings import (
+    AcceptedReadings,
+    ReferenceReadingError,
+    pick_readings,
+    reference_readings_payload,
+    run_readings,
+)
+from policybench.saved_csv import read_csv
 from policybench.scenarios import scenario_from_dict
 from policybench.spec import (
     expand_programs_for_scenario,
@@ -85,13 +101,47 @@ def accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return float(np.mean(matches))
 
 
+def within_dollars(
+    y_true: np.ndarray, y_pred: np.ndarray, tolerance: float = 1.0
+) -> np.ndarray:
+    """Whether each answer is within ``tolerance`` dollars, both as they are written.
+
+    An answer exactly $1 away counts and one a hair further doesn't. As floats,
+    256.26 - 255.26 is a little over 1, so a difference that close to the edge is
+    taken again in fractions. Anywhere else the float can't be on the wrong side.
+    """
+    truth, answer = np.broadcast_arrays(
+        np.atleast_1d(np.asarray(y_true, dtype=float)),
+        np.atleast_1d(np.asarray(y_pred, dtype=float)),
+    )
+    off = np.abs(truth - answer)
+    hits = off <= tolerance
+    size = np.maximum(np.maximum(np.abs(truth), np.abs(answer)), tolerance)
+    near = np.isfinite(off) & (
+        np.abs(off - tolerance) <= 4 * np.finfo(float).eps * size
+    )
+    for spot in np.flatnonzero(near):
+        apart = as_written(truth.flat[spot]) - as_written(answer.flat[spot])
+        hits.flat[spot] = abs(apart) <= as_written(tolerance)
+    return hits
+
+
+def exact_hits(variable: str, y_true: np.ndarray, y_pred: float) -> np.ndarray:
+    """The ``exact`` rule of :func:`row_hit_scores` for one answer against many
+    values. A blank answer is NaN."""
+    if metric_type_for_output(variable) == "binary" or variable in BINARY_PROGRAMS:
+        truth = np.asarray(y_true, dtype=float)
+        return (truth == y_pred) & ((truth == 0.0) | (truth == 1.0))
+    return within_dollars(y_true, y_pred)
+
+
 def exact_amount_match(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     absolute_tolerance: float = 1.0,
 ) -> float:
     """Fraction of amount predictions within an absolute tolerance."""
-    return float(np.mean(np.abs(y_true - y_pred) <= absolute_tolerance))
+    return float(np.mean(within_dollars(y_true, y_pred, absolute_tolerance)))
 
 
 def within_tolerance(
@@ -351,6 +401,33 @@ def _row_weights_for_ground_truth(
     return rows[["scenario_id", "variable", "weight"]]
 
 
+def _pick_weights(
+    ground_truth: pd.DataFrame, weights: pd.Series, country: str | None
+) -> dict[tuple[str, str], Fraction]:
+    """What each output is worth when two readings of its household are compared.
+
+    The published population weights are taken as the decimals they are written as,
+    so 0.1 + 0.3 ties with 0.4. A household's outputs share one normalizing factor,
+    which can't change the comparison and is left out. ``weights`` are the group
+    weights the headline uses; without a country they come from the sample.
+    """
+    if country is None:
+        worth = {group: as_written(w) for group, w in weights.items()}
+    else:
+        published = load_population_weight_payload(as_decimals=True)
+        published = published["countries"][country]["weights"]["household"]
+        worth = {group: Fraction(published[group]) for group in weights.index}
+    rows = ground_truth[["scenario_id", "variable"]].drop_duplicates().astype(str)
+    groups = list(zip(rows["scenario_id"], _output_group_series(rows["variable"])))
+    size = Counter(groups)
+    return {
+        (scenario, variable): worth.get(key[1], Fraction(0)) / size[key]
+        for scenario, variable, key in zip(
+            rows["scenario_id"], rows["variable"], groups, strict=True
+        )
+    }
+
+
 def _positive_weight_scenarios(row_weights: pd.DataFrame) -> set[str]:
     """Scenario ids whose kept rows carry strictly-positive total weight.
 
@@ -444,6 +521,8 @@ def bounded_household_scores(
     predictions: pd.DataFrame,
     market_income_by_scenario: dict[str, float] | pd.Series,
     country: str | None = None,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Score each model using bounded global variable weights × continuous row score.
 
@@ -469,6 +548,7 @@ def bounded_household_scores(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _under_accepted_readings(merged, accepted)
     merged["row_score"] = [
         bounded_row_score(variable, t, p)
         for variable, t, p in zip(
@@ -495,6 +575,8 @@ def weighted_hit_rate_scores_by_model(
     predictions: pd.DataFrame,
     market_income_by_scenario: dict[str, float] | pd.Series,
     country: str | None = None,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Household-equal exact and tolerance hit rates using population weights.
 
@@ -531,6 +613,7 @@ def weighted_hit_rate_scores_by_model(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _under_accepted_readings(merged, accepted)
     scores = [
         row_hit_scores(variable, y_true, y_pred)
         for variable, y_true, y_pred in zip(
@@ -595,6 +678,7 @@ def household_headline_scores(
     country: str | None = None,
     *,
     metric: str = "within_1pct",
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Per-(model, scenario) household hit score for a single headline metric.
 
@@ -631,6 +715,7 @@ def household_headline_scores(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _under_accepted_readings(merged, accepted)
     merged["hit"] = [
         row_hit_scores(variable, y_true, y_pred)[metric]
         for variable, y_true, y_pred in zip(
@@ -662,6 +747,7 @@ def bootstrap_headline_cis(
     n_boot: int = 2000,
     seed: int = SEED,
     ci: float = 0.95,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Bootstrap confidence intervals for the household-equal headline metric.
 
@@ -691,6 +777,7 @@ def bootstrap_headline_cis(
         market_income_by_scenario,
         country=country,
         metric=metric,
+        accepted=accepted,
     )
     if household.empty:
         return pd.DataFrame(columns=columns)
@@ -741,6 +828,8 @@ def amount_accuracy_by_model(
     predictions: pd.DataFrame,
     market_income_by_scenario: dict[str, float] | pd.Series,
     country: str | None = None,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Amount accuracy: weighted continuous row score over dollar cells where ref ≠ 0.
 
@@ -787,6 +876,7 @@ def amount_accuracy_by_model(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _under_accepted_readings(merged, accepted)
     merged["row_score"] = [
         bounded_row_score(variable, t, p)
         for variable, t, p in zip(
@@ -822,6 +912,8 @@ def _weighted_household_scores(
     predictions: pd.DataFrame,
     weights: pd.Series,
     per_household_normalize: bool = True,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Helper: row_score * weight summed per household and averaged per model.
 
@@ -848,6 +940,7 @@ def _weighted_household_scores(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _under_accepted_readings(merged, accepted)
     merged["row_score"] = [
         bounded_row_score(variable, t, p)
         for variable, t, p in zip(
@@ -874,6 +967,8 @@ def equal_weight_scores_by_model(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
     country: str | None = None,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Equal-output-weight scores: each variable gets weight 1/K, then per-row
     scores are averaged within a household and households are averaged with
@@ -886,12 +981,16 @@ def equal_weight_scores_by_model(
         population_weights = required_population_weight_series(
             country, "equal", output_groups
         )
-        out = _weighted_household_scores(ground_truth, predictions, population_weights)
+        out = _weighted_household_scores(
+            ground_truth, predictions, population_weights, accepted=accepted
+        )
         return out.rename(columns={"score": "equal_score"})
     if not output_groups:
         return pd.DataFrame(columns=["model", "equal_score"])
     weights = pd.Series(1.0 / len(output_groups), index=output_groups)
-    out = _weighted_household_scores(ground_truth, predictions, weights)
+    out = _weighted_household_scores(
+        ground_truth, predictions, weights, accepted=accepted
+    )
     return out.rename(columns={"score": "equal_score"})
 
 
@@ -940,6 +1039,8 @@ def aggregate_weight_scores_by_model(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
     country: str | None = None,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Budget-weighted (aggregate-impact) scores: each variable's weight is its
     share of total absolute reference dollars across the benchmark. Booleans
@@ -950,13 +1051,17 @@ def aggregate_weight_scores_by_model(
     weights = aggregate_global_variable_weights(ground_truth, country=country)
     if weights.empty:
         return pd.DataFrame(columns=["model", "aggregate_score"])
-    out = _weighted_household_scores(ground_truth, predictions, weights)
+    out = _weighted_household_scores(
+        ground_truth, predictions, weights, accepted=accepted
+    )
     return out.rename(columns={"score": "aggregate_score"})
 
 
 def participation_accuracy_by_model(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Participation accuracy: cell-level binary check.
 
@@ -989,6 +1094,7 @@ def participation_accuracy_by_model(
         on=["model", "scenario_id", "variable"],
         how="left",
     )
+    merged = _under_accepted_readings(merged, accepted)
 
     def _match(row):
         ref = row["value"]
@@ -1058,6 +1164,80 @@ def run_stability_by_model(run_model_summary: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def _under_accepted_readings(
+    merged: pd.DataFrame, accepted: AcceptedReadings | None
+) -> pd.DataFrame:
+    """Rows scored against the reading their model is given, where the run's
+    readings record accepts more than one (see policybench.reference_readings)."""
+    return merged if accepted is None else accepted.score_against(merged)
+
+
+def accepted_readings_for(
+    ground_truth: pd.DataFrame,
+    predictions: pd.DataFrame,
+    readings: list[dict] | None,
+    market_income_by_scenario: dict[str, float] | pd.Series,
+    country: str | None = None,
+) -> AcceptedReadings | None:
+    """Pick each model's reading by the headline rule: the within-household
+    weights and the exact match of :func:`weighted_hit_rate_scores_by_model`."""
+    if not readings:
+        return None
+    weights = bounded_global_variable_weights(
+        ground_truth, market_income_by_scenario, country=country
+    )
+    return AcceptedReadings(
+        readings,
+        pick_readings(
+            ground_truth,
+            predictions,
+            readings,
+            _pick_weights(ground_truth, weights, country),
+            exact_hits,
+        ),
+    )
+
+
+def accepted_readings_in_run(
+    country_dir: Path, scored_reference: pd.DataFrame, predictions: pd.DataFrame
+) -> AcceptedReadings | None:
+    """The picks the headline makes for a run folder, or None where the run has no
+    readings record. ``scored_reference`` has the excluded outputs removed."""
+    readings = run_readings(country_dir)
+    if not readings:
+        return None
+    if predictions.duplicated(["model", "scenario_id", "variable"]).any():
+        raise ReferenceReadingError(
+            f"{country_dir}: accepted readings need one answer per model and output"
+        )
+    scenarios = read_csv(country_dir / "scenarios.csv", dtype={"scenario_id": str})
+    # The headline's population weights, never the sample weights that a missing
+    # country falls back to.
+    country = _country_from_scenarios(scenarios)
+    if country is None:
+        raise ReferenceReadingError(
+            f"{country_dir}: accepted readings need scenarios of one named country"
+        )
+    return _pick_as_the_headline(
+        scored_reference, predictions, readings, scenarios, country
+    )
+
+
+def _pick_as_the_headline(
+    ground_truth: pd.DataFrame,
+    predictions: pd.DataFrame,
+    readings: list[dict],
+    scenarios: pd.DataFrame,
+    country: str,
+) -> AcceptedReadings:
+    """:func:`accepted_readings_for` with the incomes a scenarios table lists."""
+    income = pd.to_numeric(scenarios["total_income"], errors="coerce").fillna(0.0)
+    by_scenario = dict(zip(scenarios["scenario_id"].astype(str), income, strict=True))
+    return accepted_readings_for(
+        ground_truth, predictions, readings, by_scenario, country=country
+    )
+
+
 def _expected_prediction_grid(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
@@ -1082,6 +1262,8 @@ def _expected_prediction_grid(
 def _prediction_detail_rows(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Build one row per expected prediction, preserving missing rows as misses."""
     expected = _expected_prediction_grid(ground_truth, predictions)
@@ -1126,6 +1308,10 @@ def _prediction_detail_rows(
             "case_annotation",
             "case_failure_sources",
             "case_failure_subtypes",
+            "judged_reference",
+            "scored_against",
+            "case_judged_reference",
+            "case_scored_against",
             "reference_explanation",
         ]
         if column in predictions.columns
@@ -1158,6 +1344,7 @@ def _prediction_detail_rows(
     if "reference_explanation" not in merged.columns:
         merged["reference_explanation"] = pd.NA
 
+    merged = _under_accepted_readings(merged, accepted)
     merged["parsed"] = merged["prediction"].notna()
     merged["error"] = np.where(
         merged["parsed"],
@@ -1196,6 +1383,8 @@ def _prediction_detail_rows(
 def compute_metrics(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> pd.DataFrame:
     """Compute metrics by model and variable.
 
@@ -1213,6 +1402,7 @@ def compute_metrics(
     )
     if merged.empty:
         return pd.DataFrame()
+    merged = _under_accepted_readings(merged, accepted)
     merged["output_group"] = merged["variable"].map(output_group_id)
 
     rows = []
@@ -1535,6 +1725,7 @@ def analyze_no_tools(
     repeated_predictions: pd.DataFrame | None = None,
     *,
     sample_weights: bool = False,
+    reference_readings: list[dict] | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Build the standard no-tools analysis tables.
 
@@ -1548,14 +1739,11 @@ def analyze_no_tools(
         repeated_predictions: optional batch of repeat runs for stability metrics.
         sample_weights: explicitly use the countryless weighting path for a
             local analysis, retaining the manifest's household incomes.
+        reference_readings: the run's readings record, where some households'
+            facts support more than one right set of amounts. Each model is
+            scored under one reading per household, and ``reading_picks`` in
+            the result says which.
     """
-    metrics = compute_metrics(ground_truth, predictions)
-    model_summary = summary_by_model(metrics)
-    run_model_summary = summarize_runs_by_model(ground_truth, repeated_predictions)
-    run_stability = run_stability_by_model(run_model_summary)
-    if not run_stability.empty:
-        model_summary = model_summary.merge(run_stability, on="model", how="left")
-
     market_income: dict[str, float] = {}
     if (
         scenarios is not None
@@ -1569,12 +1757,30 @@ def analyze_no_tools(
             )
         )
     country = None if sample_weights else _country_from_scenarios(scenarios)
+    if reference_readings and repeated_predictions is not None:
+        raise ValueError("Repeated runs are not scored under several readings.")
+    if reference_readings and country is None:
+        raise ValueError(
+            "Readings are picked with the headline's population weights, so a run "
+            "with a readings record can't be analyzed with sample weights."
+        )
+    accepted = accepted_readings_for(
+        ground_truth, predictions, reference_readings, market_income, country=country
+    )
+
+    metrics = compute_metrics(ground_truth, predictions, accepted=accepted)
+    model_summary = summary_by_model(metrics)
+    run_model_summary = summarize_runs_by_model(ground_truth, repeated_predictions)
+    run_stability = run_stability_by_model(run_model_summary)
+    if not run_stability.empty:
+        model_summary = model_summary.merge(run_stability, on="model", how="left")
 
     bounded_scores = bounded_household_scores(
         ground_truth,
         predictions,
         market_income,
         country=country,
+        accepted=accepted,
     )
     if not bounded_scores.empty:
         bounded_summary = (
@@ -1588,23 +1794,29 @@ def analyze_no_tools(
             predictions,
             market_income,
             country=country,
+            accepted=accepted,
         )
-        participation_acc = participation_accuracy_by_model(ground_truth, predictions)
+        participation_acc = participation_accuracy_by_model(
+            ground_truth, predictions, accepted=accepted
+        )
         weighted_hit_rates = weighted_hit_rate_scores_by_model(
             ground_truth,
             predictions,
             market_income,
             country=country,
+            accepted=accepted,
         )
         equal_scores = equal_weight_scores_by_model(
             ground_truth,
             predictions,
             country=country,
+            accepted=accepted,
         )
         aggregate_scores = aggregate_weight_scores_by_model(
             ground_truth,
             predictions,
             country=country,
+            accepted=accepted,
         )
         bounded_summary = (
             bounded_summary.merge(amount_acc, on="model", how="left")
@@ -1645,7 +1857,9 @@ def analyze_no_tools(
         model_summary["weight_method"] = "sample"
     variable_summary = summary_by_variable(metrics).sort_values("variable")
     usage_summary = usage_summary_by_model(predictions).sort_values("model")
+    picks = {} if accepted is None else {"reading_picks": accepted.picks}
     return {
+        **picks,
         "metrics": metrics,
         "model_summary": model_summary,
         "bounded_summary": bounded_summary,
@@ -2126,27 +2340,33 @@ def build_failure_modes_payload(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
     scenarios: pd.DataFrame,
+    *,
+    accepted: AcceptedReadings | None = None,
 ) -> dict[str, list[dict] | dict]:
-    """Build structured failure-mode slices for the frontend."""
+    """Build structured failure-mode slices for the frontend.
+
+    Whether a case is zero or positive comes from the reference, so every model
+    has the same cases. Whether an answer is right comes from the reading its
+    model is scored under.
+    """
     features = _scenario_feature_frame(scenarios)
     merged = predictions.merge(
         ground_truth,
         on=["scenario_id", "variable"],
         how="inner",
     ).dropna(subset=["prediction"])
+    if merged.empty:
+        # No answer in the run can be read, so there is nothing to slice.
+        return {"programs": [], "households": []}
     merged = merged.merge(features, on="scenario_id", how="left")
     merged["output_group"] = merged["variable"].map(output_group_id)
-    merged["correct"] = merged.apply(_row_is_correct, axis=1)
     merged["positive_truth"] = merged["value"] > 0
     merged["zero_truth"] = merged["value"] == 0
+    merged = _under_accepted_readings(merged, accepted)
+    merged["correct"] = merged.apply(_row_is_correct, axis=1)
     merged["underpredict_positive"] = np.where(
         (~merged["variable"].isin(BINARY_PROGRAMS)) & merged["positive_truth"],
         merged["prediction"] < merged["value"],
-        np.nan,
-    )
-    merged["nonzero_prediction_on_zero"] = np.where(
-        (~merged["variable"].isin(BINARY_PROGRAMS)) & merged["zero_truth"],
-        merged["prediction"].abs() > 1.0,
         np.nan,
     )
 
@@ -2181,8 +2401,8 @@ def build_failure_modes_payload(
             else None,
         }
         if is_binary:
-            positive = group[group["value"] > 0]
-            negative = group[group["value"] == 0]
+            positive = group[group["positive_truth"]]
+            negative = group[group["zero_truth"]]
             item["positiveCasePct"] = (
                 float(positive["correct"].mean() * 100) if not positive.empty else None
             )
@@ -2196,9 +2416,7 @@ def build_failure_modes_payload(
                 float(positive["correct"].mean() * 100) if not positive.empty else None
             )
             item["zeroCasePct"] = (
-                float((~zero["nonzero_prediction_on_zero"].astype(bool)).mean() * 100)
-                if not zero.empty
-                else None
+                float(zero["correct"].mean() * 100) if not zero.empty else None
             )
             item["underpredictSharePositivePct"] = (
                 float(positive["underpredict_positive"].mean() * 100)
@@ -2262,7 +2480,133 @@ def _reference_exclusion_payload(entry: dict) -> dict:
     ):
         if entry.get(field):
             item[key] = str(entry[field])
+    # The other value of a defect or a later law usually comes from the engine. One
+    # worked out another way says how.
+    source = str(entry.get("alternative_source") or "policyengine-us")
+    if entry["reason_code"] in (ENGINE_DEFECT, LATER_LAW) and not source.startswith(
+        "policyengine-us"
+    ):
+        item["alternativeSource"] = source
     return item
+
+
+def _without_other_notes(
+    row: pd.Series, country: str, accepted_words: dict, fitting: set[tuple[str, str]]
+) -> pd.Series:
+    """``row`` without each judge's note that isn't about a miss on the value the
+    answer is scored on now. The note on the answer is judged by itself
+    (``case_annotations.note_fits``), the one on its whole case by all the case's
+    misses: ``fitting`` lists the cases whose note is about them."""
+    from policybench.case_annotations import note_fits
+
+    missed = row["threshold_score"] < 1
+    own = missed and note_fits(row, country, accepted_words)
+    case = missed and (str(row["scenario_id"]), str(row["variable"])) in fitting
+    others = [] if own else ["annotation", "failure_source", "failure_subtype"]
+    if not case:
+        others += ["case_annotation", "case_failure_sources", "case_failure_subtypes"]
+    return row.drop(labels=others, errors="ignore")
+
+
+def _zero_answer_values(
+    ground_truth: pd.DataFrame,
+    readings: list[dict],
+    scenarios: pd.DataFrame,
+    country: str,
+) -> dict[str, dict[str, float]]:
+    """The amounts, where they aren't the reference's, that the board's zero line
+    is scored against: a system answering zero everywhere gets its best reading
+    of each household, as every model does."""
+    zeros = ground_truth[["scenario_id", "variable"]].assign(model="0", prediction=0.0)
+    accepted = _pick_as_the_headline(ground_truth, zeros, readings, scenarios, country)
+    rows = accepted.score_against(ground_truth.assign(model="0"))
+    values: dict[str, dict[str, float]] = {}
+    for _, row in rows[rows["value"] != rows["reference_value"]].iterrows():
+        values.setdefault(str(row["scenario_id"]), {})[str(row["variable"])] = float(
+            row["value"]
+        )
+    return values
+
+
+def refuse_lost_households(
+    ground_truth: pd.DataFrame,
+    full_reference: pd.DataFrame,
+    scenarios: pd.DataFrame,
+    country: str,
+) -> None:
+    """Every household of the manifest and of the full reference must keep a scored
+    output that has a weight. The scores are means over the households that have one, so
+    a household without would be listed on the board with no score that counts it. By
+    now the reference has only the run's output set, which can have taken a household's
+    every output."""
+    weights = bounded_global_variable_weights(ground_truth, {}, country=country)
+    scored = _positive_weight_scenarios(
+        _row_weights_for_ground_truth(ground_truth, weights)
+    )
+    listed = pd.concat([scenarios["scenario_id"], full_reference["scenario_id"]])
+    lost = sorted(set(listed.astype(str)) - scored)
+    if lost:
+        raise ValueError(
+            "No scored output with a weight is left in some households, so no score "
+            f"would count them: {lost[:5]}"
+        )
+
+
+def _refuse_another_analysis(
+    analysis: dict[str, pd.DataFrame], again: dict[str, pd.DataFrame]
+) -> None:
+    """``analysis`` must hold what the payload's own answers and references give
+    (``again``), or the published statistics would describe other answers than the
+    published cells. Its run-to-run columns come from repeat runs, which the payload
+    doesn't hold, so they aren't compared."""
+    if "reading_picks" in again:
+        made, repeated = (
+            set(tables["reading_picks"].itertuples(index=False, name=None))
+            for tables in (analysis, again)
+        )
+        if made != repeated:
+            raise ValueError(
+                "The analysis picked other readings than these answers get: "
+                f"{sorted(made ^ repeated)[:4]}"
+            )
+    for name, keys in (
+        ("metrics", ["model", "variable"]),
+        ("model_summary", ["model"]),
+        ("bounded_summary", ["model"]),
+    ):
+        problem = _first_difference(analysis.get(name), again[name], keys)
+        if problem:
+            raise ValueError(
+                f"The analysis was made from other answers or references: its {name} "
+                f"{problem}"
+            )
+
+
+def _first_difference(
+    given: pd.DataFrame | None, again: pd.DataFrame, keys: list[str]
+) -> str | None:
+    """Where ``given`` first differs from ``again``, a table of numbers by ``keys``,
+    beyond the last bits a sum in another order can change."""
+    numbers = [column for column in again.select_dtypes("number") if column not in keys]
+    if given is None or not {*keys, *numbers} <= set(given.columns):
+        return "table is missing or lacks a column"
+    ours, theirs = (
+        table.astype(dict.fromkeys(keys, str)).set_index(keys).sort_index()
+        for table in (given, again)
+    )
+    if ours.index.tolist() != theirs.index.tolist():
+        return f"lists other rows ({len(ours)}, not {len(theirs)})"
+    for column in numbers:
+        same = np.isclose(
+            ours[column].to_numpy(float),
+            theirs[column].to_numpy(float),
+            rtol=1e-9,
+            atol=1e-9,
+            equal_nan=True,
+        )
+        if not same.all():
+            return f"gives another {column} for {ours.index[~same].tolist()[:3]}"
+    return None
 
 
 def build_dashboard_payload(
@@ -2275,6 +2619,8 @@ def build_dashboard_payload(
     scenario_prompts: dict[str, dict[str, dict[str, str]]] | None = None,
     excluded_reference: pd.DataFrame | None = None,
     reference_exclusions: list[dict] | None = None,
+    reference_readings: list[dict] | None = None,
+    reference_corrections: list[dict] | None = None,
 ) -> dict:
     """Build the dashboard payload consumed by the app frontend.
 
@@ -2284,7 +2630,20 @@ def build_dashboard_payload(
     and the exclusion's reason, and ``reference_exclusions`` is published
     verbatim under ``referenceExclusions``. Every aggregate (model, program and
     heatmap statistics, weights, failure modes) comes from the scored
-    reference alone.
+    reference alone. A household of the manifest that would be left with no
+    weighted output is refused.
+
+    ``analysis`` is what :func:`analyze_no_tools` makes of the same references,
+    answers, scenarios and readings. It is worked out again here, and one made from
+    anything else is refused.
+
+    ``reference_readings`` is the record ``analysis`` was built with. A row
+    scored under another reading keeps the reference in ``groundTruth`` and
+    carries the amount it was scored against in ``acceptedValue``.
+
+    ``reference_corrections`` lists the scored references that rest on a ruling's
+    correction (:func:`policybench.full_run_export.reference_corrections`). It is
+    published under ``referenceCorrections`` where there is one.
 
     ``policyengine_bundles`` is the provenance of the reference outputs being
     scored (the run's ``reference_outputs.csv.meta.json``). Callers must pass
@@ -2299,12 +2658,17 @@ def build_dashboard_payload(
             (str(entry["scenario_id"]), str(entry["variable"])): entry
             for entry in reference_exclusions
         }
+    if bool(reference_readings) != ("reading_picks" in analysis):
+        raise ValueError("The analysis was built with another readings record.")
+    accepted = (
+        AcceptedReadings(reference_readings, analysis["reading_picks"])
+        if reference_readings
+        else None
+    )
     row_reference = ground_truth
     if excluded_reference is not None and not excluded_reference.empty:
         row_reference = pd.concat([ground_truth, excluded_reference], ignore_index=True)
-    merged = _prediction_detail_rows(row_reference, predictions)
-
-    metrics = analysis["metrics"].copy()
+    merged = _prediction_detail_rows(row_reference, predictions, accepted=accepted)
 
     scenario_rows = scenarios.sort_values("scenario_id").to_dict("records")
     payload_country = (
@@ -2312,6 +2676,17 @@ def build_dashboard_payload(
         if "country" in scenarios.columns and not scenarios["country"].dropna().empty
         else "us"
     )
+    refuse_lost_households(ground_truth, row_reference, scenarios, payload_country)
+    _refuse_another_analysis(
+        analysis,
+        analyze_no_tools(
+            ground_truth,
+            predictions,
+            scenarios=scenarios,
+            reference_readings=reference_readings,
+        ),
+    )
+    metrics = analysis["metrics"].copy()
     scenario_payload = {}
     for row in scenario_rows:
         item = {
@@ -2399,7 +2774,8 @@ def build_dashboard_payload(
                 if not pd.isna(row["mean_within_5pct"])
                 else row["mean_within_5pct"]
             ),
-            "mae": float(row["mean_mae"]),
+            # Null when the model gave no readable answer anywhere.
+            "mae": _clean_json_number(row["mean_mae"]),
             "mape": _clean_json_number(
                 row["mean_mape"] * 100
                 if not pd.isna(row["mean_mape"])
@@ -2490,7 +2866,9 @@ def build_dashboard_payload(
         if "aggregate" in bounded_entry:
             item["aggregateScore"] = bounded_entry["aggregate"]
         item.update(cost_latency.get(str(row["model"]), {}))
-        model_stats.append({k: v for k, v in item.items() if v is not None})
+        model_stats.append(
+            {k: v for k, v in item.items() if v is not None or k == "mae"}
+        )
     model_stats.sort(
         key=lambda row: (row.get("exact", row["score"]), row["score"]),
         reverse=True,
@@ -2505,7 +2883,8 @@ def build_dashboard_payload(
             "within1pct": float(group["within_1pct"].mean() * 100),
             "within5pct": float(group["within_5pct"].mean() * 100),
             "thresholdScore": float(group["threshold_score"].mean() * 100),
-            "mae": float(group["mae"].mean()),
+            # Null when no model gave the output a readable answer.
+            "mae": _clean_json_number(group["mae"].mean()),
             "n": int(group["n"].sum()),
             "nParsed": int(group["n_parsed"].sum()),
         }
@@ -2535,7 +2914,8 @@ def build_dashboard_payload(
             "within1pct": float(row["within_1pct"] * 100),
             "within5pct": float(row["within_5pct"] * 100),
             "thresholdScore": float(row["threshold_score"] * 100),
-            "mae": float(row["mae"]),
+            # Null when the model gave the output no readable answer anywhere.
+            "mae": _clean_json_number(row["mae"]),
             "n": int(row["n"]),
             "nParsed": int(row["n_parsed"]),
             "coverage": float(row["coverage"] * 100),
@@ -2546,13 +2926,23 @@ def build_dashboard_payload(
             item["within10pct"] = float(row["within_10pct"] * 100)
         heatmap.append(item)
 
+    accepted_words = {}
+    if accepted is not None:
+        from policybench.case_annotations import accepted_value_words, cases_that_fit
+
+        accepted_words = accepted_value_words(accepted.entries, payload_country)
+        misses = merged[merged["threshold_score"] < 1].to_dict("records")
+        fitting = cases_that_fit(misses, payload_country, accepted_words)
+
     scenario_predictions: dict[str, dict[str, dict[str, dict]]] = {}
     for _, row in merged.sort_values(["scenario_id", "variable", "model"]).iterrows():
         scenario_data = scenario_predictions.setdefault(row["scenario_id"], {})
         variable_data = scenario_data.setdefault(row["variable"], {})
         prediction_item: dict[str, float | str | bool | None] = {
             "prediction": _clean_json_number(row["prediction"]),
-            "groundTruth": _clean_json_number(row["value"]),
+            "groundTruth": _clean_json_number(
+                row["value"] if accepted is None else row["reference_value"]
+            ),
             "scored": (str(row["scenario_id"]), str(row["variable"]))
             not in excluded_keys,
             "error": _clean_json_number(row["error"]),
@@ -2565,6 +2955,8 @@ def build_dashboard_payload(
             "within5pct": _clean_json_number(row["within_5pct"] * 100),
             "within10pct": _clean_json_number(row["within_10pct"] * 100),
         }
+        if accepted is not None and row["value"] != row["reference_value"]:
+            prediction_item["acceptedValue"] = _clean_json_number(row["value"])
         exclusion = excluded_keys.get((str(row["scenario_id"]), str(row["variable"])))
         if exclusion is not None:
             prediction_item["excludedReason"] = str(exclusion["reason_code"])
@@ -2572,6 +2964,11 @@ def build_dashboard_payload(
         explanation = row.get("explanation")
         if isinstance(explanation, str) and explanation.strip():
             prediction_item["explanation"] = explanation.strip()
+        # A miss left without its note has no failureSource, and the dashboard's
+        # schema check refuses to publish it until a judge has read it against the
+        # value it is scored on.
+        if accepted is not None:
+            row = _without_other_notes(row, payload_country, accepted_words, fitting)
         annotation = row.get("annotation")
         if isinstance(annotation, str) and annotation.strip():
             prediction_item["annotation"] = annotation.strip()
@@ -2651,6 +3048,19 @@ def build_dashboard_payload(
             _reference_exclusion_payload(entry)
             for entry in (reference_exclusions or [])
         ],
+        **(
+            {}
+            if accepted is None
+            else {
+                "referenceReadings": reference_readings_payload(
+                    accepted.entries, accepted.other_picks()
+                ),
+                "readingPicks": accepted.other_picks(),
+                "zeroAcceptedValues": _zero_answer_values(
+                    ground_truth, accepted.entries, scenarios, payload_country
+                ),
+            }
+        ),
         "modelStats": model_stats,
         "programStats": program_stats,
         "heatmap": heatmap,
@@ -2660,6 +3070,12 @@ def build_dashboard_payload(
             ground_truth,
             predictions,
             scenarios,
+            accepted=accepted,
+        ),
+        **(
+            {"referenceCorrections": reference_corrections}
+            if reference_corrections
+            else {}
         ),
     }
 
@@ -2675,6 +3091,8 @@ def export_dashboard_data(
     scenario_prompts: dict[str, dict[str, dict[str, str]]] | None = None,
     excluded_reference: pd.DataFrame | None = None,
     reference_exclusions: list[dict] | None = None,
+    reference_readings: list[dict] | None = None,
+    reference_corrections: list[dict] | None = None,
 ) -> Path:
     """Write the frontend dashboard payload to disk.
 
@@ -2695,6 +3113,8 @@ def export_dashboard_data(
         scenario_prompts=scenario_prompts,
         excluded_reference=excluded_reference,
         reference_exclusions=reference_exclusions,
+        reference_readings=reference_readings,
+        reference_corrections=reference_corrections,
     )
     combined = {"countries": {payload["country"]: payload}}
     dashboard_path.write_text(

@@ -1,3 +1,4 @@
+import claudeOpus56AndClaudeSonnet56 from "./2026-12-29-claude-opus-5-6-and-claude-sonnet-5-6-with-a-new-answer-key.json";
 import geminiHeliumJoinsTheBoard from "./2026-12-20-gemini-helium-joins-the-board.json";
 import gpt63AstraAndCorrectedKey from "./2026-12-19-gpt-6-3-astra-and-corrected-key.json";
 import amazonErgoJoinsTheBoard from "./2026-12-06-amazon-ergo-joins-the-board.json";
@@ -62,6 +63,7 @@ export type PolicyBenchNote = {
 };
 
 export const notes = [
+  claudeOpus56AndClaudeSonnet56,
   geminiHeliumJoinsTheBoard,
   gpt63AstraAndCorrectedKey,
   amazonErgoJoinsTheBoard,

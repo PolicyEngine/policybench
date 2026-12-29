@@ -11,7 +11,7 @@
  * forced-tool row like Claude Opus 5's. Meta's Muse Wonder, not a Claude row,
  * rejects forced calls too and reasons on JSON, so it has no re-run either.
  * Scores are
- * the pinned three-decimal measurements from sensitivity/data/*.json; round
+ * the pinned, unrounded measurements from sensitivity/data/*.json; round
  * only for display. Each entry's "would rank" is derived from the live board
  * rows at render time, never typed by hand.
  */
@@ -39,7 +39,7 @@ const FORCED_TOOL =
 
 export const SERVING_SENSITIVITY: Record<string, ServingSensitivity> = {
   "claude-fable-5": {
-    autoExact: 95.918,
+    autoExact: 90.63617493015116,
     boardTreatment: `${FORCED_TOOL}, one output per request`,
     autoTreatment:
       "re-run with tool_choice: auto and the whole household in one request",
@@ -47,14 +47,14 @@ export const SERVING_SENSITIVITY: Record<string, ServingSensitivity> = {
     noteHref: SENSITIVITY_DOC_HREF,
   },
   "claude-opus-5": {
-    autoExact: 94.804,
+    autoExact: 89.8738894507275,
     boardTreatment: FORCED_TOOL,
     autoTreatment: "re-run with tool_choice: auto",
     thinkingSuppressedOnBoard: true,
     noteHref: SENSITIVITY_DOC_HREF,
   },
   "claude-sonnet-5": {
-    autoExact: 92.227,
+    autoExact: 82.30852903322176,
     boardTreatment: `${FORCED_TOOL}, one output per request`,
     autoTreatment:
       "re-run with tool_choice: auto and the whole household in one request",
@@ -62,7 +62,7 @@ export const SERVING_SENSITIVITY: Record<string, ServingSensitivity> = {
     noteHref: SENSITIVITY_DOC_HREF,
   },
   "claude-fable-5.1": {
-    autoExact: 96.253,
+    autoExact: 90.71013678305391,
     boardTreatment:
       "rejects forced tool calls, so its row answers as a JSON object and reasons at the provider default",
     autoTreatment:
@@ -71,7 +71,7 @@ export const SERVING_SENSITIVITY: Record<string, ServingSensitivity> = {
     noteHref: "/notes/2026-09-01-claude-fable-5-1-added",
   },
   "claude-haiku-5.5": {
-    autoExact: 93.562,
+    autoExact: 87.23658520567606,
     boardTreatment: FORCED_TOOL,
     autoTreatment: "re-run with tool_choice: auto",
     thinkingSuppressedOnBoard: true,

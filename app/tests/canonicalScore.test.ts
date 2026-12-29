@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   canonicalScoreByModel,
+  metricValue,
   type ReferenceFilter,
   type ScoreField,
 } from "../src/lib/canonicalScore";
@@ -79,6 +80,39 @@ function assertScoresMatch(
     );
   }
 }
+
+describe("the $1 rule goes by the numbers as they are written", () => {
+  const exact = (truth: number, prediction: number) =>
+    metricValue("snap", "us", truth, prediction, "exact");
+
+  test("a dollar apart in cents is a hit and a cent more a miss, either way", () => {
+    for (let cents = 0; cents <= 10_000; cents += 1) {
+      const [truth, dollar, over] = [cents, cents + 100, cents + 101].map(
+        (value) => value / 100,
+      );
+      expect([exact(truth, dollar), exact(dollar, truth)]).toEqual([1, 1]);
+      expect([exact(truth, over), exact(over, truth)]).toEqual([0, 0]);
+    }
+  });
+
+  test("a hair over a dollar is a miss", () => {
+    expect(exact(100, 101.00000005)).toBe(0);
+    expect(exact(100, 98.99999995)).toBe(0);
+    expect(exact(0, -1)).toBe(1);
+    expect(exact(0, 1.0000000000000002)).toBe(0);
+    expect(exact(1e-7, 1.0000001)).toBe(1);
+    expect(exact(1e-7, 1.0000002)).toBe(0);
+    expect(exact(100, Infinity)).toBe(0);
+  });
+
+  test("large amounts and long decimals are compared to the last digit", () => {
+    expect(exact(1e21, 1e21)).toBe(1);
+    expect(exact(123456789.01, 123456790.01)).toBe(1);
+    expect(exact(123456789.01, 123456790.0100001)).toBe(0);
+    expect(exact(4615.4599609375, 4616.4599609375)).toBe(1);
+    expect(exact(4615.4599609375, 4616.459960937501)).toBe(0);
+  });
+});
 
 describe("canonical scorer parity (TypeScript vs Python fixture)", () => {
   test("fixture loads with the expected shape", () => {

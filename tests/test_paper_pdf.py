@@ -51,12 +51,23 @@ def _run(*args: str) -> str:
 
 
 def _words(text: str) -> str:
-    return " ".join(text.split())
+    # The PDF prints an apostrophe as a curly one.
+    return " ".join(text.replace("\u2019", "'").split())
+
+
+def _with_included(line: str) -> list[str]:
+    """The lines of the file that a line includes, or the line itself."""
+    match = re.fullmatch(r"\{\{< include (\S+) >\}\}", line.rstrip())
+    if match is None:
+        return [line]
+    return (PAPER_QMD.parent / match[1]).read_text(encoding="utf-8").splitlines()
 
 
 def qmd_prose_lines() -> list[str]:
-    """The manuscript's lines outside its YAML front matter and code fences."""
-    lines = PAPER_QMD.read_text(encoding="utf-8").splitlines()
+    """The manuscript's lines outside its YAML front matter and code fences, with
+    the files that it includes."""
+    source = PAPER_QMD.read_text(encoding="utf-8").splitlines()
+    lines = [line for outer in source for line in _with_included(outer)]
     if lines and lines[0].rstrip() == "---":
         closers = ("---", "...")
         end = next(i for i in range(1, len(lines)) if lines[i].rstrip() in closers)
@@ -81,11 +92,12 @@ def qmd_prose_lines() -> list[str]:
 
 
 def qmd_headings() -> list[str]:
-    """The manuscript's headings in order, without their {...} attributes."""
+    """The manuscript's headings in order, without their {...} attributes. One
+    marked ``.unlisted`` has no place in the contents, and no bookmark."""
     headings = []
     for line in qmd_prose_lines():
-        match = re.match(r"#{1,6}\s+(.*?)\s*(?:\{[^}]*\})?\s*$", line)
-        if match:
+        match = re.match(r"#{1,6}\s+(.*?)\s*(?:\{([^}]*)\})?\s*$", line)
+        if match and ".unlisted" not in (match.group(2) or "").split():
             headings.append(_words(match.group(1)))
     return headings
 

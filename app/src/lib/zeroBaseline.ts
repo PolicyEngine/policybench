@@ -5,7 +5,10 @@ import {
 } from "./canonicalScore";
 
 /** Score a single zero answer per household and output, apart from the roster. */
-export function zeroBaseline(input: CanonicalScoreInput) {
+export function zeroBaseline(
+  input: CanonicalScoreInput,
+  acceptedValues: Record<string, Record<string, number>> = {},
+) {
   const scenarioPredictions: CanonicalScoreInput["scenarioPredictions"] = {};
   for (const [id, variables] of Object.entries(input.scenarioPredictions ?? {})) {
     const answers: ScenarioPredictionsByVariable = {};
@@ -15,7 +18,13 @@ export function zeroBaseline(input: CanonicalScoreInput) {
       if (!first) continue;
       const { groundTruth, scored } = first;
       answers[variable] = {
-        zero: { groundTruth, scored, prediction: 0, error: null },
+        zero: {
+          groundTruth,
+          acceptedValue: acceptedValues[id]?.[variable],
+          scored,
+          prediction: 0,
+          error: null,
+        },
       };
     }
     scenarioPredictions[id] = answers;

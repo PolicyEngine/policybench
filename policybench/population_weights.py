@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -39,12 +40,17 @@ def normalize_weights(weights: pd.Series) -> pd.Series:
 
 def load_population_weight_payload(
     path: str | Path = WEIGHT_ARTIFACT,
+    *,
+    as_decimals: bool = False,
 ) -> dict[str, Any]:
-    """Load the committed population-weight artifact."""
+    """Load the committed population-weight artifact.
+
+    ``as_decimals`` keeps every digit the file has, which a float can't."""
     artifact_path = Path(path)
     if not artifact_path.exists():
         return {"countries": {}}
-    return json.loads(artifact_path.read_text(encoding="utf-8"))
+    text = artifact_path.read_text(encoding="utf-8")
+    return json.loads(text, parse_float=Decimal if as_decimals else float)
 
 
 def population_weight_series(

@@ -3,16 +3,9 @@ import { formatCurrency } from "../format";
 import { binaryFlag } from "../lib/scoring";
 import { describeExclusionReason } from "../lib/predictionStatus";
 
-function formatValue(
-  value: number,
-  isBinary: boolean,
-  currencySymbol: "$" | "£",
-): string {
-  if (isBinary) {
-    const flag = binaryFlag(value);
-    return flag === null ? "Invalid" : flag === 1 ? "Yes" : "No";
-  }
-  return formatCurrency(value, currencySymbol);
+function flagText(value: number): string {
+  const flag = binaryFlag(value);
+  return flag === null ? "Invalid" : flag === 1 ? "Yes" : "No";
 }
 
 /**
@@ -26,12 +19,16 @@ export default function ExclusionNote({
   exclusion,
   isBinary,
   currencySymbol,
+  amounts = (value) => formatCurrency(value, currencySymbol),
 }: {
   pred: ScenarioPrediction;
   exclusion?: ReferenceExclusion;
   isBinary: boolean;
   currencySymbol: "$" | "£";
+  /** The dialog's own text of an amount, so it reads the same in both. */
+  amounts?: (value: number) => string;
 }) {
+  const formatValue = isBinary ? flagText : amounts;
   const reasonCode = exclusion?.reasonCode ?? pred.excludedReason;
   const isDefect = reasonCode === "reference_engine_defect";
   const isLaterLaw = reasonCode === "reference_law_published_after_freeze";
@@ -72,18 +69,20 @@ export default function ExclusionNote({
             {exclusion.alternativeReading} Under the published figure the value
             is{" "}
             <span className="font-[family-name:var(--font-mono)]">
-              {formatValue(exclusion.alternativeValue, isBinary, currencySymbol)}
+              {formatValue(exclusion.alternativeValue)}
             </span>
             ; the frozen{" "}
             <span className="font-[family-name:var(--font-mono)]">
-              {formatValue(exclusion.frozenValue, isBinary, currencySymbol)}
+              {formatValue(exclusion.frozenValue)}
             </span>{" "}
             used the engine&rsquo;s own figure.
           </p>
           <p className="mt-2 text-xs text-text-muted leading-relaxed">
             {exclusion.law ? `Law: ${exclusion.law}. ` : ""}
-            Both values computed with {exclusion.engineVersion}; excluded by the
-            developers on {exclusion.decidedOn}.
+            {exclusion.alternativeSource
+              ? `Value under the published figure from the law: ${exclusion.alternativeSource}. The frozen value comes from ${exclusion.engineVersion}`
+              : `Both values computed with ${exclusion.engineVersion}`}
+            ; excluded by the developers on {exclusion.decidedOn}.
             {exclusion.note ? ` ${exclusion.note}` : ""}
           </p>
         </>
@@ -93,19 +92,20 @@ export default function ExclusionNote({
             {exclusion.defect ? `${exclusion.defect}. ` : ""}
             {exclusion.alternativeReading} Applying that rule gives{" "}
             <span className="font-[family-name:var(--font-mono)]">
-              {formatValue(exclusion.alternativeValue, isBinary, currencySymbol)}
+              {formatValue(exclusion.alternativeValue)}
             </span>
             ; the frozen value is{" "}
             <span className="font-[family-name:var(--font-mono)]">
-              {formatValue(exclusion.frozenValue, isBinary, currencySymbol)}
+              {formatValue(exclusion.frozenValue)}
             </span>
             .
           </p>
           <p className="mt-2 text-xs text-text-muted leading-relaxed">
             {exclusion.law ? `Law: ${exclusion.law}. ` : ""}
-            Corrected value computed with {exclusion.engineVersion} and a
-            sandbox fix of the rule; excluded by the developers on{" "}
-            {exclusion.decidedOn}.
+            {exclusion.alternativeSource
+              ? `Corrected value from the law: ${exclusion.alternativeSource}. The frozen value comes from ${exclusion.engineVersion}`
+              : `Corrected value computed with ${exclusion.engineVersion} and a sandbox fix of the rule`}
+            ; excluded by the developers on {exclusion.decidedOn}.
             {exclusion.upstream ? ` Upstream: ${exclusion.upstream}.` : ""}
             {exclusion.note ? ` ${exclusion.note}` : ""}
           </p>
@@ -115,11 +115,11 @@ export default function ExclusionNote({
           <p className="mt-2 text-sm text-text-secondary leading-relaxed">
             {exclusion.alternativeReading} Under that reading the reference is{" "}
             <span className="font-[family-name:var(--font-mono)]">
-              {formatValue(exclusion.alternativeValue, isBinary, currencySymbol)}
+              {formatValue(exclusion.alternativeValue)}
             </span>
             ; the frozen value is{" "}
             <span className="font-[family-name:var(--font-mono)]">
-              {formatValue(exclusion.frozenValue, isBinary, currencySymbol)}
+              {formatValue(exclusion.frozenValue)}
             </span>
             .
           </p>

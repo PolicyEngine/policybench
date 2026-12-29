@@ -7,6 +7,7 @@ real tool system are marked slow.
 
 from __future__ import annotations
 
+import functools
 import importlib.metadata
 import json
 import math
@@ -25,6 +26,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import tool_pilot_argon as pilot  # noqa: E402
 
 from policybench.scenarios import Person, Scenario  # noqa: E402
+from tests.release_20261220 import RUN, blob  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def snapshot(tmp_path_factory) -> Path:
+    """Release 20261220's frozen run."""
+    folder = tmp_path_factory.mktemp("release_20261220")
+    (folder / "analysis").mkdir()
+    for name in (
+        "analysis/summary_by_model.csv",
+        "predictions.csv.gz",
+        "reference_exclusions.json",
+        "reference_outputs.csv",
+        "reference_outputs.csv.meta.json",
+        "scenarios.csv",
+    ):
+        (folder / name).write_bytes(blob(f"{RUN}/{name}"))
+    return folder
+
+
+@pytest.fixture(autouse=True)
+def the_last_board_with_one_answer_per_output(monkeypatch, snapshot):
+    """The pilot scores one answer per output and refuses a board that accepts several,
+    so its tests read the last release that doesn't."""
+    for name in ("load_board", "arm1_predictions"):
+        read = getattr(pilot, name)
+        monkeypatch.setattr(pilot, name, functools.partial(read, snapshot=snapshot))
+    monkeypatch.setattr(pilot, "SNAPSHOT", snapshot)
+
 
 V = pilot.VariableInfo
 REGISTRY = {

@@ -28,16 +28,20 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
 
-  test:
+  # One run of every test file took 12 to 24 minutes in December 2026 and would
+  # pass 30 with release dashboard-data-20261229's tests, so ten runners take a
+  # tenth of the files each, dealt out by size. The job named test, which a
+  # release waits for, passes only if every part did.
+  parts:
     runs-on: ubuntu-latest
-    # Serially, the test job on main took 29.5 minutes at b0c8f2e, hit this
-    # limit at ec5413c and took 22.3 minutes at f4c3c38 (2026-11-02). In
-    # parallel it took 12.5 to 16.2 minutes in three attempts with -n auto on
-    # a merge with b0c8f2e (run 41490222217). With -n logical (4 workers) on
-    # merges with f4c3c38 it took 12.3 and 15.7 minutes (runs 41526298328 and
-    # 41529016470). Fail a hung job instead of holding a shared runner for
-    # GitHub's 6-hour default.
+    # Fail a hung job instead of holding a shared runner for GitHub's 6-hour
+    # default.
     timeout-minutes: 30
+    strategy:
+      # The other parts go on after a failure, so one run names every failing test.
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -57,9 +61,23 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
       # One worker per logical CPU (-n auto would count physical cores, since
       # psutil is installed); the "created: N/N workers" line gives the count.
-      # --dist loadfile keeps each test file on one worker; on a 4-vCPU VM it
-      # ran faster than --dist load (9.2 to 9.7 minutes, against 10.1).
-      - run: uv run pytest -m "not slow" -n logical --dist loadfile --tb=short
+      # --dist loadfile keeps each test file on one worker.
+      - name: One part of the test files
+        run: |
+          find tests -name 'test_*.py' -printf '%s %p\n' | sort -k1,1nr -k2 |
+            awk 'NR % 10 == ${{ matrix.part }} { print $2 }' > "$RUNNER_TEMP/part.txt"
+          cat "$RUNNER_TEMP/part.txt"
+          test -s "$RUNNER_TEMP/part.txt"
+          uv run pytest -m "not slow" -n logical --dist loadfile --tb=short $(cat "$RUNNER_TEMP/part.txt")
+
+  test:
+    needs: parts
+    # Without this, a failed part would skip the job, not fail it.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.parts.result }}" = success
 
   app:
     runs-on: ubuntu-latest

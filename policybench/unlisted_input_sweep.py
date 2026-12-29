@@ -15,8 +15,9 @@ SALT withholding estimate and four others on 2026-10-05). ``ESTIMATES`` register
 them. ``run`` recomputes every output of a frozen run on the reference system that
 built its references (a fix module, as ``reference_audit/2026-09-28/scripts/
 sweep.py`` defines one), first as published and then under each registered reading,
-and reports every output that moves by more than the amount tolerance ($1 by
-default) or flips a flag.
+and reports every output that moves: a flag that changes, an amount that changes by
+more than the tolerance ($1 by default), or any change at all in the engine's amount
+where a ruling took the scored one from elsewhere, for whatever reason.
 
 Every simulation runs on one tax-benefit system per worker process: building the
 2.15.17 system takes about 40 seconds and a household simulation about half a
@@ -32,7 +33,7 @@ in_san_francisco, ...) makes an unlisted household fact true, which the prompt's
 rule makes false. The county is simulated again with those flags held at their
 reference values. A move that disappears is marked ``prompt_rules_out`` unless
 an exclusion takes precedence. A surviving move is classified like any other.
-It is ``scored`` unless an exclusion or acknowledgement covers its output.
+``evaluate`` says when a scored output's move is cleared.
 
 Usage (``docs/runbook.md``, "Reference-build gates"):
 
@@ -75,6 +76,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from policybench import output_scope
+from policybench.saved_csv import read_csv
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -247,13 +249,14 @@ class Reading:
     facts false) and ``alternative`` for another reading the stated facts support,
     used where the engine already applies the literal one. ``plan`` returns the
     household's overrides (several for a reading with variants, none where the
-    reading cannot apply).
+    reading cannot apply). ``always`` marks one that applies to every household.
     """
 
     id: str
     kind: str
     description: str
     plan: Callable[[HouseholdContext], list[ReadingPlan]]
+    always: bool = False
 
 
 @dataclass(frozen=True)
@@ -783,6 +786,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                     "input = 0); SALT takes local income tax or general sales tax."
                 ),
                 plan=_zero_on_tax_unit("state_withheld_income_tax"),
+                always=True,
             ),
             Reading(
                 id="liability",
@@ -793,6 +797,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                     "place of the county estimate, iterated to a fixed point."
                 ),
                 plan=_withholding_fixed_point(net=False),
+                always=True,
             ),
             Reading(
                 id="net",
@@ -801,6 +806,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                     "As liability, net of state refundable credits and floored at 0."
                 ),
                 plan=_withholding_fixed_point(net=True),
+                always=True,
             ),
         ),
     ),
@@ -827,6 +833,7 @@ ESTIMATES: tuple[UnlistedEstimate, ...] = (
                 kind=LITERAL,
                 description="No local general sales tax (unlisted numeric input = 0).",
                 plan=_zero_on_tax_unit("local_sales_tax"),
+                always=True,
             ),
         ),
     ),
@@ -1240,7 +1247,7 @@ def sweep_household(job: HouseholdJob, engine: Engine, patch=None) -> dict[str, 
         held = plan.override.merged(Override(household={f: False for f in switched_on}))
         held_values = ctx.outputs(ctx.simulate(held, cache=False))
         for name, value in held_values.items():
-            if not math.isfinite(value):
+            if not is_answer(name, value):
                 nonfinite_held.append(
                     {"variable": name, "value": str(value), "variant": plan.variant}
                 )
@@ -1327,6 +1334,24 @@ def load_fix_module(path: str | Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def fix_sources(
+    fix_path: Path, meta: dict, swept: dict[str, str | None]
+) -> dict[str, str]:
+    """What a fix module rests on outside its own folder: file names and hashes, from
+    ``sources(meta, swept)`` in ``<fix>_sources.py`` beside it, or nothing where there
+    is no such file. ``swept`` holds the hashes of the files the sweep has read. It
+    stops a sweep whose references, exclusions, engine or files aren't the ones the fix
+    is for. It runs in the parent process, so it must not load the engine.
+    """
+    path = fix_path.with_name(f"{fix_path.stem}_sources.py")
+    if not path.exists():
+        return {}
+    try:
+        return load_fix_module(path).sources(meta, swept)
+    except (OSError, KeyError, ValueError) as error:
+        raise SystemExit(f"{path.name}: {error}") from error
 
 
 def compose_reform(fix_reform, adapter: bool):
@@ -1455,23 +1480,97 @@ def is_binary_output(variable: str) -> bool:
     return metric_type_for_output(variable) == "binary"
 
 
+def is_answer(variable: str, value: float) -> bool:
+    """Whether a calculated value can be an answer: a finite amount, or 0 or 1 for a
+    flag, as the scorer has it."""
+    return value in (0, 1) if is_binary_output(variable) else math.isfinite(value)
+
+
 def output_moved(
     baseline: float, value: float, *, binary: bool, tolerance: float = TOLERANCE
 ) -> bool:
-    """A flag moves when it flips; an amount when it moves past the tolerance."""
+    """A flag moves when it changes; an amount when it moves past the tolerance, by
+    the scorer's own rule: $1.64 to $2.64 is a dollar."""
+    from policybench.analysis import within_dollars
+
     if not math.isfinite(baseline) or not math.isfinite(value):
         return True
     if binary:
-        return round(baseline) != round(value)
-    return abs(value - baseline) > tolerance
+        return baseline != value
+    return not within_dollars(baseline, value, tolerance)[0]
 
 
 def reproduces(reference: float, value: float, *, binary: bool) -> bool:
     if not math.isfinite(reference) or not math.isfinite(value):
         return False
     if binary:
-        return round(reference) == round(value)
+        return reference == value
     return abs(value - reference) <= BASELINE_TOLERANCE
+
+
+class AcceptedRows:
+    """The combinations of answers a household's record accepts, one column of values
+    for each output."""
+
+    def __init__(self, outputs: Sequence[str], rows: Sequence[Sequence[float]]):
+        import numpy as np
+
+        table = np.array([[float(v) for v in row] for row in rows])
+        self.outputs = tuple(outputs)
+        # Some households have hundreds of thousands of rows and far fewer amounts.
+        self._columns = {
+            output: np.unique(table[:, k], return_inverse=True)
+            for k, output in enumerate(self.outputs)
+        }
+        self._rows = len(table)
+
+    def has(self, values: dict[str, float | None]) -> bool:
+        """Whether one row has all of these answers: a flag the same, an amount
+        within $1, as an answer has to be. An output given as None isn't looked at,
+        and one that isn't given fits no row."""
+        import numpy as np
+
+        from policybench.analysis import exact_hits
+
+        fits = np.ones(self._rows, dtype=bool)
+        for output, (amounts, at) in self._columns.items():
+            if output not in values:
+                return False
+            if values[output] is not None:
+                fits &= exact_hits(output, amounts, float(values[output]))[at]
+        return bool(fits.any())
+
+
+def accepted_rows(
+    run_dir: Path, sidecar: dict | None = None
+) -> dict[str, AcceptedRows]:
+    """Every accepted combination of each household with several, from the run's
+    record. ``sidecar`` is the parsed one of the references being swept."""
+    from policybench.reference_readings import run_readings
+
+    return {
+        str(entry["scenario_id"]): AcceptedRows(
+            entry["outputs"], [row["values"] for row in entry["rows"]]
+        )
+        for entry in run_readings(run_dir, sidecar)
+    }
+
+
+def law_engine_values(
+    meta: dict, excluded: Iterable[tuple[str, str]]
+) -> dict[tuple[str, str], float]:
+    """The engine's own value of each scored reference that its own run doesn't give,
+    whether the reason is the question's whole dollars or another. The sweep runs on the
+    household data with its cents, so it reproduces that value, and every such reference
+    is held to the stricter rule that these docstrings give for the law's."""
+    from policybench.reference_record import standing_corrections
+
+    standing = standing_corrections(meta.get("revisions", []), set(excluded))
+    return {
+        key: float(change["engine_value"])
+        for key, change in standing.items()
+        if "engine_value" in change
+    }
 
 
 def exclusion_names_inputs(
@@ -1501,12 +1600,17 @@ def _acknowledgement_key(entry: dict) -> tuple[str, str, str, str]:
     )
 
 
+def _in_words(note: Any) -> bool:
+    return isinstance(note, str) and any(map(str.isalpha, note))
+
+
 def load_acknowledgements(path: str | Path | None) -> dict[tuple, dict]:
     """Scored moves already under review (a pending decision or ruling), by key.
 
     The file is ``{"acknowledged": [{"scenario_id", "variable", "estimate",
     "reading" (optional; any reading if absent), "status", "note"}]}``. An
-    ``estimate`` of ``"*"`` covers every reading of the output.
+    ``estimate`` of ``"*"`` covers every reading of the output. The note says why, in
+    words.
     """
     if not path:
         return {}
@@ -1518,6 +1622,8 @@ def load_acknowledgements(path: str | Path | None) -> dict[tuple, dict]:
             raise SystemExit(
                 f"acknowledgement {entry} is missing {', '.join(sorted(missing))}"
             )
+        if not _in_words(entry.get("note")):
+            raise SystemExit(f"acknowledgement {entry} needs a note in words")
         out[_acknowledgement_key(entry)] = entry
     return out
 
@@ -1606,7 +1712,8 @@ def _nonfinite_detail(value: Any, path: str = "") -> Iterable[tuple[str, float]]
 
 
 def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
-    """Invalid calculations, including those in a restored household."""
+    """Invalid calculations, including those in a restored household. A flag that is
+    neither 0 nor 1 is one of them, and so is an output that a reading lacks."""
     for entry in result.get("nonfinite_inputs", ()):
         yield {"source": "input", **entry}
     for entry in result.get("nonfinite_held", ()):
@@ -1616,7 +1723,7 @@ def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
         ("scope", result["local_taxes"]),
     ):
         for name, value in values.items():
-            if not math.isfinite(value):
+            if not is_answer(name, value):
                 yield {"source": source, "variable": name, "value": str(value)}
     for reading in result["readings"]:
         context = {k: reading[k] for k in ("estimate", "reading", "variant")}
@@ -1635,14 +1742,15 @@ def _nonfinite_values(result: dict[str, Any]) -> Iterable[dict[str, str]]:
                     "value": str(value),
                     **context,
                 }
-        for name, value in (reading["outputs"] or {}).items():
-            if not math.isfinite(value):
-                yield {
-                    "source": "reading",
-                    "variable": name,
-                    "value": str(value),
-                    **context,
-                }
+        outputs = reading["outputs"] or {}
+        invalid = {k: str(v) for k, v in outputs.items() if not is_answer(k, v)}
+        # A reading that changes nothing isn't simulated. Nor is one whose first payment
+        # isn't a number, which the convergence gate reports.
+        if outputs or (reading["converged"] and not reading["noop"]):
+            lacks = result["baseline"].keys() - outputs.keys()
+            invalid |= dict.fromkeys(sorted(lacks), "missing")
+        for name, value in invalid.items():
+            yield {"source": "reading", "variable": name, "value": value, **context}
         if "paid" in reading["detail"]:
             payment = reading["detail"]["paid"]
             for amount in [payment, *(step["implied"] for step in reading["trace"])]:
@@ -1661,16 +1769,44 @@ def evaluate(
     exclusions: dict[tuple[str, str], dict],
     acknowledgements: dict[tuple, dict] | None = None,
     tolerance: float = TOLERANCE,
+    engine_values: dict[tuple[str, str], float] | None = None,
+    accepted: dict[str, AcceptedRows] | None = None,
 ) -> SweepReport:
     """Compare every reading with the reference as recomputed, and that with the CSV.
 
     ``reference`` is the published values indexed by (scenario_id, variable). A move
     is measured against the recomputed reference (the swept system's own baseline),
     so it shows what the reading alone does.
+
+    ``engine_values`` holds the engine's own value of each reference a ruling took
+    from the law or from anywhere else, which are treated alike here; the swept system
+    has to reproduce that one. ``accepted`` holds the combinations of
+    answers accepted for each household with several.
+
+    Under one reading, each scored output of a household is in one of four cases:
+
+    - It didn't move, or only within the tolerance: its answer is the reading's, or
+      the scored one where that is the law's.
+    - It moved, and the scored amount is the engine's: its answer is the reading's.
+    - It moved, and the scored amount is the law's. Any change of the engine's amount
+      is a move then, because nobody has worked out what the law gives there. Until
+      the move is acknowledged, no list clears anything the reading moves.
+    - It moved and is acknowledged, with a note in words: it is dealt with by itself.
+
+    A move of the engine's amount is ``accepted`` when one accepted combination has
+    the answers of the first two cases together, by the scorer's own rule, and every
+    other scored output, which accepts one answer, still gets that one. So an
+    output that didn't move is always compared, acknowledged or not. So is one that a
+    locality flag moved, though its own move of the engine's amount is
+    ``prompt_rules_out``. What nothing clears is ``scored``, and ``--strict`` fails.
     """
     import pandas as pd
 
+    from policybench.analysis import exact_hits
+
     acknowledgements = acknowledgements or {}
+    engine_values = engine_values or {}
+    accepted = accepted or {}
     baseline_rows = []
     move_rows = []
     reading_rows = []
@@ -1689,7 +1825,9 @@ def evaluate(
                     "variable": variable,
                     "reference": published,
                     "baseline": value,
-                    "reproduces": reproduces(published, value, binary=binary),
+                    "reproduces": reproduces(
+                        engine_values.get(key, published), value, binary=binary
+                    ),
                     "scored": record is None,
                     "excluded_reason": record["reason_code"] if record else "",
                 }
@@ -1700,6 +1838,45 @@ def evaluate(
             inputs, record_texts = _estimate_inputs(reading["estimate"], parts)
             outputs = reading["outputs"]
             if outputs:
+                rows = accepted.get(sid)
+                compared = outputs.keys() & result["baseline"].keys()
+                law = {v for v in compared if (sid, v) in engine_values}
+                moved, acks = set(), {}
+                for variable in compared:
+                    value, base = outputs[variable], result["baseline"][variable]
+                    binary = is_binary_output(variable)
+                    if variable in law:
+                        stayed = value == base
+                    else:
+                        stayed = not output_moved(
+                            base, value, binary=binary, tolerance=tolerance
+                        )
+                    if stayed:
+                        continue
+                    moved.add(variable)
+                    ack = _acknowledgement_for(
+                        acknowledgements,
+                        sid,
+                        variable,
+                        reading["estimate"],
+                        reading["reading"],
+                    )
+                    if ack is not None and _in_words(ack.get("note")):
+                        acks[variable] = ack
+                answers = {v: outputs[v] for v in compared}
+                answers |= {v: float(reference[sid, v]) for v in law}
+                answers |= dict.fromkeys(acks)
+                one_row = (
+                    rows is not None
+                    and compared == result["baseline"].keys()
+                    and not (law & moved) - acks.keys()
+                    and rows.has(answers)
+                    and all(
+                        exact_hits(v, [float(reference[sid, v])], answers[v])[0]
+                        for v in compared - acks.keys() - set(rows.outputs)
+                        if (sid, v) not in exclusions
+                    )
+                )
                 for variable, value in sorted(outputs.items()):
                     if variable not in result["baseline"]:
                         # The coverage gate reports the missing comparison.
@@ -1716,35 +1893,31 @@ def evaluate(
                             "value": value,
                         }
                     )
-                    if not math.isfinite(base) or not math.isfinite(value):
+                    if not is_answer(variable, base) or not is_answer(variable, value):
                         # A failed calculation provides no measurable change.
                         continue
-                    binary = is_binary_output(variable)
-                    if not output_moved(
-                        base, value, binary=binary, tolerance=tolerance
-                    ):
+                    if variable not in moved:
                         continue
                     moved_here += 1
                     key = (sid, variable)
                     record = exclusions.get(key)
                     names_input = exclusion_names_inputs(record, inputs, record_texts)
-                    ack = _acknowledgement_for(
-                        acknowledgements,
-                        sid,
-                        variable,
-                        reading["estimate"],
-                        reading["reading"],
-                    )
+                    ack = acks.get(variable)
                     if record is not None:
                         status = (
                             "excluded_same_input"
                             if names_input
                             else "excluded_other_reason"
                         )
-                    elif variable in reading.get("locality_outputs", ()):
+                    elif (
+                        variable in reading.get("locality_outputs", ())
+                        and variable not in law
+                    ):
                         status = "prompt_rules_out"
                     elif ack is not None:
                         status = "acknowledged"
+                    elif one_row and variable in rows.outputs:
+                        status = "accepted"
                     else:
                         status = "scored"
                     move_rows.append(
@@ -1921,11 +2094,11 @@ def summarize(
 
 
 # Strongest first: an output's status is the strongest of its moves. A move is
-# scored unless the output is excluded, the reading switches on a locality fact the
-# prompt's rule makes false (prompt_rules_out), or an --acknowledged entry covers it.
+# scored unless the output is excluded or ``evaluate`` clears it.
 _STATUS_ORDER = (
     "scored",
     "acknowledged",
+    "accepted",
     "prompt_rules_out",
     "excluded_other_reason",
     "excluded_same_input",
@@ -2001,7 +2174,7 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
         f"worker limit {meta['workers']})",
         f"- Restored from checkpoints: {work('restored')}",
         f"- Movement threshold: more than ${_exact(meta['tolerance'])} for amounts, "
-        "a flip for flags",
+        "any change for flags and for references that aren't from the engine's own run",
         "",
         "## Gates",
         "",
@@ -2009,7 +2182,9 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
         f"({matching} matching, {mismatched} mismatched, {missing} missing)",
         f"- Every reference row recomputed: {coverage} (within the selection, "
         "including restored results)",
-        f"- Nonfinite values: {len(summary['nonfinite_values']) or 'none'}",
+        f"- Nonfinite values: {len(summary['nonfinite_values']) or 'none'} "
+        "(a flag other than 0 or 1 counts as one, and so does an output that a "
+        "reading lacks)",
         f"- Fixed points converged: {convergence}",
         "- Baseline amounts of local entries removed from or remaining in "
         f"the scoped state lists: {scope} (tolerance $0.005)",
@@ -2022,6 +2197,8 @@ def render_markdown(summary: dict[str, Any], moves: pd.DataFrame) -> str:
     lines += [
         f"- Scored outputs that move without an acknowledgement or a "
         f"prompt exception: {summary['counts']['scored']}",
+        f"- Scored outputs that move only to an accepted answer: "
+        f"{summary['counts']['accepted']}",
         f"- Status prompt_rules_out: {summary['counts']['prompt_rules_out']} outputs",
         f"- Strict mode: {meta['strict']}",
         f"- Baseline mismatch allowed: {meta['allow_baseline_mismatch']}",
@@ -2281,13 +2458,20 @@ def _parse_finite_int(text: str) -> int:
     return value
 
 
+def _result_sha256(result: dict[str, Any]) -> str:
+    """The same before a result is saved and after it is read again."""
+    text = json.dumps(result, default=_json_default, allow_nan=False, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 class Checkpoint:
     """Each finished household's result, saved as it arrives, for ``--resume``.
 
     A directory can hold households from several runs, so each file carries the
     fingerprint of the run and the spec of the job that produced it, and a resume
-    reuses only the files whose both match. ``_fingerprint.json`` records the latest
-    run for inspection; nothing reads it back.
+    reuses only the files whose both match. It also has the result's own sha256, so a
+    household that lost a reading or an amount since is simulated again.
+    ``_fingerprint.json`` records the latest run for inspection; nothing reads it back.
     """
 
     def __init__(
@@ -2319,8 +2503,18 @@ class Checkpoint:
         if invalid := list(_nonfinite_values(result)):
             saved["nonfinite_values"] = invalid
         elif not error:
-            saved["result"] = result
+            saved |= {"result_sha256": _result_sha256(result), "result": result}
         self._write(sid, saved)
+
+    def _has_every_reading(self, sid: str, result: dict[str, Any]) -> bool:
+        """Whether a result has each reading that the job asks of every household."""
+        given = {(r["estimate"], r["reading"]) for r in result["readings"]}
+        return all(
+            (estimate, reading.id) in given
+            for estimate in self.jobs[sid]["estimate_ids"]
+            for reading in ESTIMATES_BY_ID[estimate].readings
+            if reading.always
+        )
 
     def load(self) -> dict[str, dict[str, Any]]:
         done = {}
@@ -2337,11 +2531,13 @@ class Checkpoint:
                 continue
             if not isinstance(saved, dict):
                 continue
-            result = saved.pop("result", None)
+            result, digest = saved.pop("result", None), saved.pop("result_sha256", None)
             if (
                 saved == self._metadata(sid)
                 and isinstance(result, dict)
                 and result.get("scenario_id") == sid
+                and digest == _result_sha256(result)
+                and self._has_every_reading(sid, result)
                 and not any(_nonfinite_values(result))
             ):
                 done[sid] = result
@@ -2378,7 +2574,6 @@ def _load_inputs(
     scenarios_path: Path, reference_path: Path
 ) -> tuple[pd.DataFrame, pd.Series, dict[str, str]]:
     """Hash the bytes we parse and validate all identities before filtering."""
-    import pandas as pd
 
     manifest_bytes = scenarios_path.read_bytes()
     reference_bytes = reference_path.read_bytes()
@@ -2386,12 +2581,12 @@ def _load_inputs(
         "scenarios_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "reference_sha256": hashlib.sha256(reference_bytes).hexdigest(),
     }
-    scenarios = pd.read_csv(
+    scenarios = read_csv(
         io.BytesIO(manifest_bytes),
         compression=_csv_compression(scenarios_path),
         dtype={"scenario_id": str},
     )
-    reference = pd.read_csv(
+    reference = read_csv(
         io.BytesIO(reference_bytes),
         compression=_csv_compression(reference_path),
         dtype={"scenario_id": str, "variable": str},
@@ -2444,7 +2639,9 @@ def run(args) -> int:
         if not path.exists():
             raise SystemExit(f"Missing {path}")
 
-    programs = json.loads(meta_path.read_text(encoding="utf-8"))["programs"]
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    programs = meta["programs"]
+    accepted = accepted_rows(reference_path.parent, meta)
     scenarios, reference, input_digests = _load_inputs(scenarios_path, reference_path)
     exclusions = {}
     exclusions_digest = None
@@ -2498,12 +2695,15 @@ def run(args) -> int:
     workers = args.workers or DEFAULT_WORKERS
     with tempfile.TemporaryDirectory(prefix="unlisted_input_sweep_fix_") as tmp:
         fix_files = {}
+        rests_on = {}
         fix_path = None
         if fix is not None:
             fix_path = assemble_fix_dir(fix, support, Path(tmp))
             fix_files = {
                 p.name: _sha256(p) for p in sorted(Path(tmp).iterdir()) if p.is_file()
             }
+            swept = {**input_digests, "exclusions_sha256": exclusions_digest}
+            rests_on = fix_sources(fix_path, meta, swept)
         config = EngineConfig(
             fix_path=str(fix_path) if fix_path else None,
             output_scope_adapter=not args.no_output_scope_adapter,
@@ -2518,6 +2718,7 @@ def run(args) -> int:
                 **input_digests,
                 "fix": fix.name if fix else None,
                 "fix_files_sha256": fix_files,
+                "fix_sources_sha256": rests_on,
                 "output_scope_adapter": not args.no_output_scope_adapter,
                 "estimates": [e.id for e in estimates],
                 "county_states": sorted(county_states) if county_states else "all",
@@ -2564,7 +2765,15 @@ def run(args) -> int:
         results = list(done.values()) + fresh
     scope = scope_lists(results)
 
-    report = evaluate(results, reference, exclusions, acknowledgements, args.tolerance)
+    report = evaluate(
+        results,
+        reference,
+        exclusions,
+        acknowledgements,
+        args.tolerance,
+        law_engine_values(meta, exclusions),
+        accepted,
+    )
     summary = report.summary
     # Count only actual baseline values, including those restored from disk.
     expected = set(reference.index)
@@ -2589,6 +2798,7 @@ def run(args) -> int:
         "fix": str(fix) if fix else None,
         "fix_id": fix.stem if fix else "baseline",
         "fix_files_sha256": fix_files,
+        "fix_sources_sha256": rests_on,
         "output_scope_adapter": not args.no_output_scope_adapter,
         **scope,
         "scenarios": str(scenarios_path),

@@ -5,9 +5,18 @@ import {
   type BenchData,
   type CountryCode,
   type ReferenceExclusion,
+  type ReferenceReadings,
   type ScenarioPrediction,
 } from "../types";
-import { formatCurrency } from "../format";
+import {
+  formatCurrency,
+  formatDifference,
+  markedAmounts,
+  nearby,
+  rowAmounts,
+  sameAmount,
+  unmarkedAmounts,
+} from "../format";
 import {
   MODEL_LABELS,
   PROVIDER_LABELS,
@@ -17,6 +26,8 @@ import {
   orderModels,
   type ProviderKey,
 } from "../modelMeta";
+import { readingsForOutput, scoredValue } from "../lib/acceptedReadings";
+import { withinOneUnit } from "../lib/canonicalScore";
 import { binaryFlag } from "../lib/scoring";
 import {
   describeExcludedAuditNote,
@@ -28,12 +39,18 @@ import {
 import { modelPageHref } from "../lib/boardScope";
 import { mergeScenarioExplanations } from "../lib/explanations";
 import {
+  explanationSource,
+  findReferenceOrigin,
+  type ReferenceOrigin,
+} from "../lib/referenceCorrections";
+import {
   JUDGE_TEXT_ERRATA,
   JUDGE_TEXT_ERRATA_URL,
   auditJudgeNames,
   isJudgeWrittenNote,
   judgeTextErrataForCell,
   rowErrata,
+  saysOutputIsExcluded,
   type JudgeTextErratum,
 } from "../lib/judgeTextErrata";
 import {
@@ -41,6 +58,7 @@ import {
   type ExplanationsStatus,
 } from "../lib/useExplanations";
 import frozenServingConfig from "../model-serving-config.json";
+import AcceptedAnswersNote from "./AcceptedAnswersNote";
 import ExclusionNote from "./ExclusionNote";
 import JudgeTextCorrections from "./JudgeTextCorrections";
 import ProviderMark from "./ProviderMark";
@@ -61,6 +79,9 @@ const ANSWER_STATUS = {
 };
 
 const UNKNOWN_EXCLUSION = "Excluded from scoring. No reason was provided.";
+
+const SEVERAL_ANSWERS_TITLE =
+  "This question has more than one right answer. Select a model's answer to see them all.";
 
 function formatBoolean(value: 0 | 1 | null): string {
   if (value === null) return "Invalid";
@@ -84,6 +105,7 @@ function describeError(
   truth: number,
   isBinary: boolean,
   currencySymbol: "$" | "£",
+  shownTruth: string,
 ): string {
   if (pred.prediction === null) return "no parseable prediction";
   if (isBinary) {
@@ -97,12 +119,21 @@ function describeError(
   }
   const error = pred.prediction - truth;
   const sign = error > 0 ? "over" : "under";
-  const abs = Math.abs(error);
-  if (truth === 0) {
-    return `${formatCurrency(abs, currencySymbol)} ${sign} a reference of ${currencySymbol}0`;
+  const cents =
+    !withinOneUnit(truth, pred.prediction) && nearby(truth, pred.prediction);
+  const apart = formatDifference(truth, pred.prediction, currencySymbol, cents);
+  // A wrong answer never reads as $1 off.
+  const distance =
+    cents && apart === formatCurrency(1, currencySymbol, true)
+      ? `just over ${currencySymbol}1`
+      : apart;
+  if (sameAmount(truth, 0)) {
+    const basis =
+      pred.acceptedValue === undefined ? "a reference" : "an accepted answer";
+    return `${distance} ${sign} ${basis} of ${shownTruth}`;
   }
   const pct = Math.round((Math.abs(error) / Math.abs(truth)) * 100);
-  return `${formatCurrency(abs, currencySymbol)} ${sign} (${pct}% off)`;
+  return `${distance} ${sign} (${pct}% off)`;
 }
 
 function pickRandomScenario(
@@ -292,6 +323,22 @@ export default function ScenarioExplorer({
         selectedCell.variable,
       )
     : undefined;
+  // Where the selected output's reference comes from, if not from PolicyEngine's run.
+  const selectedOrigin = selectedCell
+    ? findReferenceOrigin(data, resolvedScenarioId, selectedCell.variable)
+    : undefined;
+  // The household's accepted readings, where one of them moves this output.
+  const selectedReadings = selectedCell
+    ? readingsForOutput(
+        data.referenceReadings,
+        resolvedScenarioId,
+        selectedCell.variable,
+      )
+    : undefined;
+  const selectedPick =
+    selectedCell && resolvedScenarioId
+      ? data.readingPicks?.[selectedCell.model]?.[resolvedScenarioId]
+      : undefined;
   // PolicyBench's corrections to the judge's texts for the selected output.
   const selectedErrata = selectedCell
     ? judgeTextErrataForCell(
@@ -678,6 +725,26 @@ export default function ScenarioExplorer({
               const varData = predictions[v] || {};
               const truth = Object.values(varData)[0]?.groundTruth ?? 0;
               const isBinary = isBinaryVariable(v, country);
+              // The reference, the answers and the amounts they are scored on, so
+              // that each mark can be read off the row.
+              const amounts = rowAmounts(
+                models.flatMap((m): [number, number][] => {
+                  const pred = varData[m];
+                  return isBinary ||
+                    !pred ||
+                    pred.scored === false ||
+                    !Number.isFinite(pred.prediction ?? NaN)
+                    ? []
+                    : [
+                        [truth, pred.prediction!],
+                        [scoredValue(pred), pred.prediction!],
+                      ];
+                }),
+                withinOneUnit,
+                currencySymbol,
+              );
+              const display = (value: number) =>
+                isBinary ? formatBoolean(binaryFlag(value)) : amounts(value);
               const variableLabel = getVariableLabel(v, country);
               // Exclusion is a property of the output, not of one model's
               // answer: every row in an excluded output carries scored: false.
@@ -695,6 +762,11 @@ export default function ScenarioExplorer({
               const exclusionTitle = reasonCode
                 ? `Excluded from scoring because ${describeExclusionReason(reasonCode)}.`
                 : UNKNOWN_EXCLUSION;
+              const severalAnswers = readingsForOutput(
+                data.referenceReadings,
+                resolvedScenarioId,
+                v,
+              );
 
               return (
                 <tr key={v} className="border-t border-border-subtle">
@@ -707,6 +779,15 @@ export default function ScenarioExplorer({
                       >
                         Excluded from scoring
                       </span>
+                    ) : severalAnswers ? (
+                      <span
+                        className="mt-0.5 block text-[10px] uppercase tracking-wider text-text-muted"
+                        title={SEVERAL_ANSWERS_TITLE}
+                      >
+                        {isBinary
+                          ? "Yes or no accepted"
+                          : "Several answers accepted"}
+                      </span>
                     ) : null}
                   </td>
                   <td className="py-2.5 px-3 text-right font-[family-name:var(--font-mono)] text-sm text-text align-top">
@@ -714,9 +795,7 @@ export default function ScenarioExplorer({
                         model cells so the Reference numerals share the same
                         offset from the cell edge. */}
                     <span className="inline-block px-1.5 py-0.5">
-                      {isBinary
-                        ? formatBoolean(binaryFlag(truth))
-                        : formatCurrency(truth, currencySymbol)}
+                      {display(truth)}
                     </span>
                   </td>
                   {models.map((m) => {
@@ -725,15 +804,21 @@ export default function ScenarioExplorer({
                       selectedCell?.variable === v &&
                       selectedCell?.model === m;
                     const status = pred
-                      ? predictionStatus(pred, pred.groundTruth, isBinary)
+                      ? predictionStatus(pred, scoredValue(pred), isBinary)
                       : "absent";
                     const { label, color } = ANSWER_STATUS[status];
                     const displayPred =
                       !pred || pred.prediction === null
                         ? null
-                        : isBinary
-                          ? formatBoolean(binaryFlag(pred.prediction))
-                          : formatCurrency(pred.prediction, currencySymbol);
+                        : display(pred.prediction);
+                    // The mark compares the answer with this amount, so the cell
+                    // names it where the row's reference reads otherwise.
+                    const target =
+                      pred && (status === "correct" || status === "off")
+                        ? display(scoredValue(pred))
+                        : display(truth);
+                    const scoredOn =
+                      target === display(truth) ? null : `scored on ${target}`;
 
                     return (
                       <td
@@ -751,6 +836,7 @@ export default function ScenarioExplorer({
                             variableLabel,
                             displayPred,
                             label,
+                            scoredOn,
                           ]
                             .filter(Boolean)
                             .join(", ")}
@@ -767,6 +853,11 @@ export default function ScenarioExplorer({
                           <span className="block text-[11px] font-medium">
                             {label}
                           </span>
+                          {scoredOn ? (
+                            <span className="block whitespace-nowrap font-sans text-[10px] text-text-secondary">
+                              {scoredOn}
+                            </span>
+                          ) : null}
                         </button>
                       </td>
                     );
@@ -895,6 +986,9 @@ export default function ScenarioExplorer({
         ref={dialogRef}
         selectedCell={selectedCell}
         exclusion={selectedExclusion}
+        origin={selectedOrigin}
+        accepted={selectedReadings}
+        pickedReadingId={selectedPick}
         errata={selectedErrata}
         predictions={filteredPredictions}
         country={country}
@@ -969,6 +1063,12 @@ const HouseholdDialog = React.forwardRef<HTMLDialogElement, HouseholdDialogProps
 type DetailDialogProps = {
   selectedCell: { variable: string; model: string } | null;
   exclusion?: ReferenceExclusion;
+  /** Where this output's reference comes from, if not from PolicyEngine's own run. */
+  origin?: ReferenceOrigin;
+  /** The household's readings, if any of them moves this output. */
+  accepted?: ReferenceReadings;
+  /** The reading this model is scored under, unless the reference's own. */
+  pickedReadingId?: string;
   errata?: JudgeTextErratum[];
   predictions: Record<string, Record<string, ScenarioPrediction>>;
   country: CountryCode;
@@ -984,6 +1084,9 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
     {
       selectedCell,
       exclusion,
+      origin,
+      accepted,
+      pickedReadingId,
       errata,
       predictions,
       country,
@@ -1016,6 +1119,9 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
           <DetailContent
             selectedCell={selectedCell}
             exclusion={exclusion}
+            origin={origin}
+            accepted={accepted}
+            pickedReadingId={pickedReadingId}
             errata={errata}
             predictions={predictions}
             country={country}
@@ -1034,6 +1140,12 @@ const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
 export type DetailContentProps = {
   selectedCell: { variable: string; model: string };
   exclusion?: ReferenceExclusion;
+  /** Where this output's reference comes from, if not from PolicyEngine's own run. */
+  origin?: ReferenceOrigin;
+  /** The household's readings, if any of them moves this output. */
+  accepted?: ReferenceReadings;
+  /** The reading this model is scored under, unless the reference's own. */
+  pickedReadingId?: string;
   /** The errata entries for this output (judgeTextErrataForCell). */
   errata?: JudgeTextErratum[];
   predictions: Record<string, Record<string, ScenarioPrediction>>;
@@ -1052,6 +1164,9 @@ export type DetailContentProps = {
 export function DetailContent({
   selectedCell,
   exclusion,
+  origin,
+  accepted,
+  pickedReadingId,
   errata = [],
   predictions,
   country,
@@ -1076,32 +1191,52 @@ export function DetailContent({
   }
 
   const isBinary = isBinaryVariable(variable, country);
-  const truth = pred.groundTruth;
+  const truth = scoredValue(pred);
   const status = predictionStatus(pred, truth, isBinary);
   const { label, color } = ANSWER_STATUS[status];
   const excluded = status === "excluded";
   const reasonCode = exclusion?.reasonCode ?? pred.excludedReason;
   const correct = status === "correct";
-  const displayTruth = isBinary
-    ? formatBoolean(binaryFlag(truth))
-    : formatCurrency(truth, currencySymbol);
-  const displayPred =
-    pred.prediction === null
-      ? "—"
-      : isBinary
-        ? formatBoolean(binaryFlag(pred.prediction))
-        : formatCurrency(pred.prediction, currencySymbol);
+  // Every amount the dialog and its notes show. An excluded answer has no mark, and
+  // two amounts that differ by cents don't read alike there either.
+  const amounts = excluded
+    ? unmarkedAmounts(
+        [
+          truth,
+          pred.groundTruth,
+          exclusion?.frozenValue,
+          exclusion?.alternativeValue,
+          pred.prediction,
+        ].filter((value) => value != null),
+        currencySymbol,
+      )
+    : markedAmounts(
+        truth,
+        pred.prediction,
+        [pred.groundTruth, ...(accepted?.acceptedValues[variable] ?? [])],
+        withinOneUnit,
+        currencySymbol,
+      );
+  const display = (value: number) =>
+    isBinary ? formatBoolean(binaryFlag(value)) : amounts(value);
+  const displayTruth = display(truth);
+  const displayPred = pred.prediction === null ? "—" : display(pred.prediction);
   const errorDescription = describeError(
     pred,
     truth,
     isBinary,
     currencySymbol,
+    displayTruth,
   );
   const auditTags = [
     formatFailureLabel(pred.failureSource),
     pred.failureSubtype ? pred.failureSubtype.replaceAll("_", " ") : null,
   ].filter(Boolean) as string[];
-  const annotationErrata = rowErrata(errata, model, pred.annotation);
+  const annotationErrata = rowErrata(
+    excluded ? errata : errata.filter((entry) => !saysOutputIsExcluded(entry)),
+    model,
+    pred.annotation,
+  );
   const judgeWrittenNote = isJudgeWrittenNote(
     pred.annotation,
     versionId,
@@ -1153,7 +1288,7 @@ export function DetailContent({
       <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
         <div>
           <div className="text-[10px] uppercase tracking-[0.14em] text-text-muted font-medium">
-            Reference
+            {pred.acceptedValue === undefined ? "Reference" : "Accepted answer"}
           </div>
           <div className="font-[family-name:var(--font-mono)] text-lg mt-1 text-text">
             {displayTruth}
@@ -1195,10 +1330,24 @@ export function DetailContent({
             exclusion={exclusion}
             isBinary={isBinary}
             currencySymbol={currencySymbol}
+            amounts={amounts}
           />
         ) : (
           <p className="mt-4 text-sm text-text-secondary">{UNKNOWN_EXCLUSION}</p>
         )
+      ) : null}
+
+      {accepted && !excluded ? (
+        <AcceptedAnswersNote
+          key={`${accepted.scenarioId}-${variable}`}
+          accepted={accepted}
+          variable={variable}
+          scoredAgainst={truth}
+          pickedRow={pickedReadingId}
+          isBinary={isBinary}
+          currencySymbol={currencySymbol}
+          display={display}
+        />
       ) : null}
 
       <div className="mt-5 grid gap-5 md:grid-cols-2">
@@ -1208,9 +1357,14 @@ export function DetailContent({
           </div>
           {pred.referenceExplanation ? (
             <>
-              <p className="mt-1 text-xs text-text-muted">
-                A language model wrote this from PolicyEngine&apos;s calculation trace.
-              </p>
+              {explanationSource(origin).map((line, index, lines) => (
+                <p key={line} className="mt-1 text-xs text-text-muted">
+                  {line}
+                  {index < lines.length - 1 || pred.acceptedValue === undefined
+                    ? null
+                    : ` The explanation is for the reference, ${display(pred.groundTruth)}, not the accepted answer above.`}
+                </p>
+              ))}
               <p className="mt-2 text-sm text-text-secondary leading-relaxed whitespace-pre-wrap">
                 {pred.referenceExplanation}
               </p>
@@ -1279,6 +1433,9 @@ export function DetailContent({
                     errata
                   </a>{" "}
                   list the statements release {JUDGE_TEXT_ERRATA.release}&rsquo;s check found wrong.
+                  {accepted
+                    ? " The note compares the model’s answer with the accepted answer used for scoring. What it calls a mistake can be right in another accepted answer."
+                    : null}
                 </p>
               ) : null}
             </>

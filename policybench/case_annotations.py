@@ -3,21 +3,37 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Sequence
 
 import pandas as pd
 
-from policybench.analysis import binary_flag, threshold_score_single_prediction
+from policybench.analysis import (
+    accepted_readings_in_run,
+    binary_flag,
+    threshold_score_single_prediction,
+)
 from policybench.annotation_taxonomy import infer_failure_category
 from policybench.full_run_export import (
+    CASE_VALUE_COLUMNS,
+    JUDGED_REFERENCE,
     PREDICTION_KEY_DTYPES,
+    SCORED_AGAINST,
     load_annotations,
     load_predictions,
     validate_unique_prediction_rows,
 )
+from policybench.reference_exclusions import (
+    exclusions_path_for,
+    load_reference_exclusions,
+    read_reference_csv,
+    split_reference,
+)
+from policybench.reference_readings import run_readings
+from policybench.saved_csv import read_csv
 from policybench.spec import metric_type_for_output
 
 THEME_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -124,8 +140,11 @@ def wrong_prediction_rows(
 
     An audit of repeated runs needs all misses before it picks one per model.
     Bound readers and per-model files always require unique prediction keys.
+    Where the run lists accepted readings, ``value`` is the amount the model was
+    scored against and ``reference_value`` the reference's own. An excluded output
+    is still listed, against the reference: no reading may name one.
     """
-    reference = pd.read_csv(_reference_path(country_dir), dtype=PREDICTION_KEY_DTYPES)
+    reference = read_csv(_reference_path(country_dir), dtype=PREDICTION_KEY_DTYPES)
     if prediction_reader is None:
         predictions = load_predictions(
             country_dir, allow_repeated_combined=allow_repeated_combined
@@ -134,6 +153,14 @@ def wrong_prediction_rows(
         predictions = prediction_reader(country_dir).astype(PREDICTION_KEY_DTYPES)
         validate_unique_prediction_rows(predictions)
     merged = _expected_prediction_rows(reference, predictions)
+    if run_readings(country_dir):
+        path = _reference_path(country_dir)
+        excluded = load_reference_exclusions(exclusions_path_for(path))
+        scored, _ = split_reference(
+            read_reference_csv(path, excluded, dtype=PREDICTION_KEY_DTYPES), excluded
+        )
+        accepted = accepted_readings_in_run(country_dir, scored, predictions)
+        merged = accepted.score_against(merged)
     merged["score"] = [
         threshold_score_single_prediction(variable, truth, prediction)
         for variable, truth, prediction in zip(
@@ -223,7 +250,7 @@ def wrong_prediction_rows(
     return wrong
 
 
-def _format_value(value: float, country: str, variable: str) -> str:
+def _format_value(value: float, country: str, variable: str, places: int = 2) -> str:
     if pd.isna(value):
         return "missing"
     if metric_type_for_output(variable) == "binary":
@@ -233,9 +260,115 @@ def _format_value(value: float, country: str, variable: str) -> str:
         if flag == 0:
             return "No"
         return f"invalid flag ({float(value):g})"
-    if country == "us":
-        return f"${float(value):,.2f}"
-    return f"GBP {float(value):,.2f}"
+    currency = "$" if country == "us" else "GBP "
+    return f"{currency}{float(value):,.{places}f}"
+
+
+def value_words(
+    values: Iterable[float], country: str, variable: str
+) -> dict[float, str]:
+    """How the judge is told each of an output's values, and a note names the one it
+    is about. Values that differ by less than the cents show get the decimals that
+    tell them apart."""
+    places = dict.fromkeys(map(float, values), 2)
+    while True:
+        words = {
+            value: _format_value(value, country, variable, digits)
+            for value, digits in places.items()
+        }
+        held = Counter(words.values())
+        alike = [value for value, text in words.items() if held[text] > 1]
+        if not alike or places[alike[0]] > 16:
+            return words | {value: f"{words[value]} ({value!r})" for value in alike}
+        places |= {value: places[value] + 1 for value in alike}
+
+
+def accepted_value_words(
+    entries: Iterable[dict], country: str
+) -> dict[tuple[str, str], dict[float, str]]:
+    """``value_words`` of every output a readings record lists, by household and
+    output. The reference is one of them."""
+    return {
+        (str(entry["scenario_id"]), variable): value_words(
+            (row["values"][k] for row in entry["rows"]), country, variable
+        )
+        for entry in entries
+        for k, variable in enumerate(entry["outputs"])
+    }
+
+
+def _present_words(
+    row: Mapping,
+    country: str,
+    accepted_words: Mapping[tuple[str, str], Mapping[float, str]],
+) -> tuple[str, str]:
+    """The value an answer is scored on now, and the present reference, in words."""
+    variable = str(row["variable"])
+    words = accepted_words.get((str(row["scenario_id"]), variable), {})
+    scored, reference = (
+        words.get(float(row[name])) or _format_value(row[name], country, variable)
+        for name in ("value", "reference_value")
+    )
+    return scored, reference
+
+
+def _named(row: Mapping, column: str) -> str:
+    text = row.get(column)
+    return text.strip() if isinstance(text, str) else ""
+
+
+def note_fits(
+    miss: Mapping,
+    country: str,
+    accepted_words: Mapping[tuple[str, str], Mapping[float, str]],
+) -> bool:
+    """Whether the judge's note on a miss is about the value it is scored on now.
+
+    The note has to name the present reference as the one the judge read, and another
+    accepted value where the answer is scored on one (``ROW_VALUE_COLUMNS``). A note
+    that doesn't say what it was written about fits nothing.
+    """
+    scored, reference = _present_words(miss, country, accepted_words)
+    judged = _named(miss, JUDGED_REFERENCE)
+    return judged == reference and scored == (_named(miss, SCORED_AGAINST) or judged)
+
+
+def cases_that_fit(
+    misses: Iterable[Mapping],
+    country: str,
+    accepted_words: Mapping[tuple[str, str], Mapping[float, str]],
+) -> set[tuple[str, str]]:
+    """The cases, by household and output, whose note is about their ``misses``, which
+    are all the misses there are now.
+
+    The note has to name the present reference as the one the judge read
+    (``CASE_VALUE_COLUMNS``). Every miss it was written about has to be a miss on the
+    same value still, and a later one has to be on a value the note covers: the
+    reference, where it names no miss. Where the question has several accepted answers
+    the note has to name its misses, or nothing would say when one of them is gone.
+    """
+    cases: dict[tuple[str, str], tuple[bool, str, str, str, dict[str, str]]] = {}
+    for miss in misses:
+        scored, reference = _present_words(miss, country, accepted_words)
+        names = (_named(miss, column) for column in CASE_VALUE_COLUMNS)
+        key = str(miss["scenario_id"]), str(miss["variable"])
+        case = (key in accepted_words, reference, *names, {})
+        now = cases.setdefault(key, case)[-1]
+        now[str(miss["model"])] = scored
+
+    def fits(
+        several: bool, reference: str, judged: str, held: str, now: dict[str, str]
+    ) -> bool:
+        try:
+            then = json.loads(held or "{}")
+        except json.JSONDecodeError:
+            return False
+        if judged != reference or not isinstance(then, dict) or (several and not then):
+            return False
+        covered = set(map(str, then.values())) or {reference}
+        return then.items() <= now.items() and set(now.values()) <= covered
+
+    return {key for key, case in cases.items() if fits(*case)}
 
 
 def _direction_for_row(row: pd.Series) -> str:
@@ -331,6 +464,11 @@ def build_case_annotations(country_dir: Path) -> pd.DataFrame:
     """Build one grouped audit note per wrong scenario-output case."""
     country = country_dir.name
     wrong = wrong_prediction_rows(country_dir)
+    if "reference_value" in wrong.columns:
+        raise NotImplementedError(
+            "grouped case notes compare every model with one reference and don't "
+            "yet say which reading each model was scored under"
+        )
     predictions = load_predictions(country_dir)
     total_model_count = int(predictions["model"].dropna().nunique())
     rows = []

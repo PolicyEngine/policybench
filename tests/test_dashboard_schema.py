@@ -261,6 +261,64 @@ def test_global_weights_must_be_between_zero_and_one():
     assert any("[0, 1]" in error for error in errors)
 
 
+CORRECTED = {"scenarioId": "scenario_001", "variable": "snap", "source": "law"}
+
+
+def correction_errors(corrections, change=lambda bench: None) -> list[str]:
+    bench = make_bench()
+    snap = bench["scenarioPredictions"]["scenario_001"]
+    snap["ssi"] = {"model-a": dict(snap["snap"]["model-a"])}
+    bench["referenceCorrections"] = corrections
+    change(bench)
+    return validate_country_payload(bench, country="us")
+
+
+def test_the_corrected_references_are_optional_and_checked():
+    assert validate_country_payload(make_bench(), country="us") == []
+    for source in ("engine", "law"):
+        assert correction_errors([{**CORRECTED, "source": source}]) == []
+    assert correction_errors([CORRECTED, {**CORRECTED, "variable": "ssi"}]) == []
+
+
+@pytest.mark.parametrize(
+    "corrections, message",
+    [
+        # A release that corrects nothing leaves the key out.
+        ([], "must be a non-empty array"),
+        (None, "must be a non-empty array"),
+        ({}, "must be a non-empty array"),
+        ([CORRECTED["variable"]], "must be a non-empty array"),
+        ([{"scenarioId": "scenario_001", "variable": "snap"}], "the texts"),
+        ([{**CORRECTED, "value": 1.0}], "the texts"),
+        ([{**CORRECTED, "source": None}], "the texts"),
+        ([{**CORRECTED, "source": "ruling"}], "source must be one of"),
+        ([CORRECTED, CORRECTED], "name each output once"),
+        ([{**CORRECTED, "variable": "ssi"}, CORRECTED], "in scenario and variable"),
+        ([{**CORRECTED, "variable": "tanf"}], "tanf is not a scored output"),
+        ([{**CORRECTED, "scenarioId": "scenario_999"}], "is not a scored output"),
+    ],
+)
+def test_a_malformed_list_of_corrected_references_is_refused(corrections, message):
+    errors = correction_errors(corrections)
+    assert len(errors) == 1 and message in errors[0], errors
+    assert errors[0].startswith("countries.us.referenceCorrections")
+
+
+def test_an_excluded_output_cannot_be_a_corrected_reference():
+    def exclude(bench):
+        cells = bench["scenarioPredictions"]["scenario_001"]["snap"]
+        cells["model-a"]["scored"] = False
+
+    assert correction_errors([CORRECTED], exclude) == [
+        "countries.us.referenceCorrections.scenario_001.snap is not a scored output"
+    ]
+    # A payload without answers is reported as such, and the check doesn't fall over.
+    errors = correction_errors(
+        [CORRECTED], lambda bench: bench.update(scenarioPredictions=None)
+    )
+    assert any("scenarioPredictions must be an object" in error for error in errors)
+
+
 def test_unbounded_error_metrics_are_not_score_range_checked():
     bench = make_bench()
     bench["modelStats"][0]["mae"] = 10_000
