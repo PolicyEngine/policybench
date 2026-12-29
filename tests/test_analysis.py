@@ -921,6 +921,59 @@ class TestSummaries:
         assert missing["boundedScore"] == 0.0
         assert missing["thresholdScore"] == 0.0
 
+    @pytest.mark.usefixtures("toy_dashboard_weights")
+    def test_a_model_with_no_readable_answer_to_an_output_has_no_mean_error(self):
+        """MOCK answers. model_b answers income tax nowhere: its error there is null,
+        not 0, its rates are 0 and its score is what two misses make it."""
+        flag, tax = "head_medicaid_eligible", "income_tax"
+        keys = [(s, v) for s in ("s1", "s2") for v in (flag, tax)]
+        ground_truth = pd.DataFrame(keys, columns=["scenario_id", "variable"])
+        ground_truth["value"] = [1.0, 40.0, 0.0, 60.0]
+        predictions = pd.concat(
+            [
+                ground_truth[["scenario_id", "variable"]].assign(
+                    model=model, prediction=answers
+                )
+                for model, answers in {
+                    "model_a": [1.0, 40.0, 0.0, 60.0],
+                    "model_b": [1.0, None, 0.0, None],
+                    "model_wrong": [1.0, 0.0, 0.0, 0.0],
+                }.items()
+            ],
+            ignore_index=True,
+        )
+        scenarios = pd.DataFrame(
+            {
+                "scenario_id": ["s1", "s2"],
+                "country": "us",
+                "state": ["CA", "NY"],
+                "filing_status": "single",
+                "num_adults": 1,
+                "num_children": 0,
+                "total_income": 50_000.0,
+            }
+        )
+        payload = build_dashboard_payload(
+            ground_truth,
+            predictions,
+            analyze_no_tools(ground_truth, predictions, scenarios),
+            scenarios,
+            policyengine_bundles=TEST_POLICYENGINE_BUNDLES,
+        )
+        # Before, the empty mean stopped this with "Out of range float values".
+        payload = json.loads(json.dumps(payload, allow_nan=False))
+
+        rows = {(r["model"], r["variable"]): r for r in payload["heatmap"]}
+        silent = rows["model_b", tax]
+        assert silent["mae"] is None
+        assert (silent["n"], silent["nParsed"], silent["coverage"]) == (2, 0, 0.0)
+        assert silent["exact"] == silent["score"] == 0.0
+        assert rows["model_wrong", tax]["mae"] == 50.0
+        assert rows["model_a", tax]["mae"] == 0.0
+        stats = {r["model"]: r for r in payload["modelStats"]}
+        for field in ("score", "exact", "within1pct", "outputGroupScore"):
+            assert stats["model_b"][field] == stats["model_wrong"][field] < 100
+
     def test_analyze_no_tools_merges_run_stability(self):
         ground_truth_df = pd.DataFrame(
             {

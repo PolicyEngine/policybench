@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import pandas as pd
+from policybench.saved_csv import read_csv
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN_PATH = (
@@ -83,10 +83,9 @@ class Tree:
 
 def _tree(read: Callable[[str], str]) -> Tree:
     """The reference records ``read`` returns for each repository path. The
-    references are parsed as paper_results parses them (pandas, whose float
-    parser can differ from float() in the last place), so the review sweeps'
-    exact checks hold."""
-    frame = pd.read_csv(io.StringIO(read(f"{RUN_PATH}/reference_outputs.csv")))
+    references are parsed as paper_results parses them, to the last digit, so the
+    review sweeps' exact checks hold."""
+    frame = read_csv(io.StringIO(read(f"{RUN_PATH}/reference_outputs.csv")))
     references = {
         (row.scenario_id, row.variable): float(row.value)
         for row in frame.itertuples(index=False)

@@ -1,20 +1,27 @@
 """Checks for the frozen manuscript snapshot artifacts."""
 
 import calendar
+import copy
+import csv
 import hashlib
+import io
 import json
 import os
 import re
 import stat
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from policybench.annotation_validation import validate_snapshot_audit
+from policybench.paper_results import r
 from policybench.snapshot_payload import read_run_payload
 from policybench.spec import output_group_id
+from tests import release_20261220
+from tests.test_accepted_readings_in_run import name_the_record, write_run
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_DIR = ROOT / "paper" / "snapshot" / "20260501"
@@ -297,8 +304,14 @@ def test_snapshot_source_run_payloads_match_scope():
             if row["condition"] == "no_tools"
         ]
         assert len(country_models) == expected_models
-        top_model = max(country_models, key=lambda row: row["within1pct"])
-        assert top_model["model"] == "gemini-4-hydrogen"
+        # The run's own summary gives each model's rate too, and so the same first one.
+        label = manifest["source_run_labels"][country]
+        run_dir = ROOT / manifest["source_run_artifacts"][label]["path"]
+        summary = pd.read_csv(run_dir / "analysis/summary_by_model.csv")
+        rates = dict(zip(summary["model"], 100 * summary["weighted_within_1pct"]))
+        assert {row["model"]: row["within1pct"] for row in country_models} == (
+            pytest.approx(rates)
+        )
 
 
 def test_snapshot_serving_configuration_matches_frozen_roster():
@@ -553,6 +566,33 @@ def test_freezer_full_row_hash_normalizes_empty_values_and_text_whitespace(
     assert evidence["source_rows_sha256"] == evidence["frozen_rows_sha256"]
 
 
+def test_the_row_check_reads_the_run_with_the_reader_its_caller_names(tmp_path):
+    from policybench.saved_csv import read_csv
+    from scripts.freeze_snapshot import _run_state_prediction_evidence
+
+    run_state_path = tmp_path / "run" / "run_state.json"
+    run_state_path.parent.mkdir()
+    run_state_path.write_text("{}")
+    source_path = run_state_path.with_name("predictions.csv")
+    # pandas' own reader makes this number 101.00000000000003.
+    source_path.write_text(
+        "model,scenario_id,variable,prediction,explanation,raw_response,"
+        "provider_resolved_model,prompt_tokens,completion_tokens,error\n"
+        "example-model,scenario_000,snap,101.00000000000001,why,raw,x,10,20,\n"
+    )
+    exact = read_csv(source_path, low_memory=False)
+    loose = pd.read_csv(source_path, low_memory=False)
+
+    def kind(frozen, *read):
+        found = _run_state_prediction_evidence(
+            run_state_path, frozen, "example-model", *read
+        )
+        return found["kind"]
+
+    assert kind(exact) == kind(loose, pd.read_csv) == "run_state"
+    assert kind(loose) == kind(exact, pd.read_csv) == "registry"
+
+
 def test_freezer_accepts_v3_fingerprint_and_compares_repair_rounds(tmp_path):
     from scripts.freeze_snapshot import (
         SUPPORTED_TREATMENT_FINGERPRINT_VERSIONS,
@@ -646,59 +686,21 @@ def test_snapshot_copied_artifacts_match_source_runs():
 
 
 def test_snapshot_deviation_audit_annotations_are_complete_and_final():
-    # Release 20261006: release 20260930's counts (annotated 7,860; exact
-    # misses 7,856; below full bounded score 9,967; unannotated 2,107;
-    # llm_error 7,208 and parse_contract_failure 652) less the rows on the
-    # eight outputs it excludes. On those outputs release 20260930 had 368
-    # scored rows (8 outputs x 46 models), all below full bounded score; 333
-    # had a legacy threshold score below 1, all exact misses and all
-    # annotated (325 llm_error, 8 parse_contract_failure), and 35 did not.
-    # Release 20261010: Claude Haiku 5.5's rows join, and the outputs the
-    # 2026-10-06 rulings and the engine upgrade exclude leave the universe
-    # while the ones it regenerates return (release 20261006: annotated 7,527,
-    # below full bounded score 9,599, llm_error 6,883, parse failures 644).
-    # Release 20261014: Gemini 4 Argon's and Muse Spark 1.3's rows join on
-    # unchanged references and exclusions (262 annotated misses, all LLM
-    # errors since both rows parsed every answer, and 111 more unannotated
-    # rows below full bounded score; release 20261013: 8,503 annotated,
-    # 10,721 below full bounded score, llm_error 7,834).
-    # Release 20261027: GPT-6.1 Terra's rows join (96 annotated misses, all
-    # LLM errors since it parsed every answer), and the move to
-    # policyengine-us 2.60.0 changes four scored references, which adds 189
-    # incumbent misses (192 on the four outputs, less 3 that now match);
-    # release 20261014: 8,765 annotated, 11,094 below full bounded score,
-    # llm_error 8,096.
-    # Release 20261111: Claude Fable 5.2's rows join (91 annotated misses, all
-    # LLM errors since it parsed every answer, and 90 more unannotated rows
-    # below full bounded score), and decision d2180 excludes scenario_122's
-    # state refundable credits, which takes 9 incumbent annotated misses out
-    # of the universe (8 LLM errors and 1 parse failure; no other row on that
-    # output was below full bounded score); release 20261027: 9,050
-    # annotated, 11,457 below full bounded score, llm_error 8,381.
-    # Release 20261219: GPT-6.3 Astra joins (59 models), references move to
-    # policyengine-us 2.238.19 (077 LA SNAP -> $288, 095 NJ credits -> $265.60),
-    # and 93 additional outputs are excluded from scoring (143 total, 1,841
-    # scored outputs per model).
-    # Release 20261220: Gemini Helium joins (60 models, 34 scored misses) and
-    # references move to policyengine-us 2.239.12 (100 MT TANF -$1.00 within
-    # tolerance, giving Claude Fable 5.2 and GPT-6 Astra exact credit; net +32
-    # annotated misses and +57 unannotated rows below full bounded score).
+    # The counts that the paper states, which paper_results reads from the payload.
     expected_audit_counts = {
         "us": {
-            "annotated": 6_512,
-            "exact_misses": 6_509,
-            "annotated_exact_misses": 6_509,
-            "annotated_exact_hits": 3,
-            "below_full_bounded_score": 8_659,
-            "unannotated_below_full_bounded_score": 2_147,
+            "annotated": r.audit_annotated_row_count,
+            "exact_misses": r.exact_match_miss_count,
+            "annotated_exact_misses": r.annotated_exact_miss_count,
+            "annotated_exact_hits": r.annotated_exact_hit_count,
+            "below_full_bounded_score": (
+                r.audit_annotated_row_count
+                + r.unannotated_below_full_bounded_score_count
+            ),
+            "unannotated_below_full_bounded_score": (
+                r.unannotated_below_full_bounded_score_count
+            ),
         }
-    }
-    expected_sources = {
-        "us": {
-            "llm_error": 5_855,
-            "parse_contract_failure": 576,
-            "budget_exhausted_at_ceiling": 81,
-        },
     }
 
     manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())
@@ -774,10 +776,193 @@ def test_snapshot_deviation_audit_annotations_are_complete_and_final():
             on=["model", "scenario_id", "variable"],
             how="left",
         )
-        assert (
-            audited["failure_source"].value_counts().to_dict()
-            == expected_sources[country]
+        # The class each annotated row carries in the payload too.
+        expected_sources = Counter(
+            row["failureSource"]
+            for *_, row in prediction_rows
+            if row["thresholdScore"] < 100
         )
+        assert audited["failure_source"].value_counts().to_dict() == expected_sources
+        assert set(expected_sources) <= {
+            "llm_error",
+            "parse_contract_failure",
+            "budget_exhausted_at_ceiling",
+        }
+
+
+NO_ANSWER = "parse_contract_failure"
+AT_CEILING = "budget_exhausted_at_ceiling"
+
+
+def _by_key(rows: list[dict]) -> dict[tuple[str, str, str], tuple[str, str]]:
+    """Each annotated row's class, by model, household and output."""
+    return {
+        (row["model"], row["scenario_id"], row["variable"]): (
+            row["failure_source"],
+            row["failure_subtype"],
+        )
+        for row in rows
+    }
+
+
+def _class_problems(rows, notes, decisions, last, reopened, answers, exhausted):
+    """Each annotated row whose class isn't what stands beneath it.
+
+    ``rows`` and ``last`` are _by_key of this release's annotations and of the last
+    release's. ``notes`` has each case's own class, which its verdict gave,
+    ``decisions`` the class that a developer gave it, and ``reopened`` the cases that a
+    judge has read since the last release. ``answers`` has, for each row, whether the
+    model gave an answer, and ``exhausted`` the rows whose run records that every try
+    ended at the output limit.
+
+    A row without an answer has one of the two classes for that, by its run. Every
+    other row has its case's class, a decision's before the verdict's: a verdict that
+    calls the whole case unreadable leaves its answered rows llm_error. On a case that
+    nobody has read or decided since, it has the last release's, subtype included."""
+    problems = []
+    for key, own in rows.items():
+        case = key[1:]
+        if not answers[key]:
+            want, own = AT_CEILING if key in exhausted else NO_ANSWER, own[0]
+        elif case in decisions:
+            want = decisions[case]
+        else:
+            unreadable = notes[case] in (NO_ANSWER, AT_CEILING)
+            want = "llm_error" if unreadable else notes[case]
+            if own[0] == want and case not in reopened:
+                want = last.get(key)
+            else:
+                own = own[0]
+        if own != want:
+            problems.append((*key, own, want))
+    return problems
+
+
+def _annotation_rows(raw: bytes) -> list[dict]:
+    return list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline="")))
+
+
+def test_each_annotated_row_has_the_class_of_what_stands_beneath_it():
+    """Row by row: the payload has the annotation's class, and the annotation has the
+    decision's, the verdict's or, on a case that nobody read again, the last
+    release's (_class_problems)."""
+    folder = f"{release_20261220.ANNOTATIONS}/us_"
+    raw = {
+        name: (ANNOTATIONS_DIR / f"us_{name}").read_bytes()
+        for name in (
+            "audit_row_annotations.csv",
+            "case_notes.csv",
+            "adjudications.json",
+        )
+    }
+    rows = _by_key(_annotation_rows(raw["audit_row_annotations.csv"]))
+    last = _by_key(
+        _annotation_rows(release_20261220.blob(f"{folder}audit_row_annotations.csv"))
+    )
+    notes = {
+        (note["scenario_id"], note["variable"]): note["case_failure_sources"]
+        for note in _annotation_rows(raw["case_notes.csv"])
+    }
+    decisions = {
+        (entry["scenario_id"], entry["variable"]): (
+            entry["adjudicated_failure_source"],
+            entry["adjudicated_failure_subtype"],
+        )
+        for entry in json.loads(raw["adjudications.json"])["adjudications"]
+    }
+    reopened = {
+        tuple(verdict["case_id"].split("__")[1:])
+        for path in (ROOT / "docs").glob("*/judge_provenance.json")
+        for verdict in json.loads(path.read_text())["verdicts"]
+        if verdict["judged_at_utc"][:10] > release_20261220.DATE
+    }
+    manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())
+    run = manifest["source_run_artifacts"][manifest["source_run_labels"]["us"]]
+    recorded = pd.read_csv(
+        ROOT / run["path"] / "predictions.csv.gz",
+        usecols=["model", "scenario_id", "variable", "failure_source"],
+        dtype=str,
+    )
+    recorded = recorded[recorded["failure_source"] == AT_CEILING]
+    keys = ["model", "scenario_id", "variable"]
+    exhausted = set(recorded[keys].itertuples(index=False, name=None))
+    published = {
+        (model, scenario, variable): row
+        for scenario, outputs in _snapshot_country_payloads(manifest)["us"][
+            "scenarioPredictions"
+        ].items()
+        for variable, models in outputs.items()
+        for model, row in models.items()
+    }
+    shown = {
+        key: (row["failureSource"], row["failureSubtype"])
+        for key, row in published.items()
+        if row["thresholdScore"] < 100 and row.get("scored") is not False
+    }
+    assert shown.items() <= rows.items()
+    answers = {key: published[key]["prediction"] is not None for key in rows}
+    problems = _class_problems(
+        rows, notes, decisions, last, reopened, answers, exhausted
+    )
+    assert not problems, problems[:5]
+
+
+def _MOCK_classes() -> dict:
+    """MOCK: six cases, of each kind that _class_problems tells apart."""
+    rows = {
+        ("m", "decided", "x"): ("llm_error", "taxable_income_or_deductions"),
+        ("n", "decided", "x"): (NO_ANSWER, "missing_output"),
+        ("m", "reopened", "x"): ("llm_error", "any"),
+        ("m", "unreadable", "x"): ("llm_error", "any"),
+        ("n", "unreadable", "x"): (AT_CEILING, "missing_output"),
+        ("m", "kept", "x"): ("prompt_ambiguity", "same"),
+        ("m", "kept_unreadable", "x"): ("llm_error", "same"),
+    }
+    return {
+        "rows": rows,
+        "notes": {
+            ("decided", "x"): "llm_error",
+            ("reopened", "x"): "llm_error",
+            ("unreadable", "x"): NO_ANSWER,
+            ("kept", "x"): "prompt_ambiguity",
+            ("kept_unreadable", "x"): NO_ANSWER,
+        },
+        "decisions": {("decided", "x"): ("llm_error", "taxable_income_or_deductions")},
+        "last": {key: rows[key] for key in rows if key[1].startswith("kept")},
+        "reopened": {("reopened", "x"), ("unreadable", "x")},
+        "answers": {key: key[0] == "m" for key in rows},
+        "exhausted": {("n", "unreadable", "x")},
+    }
+
+
+@pytest.mark.parametrize("key", _MOCK_classes()["rows"], ids="-".join)
+def test_a_row_with_another_class_is_a_problem(key):
+    """MOCK: a row's source changed, and its subtype where one is known. The payload
+    would have the same change, so only what stands beneath the row can tell."""
+    classes = _MOCK_classes()
+    assert _class_problems(**classes) == []
+    source, subtype = classes["rows"][key]
+    changed = [(NO_ANSWER if key[0] == "m" else "llm_error", subtype)]
+    changed.append(("reference_engine_defect", subtype))
+    if key[1] in ("decided", "kept", "kept_unreadable") and key[0] == "m":
+        changed.append((source, "other"))
+    if source in (NO_ANSWER, AT_CEILING):
+        changed.append((NO_ANSWER if source == AT_CEILING else AT_CEILING, subtype))
+    for other in changed:
+        classes = copy.deepcopy(_MOCK_classes())
+        classes["rows"][key] = other
+        assert [said[:3] for said in _class_problems(**classes)] == [key], other
+
+
+@pytest.mark.parametrize("case", ["decided", "reopened", "kept"])
+def test_a_case_with_another_class_is_a_problem(case):
+    """MOCK: the case's class changed beneath rows that stay."""
+    classes = _MOCK_classes()
+    if case == "decided":
+        classes["decisions"][case, "x"] = ("prompt_ambiguity", "same")
+    else:
+        classes["notes"][case, "x"] = "reference_engine_defect"
+    assert [said[:3] for said in _class_problems(**classes)] == [("m", case, "x")]
 
 
 def test_snapshot_audit_annotations_have_no_orphan_rows():
@@ -954,26 +1139,45 @@ def test_manifest_names_the_build_the_households_came_from():
     modules = {entry["module"] for entry in upgrade["fix_modules"]}
     conventions = {m for m in modules if m.startswith("latest_c_")}
     base_modules = {"latest_conventions.py", "latest_md_local_output_scope.py"}
-    if upgrade["builder"] in freeze_snapshot.UPGRADE_BUILDERS:
+    if freeze_snapshot.upgrade_builder_folder(upgrade) is not None:
         assert modules - conventions == base_modules | (
             freeze_snapshot.UPGRADE_SUPPORT_MODULES
         )
         earlier = [u for u in upgrades[:-1] if STATED_HOURS in u["builder"]]
         assert earlier
-        assert conventions == {
+        inherited = {
             e["module"]
             for e in earlier[-1]["fix_modules"]
             if e["module"].startswith("latest_c_")
         }
+        assert len(inherited) == 9 and inherited <= conventions
+        # A later upgrade may add conventions, each in an upgrade audit's fixes/.
+        assert all(
+            re.fullmatch(
+                r"reference_audit/[\d-]+-engine-upgrade/fixes/"
+                + re.escape(e["module"]),
+                e["path"],
+            )
+            for e in upgrade["fix_modules"]
+            if e["module"] in conventions - inherited
+        )
     else:
         assert modules - conventions == base_modules
         assert STATED_HOURS in upgrade["builder"]
-    assert len(conventions) == 9
+        assert len(conventions) == 9
+    convention_count = freeze_snapshot.NUMBER_WORDS[len(conventions)]
+    whole, other = freeze_snapshot.references_beside_the_engines()
+    source = (
+        freeze_snapshot.reference_source_phrase(
+            other, refresh["policyengine_us_version"], whole
+        )
+        if whole or other
+        else "computes each scored reference output with"
+    )
     assert (
-        "PolicyBench computes each scored reference output with "
-        "policyengine_us.Simulation from policyengine-us "
+        f"PolicyBench {source} policyengine_us.Simulation from policyengine-us "
         f"{refresh['policyengine_us_version']}, using the household's own "
-        "listed inputs, the nine publication conventions, the Maryland "
+        f"listed inputs, the {convention_count} publication conventions, the Maryland "
         "output-scope adapter and the scenario builder's stated-hours alias, as "
         "the reference sidecar's engine_upgrade revision pins them "
         f"(fix_modules, builder); policyengine.py {refresh['policyengine_version']} "
@@ -987,14 +1191,19 @@ def test_manifest_names_the_build_the_households_came_from():
     assert "outputs were generated with policyengine.py" not in note
     # The paper guide states both builds from the same records, and what each
     # scored reference depends on.
+    # The guide is typed, so a reference that the engine doesn't give shows its words.
     guide = re.sub(r"\s+", " ", (ROOT / "docs" / "paper.md").read_text())
-    assert (
-        "PolicyBench computes each scored reference with "
+    from policybench.paper_results import PaperResults
+
+    sentence = (
+        f"PolicyBench {PaperResults().reference_source_phrase} "
         "`policyengine_us.Simulation` from the household's own listed inputs, "
-        "the nine publication conventions, the Maryland output-scope adapter and "
+        f"the {convention_count} publication conventions, the Maryland output-scope "
+        "adapter and "
         "the scenario builder's stated-hours alias, as the reference sidecar's "
         "`engine_upgrade` revision pins them (`fix_modules`, `builder`)"
-    ) in guide
+    )
+    assert sentence in guide, f"docs/paper.md should say: {sentence}"
     assert f"build {refresh['policyengine_us_data_build_id']}, from the" in guide
     assert f"policyengine.py {refresh['policyengine_version']} bundle" in guide
     assert f"({households['policyengine_us_data_build_id']})" in guide
@@ -1352,6 +1561,62 @@ def test_MOCK_a_later_upgrades_pins_are_its_committed_bytes(
             freeze_snapshot.read_reference_engine_setup()
 
 
+@pytest.mark.parametrize(
+    ("folder", "sha256", "listed", "message"),
+    [
+        ("own", "2" * 64, True, None),
+        ("first", "2" * 64, True, f"not the bytes committed at {UPGRADE_FIXES}/"),
+        ("another", "2" * 64, True, "names path"),
+        ("own", "3" * 64, True, "pins sha256 '3333"),
+        # The next upgrade inherits what this one added, or it is refused.
+        ("own", "2" * 64, False, "is not the earlier upgrade's pin it inherits"),
+    ],
+)
+def test_MOCK_a_later_upgrade_may_add_conventions_in_its_own_folder(
+    tmp_path, monkeypatch, folder, sha256, listed, message
+):
+    """MOCK: a convention an upgrade adds sits in its own audit's fixes/, at the
+    committed bytes, and counts. The upgrade after it keeps the same pin."""
+    from scripts import freeze_snapshot
+
+    own = freeze_snapshot.UPGRADE_BUILDER.split("/scripts/")[0]
+    path = f"{own}/fixes/latest_c_MOCK.py"
+    real = freeze_snapshot.committed_sha256
+    monkeypatch.setattr(
+        freeze_snapshot,
+        "committed_sha256",
+        lambda asked: "2" * 64 if asked == path else real(asked),
+    )
+    entry = {
+        "module": "latest_c_MOCK.py",
+        "path": {
+            "own": path,
+            "first": f"{UPGRADE_FIXES}/latest_c_MOCK.py",
+            "another": "reference_audit/2026-09-22/fixes/latest_c_MOCK.py",
+        }[folder],
+        "sha256": sha256,
+    }
+    adds, after = _MOCK_later_upgrade(), _MOCK_later_upgrade()
+    adds["fix_modules"].append(entry)
+    if listed:
+        after["fix_modules"].append(dict(entry))
+    sidecar = tmp_path / "MOCK_reference_outputs.csv.meta.json"
+    monkeypatch.setattr(freeze_snapshot, "REFERENCE_META_SOURCE", sidecar)
+    first = [_MOCK_engine_upgrade(), adds]
+    if message is None:
+        for revisions in (first, [*first, after]):
+            sidecar.write_text(json.dumps({"revisions": revisions}))
+            assert freeze_snapshot.read_reference_engine_setup() == {
+                "convention_count": 10,
+                "output_scope_adapter_count": 1,
+            }
+    else:
+        revisions = first if listed else [*first, after]
+        sidecar.write_text(json.dumps({"revisions": revisions}))
+        with pytest.raises(SystemExit, match=re.escape(message)):
+            freeze_snapshot.read_reference_engine_setup()
+
+
 def test_the_published_upgrades_pins_are_their_committed_bytes():
     """On the release's own sidecar: every engine_upgrade revision's modules,
     at their (stated or implied) paths, are the committed bytes."""
@@ -1363,9 +1628,9 @@ def test_the_published_upgrades_pins_are_their_committed_bytes():
     sidecar = json.loads((run_dir / "reference_outputs.csv.meta.json").read_text())
     upgrades = [r for r in sidecar["revisions"] if r["kind"] == "engine_upgrade"]
     for index, upgrade in enumerate(upgrades):
-        inherits = upgrade.get("builder") in freeze_snapshot.UPGRADE_BUILDERS
+        folder = freeze_snapshot.upgrade_builder_folder(upgrade)
         freeze_snapshot.verify_fix_module_pins(
-            upgrade["fix_modules"], upgrades[:index] if inherits else []
+            upgrade["fix_modules"], upgrades[:index] if folder else [], folder
         )
         freeze_snapshot.verify_regeneration_target_pins(upgrade)
 
@@ -2316,6 +2581,17 @@ def test_app_clean_preserves_the_tracked_serving_configuration():
     assert "src/paperSnapshot.json" not in clean_command
 
 
+def scored_reference_in(run_dir: Path) -> pd.DataFrame:
+    """The run's scored reference: every row of its file but the excluded ones, of
+    which there may be none."""
+    from policybench.reference_exclusions import scored_reference_for
+
+    path = run_dir / "reference_outputs.csv"
+    scored, exclusions = scored_reference_for(path)
+    assert len(scored) + len(exclusions) == len(pd.read_csv(path))
+    return scored
+
+
 def test_manuscript_bootstrap_point_estimates_reproduce_model_stats():
     """The manuscript's uncertainty tables score the same outputs as the board.
 
@@ -2325,8 +2601,7 @@ def test_manuscript_bootstrap_point_estimates_reproduce_model_stats():
     Its point estimate for every model must equal the published exact score;
     a reference that still carried the excluded outputs would not.
     """
-    from policybench.analysis import bootstrap_headline_cis
-    from policybench.reference_exclusions import scored_reference_for
+    from policybench.analysis import accepted_readings_in_run, bootstrap_headline_cis
     from policybench.spec import get_output_ids
 
     manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())
@@ -2340,9 +2615,7 @@ def test_manuscript_bootstrap_point_estimates_reproduce_model_stats():
             frame["scenario_id"] = frame["scenario_id"].astype(str)
             return frame
 
-        scored, exclusions = scored_reference_for(run_dir / "reference_outputs.csv")
-        assert len(exclusions) > 0
-        reference = headline_only(scored)
+        reference = headline_only(scored_reference_in(run_dir))
         predictions = headline_only(
             pd.read_csv(
                 run_dir / "predictions.csv.gz",
@@ -2357,7 +2630,13 @@ def test_manuscript_bootstrap_point_estimates_reproduce_model_stats():
             )
         )
         cis = bootstrap_headline_cis(
-            reference, predictions, market, country=country, metric="exact", n_boot=20
+            reference,
+            predictions,
+            market,
+            country=country,
+            metric="exact",
+            n_boot=20,
+            accepted=accepted_readings_in_run(run_dir, reference, predictions),
         )
         published = {
             row["model"]: row["exact"]
@@ -2369,27 +2648,84 @@ def test_manuscript_bootstrap_point_estimates_reproduce_model_stats():
             assert point * 100 == pytest.approx(published[model], abs=1e-6), model
 
 
+def recomputed_impact_summary(run_dir: Path) -> pd.DataFrame:
+    """The legacy impact summary from a run folder's own files, scored as the board
+    is: without the excluded outputs, and on the accepted readings if it has any."""
+    from policybench.analysis import accepted_readings_in_run
+    from scripts import freeze_snapshot
+
+    scored = scored_reference_in(run_dir)
+    predictions = pd.read_csv(run_dir / "predictions.csv.gz")
+    return freeze_snapshot.household_impact_summary_by_model(
+        scored,
+        predictions,
+        accepted=accepted_readings_in_run(run_dir, scored, predictions),
+    )
+
+
+def assert_same_summary(frozen: pd.DataFrame, expected: pd.DataFrame) -> None:
+    pd.testing.assert_frame_equal(
+        frozen.sort_values("model").reset_index(drop=True),
+        expected.sort_values("model").reset_index(drop=True),
+        check_exact=False,
+        atol=1e-9,
+    )
+
+
 def test_frozen_impact_summaries_score_the_scored_reference():
     """The legacy impact summary (run dir and top-level copy) must be computed
     on the scored reference, like every other published metric."""
-    from policybench.reference_exclusions import scored_reference_for
-    from scripts import freeze_snapshot
-
     manifest = json.loads((SNAPSHOT_DIR / "manifest.json").read_text())
     for country, run_label in manifest["source_run_labels"].items():
         run_dir = ROOT / manifest["source_run_artifacts"][run_label]["path"]
-        scored, exclusions = scored_reference_for(run_dir / "reference_outputs.csv")
-        assert exclusions
-        predictions = pd.read_csv(run_dir / "predictions.csv.gz")
-        expected = freeze_snapshot.household_impact_summary_by_model(
-            scored, predictions
-        )
         frozen = pd.read_csv(run_dir / "analysis" / "impact_summary_by_model.csv")
         top_level = pd.read_csv(SNAPSHOT_DIR / f"{country}_impact_summary_by_model.csv")
-        pd.testing.assert_frame_equal(
-            frozen.sort_values("model").reset_index(drop=True),
-            expected.sort_values("model").reset_index(drop=True),
-            check_exact=False,
-            atol=1e-9,
-        )
+        assert_same_summary(frozen, recomputed_impact_summary(run_dir))
         pd.testing.assert_frame_equal(top_level, frozen)
+
+
+@pytest.mark.parametrize("excluded", [0, 1])
+@pytest.mark.parametrize("readings", [True, False])
+def test_the_summary_check_fits_every_kind_of_run(
+    tmp_path, monkeypatch, readings, excluded
+):
+    """The check above on the file the freeze writes for a MOCK run, with accepted
+    readings and without, and with an excluded output and with none."""
+    from policybench.reference_exclusions import load_reference_exclusions
+    from scripts import freeze_snapshot
+
+    run = write_run(tmp_path, 1)
+    if not readings:
+        (run / "reference_readings.json").unlink()
+        name_the_record(run)
+    if not excluded:
+        (run / "reference_exclusions.json").write_text('{"exclusions": []}')
+    assert len(load_reference_exclusions(run)) == excluded
+    predictions = pd.read_csv(run / "predictions.csv")
+    predictions.to_csv(run / "predictions.csv.gz", index=False)
+    (run / "data.json").write_text('{"modelStats": []}')
+
+    def analyze(command, **_):
+        """Stands in for the analyze command, whose tables this test never reads."""
+        folder = Path(command[command.index("-o") + 1])
+        columns = "model,bounded_score,amount_accuracy,participation_accuracy\n"
+        for name in ("metrics", "summary_by_model", "summary_by_variable"):
+            (folder / f"{name}.csv").write_text(columns)
+        (folder / "usage_summary.csv").write_text(columns)
+
+    monkeypatch.setattr(freeze_snapshot, "RUN_DEST", run)
+    monkeypatch.setattr(freeze_snapshot.subprocess, "run", analyze)
+    monkeypatch.setattr(
+        freeze_snapshot, "render_markdown_report", lambda tables, **_: ""
+    )
+    freeze_snapshot.regenerate_analysis(run / "analysis")
+    frozen = pd.read_csv(run / "analysis" / "impact_summary_by_model.csv")
+    assert_same_summary(frozen, recomputed_impact_summary(run))
+    # Scoring every answer against the reference gives another summary, and only
+    # for the run with readings.
+    alone = freeze_snapshot.household_impact_summary_by_model(
+        scored_reference_in(run), predictions
+    )
+    score = "mean_impact_score"
+    same = frozen.set_index("model")[score] - alone.set_index("model")[score]
+    assert bool(same.abs().max() < 1e-9) != readings

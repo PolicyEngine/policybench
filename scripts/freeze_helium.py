@@ -1064,6 +1064,8 @@ def incumbent_evidence(
     routed model, even when merge_serving retains its published evidence.
     Use the original input pins from #329 and check against this stage.
     """
+    import pandas as pd
+
     model = "ergo-1.0"
     pin = json.loads(driver.base_commit_blob(Path("docs/ergo/input_pins.json")))[
         "inputs"
@@ -1086,7 +1088,7 @@ def incumbent_evidence(
         f"{model} treatment differs from the base",
     )
     validate_treatment(freezer, state, path, scenarios)
-    check = freezer._run_state_prediction_evidence(path, rows, model)
+    check = freezer._run_state_prediction_evidence(path, rows, model, pd.read_csv)
     driver.require(
         check["kind"] == "run_state", f"{model} predictions differ from the stage"
     )
@@ -1864,7 +1866,7 @@ def main(argv: list[str] | None = None) -> None:
         verify_fingerprint_fields(freezer, state, state_path)
         validate_treatment(freezer, state, state_path, source_us / "scenarios.csv")
         evidence = freezer._run_state_prediction_evidence(
-            state_path, staged_rows, model
+            state_path, staged_rows, model, pd.read_csv
         )
         if evidence["kind"] != "run_state":
             raise SystemExit(

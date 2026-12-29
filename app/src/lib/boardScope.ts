@@ -22,3 +22,16 @@ export function modelPageHref(
   if (isCurrentBoard(versionId, liveVersionId)) return path;
   return `${path}?dataset=${encodeURIComponent(versionId)}`;
 }
+
+/**
+ * The hero's note on an archived board: which one it is, what its registry line
+ * says of it, and the way back.
+ */
+export function archivedBoardSentences(
+  versionId: string,
+  description: string | null,
+  liveVersionId: string,
+): string {
+  const about = description ? ` ${description.replace(" - ", ", ")}.` : "";
+  return `You are viewing an earlier board, v${versionId}.${about} Pick v${liveVersionId} in the dataset menu for the current one.`;
+}

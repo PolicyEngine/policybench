@@ -19,19 +19,19 @@ export const HEATMAP_METRICS: HeatmapMetric[] = [
     id: "exact",
     label: "Exact match",
     description:
-      "Amounts must be within one currency unit of the reference. Eligibility flags must match exactly.",
+      "Amounts must be within one currency unit of the accepted amount the model is scored on. Eligibility flags must match exactly.",
   },
   {
     id: "within1pct",
     label: "Within 1%",
     description:
-      "Amounts must be within 1% of the reference, or within one currency unit when the reference is zero. Eligibility flags must match exactly.",
+      "Amounts must be within 1% of the accepted amount the model is scored on, or within one currency unit when that amount is zero. Eligibility flags must match exactly.",
   },
   {
     id: "score",
     label: "Bounded score",
     description:
-      "Amounts earn partial credit based on relative error. A nonzero answer to a zero reference scores zero. Eligibility flags must match exactly.",
+      "Amounts earn partial credit based on relative error from the accepted amount the model is scored on. A nonzero answer scores zero when that amount is zero. Eligibility flags must match exactly.",
   },
 ];
 

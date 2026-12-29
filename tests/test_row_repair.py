@@ -120,7 +120,10 @@ def test_merge_row_repair_predictions_replaces_only_valid_rows(
 ) -> None:
     source_path = tmp_path / "source.csv"
     repair_path = tmp_path / "repair.csv"
-    _source_predictions().to_csv(source_path, index=False)
+    source = _source_predictions().astype({"prediction": object})
+    # A hair over $1 from $100. The merge writes this row out again.
+    source.loc[0, "prediction"] = "101.00000000000001"
+    source.to_csv(source_path, index=False)
     pd.DataFrame(
         {
             "country": ["us", "us"],
@@ -141,6 +144,8 @@ def test_merge_row_repair_predictions_replaces_only_valid_rows(
         output_dir=tmp_path / "merged",
     )
 
+    written = pd.read_csv(outputs["merged_predictions"], dtype=str)
+    assert "101.00000000000001" in set(written["prediction"])
     merged = pd.read_csv(outputs["merged_predictions"])
     repaired = merged[
         (merged["model"] == "model_a") & (merged["variable"] == "benefit")

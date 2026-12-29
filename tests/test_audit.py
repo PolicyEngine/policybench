@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -13,7 +14,9 @@ from policybench.annotation_taxonomy import (
     FAILURE_SUBTYPE_VALUES,
 )
 from policybench.audit import (
+    ACCEPTED_VALUES_NOTE,
     AUDIT_OUTPUT_SCHEMA,
+    REFERENCE_NOTES,
     _row_failure_source,
     build_audit_cases,
     collect_audit,
@@ -23,6 +26,12 @@ from policybench.audit import (
     render_case_prompt,
 )
 from policybench.judge_template import CURRENT_TEMPLATE_VERSION
+from policybench.reference_record import (
+    ANOTHER_REASON,
+    FROM_ENGINE,
+    SOURCES,
+    WHOLE_DOLLARS_CAUSE,
+)
 
 
 @pytest.fixture
@@ -170,6 +179,75 @@ def test_collect_audit_folds_verdicts_and_tracks_missing(
     assert case_rows.iloc[0]["case_failure_source"] == "llm_error"
 
 
+def _judged_against(country_dir: Path, audit_dir: Path, **against) -> dict:
+    """collect_audit's frames for a MOCK audit whose s0 case scores each model on
+    ``against``, and s1's on its reference."""
+    cases = prepare_audit(
+        country_dir, audit_dir, template_version=CURRENT_TEMPLATE_VERSION
+    )
+    for case in cases:
+        verdict = {
+            "case_failure_source": "llm_error",
+            "case_failure_subtype": "other",
+            "rationale": "MOCK.",
+            "models": [],
+        }
+        path = audit_dir / "cases" / case.case_id / "verdict.json"
+        path.write_text(json.dumps(verdict))
+    items = [case.to_manifest_row() for case in cases]
+    if against:
+        items[0]["scored_against"] = against
+    (audit_dir / "cases.jsonl").write_text(
+        "".join(json.dumps(item) + "\n" for item in items)
+    )
+    return collect_audit(country_dir, audit_dir)
+
+
+def test_collected_notes_name_the_accepted_answer_they_were_judged_against(
+    country_dir: Path, tmp_path: Path
+):
+    """Only an audit with a miss judged on another accepted answer than the reference
+    gets the columns that say what each note is about."""
+    audit = tmp_path / "audit"
+    plain = _judged_against(country_dir, audit)
+    assert list(plain["row"].columns) == [
+        "country",
+        "scenario_id",
+        "variable",
+        "model",
+        "failure_source",
+        "failure_subtype",
+        "reference_suspect",
+        "annotation",
+    ]
+    assert list(plain["case"].columns) == [
+        "country",
+        "scenario_id",
+        "variable",
+        "wrong_model_count",
+        "case_failure_source",
+        "case_failure_subtype",
+        "reference_suspect",
+        "reference_bug_hypothesis",
+        "case_annotation",
+    ]
+    for against, rows in (
+        ({"m1": "$0.00", "m2": "$0.00"}, ["", "", ""]),
+        ({"m1": "$0.00", "m2": "$90.00"}, ["", "$90.00", ""]),
+        ({"m1": "$80.00", "m2": "$90.00"}, ["$80.00", "$90.00", ""]),
+        ({"m1": "$90.00", "m2": "$90.00"}, ["$90.00", "$90.00", ""]),
+    ):
+        got = _judged_against(country_dir, audit, **against)
+        for name in ("row", "case"):
+            assert got[name][list(plain[name])].equals(plain[name])
+        assert got["row"]["model"].tolist() == ["m1", "m2", "m2"]
+        assert got["row"]["scored_against"].tolist() == rows
+        assert got["row"]["judged_reference"].tolist() == ["$0.00", "$0.00", "$300.00"]
+        named, other = got["case"]["case_scored_against"]
+        assert json.loads(named) == against and other == ""
+        assert got["case"]["case_judged_reference"].tolist() == ["$0.00", "$300.00"]
+
+
 def test_collect_audit_rejects_invalid_failure_source(
     country_dir: Path, tmp_path: Path
 ):
@@ -233,6 +311,115 @@ def test_reference_derivation_reaches_the_prompt(tmp_path: Path):
     assert "HOW POLICYENGINE DERIVED THE REFERENCE" in render_case_prompt(
         case, template_version=CURRENT_TEMPLATE_VERSION
     )
+
+
+@pytest.mark.parametrize("derived", [True, False])
+def test_the_judge_is_told_when_the_engines_run_does_not_give_a_reference(
+    country_dir: Path, derived: bool
+):
+    """A correction the engine gives too keeps the prompt every other case has."""
+    if derived:
+        folder = country_dir.parent / "annotations"
+        folder.mkdir()
+        pd.DataFrame(
+            [
+                {"scenario_id": s, "variable": "snap", "explanation": "MOCK reasons."}
+                for s in ("s0", "s1")
+            ]
+        ).to_csv(folder / "us_case_reference_explanations.csv", index=False)
+
+    def prompts() -> dict[str, str]:
+        return {
+            case.scenario_id: render_case_prompt(
+                case, template_version=CURRENT_TEMPLATE_VERSION
+            )
+            for case in build_audit_cases(country_dir)
+        }
+
+    plain = prompts()
+    change = {
+        "variable": "snap",
+        "frozen": 1.0,
+        "previous": 1.0,
+        "basis": "MOCK basis of one reference.",
+        "cause": "MOCK",
+        "authorities": ["MOCK law"],
+    }
+    changed = [
+        {**change, "scenario_id": "s0", "regenerated": 0.0, "engine_value": 40.0},
+        {**change, "scenario_id": "s1", "regenerated": 300.0},
+    ]
+    (country_dir / "reference_outputs.csv.meta.json").write_text(
+        json.dumps({"revisions": [{"kind": "engine_upgrade", "changed": changed}]})
+    )
+    told = prompts()
+    assert told["s1"] == plain["s1"]
+    # The value isn't PolicyEngine's, so the heading doesn't say that it is.
+    assert "\nPOLICYENGINE REFERENCE VALUE: $0.00" in plain["s0"]
+    assert "\nREFERENCE VALUE: $0.00" in told["s0"]
+    assert "POLICYENGINE REFERENCE VALUE" not in told["s0"]
+    trace = "(generated from the engine's computation trace)"
+    assert (trace in plain["s0"]) == derived
+    assert trace not in told["s0"]
+    reason = "\nThe reason: MOCK basis of one reference.\n"
+    assert (
+        "the reference and PolicyEngine differ here, for the reason below."
+        in (told["s0"])
+    )
+    # The reason is this reference's own. Nothing says that the law is, for the group.
+    assert reason in told["s0"] and "the law" not in REFERENCE_NOTES[ANOTHER_REASON]
+    assert ("HOW THE REFERENCE WAS DERIVED:\nMOCK reasons." in told["s0"]) == derived
+    held = [case.to_manifest_row() for case in build_audit_cases(country_dir)]
+    assert [row.get("reference_source") for row in held] == [ANOTHER_REASON, None]
+    basis = [change["basis"], None]
+    assert [row.get("reference_basis") for row in held] == basis
+    # The engine gives one worked out from the question's whole dollars too, from what
+    # the model saw. Its own basis follows as well: it can say more than that.
+    changed[0]["cause"] = WHOLE_DOLLARS_CAUSE
+    (country_dir / "reference_outputs.csv.meta.json").write_text(
+        json.dumps({"revisions": [{"kind": "engine_upgrade", "changed": changed}]})
+    )
+    whole = prompts()
+    assert whole["s1"] == plain["s1"]
+    told = "WHERE THIS REFERENCE COMES FROM: the whole dollars that the question shows."
+    assert told in whole["s0"] and reason in whole["s0"]
+    assert "PolicyEngine gives the same amount when it gets the same" in whole["s0"]
+    assert trace not in whole["s0"]
+    held = [case.to_manifest_row() for case in build_audit_cases(country_dir)]
+    assert [row.get("reference_source") for row in held] == ["whole dollars", None]
+
+
+def test_every_source_but_the_engines_own_run_has_a_note_for_the_judge():
+    assert REFERENCE_NOTES.keys() == set(SOURCES) - {FROM_ENGINE}
+
+
+def test_the_judge_is_told_how_several_answers_are_scored():
+    """The rule is one set of answers for the whole household, and a table, a rounding
+    or SNAP's October amounts can be the only reason for several."""
+    for words in (
+        "a printed table or a rounding that gives another amount",
+        "SNAP's amounts from October 2026, which count beside the earlier ones",
+        "one combination of readings for the whole household",
+        "the highest weighted exact-match rate",
+        "the one in its selected combination. Diagnose the answer against that value.",
+    ):
+        assert words in ACCEPTED_VALUES_NOTE
+    assert "most credit" not in ACCEPTED_VALUES_NOTE
+
+
+def test_the_judge_may_report_a_reading_that_the_record_leaves_out():
+    """The note says what the record has. It can't say that every reading is in it, and
+    it tells the judge neither to pass over a doubt nor to find one."""
+    assert (
+        "If the prompt and the law support a reading that the record leaves out, "
+        "report it as prompt_ambiguity and name the reading."
+    ) in ACCEPTED_VALUES_NOTE
+    for note in (ACCEPTED_VALUES_NOTE, *REFERENCE_NOTES.values()):
+        assert not re.search(
+            r"every reading|already accepted|don't use|do not use|treat .* as correct",
+            note,
+            re.I,
+        )
 
 
 def test_binary_variable_renders_yes_no(tmp_path: Path):

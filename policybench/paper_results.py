@@ -32,13 +32,21 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 from collections import Counter
+from collections.abc import Collection
 from functools import cached_property
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
+from policybench.accepted_engines import PREFIX
+from policybench.accepted_engines import said as engines_said
+from policybench.cents import same_to_the_cent
+from policybench.output_scope import STATE_AGGREGATE
+from policybench.publication_check import checked_build, checked_form, checked_table
 from policybench.reference_exclusions import (
     ENGINE_DEFECT,
     LATER_LAW,
@@ -48,8 +56,30 @@ from policybench.reference_exclusions import (
     load_reference_exclusions,
 )
 from policybench.reference_exclusions import FILENAME as EXCLUSIONS_FILENAME
+from policybench.reference_readings import FILENAME as READINGS_FILENAME
+from policybench.reference_readings import (
+    AcceptedReadings,
+    ReferenceReadingError,
+    run_readings,
+    verify_payload_readings,
+)
+from policybench.reference_record import (
+    ANOTHER_REASON,
+    FROM_ENGINE,
+    FROM_WHOLE_DOLLARS,
+    REASONS,
+    exclusions_by_reason,
+    is_correction,
+    outputs_once,
+    recorded_source,
+    references_by_source,
+    upgrade_folders,
+)
+from policybench.reviewed_files import approved_record
+from policybench.saved_csv import read_csv
 from policybench.snapshot_payload import read_run_payload
 from policybench.spec import metric_type_for_output
+from policybench.strict_records import read_record
 
 # ``paper_results`` lives in ``policybench/``; the repo root is one level up.
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,14 +107,18 @@ RERUN_SWEEPS = UPGRADE_VERIFICATION / "rerun_sweeps.json"
 # The phrase an upgrade's recheck reason uses for an output whose recorded
 # defect the new engine fixes but whose reference rests on another one.
 FURTHER_DEFECT = "rests on a further engine defect"
+# A recheck of a new drop whose engine moved it to neither of its two values.
+DEFECT_REMAINS = "this engine still has the defect"
 # The phrase an upgrade's recheck uses for an output whose recorded defect the
 # new engine fixes but whose reference the stated facts do not decide (as an
 # earlier recheck found, e.g. scenario_080's SNAP on 2026-09-29): it stays
 # excluded for an input the prompt does not state.
 INDETERMINATE = "indeterminate on the stated facts"
 
-# Known audits, oldest first. The snapshot sidecar's last engine_upgrade
-# selects the published builder and timing record, even with a newer draft.
+# The past releases' upgrade audits, oldest first. The list is closed: a later
+# release's audit is the one its own sidecar names (PaperResults.upgrade_audits).
+# The snapshot sidecar's last engine_upgrade selects the published builder and
+# timing record, even with a newer draft.
 OCTOBER_UPGRADE_AUDITS = (
     "reference_audit/2026-10-09-engine-upgrade",
     "reference_audit/2026-10-12-engine-upgrade",
@@ -100,6 +134,22 @@ OCTOBER_UPGRADE_AUDIT = OCTOBER_UPGRADE_AUDITS[-1]
 OCTOBER_SWEEP_TIMING = (
     ROOT / OCTOBER_UPGRADE_AUDIT / "verification" / "sweep_timing.json"
 )
+
+
+# What made-up answers score, inside an upgrade audit whose outputs accept several.
+GUESSING_CONTROLS = "verification/guessing_controls.json"
+
+
+def sweep_timing_path(audit: str) -> Path:
+    """Where an upgrade audit keeps its sweep timing record."""
+    if audit == OCTOBER_UPGRADE_AUDIT:
+        return OCTOBER_SWEEP_TIMING
+    return ROOT / audit / "verification" / "sweep_timing.json"
+
+
+# The later-law root causes whose governing figure a state published. The abstract
+# says "a state published" only while every later-law exclusion is one of these.
+STATE_PUBLISHED_ROOT_CAUSES = frozenset({"la_2026_standard_deduction_unpublished"})
 
 # How the paper names each engine defect an upgrade can fix, after the audits'
 # own statements of them (reference_audit/2026-09-22/root_causes.json and
@@ -255,6 +305,73 @@ def _series(parts: list[str]) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
+# The new engine-defect exclusions whose defect the release's engine fixes, by what
+# still keeps each out.
+FIXED_UNSTATED = f"{ENGINE_DEFECT}: fixed, a fact left open"
+FIXED_FURTHER = f"{ENGINE_DEFECT}: fixed, a further defect"
+
+
+def _new_exclusion_lead(total: int, moved: int, again: int = 0, engine="") -> str:
+    """How many outputs a ruled upgrade excludes, how many changed value, and for how
+    many (``again``) the new engine gives another value than the one they keep."""
+    outputs = f"{count_word(total)} {'output' if total == 1 else 'outputs'}"
+    if again:
+        lead = (
+            _new_exclusion_lead(total, moved)
+            if moved
+            else f"The release excludes {outputs}, which "
+            f"{'keeps the value it was' if total == 1 else 'keep the values they were'}"
+            " scored on."
+        )
+        some = "each" if again == total else f"{count_word(again)} of them"
+        which = "it" if total == 1 else some
+        return f"{lead} policyengine-us {engine} gives {which} another value."
+    if not moved:
+        stayed = "value" if total == 1 else "values"
+        return f"The release excludes {outputs}, whose {stayed} stayed the same."
+    return (
+        f"The release excludes {count_word(moved)} "
+        f"{'output' if moved == 1 else 'outputs'} whose values changed and "
+        f"{count_word(total - moved)} whose values stayed the same."
+    )
+
+
+def _new_exclusion_reasons(by_reason: dict[str, int], engine: str) -> str:
+    """Why those outputs left scoring, with each reason's count where there is more
+    than one."""
+
+    def why(reason: str, count: int, prompts: str) -> str:
+        one = count == 1
+        if reason == UNLISTED_INPUT:
+            return f"{'depends' if one else 'depend'} on facts {prompts} open"
+        rests = "rests" if one else "rest"
+        defects = "a defect" if one else "defects"
+        if reason == ENGINE_DEFECT:
+            return f"{rests} on {defects} that policyengine-us {engine} still has"
+        if reason in (FIXED_UNSTATED, FIXED_FURTHER):
+            still = (
+                f"but still {why(UNLISTED_INPUT, count, prompts)}"
+                if reason == FIXED_UNSTATED
+                else f"and on {'a further one' if one else 'further ones'} it still has"
+            )
+            return f"{rests} on {defects} that policyengine-us {engine} fixes {still}"
+        return (
+            f"{rests} on law or an official amount published after the reference freeze"
+        )
+
+    if len(by_reason) == 1:
+        ((reason, count),) = by_reason.items()
+        one = count == 1
+        subject = "Its reference" if one else "Their references"
+        prompts = "the prompt leaves" if one else "the prompts leave"
+        return f"{subject} {why(reason, count, prompts)}."
+    parts = [
+        f"{count_word(count)} {why(reason, count, 'the prompts leave')}"
+        for reason, count in by_reason.items()
+    ]
+    return f"Of these, {_series(parts)}."
+
+
 def uploaded_phrase(uploaded: str, day: str) -> str:
     """When a wheel went up, as the timing sentences state it: the clock time,
     and the date too when the upload was not on ``day`` (the sweep's)."""
@@ -272,8 +389,10 @@ def count_word(n: int) -> str:
 def moves_beyond_tolerance(variable: str, before: float, after: float) -> bool:
     """Whether a value change leaves the exact-match tolerance: more than $1
     for an amount output, any change for a 0/1 flag."""
+    from policybench.analysis import within_dollars
+
     if metric_type_for_output(variable) == "amount":
-        return abs(after - before) > 1
+        return not within_dollars(before, after)[0]
     return after != before
 
 
@@ -378,9 +497,9 @@ def partition_engine_upgrade_changes(
         if key in restored:
             partition["restored"].append(change)
             continue
-        moved = abs(change["regenerated"] - change["previous"])
-        amount = metric_type_for_output(change["variable"]) == "amount"
-        beyond = moved > 1 if amount else moved > 0
+        beyond = moves_beyond_tolerance(
+            change["variable"], change["previous"], change["regenerated"]
+        )
         partition["scored_changes" if beyond else "within_tolerance"].append(change)
     if sum(len(group) for group in partition.values()) != len(changes):
         raise AssertionError(
@@ -507,8 +626,744 @@ def fixed_or_restored(ruled: int) -> str:
     return "fixed" if ruled else "restored"
 
 
+# Why a question has several accepted answers, in every place that says it.
+SEVERAL_ANSWERS_BECAUSE = (
+    "the prompt or the question leaves a fact open, because a printed table or a "
+    "rounding gives another amount than the exact rates, or because SNAP's amounts "
+    "from October 2026, published after the reference freeze, count beside the earlier "
+    "ones"
+)
+
+
+def several_answers_sentence(outputs: int, households: int) -> str:
+    """How many scored outputs accept several answers, and how a model is scored on
+    them."""
+    if not outputs:
+        return "Each scored output has one accepted answer."
+    if outputs == 1:
+        lead = "One scored output accepts several answers"
+    else:
+        where = "one household" if households == 1 else f"{households:,} households"
+        lead = f"{_sentence_count(outputs)} scored outputs in {where} accept several "
+        lead += "answers"
+    return (
+        f"{lead}, because {SEVERAL_ANSWERS_BECAUSE}. Each valid combination of "
+        "readings gives one set of answers for the household, and PolicyBench scores a "
+        "model on the set that gives it the highest weighted exact-match rate there. "
+        "Every other score keeps that set."
+    )
+
+
+GUESSING_WAYS = ("accepting", "least row", "single answers only")
+# The five made-up runs the scoring rule asks for, and what each has to say.
+GUESSES = (
+    "blank",
+    "zeros, all no",
+    "zeros, all yes",
+    "zeros, fair yes/no guesses",
+    "random amounts, fair yes/no guesses",
+)
+GUESSING_TRIALS = 1000
+
+
+# The file inside a release's upgrade audit that says which accepted answers come from a
+# state's tax table, by their place in the record of accepted answers and not by its
+# words. Facts and readings count from 0, as they do there.
+#   reference_readings_sha256  the record it is about
+#   tax_methods  [[household, fact, ["schedule", "table", ...], apart], ...]: each open
+#       fact about how a state's income tax is worked out, what each reading of it uses,
+#       and whether its table is ever more than $1 from the first reading's schedule
+#       with the other facts alike. The file says so because the record keeps one row
+#       for all combinations with the same answers, and can lack the two that show it.
+#   other_facts  {household: [fact, ...]}: each other fact that moves a state income tax
+#   unsettled  [output, ...]: the state income taxes left out because nothing public at
+#       the freeze settled what the state's tax table for the year gives. An earlier
+#       release excluded each for another reason, which its exclusion record gives.
+STATE_TABLES = "state_tables.json"
+STATE_TABLE_FIELDS = {
+    "reference_readings_sha256",
+    "tax_methods",
+    "other_facts",
+    "unsettled",
+}
+# What a way of working out a state's income tax can move by itself. A fact that moves a
+# benefit is about something else.
+STATE_OUTPUTS = {STATE_AGGREGATE, "state_refundable_credits", "local_income_tax"}
+# What it can also move, where the household deducts the state income tax it owes.
+FEDERAL_OUTPUTS = {
+    "federal_income_tax_before_refundable_credits",
+    "federal_refundable_credits",
+}
+
+
+def _is_a_states_own(entry: dict, i: int) -> bool:
+    """Whether the outputs that fact ``i`` moves can be a state tax method's. One that
+    moves a federal answer too does so through the deduction for state tax. So with
+    every other fact alike, it somewhere moves the state tax and no federal answer. The
+    federal tax table never does: it moves a state's tax only through the federal."""
+    outputs, moved = entry["outputs"], set(entry["facts"][i]["outputs"])
+    federal = moved & FEDERAL_OUTPUTS
+    if not moved <= STATE_OUTPUTS | FEDERAL_OUTPUTS or not federal <= set(outputs):
+        return False
+    if not federal:
+        return True
+    at, others = outputs.index(STATE_AGGREGATE), [outputs.index(v) for v in federal]
+    alike: dict[tuple, dict[tuple, set[float]]] = {}
+    for row in entry["rows"]:
+        picks, values = row["readings"], row["values"]
+        same = alike.setdefault((*picks[:i], *picks[i + 1 :]), {})
+        same.setdefault(tuple(values[k] for k in others), set()).add(values[at])
+    return any(len(state) > 1 for same in alike.values() for state in same.values())
+
+
+def _state_tax_methods(
+    readings: list[dict], sha256: str, named: dict
+) -> dict[tuple[str, int], tuple[list[str], bool]]:
+    """The tax methods a ``STATE_TABLES`` file names, once it fits the record: it says
+    of every fact that moves a state income tax whether it is one, and of no other."""
+    if set(named) != STATE_TABLE_FIELDS:
+        raise ValueError(f"{STATE_TABLES} needs exactly {sorted(STATE_TABLE_FIELDS)}")
+    if named["reference_readings_sha256"] != sha256:
+        raise ValueError(f"{STATE_TABLES} is about other accepted answers")
+    moves = {
+        (entry["scenario_id"], i): fact
+        for entry in readings
+        for i, fact in enumerate(entry["facts"])
+        if STATE_AGGREGATE in fact["outputs"]
+    }
+    entries = {entry["scenario_id"]: entry for entry in readings}
+    told = Counter((home, fact) for home, fact, *_ in named["tax_methods"])
+    told.update(
+        (home, i) for home, facts in named["other_facts"].items() for i in facts
+    )
+    # True and false would find facts 1 and 0.
+    unread = [place for place in told if type(place[1]) is not int]
+    if unread:
+        raise ValueError(f"{STATE_TABLES} counts a fact as {unread[:5]}, not a number")
+    methods = {(home, fact): tuple(how) for home, fact, *how in named["tax_methods"]}
+    unnamed, unknown = moves.keys() - told.keys(), told.keys() - moves.keys()
+    problems = {
+        "it leaves out these, which move a state income tax": unnamed,
+        "it names these, which move no state income tax": unknown,
+        "it names these twice": {place for place, n in told.items() if n > 1},
+        "these aren't a state's tax method, or have other readings": {
+            place
+            for place, how in methods.items()
+            if place in moves
+            and (
+                not _is_a_states_own(entries[place[0]], place[1])
+                or [type(part) for part in how] != [list, bool]
+                or len(how[0]) != len(moves[place]["readings"])
+                or how[0][0] != "schedule"
+                or set(how[0]) != {"schedule", "table"}
+            )
+        },
+    }
+    if any(problems.values()):
+        said = "; ".join(f"{k}: {sorted(v)[:5]}" for k, v in problems.items() if v)
+        raise ValueError(f"{STATE_TABLES} doesn't fit the accepted answers: {said}")
+    return methods
+
+
+def state_table_outputs(readings: list[dict], sha256: str, named: dict) -> list[str]:
+    """The households whose state income tax accepts two amounts more than $1 apart
+    where one open fact differs: whether the tax comes from the state's rate schedule,
+    as in the reference, or from its tax table. ``named`` is what a ``STATE_TABLES``
+    file says of the record ``readings``, whose file has this ``sha256``. It says of
+    which households that is so, and the rows have to agree as far as they can tell."""
+    methods = _state_tax_methods(readings, sha256, named)
+    entries = {entry["scenario_id"]: entry for entry in readings}
+    wrong = []
+    for (home, i), (ways, apart) in methods.items():
+        entry = entries[home]
+        facts, outputs = entry["facts"], entry["outputs"]
+        at = outputs.index(STATE_AGGREGATE)
+        tables = {k for k, way in enumerate(ways) if way == "table"}
+        others = facts[:i] + facts[i + 1 :]
+        # The table's row and the schedule's agree on all that the method doesn't move,
+        # and so do the rows kept in place of either.
+        still = [k for k, v in enumerate(outputs) if v not in facts[i]["outputs"]]
+        alike: dict[tuple, dict[int, float]] = {}
+        near: dict[tuple, set[float]] = {}
+        for row in entry["rows"]:
+            picks, values = row["readings"], row["values"]
+            alike.setdefault((*picks[:i], *picks[i + 1 :]), {})[picks[i]] = values[at]
+            near.setdefault(tuple(values[k] for k in still), set()).add(values[at])
+        shown = any(
+            moves_beyond_tolerance(STATE_AGGREGATE, amounts[0], amounts[k])
+            for amounts in alike.values()
+            for k in tables & amounts.keys()
+            if 0 in amounts
+        )
+        possible = any(
+            moves_beyond_tolerance(STATE_AGGREGATE, min(amounts), max(amounts))
+            for amounts in near.values()
+        )
+        # Every combination has its own row, so there is no other to know of.
+        whole = len(alike) == math.prod(len(fact["readings"]) for fact in others)
+        whole = whole and all(
+            {0, *tables} <= amounts.keys() for amounts in alike.values()
+        )
+        if apart != shown and (shown or whole or not possible):
+            wrong.append((home, i))
+    if wrong:
+        raise ValueError(
+            f"{STATE_TABLES} doesn't fit the accepted answers: whether the table is "
+            f"more than $1 from the schedule is wrong for {sorted(wrong)[:5]}"
+        )
+    found = {home for (home, _), (_, apart) in methods.items() if apart}
+    return [home for home in entries if home in found]
+
+
+def unsettled_state_tables(named: dict, excluded) -> list[str]:
+    """The households of the outputs a ``STATE_TABLES`` file calls unsettled. Each has
+    to be a state income tax among ``excluded``, and named once."""
+    outputs = [tuple(x) for x in named["unsettled"]]
+    wrong = [x for x in outputs if x not in excluded or x[1:] != (STATE_AGGREGATE,)]
+    if wrong or len(outputs) != len(set(outputs)):
+        raise ValueError(f"{STATE_TABLES} doesn't fit the release: {wrong[:5]}")
+    return [scenario_id for scenario_id, _ in outputs]
+
+
+def state_table_sentence(
+    outputs: int, unsettled: Collection[str] = (), *, accepted: bool = True
+) -> str:
+    """What a release does with a state income tax output that the state's printed table
+    and its rate schedule answer differently, and for how many outputs the two are more
+    than $1 apart. ``accepted`` is false for a release with one answer to every
+    question. ``unsettled`` has the state of each output that stays excluded because of
+    its table too."""
+    if not accepted:
+        return (
+            "A state income tax output is not scored where a state's tax table and its "
+            "rate schedule differ by more than $1."
+        )
+    told = (
+        "PolicyBench accepts a state's income tax from its rate schedule and from its "
+        "printed table or schedule. "
+    )
+    if outputs:
+        told += (
+            f"The two differ by more than $1 for {count_word(outputs)} "
+            f"output{'' if outputs == 1 else 's'} here."
+        )
+    else:
+        told += "The two never differ by more than $1 here."
+    if unsettled:
+        states = sorted(set(unsettled))
+        left_out = f"outputs, for households in {_ordinal_join(states)}, are"
+        if len(unsettled) == 1:
+            left_out = f"output, for a household in {states[0]}, is"
+        told += (
+            f" {count_word(len(unsettled)).capitalize()} more {left_out} not scored. "
+            f"An earlier release excluded {'it' if len(unsettled) == 1 else 'each'} "
+            "for another reason, which its exclusion record gives. There is a further "
+            f"reason: {'the' if len(states) == 1 else 'each'} state's return calls for "
+            "a tax table, and when PolicyBench froze the references, nothing public "
+            "settled what the 2026 table gives."
+        )
+    return told
+
+
+def check_guessing_record(record: dict, several: int) -> dict:
+    """The controls of a ``guessing_controls.json``, once the record is known to be
+    whole: every guess under every way of scoring, gains that are the differences they
+    name, no fixed reading that scores more than the best one, and as many outputs with
+    several answers as the release has."""
+    problems = []
+    controls = record.get("controls", {})
+    if record.get("trials") != GUESSING_TRIALS:
+        problems.append(f"{record.get('trials')} trials, not {GUESSING_TRIALS}")
+    if set(controls) != {*GUESSES, "shares"}:
+        problems.append(f"guesses {sorted(controls)}")
+
+    def number(value: Any) -> bool:
+        return type(value) in (int, float) and math.isfinite(value)
+
+    for guess in GUESSES:
+        scores = controls.get(guess, {})
+        for way in GUESSING_WAYS:
+            score, optional = scores.get(way), way == GUESSING_WAYS[-1]
+            if way not in scores or (score is None and not optional):
+                problems.append(f"no score for {guess!r}, {way}")
+            elif score is not None and not (number(score) and 0 <= score <= 100):
+                problems.append(f"{guess!r}, {way} is {score!r}")
+            elif guess == "blank" and score:
+                problems.append(f"blank answers score {score} ({way})")
+            elif way != GUESSING_WAYS[0] and number(scores.get(GUESSING_WAYS[0])):
+                if f"gain over {way}" not in scores:
+                    problems.append(f"{guess!r} gives no gain over {way}")
+                    continue
+                gain = scores[f"gain over {way}"]
+                least = None if score is None else scores[GUESSING_WAYS[0]] - score
+                if least is None or not number(gain):
+                    same = gain is least
+                else:
+                    same = abs(gain - least) < 1e-9
+                # The best reading of a household is never worse than a fixed one. With
+                # fewer outputs a score can go either way.
+                if not same or (not optional and min(gain, least) < 0):
+                    problems.append(f"{guess!r} gains {gain!r} over {way}")
+    # Whether leaving those outputs out empties a household is the same for them all.
+    out = GUESSING_WAYS[-1]
+    if len({controls.get(guess, {}).get(out) is None for guess in GUESSES}) > 1:
+        problems.append(f"only some guesses have a score for {out!r}")
+    shares = controls.get("shares", {})
+    for share in (
+        "mean weight where yes and no both count",
+        "mean weight of amounts that can match $0",
+    ):
+        value = shares.get(share)
+        if not (number(value) and 0 <= value <= 100):
+            problems.append(f"the {share} is {value!r}")
+    if shares.get("of them accept several") != several:
+        problems.append(
+            f"{shares.get('of them accept several')!r} outputs with several answers, "
+            f"where the release has {several}"
+        )
+    if problems:
+        raise ValueError("the guessing controls aren't whole: " + "; ".join(problems))
+    return controls
+
+
+def always_zero_weighted_rates(
+    scored: pd.DataFrame, scenarios: pd.DataFrame, readings: list[dict]
+) -> dict[str, float]:
+    """Weighted exact and within-1% rates of a predictor that always answers zero.
+    ``scored`` is the reference without its excluded outputs, and ``readings`` the
+    households with several accepted answers. Household ids are text in both tables.
+
+    Computed through the canonical household-impact-weighting path
+    (``weighted_hit_rate_scores_by_model`` over the headline-filtered reference
+    outputs) -- the same aggregation that produces every model's
+    ``exact``/``within1pct`` field in the leaderboard. Because the weighting
+    down-weights zero-reference outputs, this baseline sits well below the unweighted
+    zero share, which is why the weighted exact rate is not compressed and still
+    discriminates between models.
+    """
+    import numpy as np
+
+    from policybench.analysis import (
+        accepted_readings_for,
+        weighted_hit_rate_scores_by_model,
+    )
+    from policybench.spec import get_output_ids, output_group_id
+
+    headline = set(get_output_ids("us", "headline"))
+    ground_truth = scored[
+        scored["variable"].map(output_group_id).isin(headline)
+    ].reset_index(drop=True)
+    market = dict(
+        zip(
+            scenarios["scenario_id"],
+            pd.to_numeric(scenarios["total_income"], errors="coerce").fillna(0.0),
+        )
+    )
+
+    predictions = ground_truth[["scenario_id", "variable"]].copy()
+    predictions["model"] = "Always zero"
+    predictions["prediction"] = np.zeros(len(ground_truth))
+    rates = weighted_hit_rate_scores_by_model(
+        ground_truth,
+        predictions,
+        market,
+        country="us",
+        # The baseline gets its best reading of each household, as models do.
+        accepted=accepted_readings_for(
+            ground_truth, predictions, readings, market, country="us"
+        ),
+    )
+    return {
+        "exact": float(rates["weighted_exact"].mean()) * 100,
+        "within1pct": float(rates["weighted_within_1pct"].mean()) * 100,
+    }
+
+
+def check_always_zero(controls: dict, ours: float, path: Path) -> None:
+    """The controls of the record at ``path`` are about the key that ``ours``, what
+    always answering zero scores by the package, was worked out on."""
+    theirs = controls["zeros, all no"]["accepting"]
+    if abs(ours - theirs) > 1e-6:
+        raise ValueError(f"always zero scores {ours} here and {theirs} in {path}")
+
+
+def guessing_controls_sentence(controls: dict) -> str:
+    """What made-up answers score where outputs accept several answers. ``controls``
+    gives each guess's percentage under three ways of scoring (``GUESSING_WAYS``). The
+    last is None where leaving those outputs out would empty a household."""
+
+    def scores(guess: str) -> list[str]:
+        values = [controls[guess][way] for way in GUESSING_WAYS]
+        if None in values[:2]:
+            raise ValueError(f"the guessing controls give no score for {guess!r}")
+        return [f"{value:.1f}%" for value in values if value is not None]
+
+    zeros, coins = scores("zeros, all no"), scores("zeros, fair yes/no guesses")
+    ways = [
+        "against the accepted answers",
+        "against one fixed reading of each household (the one with the lowest value "
+        "for its alphabetically first output, then its second, and so on)",
+        "with the outputs that accept several answers left out",
+    ]
+    told = _ordinal_join([f"{score} {way}" for score, way in zip(zeros, ways)])
+    averages = _ordinal_join(coins)
+    both = controls["shares"]["mean weight where yes and no both count"]
+    return (
+        "Accepting several answers can also reward a guess, so PolicyBench scored "
+        "made-up answers with a second scorer. Zero for every amount and no to every "
+        f"eligibility question scores {told}. With zero for every amount and a coin "
+        "toss for each eligibility question, the averages over 1,000 trials are "
+        f"{averages}. "
+        "Eligibility questions that accept both yes and no hold "
+        f"{both:.1f}% of the average household's weight."
+    )
+
+
+def returned_outputs_sentence(
+    several: int, corrected: int, kept: int, settled: int, whole_dollars: int = 0
+) -> str:
+    """How many outputs that earlier releases excluded a release scores again:
+    ``several`` that accept several answers, and those with one answer. The release
+    changes that answer (``corrected``), keeps the published one against its engine's
+    (``kept``), works it out from the question's whole dollars (``whole_dollars``), or
+    leaves it as it was (``settled``)."""
+    one = corrected + kept + settled + whole_dollars
+    total = several + one
+    if not total:
+        return "The release returns no excluded output to scoring."
+    how = [
+        clause
+        for count, clause in (
+            (corrected, "which the release changes"),
+            (kept, "whose published value the release keeps"),
+            (
+                whole_dollars,
+                "which the release works out from the question's whole dollars",
+            ),
+            (settled, "which the prompt settles"),
+        )
+        if count
+    ]
+    if total == 1:
+        lead = "The release returns one excluded output to scoring."
+        if several:
+            return f"{lead} It accepts several answers."
+        return f"{lead} It has one answer, {how[0]}."
+    lead = f"The release returns {count_word(total)} excluded outputs to scoring."
+    if not one:
+        return f"{lead} Each accepts several answers."
+    if not several:
+        kinds = "Each has one answer"
+    else:
+        accept = "accepts" if several == 1 else "accept"
+        have = "has" if one == 1 else "have"
+        kinds = (
+            f"Of these, {count_word(several)} {accept} several answers and "
+            f"{count_word(one)} {have} one answer"
+        )
+    if len(how) == 1:
+        return f"{lead} {kinds}, {how[0]}."
+    if whole_dollars:
+        clauses = [
+            f"{verb} {count_word(count)}{after}"
+            for count, verb, after in (
+                (corrected, "changes", ""),
+                (kept, "keeps the published value of", ""),
+                (whole_dollars, "works out", " from the question's whole dollars"),
+            )
+            if count
+        ]
+        rest = f", and the prompt settles {count_word(settled)}" if settled else ""
+        said = _ordinal_join(clauses)
+        return f"{lead} {kinds}. Of those {count_word(one)}, the release {said}{rest}."
+    those = f"of those {count_word(one)}"
+    values = "value" if kept == 1 else "values"
+    others = "other" if (settled or kept) == 1 else "others"
+    split = f"The release changes {count_word(corrected)} {those}"
+    if not corrected:
+        split = (
+            f"The release keeps the published {values} of {count_word(kept)} {those}"
+        )
+    elif not settled:
+        split = f"{split} and keeps the published {values} of the {others}"
+    elif kept:
+        split = f"{split} and keeps the published {values} of {count_word(kept)} more"
+    if settled:
+        split = f"{split}, and the prompt settles the {others}"
+    return f"{lead} {kinds}. {split}."
+
+
+def keeps_published_value(change: dict) -> bool:
+    """Whether a correction leaves the published value as it was, to the last digit."""
+    return "previous" in change and change["previous"] == change["regenerated"]
+
+
+# The most reasons a sentence lists. More than that are for the sidecar.
+MOST_CAUSES = 5
+
+
+def _stated_causes(corrections: list[dict]) -> str:
+    """'for this reason: a', 'for these reasons: a (two) and b (one)', or where they
+    are found, if there are too many for a sentence."""
+    causes = Counter(change["cause"] for change in corrections)
+    if len(causes) == 1:
+        return f"for this reason: {next(iter(causes))}"
+    if len(causes) > MOST_CAUSES:
+        return "each for the reason that the reference sidecar gives for it"
+    listed = _series([f"{cause} ({count_word(n)})" for cause, n in causes.items()])
+    return f"for these reasons: {listed}"
+
+
+def _split_causes(moved: list[dict]) -> str:
+    """Why some of the references that a release changes do, as a sentence of its own
+    after the one that counts them all."""
+    if len({change["cause"] for change in moved}) > MOST_CAUSES:
+        return (
+            f"For {count_word(len(moved))} of them the reference sidecar gives the "
+            "reason."
+        )
+    changes = "changes" if len(moved) == 1 else "change"
+    causes = _stated_causes(moved)
+    return f"{_sentence_count(len(moved))} of them {changes} {causes}."
+
+
+def corrected_references_sentence(
+    corrections: list[dict],
+    engine: str,
+    references: int,
+    changes: list[dict] | None = None,
+) -> str:
+    """How many references a release corrects, why, and whether its engine gives the
+    corrected value (``engine_value`` is there where it doesn't). A reference kept at
+    its published value against the engine's is not corrected, and has its own sentence.
+    So have the ones worked out from the question's whole dollars, and the ones that no
+    ruling set and only the engine moved. Where there are any, the first sentence says
+    how many of all the ``references`` change, those included, and the next ones split
+    that number up. It has to be the number of references with another value in all of
+    the release's ``changes``, the corrections if not given, where any other value
+    counts, however near. No sentence says why the engine and the
+    reference differ for more than one of them, unless its cause does: the reasons have
+    nothing in common. And none says that a value was wrong, since the old one can be an
+    accepted answer now."""
+    whole = [c for c in corrections if recorded_source(c) == FROM_WHOLE_DOLLARS]
+    others = [c for c in corrections if recorded_source(c) != FROM_WHOLE_DOLLARS]
+    moved = [change for change in others if not keeps_published_value(change)]
+    # One that the engine gives, at its published value, neither changes nor is kept
+    # against anything.
+    kept = [
+        change
+        for change in others
+        if keeps_published_value(change) and recorded_source(change) == ANOTHER_REASON
+    ]
+    # Counted from the values alone, whatever the reasons say.
+    every = corrections if changes is None else changes
+    differing = [change for change in every if not keeps_published_value(change)]
+    differ = len(differing)
+    # What the engine moved and no ruling set. A list of corrections has none.
+    engines = [] if changes is None else differing
+    engines = [change for change in engines if not is_correction(change)]
+    changed = len(moved) + len(whole) + len(engines)
+    if changed != differ:
+        raise ValueError(
+            f"{differ} references have another value than the published one, "
+            f"and {len(moved)} that rulings change, {len(whole)} from whole dollars "
+            f"and {len(engines)} that only the engine moves don't add up to that"
+        )
+    if not (moved or kept or whole or engines):
+        return "The release changes no reference."
+    of_all = f"The release changes {count_word(changed)} of the {references:,} "
+    parts = []
+    total, other = len(moved), sum("engine_value" in change for change in moved)
+    if moved and (whole or engines):
+        parts.append(f"{of_all}references. {_split_causes(moved)}")
+        if other == total:
+            given = "another value" if total == 1 else "another value for each"
+        elif not other:
+            given = "that value" if total == 1 else "each of those values"
+        else:
+            given = (
+                f"{count_word(total - other)} of those values, and another value for "
+                f"the other {count_word(other)}"
+            )
+        parts.append(f"policyengine-us {engine} gives {given}.")
+    elif moved:
+        changes = "reference" if total == 1 else "references"
+        parts.append(
+            f"The release changes {count_word(total)} {changes}, "
+            f"{_stated_causes(moved)}."
+        )
+        value = "the new value" if total == 1 else "each new value"
+        if other == total:
+            given = "another value" if total == 1 else "another value for each"
+        elif not other:
+            given = value
+        else:
+            given = (
+                f"{count_word(total - other)} of the new values, and another "
+                f"value for the other {count_word(other)}"
+            )
+        parts.append(f"policyengine-us {engine} gives {given}.")
+    if kept:
+        one = len(kept) == 1
+        parts.append(
+            f"The release {'also ' if moved else ''}keeps {count_word(len(kept))} "
+            f"published {'reference' if one else 'references'} that policyengine-us "
+            f"{engine} doesn't give, {_stated_causes(kept)}."
+        )
+    if whole:
+        one, count = len(whole) == 1, count_word(len(whole))
+        where = "question shows" if one else "questions show"
+        shown = f"the whole dollars that the {where}"
+        if engines:
+            lead = "The release" if moved else f"{of_all}references. It"
+            parts.append(f"{lead} works out {count} of them from {shown}.")
+        elif moved:
+            rest = "one" if one else f"{count} of the {count_word(changed)}"
+            parts.append(f"The release works out the other {rest} from {shown}.")
+        else:
+            which = {1: "it", 2: "both"}.get(len(whole), f"all {count}")
+            verb = "works it out" if one else f"works out {which}"
+            parts.append(f"{of_all}references, and {verb} from {shown}.")
+        parts.append(
+            f"policyengine-us {engine} gives the same "
+            f"{'amount' if one else 'amounts'}, to within half a cent, when it gets "
+            "the same whole dollars. Its own run uses the household data with its "
+            f"cents, which no model saw, and gives {'another' if one else 'others'}."
+        )
+        # The engine's own run left the published amount too, so the cents aren't the
+        # whole story of the move.
+        twice = sum(
+            not same_to_the_cent(c["variable"], c["previous"], c["engine_value"])
+            and abs(c["previous"] - c["engine_value"]) > 0.01
+            for c in whole
+        )
+        if twice:
+            which = "It" if one else f"{_sentence_count(twice)} of them"
+            parts.append(
+                f"{which} also {'moves' if twice == 1 else 'move'} for another reason, "
+                "which the reference sidecar gives."
+            )
+    if engines:
+        one = len(engines) == 1
+        why = (
+            f"because policyengine-us {engine} gives "
+            f"{'another value' if one else 'other values'}"
+        )
+        if moved or whole:
+            rest = f"{count_word(len(engines))} of the {count_word(changed)}"
+            parts.append(f"The other {rest} {'changes' if one else 'change'} {why}.")
+        else:
+            parts.insert(0, f"{of_all}references, {why}.")
+    return " ".join(parts)
+
+
+# How a sidecar's reason starts for an excluded output whose engine value a move
+# left where it was, so nobody looked at it again.
+RECOMPUTED_ONLY = "Recomputed on "
+
+# Why an excluded output is excluded: for one output, and for several.
+EXCLUDED_BECAUSE = {
+    UNLISTED_INPUT: (
+        "depends on an input the prompt does not state",
+        "depend on an input the prompt does not state",
+    ),
+    ENGINE_DEFECT: (
+        "rests on an engine defect",
+        "rest on an engine defect",
+    ),
+    LATER_LAW: (
+        "rests on law or an official amount published after the reference freeze",
+        "rest on law or an official amount published after the reference freeze",
+    ),
+}
+
+
+def still_excluded_sentence(by_reason: dict[str, int]) -> str:
+    """How many outputs that earlier releases excluded stay excluded, and why."""
+    counts = {reason: count for reason, count in by_reason.items() if count}
+    total = sum(counts.values())
+    if not total:
+        return "No output that an earlier release excluded stays excluded."
+    if total == 1:
+        ((reason, _),) = counts.items()
+        return (
+            "One output that an earlier release excluded stays excluded, because its "
+            f"reference {EXCLUDED_BECAUSE[reason][0]}."
+        )
+    lead = (
+        f"{_sentence_count(total)} outputs that earlier releases excluded stay excluded"
+    )
+    if len(counts) == 1:
+        ((reason, _),) = counts.items()
+        return f"{lead}, because their references {EXCLUDED_BECAUSE[reason][1]}."
+    parts = [
+        f"{count_word(count)} {EXCLUDED_BECAUSE[reason][count != 1]}"
+        for reason, count in counts.items()
+    ]
+    return f"{lead}: {_series(parts)}."
+
+
 def _key(entry: dict) -> tuple[str, str]:
     return entry["scenario_id"], entry.get("variable", "snap")
+
+
+def otherwise_set_references(
+    revisions: list[dict], excluded: Collection[tuple[str, str]] = ()
+) -> dict[tuple[str, str], dict]:
+    """The scored references that a ruling set to another value than the engine's for
+    another reason than the question's whole dollars, each with the change that did.
+    The value can be the one already published. ``standing_corrections`` says which
+    still hold."""
+    return references_by_source(revisions, excluded)[ANOTHER_REASON]
+
+
+def whole_dollar_references(
+    revisions: list[dict], excluded: Collection[tuple[str, str]] = ()
+) -> dict[tuple[str, str], dict]:
+    """The scored references worked out from the whole dollars that the question shows,
+    each with the change that set it. The engine gives the same amount from the same
+    whole dollars, and another one from the household data with its cents."""
+    return references_by_source(revisions, excluded)[FROM_WHOLE_DOLLARS]
+
+
+def reference_source_phrase(other: int, engine: str, whole_dollars: int = 0) -> str:
+    """What PolicyBench does to get its scored references, ``whole_dollars`` of them
+    from the whole dollars that the question shows and ``other`` of them at another
+    value than the engine's for other reasons, up to the name of the engine call that
+    computes the rest."""
+    if not (other or whole_dollars):
+        return "computes each scored reference with"
+    parts = []
+    if whole_dollars:
+        references = "reference" if whole_dollars == 1 else "references"
+        shown = "question shows" if whole_dollars == 1 else "questions show"
+        parts.append(
+            f"works out {count_word(whole_dollars)} scored {references} from the whole "
+            f"dollars that the {shown}"
+        )
+    if other:
+        what = "" if whole_dollars else f" scored reference{'' if other == 1 else 's'}"
+        each = "for a reason" if other == 1 else "each for a reason"
+        parts.append(
+            f"sets {count_word(other)}{what} to another value than policyengine-us "
+            f"{engine}'s, {each} that the reference sidecar gives"
+        )
+    return f"{', '.join(parts)}, and computes each of the others with"
+
+
+def payload_readings(
+    payload: dict, run_dir: Path, sidecar: dict | None = None
+) -> list[dict]:
+    """``run_readings``, refused where the payload was scored with another record."""
+    entries = run_readings(run_dir, sidecar)
+    if entries:
+        verify_payload_readings(payload, run_dir)
+    elif payload.get("referenceReadings") or payload.get("readingPicks"):
+        raise ReferenceReadingError(
+            f"{run_dir}: the payload shows several accepted answers, and the run's "
+            "record has none"
+        )
+    return entries
 
 
 def exclusions_in_place(
@@ -517,10 +1372,12 @@ def exclusions_in_place(
     """The exclusion records in place just before ``date`` (UTC day) or, with
     ``include_day``, at its end: records decided by then and not yet removed.
 
-    ``exclusions`` is the current record. A revision that returns excluded
-    outputs to scoring lists each in ``regenerated_exclusions`` with the
-    record it removes (``record``), so the record as it stood at any earlier
-    date can be rebuilt: a record a later revision removed was still in place.
+    ``exclusions`` is the current record. A revision that takes outputs off it
+    lists each with the record it removes (``record``): in
+    ``regenerated_exclusions`` where the engine fixes the defect, in
+    ``returned_exclusions`` where a ruling scores the output again. So the
+    record as it stood at any earlier date can be rebuilt: a record a later
+    revision removed was still in place.
     """
 
     def by_then(day: str) -> bool:
@@ -529,7 +1386,8 @@ def exclusions_in_place(
     history = [(record, None) for record in exclusions] + [
         (entry["record"], revision["date"])
         for revision in revisions
-        for entry in revision.get("regenerated_exclusions", [])
+        for name in ("regenerated_exclusions", "returned_exclusions")
+        for entry in revision.get(name, [])
     ]
     return [
         record
@@ -551,6 +1409,9 @@ class EngineUpgrade:
     ``restored`` holds the outputs whose engine defects the upgrade fixes (its
     ``regenerated_exclusions``): those a published board excluded return to
     scoring, and any a ruling decided while still scored stay scored.
+    ``returned`` holds the outputs a ruling scores again with the upgrade (its
+    ``returned_exclusions``): no engine fix is behind them. ``corrections`` are
+    the references a ruling corrected with it (``is_correction``).
     """
 
     def __init__(
@@ -559,12 +1420,20 @@ class EngineUpgrade:
         excluded_before: frozenset[tuple[str, str]],
         excluded: frozenset[tuple[str, str]],
     ):
-        self.revision = revision
+        self.revision = outputs_once(revision)
         self.excluded_before = excluded_before
         self.excluded = excluded
         self.restored = frozenset(
             _key(entry) for entry in revision.get("regenerated_exclusions", [])
         )
+        self.returned = frozenset(
+            _key(entry) for entry in revision.get("returned_exclusions", [])
+        )
+        if self.restored & self.returned:
+            raise ValueError(
+                f"the {self.date} upgrade lists outputs both as an engine fix and as "
+                f"a return: {sorted(self.restored & self.returned)}"
+            )
 
     def __repr__(self) -> str:
         return (
@@ -588,9 +1457,15 @@ class EngineUpgrade:
     def changes(self) -> list[dict]:
         return self.revision["changed"]
 
+    @property
+    def corrections(self) -> list[dict]:
+        """The references a ruling corrected. Each is scored, whether or not it
+        was before the upgrade."""
+        return [change for change in self.changes if is_correction(change)]
+
     @cached_property
     def partition(self) -> dict[str, list[dict]]:
-        """The changed outputs, split into scored changes beyond the
+        """The changes that no ruling made, split into scored changes beyond the
         exact-match tolerance, scored changes within it, new exclusions and
         restorations. Refuses a change to an output excluded both before and
         after the upgrade: an excluded output keeps the value it was decided
@@ -602,7 +1477,9 @@ class EngineUpgrade:
                 f"the {self.date} upgrade changes outputs it kept excluded: {touched}"
             )
         return partition_engine_upgrade_changes(
-            self.changes, self.excluded - self.excluded_before, self.restored
+            [change for change in self.changes if not is_correction(change)],
+            self.excluded - self.excluded_before,
+            self.restored,
         )
 
     @property
@@ -718,6 +1595,8 @@ MODEL_DISPLAY_NAMES = {
     "gpt-5.6-luna": "GPT-5.6 Luna",
     "claude-fable-5.2": "Claude Fable 5.2",
     "claude-fable-5.1": "Claude Fable 5.1",
+    "claude-opus-5.6": "Claude Opus 5.6",
+    "claude-sonnet-5.6": "Claude Sonnet 5.6",
     "claude-opus-5.5": "Claude Opus 5.5",
     "claude-sonnet-5.5": "Claude Sonnet 5.5",
     "claude-fable-5": "Claude Fable 5",
@@ -770,10 +1649,7 @@ MODEL_DISPLAY_NAMES = {
     "gemini-3.1-flash-lite-preview": "Gemini 3.1 Flash-Lite Preview",
 }
 
-_PENDING_MODEL_NAMES: dict[str, str] = {
-    "claude-opus-5.6": "Claude Opus 5.6",
-    "claude-sonnet-5.6": "Claude Sonnet 5.6",
-}
+_PENDING_MODEL_NAMES: dict[str, str] = {}
 
 # Human-readable labels for the amount outputs the prose names by hand. Person
 # eligibility flags and the remaining amount outputs fall back to a humanized
@@ -835,6 +1711,14 @@ def _ordinal_join(items: list[str]) -> str:
     if len(items) == 2:
         return f"{items[0]} and {items[1]}"
     return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+
+# The annotation classes that describe an excluded output.
+EXCLUDED_CLASSES = (
+    "prompt_ambiguity",
+    "reference_engine_defect",
+    "reference_later_law",
+)
 
 
 def _sentence_count(value: int) -> str:
@@ -906,7 +1790,7 @@ class PaperResults:
     def model_stats(self) -> list[dict]:
         """No-tools model rows, ranked by the exact-match headline metric.
 
-        Exact match is the headline deployability bar. Because the public
+        Exact match is the headline metric. Because the public
         leaderboard is household-impact-weighted, the weighting down-weights the
         zero-reference outputs a hedge-to-zero model gets for free, so the
         weighted exact rate is not compressed near the unweighted zero share and
@@ -962,6 +1846,57 @@ class PaperResults:
         """Outputs removed from scoring for every model (frozen record)."""
         return load_reference_exclusions(
             self.snapshot_dir / "runs" / self.us_run_label / EXCLUSIONS_FILENAME
+        )
+
+    @cached_property
+    def reference_readings(self) -> list[dict]:
+        """Households with several accepted answers (frozen record; [] for none)."""
+        return run_readings(self.snapshot_dir / "runs" / self.us_run_label)
+
+    def accepted_answers(
+        self, scored_reference: pd.DataFrame, predictions: pd.DataFrame
+    ) -> AcceptedReadings | None:
+        """The answers each model in ``predictions`` is scored on, picked as the
+        board picks them, or None where every output has one. ``scored_reference``
+        has the excluded outputs removed."""
+        from policybench.analysis import accepted_readings_in_run
+
+        if not self.reference_readings:
+            return None
+        return accepted_readings_in_run(
+            self.snapshot_dir / "runs" / self.us_run_label,
+            scored_reference,
+            predictions,
+        )
+
+    @cached_property
+    def several_answer_keys(self) -> frozenset[tuple[str, str]]:
+        """Scored outputs that accept several answers."""
+        keys = frozenset(
+            (entry["scenario_id"], variable)
+            for entry in self.reference_readings
+            for variable in entry["outputs"]
+        )
+        if keys & self._excluded_output_keys:
+            raise ValueError(
+                "outputs both excluded and accepted with several answers: "
+                f"{sorted(keys & self._excluded_output_keys)}"
+            )
+        return keys
+
+    @property
+    def several_answer_count(self) -> int:
+        return len(self.several_answer_keys)
+
+    @property
+    def several_answer_household_count(self) -> int:
+        return len({scenario_id for scenario_id, _ in self.several_answer_keys})
+
+    @property
+    def several_answers_sentence(self) -> str:
+        """How many scored outputs accept several answers; never empty."""
+        return several_answers_sentence(
+            self.several_answer_count, self.several_answer_household_count
         )
 
     @cached_property
@@ -1183,11 +2118,13 @@ class PaperResults:
             for model in federal:
                 if model not in state:
                     continue
-                fed_hit = hit_within_10(
-                    federal[model]["groundTruth"], federal[model].get("prediction")
-                )
-                state_hit = hit_within_10(
-                    state[model]["groundTruth"], state[model].get("prediction")
+                # Against the amount the board scored the model under.
+                fed_hit, state_hit = (
+                    hit_within_10(
+                        cell.get("acceptedValue", cell["groundTruth"]),
+                        cell.get("prediction"),
+                    )
+                    for cell in (federal[model], state[model])
                 )
                 rows.append(
                     {
@@ -1249,7 +2186,7 @@ class PaperResults:
     def _benchmark_people(self) -> list[dict]:
         """Every person in the frozen US scenarios, with their prompt inputs."""
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
-        scenarios = pd.read_csv(run_dir / "scenarios.csv")
+        scenarios = read_csv(run_dir / "scenarios.csv")
         people = []
         for text in scenarios["scenario_json"]:
             scenario = json.loads(text)
@@ -1349,6 +2286,55 @@ class PaperResults:
         return _ordinal_join(items)
 
     @cached_property
+    def token_ceiling_blank_counts(self) -> Counter:
+        """Frozen rows left blank at the output-token ceiling, counted by model."""
+        counts: Counter = Counter()
+        for row in self._scored_prediction_rows:
+            if row.get("failureSource") == "budget_exhausted_at_ceiling":
+                counts[row["model"]] += 1
+        return counts
+
+    @property
+    def token_ceiling_blank_count_fmt(self) -> str:
+        return f"{self.token_ceiling_blank_counts.total():,}"
+
+    @cached_property
+    def no_parsable_answer_counts(self) -> Counter:
+        """Frozen rows with no parsable value, whichever class they have, by model.
+
+        Refuses a class for blank answers that the paper doesn't name.
+        """
+        counts: Counter = Counter()
+        for row in self._scored_prediction_rows:
+            if row.get("prediction") is None:
+                counts[row["model"]] += 1
+        named = self.parse_contract_failure_counts + self.token_ceiling_blank_counts
+        if counts != named:
+            raise ValueError(f"blank answers {counts} aren't the two classes {named}")
+        return counts
+
+    @property
+    def no_parsable_answer_count(self) -> int:
+        return self.no_parsable_answer_counts.total()
+
+    @property
+    def no_parsable_answer_count_fmt(self) -> str:
+        return f"{self.no_parsable_answer_count:,}"
+
+    @property
+    def no_parsable_answer_pct_fmt(self) -> str:
+        return f"{100 * self.no_parsable_answer_count / self.n_canonical_rows:.1f}"
+
+    @property
+    def no_parsable_answer_breakdown_fmt(self) -> str:
+        """Models with blank or unparsable answers, descending, with readable names."""
+        items = [
+            f"{self.model_name(model)} ({count:,})"
+            for model, count in self.no_parsable_answer_counts.most_common()
+        ]
+        return _ordinal_join(items)
+
+    @cached_property
     def explanation_missing_counts(self) -> Counter:
         """Frozen rows with a parsed numeric value but no explanation, by model."""
         counts: Counter = Counter()
@@ -1378,7 +2364,7 @@ class PaperResults:
     @property
     def contract_violation_count_fmt(self) -> str:
         """Rows short of the numeric-plus-explanation contract, either way."""
-        return f"{self.parse_contract_failure_count + self.explanation_missing_count:,}"
+        return f"{self.no_parsable_answer_count + self.explanation_missing_count:,}"
 
     @cached_property
     def blank_raw_response_counts(self) -> Counter:
@@ -1391,7 +2377,7 @@ class PaperResults:
         rule with these exceptions rather than as absolute.
         """
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
-        frame = pd.read_csv(
+        frame = read_csv(
             run_dir / "predictions.csv.gz", usecols=["model", "raw_response"]
         )
         blank = frame["raw_response"].isna() | (
@@ -1417,7 +2403,7 @@ class PaperResults:
         from policybench.analysis import household_latency_seconds
 
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
-        frame = pd.read_csv(
+        frame = read_csv(
             run_dir / "predictions.csv.gz",
             usecols=["model", "scenario_id", "elapsed_seconds"],
         )
@@ -1474,7 +2460,7 @@ class PaperResults:
     def zero_cost_models(self) -> list[str]:
         """Models every one of whose frozen rows records a charge of zero."""
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
-        frame = pd.read_csv(
+        frame = read_csv(
             run_dir / "predictions.csv.gz", usecols=["model", "total_cost_usd"]
         )
         cost = frame.groupby("model")["total_cost_usd"]
@@ -1568,7 +2554,7 @@ class PaperResults:
     @cached_property
     def latency_replay_audit(self) -> pd.DataFrame:
         """The audited replayed households (docs/latency_replay_audit)."""
-        return pd.read_csv(LATENCY_REPLAY_AUDIT)
+        return read_csv(LATENCY_REPLAY_AUDIT)
 
     @property
     def traced_other_subsecond_count(self) -> int:
@@ -1639,52 +2625,69 @@ class PaperResults:
     # ----- always-zero baseline (household-impact-weighted) --------------
     @cached_property
     def _always_zero_weighted_rates(self) -> dict[str, float]:
-        """Weighted exact and within-1% rates of an always-zero predictor.
-
-        Computed from the frozen snapshot through the canonical
-        household-impact-weighting path (``weighted_hit_rate_scores_by_model``
-        over the headline-filtered reference outputs) -- the same aggregation
-        that produces every model's ``exact``/``within1pct`` field in the
-        leaderboard. Because the weighting down-weights zero-reference outputs,
-        this baseline sits well below the unweighted zero share, which is why
-        the weighted exact rate is not compressed and still discriminates
-        between models.
-        """
-        import numpy as np
-        import pandas as pd
-
-        from policybench.analysis import weighted_hit_rate_scores_by_model
+        """``always_zero_weighted_rates`` of the frozen snapshot."""
         from policybench.reference_exclusions import scored_reference_for
-        from policybench.spec import get_output_ids, output_group_id
 
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
+        readings = payload_readings(self.dashboard, run_dir)
         # The scored reference: excluded outputs are out of the baseline as
         # they are out of every model's score.
-        ground_truth, _ = scored_reference_for(run_dir / "reference_outputs.csv")
-        headline = set(get_output_ids("us", "headline"))
-        ground_truth = ground_truth[
-            ground_truth["variable"].map(output_group_id).isin(headline)
-        ].reset_index(drop=True)
-        ground_truth["scenario_id"] = ground_truth["scenario_id"].astype(str)
+        ids = {"scenario_id": str}
+        scored, _ = scored_reference_for(run_dir / "reference_outputs.csv", dtype=ids)
+        scenarios = read_csv(run_dir / "scenarios.csv", dtype=ids)
+        return always_zero_weighted_rates(scored, scenarios, readings)
 
-        scenarios = pd.read_csv(run_dir / "scenarios.csv")
-        market = dict(
-            zip(
-                scenarios["scenario_id"].astype(str),
-                pd.to_numeric(scenarios["total_income"], errors="coerce").fillna(0.0),
-            )
-        )
+    @property
+    def installed_readings_sha256(self) -> str:
+        """The sha256 of the record of accepted answers that counts: the one the last
+        revision to install a record names, whether or not it moved the engine."""
+        named = [
+            revision["accepted_readings"]["sha256"]
+            for revision in self.reference_revisions
+            if "accepted_readings" in revision
+        ]
+        return named[-1]
 
-        predictions = ground_truth[["scenario_id", "variable"]].copy()
-        predictions["model"] = "Always zero"
-        predictions["prediction"] = np.zeros(len(ground_truth))
-        scored = weighted_hit_rate_scores_by_model(
-            ground_truth, predictions, market, country="us"
+    @property
+    def state_table_sentence(self) -> str:
+        """What this release does where a state's tax table and its rates differ, by
+        its own record of accepted answers and its ``STATE_TABLES``. Each output named
+        there has to be one that the release before left out too."""
+        from us import states
+
+        if not self.several_answer_count:
+            return state_table_sentence(0, accepted=False)
+        named = approved_record(ROOT / self.engine_upgrade_audit_dir, STATE_TABLES)
+        installed = self.installed_readings_sha256
+        outputs = state_table_outputs(self.reference_readings, installed, named)
+        unsettled = unsettled_state_tables(
+            named,
+            {_key(e) for e in self.reference_exclusions}
+            & self.engine_upgrades[-2].excluded,
         )
-        return {
-            "exact": float(scored["weighted_exact"].mean()) * 100,
-            "within1pct": float(scored["weighted_within_1pct"].mean()) * 100,
-        }
+        path = self.snapshot_dir / "runs" / self.us_run_label / "scenarios.csv"
+        codes = read_csv(path).set_index("scenario_id")["state"]
+        names = [getattr(states, codes[household]).name for household in unsettled]
+        return state_table_sentence(len(outputs), names) if named["tax_methods"] else ""
+
+    @property
+    def guessing_controls_sentence(self) -> str:
+        """What guessing earns, from the last upgrade's
+        ``verification/guessing_controls.json``. Empty where no output accepts several
+        answers. The record has to be about this release's accepted answers, and its
+        always-zero score has to be the one the package gives."""
+        if not self.several_answer_count:
+            return ""
+        path = ROOT / self.engine_upgrade_audit_dir / GUESSING_CONTROLS
+        record = approved_record(
+            ROOT / self.engine_upgrade_audit_dir, GUESSING_CONTROLS
+        )
+        installed = self.installed_readings_sha256
+        if record["reference_readings_sha256"] != installed:
+            raise ValueError(f"{path} is about other accepted answers")
+        controls = check_guessing_record(record, self.several_answer_count)
+        check_always_zero(controls, self._always_zero_weighted_rates["exact"], path)
+        return guessing_controls_sentence(controls)
 
     @property
     def always_zero_exact_fmt(self) -> str:
@@ -1958,8 +2961,13 @@ class PaperResults:
         return f"{self.scored_outputs_per_model:,}"
 
     @property
+    def total_outputs_per_model(self) -> int:
+        """Every question a model is asked, scored or not. Each has a reference."""
+        return len(self._reference_values) + self.excluded_output_count
+
+    @property
     def total_outputs_per_model_fmt(self) -> str:
-        return f"{len(self._reference_values) + self.excluded_output_count:,}"
+        return f"{self.total_outputs_per_model:,}"
 
     @property
     def excluded_output_annotation_row_count(self) -> int:
@@ -2026,10 +3034,16 @@ class PaperResults:
 
     @property
     def engine_defect_unflagged_count(self) -> int:
-        """Engine-defect exclusions no judge flagged: the fix sweeps found them."""
-        return self.engine_defect_exclusion_count - self.audit_flagged_count(
-            "engine_defect"
-        )
+        """Engine-defect exclusions no judge flagged: the fix sweeps found them.
+        Refuses a manifest that counts more flagged ones than there are."""
+        excluded = self.engine_defect_exclusion_count
+        flagged = self.audit_flagged_count("engine_defect")
+        if flagged > excluded:
+            raise ValueError(
+                f"the manifest counts {flagged} flagged engine defects, and the "
+                f"exclusion record holds {excluded}"
+            )
+        return excluded - flagged
 
     @property
     def snap_engine_defect_exclusion_count(self) -> int:
@@ -2052,17 +3066,21 @@ class PaperResults:
 
     @property
     def excluded_output_households_by_reason(self) -> dict[str, int]:
-        households: dict[str, set[str]] = {}
+        """Households with an output each reason excludes, a reason with none
+        included."""
+        households: dict[str, set[str]] = {reason: set() for reason in REASONS}
         for entry in self.reference_exclusions:
-            households.setdefault(entry["reason_code"], set()).add(entry["scenario_id"])
+            households[entry["reason_code"]].add(entry["scenario_id"])
         return {reason: len(ids) for reason, ids in households.items()}
 
     @cached_property
     def reference_revisions(self) -> list[dict]:
-        """Revisions recorded in the frozen reference sidecar (oldest first)."""
+        """Revisions recorded in the frozen reference sidecar (oldest first), each
+        with every output once in its lists."""
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
-        meta = json.loads((run_dir / "reference_outputs.csv.meta.json").read_text())
-        return meta.get("revisions", [])
+        path = run_dir / "reference_outputs.csv.meta.json"
+        meta = read_record(path.read_bytes(), path)
+        return [outputs_once(revision) for revision in meta.get("revisions", [])]
 
     @property
     def regenerated_reference_keys(self) -> set[tuple[str, str]]:
@@ -2084,7 +3102,7 @@ class PaperResults:
     def frozen_references(self) -> dict[tuple[str, str], float]:
         """The frozen reference for every output, scored or excluded."""
         run_dir = self.snapshot_dir / "runs" / self.us_run_label
-        frozen = pd.read_csv(run_dir / "reference_outputs.csv")
+        frozen = read_csv(run_dir / "reference_outputs.csv")
         return {
             (row.scenario_id, row.variable): float(row.value)
             for row in frozen.itertuples(index=False)
@@ -2103,6 +3121,11 @@ class PaperResults:
             date,
             include_day=include_day,
         )
+
+    @property
+    def _exclusions_after_last_upgrade(self) -> list[dict]:
+        """The exclusion record the last upgrade left: here, the current one."""
+        return self.reference_exclusions
 
     @cached_property
     def engine_upgrades(self) -> list[EngineUpgrade]:
@@ -2239,7 +3262,13 @@ class PaperResults:
     @property
     def engine_upgrade_restored_split_clause(self) -> str:
         """The same split as a clause for the upgrades table, after "The move
-        from policyengine-us X"."""
+        from policyengine-us X". Where the engine fixes none, and a ruling returns
+        outputs to scoring, it claims only the first."""
+        if (
+            self.engine_upgrade_returned_count
+            and not self.engine_upgrade_restored_count
+        ):
+            return "fixes no engine defect behind an excluded output"
         return restored_split_clause(
             self.engine_upgrade_restored_count,
             self.engine_upgrade_restored_ruled_count,
@@ -2247,23 +3276,23 @@ class PaperResults:
         )
 
     @cached_property
+    def upgrade_audits(self) -> tuple[str, ...]:
+        """The upgrade audits' folders, oldest first: the past releases', then each
+        one the sidecar's engine upgrades name."""
+        return upgrade_folders(self.reference_revisions, OCTOBER_UPGRADE_AUDITS)
+
+    @cached_property
     def engine_upgrade_timing(self) -> dict | None:
         """The last upgrade's sweep timing record, when that upgrade is one
-        of the October 2026 audits' builds and the record is written (None
-        before): the newest audit's at OCTOBER_SWEEP_TIMING, an earlier one's
-        in its own verification folder (an upgrade_view of its move)."""
+        of ``upgrade_audits``' builds and the record is written (None before)."""
         last = self.last_engine_upgrade
         if last is None:
             return None
         builder = str(last.revision.get("builder", ""))
         audit = builder.split(";")[0].strip().split("/scripts/")[0]
-        if audit not in OCTOBER_UPGRADE_AUDITS:
+        if audit not in self.upgrade_audits:
             return None
-        path = (
-            OCTOBER_SWEEP_TIMING
-            if audit == OCTOBER_UPGRADE_AUDIT
-            else ROOT / audit / "verification" / "sweep_timing.json"
-        )
+        path = sweep_timing_path(audit)
         if not path.is_file():
             return None
         timing = json.loads(path.read_text())
@@ -2277,7 +3306,10 @@ class PaperResults:
     @property
     def engine_upgrade_timing_sentence(self) -> str:
         """When the last upgrade's sweep began and what the publication check
-        found, from its timing record; empty until the record is written."""
+        found, from its timing record; empty until the record is written. The check
+        sweeps the references alone, so where the upgrade's outputs accept other
+        answers too, the sentence says which engine those were worked out with, and
+        which one gave the same results."""
         timing = self.engine_upgrade_timing
         if timing is None:
             return ""
@@ -2293,8 +3325,12 @@ class PaperResults:
                 f"the timing record of the move to {engine} records no "
                 "publication check"
             )
+        audit = ROOT / self.engine_upgrade_audit_dir
+        compared = checked_form(audit, check, engine)
+        if compared:
+            checked_table(ROOT, Path(self.engine_upgrade_audit_dir), check)
         when = f"PolicyBench checked PyPI on {read_at[:10]} at {read_at[11:16]} UTC"
-        if check["engine"] == engine:
+        if not compared:
             checked = f"It was still the newest release when {when}."
         elif check["same"] == check["outputs"]:
             checked = (
@@ -2302,7 +3338,7 @@ class PaperResults:
                 f"gives the same value as {engine} for all {check['outputs']:,} "
                 "outputs under the same conventions and adapter."
             )
-        elif check["scored_same"] == check["scored_outputs"]:
+        else:
             moved = len(check["excluded_differ"])
             checked = (
                 f"policyengine-us {check['engine']}, the newest release when {when}, "
@@ -2311,12 +3347,14 @@ class PaperResults:
                 f"conventions and adapter, and moves {count_word(moved)} of the "
                 "excluded outputs, which keep the values they were decided on."
             )
-        else:
-            raise ValueError(
-                f"policyengine-us {check['engine']} moves scored outputs "
-                f"{check['scored_differ']}; state what the publication check found "
-                "before publishing"
+        accepted = self.last_engine_upgrade.revision.get("accepted_readings")
+        if accepted and compared:
+            checked += (
+                " The check does not recompute the other accepted answers, which were "
+                f"{engines_said(accepted)}."
             )
+        elif accepted and "run_again" in accepted:
+            checked += f" The other accepted answers were {engines_said(accepted)}."
         return (
             f"policyengine-us {engine} was the newest release when PolicyBench began "
             f"sweeping the references on {began} ({uploaded}). {checked}"
@@ -2326,8 +3364,8 @@ class PaperResults:
     def engine_upgrade_check_scope_sentence(self) -> str:
         """Why the publication check's scored count differs from this
         snapshot's, when engine_upgrade_timing_sentence states a count that
-        does: the check scores the outputs its reference build (the record's
-        ``build``) scores, which include each output excluded since that
+        does: the check scores the outputs its reference build scores, which
+        include each output excluded since that
         build. Empty when the counts agree or the sentence states none."""
         if not self.engine_upgrade_timing_sentence:
             return ""
@@ -2341,9 +3379,8 @@ class PaperResults:
         scored = self.scored_outputs_per_model
         if counted == scored:
             return ""
-        built = exclusion_keys(
-            load_reference_exclusions(ROOT / check["build"] / EXCLUSIONS_FILENAME)
-        )
+        build = checked_build(ROOT, Path(self.engine_upgrade_audit_dir), check)
+        built = exclusion_keys(load_reference_exclusions(build / EXCLUSIONS_FILENAME))
         since = [
             e
             for e in self.reference_exclusions
@@ -2494,13 +3531,32 @@ class PaperResults:
     def engine_upgrade_change_summary_sentence(self) -> str:
         """What the last upgrade did to the scored references and to scoring:
         the scored references it moved beyond and within the dollar tolerance,
-        and the outputs it removed from scoring."""
+        and the outputs it removed from scoring. The references a ruling
+        corrected have their own sentence, and this one sets them apart. One the
+        ruling keeps at its published value didn't change, so it isn't among them."""
         beyond = self.engine_upgrade_scored_change_count
         within = self.engine_upgrade_within_tolerance_count
         removed = self.engine_upgrade_new_exclusion_count
+        corrected = self.engine_upgrade_corrected_count
+        whole = self.engine_upgrade_whole_dollar_count
+        lead = "The move changes"
+        apart = []
+        if corrected:
+            apart.append(
+                "the reference that a ruling changes"
+                if corrected == 1
+                else "the references that rulings change"
+            )
+        if whole:
+            those = "the one" if whole == 1 else "the ones"
+            if not corrected:
+                those = f"the reference{'' if whole == 1 else 's'}"
+            apart.append(f"{those} worked out from the questions' whole dollars")
+        if apart:
+            lead = f"Apart from {' and '.join(apart)}, the move changes"
         if not (beyond or within or removed):
             return (
-                "The move changes no scored reference, by any amount, and removes "
+                f"{lead} no scored reference, by any amount, and removes "
                 "no output from scoring."
             )
         references = "reference" if beyond == 1 else "references"
@@ -2508,22 +3564,187 @@ class PaperResults:
         outputs = "output" if removed in (0, 1) else "outputs"
         within_words = count_word(within) if within else "none"
         return (
-            f"The move changes {count_word(beyond)} scored {references} beyond the "
+            f"{lead} {count_word(beyond)} scored {references} beyond the "
             f"dollar tolerance and {within_words} within it, and removes "
             f"{count_word(removed)} {outputs} from scoring."
         )
 
     @property
     def engine_upgrade_change_details(self) -> str:
-        """The change summary with the sentences naming the changed scored
-        references and the new exclusions, where there are any: one non-empty
-        string, so the paper never renders an empty inline expression."""
+        """The change summary with the sentences naming the returned outputs, the
+        corrected and the changed references and the new exclusions, where there
+        are any: one non-empty string, so the paper never renders an empty
+        inline expression."""
+        last = self.last_engine_upgrade
         parts = [
+            self.engine_upgrade_returned_sentence if last and last.returned else "",
+            self.engine_upgrade_corrected_sentence if last and last.corrections else "",
             self.engine_upgrade_change_summary_sentence,
             self.engine_upgrade_scored_change_sentence,
             self.engine_upgrade_new_exclusion_sentence,
         ]
         return " ".join(part for part in parts if part)
+
+    @cached_property
+    def engine_upgrade_returned_counts(self) -> dict[str, int]:
+        """The excluded outputs the last upgrade's rulings score again: those
+        that accept ``several`` answers, and those with one answer, which the
+        rulings ``corrected``, ``kept`` as published against the engine's or worked
+        out from the question's ``whole_dollars`` (there only with a count), or the
+        prompt ``settled``. Refuses an output whose listed reason isn't what the
+        readings record and the corrections show.
+        Once a later release installs another readings record, the upgrade's own
+        list says which outputs accepted several answers."""
+        last = self.last_engine_upgrade
+        counts = {"several": 0, "corrected": 0, "kept": 0, "settled": 0}
+        if last is None or not last.returned:
+            return counts
+        returned = last.revision["returned_exclusions"]
+        installed = [
+            revision["accepted_readings"]
+            for revision in self.reference_revisions
+            if "accepted_readings" in revision
+        ]
+        # Before any release installs a record, the run's own list is empty.
+        if last.revision.get("accepted_readings") == (installed or [None])[-1]:
+            several = self.several_answer_keys
+        else:
+            several = {_key(e) for e in returned if e["because"] == "readings"}
+        corrected = {_key(change): change for change in last.corrections}
+        for entry in returned:
+            key, because = _key(entry), entry["because"]
+            kinds = {
+                "readings": key in several,
+                "corrected": key in corrected,
+            }
+            kinds["settled"] = not any(kinds.values())
+            if not kinds.get(because):
+                raise ValueError(
+                    f"{key} is scored again because {because!r}, which the readings "
+                    "record and the corrections don't show"
+                )
+            source = kinds["corrected"] and recorded_source(corrected[key])
+            if kinds["readings"]:
+                counts["several"] += 1
+            elif source == FROM_WHOLE_DOLLARS:
+                counts["whole_dollars"] = counts.get("whole_dollars", 0) + 1
+            elif kinds["corrected"] and keeps_published_value(corrected[key]):
+                counts["kept" if source == ANOTHER_REASON else "settled"] += 1
+            else:
+                counts[because] += 1
+        return counts
+
+    @property
+    def engine_upgrade_returned_count(self) -> int:
+        """Excluded outputs the last upgrade's rulings score again. No engine fix
+        is behind them (``engine_upgrade_restored_count`` counts those)."""
+        return sum(self.engine_upgrade_returned_counts.values())
+
+    @property
+    def engine_upgrade_returned_with_one_answer_count(self) -> int:
+        counts = self.engine_upgrade_returned_counts
+        return sum(counts.values()) - counts["several"]
+
+    @property
+    def engine_upgrade_returned_sentence(self) -> str:
+        """How many excluded outputs are scored again, and with how many answers;
+        never empty."""
+        return returned_outputs_sentence(**self.engine_upgrade_returned_counts)
+
+    @property
+    def engine_upgrade_corrected_count(self) -> int:
+        """References the last upgrade's rulings moved to another value, without the
+        ones worked out from the question's whole dollars."""
+        return sum(
+            not keeps_published_value(change)
+            and recorded_source(change) in (FROM_ENGINE, ANOTHER_REASON)
+            for change in self._engine_upgrade_corrections
+        )
+
+    @property
+    def engine_upgrade_whole_dollar_count(self) -> int:
+        """References the last upgrade works out from the question's whole dollars."""
+        return sum(
+            recorded_source(change) == FROM_WHOLE_DOLLARS
+            for change in self._engine_upgrade_corrections
+        )
+
+    @property
+    def _engine_upgrade_corrections(self) -> list[dict]:
+        last = self.last_engine_upgrade
+        return [] if last is None else last.corrections
+
+    @property
+    def engine_upgrade_corrected_sentence(self) -> str:
+        """How many references the last upgrade's rulings corrected or kept against
+        its engine, and why; never empty."""
+        last = self.last_engine_upgrade
+        if last is None:
+            return corrected_references_sentence([], "", self.total_outputs_per_model)
+        engine = f"{PREFIX}{last.engine_version}"
+        ran = last.revision.get("accepted_readings") or {}
+        shown = {ran.get("engine_version")}
+        shown.add(ran.get("run_again", {}).get("engine_version"))
+        whole = [recorded_source(c) == FROM_WHOLE_DOLLARS for c in last.corrections]
+        if any(whole) and engine not in shown:
+            raise ValueError(
+                f"the sidecar works out {sum(whole)} references from whole dollars and "
+                f"has no run of {engine} on them, so nothing shows that it gives them"
+            )
+        return corrected_references_sentence(
+            last.corrections,
+            last.engine_version,
+            self.total_outputs_per_model,
+            last.changes,
+        )
+
+    @cached_property
+    def otherwise_set_references(self) -> dict[tuple[str, str], dict]:
+        """The scored references that a ruling set to another value than the engine's
+        for another reason than the question's whole dollars, each with the change that
+        did."""
+        return otherwise_set_references(
+            self.reference_revisions, self._excluded_output_keys
+        )
+
+    @cached_property
+    def whole_dollar_references(self) -> dict[tuple[str, str], dict]:
+        """The scored references worked out from the question's whole dollars, each
+        with the change that set it."""
+        return whole_dollar_references(
+            self.reference_revisions, self._excluded_output_keys
+        )
+
+    @property
+    def reference_source_phrase(self) -> str:
+        """Where the scored references come from, before the name of the engine call;
+        never empty."""
+        return reference_source_phrase(
+            len(self.otherwise_set_references),
+            self.policyengine_us_version,
+            len(self.whole_dollar_references),
+        )
+
+    @property
+    def still_excluded_by_reason(self) -> dict[str, int]:
+        """Outputs excluded before the last upgrade that it leaves excluded."""
+        last = self.last_engine_upgrade
+        before = frozenset() if last is None else last.excluded_before
+        return exclusions_by_reason(
+            entry
+            for entry in self._exclusions_after_last_upgrade
+            if _key(entry) in before
+        )
+
+    @property
+    def still_excluded_count(self) -> int:
+        return sum(self.still_excluded_by_reason.values())
+
+    @property
+    def still_excluded_sentence(self) -> str:
+        """How many outputs that earlier releases excluded stay excluded, and why;
+        never empty."""
+        return still_excluded_sentence(self.still_excluded_by_reason)
 
     def upgrade_view(self, version: str) -> "PaperResults":
         """These accessors as of the engine upgrade to ``version``: a view of
@@ -2635,23 +3856,63 @@ class PaperResults:
         return f"The changed scored {noun} {_series(parts)}."
 
     @property
-    def engine_upgrade_new_exclusion_sentence(self) -> str:
-        """One sentence naming the inputs behind the outputs the last upgrade
-        removed from scoring."""
+    def engine_upgrade_new_exclusions_by_reason(self) -> dict[str, int]:
+        """The outputs a ruled upgrade removed from scoring, counted by reason. An
+        upgrade that applied no rulings has none to count."""
         last = self.last_engine_upgrade
-        if last and "decisions_sha256" in last.revision.get("provenance", {}):
+        if last is None or "decisions_sha256" not in last.revision.get(
+            "provenance", {}
+        ):
+            return {}
+        added = {_key(item) for item in last.revision["new_exclusions"]}
+        records = [e for e in self._exclusions_after_last_upgrade if _key(e) in added]
+        if len(records) != last.new_exclusion_count:
+            raise ValueError("the exclusion record lacks outputs the upgrade excluded")
+        return {n: c for n, c in exclusions_by_reason(records).items() if c}
+
+    @property
+    def engine_upgrade_new_exclusions_recomputed(self) -> frozenset[tuple[str, str]]:
+        """The outputs the last upgrade both excluded and rechecked: its engine gives
+        each another value than the one it was scored on and keeps."""
+        revision = self.last_engine_upgrade.revision
+        added = {_key(item) for item in revision["new_exclusions"]}
+        rechecked = revision.get("excluded_outputs_rechecked", [])
+        return frozenset(added & {_key(item) for item in rechecked})
+
+    @property
+    def _engine_upgrade_new_exclusion_groups(self) -> dict[str, int]:
+        """The new exclusions by reason, those whose engine defect the last upgrade's
+        engine fixes (engine_defect_landed_keys) counted apart."""
+        groups = dict(self.engine_upgrade_new_exclusions_by_reason)
+        again = self.engine_upgrade_new_exclusions_recomputed
+        if not again or ENGINE_DEFECT not in groups:
+            return groups
+        fixed = {
+            FIXED_UNSTATED: len(again & self.engine_defect_fixed_kept_keys),
+            FIXED_FURTHER: len(again & self.engine_defect_further_defect_keys),
+        }
+        groups[ENGINE_DEFECT] -= sum(fixed.values())
+        return {reason: count for reason, count in (groups | fixed).items() if count}
+
+    @property
+    def engine_upgrade_new_exclusion_sentence(self) -> str:
+        """What the last upgrade removed from scoring, and why. An upgrade that
+        applied rulings gets its counts, with each reason's where there is more than
+        one; an earlier upgrade gets the inputs behind its exclusions."""
+        last = self.last_engine_upgrade
+        by_reason = self.engine_upgrade_new_exclusions_by_reason
+        if by_reason:
             moved = len(last.partition["new_exclusions"])
-            unchanged = last.new_exclusion_count - moved
-            return (
-                f"The release excludes {count_word(moved)} outputs whose values "
-                f"changed and {count_word(unchanged)} whose values stayed the same. "
-                "Their references depend on facts the prompts leave open."
-            )
+            again = len(self.engine_upgrade_new_exclusions_recomputed)
+            engine = last.engine_version
+            lead = _new_exclusion_lead(sum(by_reason.values()), moved, again, engine)
+            reasons = self._engine_upgrade_new_exclusion_groups
+            return f"{lead} {_new_exclusion_reasons(reasons, engine)}"
         if last is None or not last.partition["new_exclusions"]:
             return ""
         added = {_key(change) for change in last.partition["new_exclusions"]}
         inputs = []
-        for record in self.reference_exclusions:
+        for record in self._exclusions_after_last_upgrade:
             if _key(record) in added:
                 text = record.get("unlisted_input")
                 if not text:
@@ -2676,8 +3937,8 @@ class PaperResults:
 
     @property
     def excluded_outputs_by_engine_version(self) -> dict[str, int]:
-        """Excluded outputs by the policyengine-us version behind the value
-        each keeps (the version its exclusion was decided on), oldest first."""
+        """Excluded outputs by the policyengine-us version that computed the
+        value each keeps, oldest first."""
         counts = Counter(
             engine_version_number(entry["engine_version"])
             for entry in self.reference_exclusions
@@ -2692,6 +3953,29 @@ class PaperResults:
         """'52 computed with policyengine-us 1.755.4, 12 with 2.15.17', for
         however many engines the excluded outputs' values come from."""
         return engine_version_count_phrase(self.excluded_outputs_by_engine_version)
+
+    @property
+    def excluded_outputs_by_engine_sentence(self) -> str:
+        """Which engine computed the value each excluded output keeps; never
+        empty."""
+        counts = self.excluded_outputs_by_engine_version
+        total = sum(counts.values())
+        if not total:
+            return "No output is excluded from scoring."
+        if total == 1:
+            return (
+                "The one excluded output keeps the value it was decided on, computed "
+                f"with policyengine-us {next(iter(counts))}."
+            )
+        if len(counts) == 1:
+            return (
+                f"The {total:,} excluded outputs keep the values they were decided "
+                f"on, computed with policyengine-us {next(iter(counts))}."
+            )
+        return (
+            f"The {total:,} excluded outputs keep the values they were decided on "
+            f"({self.excluded_outputs_by_engine_version_phrase})."
+        )
 
     @property
     def excluded_outputs_on_previous_engine_count(self) -> int:
@@ -2873,7 +4157,8 @@ class PaperResults:
     def ruled_records(self) -> list[dict]:
         """The records the 2026-10-06 rulings decided, in (scenario, variable)
         order: those in the exclusion record, and those a later engine upgrade
-        regenerated, whose removed record its regenerated_exclusions keep."""
+        took off it, by an engine fix (regenerated_exclusions) or by a ruling
+        (returned_exclusions), which keep the removed record."""
         current = [
             record
             for record in self.reference_exclusions
@@ -2882,7 +4167,8 @@ class PaperResults:
         removed = [
             entry["record"]
             for upgrade in self.engine_upgrades
-            for entry in upgrade.revision.get("regenerated_exclusions", [])
+            for name in ("regenerated_exclusions", "returned_exclusions")
+            for entry in upgrade.revision.get(name, [])
             if entry.get("record", {}).get("decided_on") == RULING_DATE
         ]
         records = sorted(current + removed, key=_key)
@@ -2912,13 +4198,28 @@ class PaperResults:
 
     @property
     def ruled_regenerated_count(self) -> int:
-        """Ruled records a later engine upgrade regenerated."""
+        """Ruled records whose defect a later engine upgrade fixes."""
+        return len(self._ruled_removed_keys("regenerated_exclusions"))
+
+    @property
+    def ruled_returned_count(self) -> int:
+        """Ruled records a later ruling scores again, with no engine fix."""
+        return len(self._ruled_removed_keys("returned_exclusions"))
+
+    def _ruled_removed_keys(self, name: str) -> set[tuple[str, str]]:
+        """Outputs whose ruled record a later engine upgrade's ``name`` list took
+        off the exclusion record."""
         current = {
             _key(record)
             for record in self.reference_exclusions
             if record.get("decided_on") == RULING_DATE
         }
-        return sum(_key(record) not in current for record in self.ruled_records)
+        return {
+            _key(entry["record"])
+            for upgrade in self.engine_upgrades
+            for entry in upgrade.revision.get(name, [])
+            if entry.get("record", {}).get("decided_on") == RULING_DATE
+        } - current
 
     @property
     def ruled_regenerated_count_word(self) -> str:
@@ -2926,7 +4227,11 @@ class PaperResults:
 
     @property
     def ruled_kept_count(self) -> int:
-        return self.ruled_exclusion_count - self.ruled_regenerated_count
+        return (
+            self.ruled_exclusion_count
+            - self.ruled_regenerated_count
+            - self.ruled_returned_count
+        )
 
     @property
     def ruled_kept_count_word(self) -> str:
@@ -2960,7 +4265,7 @@ class PaperResults:
     def review_sweep_rows(self) -> dict[str, pd.DataFrame]:
         """Each review sweep's CSV: every output, its frozen reference, the
         sweep's baseline and its value under each reading."""
-        return {name: pd.read_csv(path) for name, (path, _, _) in REVIEW_SWEEPS.items()}
+        return {name: read_csv(path) for name, (path, _, _) in REVIEW_SWEEPS.items()}
 
     def _review_sweep_moves(
         self, sweep: str | None = None
@@ -3083,7 +4388,10 @@ class PaperResults:
                 raise ValueError(f"review sweep {name} does not cover every output")
             for key in scored_before:
                 swept_reference, baseline = rows[key]
-                if swept_reference != reference[key] or baseline != reference[key]:
+                # The sweeps copied the reference through a reader that could change
+                # its last digit. Their own baseline has every digit.
+                copied = math.isclose(swept_reference, reference[key], rel_tol=1e-14)
+                if not copied or baseline != reference[key]:
                     raise ValueError(
                         f"review sweep {name}'s baseline does not reproduce {key}"
                     )
@@ -3119,6 +4427,55 @@ class PaperResults:
         were re-reviewed; they stay excluded."""
         last = self.last_engine_upgrade
         return 0 if last is None else last.rechecked_count
+
+    @property
+    def engine_upgrade_rechecked_sentence(self) -> str:
+        """The excluded outputs whose value on the last upgrade's engine wasn't the
+        one they kept; never empty, and in the past tense, because a later release
+        may score one again. A release lists every difference above $1, or, where
+        any it lists is smaller, every amount that isn't the same to the cent. It
+        says PolicyBench looked at them again only where someone did: an entry marked
+        RECOMPUTED_ONLY has the value the engine before gave, and its reason carried
+        over."""
+        last = self.last_engine_upgrade
+        moved = [] if last is None else last.rechecked
+        if not moved:
+            if last is not None and not self._exclusions_after_last_upgrade:
+                return "The move leaves no output excluded."
+            return "No excluded output's value differed from the one it kept."
+        beyond = all(
+            moves_beyond_tolerance(
+                item["variable"], item["kept_value"], last.rechecked_value(item)
+            )
+            for item in moved
+        )
+        amount = "more than $1" if beyond else "a cent or more"
+        reviewed = sum(not item["reason"].startswith(RECOMPUTED_ONLY) for item in moved)
+        if reviewed < len(moved):
+            engine = f"on policyengine-us {last.engine_version}"
+            kept = (
+                f"The one excluded output whose value {engine} differed from the one "
+                f"it kept by {amount} stayed excluded."
+                if len(moved) == 1
+                else f"The {len(moved)} excluded outputs whose values {engine} "
+                f"differed from the ones they kept by {amount} stayed excluded."
+            )
+            if not reviewed:
+                return kept
+            values = "value" if reviewed == 1 else "values"
+            return (
+                f"{kept} PolicyBench re-reviewed the {count_word(reviewed)} whose "
+                f"{values} this move changed."
+            )
+        if len(moved) == 1:
+            return (
+                "PolicyBench re-reviewed the one excluded output whose value differed "
+                f"from the one it kept by {amount}; it stayed excluded."
+            )
+        return (
+            f"PolicyBench re-reviewed the {len(moved)} excluded outputs whose values "
+            f"differed from the ones they kept by {amount}; all stayed excluded."
+        )
 
     def _regenerated_keys_of_kind(self, kind: str) -> set[tuple[str, str]]:
         return {
@@ -3210,16 +4567,30 @@ class PaperResults:
             1 for e in self.reference_exclusions if e["reason_code"] == LATER_LAW
         )
 
+    @property
+    def later_law_publication_phrase(self) -> str:
+        """What the later-law exclusions rest on: an amount a state published, while
+        that holds for each of them."""
+        causes = {
+            exclusion_basis(e)
+            for e in self.reference_exclusions
+            if e["reason_code"] == LATER_LAW
+        }
+        if causes <= STATE_PUBLISHED_ROOT_CAUSES:
+            return "an amount a state published after the freeze"
+        return "law or an official amount published after the freeze"
+
     @cached_property
     def engine_defect_landed_keys(self) -> dict[str, frozenset[tuple[str, str]]]:
         """Engine-defect records still excluded although the recorded defect
         is fixed on the last upgrade's engine, split by how and why each stays
         excluded:
 
-        - ``unlisted_input``: the engine computes the record's corrected value
-          (within the exact-match tolerance) or a prior audit's fix-module
-          corrected value (``upgrade_fix_evidence``), and the record stays
-          excluded for an unlisted input or indeterminate stated facts.
+        - ``unlisted_input``: the engine computes the record's corrected value or a
+          prior audit's fix-module corrected value (``upgrade_fix_evidence``), and
+          the record stays excluded for an unlisted input or indeterminate stated
+          facts. The recheck says so, or the record's note does where an earlier
+          release published it.
         - ``unlisted_input_moved``: the total moved under another unlisted-input
           rule, and ``defect_still_fixed_evidence`` on the last upgrade's engine
           verifies ``defect_present is False`` on the record's root cause with
@@ -3227,6 +4598,10 @@ class PaperResults:
         - ``further_defect``: the engine computes the corrected value, and the
           recheck found the reference rests on a further engine defect not fixed
           there.
+
+        The engine computes a value when it gives that amount to the cent. An upgrade
+        from before the readings record listed only moves beyond the exact-match
+        tolerance, so there it is within a dollar.
         """
         last = self.last_engine_upgrade
         kinds: dict[str, set] = {
@@ -3238,9 +4613,16 @@ class PaperResults:
             return {k: frozenset(v) for k, v in kinds.items()}
         records = {
             _key(entry): entry
-            for entry in self.reference_exclusions
+            for entry in self._exclusions_after_last_upgrade
             if entry["reason_code"] == ENGINE_DEFECT
         }
+        to_the_cent = "accepted_readings" in last.revision
+
+        def gives(variable: str, value: float, engine_value: float) -> bool:
+            if to_the_cent:
+                return same_to_the_cent(variable, value, engine_value)
+            return not moves_beyond_tolerance(variable, value, engine_value)
+
         field = "value_on_" + last.engine_version.replace(".", "_")
         still_fixed = self.defect_still_fixed_evidence
         for item in last.rechecked:
@@ -3252,8 +4634,7 @@ class PaperResults:
             targets = [float(record["alternative_value"])]
             targets += self.upgrade_fix_evidence.get(key, [])
             matched_corrected = any(
-                not moves_beyond_tolerance(item["variable"], target, recheck_val)
-                for target in targets
+                gives(item["variable"], target, recheck_val) for target in targets
             )
             matched_still_fixed = False
             if not matched_corrected and key in still_fixed:
@@ -3264,15 +4645,21 @@ class PaperResults:
                     ev.get("defect_present") is False
                     and isinstance(ev_cause, str)
                     and ev_cause in causes
-                    and not moves_beyond_tolerance(
-                        item["variable"], float(ev["engine_value"]), recheck_val
-                    )
+                    and gives(item["variable"], float(ev["engine_value"]), recheck_val)
                 ):
                     matched_still_fixed = True
             if not (matched_corrected or matched_still_fixed):
+                if key not in last.excluded_before and (
+                    DEFECT_REMAINS not in item["reason"]
+                ):
+                    raise ValueError(
+                        f"{key} moved to neither its kept nor its corrected value, "
+                        "and its recheck doesn't say the defect remains"
+                    )
                 continue
-            if "(unlisted input)" in record.get("note", "") or (
-                INDETERMINATE in item["reason"]
+            if INDETERMINATE in item["reason"] or (
+                key in last.excluded_before
+                and "(unlisted input)" in record.get("note", "")
             ):
                 bucket = (
                     "unlisted_input" if matched_corrected else "unlisted_input_moved"
@@ -3291,13 +4678,13 @@ class PaperResults:
     def upgrade_fix_evidence(self) -> dict[tuple[str, str], list[float]]:
         """Per output, the corrected values the upgrade audits' committed
         fix-module evidence gives (each audit's evidence/ folder,
-        OCTOBER_UPGRADE_AUDITS): ``regeneration_evidence`` computed on an
+        ``upgrade_audits``): ``regeneration_evidence`` computed on an
         engine that still has the defect, kept only where the modules moved the
         output beyond the exact-match tolerance there."""
         found: dict[tuple[str, str], list[float]] = {}
         paths = [
             path
-            for audit in OCTOBER_UPGRADE_AUDITS
+            for audit in self.upgrade_audits
             for path in sorted((ROOT / audit / "evidence").glob("*.json"))
         ]
         for path in paths:
@@ -3329,7 +4716,7 @@ class PaperResults:
         last_engine = f"policyengine-us {last.engine_version}"
         paths = [
             path
-            for audit in OCTOBER_UPGRADE_AUDITS
+            for audit in self.upgrade_audits
             for path in sorted((ROOT / audit / "evidence").glob("*.json"))
         ]
         for path in paths:
@@ -3410,9 +4797,12 @@ class PaperResults:
         moved = len(self.engine_defect_fixed_kept_moved_keys)
         if moved == 0:
             if count == 1:
+                which = (
+                    "it" if self.engine_defect_exclusion_count == 1 else "one of them"
+                )
                 return (
-                    f"policyengine-us {self.policyengine_us_version} computes one of "
-                    "them at its corrected value; it stays excluded because it also "
+                    f"policyengine-us {self.policyengine_us_version} computes {which} "
+                    "at its corrected value; it stays excluded because it also "
                     "moves under an input the prompt does not state."
                 )
             amount = (
@@ -3514,19 +4904,120 @@ class PaperResults:
     @property
     def engine_defect_unfixed_sentence(self) -> str:
         """Whether the reference engine still has the recorded defects behind
-        the engine-defect exclusions; empty when there are none."""
+        the engine-defect exclusions; never empty."""
         if not self.engine_defect_exclusion_count:
-            return ""
+            return "No output is excluded for an engine defect."
         version = self.policyengine_us_version
         unfixed = self.engine_defect_unfixed_count
+        if self.engine_defect_exclusion_count == 1:
+            has = "still has" if unfixed else "no longer has"
+            return f"policyengine-us {version} {has} the recorded defect behind it."
         if not unfixed:
             return (
                 f"policyengine-us {version} no longer has the recorded defect "
                 "behind any of them."
             )
+        causes = self.engine_defect_unfixed_root_cause_count
+        if causes == 1:
+            some = "one" if unfixed == 1 else str(unfixed)
+            return (
+                f"policyengine-us {version} still has the defect behind {some} of them."
+            )
         return (
             f"policyengine-us {version} still has the defect behind {unfixed} of "
-            f"them, across {self.engine_defect_unfixed_root_cause_count} root causes."
+            f"them, across {causes} root causes."
+        )
+
+    @property
+    def engine_defect_record_sentence(self) -> str:
+        """The engine-defect exclusions the record holds now, and whether the reference
+        engine still has their defects; never empty."""
+        count = self.engine_defect_exclusion_count
+        if not count:
+            return "No output is excluded for an engine defect now."
+        households = self.excluded_output_households_by_reason[ENGINE_DEFECT]
+        exclusions = "exclusion" if count == 1 else "exclusions"
+        causes = self.engine_defect_root_cause_count
+        return (
+            f"The exclusion record holds {count} engine-defect {exclusions} in "
+            f"{households} household{'' if households == 1 else 's'} across {causes} "
+            f"root cause{'' if causes == 1 else 's'}, and "
+            f"{self.engine_defect_unflagged_count} of them had never been flagged (an "
+            "output such a defect moves that was already excluded for an unlisted "
+            f"input keeps that record). {self.engine_defect_unfixed_sentence}"
+        )
+
+    @property
+    def excluded_classes_passage(self) -> str:
+        """What the annotation classes for excluded outputs mean, and how many outputs
+        and rows have them, in Markdown; never empty. With no output excluded, no row
+        may still have one of them."""
+        if not self.reference_exclusions:
+            left = Counter(row["failure_source"] for row in self._audit_rows)
+            odd = {name: left[name] for name in EXCLUDED_CLASSES if left[name]}
+            if odd:
+                raise ValueError(f"no output is excluded, and rows have {odd}")
+            return (
+                "Three further classes describe excluded outputs: "
+                f"{_ordinal_join([f'`{name}`' for name in EXCLUDED_CLASSES])}. No "
+                "output is excluded from scoring in this snapshot, so no row has one "
+                "of them. Where an answer depends on a fact or a choice the prompt "
+                "never states, PolicyBench accepts the answer under each supported "
+                "reading."
+            )
+        return (
+            "Three further classes describe excluded outputs. An excluded output is "
+            "removed for every model. Its removal can change scores and ranks because "
+            "the remaining outputs receive more weight. `prompt_ambiguity` marks an "
+            "excluded output whose reference depends on a fact or a choice the prompt "
+            f"never states ({self.unlisted_input_exclusion_count} in this snapshot), "
+            "so a careful reader could take the stated facts either way. For some "
+            "outputs like these, PolicyBench instead accepts the answer under each "
+            "supported reading. The exclusion record identifies alternatives "
+            "calculated with PolicyEngine and alternatives derived directly from law. "
+            f"`reference_engine_defect` {self.engine_defect_class_sentence} "
+            "`reference_later_law` marks an excluded output whose reference rests on "
+            "an amount a state published after the freeze "
+            f"({self.later_law_exclusion_count} in this snapshot). Together they "
+            f"remove {self.excluded_output_phrase} in "
+            f"{self.excluded_output_households_phrase}, and of the "
+            f"{self.excluded_output_annotation_row_count_fmt} annotated rows on those "
+            f"outputs, {self.excluded_descriptive_row_count:,} carry one of these "
+            "classes as a description of an unscored output, and the rest are answers "
+            "that never parsed or exhausted their output ceiling."
+        )
+
+    @property
+    def scored_outputs_passage(self) -> str:
+        """How many of its outputs each model is scored on, and which record says so,
+        in Markdown; never empty."""
+        if self.reference_exclusions:
+            return (
+                f"Every model is scored on {self.scored_outputs_per_model_fmt} of its "
+                f"{self.total_outputs_per_model_fmt} requested outputs. The exclusion "
+                f"record (`{EXCLUSIONS_FILENAME}`) travels with the frozen run and "
+                "the manifest pins it."
+            )
+        told = (
+            f"Every model is scored on all {self.total_outputs_per_model_fmt} of its "
+            "requested outputs."
+        )
+        if self.several_answer_count:
+            told += (
+                f" The record of accepted answers (`{READINGS_FILENAME}`) travels with "
+                "the frozen run and the manifest pins it."
+            )
+        return told
+
+    @property
+    def excluded_outputs_passage(self) -> str:
+        """What became of the excluded outputs in the last upgrade; never empty. With
+        none excluded, one sentence says so."""
+        if not self.reference_exclusions:
+            return "No output is excluded from scoring."
+        return (
+            f"{self.engine_upgrade_rechecked_sentence} {self.still_excluded_sentence} "
+            f"{self.excluded_outputs_by_engine_sentence}"
         )
 
     @property
@@ -3534,9 +5025,17 @@ class PaperResults:
         """What the reference_engine_defect class marks, with the records the
         reference engine fixes but keeps excluded (an unstated input, or a
         further defect), where there are any; never empty."""
+        count = self.engine_defect_exclusion_count
+        if not count:
+            return (
+                "marks an output where the engine version behind the kept value "
+                "misapplies the law on stated facts, and no output is excluded for "
+                "one now."
+            )
+        outputs = "one output" if count == 1 else f"{count} outputs"
         lead = (
-            f"marks the {self.engine_defect_exclusion_count} outputs where that "
-            "engine misapplies the law on stated facts."
+            f"marks the {outputs} where the engine version behind the kept value "
+            "misapplies the law on stated facts."
         )
         parts = [
             lead,
@@ -3549,47 +5048,91 @@ class PaperResults:
     def abstract_exclusion_sentence(self) -> str:
         """The abstract's account of what PolicyBench excludes from scoring:
         the outputs resting on engine defects the reference engine still has
-        (when any do), on an input the prompt does not state, and on an amount
-        a state published after the freeze."""
+        (when any do), on an input the prompt does not state, and on law or an
+        amount published after the freeze."""
         present = self.engine_defect_present_count
         unstated = self.unstated_input_exclusion_total
-        later = self.later_law_exclusion_count_word
-        lead = "PolicyBench excludes from scoring, for every model, the "
-        if present:
-            return (
-                f"{lead}{present} outputs whose references rest on engine defects "
-                f"the audits found and upstream has not fixed, the {unstated} whose "
-                "references depend on an input the prompt does not state, and "
-                f"{later} whose references rest on an amount a state published "
-                "after the freeze."
+        later = self.later_law_exclusion_count
+        if not (present or unstated or later):
+            return "PolicyBench excludes no output from scoring."
+        groups = [
+            (count, number, one, many)
+            for count, number, one, many in (
+                (
+                    present,
+                    f"{present}",
+                    "reference rests on an engine defect the audits found and "
+                    "upstream has not fixed",
+                    "references rest on engine defects the audits found and upstream "
+                    "has not fixed",
+                ),
+                (
+                    unstated,
+                    f"{unstated}",
+                    "reference depends on an input the prompt does not state",
+                    "references depend on an input the prompt does not state",
+                ),
+                (
+                    later,
+                    count_word(later),
+                    f"reference rests on {self.later_law_publication_phrase}",
+                    f"references rest on {self.later_law_publication_phrase}",
+                ),
             )
+            if count
+        ]
+        parts = []
+        for index, (count, number, one, many) in enumerate(groups):
+            noun = "" if index else ("output " if count == 1 else "outputs ")
+            words = (
+                f"one {noun}whose {one}"
+                if count == 1
+                else f"{number} {noun}whose {many}"
+            )
+            # The last of three has no article, as in "the one, the 50, and four".
+            parts.append(words if index == 2 else f"the {words}")
+        listed = (
+            f"{parts[0]}, {parts[1]}, and {parts[2]}"
+            if len(parts) == 3
+            else (" and ".join(parts))
+        )
+        lead = f"PolicyBench excludes from scoring, for every model, {listed}."
+        if present:
+            return lead
         return (
-            f"{lead}{unstated} outputs whose references depend on an input the "
-            f"prompt does not state and the {later} whose references rest on an "
-            "amount a state published after the freeze. No excluded output rests "
-            "on an engine defect the audits found that policyengine-us "
-            f"{self.policyengine_us_version} still has."
+            f"{lead} No excluded output rests on an engine defect the audits found "
+            f"that policyengine-us {self.policyengine_us_version} still has."
         )
 
     @property
     def engine_defect_limitation_lead(self) -> str:
-        """The limitations list's lead on reference-engine defects."""
+        """The limitations list's lead on reference-engine defects, with those behind
+        an excluded output. A reference that differs from the engine's value is no sign
+        of one, so none is counted here."""
         present = self.engine_defect_present_count
+        causes = self.engine_defect_present_root_cause_count
         if present:
+            one = present == 1
+            outputs = (
+                "one output, recorded as an engine-defect exclusion, rests"
+                if one
+                else f"{present} outputs, recorded as engine-defect exclusions, rest"
+            )
             return (
-                f"the reference engine carries known defects: {present} outputs, "
-                "recorded as engine-defect exclusions, rest on "
-                f"{self.engine_defect_present_root_cause_count} root causes that "
+                f"the reference engine carries known defects: {outputs} on "
+                f"{'one root cause' if causes == 1 else f'{causes} root causes'} that "
                 "the audits found in policyengine-us "
                 f"{self.september_upgrade.previous_engine_version} or later "
                 f"releases and that {self.policyengine_us_version} does not fix, "
-                "and are excluded until a reference version built on a fixed "
-                "engine restores them"
+                f"and {'is' if one else 'are'} excluded until a reference version "
+                f"built on a fixed engine restores {'it' if one else 'them'}"
             )
+        unknown = "the reference engine can carry defects the audits have not found"
+        if not self.reference_exclusions:
+            return unknown
         return (
-            "the reference engine can carry defects the audits have not found: "
-            f"policyengine-us {self.policyengine_us_version} no longer has any "
-            "defect the audits recorded behind an excluded output"
+            f"{unknown}: policyengine-us {self.policyengine_us_version} no longer has "
+            "any defect the audits recorded behind an excluded output"
         )
 
     @property
@@ -3614,8 +5157,7 @@ class PaperResults:
         return sum(
             1
             for row in self._excluded_output_annotation_rows
-            if row["failure_source"]
-            in {"prompt_ambiguity", "reference_engine_defect", "reference_later_law"}
+            if row["failure_source"] in EXCLUDED_CLASSES
         )
 
     @property
@@ -3750,6 +5292,11 @@ class _UpgradeView(PaperResults):
     @property
     def last_engine_upgrade(self) -> EngineUpgrade:
         return self._upgrade
+
+    @cached_property
+    def _exclusions_after_last_upgrade(self) -> list[dict]:
+        """The record at the end of the move's day, before later moves cut it."""
+        return self._exclusions_in_place(self._upgrade.date, include_day=True)
 
 
 r = PaperResults()

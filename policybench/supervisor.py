@@ -70,6 +70,7 @@ from policybench.policyengine_runtime import (
     POLICYENGINE_PROVENANCE_FILENAME,
     POLICYENGINE_PROVENANCE_NOT_REUSED,
 )
+from policybench.saved_csv import read_csv
 from policybench.spend_ledger import (
     SPEND_LEDGER_SUFFIX,
     count_budget_escalations,
@@ -286,7 +287,7 @@ class Supervisor:
             )
 
         try:
-            frame = pd.read_csv(path)
+            frame = read_csv(path)
         except Exception as error:
             self._raise_stale_scenario_output(path, f"could not read CSV: {error}")
 
@@ -673,7 +674,7 @@ class Supervisor:
             if not path.exists():
                 path = path.with_suffix(".csv.failed")
             try:
-                frame = pd.read_csv(path)
+                frame = read_csv(path)
             except Exception:
                 continue
             col = frame.get("total_cost_usd")
@@ -840,7 +841,7 @@ class Supervisor:
                 seconds=time.time() - started,
             )
         try:
-            frame = pd.read_csv(path)
+            frame = read_csv(path)
         except Exception:
             return ScenarioResult(
                 scenario_id,
@@ -1044,7 +1045,7 @@ class Supervisor:
         frames = []
         for index in self._applicable_indices:
             if self._scenario_complete(index):
-                frames.append(pd.read_csv(self.scenario_csv(index)))
+                frames.append(read_csv(self.scenario_csv(index)))
         if not frames:
             return None
         combined = pd.concat(frames, ignore_index=True)

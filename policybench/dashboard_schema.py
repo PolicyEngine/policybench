@@ -31,6 +31,10 @@ _SCENARIO_REQUIRED_KEYS = ("country", "state", "numAdults", "numChildren")
 
 _MODEL_STAT_REQUIRED_KEYS = ("model", "condition", "score", "n")
 
+# Where a corrected reference's value comes from: the engine, or the law where the
+# engine gives another value.
+_CORRECTION_SOURCES = ("engine", "law")
+
 _PERCENT_SCORE_KEYS = frozenset(
     {
         "score",
@@ -123,6 +127,56 @@ def _validate_global_weights(bench: dict, prefix: str, errors: list[str]) -> Non
                 )
 
 
+def _correction_problems(bench: dict) -> list[str]:
+    """What is wrong with ``referenceCorrections``, the optional list of the scored
+    references that rest on a ruling's correction, whichever release made it. A
+    payload without the list has none, so an empty one is refused."""
+    if "referenceCorrections" not in bench:
+        return []
+    items = bench["referenceCorrections"]
+    fields = {"scenarioId", "variable", "source"}
+    if (
+        not isinstance(items, list)
+        or not items
+        or any(
+            not isinstance(item, dict)
+            or set(item) != fields
+            or not all(isinstance(value, str) for value in item.values())
+            for item in items
+        )
+    ):
+        return [
+            "referenceCorrections must be a non-empty array of objects with the "
+            f"texts {sorted(fields)}"
+        ]
+    problems = []
+    outputs = [(item["scenarioId"], item["variable"]) for item in items]
+    if outputs != sorted(set(outputs)):
+        problems.append(
+            "referenceCorrections must name each output once, in scenario and "
+            "variable order"
+        )
+    predictions = bench.get("scenarioPredictions")
+    for item in items:
+        scenario, variable = item["scenarioId"], item["variable"]
+        if item["source"] not in _CORRECTION_SOURCES:
+            problems.append(
+                f"referenceCorrections.{scenario}.{variable}: source must be one of "
+                f"{_CORRECTION_SOURCES}, got {item['source']!r}"
+            )
+        cells = predictions
+        for key in (scenario, variable):
+            cells = cells.get(key) if isinstance(cells, dict) else None
+        if not isinstance(cells, dict) or not any(
+            isinstance(cell, dict) and cell.get("scored") is not False
+            for cell in cells.values()
+        ):
+            problems.append(
+                f"referenceCorrections.{scenario}.{variable} is not a scored output"
+            )
+    return problems
+
+
 def validate_country_payload(
     bench: Any,
     *,
@@ -137,6 +191,8 @@ def validate_country_payload(
     """
     if not isinstance(bench, dict):
         return [f"bench payload must be an object, got {type(bench).__name__}"]
+
+    from policybench.reference_readings import published_amount_problems
 
     if require_failure_annotations:
         from policybench.analysis import row_hit_scores
@@ -262,6 +318,14 @@ def validate_country_payload(
                             f"number, got {record['groundTruth']!r}"
                         )
                         continue
+                    scored_against = record.get("acceptedValue", record["groundTruth"])
+                    if not _is_finite_number(scored_against):
+                        errors.append(
+                            f"{prefix}.scenarioPredictions.{scenario_id}."
+                            f"{variable}.{model}: acceptedValue must be a finite "
+                            f"number, got {scored_against!r}"
+                        )
+                        continue
                     if not require_failure_annotations:
                         continue
 
@@ -275,7 +339,7 @@ def validate_country_payload(
                             f"got {prediction!r}"
                         )
                         continue
-                    hits = row_hit_scores(variable, record["groundTruth"], prediction)
+                    hits = row_hit_scores(variable, scored_against, prediction)
                     expected = hits["threshold_score"] * 100
                     threshold = record.get("thresholdScore")
                     if not _is_number(threshold) or threshold != expected:
@@ -291,6 +355,12 @@ def validate_country_payload(
                             f"{path}: wrong answer has no judged "
                             f"failureSource annotation"
                         )
+
+        errors.extend(
+            f"{prefix}.{problem}" for problem in published_amount_problems(bench)
+        )
+
+    errors.extend(f"{prefix}.{problem}" for problem in _correction_problems(bench))
 
     failure_modes = bench.get("failureModes")
     if not isinstance(failure_modes, dict) or not {

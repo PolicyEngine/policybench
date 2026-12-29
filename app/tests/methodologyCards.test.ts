@@ -84,7 +84,8 @@ describe("Methodology cards", () => {
     expect(scoring).toContain("Exact counts an amount");
     expect(scoring).toContain("at most one currency unit");
     expect(scoring).toContain("Within 1% allows a relative error of at most 1%");
-    expect(scoring).toContain("uses the Exact rule for a zero reference");
+    // A board that accepts several answers calls the scored amount the target.
+    expect(scoring).toMatch(/uses the Exact rule for a zero (reference|target)\./);
     expect(scoring).toContain("Continuous gives partial credit");
     expect(scoring).toContain("max(0, 1 - relative error)");
     expect(scoring).toContain("only an answer of zero earns credit");
@@ -110,10 +111,11 @@ describe("Methodology cards", () => {
       "each output group's weight equally among its scored rows",
     );
     expect(scoring).toContain("rescales the row weights to sum to one");
-    expect(scoring).toContain("skips households with zero total weight");
+    expect(scoring).toContain("averages the household scores equally");
     expect(scoring).toContain(
-      "averages the remaining household scores equally",
+      "A filtered view leaves out the households that have no weighted row in it",
     );
+    expect(scoring).not.toContain("skips households");
   });
 
   test("source shares handle zero and positive denominators", () => {

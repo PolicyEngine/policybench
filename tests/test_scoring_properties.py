@@ -5,9 +5,11 @@
 * For amounts, continuous_row_score gives clipped relative credit, with only
   exact zero earning credit against zero.
 * For amounts, row_hit_scores includes both endpoints of the $1 and 1%, 5%
-  and 10% bands, using $1 for every band at zero.
+  and 10% bands, using $1 for every band at zero. The $1 band allows for the last
+  bits a subtraction loses, and for less than a millionth of a dollar.
 * For two-decimal dollar amounts, row_hit_scores includes a difference of
-  exactly 100 cents and each exact percentage boundary.
+  exactly 100 cents and not one of 101. Exact percentage boundaries can still
+  fail this check.
 * For every amount pair, threshold_score_single_prediction averages the four
   hit indicators from row_hit_scores.
 * For binary references, row_hit_scores and bounded_row_score credit only
@@ -19,7 +21,8 @@
 * For the same group weights, canonical_filtered_scores without filters matches
   the headline means and the means of bounded_household_scores on a 0–100 scale.
 * For every committed scorer vector, canonical_filtered_scores reproduces the
-  stored scores after independent permutations of references and predictions.
+  stored scores after independent permutations of references and predictions,
+  with the other accepted amounts the vector lists.
 """
 
 import json
@@ -49,7 +52,7 @@ from policybench.scorer_vectors import (
     canonical_filtered_scores,
 )
 from policybench.spec import output_group_id
-from tests.test_scorer_vectors import _frames_from_vector
+from tests.test_scorer_vectors import _accepted_from_vector, _frames_from_vector
 
 HITS = ("exact", "within_1pct", "within_5pct", "within_10pct")
 METRICS = (*HITS, "threshold_score")
@@ -100,15 +103,16 @@ def test_inclusive_hit_bands(reference, direction, metric, width):
     assert row_hit_scores(AMOUNT, reference, outside)[metric] == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: subtracting $1.39 from $2.39 rounds the error above $1",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(cents=st.integers(0, 10_000))
 def test_one_dollar_in_cents(cents):
-    assert row_hit_scores(AMOUNT, cents / 100, (cents + 100) / 100)["exact"] == 1
+    """2.39 - 1.39 is a hair over 1 as a float, and still counts as $1. A real
+    hair over does not."""
+    truth, dollar = cents / 100, (cents + 100) / 100
+    for one, other in ((truth, dollar), (dollar, truth)):
+        assert row_hit_scores(AMOUNT, one, other)["exact"] == 1
+    assert row_hit_scores(AMOUNT, truth, nextafter(dollar, inf))["exact"] == 0
+    assert row_hit_scores(AMOUNT, truth, (cents + 101) / 100)["exact"] == 0
 
 
 @pytest.mark.xfail(
@@ -187,6 +191,7 @@ def test_committed_scores_survive_reordering(vector):
         set(vector["programFilter"]),
         vector["referenceFilter"],
         vector["field"],
+        accepted_values=_accepted_from_vector(vector),
     )
     assert scores == pytest.approx(vector["expectedScores"], abs=FIXTURE["tolerance"])
 

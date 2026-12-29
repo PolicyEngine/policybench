@@ -1,0 +1,14 @@
+{
+  "note": "The facts of the Claude Opus 5.6 and Claude Sonnet 5.6 release that are set on release day. Every release script reads them through policybench/release_facts.py. While \"rehearsal\" is true they are stand-ins, and no release may be frozen from them.",
+  "rehearsal": false,
+  "release_tag": "dashboard-data-20261229",
+  "snapshot_date": "2026-12-29",
+  "audit_dir": "2026-12-22-engine-upgrade",
+  "engine_version": "2.276.19",
+  "core_version": "3.49.44",
+  "base_tag": "dashboard-data-20261220",
+  "base_sha256": "f96945660c868328e476cbf75b499ab2989ddc4847b08bd4708b6950cb56618a",
+  "base_commit": "20fbbb33d9a0e6e46fa0e2ca2ab8385e570210a4",
+  "list_sha256": "887ed069c69a87503aaeeda382f0da5916ccb4c2825977969896b956b57ffc28",
+  "rulings_sha256": "1c3ecdf87e645f69ac9adfb49c33a1e5354d91d079b91a190d659d21afd66105"
+}

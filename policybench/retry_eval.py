@@ -18,6 +18,7 @@ from policybench.chunked_eval import (
 )
 from policybench.config import DEFAULT_PROGRAM_SET
 from policybench.eval_no_tools import is_infrastructure_error_text
+from policybench.saved_csv import read_csv
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ class RetryPreparation:
 
 def _read_prediction_csv(path: str | Path) -> pd.DataFrame:
     path = Path(path)
-    return pd.read_csv(path)
+    return read_csv(path)
 
 
 def _nonempty_string_mask(series: pd.Series) -> pd.Series:
@@ -174,7 +175,7 @@ def prepare_retry_round(
     scenario_manifest = Path(scenario_manifest)
 
     predictions = _read_prediction_csv(source_predictions)
-    scenarios = pd.read_csv(scenario_manifest)
+    scenarios = read_csv(scenario_manifest)
     target_units = response_retry_units(
         predictions,
         require_explanations=require_explanations,
@@ -367,7 +368,7 @@ def merge_retry_predictions(
     output_dir.mkdir(parents=True, exist_ok=True)
     source = _read_prediction_csv(source_predictions)
     retry = _read_prediction_csv(retry_predictions)
-    targets = pd.read_csv(target_units)
+    targets = read_csv(target_units)
     if "country" in targets.columns:
         targets = targets.drop(columns=["country"])
 

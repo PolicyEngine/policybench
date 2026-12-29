@@ -830,9 +830,9 @@ def test_rows_record_each_responses_provenance_and_agree_with_the_ledger(
         exported = export_predictions_csv(db_path, run_id, Path(tmp) / "out.csv")
         assert exported.read_bytes() == output_path.read_bytes()
         # Each prediction's own response, joined on its attempt, holds that
-        # output's counts and live time exactly as the store's CSV reader
-        # (pandas' default parser) reads them; an empty live time is left out
-        # (review r3).
+        # output's counts and live time exactly as they are written, which is how
+        # the store reads them (policybench/saved_csv.py); an empty live time is
+        # left out (review r3).
         with RunStore(db_path) as store:
             linked = store.connection.execute(
                 """
@@ -845,7 +845,7 @@ def test_rows_record_each_responses_provenance_and_agree_with_the_ledger(
                 """,
                 (run_id,),
             ).fetchall()
-        read = pd.read_csv(output_path).set_index(["scenario_id", "variable"])
+        read = written.set_index(["scenario_id", "variable"])
         assert read.index.is_unique
         assert len(linked) == len(read)
         for row in linked:
@@ -1386,11 +1386,8 @@ def test_run_store_round_trips_provenance_byte_for_byte(households):
                     "SELECT scenario_id, usage_json FROM responses"
                 ).fetchall()
             }
-        # The typed fields are what the repo's own reader (pd.read_csv with
-        # default options) makes of the CSV; that parser may land an ulp from
-        # the float that was written, so compare exactly against it and
-        # closely against the drawn value.
-        imported = pd.read_csv(csv_path).groupby("scenario_id").first()
+        # The typed fields are the floats that were written, to the last bit, which is
+        # how the repo's own reader takes them (policybench/saved_csv.py).
         for index, (live_calls, cache_hit_calls, live_elapsed, _) in enumerate(
             households
         ):
@@ -1402,13 +1399,7 @@ def test_run_store_round_trips_provenance_byte_for_byte(households):
                 assert "live_elapsed_seconds" not in stored
             else:
                 assert isinstance(stored["live_elapsed_seconds"], float)
-                assert (
-                    stored["live_elapsed_seconds"]
-                    == (imported.loc[scenario_id, "live_elapsed_seconds"])
-                )
-                assert stored["live_elapsed_seconds"] == pytest.approx(
-                    live_elapsed, rel=1e-15, abs=1e-12
-                )
+                assert stored["live_elapsed_seconds"] == live_elapsed
                 event("typed live time stored")
 
 
@@ -1552,7 +1543,10 @@ def test_the_frozen_us_run_records_the_columns_only_for_terra_and_fable_52():
         "ergo-1.0",
         "gpt-6.3-astra",
         "gemini-helium",
+        "claude-opus-5.6",
+        "claude-sonnet-5.6",
     )
+    recorded = [model for model in recorded if model in set(frame["model"])]
     recording = frame["model"].isin(recorded)
     assert frame.loc[~recording, list(PROVENANCE)].isna().all().all()
     assert frame.loc[recording, list(PROVENANCE)].notna().all().all()

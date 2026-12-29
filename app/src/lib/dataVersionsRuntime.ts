@@ -58,6 +58,7 @@ const NON_DEFAULT_SUMMARY_LOADERS: Record<
 > = {
   // Add a line here when a new non-default version ships (the id must match
   // data.versions.json). The default version is served from data-summary.json.
+  "1.1": () => import("../data-summary.1_1.json"),
   "1.0": () => import("../data-summary.1_0.json"),
 };
 

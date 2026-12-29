@@ -184,11 +184,6 @@ def test_unanimous_eligibility_at_default_threshold(mode, reference, answer):
         assert flag["clusters"][0]["answer"] == answer
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="finding: consensus flags 4 cents against 3 at a 1-cent tolerance",
-)
 @settings(max_examples=200, deadline=None, derandomize=True)
 @example(reference_cents=3, tolerance_cents=1)
 @given(reference_cents=st.integers(0, 100_000), tolerance_cents=st.integers(1, 1000))

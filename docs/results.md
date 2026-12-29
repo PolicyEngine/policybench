@@ -42,12 +42,17 @@ be combined with `--app-data-output`.
 
 - `summary_by_model.csv` has one row per model. `weighted_exact` is the
   leaderboard's default score, household-impact-weighted Exact, unless you pass
-  `--sample-weights`. `weighted_within_1pct` uses the same weights but accepts an
-  amount within 1% of the reference, or within one currency unit of a zero
-  reference. `bounded_score`, also under those weights, gives partial credit for
-  nonzero amounts, and the rows are sorted by it. Each `mean_` column gives equal
-  weight to the outputs that have its metric: `mean_accuracy` covers only flags,
-  and `mean_mape` only amounts with nonzero references.
+  `--sample-weights`. `weighted_within_1pct` uses the same weights but accepts
+  an amount within 1% of the reference, or within one currency unit of a zero
+  reference. `bounded_score`, also under those weights, gives partial credit
+  for nonzero amounts, and the rows are sorted by it. Where a run's
+  `reference_readings.json` accepts several answers to a question, these scores
+  compare a model with the accepted answer it is scored on instead of the
+  reference. Each `mean_` column gives equal weight to the outputs that have
+  its metric: `mean_accuracy` covers only flags. `mean_mape` averages the
+  output groups' percentage errors over parsed amount answers with nonzero
+  scoring targets. The target is the answer that a model is scored on, which
+  can differ from the reference.
 - `summary_by_variable.csv` shows which policy variables are easiest and hardest.
 - `metrics.csv` has one row per model and output group, so it supports
   amount-only and binary-only summaries. It does not separate zero from positive

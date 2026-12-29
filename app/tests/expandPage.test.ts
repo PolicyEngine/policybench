@@ -69,8 +69,12 @@ test("expand page derives its exact-score headline from the live summary", async
     new URL("../src/app/expand/page.tsx", import.meta.url),
   ).text();
 
-  expect(leader.model).toBe("gemini-helium");
-  expect(leader.exact).toBeCloseTo(98.343, 3);
+  const rows = dashboard.countries.us!.modelStats.filter(
+    (row) => row.condition === "no_tools",
+  );
+  const highest = Math.max(...rows.map((row) => row.exact ?? 0));
+  expect(leader.exact).toBe(highest);
+  expect(rows.find((row) => row.model === leader.model)?.exact).toBe(highest);
   expect(pageSource).toContain("const leader = headlineExactLeader(dashboard);");
   expect(pageSource).toContain(
     "const leaderLabel = MODEL_LABELS[leader.model] ?? leader.model;",
@@ -83,15 +87,18 @@ test("expand page derives its exact-score headline from the live summary", async
   expect(pageSource).not.toContain("95.6%");
   expect(pageSource).not.toContain("96.5%");
   expect(pageSource).not.toContain("95.0%");
-  expect(MODEL_LABELS[leader.model] ?? leader.model).toBe("Gemini Helium");
-  expect(leader.exact.toFixed(1)).toBe("98.3");
+  expect(MODEL_LABELS[leader.model]).toBeDefined();
 });
 
 test("expand page derives Medicaid error frequencies from the bundled rows", async () => {
   const accuracy = medicaidEligibilityAccuracy(rawData as DashboardBundle);
-  expect(accuracy.median).toBeCloseTo(96.49122807017544);
-  expect(misclassificationFrequency(accuracy.median)).toBe("about 1 in 28 people");
-  expect(misclassificationFrequency(accuracy.weakest)).toBe("about 1 in 4 people");
+  expect(accuracy.weakest).toBeGreaterThan(0);
+  expect(accuracy.weakest).toBeLessThan(accuracy.median);
+  for (const rate of [accuracy.median, accuracy.weakest]) {
+    expect(misclassificationFrequency(rate)).toBe(
+      `about 1 in ${Math.round(100 / (100 - rate))} people`,
+    );
+  }
   const pageSource = await Bun.file(
     new URL("../src/app/expand/page.tsx", import.meta.url),
   ).text();
@@ -102,6 +109,36 @@ test("expand page derives Medicaid error frequencies from the bundled rows", asy
   expect(copy).toContain("in our sample; the weakest,");
   expect(copy).not.toContain("national numbers");
   expect(pageSource).not.toContain("1 person in");
+});
+
+test("the Medicaid median and weakest rate are counted from every board model's rows", () => {
+  const { heatmap, modelStats } = (rawData as DashboardBundle).countries.us!;
+  const roster = modelStats.filter((row) => row.condition === "no_tools");
+  const rows = heatmap.filter(
+    (row) => row.condition === "no_tools" && /_medicaid_eligible$/.test(row.variable),
+  );
+  const people = new Set<number>();
+  const rates = roster.map(({ model }) => {
+    const own = rows.filter((row) => row.model === model);
+    const n = own.reduce((sum, row) => sum + row.n, 0);
+    people.add(n);
+    return own.reduce((sum, row) => sum + row.exact! * row.n, 0) / n;
+  });
+  // Every model answers for the same people, so none is left out or counted twice.
+  expect(new Set(rows.map((row) => row.model)).size).toBe(roster.length);
+  expect(people.size).toBe(1);
+  expect(rates.every((rate) => rate >= 0 && rate <= 100)).toBe(true);
+  // The rate at a place, counted from below: no sorting, which is what the page does.
+  const at = (place: number) =>
+    rates.find(
+      (rate) =>
+        rates.filter((other) => other < rate).length <= place &&
+        rates.filter((other) => other <= rate).length > place,
+    )!;
+  const middle = [Math.floor((rates.length - 1) / 2), Math.floor(rates.length / 2)];
+  const accuracy = medicaidEligibilityAccuracy(rawData as DashboardBundle);
+  expect(accuracy.weakest).toBeCloseTo(at(0), 9);
+  expect(accuracy.median).toBeCloseTo((at(middle[0]) + at(middle[1])) / 2, 9);
 });
 
 test("Medicaid accuracy weights each model's rows before taking an even median", () => {

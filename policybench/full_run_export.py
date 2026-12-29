@@ -32,6 +32,14 @@ from policybench.reference_exclusions import (
     read_reference_csv,
     split_reference,
 )
+from policybench.reference_readings import reference_sidecar, run_readings
+from policybench.reference_record import (
+    ANOTHER_REASON,
+    FROM_ENGINE,
+    FROM_WHOLE_DOLLARS,
+    references_by_source,
+)
+from policybench.saved_csv import read_csv, refuse_blank_ids
 from policybench.spec import DEFAULT_PROGRAM_SET, get_output_ids, output_group_id
 
 
@@ -40,6 +48,18 @@ class ReferenceProvenanceError(ValueError):
 
 
 PREDICTION_KEY_DTYPES = dict.fromkeys(("model", "scenario_id", "variable"), "string")
+# What a judge's note was written about, in the words the judge was given. In a run
+# whose questions can have several accepted answers, the annotation files name the
+# reference the judge read and, where a miss was judged against another accepted
+# answer, that answer (empty text means the reference). A case note names each miss it
+# was written about with the value that one was judged against, as JSON (empty text
+# means the question had one accepted answer).
+JUDGED_REFERENCE = "judged_reference"
+SCORED_AGAINST = "scored_against"
+CASE_JUDGED_REFERENCE = "case_judged_reference"
+CASE_SCORED_AGAINST = "case_scored_against"
+ROW_VALUE_COLUMNS = (JUDGED_REFERENCE, SCORED_AGAINST)
+CASE_VALUE_COLUMNS = (CASE_JUDGED_REFERENCE, CASE_SCORED_AGAINST)
 
 
 _REQUIRED_REFERENCE_BUNDLE_FIELDS = (
@@ -72,6 +92,8 @@ def _filter_to_canonical_outputs(
 def validate_unique_prediction_rows(
     predictions: pd.DataFrame, *, per_run: bool = False
 ) -> None:
+    """Refuse a second answer to a question, and one that doesn't name its own."""
+    refuse_blank_ids(predictions)
     prediction_key = list(PREDICTION_KEY_DTYPES)
     if per_run:
         prediction_key.insert(0, "run_id")
@@ -92,9 +114,13 @@ def _model_prediction_files(country_dir: Path) -> list[Path]:
 
 
 def load_predictions(
-    country_dir: Path, *, allow_repeated_combined: bool = False
+    country_dir: Path, *, allow_repeated_combined: bool = False, save: bool = False
 ) -> pd.DataFrame:
-    """Prefer per-model CSVs. Only an audit can use a combined file of repeats."""
+    """Prefer per-model CSVs. Only an audit can use a combined file of repeats.
+
+    With ``save``, which an export asks for, the per-model files are also written out
+    as one, predictions.csv, in place of any there.
+    """
     by_model_dir = country_dir / "by_model"
     files = _model_prediction_files(country_dir)
     predictions_path = country_dir / "predictions.csv"
@@ -102,18 +128,19 @@ def load_predictions(
     if files:
         predictions = pd.concat(
             (
-                pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
+                read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
                 for path in files
             ),
             ignore_index=True,
         )
         validate_unique_prediction_rows(predictions)
-        predictions.to_csv(predictions_path, index=False)
+        if save:
+            predictions.to_csv(predictions_path, index=False)
         return predictions
     for path in (predictions_path, compressed_predictions_path):
         if path.exists():
-            predictions = pd.read_csv(
-                path, dtype=PREDICTION_KEY_DTYPES, low_memory=False
+            predictions = refuse_blank_ids(
+                read_csv(path, dtype=PREDICTION_KEY_DTYPES, low_memory=False)
             )
             if not allow_repeated_combined:
                 validate_unique_prediction_rows(predictions)
@@ -124,8 +151,34 @@ def load_predictions(
     )
 
 
+def _read_notes(path: Path, value_columns: Sequence[str]) -> pd.DataFrame:
+    """An annotation file, with its ``value_columns``, if any, as the cells' own text:
+    an empty cell stays empty text, and no word is read as a missing value."""
+    texts = dict.fromkeys(value_columns, str)
+    return refuse_blank_ids(
+        read_csv(path, dtype=PREDICTION_KEY_DTYPES, converters=texts)
+    )
+
+
+def _with_value_columns(
+    notes: pd.DataFrame, columns: list[str], value_columns: Sequence[str]
+) -> pd.DataFrame:
+    """``columns`` of ``notes``, and those of ``value_columns`` some file has. A note
+    from a file without one names no value."""
+    held = [name for name in value_columns if name in notes.columns]
+    notes = notes[[*columns, *held]].copy()
+    notes[held] = notes[held].fillna("")
+    return notes
+
+
 def load_annotations(country_dir: Path) -> pd.DataFrame:
-    """Load optional prediction annotations for a country run."""
+    """Load optional prediction annotations for a country run.
+
+    Where a file says which value each note is about (``ROW_VALUE_COLUMNS``), the
+    table keeps it as text: a run with several accepted answers shows a note only
+    beside an answer scored on that value. Files without those columns give a table
+    without them.
+    """
     country = country_dir.name
     annotations_dir = country_dir.parent / "annotations"
     committed_annotations_dir = Path("annotations") / country_dir.parent.name
@@ -144,7 +197,7 @@ def load_annotations(country_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=annotation_columns)
 
     annotations = pd.concat(
-        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        (_read_notes(path, ROW_VALUE_COLUMNS) for path in files),
         ignore_index=True,
     )
     required = set(annotation_columns)
@@ -153,7 +206,9 @@ def load_annotations(country_dir: Path) -> pd.DataFrame:
         missing_text = ", ".join(sorted(missing))
         raise ValueError(f"Annotation files missing columns: {missing_text}")
 
-    annotations = annotations[annotation_columns].copy()
+    annotations = _with_value_columns(
+        annotations, annotation_columns, ROW_VALUE_COLUMNS
+    )
     annotations = annotations[
         annotations["annotation"].astype("string").fillna("").str.strip() != ""
     ]
@@ -179,7 +234,8 @@ def load_annotations(country_dir: Path) -> pd.DataFrame:
 
 
 def load_case_annotations(country_dir: Path) -> pd.DataFrame:
-    """Load optional grouped annotations for country scenario-output cases."""
+    """Load optional grouped annotations for country scenario-output cases, with the
+    values each note is about where a file says so (``CASE_VALUE_COLUMNS``)."""
     country = country_dir.name
     annotations_dir = country_dir.parent / "annotations"
     committed_annotations_dir = Path("annotations") / country_dir.parent.name
@@ -197,7 +253,7 @@ def load_case_annotations(country_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=case_annotation_columns)
 
     case_annotations = pd.concat(
-        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        (_read_notes(path, CASE_VALUE_COLUMNS) for path in files),
         ignore_index=True,
     )
     required = set(case_annotation_columns)
@@ -206,7 +262,9 @@ def load_case_annotations(country_dir: Path) -> pd.DataFrame:
         missing_text = ", ".join(sorted(missing))
         raise ValueError(f"Case annotation files missing columns: {missing_text}")
 
-    case_annotations = case_annotations[case_annotation_columns].copy()
+    case_annotations = _with_value_columns(
+        case_annotations, case_annotation_columns, CASE_VALUE_COLUMNS
+    )
     case_annotations = case_annotations[
         case_annotations["case_annotation"].astype("string").fillna("").str.strip()
         != ""
@@ -246,7 +304,10 @@ def load_case_reference_explanations(country_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=columns)
 
     raw = pd.concat(
-        (pd.read_csv(path, dtype=PREDICTION_KEY_DTYPES) for path in files),
+        (
+            refuse_blank_ids(read_csv(path, dtype=PREDICTION_KEY_DTYPES))
+            for path in files
+        ),
         ignore_index=True,
     )
     if "explanation" not in raw.columns:
@@ -464,6 +525,34 @@ def export_country(
     reference CSV digest, or ``reference_digest`` must supply the pin for a
     legacy sidecar (``committed_reference_digest`` for the frozen references).
     """
+    payload, analysis = build_country(
+        country_dir,
+        reference_digest=reference_digest,
+        program_set=program_set,
+        save=True,
+    )
+    export_analysis(analysis, country_dir / "analysis")
+    (country_dir / "data.json").write_text(
+        dump_country_payload(
+            payload, country=payload["country"], source=str(country_dir)
+        ),
+        encoding="utf-8",
+    )
+    return payload
+
+
+def build_country(
+    country_dir: Path,
+    *,
+    reference_digest: str | None = None,
+    program_set: str | None = None,
+    provenance: bool = True,
+    save: bool = False,
+) -> tuple[dict, dict[str, pd.DataFrame]]:
+    """The dashboard payload and the analysis that the run's saved files give. Nothing
+    is written but, with ``save``, the per-model answers as one file. Without
+    ``provenance`` the payload names no PolicyEngine version and the reference
+    sidecar's digest isn't checked."""
     refuse_reasoning_effort_override("The full-run export")
     ground_truth_path = country_dir / "reference_outputs.csv"
     legacy_ground_truth_path = country_dir / "ground_truth.csv"
@@ -477,22 +566,25 @@ def export_country(
         raise FileNotFoundError(f"Missing {scenarios_path}.")
 
     exclusions = load_reference_exclusions(exclusions_path_for(ground_truth_path))
-    ground_truth = read_reference_csv(
-        ground_truth_path, exclusions, dtype=PREDICTION_KEY_DTYPES
+    ground_truth = refuse_blank_ids(
+        read_reference_csv(ground_truth_path, exclusions, dtype=PREDICTION_KEY_DTYPES)
     )
-    scenarios = pd.read_csv(scenarios_path, dtype=PREDICTION_KEY_DTYPES)
+    scenarios = refuse_blank_ids(read_csv(scenarios_path, dtype=PREDICTION_KEY_DTYPES))
     country = (
         str(scenarios["country"].dropna().iloc[0]).lower()
         if "country" in scenarios.columns and not scenarios["country"].dropna().empty
         else country_dir.name.lower().split("_", 1)[0]
     )
-    policyengine_bundles = reference_policyengine_bundles(
-        ground_truth_path,
-        country,
-        require_digest=True,
-        manifest_reference_sha256=reference_digest,
-    )
-    predictions = load_predictions(country_dir)
+    policyengine_bundles = {}
+    if provenance:
+        policyengine_bundles = reference_policyengine_bundles(
+            ground_truth_path,
+            country,
+            require_digest=True,
+            manifest_reference_sha256=reference_digest,
+        )
+    refuse_other_households(ground_truth, scenarios)
+    predictions = load_predictions(country_dir, save=save)
     predictions = merge_annotations(predictions, load_annotations(country_dir))
     predictions = merge_case_annotations(
         predictions,
@@ -510,9 +602,15 @@ def export_country(
     # scored for no model; they stay in the payload marked scored=false.
     reference_variables = reference_prompt_variables(ground_truth)
     ground_truth, excluded_reference = split_reference(ground_truth, exclusions)
-    analysis = analyze_no_tools(ground_truth, predictions, scenarios=scenarios)
+    # Households whose facts support several right sets of amounts: a model is
+    # scored under one of them (see policybench.reference_readings).
+    readings = run_readings(country_dir, reference_sidecar(ground_truth_path))
+    analysis = analyze_no_tools(
+        ground_truth, predictions, scenarios=scenarios, reference_readings=readings
+    )
 
     scenario_prompts = build_scenario_prompt_map(scenarios, reference_variables)
+    scored = set(zip(ground_truth["scenario_id"], ground_truth["variable"]))
     payload = build_dashboard_payload(
         ground_truth,
         predictions,
@@ -522,13 +620,72 @@ def export_country(
         policyengine_bundles=policyengine_bundles,
         excluded_reference=excluded_reference,
         reference_exclusions=exclusions,
+        reference_readings=readings,
+        reference_corrections=reference_corrections(ground_truth_path, scored),
     )
-    export_analysis(analysis, country_dir / "analysis")
-    (country_dir / "data.json").write_text(
-        dump_country_payload(payload, country=country, source=str(country_dir)),
-        encoding="utf-8",
-    )
-    return payload
+    return payload | reference_differences(ground_truth_path, scored), analysis
+
+
+def refuse_other_households(reference: pd.DataFrame, scenarios: pd.DataFrame) -> None:
+    """The reference file, before anything is excluded or filtered, must cover the
+    run's own households. One that is missing there and from the answers too would be
+    listed on the dashboard with no score."""
+    named, listed = (set(frame["scenario_id"]) for frame in (reference, scenarios))
+    if named != listed:
+        raise ValueError(
+            "The reference file and scenarios.csv name other households: "
+            f"{sorted(map(str, named ^ listed))[:5]}"
+        )
+
+
+#: What the payload calls the source of a reference that the engine's own run doesn't
+#: give. The second is no reason by itself: only the reference's basis gives one.
+DIFFERENCES = {
+    FROM_WHOLE_DOLLARS: "whole dollars",
+    ANOTHER_REASON: "another reason",
+}
+
+
+def reference_corrections(
+    ground_truth_path: Path, scored: set[tuple[str, str]]
+) -> list[dict]:
+    """The ``scored`` references that a ruling corrects to the engine's own answer, in
+    scenario and variable order, as the dashboard publishes them. This release or an
+    earlier one can have made it. Every other reference that a ruling set is in
+    ``reference_differences``. Empty where the sidecar lists no correction that still
+    holds.
+    """
+    revisions = reference_sidecar(ground_truth_path).get("revisions") or []
+    return [
+        {"scenarioId": scenario, "variable": variable, "source": FROM_ENGINE}
+        for scenario, variable in sorted(
+            references_by_source(revisions)[FROM_ENGINE].keys() & scored
+        )
+    ]
+
+
+def reference_differences(
+    ground_truth_path: Path, scored: set[tuple[str, str]]
+) -> dict[str, list[dict]]:
+    """The payload's ``referenceDifferences``: the ``scored`` references that the
+    engine's own run doesn't give, each with its source, one of ``DIFFERENCES``, and the
+    ruling's own basis for it. In scenario and variable order, and without the key where
+    there are none."""
+    revisions = reference_sidecar(ground_truth_path).get("revisions") or []
+    found = references_by_source(revisions)
+    listed = [
+        {
+            "scenarioId": key[0],
+            "variable": key[1],
+            "source": said,
+            "basis": change["basis"],
+        }
+        for source, said in DIFFERENCES.items()
+        for key, change in found[source].items()
+        if key in scored
+    ]
+    listed.sort(key=lambda item: (item["scenarioId"], item["variable"]))
+    return {"referenceDifferences": listed} if listed else {}
 
 
 def reference_policyengine_bundles(
@@ -589,7 +746,7 @@ def reference_policyengine_bundles(
                     f"{label} in its provenance."
                 )
     if "row_count" in metadata:
-        actual_row_count = len(pd.read_csv(ground_truth_path))
+        actual_row_count = len(read_csv(ground_truth_path))
         if metadata["row_count"] != actual_row_count:
             raise ReferenceProvenanceError(
                 f"Reference CSV {ground_truth_path} row_count is "

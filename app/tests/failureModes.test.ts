@@ -50,7 +50,7 @@ test("the card guide distinguishes the two amount tolerances", () => {
     "For a reference of zero, we allow an error of up to $1",
   );
   expect(text).toContain(
-    "On the leaderboard, we accept answers within $1 of any reference amount by default",
+    "On the leaderboard, the default score accepts answers within $1 of the accepted amount the model is scored on",
   );
   expect(text).not.toContain("stricter");
   expect(text).toContain("Amount target");
@@ -63,7 +63,7 @@ test("the UK card guide uses pounds", () => {
   const text = renderCard("universal_credit", "uk");
   expect(text).toContain("For a reference of zero, we allow an error of up to £1");
   expect(text).toContain(
-    "On the leaderboard, we accept answers within £1 of any reference amount by default",
+    "On the leaderboard, the default score accepts answers within £1 of the accepted amount the model is scored on",
   );
   expect(text).not.toContain("$1");
   expect(text).toContain("Amount target");

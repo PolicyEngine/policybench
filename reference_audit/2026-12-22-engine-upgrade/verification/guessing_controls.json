@@ -1,0 +1,63 @@
+{
+ "schema_version": 1,
+ "what": "What made-up answers score, worked out by a scorer kept apart from the package's. Percentages. 'accepting' counts the accepted answers, 'least row' one fixed reading of each household, 'single answers only' leaves out the outputs that accept several answers, and 'today' is the release before this one.",
+ "engine": "policyengine-us 2.247.2",
+ "reference_readings_sha256": "448fd1380c3852732c0307ec2abf0efae0a7493c5f616c278f4cff488661d19c",
+ "trials": 1000,
+ "scripts": {
+  "score.py": "2f6423c58c689ab9b8ca73e94196787ec42bc83de715b683f217d7aa62f702b6",
+  "table.py": "ca3e449bd9c24bb9d90cb46c3c8b03d1550d713fd3030cb35143d7a3d7eaadb0",
+  "key.py": "fcb6066566a640f471e0c3412e5edefccb56402afae6ed3222feb6f586d268af",
+  "lists.py": "7686ad066d31ce8f4ed385fa24aabe3731c5d958cce7c516ebd0e75d07b72d99",
+  "freeze.py": "edf857833fb9a0c9a62205f5d995786ef02bd20591b2f322c40bbbf56f0aa32c",
+  "run.py": "410cbfad823deb7a60c14d41708e849075fa53ea42ef99e806699373018e2b79"
+ },
+ "controls": {
+  "blank": {
+   "accepting": 0.0,
+   "least row": 0.0,
+   "single answers only": 0.0,
+   "today": 0.0,
+   "gain over least row": 0.0,
+   "gain over single answers only": 0.0
+  },
+  "zeros, all no": {
+   "accepting": 68.09869630064438,
+   "least row": 67.55793959514016,
+   "single answers only": 84.95344129483863,
+   "today": 80.53251843904047,
+   "gain over least row": 0.5407567055042218,
+   "gain over single answers only": -16.854744994194245
+  },
+  "zeros, all yes": {
+   "accepting": 43.82324514396753,
+   "least row": 41.03376900030628,
+   "single answers only": 46.01588476643099,
+   "today": 43.908740227879356,
+   "gain over least row": 2.7894761436612576,
+   "gain over single answers only": -2.1926396224634583
+  },
+  "zeros, fair yes/no guesses": {
+   "accepting": 55.8721197514425,
+   "least row": 54.249488569162814,
+   "single answers only": 65.39969009337231,
+   "today": 62.14373246915535,
+   "gain over least row": 1.6226311822796848,
+   "gain over single answers only": -9.527570341929813
+  },
+  "random amounts, fair yes/no guesses": {
+   "accepting": 32.041302520252906,
+   "least row": 30.151548848485763,
+   "single answers only": 37.81464810296296,
+   "today": 36.0508176230366,
+   "gain over least row": 1.889753671767138,
+   "gain over single answers only": -5.77334558271006
+  },
+  "shares": {
+   "mean weight where yes and no both count": 3.7895932963055596,
+   "mean weight of amounts that can match $0": 32.455091821216065,
+   "questions kept": 1984,
+   "of them accept several": 240
+  }
+ }
+}

@@ -227,6 +227,10 @@ _DEDUCTION_READS = {
         "local_income_tax",
     ): "Iowa tests the sales tax election to adjust its itemized deduction reduction.",
     (
+        "ne_itemized_deductions",
+        "local_income_tax",
+    ): "Nebraska takes deducted state and local income tax off itemized deductions.",
+    (
         "or_itemized_deductions",
         "local_income_tax",
     ): "Oregon caps deductible local income and property taxes together.",

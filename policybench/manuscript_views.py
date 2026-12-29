@@ -20,7 +20,11 @@ def flatten_scored_predictions(country: str, country_payload: dict) -> pd.DataFr
     """One row per (scenario, output, model) with its 0-100 row score.
 
     Rows the payload marks ``scored: false`` are left out: they contribute to no
-    model's published score and must not enter any manuscript view either.
+    model's published score and must not enter any manuscript view either. A row
+    is scored against the amount the board used for that model
+    (``acceptedValue``, where another reading of the household gave it a
+    different one). ``truth`` stays the reference, so the zero and positive
+    views hold the same rows for every model.
     """
     rows = []
     for scenario_id, variables in country_payload["scenarioPredictions"].items():
@@ -44,7 +48,9 @@ def flatten_scored_predictions(country: str, country_payload: dict) -> pd.DataFr
                         "prediction": prediction,
                         "metric_type": metric_type,
                         "score": 100
-                        * score_single_prediction(variable, truth, prediction),
+                        * score_single_prediction(
+                            variable, record.get("acceptedValue", truth), prediction
+                        ),
                     }
                 )
     return pd.DataFrame(

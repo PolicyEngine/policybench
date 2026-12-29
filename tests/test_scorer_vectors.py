@@ -137,6 +137,17 @@ def test_write_scorer_vectors_round_trip(tmp_path):
     assert len(payload["vectors"]) >= 24
 
 
+def _accepted_from_vector(vector: dict) -> dict[tuple[str, str, str], float]:
+    """The amounts a vector's cells are scored against, where not the reference."""
+    return {
+        (model, scenario_id, variable): record["acceptedValue"]
+        for scenario_id, variable_map in vector["scenarioPredictions"].items()
+        for variable, model_map in variable_map.items()
+        for model, record in model_map.items()
+        if "acceptedValue" in record
+    }
+
+
 def _frames_from_vector(vector: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Reconstruct ground-truth and prediction frames from a fixture vector."""
     gt_rows = []
@@ -175,6 +186,7 @@ def test_canonical_filtered_recomputes_expected_scores(fixture_payload):
             set(vector["programFilter"]),
             vector["referenceFilter"],
             vector["field"],
+            accepted_values=_accepted_from_vector(vector),
         )
         expected = vector["expectedScores"]
         assert set(scores) == set(expected), vector["name"]

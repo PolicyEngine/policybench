@@ -2,8 +2,8 @@
 
 A benchmark output is scored only when its reference follows from the facts the
 prompt states under the law for the benchmark year. Two cases fail that test,
-and each output that fails is excluded from scoring for every model, so no
-model gains or loses from it:
+and each output that fails is excluded from scoring for every model, so every
+model is scored on the same outputs:
 
 ``reference_depends_on_unlisted_input``
     The reference depends on an engine input the household facts never
@@ -15,9 +15,10 @@ model gains or loses from it:
     The engine that produced the reference misapplies the law on facts the
     prompt does state. The entry names the root cause, the defect and the law,
     and records the frozen reference beside the corrected value, computed with
-    the same engine version and a sandbox fix that implements the rule. It
-    also points to the upstream issue or fix. A later reference version that
-    uses a fixed engine brings the output back.
+    the same engine version and a sandbox fix that implements the rule, or
+    worked out from the law where ``alternative_source`` says so. It also points
+    to the upstream issue or fix. A later reference version that uses a fixed
+    engine brings the output back.
 
 ``reference_law_published_after_freeze``
     The reference depends on a law or official parameter published after the
@@ -46,6 +47,8 @@ from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 import pandas as pd
+
+from policybench.saved_csv import read_csv
 
 FILENAME = "reference_exclusions.json"
 UNLISTED_INPUT = "reference_depends_on_unlisted_input"
@@ -212,7 +215,7 @@ def read_reference_csv(
     reference_path = resolve_reference_path(reference_path)
     if exclusions is None:
         exclusions = load_reference_exclusions(exclusions_path_for(reference_path))
-    reference = pd.read_csv(reference_path, dtype=dtype)
+    reference = read_csv(reference_path, dtype=dtype)
     if exclusions and not reference.empty:
         # Guard the raw CSV spelling of each exclusion key even when inferred
         # dtypes are preserved for downstream joins.
@@ -248,7 +251,9 @@ def split_reference_csv(
     return scored, excluded, exclusions
 
 
-def scored_reference_for(reference_path: str | Path) -> tuple[pd.DataFrame, list[dict]]:
+def scored_reference_for(
+    reference_path: str | Path, *, dtype: dict | None = None
+) -> tuple[pd.DataFrame, list[dict]]:
     """Read a reference CSV and drop its excluded outputs."""
-    scored, _, exclusions = split_reference_csv(reference_path)
+    scored, _, exclusions = split_reference_csv(reference_path, dtype=dtype)
     return scored, exclusions

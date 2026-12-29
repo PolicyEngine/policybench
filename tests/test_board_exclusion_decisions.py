@@ -212,7 +212,7 @@ def test_refuse_malformed_or_misattributed_decisions(grid, change):
         "extra_blank",
         "filled",
         "swap_missing",
-        "nan",
+        "infinite",
         "duplicate",
         "drop",
         "budget",
@@ -232,8 +232,8 @@ def test_grid_recomputed_from_each_raw_prediction(grid, operation):
     elif operation == "swap_missing":
         rows.loc[blank, "prediction"] = "0"
         rows.loc[blank + 1, "prediction"] = ""
-    elif operation == "nan":
-        rows.loc[blank, "prediction"] = "NaN"
+    elif operation == "infinite":
+        rows.loc[blank, "prediction"] = "inf"
     elif operation == "duplicate":
         rows.loc[1, "model"] = rows.loc[2, "model"]
     elif operation == "drop":
@@ -286,12 +286,12 @@ def test_no_adjudication_overlap_or_unbacked_ordinary_exclusion(grid):
             "*/us_adjudications.json"
         )
     )
-    ordinary = copy.deepcopy(
-        next(
-            e
-            for e in json.loads(from_snapshot.read_text())["adjudications"]
-            if e.get("excluded_from_scoring")
-        )
+    # The live board excludes nothing, so this makes an ordinary exclusion of a case.
+    ordinary = copy.deepcopy(json.loads(from_snapshot.read_text())["adjudications"][0])
+    ordinary.update(
+        adjudicated_failure_source="prompt_ambiguity",
+        reference_verdict="unlisted_input",
+        excluded_from_scoring=True,
     )
     record["adjudications"] = [ordinary]
     with pytest.raises(AdjudicationError, match="disagree"):

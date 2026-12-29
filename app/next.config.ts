@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   // Test files stay out of the build's type check: next build checks them
   // too from 16.5 on.
   typescript: { tsconfigPath: "tsconfig.build.json" },
+  // Only the browser loads an older board version's data. Left in, each file adds
+  // about 30 MB to the server functions, and Vercel's limit for one is 150 MB.
+  outputFileTracingExcludes: {
+    "/*": [".next/server/chunks/ssr/*data-summary_1_*"],
+  },
   async redirects() {
     return noteRedirects;
   },

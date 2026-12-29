@@ -81,7 +81,7 @@ describe("leaderboard help", () => {
       const within = scoringHelp("within1pct", symbol);
       expect(within).toContain("within 1% of the PolicyEngine reference");
       expect(within).toContain(`within ${symbol}1 when the reference is zero`);
-      expect(within).toContain(`Below ${symbol}100 this is stricter than Exact`);
+      expect(within).toContain(`For nonzero amounts below ${symbol}100 this is stricter than Exact`);
       for (const mode of ["exact", "within1pct", "continuous"] as const) {
         expect(scoringHelp(mode, symbol)).toContain("Eligibility flags must match.");
       }

@@ -20,6 +20,7 @@ from policybench.judge_template import (
     CURRENT_TEMPLATE_VERSION,
     JUDGE_TEMPLATE_HEADERS,
 )
+from policybench.saved_csv import read_csv, refuse_blank_ids
 
 
 def _ensure_parent_dir(output_path: str) -> None:
@@ -1061,6 +1062,25 @@ def main():
         help="Committed pointer file recording the asset URL and sha256",
     )
     publish_parser.add_argument(
+        "--run-dir",
+        default=None,
+        help="Run folder the payload was exported from, with a folder for each "
+        "country. Needed for a payload scored with several accepted answers: every "
+        "score is counted again from its saved answers before anything is uploaded",
+    )
+    publish_parser.add_argument(
+        "--base-payload",
+        default=None,
+        help="The last release's dashboard payload. Needed where this one carries a "
+        "model's cost, tokens and latency over from it; goes with --release-facts",
+    )
+    publish_parser.add_argument(
+        "--release-facts",
+        default=None,
+        help="This release's release.json. --base-payload must have its base_sha256, "
+        "--tag its tag, and the payload the sha256 of the pointer that HEAD has",
+    )
+    publish_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate and write the pointer without uploading",
@@ -1531,9 +1551,7 @@ def main():
 
         grounding_lookup = None
         if args.grounding_csv:
-            import pandas as pd_module
-
-            grounding_df = pd_module.read_csv(args.grounding_csv)
+            grounding_df = read_csv(args.grounding_csv)
             grounding_lookup = {
                 (str(row.scenario_id), str(row.variable)): str(row.grounding)
                 for row in grounding_df.itertuples()
@@ -1950,12 +1968,17 @@ def main():
             export_analysis,
             export_dashboard_data,
             reference_prompt_variables,
+            refuse_lost_households,
             validate_dashboard_weights,
         )
+        from policybench.dashboard_schema import dump_dashboard_payload
         from policybench.full_run_export import (
             PREDICTION_KEY_DTYPES,
             ReferenceProvenanceError,
+            reference_corrections,
+            reference_differences,
             reference_policyengine_bundles,
+            refuse_other_households,
             resolve_reference_digest,
             validate_unique_prediction_rows,
         )
@@ -1966,6 +1989,7 @@ def main():
             resolve_reference_path,
             split_reference,
         )
+        from policybench.reference_readings import reference_sidecar, run_readings
 
         # An adjacent reference_exclusions.json removes outputs whose reference
         # depends on an input the data never carried; they are scored for no model.
@@ -1973,10 +1997,12 @@ def main():
         reference_exclusions = load_reference_exclusions(
             exclusions_path_for(reference_path)
         )
-        gt = read_reference_csv(
-            reference_path,
-            reference_exclusions,
-            dtype=PREDICTION_KEY_DTYPES,
+        gt = refuse_blank_ids(
+            read_reference_csv(
+                reference_path,
+                reference_exclusions,
+                dtype=PREDICTION_KEY_DTYPES,
+            )
         )
         reference_variables = reference_prompt_variables(gt)
         gt, excluded_reference = split_reference(gt, reference_exclusions)
@@ -1985,7 +2011,23 @@ def main():
                 f"reference exclusions: {len(excluded_reference)} outputs removed "
                 "from scoring (reference_exclusions.json)"
             )
-        no_tools = pd.read_csv(args.predictions, dtype=PREDICTION_KEY_DTYPES)
+        # An adjacent reference_readings.json lists households whose facts support
+        # several right sets of amounts; each model is scored under one of them. The
+        # reference sidecar says whether there is one.
+        reference_readings = run_readings(
+            Path(reference_path).parent, reference_sidecar(reference_path)
+        )
+        if reference_readings:
+            print(
+                f"accepted readings: {len(reference_readings)} households have more "
+                "than one right set of amounts (reference_readings.json)"
+            )
+            if not Path(args.scenario_manifest).is_file():
+                raise SystemExit(
+                    "reference_readings.json needs the scenario manifest: the "
+                    "reading is picked with the headline's household weights"
+                )
+        no_tools = read_csv(args.predictions, dtype=PREDICTION_KEY_DTYPES)
         validate_unique_prediction_rows(no_tools)
         repeated_predictions = None
         if args.runs_dir:
@@ -1998,7 +2040,16 @@ def main():
         scenarios = None
         policyengine_bundles = None
         if scenario_manifest_path.exists():
-            scenarios = pd.read_csv(scenario_manifest_path, dtype=PREDICTION_KEY_DTYPES)
+            scenarios = refuse_blank_ids(
+                read_csv(scenario_manifest_path, dtype=PREDICTION_KEY_DTYPES)
+            )
+            # Before anything is excluded, filtered or written. A household that only
+            # the manifest names would be on the dashboard with no score.
+            named = pd.concat([gt, excluded_reference])
+            try:
+                refuse_other_households(named, scenarios)
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
             country = (
                 str(scenarios["country"].dropna().iloc[0]).lower()
                 if "country" in scenarios.columns
@@ -2025,6 +2076,7 @@ def main():
             scenarios=scenarios,
             repeated_predictions=repeated_predictions,
             sample_weights=args.sample_weights,
+            reference_readings=reference_readings,
         )
         if scenarios is not None:
             manifest_ids = set(scenarios["scenario_id"])
@@ -2042,6 +2094,9 @@ def main():
                     "Prediction file contains scenario ids not present in the "
                     f"scenario manifest: {missing}"
                 )
+            if not args.sample_weights:
+                # The dashboard refuses such a board too, once the files are written.
+                refuse_lost_households(gt, named, scenarios, country)
         exported = export_analysis(analysis, args.output_dir)
         if args.sample_weights:
             print("Using sample weights for local analysis. Dashboard export skipped.")
@@ -2050,6 +2105,7 @@ def main():
                 scenarios,
                 reference_variables,
             )
+            scored = set(zip(gt["scenario_id"], gt["variable"]))
             dashboard_path = export_dashboard_data(
                 gt,
                 no_tools,
@@ -2060,7 +2116,20 @@ def main():
                 scenario_prompts=scenario_prompts,
                 excluded_reference=excluded_reference,
                 reference_exclusions=reference_exclusions,
+                reference_readings=reference_readings,
+                reference_corrections=reference_corrections(
+                    Path(reference_path), scored
+                ),
             )
+            differences = reference_differences(Path(reference_path), scored)
+            if differences:
+                board = json.loads(dashboard_path.read_text(encoding="utf-8"))
+                for bench in board["countries"].values():
+                    bench.update(differences)
+                dashboard_path.write_text(
+                    dump_dashboard_payload(board, source=str(dashboard_path)),
+                    encoding="utf-8",
+                )
             exported["dashboard_data"] = dashboard_path
         else:
             print(
@@ -2130,6 +2199,9 @@ def main():
             args.tag,
             repo=args.repo,
             pointer_output=args.pointer_output,
+            run_dir=args.run_dir,
+            base_payload=args.base_payload,
+            release_facts=args.release_facts,
             dry_run=args.dry_run,
         )
         action = "Validated (dry run)" if args.dry_run else "Published"

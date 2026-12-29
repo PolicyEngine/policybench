@@ -16,6 +16,9 @@ project:
     - file: index
     - file: paper
     - file: benchmark_card
+    - file: open_facts
+    - file: open_facts_method
+    - file: disclosures
     - file: results
 
 site:
