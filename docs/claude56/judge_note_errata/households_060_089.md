@@ -913,8 +913,8 @@
 **Note on the question**
 
 - Published: “That is far above the gross income limit for a two-person household in Michigan in 2026, so PolicyEngine finds the household ineligible and the benefit is \$0.”
-- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of about \$2,824 a month and \$149,400 in the bank, so the benefit is \$0.”
-- Why: PolicyEngine's calculation passes this household on gross income and fails it on net income and assets. Its net income of \$2,824 a month is above the poverty guideline for two people, about \$1,800 a month, which is the limit.
+- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. It fails both. With the expenses that the question lists, net income is about \$2,824 a month, and there is \$149,400 in the bank, so the benefit is \$0.”
+- Why: The household passes on gross income, because both members are over 60. With the listed expenses, the reference has net income of about \$2,824 a month. That is above the limit, which is the poverty guideline for two people, about \$1,800 a month.
 
 - Published: “The model applied no gross income test at all. It went straight to a net-income calculation, used a medical deduction”
 - Should read: “The model was right to apply no gross income test. But its net-income calculation used a medical deduction”
@@ -924,7 +924,7 @@
 
 - Published: “The model treated the elderly household as exempt from any income screen and never compared its \$73,974 gross income with Michigan's two-person gross income limit, which the household far exceeds, so SNAP is \$0. It also reached”
 - Should read: “The model put net income at \$332 a month and mentioned no asset test. The household doesn't have to meet the gross income limit, but it fails the net income and asset tests, with net income of about \$2,824 a month and \$149,400 in the bank, so SNAP is \$0. The model reached”
-- Why: PolicyEngine's calculation passes this household on gross income, because both members are over 60. It fails the household on net income, \$2,824 a month, and on its \$149,400 of assets.
+- Why: The household passes on gross income, because both members are over 60. It fails on net income, which is about \$2,824 a month in the reference with the listed expenses, and on its \$149,400 of assets.
 
 ### `state_income_tax_before_refundable_credits`
 

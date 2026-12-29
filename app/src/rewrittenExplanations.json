@@ -1,6 +1,6 @@
 {
   "release": "dashboard-data-20261229",
-  "digest": "e9d2c0d0756da9e1c1b618d4ae23c975fb068bd788887b99de3f87fb6a598362",
+  "digest": "7b500956523c45750cb530174353440600524bf143b430089685e661343dab1e",
   "explanations": {
     "us__scenario_000__federal_refundable_credits": {
       "replaces": "aa48142bbc142ddeba36db9694fc5f9ba29c605977df6539eafb2b9f77511911",
@@ -3704,7 +3704,7 @@
     },
     "us__scenario_064__state_refundable_credits": {
       "replaces": "d6b8e9eb06d288637fce4f185db01d17ab0d649b45c9243dcff251c76dcf9228",
-      "text": "The answer is $0. Wisconsin's homestead credit is for household income under $24,680, and this household's is $133,585. Income is also over the limit for its earned income tax credit."
+      "text": "The answer is $0. Wisconsin's homestead credit is for household income under $24,680, and this household's is $132,805. Income is also over the limit for its earned income tax credit."
     },
     "us__scenario_064__tanf": {
       "replaces": "b6cbf171eaf48fcc68d40f12e2d7372708fd41b600ffc1f291b6cd844c54a08a",
