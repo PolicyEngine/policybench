@@ -80,6 +80,10 @@ beforeEach(() => {
     join(src, "judgeNoteErrata.json"),
     JSON.stringify({ release: "another-release", entries: [] }),
   );
+  writeFileSync(
+    join(src, "rewrittenExplanations.json"),
+    JSON.stringify({ release: "another-release", explanations: {} }),
+  );
   writeFileSync(cached(live), payload);
   writeFileSync(cached(archive), archivedPayload);
   writeFileSync(
@@ -278,7 +282,9 @@ test("provenance stamp stays authoritative and first even if split summary inclu
   mkdirSync(join(src, "lib"));
   symlinkSync(join(realLib, "dataArtifact.ts"), join(src, "lib", "dataArtifact.ts"));
   symlinkSync(join(realLib, "dataVersions.ts"), join(src, "lib", "dataVersions.ts"));
-  symlinkSync(join(realLib, "judgeNoteErrata.ts"), join(src, "lib", "judgeNoteErrata.ts"));
+  for (const file of ["judgeNoteErrata.ts", "rewrittenExplanations.ts"]) {
+    symlinkSync(join(realLib, file), join(src, "lib", file));
+  }
   writeFileSync(
     join(src, "lib", "explanations.ts"),
     [

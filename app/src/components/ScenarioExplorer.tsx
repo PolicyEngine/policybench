@@ -43,7 +43,11 @@ import {
   findReferenceOrigin,
   type ReferenceOrigin,
 } from "../lib/referenceCorrections";
-import type { NoteCorrection } from "../lib/judgeNoteErrata";
+import {
+  JUDGE_NOTE_ERRATA_URL,
+  NOTES_READ_VERSION,
+  type NoteCorrection,
+} from "../lib/judgeNoteErrata";
 import { REWRITTEN_EXPLANATIONS_URL } from "../lib/rewrittenExplanations";
 import {
   JUDGE_TEXT_ERRATA,
@@ -1467,13 +1471,27 @@ export function DetailContent({
                 >
                   This note began as text that a judge model (
                   {auditJudgeNames()}) wrote after scoring; PolicyBench has
-                  since reworded some of these notes and has checked only some
-                  of them, and the{" "}
+                  since reworded some of these notes{" "}
+                  {versionId === NOTES_READ_VERSION ? (
+                    <>
+                      and has had GPT-6.3 Astra read them all. The{" "}
+                      <a
+                        href={JUDGE_NOTE_ERRATA_URL}
+                        className="underline underline-offset-2 hover:text-text"
+                      >
+                        corrections
+                      </a>{" "}
+                      list the statements that this reading found wrong, and
+                      the{" "}
+                    </>
+                  ) : (
+                    "and has checked only some of them, and the "
+                  )}
                   <a
                     href={JUDGE_TEXT_ERRATA_URL}
                     className="underline underline-offset-2 hover:text-text"
                   >
-                    errata
+                    {versionId === NOTES_READ_VERSION ? "earlier errata" : "errata"}
                   </a>{" "}
                   list the statements release {JUDGE_TEXT_ERRATA.release}&rsquo;s check found wrong.
                   {accepted

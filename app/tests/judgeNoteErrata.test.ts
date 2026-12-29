@@ -5,10 +5,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { DetailContent } from "../src/components/ScenarioExplorer";
 import pointer from "../src/data.artifact.json";
+import registry from "../src/data.versions.json";
 import errataJson from "../src/judgeNoteErrata.json";
 import type { ExplanationsFile } from "../src/lib/explanations";
 import {
   JUDGE_NOTE_ERRATA_URL,
+  NOTES_READ_VERSION,
   withNoteErrata,
   type JudgeNoteErrataFile,
   type NoteCorrection,
@@ -136,6 +138,16 @@ describe("showing the corrections", () => {
     expect(html).not.toContain("should read");
   });
 
+  test("the line under a note says that all of this version's notes were read", () => {
+    const html = render();
+    expect(html).toContain(
+      "PolicyBench has since reworded some of these notes and has had GPT-6.3 Astra read them all. The <a ",
+    );
+    expect(html).toContain(">corrections</a> list the statements that this reading found wrong, and the <a ");
+    expect(html).toContain(">earlier errata</a> list the statements release ");
+    expect(html).not.toContain("has checked only some of them");
+  });
+
   test("a note without a correction shows none", () => {
     expect(render()).not.toContain("judge-note-corrections");
     expect(render([])).not.toContain("judge-note-corrections");
@@ -145,6 +157,7 @@ describe("showing the corrections", () => {
 describe("the published corrections", () => {
   test("are for the live release and for models with a name", () => {
     expect(published.release).toBe(pointer.tag);
+    expect(NOTES_READ_VERSION).toBe(registry.default);
     expect(published.entries.length).toBeGreaterThan(0);
     for (const { model } of published.entries) {
       if (model !== undefined) expect(MODEL_LABELS[model]).toBeDefined();

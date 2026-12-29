@@ -13,6 +13,12 @@ import type { ExplanationsFile } from "./explanations";
 export const JUDGE_NOTE_ERRATA_URL =
   "https://github.com/PolicyEngine/policybench/tree/main/docs/claude56/judge_note_errata";
 
+/**
+ * The board version whose judge notes GPT-6.3 Astra has read, every one. A release
+ * with new notes under the same version needs a new reading, or another value here.
+ */
+export const NOTES_READ_VERSION = "1.2";
+
 export type NoteCorrection = {
   /** The words as published, found once in the note. */
   published: string;

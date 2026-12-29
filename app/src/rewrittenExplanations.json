@@ -103,7 +103,7 @@
     },
     "us__scenario_001__snap": {
       "replaces": "6f7ca05ccaea79400b6f7e05c553664439eb5cc843fad556d253f76badefcc7a",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,997 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,997 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803."
     },
     "us__scenario_001__spouse_chip_eligible": {
       "replaces": "bdacc9265df9e23252c47606b735ca66c71f54f52b17806011f90ef66483c72a",
@@ -179,7 +179,7 @@
     },
     "us__scenario_002__snap": {
       "replaces": "e45cb427f2ab54f7cfb48e4dd11bf41a0546c79701fcb8f13a24a74c93ee409c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $10,655 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803, and its $6,800 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $10,655 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $6,800 of savings and other assets are over the asset limit."
     },
     "us__scenario_002__spouse_chip_eligible": {
       "replaces": "6d18ed8f75943cc2926a72d3e40aa32f51c49d3952c06afc21bfd9f17727c547",
@@ -331,7 +331,7 @@
     },
     "us__scenario_004__snap": {
       "replaces": "12f7fdafe2272465ea3fd2392fe59229aca54a9de0b804f00584bc64c9ab8ad8",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,174 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803, and its $120,047 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,174 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $120,047 of savings and other assets are over the asset limit."
     },
     "us__scenario_004__spouse_chip_eligible": {
       "replaces": "2327c8109e5c3f440e097d77bf4c38bdef88d23bba142e81dd9b68193e0a6b74",
@@ -1079,7 +1079,7 @@
     },
     "us__scenario_016__snap": {
       "replaces": "ed0b5a592909ea4814308e81f3db54dd8146f1aa570e96563f4b615838eca8ab",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,886 a month before deductions is over the limit for one person, and its $10,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,887 a month before deductions is over the limit for one person, and its $10,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_016__ssi": {
       "replaces": "dfb3d439302a1fdae0c607ee4621e10bebcf3676a8d828b506fa8106b36f3067",
@@ -1323,7 +1323,7 @@
     },
     "us__scenario_022__ssi": {
       "replaces": "2c095ca4d5c653996f2ad344070f4d887d6c24b2b7f6756685243d9acf73e802",
-      "text": "The answer is $0. The head is 65 or older, but savings and other assets of $266,200 are over SSI's limit of $2,000 and the $82,332 of yearly income that SSI counts is more than its full benefit of $11,928."
+      "text": "The answer is $0. The head is 65 or older, but savings and other assets of $266,200 are over SSI's limit of $2,000 and the $82,333 of yearly income that SSI counts is more than its full benefit of $11,928."
     },
     "us__scenario_022__state_refundable_credits": {
       "replaces": "fbaf5cb4b5c934520a119b956a039282a65ca3cf1463429f04d27305b3869499",
@@ -1403,7 +1403,7 @@
     },
     "us__scenario_025__snap": {
       "replaces": "7b864395f237f7e0c30e539af547e105a8d25cee64e6270b945cec594938d5b1",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,083 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803, and its $54,394 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,083 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $54,394 of savings and other assets are over the asset limit."
     },
     "us__scenario_025__spouse_chip_eligible": {
       "replaces": "6ffb851d97e9d95b694694daef23a589e4fe4bcd3435cd56351eeb08b1b50cfb",
@@ -2079,7 +2079,7 @@
     },
     "us__scenario_033__snap": {
       "replaces": "6f2bacf969b040f03c5a544ff681fb48882e13441b3248bd36ac85c31d9d85b4",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,318 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803, and its $303,494 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,318 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $303,494 of savings and other assets are over the asset limit."
     },
     "us__scenario_033__spouse_chip_eligible": {
       "replaces": "0f15a7353b5c286f2f201d3cab8110e6cda555d9e4e8d7135ede6c24ff5bc993",
@@ -2283,7 +2283,7 @@
     },
     "us__scenario_038__free_school_meals_eligible": {
       "replaces": "ce6872b2e6c402dd085d764dd90b332cf2f05cde6c42ff602cd686cb527bcdd6",
-      "text": "The answer is yes. The household's income of $22,992 is 70 percent of the poverty guideline for four people, and school meals are free up to 130 percent. The household also gets SNAP, which opens free meals too."
+      "text": "The answer is yes. The household's income of $22,993 is 70 percent of the poverty guideline for four people, and school meals are free up to 130 percent. The household also gets SNAP, which opens free meals too."
     },
     "us__scenario_038__head_chip_eligible": {
       "replaces": "a8293ee00bc7bbabc89a8fceff94ade0008bbdbeed4502e8ef485238f13f9123",
@@ -2447,7 +2447,7 @@
     },
     "us__scenario_040__snap": {
       "replaces": "a4158b831a988e59cfaa1fa5629f8c7c8a201f54f8db44d2b7b18232fe13ba6d",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,654 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803, and its $33,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,654 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $33,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_040__spouse_chip_eligible": {
       "replaces": "b58fda671e99db3d2b7eff4971116bb7936105b4d8bfe854b48065b61ab52bcf",
@@ -3051,7 +3051,7 @@
     },
     "us__scenario_052__snap": {
       "replaces": "2969b2a574163174740e0d346dfa753b24a9019a77a910f537e6a78a3a9dd34b",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $42,366 a month before deductions is over the limit, and its $715,329 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $42,367 a month before deductions is over the limit, and its $715,329 of savings and other assets are over the asset limit."
     },
     "us__scenario_052__spouse_chip_eligible": {
       "replaces": "1328fc78d4fddaa38ab2bc9cd8f0bb3d6c63bf29c97ab5ef66de5fb0309d8dbb",
@@ -4047,7 +4047,7 @@
     },
     "us__scenario_072__snap": {
       "replaces": "713d005cd9d8d3ac309714bdf074e9cd8959022bff0720beef8bee0f885664a2",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,418 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803, and its $149,400 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,418 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803, and its $149,400 of savings and other assets are over the asset limit."
     },
     "us__scenario_072__spouse_chip_eligible": {
       "replaces": "616679617d25a64771f3f021ad688c8e673eac4772d78672cca3f7e72c8b5cb1",
@@ -5159,7 +5159,7 @@
     },
     "us__scenario_091__snap": {
       "replaces": "5f797a49d36f8579e365e494289aab664bccc5dce672066dadf270b6dd661293",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,998 a month before deductions is over the limit for one person, and its $1,276,800 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,999 a month before deductions is over the limit for one person, and its $1,276,800 of savings and other assets are over the asset limit."
     },
     "us__scenario_091__ssi": {
       "replaces": "430a228d09318f95446e8fc90e122be0989c754715f7f930fb577563d1f92f45",
@@ -6135,7 +6135,7 @@
     },
     "us__scenario_111__snap": {
       "replaces": "66f043348c36259320201781191ab1e5812572a414a77f9d62f4655854da6961",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,218 a month after deductions is over the limit for two people, which is $1,762 and from October $1,803. The question leaves open whether the money from the IRA came as regular payments, so other answers count too."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,218 a month after deductions is over the limit for two people, which is $1,763 and from October $1,803. The question leaves open whether the money from the IRA came as regular payments, so other answers count too."
     },
     "us__scenario_111__spouse_chip_eligible": {
       "replaces": "49b8602d704d10d7c1706c8203289d8a7ba65b4bd709aac750fe48f4e179a889",
