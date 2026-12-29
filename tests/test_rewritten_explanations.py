@@ -57,6 +57,16 @@ def test_each_text_replaces_the_published_one(rewritten, published):
         assert entry["text"] != text, key
 
 
+def test_the_digest_covers_every_text(rewritten):
+    """The site's build checks the same digest, so no two texts can change places."""
+    text = "\n\n".join(
+        "\n".join((key, entry["replaces"], entry["text"]))
+        for key, entry in rewritten.items()
+    )
+    digest = json.loads(REWRITTEN.read_text())["digest"]
+    assert digest == hashlib.sha256(text.encode()).hexdigest()
+
+
 def test_each_text_gives_the_reference_answer(rewritten, published):
     for key, entry in rewritten.items():
         answer = ANSWER.match(entry["text"])

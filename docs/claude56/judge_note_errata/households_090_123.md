@@ -503,8 +503,8 @@
 - Why: A surviving spouse without a dependent child files as single, as PolicyEngine's calculation does here. New Jersey's no-tax limit for single filers is \$10,000, not \$20,000.
 
 - Published: “Even before the pension exclusion it is \$15,583, which is still under \$20,000.”
-- Should read: “Even without the threshold, \$2,000 of exemptions and a \$2,750.83 medical deduction would leave nothing to tax.”
-- Why: The limit for this single filer is \$10,000, and \$15,583 is above it. PolicyEngine's calculation has \$4,198.50 after the retirement exclusion, less \$2,000 of exemptions and a \$2,750.83 medical deduction.
+- Should read: “Without the pension exclusion it would be \$15,583, which is over the single filer's \$10,000.”
+- Why: The limit for this single filer is \$10,000, not \$20,000, and \$15,583 is above it. The household is under the limit because of the exclusion.
 
 - Published: “Every model that answered applied exemptions, deductions and the 1.4% bracket to the remaining income but never applied this no-tax threshold, and most also treated the surviving spouse as a single filer.”
 - Should read: “None of the 25 wrong answers applied this no-tax threshold. Most taxed the income left after exemptions or deductions at 1.4%.”
@@ -669,31 +669,31 @@
 **Note on the question**
 
 - Published: “The household has approximately \$35,035 of annual income after the farm-rent loss and fails PolicyEngine’s basic SNAP income eligibility requirement. Medical, standard, and shelter deductions do not produce eligibility after that failure, so neither”
-- Should read: “SNAP counts \$46,135 a year of Social Security and pension income and doesn't subtract the farm-rent loss. An elderly household is exempt from the gross-income test, but medical, standard, and shelter deductions still leave \$3,006 a month of net income, far above the limit of about \$1,300. The \$11,000 in the bank is also over the asset limit, so neither”
+- Should read: “SNAP counts \$46,135 a year of Social Security and pension income and doesn't subtract the farm-rent loss. An elderly household is exempt from the gross-income test, but medical, standard, and shelter deductions still leave \$3,310 a month of net income, far above the limit of about \$1,300. The \$11,000 in the bank is also over the asset limit, so neither”
 - Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. The household meets the gross-income test because the head is elderly, but it fails the net-income and asset tests.
 
 **Note on Claude Fable 5's answer**
 
 - Published: “The model incorrectly exempted the elderly household from the gross-income eligibility test and then used medical and uncapped shelter deductions to manufacture net-income eligibility. It also applied”
-- Should read: “The model was right to exempt the elderly household from the gross-income test, but it then took the farm loss, medical costs and an uncapped shelter deduction off income to manufacture net-income eligibility. The loss doesn't come off Social Security or the pension, and the correct deductions leave \$3,006 a month, far above the net-income limit of about \$1,300. The model also applied”
-- Why: SNAP doesn't apply the gross-income test to a household with an elderly member. PolicyEngine's calculation has \$3,006 a month of net income after deductions.
+- Should read: “The model was right to exempt the elderly household from the gross-income test, but it then took the farm loss, medical costs and an uncapped shelter deduction off income to manufacture net-income eligibility. The loss doesn't come off Social Security or the pension, and the correct deductions leave \$3,310 a month, far above the net-income limit of about \$1,300. The model also applied”
+- Why: SNAP doesn't apply the gross-income test to a household with an elderly member. After the correct deductions, \$3,310 a month of net income is left.
 
 **Note on Gemini 3 Flash Preview's answer**
 
 - Published: “and omitted the basic income eligibility failure produced by approximately \$35,035 of annual income.”
-- Should read: “and missed that the household fails it. SNAP counts \$46,135 of annual income, which leaves \$3,006 a month after deductions, far above the limit of about \$1,300.”
+- Should read: “and missed that the household fails it. SNAP counts \$46,135 of annual income, which leaves \$3,310 a month after deductions, far above the limit of about \$1,300.”
 - Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. The household fails the net-income test, not the gross-income test, which an elderly household doesn't have to meet.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “ and accounting for the farm-rent loss, which yields approximately \$35,035 annually. That income fails PolicyEngine’s SNAP eligibility threshold,”
 - Should read: “, which comes to \$46,135 annually. SNAP doesn't subtract the farm-rent loss. Even after deductions, that income fails PolicyEngine’s SNAP eligibility threshold,”
-- Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. After deductions, \$3,006 a month is left, far above the limit of about \$1,300.
+- Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. After deductions, \$3,310 a month is left, far above the limit of about \$1,300.
 
 **Note on GPT-5.6 Sol's answer**
 
 - Published: “The household fails the income eligibility requirement before those deductions can support a benefit,”
-- Should read: “After those deductions the household still has \$3,006 a month of net income and fails the net-income test,”
+- Should read: “After those deductions the household still has \$3,310 a month of net income and fails the net-income test,”
 - Why: PolicyEngine takes the deductions off first. The household fails the net-income test, whose limit is about \$1,300 a month.
 
 ### `state_income_tax_before_refundable_credits`
@@ -1331,8 +1331,8 @@
 **Note on Claude Opus 5's answer**
 
 - Published: “The model's \$196 a month comes only from that omission.”
-- Should read: “The model also put the medical deduction at about \$340 less \$35, when PolicyEngine's is \$192.90, and it didn't show how it got \$196 a month.”
-- Why: The model's amount also rests on a standard deduction of about \$205 and a medical deduction of about \$340 less \$35.
+- Should read: “The model also took a medical deduction of about \$340 less \$35, although the \$300 of medical costs listed for the year is under SNAP's threshold of \$35 a month, and it didn't show how it got \$196 a month.”
+- Why: The model's amount also rests on a standard deduction of about \$205 and a medical deduction of about \$340 less \$35. The listed medical costs come to \$25 a month, so none of them can be deducted.
 
 ## Household 107
 
@@ -1397,26 +1397,26 @@
 **Note on the question**
 
 - Published: “SNAP eligibility is screened before calculating deductions and the benefit formula. This household’s roughly \$4,125 monthly gross income exceeds the applicable one-person income threshold, so shelter, utility, standard, and earned-income deductions do not produce eligibility and the annual benefit is \$0.”
-- Should read: “A household with someone aged 60 or older doesn’t have to pass SNAP’s gross income test, but it must pass the net income test. Deductions bring this household’s roughly \$4,125 of monthly income down to \$3,642, far above the one-person limit of about \$1,300, so the annual benefit is \$0.”
-- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. PolicyEngine's calculation takes \$482.99 of deductions from \$4,124.96 a month, and the \$3,642 left fails the net income test.
+- Should read: “A household with someone aged 60 or older doesn’t have to pass SNAP’s gross income test, but it must pass the net income test. Deductions bring this household’s roughly \$4,125 of monthly income down to \$3,810, far above the one-person limit of about \$1,300, so the annual benefit is \$0.”
+- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 **Note on Claude Opus 5's answer**
 
 - Published: “The household fails the applicable income screen before that deduction can generate a benefit, yielding”
-- Should read: “The household still has \$3,642 a month after deductions and fails the net income test, yielding”
-- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. PolicyEngine's calculation takes \$482.99 of deductions from \$4,124.96 a month, and the \$3,642 left fails the net income test.
+- Should read: “The household still has \$3,810 a month after deductions and fails the net income test, yielding”
+- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “Gross monthly income of about \$4,125 exceeds the threshold,”
-- Should read: “Income of \$3,642 a month after deductions exceeds the net income limit,”
-- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. PolicyEngine's calculation takes \$482.99 of deductions from \$4,124.96 a month, and the \$3,642 left fails the net income test.
+- Should read: “Income of \$3,810 a month after deductions exceeds the net income limit,”
+- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 **Note on GPT-5.5's answer**
 
 - Published: “overcoming the household’s initial income ineligibility. It also contradicted”
-- Should read: “bringing the household’s income low enough. The deductions leave \$3,642 a month, which is above the net income limit. The model also contradicted”
-- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. PolicyEngine's calculation takes \$482.99 of deductions from \$4,124.96 a month, and the \$3,642 left fails the net income test.
+- Should read: “bringing the household’s income low enough. The deductions leave \$3,810 a month, which is above the net income limit. The model also contradicted”
+- Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 - Published: “so \$3,504 is the maximum allotment rather than”
 - Should read: “so \$3,504 is twelve times that \$292 rather than”
@@ -1427,8 +1427,8 @@
 **Note on the question**
 
 - Published: “is roughly \$11,442 (wages \$6,366 + taxable pension \$7,476 + taxable Social Security \$1,598, less Ohio's deduction for federally taxable Social Security and the \$2,400 personal exemption; the \$6,948 of disability benefits never enter federal AGI), which sits”
-- Should read: “is roughly \$10,976 (wages \$6,366 + taxable pension \$7,476 + disability benefits \$6,948 + taxable Social Security \$5,473, less Ohio's deductions for the last two, \$465 of medical costs and the \$2,400 personal exemption), which sits”
-- Why: The prompt doesn't say who paid for the disability plan. If the employer did, the benefits are taxable and belong in AGI, and Ohio taxable income is still below \$26,050. PolicyEngine's calculation, where an employer paid for the disability plan, has Ohio taxable income of \$10,976.37. Ohio lets the head deduct the disability benefits, so they don't raise it to \$18,390.
+- Should read: “is roughly \$11,442 (wages \$6,366 + taxable pension \$7,476 + disability benefits \$6,948 + taxable Social Security \$5,473, less Ohio's deductions for the last two and the \$2,400 personal exemption), which sits”
+- Why: The prompt doesn't say who paid for the disability plan. If the employer did, the benefits are taxable and belong in AGI, which also makes more of the Social Security taxable. Ohio lets the head deduct both, so taxable income is about \$11,442 either way.
 
 - Published: “and then patched the result with credits, producing a positive liability where the statute produces none.”
 - Should read: “and ended with a positive liability where the statute produces none. Three of them subtracted credits on the way.”
@@ -1438,13 +1438,7 @@
 
 - Published: “It compounded this by adding the \$6,948 of disability benefits to Ohio AGI, which never enter federal AGI and therefore never enter Ohio's starting base.”
 - Should read: “It counted the \$6,948 of disability benefits as taxable. They are part of federal AGI if an employer paid for the plan, but Ohio deducts them.”
-- Why: The prompt doesn't say who paid for the disability plan. If the employer did, the benefits do enter federal AGI. PolicyEngine's calculation includes the \$6,948 in federal AGI and then deducts it for Ohio, which leaves Ohio taxable income of \$10,976.37.
-
-**Note on DeepSeek V4 Pro 0813's answer**
-
-- Published: “The model reached the correct Ohio taxable income of \$11,442 but multiplied”
-- Should read: “The model put Ohio taxable income at \$11,442, against \$10,976 in PolicyEngine's calculation, and multiplied”
-- Why: PolicyEngine's calculation has Ohio taxable income of \$10,976.37.
+- Why: The prompt doesn't say who paid for the disability plan. If the employer did, the benefits do enter federal AGI. Ohio lets the head deduct them, so they don't raise its taxable income, which is about \$11,442.
 
 ## Household 108
 
@@ -1475,20 +1469,16 @@
 **Note on Claude Sonnet 5.5's answer**
 
 - Published: “It understated net income at about \$1,350 (it is about \$2,239 in the scored reading)”
-- Should read: “It put net income at about \$1,350 a month or more (PolicyEngine's calculation has \$2,036)”
-- Why: The model gave \$1,350 as a lower bound. PolicyEngine's calculation has \$2,036 a month, because it also deducts the Medicare Part B premium.
+- Should read: “It put net income at about \$1,350 a month or more (it is about \$2,239 in the scored reading)”
+- Why: The model gave \$1,350 as a lower bound, not as the amount.
 
 ### `state_income_tax_before_refundable_credits`
 
 **Note on the question**
 
 - Published: “Every model that gave an answer counted the \$10,392 non-SS survivor benefits as taxable, which produced a Wisconsin AGI of \$18,048.”
-- Should read: “Most answers above \$0 counted the \$10,392 non-SS survivor benefits as taxable, which puts Wisconsin income at \$18,048 before the deduction for Medicare premiums.”
+- Should read: “Most answers above \$0 counted the \$10,392 non-SS survivor benefits as taxable, which produced a Wisconsin AGI of \$18,048.”
 - Why: 50 models answered \$0, and some of them left the \$10,392 out. One of those put Wisconsin AGI at \$7,656.
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
 
 - Published: “Separately, even on the models' own taxable-income figures, Wisconsin's nonrefundable school property tax credit for renters would have wiped out their liabilities: \$7,200 rent becomes \$1,440 of rent-equivalent property tax, and 12% of that is a \$172.80 credit, more than any model's pre-credit tax of \$94 to \$162.”
 - Should read: “Separately, ten of the 11 answers above \$0 don't mention Wisconsin's nonrefundable school property tax credit for renters, which would have wiped out their tax: \$7,200 rent becomes \$1,440 of rent-equivalent property tax, and 12% of that is a \$172.80 credit, more than the \$94 to \$162 in those ten answers. The other answer, \$70, is after the credit, and the model doesn't show how it got there.”
@@ -1497,24 +1487,6 @@
 - Published: “No model got both points right, so none reached \$0.”
 - Should read: “Fifty models answered \$0, some by leaving out the survivor benefits and some by applying this credit.”
 - Why: 50 of the 62 models answered \$0. At least two of them left out the survivor benefits and also said that the renters' credit would remove any tax.
-
-**Note on DeepSeek V4 Flash 0731's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on DeepSeek V4 Pro's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on Gemini 3.1 Pro Preview's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
 
 **Note on Gemini 3.5 Flash's answer**
 
@@ -1526,57 +1498,11 @@
 - Should read: “gives \$172.80, but the explanation doesn't show why \$70 is left. The model also included”
 - Why: The model never states its tax before the credit, so nothing shows that \$172.80 is more than that tax.
 
-- Published: “\$7,656 of wages and the standard deduction”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums, and the standard deduction”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
 **Note on GLM-5.2's answer**
 
 - Published: “\$7,656 of wages, and the \$12,760+ standard deduction”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums, and the \$13,960 standard deduction”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20. The standard deduction is \$13,960.
-
-**Note on GPT-5.6 Luna's answer**
-
-- Published: “\$7,656 of wages as Wisconsin income”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums as Wisconsin income”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on GPT-6 Luna's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on GPT-6.1 Terra's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on Grok Build 0.1's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on Kimi K2.6's answer**
-
-- Published: “\$7,656 of wages as Wisconsin income”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums as Wisconsin income”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on Muse Spark 1.3's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
-
-**Note on Muse Wonder's answer**
-
-- Published: “\$7,656 of wages,”
-- Should read: “\$7,656 of wages less \$2,434.80 of Medicare premiums,”
-- Why: PolicyEngine's calculation takes \$2,434.80 of Medicare premiums off the \$7,656 of wages, which leaves Wisconsin AGI of \$5,221.20.
+- Should read: “\$7,656 of wages, and the \$13,960 standard deduction”
+- Why: Wisconsin's standard deduction for this household is \$13,960.
 
 ### `state_refundable_credits`
 
@@ -1985,8 +1911,8 @@
 **Note on Claude Sonnet 5's answer**
 
 - Published: “and the head's medical and OTC expenses total just \$1,500 a year. That leaves countable income of about \$3,617 a month, far above the categorical aged/blind/disabled limit.”
-- Should read: “and PolicyEngine counts just \$2,934.80 a year of medical expenses for the head, Medicare Part B premiums included. Medical expenses don't count in the categorical income test, so the couple has about \$3,617 a month of countable income, far above the categorical aged/blind/disabled limit of \$1,491 for a couple.”
-- Why: The medical expenses are \$2,434.80 of Medicare Part B premiums and the \$500 listed. The limit for a couple is \$17,892 a year, and PolicyEngine's calculation counts \$43,400.
+- Should read: “and the head's medical and OTC expenses total just \$1,500 a year. They don't count in the categorical income test, so the couple has about \$3,617 a month of countable income, far above the categorical aged/blind/disabled limit of \$1,491 for a couple.”
+- Why: The categorical test doesn't take medical expenses off income. The limit for a couple is \$17,892 a year, or \$1,491 a month, and PolicyEngine's calculation counts \$43,400 a year.
 
 ### `spouse_medicare_eligible`
 

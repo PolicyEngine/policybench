@@ -34,21 +34,44 @@ export type JudgeNoteErrataFile = {
    * every note of this release. All of them are on US households.
    */
   release: string;
+  /** The sha256 of errataText(entries), so that no entry can go missing unnoticed. */
+  digest: string;
   entries: JudgeNoteErratum[];
 };
+
+/** What the file's digest covers: every part of every entry, in order. */
+export function errataText(entries: JudgeNoteErratum[]): string {
+  return entries
+    .map((entry) =>
+      [
+        entry.scenarioId,
+        entry.variable,
+        entry.model ?? "",
+        entry.published,
+        entry.corrected,
+        entry.reason,
+      ].join("\n"),
+    )
+    .join("\n\n");
+}
 
 /**
  * Put the corrections beside the notes they mend and mark the texts as read, for the
  * US texts of the release they were checked on; any other texts come back as they are.
  * Corrections to a question's own note stay out, because the site doesn't show that
- * note. Throws if a correction doesn't fit the note it names or is there twice.
+ * note. Throws if the entries don't match the file's digest, or if a correction doesn't
+ * fit the note it names or is there twice.
  */
 export function withNoteErrata(
   texts: ExplanationsFile,
   release: string | null,
   errata: JudgeNoteErrataFile,
+  sha256: (text: string) => string,
 ): ExplanationsFile {
   if (release !== errata.release || texts.country !== "us") return texts;
+  if (sha256(errataText(errata.entries)) !== errata.digest) {
+    throw new Error("judgeNoteErrata.json: the entries don't match the digest");
+  }
   const scenarios = structuredClone(texts.scenarios);
   for (const { scenarioId, variable, model, ...correction } of errata.entries) {
     if (model === undefined) continue;

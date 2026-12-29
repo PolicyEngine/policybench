@@ -19,6 +19,9 @@ this release (`policyengine-us` 2.276.19). Claude Opus 5.6 wrote the script, and
 78 texts by hand where the script had no rule that fits. GPT-6.3 Astra then read all 1,730
 beside PolicyEngine's values, and we fixed what it found.
 
+PolicyEngine takes its own estimate of a Medicare Part B premium off some incomes. The
+questions don't list such a premium, so the texts leave it out. None of these answers depends on it.
+
 The other 254 explanations were written for this release.
 
 ## What stays the same
@@ -33,4 +36,5 @@ The other 254 explanations were written for this release.
 
 [rewrittenExplanations.json](../../app/src/rewrittenExplanations.json) holds the new
 texts, each with the sha256 of the text that it replaces. The site's build puts them in
-place, and stops if a published text isn't the expected one.
+place, and stops if a new text is missing or changed, or if a published text isn't the
+expected one.

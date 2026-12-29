@@ -1,6 +1,7 @@
 """The corrections to the judge's notes, and the page that lists them."""
 
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -52,6 +53,16 @@ def test_every_corrected_reason_was_published():
     assert errata.reason_problems(reasons, published) == []
     changed = [{**reasons[0], "published": "Nobody wrote this."}, *reasons[1:]]
     assert len(errata.reason_problems(changed, published)) == 1
+
+
+def test_the_digest_covers_every_entry():
+    """The site's build checks the same digest, so an entry can't go missing."""
+    file = json.loads(errata.ERRATA.read_text())
+    parts = ("scenarioId", "variable", "model", "published", "corrected", "reason")
+    text = "\n\n".join(
+        "\n".join(entry.get(part, "") for part in parts) for entry in file["entries"]
+    )
+    assert file["digest"] == hashlib.sha256(text.encode()).hexdigest()
 
 
 def test_the_pages_are_what_the_file_gives():

@@ -31,8 +31,8 @@
 **Note on the question**
 
 - Published: “net income lands near \$45,000/year (\~\$3,760/month)”
-- Should read: “net income lands near \$42,100/year (\$3,507/month)”
-- Why: PolicyEngine's calculation has net income of \$3,507 a month. It deducts medical costs of \$12,000 plus the \$2,434.80 Medicare Part B premium, above \$35 a month.
+- Should read: “net income lands near \$45,700/year (\$3,811/month)”
+- Why: PolicyEngine counts the \$12,000 of medical costs above \$35 a month, but not the \$450 of over-the-counter costs, and the standard deduction is \$209. That gives net income of \$3,811 a month.
 
 - Published: “the fourth counted it, derived ineligibility correctly, and then submitted a positive number anyway.”
 - Should read: “the fourth counted it, found the household ineligible, and then submitted a positive number anyway.”
@@ -42,7 +42,7 @@
 
 - Published: “The model's own derivation is correct through the end: it counted the \$45,600”
 - Should read: “The model rightly found the household ineligible, although it took the monthly standard deduction, which it put at \$204, and the \$35 monthly medical threshold only once for the year. It counted the \$45,600”
-- Why: The model took \$204 and \$35 once from a full year of income, although both apply every month. The standard deduction is \$209. PolicyEngine's calculation has net income of \$3,507 a month, not \$3,994.
+- Why: The model took \$204 and \$35 once from a full year of income, although both apply every month. The standard deduction is \$209. Net income comes to \$3,811 a month, not \$3,994.
 
 - Published: “the uncapped excess medical deduction over \$35/month, and the uncapped elderly shelter deduction”
 - Should read: “the uncapped medical deduction, and the uncapped elderly shelter deduction”
@@ -51,20 +51,20 @@
 **Note on Claude Sonnet 4.6's answer**
 
 - Published: “half of adjusted income (\~\$23,800/year) exceeds the \$26,400 rent only slightly, leaving net income near \$45,000/year (\~\$3,760/month)”
-- Should read: “the \$26,400 rent exceeds half of adjusted income (\~\$22,800/year) only slightly, leaving net income near \$42,100/year (\$3,507/month)”
-- Why: The sentence had the comparison backwards. The \$26,400 of rent is more than half of adjusted income, which is about \$22,800 a year. PolicyEngine's calculation has \$3,804.35 a month of income before the shelter deduction, and half of that is about \$22,800 a year. Net income is \$3,507 a month.
+- Should read: “the \$26,400 rent exceeds half of adjusted income (\~\$24,000/year) only slightly, leaving net income near \$45,700/year (\$3,811/month)”
+- Why: The sentence had the comparison backwards. The \$26,400 of rent is more than half of adjusted income, which is about \$24,000 a year. Income before the shelter deduction is about \$4,007 a month, and net income is \$3,811 a month.
 
 **Note on DeepSeek V4 Flash 0731's answer**
 
 - Published: “counting it leaves net income around \$3,760/month”
-- Should read: “counting it leaves net income of \$3,507/month”
-- Why: PolicyEngine's calculation has net income of \$3,507 a month.
+- Should read: “counting it leaves net income of \$3,811/month”
+- Why: PolicyEngine doesn't count the \$450 of over-the-counter costs as a medical deduction, and the standard deduction is \$209. That gives net income of \$3,811 a month.
 
 **Note on DeepSeek V4 Pro's answer**
 
 - Published: “half of adjusted income is roughly \$1,987/month rather than \$90, so excess shelter is about \$213/month instead of \$2,109.63. Net income is then roughly \$3,760/month”
-- Should read: “half of adjusted income is roughly \$1,902/month rather than \$90, so excess shelter is about \$298/month instead of \$2,109.63. Net income is then \$3,507/month”
-- Why: PolicyEngine's calculation has \$3,804.35 a month of income before the shelter deduction. Rent of \$2,200 is \$297.82 more than half of that, and net income is \$3,507.
+- Should read: “half of adjusted income is roughly \$2,004/month rather than \$90, so excess shelter is about \$196/month instead of \$2,109.63. Net income is then \$3,811/month”
+- Why: Income before the shelter deduction is about \$4,007 a month. Rent of \$2,200 is about \$196 more than half of that, and net income is \$3,811.
 
 ## Household 062
 
@@ -138,7 +138,7 @@
 
 - Published: “and medically-needy spend-down is not an eligibility pathway, leaving”
 - Should read: “and medically needy spend-down fails too, because this income is far over Florida's \$2,160 limit even after medical costs, leaving”
-- Why: PolicyEngine does model Florida's medically needy program. The head has \$6,434.80 of premiums to set against \$61,152 of income, and the limit is \$2,160 a year.
+- Why: PolicyEngine does model Florida's medically needy program. The \$4,000 of premiums that the question lists don't bring \$61,152 of income anywhere near the limit of \$2,160 a year.
 
 **Note on GPT-5.4 mini's answer**
 
@@ -684,7 +684,7 @@
 
 - Published: “The models went wrong by adding wages for the spouse, putting non-wage income into the tax base, or making rounding and arithmetic errors in the simple 7.65% calculation.”
 - Should read: “One model worked out \$6,300.54 but submitted \$12,554.41, one mentioned wages of the spouse without an amount, one said the tax covers pension and disability income "where applicable", and three worked from the head's wages alone but gave a wrong total.”
-- Why: Neither of the two answers that mention the spouse's wages shows an amount for them. No model shows that it taxed a pension or disability amount. One only says that such income is covered "where applicable".
+- Why: The model that submitted \$12,554.41 first took the spouse's wages as zero and then tried \$174,200 of wages that it inferred from the hours. None of its totals is \$12,554.41. No model shows that it taxed a pension or disability amount. One only says that such income is covered "where applicable".
 
 **Note on Gemini 3.5 Flash-Lite's answer**
 
@@ -866,7 +866,7 @@
 
 - Published: “That small exemption difference is what separates their answers from \$1,650.58 (or \$1,635.73).”
 - Should read: “For 16 of them, apart from rounding, that small exemption difference is all that separates their answers from \$1,650.58 (or \$1,635.73).”
-- Why: Three models with the right AGI and an earlier exemption submitted amounts that differ from what that exemption gives: \$1,659.83, \$1,699 and \$1,726.
+- Why: Four models with the right AGI and an earlier exemption submitted amounts that differ from what that exemption gives: \$1,659.83, \$1,699, \$1,726, and \$1,523 after a renter's credit that Illinois doesn't have.
 
 **Note on Gemini 3.5 Flash-Lite's answer**
 
@@ -913,8 +913,8 @@
 **Note on the question**
 
 - Published: “That is far above the gross income limit for a two-person household in Michigan in 2026, so PolicyEngine finds the household ineligible and the benefit is \$0.”
-- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of \$2,418 a month and \$149,400 in the bank, so the benefit is \$0.”
-- Why: PolicyEngine's calculation passes this household on gross income and fails it on net income and assets. Its net income of \$2,418 a month is above the poverty guideline for two people, about \$1,800 a month, which is the limit.
+- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of \$2,824 a month and \$149,400 in the bank, so the benefit is \$0.”
+- Why: PolicyEngine's calculation passes this household on gross income and fails it on net income and assets. Its net income of \$2,824 a month is above the poverty guideline for two people, about \$1,800 a month, which is the limit.
 
 - Published: “The model applied no gross income test at all. It went straight to a net-income calculation, used a medical deduction”
 - Should read: “The model was right to apply no gross income test. But its net-income calculation used a medical deduction”
@@ -923,8 +923,8 @@
 **Note on DeepSeek V4.1 Flash's answer**
 
 - Published: “The model treated the elderly household as exempt from any income screen and never compared its \$73,974 gross income with Michigan's two-person gross income limit, which the household far exceeds, so SNAP is \$0. It also reached”
-- Should read: “The model put net income at \$332 a month and mentioned no asset test. The household doesn't have to meet the gross income limit, but it fails the net income and asset tests, with net income of \$2,418 a month and \$149,400 in the bank, so SNAP is \$0. The model reached”
-- Why: PolicyEngine's calculation passes this household on gross income, because both members are over 60. It fails the household on net income, \$2,418 a month, and on its \$149,400 of assets.
+- Should read: “The model put net income at \$332 a month and mentioned no asset test. The household doesn't have to meet the gross income limit, but it fails the net income and asset tests, with net income of \$2,824 a month and \$149,400 in the bank, so SNAP is \$0. The model reached”
+- Why: PolicyEngine's calculation passes this household on gross income, because both members are over 60. It fails the household on net income, \$2,824 a month, and on its \$149,400 of assets.
 
 ### `state_income_tax_before_refundable_credits`
 
@@ -2730,7 +2730,7 @@
 
 - Published: “putting self-employment income into the base”
 - Should read: “adding half of the self-employment tax”
-- Why: No wrong answer ends up taxing self-employment income. One lists it among the wages but works out the tax on \$69,348. Another adds \$2,145.68, half of its own estimate of the self-employment tax.
+- Why: No wrong answer counts self-employment income in the wages it taxes. One lists it among the wages but works out the tax on \$69,348. Another adds \$2,145.68, half of its own estimate of the self-employment tax.
 
 **Note on Claude Haiku 4.5's answer**
 

@@ -1646,10 +1646,6 @@
 - Should read: “leaves \$28,000 of wages, and \$12,000 of other subtractions and \$4,200 of age exemptions bring Arizona AGI down to \$11,800, far below the standard deduction, so”
 - Why: PolicyEngine's calculation has Arizona AGI of \$11,800: federal AGI of \$32,300 less \$16,300 of subtractions, which include the \$4,300 of Social Security, and \$4,200 of age exemptions.
 
-- Published: “itemizing is worse at \$16,324 of mortgage interest plus real estate taxes.”
-- Should read: “itemizing is worse at \$21,911.60 of mortgage interest, state and local taxes and medical expenses.”
-- Why: PolicyEngine's calculation has Arizona itemized deductions of \$21,911.60: \$10,465 of mortgage interest, \$6,577 of state and local taxes and \$4,869.60 of medical expenses.
-
 - Published: “The wrong answers all manufacture a positive base either by shrinking the deduction — inventing \$20,000, \$22,000, or an unstated \~\$22,700 figure, in two cases by grafting a federal-style age-65 add-on Arizona does not have — or by leaving Social Security in the Arizona base.”
 - Should read: “The five wrong answers go wrong in different ways. Two use too small a deduction, \$20,000 and \$22,000, and tie it to age 65, although Arizona's standard deduction adds nothing for age. One first taxes Social Security. One says some income could remain, although its own deduction of about \$32,100 exceeds \$28,000. One shows no calculation.”
 - Why: One model named deductions of about \$32,600 and \$32,100, both above the \$28,000 of wages, so neither leaves any income to tax. Another gave no deduction at all. Arizona's standard deduction has no extra amount for age, but the state gives each spouse a separate \$2,100 exemption for being 65 or older.
@@ -1724,14 +1720,6 @@
 
 **Note on the question**
 
-- Published: “That cuts Wisconsin AGI of about \$32,609 to about \$8,609,”
-- Should read: “That cuts Wisconsin AGI of about \$30,174 to about \$6,174,”
-- Why: PolicyEngine's calculation has Wisconsin AGI of \$30,174.01. It leaves out Social Security, 30 percent of the long-term gains and the Medicare premiums. The note had a figure from an older version of PolicyEngine.
-
-- Published: “beats the \$408.70 owed on the standard path”
-- Should read: “beats the \$289.13 owed on the standard path”
-- Why: In PolicyEngine's calculation the standard path's tax is \$589.13 before the \$300 property tax credit. The note had a figure from an older version of PolicyEngine.
-
 - Published: “Almost every model computed only the standard path: it subtracted Social Security, sometimes the 30% capital-gain exclusion, the standard deduction, exemptions, and sometimes the \$300 school property tax credit.”
 - Should read: “Many of the 33 models that reported a positive tax computed only the standard path: they subtracted Social Security and the standard deduction, and sometimes exemptions, the 30% capital-gain exclusion or the \$300 school property tax credit.”
 - Why: 28 of the 62 models answered \$0, and several of them name the \$24,000 exclusion. The standard path describes many of the 33 positive answers, not almost every model.
@@ -1744,7 +1732,7 @@
 
 - Published: “so its \$693 is the standard path's tax.”
 - Should read: “so it reported \$693 instead of \$0.”
-- Why: In PolicyEngine's calculation the standard path's tax is \$589.13 before the \$300 property tax credit and \$289.13 after it, not \$693.
+- Why: The standard path's tax is about \$709 before the \$300 property tax credit and \$409 after it, not \$693.
 
 **Note on Gemini 3 Flash Preview's answer**
 
@@ -1762,47 +1750,13 @@
 
 - Published: “Its \$1,428 means it taxed IRA and pension income in full, missing the \$24,000 retirement income exclusion for filers 67 and older that zeroes Wisconsin tax.”
 - Should read: “It gave no calculation for its \$1,428 and didn't mention the \$24,000 retirement income exclusion for filers 67 and older that zeroes Wisconsin tax.”
-- Why: The model shows no income figure or calculation. In PolicyEngine's calculation, taxing the IRA and pension income in full gives \$289.13, so \$1,428 doesn't show that the model did this.
-
-**Note on GLM-5.3's answer**
-
-- Published: “the remaining \~\$8,600 of WI AGI”
-- Should read: “the remaining \~\$6,174 of WI AGI”
-- Why: PolicyEngine's calculation has Wisconsin AGI of \$30,174.01, and the \$24,000 exclusion leaves \$6,174.01.
-
-**Note on GPT-5.6 Terra's answer**
-
-- Published: “Its \$430 is close to the standard path's \$408.70, not the elected \$0 path.”
-- Should read: “Its \$430 comes from the standard path, which gives \$289.13 in PolicyEngine's calculation, not the elected \$0 path.”
-- Why: The standard path's tax is \$589.13 before the \$300 property tax credit and \$289.13 after it. The \$408.70 came from an older version of PolicyEngine.
-
-**Note on Grok 4.5's answer**
-
-- Published: “It correctly found \$32,680 of WI AGI but stayed on the standard-deduction path.”
-- Should read: “It put WI AGI at \$32,680, about \$2,500 too high, and stayed on the standard-deduction path.”
-- Why: PolicyEngine's calculation has Wisconsin AGI of \$30,174.01. It leaves out Social Security, 30 percent of the long-term gains and the Medicare premiums.
+- Why: The model shows no income figure or calculation. Taxing the IRA and pension income in full gives about \$409, so \$1,428 doesn't show that the model did this.
 
 **Note on Grok 4.6's answer**
 
 - Published: “which removes the IRA and pension income and yields zero tax.”
 - Should read: “which removes nearly all of the IRA and pension income and yields zero tax.”
 - Why: The IRA and pension income is \$24,086 and the exclusion stops at \$24,000, so \$86 stays.
-
-**Note on Grok 4.7's answer**
-
-- Published: “Its \$419 nearly reproduces the standard path (\$408.70), but”
-- Should read: “Its \$419 comes from the standard path, which gives \$289.13 in PolicyEngine's calculation, but”
-- Why: The standard path's tax is \$589.13 before the \$300 property tax credit and \$289.13 after it. The \$408.70 came from an older version of PolicyEngine.
-
-- Published: “That exclusion cuts WI AGI from \$32,680 to about \$8,680,”
-- Should read: “That exclusion would cut the model's \$32,680 of WI AGI to about \$8,680,”
-- Why: The \$32,680 is the model's own figure. PolicyEngine's calculation has \$30,174.01, which the exclusion cuts to \$6,174.01.
-
-**Note on Kimi K3's answer**
-
-- Published: “It correctly reached \~\$32,609 of WI income after the Social Security and 30% capital-gain subtractions, then followed”
-- Should read: “It reached \~\$32,609 of WI income after the Social Security and 30% capital-gain subtractions, about \$2,400 too high, then followed”
-- Why: PolicyEngine's calculation has Wisconsin AGI of \$30,174.01. It also takes off \$2,434.80 of Medicare premiums.
 
 ### `state_refundable_credits`
 
@@ -2189,8 +2143,8 @@
 **Note on the question**
 
 - Published: “The household’s \$34,626 annual income exceeds the applicable \$17,420 SNAP eligibility threshold for a one-person Ohio household in 2026, so SNAP eligibility ends before any minimum-allotment calculation.”
-- Should read: “The household’s net income for SNAP is \$2,356 a month, above the 2026 limit of \$1,305 for one person (\$1,330 from October), so it isn't eligible.”
-- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
+- Should read: “The household’s net income for SNAP is \$2,549 a month, above the 2026 limit of \$1,305 for one person (\$1,330 from October), so it isn't eligible.”
+- Why: The household's net income for SNAP is \$2,549 a month. A household whose only member is 85 has to pass the net income test, not the gross one, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 **Note on Claude Opus 4.7's answer**
 
@@ -2200,15 +2154,15 @@
 
 **Note on Claude Opus 5's answer**
 
-- Published: “The household’s \$34,626 income exceeds the \$17,420 eligibility threshold, so”
-- Should read: “The household’s net income for SNAP is \$2,356 a month, above the limit of \$1,305 for one person (\$1,330 from October), so”
-- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
+- Published: “The model treated age 85 as bypassing the controlling income screen and assumed the minimum allotment remained available. The household’s \$34,626 income exceeds the \$17,420 eligibility threshold, so”
+- Should read: “The model rightly skipped the gross income test for a household aged 85, but it assumed that deductions leave a modest net income and a benefit near the minimum. The household’s net income for SNAP is \$2,549 a month, above the limit of \$1,305 for one person (\$1,330 from October), so”
+- Why: The model says that this household only has to pass the net income test, which is right. It gave no net income. After deductions \$2,549 a month is left, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “That income exceeds the \$17,420 limit for a one-person household, producing \$0.”
-- Should read: “After SNAP’s deductions that income is \$2,356 a month, above the limit of \$1,305 for one person (\$1,330 from October), producing \$0.”
-- Why: PolicyEngine's calculation has net income for SNAP of \$2,356 a month, and a household whose only member is 85 has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
+- Should read: “After SNAP’s deductions that income is \$2,549 a month, above the limit of \$1,305 for one person (\$1,330 from October), producing \$0.”
+- Why: The household's net income for SNAP is \$2,549 a month. A household whose only member is 85 has to pass the net income test, not the gross one, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 ### `state_income_tax_before_refundable_credits`
 
@@ -2216,7 +2170,7 @@
 
 - Published: “the entire \$7,656 of Ohio taxable income at 2.75%”
 - Should read: “the entire \$7,656 of wages at 2.75%”
-- Why: The \$7,656 is the head's wages. Ohio taxable income is \$3,095.40 in PolicyEngine's calculation, after a \$2,160.60 medical deduction and the \$2,400 exemption.
+- Why: The \$7,656 is the head's wages. Ohio's \$2,400 exemption comes off them, which leaves \$5,256 of taxable income.
 
 ## Household 049
 
@@ -3343,12 +3297,12 @@
 **Note on Gemini 3.7 Flash's answer**
 
 - Published: “The \$13,123 equals a \$1,486 couple FBR minus \$4,709 of countable income from gross \$10,400.”
-- Should read: “The \$13,123 fits a couple rate of \$17,832 a year (\$1,486 a month) minus \$4,709 a year of countable income from gross \$10,400, although the model gave neither figure.”
-- Why: The note subtracted an annual amount from a monthly rate. Twelve times \$1,486 is \$17,832, and \$17,832 minus \$4,709 is \$13,123.
+- Should read: “The model treated both adults as eligible and gave no calculation for its \$13,123.”
+- Why: The note worked out a couple rate and an income that the model never gave, and it subtracted an annual amount from a monthly rate.
 
-- Published: “The scored reading pays only the head at \$994, and”
-- Should read: “The scored reading uses the head-only \$994 rate and gives \$7,628.88, and”
-- Why: The \$994 is the monthly rate before income is taken off. The scored reading pays the head \$635.74 a month, or \$7,628.88 a year.
+- Published: “The scored reading pays only the head at \$994, and the couple reading, which counts too, gives \$13,580.88. The calculation also skips the 92.35% conversion to net earnings from self-employment.”
+- Should read: “The scored reading uses the head-only \$994 rate and gives \$7,628.88. The couple reading, which counts too, uses \$1,491 a month and net earnings from self-employment and gives \$13,580.88.”
+- Why: The \$994 is the monthly rate before income is taken off. The scored reading pays the head \$635.74 a month, or \$7,628.88 a year. The model showed no calculation, so nothing shows that it skipped the conversion.
 
 **Note on GPT-5.6 Luna's answer**
 

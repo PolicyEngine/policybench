@@ -38,10 +38,26 @@ export type ScenarioExplanations = Record<string, CaseExplanations>;
 
 export type ExplanationsFile = {
   country: CountryCode;
-  /** Whether every note was read again after the release (lib/judgeNoteErrata). */
+  /** Whether GPT-6.3 Astra read every judge-written note in it (lib/judgeNoteErrata). */
   notesRead?: boolean;
   scenarios: Record<string, ScenarioExplanations>;
 };
+
+/** What was added after the release to the texts on one model's answer. */
+export function laterTexts(
+  explanations: ExplanationsFile | null,
+  scenarioId: string | null | undefined,
+  { variable, model }: { variable: string; model: string },
+): { noteErrata?: NoteCorrection[]; notesRead?: boolean; rewritten?: boolean } {
+  const entry = scenarioId
+    ? explanations?.scenarios[scenarioId]?.[variable]
+    : undefined;
+  return {
+    noteErrata: entry?.noteErrata?.[model],
+    notesRead: explanations?.notesRead,
+    rewritten: entry?.rewritten,
+  };
+}
 
 export type SplitDashboard = {
   summary: DashboardBundle;

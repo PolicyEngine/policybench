@@ -9,6 +9,7 @@ import pointer from "../src/data.artifact.json";
 import type { ExplanationsFile } from "../src/lib/explanations";
 import {
   REWRITTEN_EXPLANATIONS_URL,
+  rewrittenText,
   withRewrittenExplanations,
   type RewrittenExplanationsFile,
 } from "../src/lib/rewrittenExplanations";
@@ -20,10 +21,15 @@ const sha256 = (text: string) =>
 const OLD = "Income is over the WIC limit.";
 const NEW = "The answer is no. WIC covers children until they turn 5.";
 const key = "us__scenario_001__child1_wic_eligible";
-const file: RewrittenExplanationsFile = {
+/** A file with these texts and the digest that fits them. */
+const fileOf = (
+  explanations: RewrittenExplanationsFile["explanations"],
+): RewrittenExplanationsFile => ({
   release: "dashboard-data-1",
-  explanations: { [key]: { replaces: sha256(OLD), text: NEW } },
-};
+  digest: sha256(rewrittenText(explanations)),
+  explanations,
+});
+const file = fileOf({ [key]: { replaces: sha256(OLD), text: NEW } });
 
 function makeTexts(): ExplanationsFile {
   return {
@@ -90,18 +96,47 @@ describe("putting the new explanations in place", () => {
     expect(withRewrittenExplanations(uk, "dashboard-data-1", file, sha256)).toEqual(uk);
   });
 
-  test("a published text that isn't the expected one stops the build", () => {
-    const { text, replaces } = file.explanations[key];
+  test("texts that are missing, changed or in each other's place stop the build", () => {
+    const snap = {
+      replaces: sha256("Net income is over the limit."),
+      text: "The answer is $0. Income after deductions is over the limit.",
+    };
+    const two = fileOf({ ...file.explanations, us__scenario_001__snap: snap });
+    expect(() =>
+      withRewrittenExplanations(makeTexts(), "dashboard-data-1", two, sha256),
+    ).not.toThrow();
     for (const explanations of [
-      { [key]: { text, replaces: sha256("Another text.") } },
-      { us__scenario_001__ssi: { text, replaces } },
-      { us__scenario_002__child1_wic_eligible: { text, replaces } },
+      file.explanations,
+      { ...two.explanations, us__scenario_001__snap: { ...snap, text: NEW } },
+      {
+        [key]: { ...file.explanations[key], text: snap.text },
+        us__scenario_001__snap: { ...snap, text: NEW },
+      },
     ]) {
       expect(() =>
         withRewrittenExplanations(
           makeTexts(),
           "dashboard-data-1",
-          { ...file, explanations },
+          { ...two, explanations },
+          sha256,
+        ),
+      ).toThrow("don't match the digest");
+    }
+  });
+
+  test("a published text that isn't the expected one stops the build", () => {
+    const { text, replaces } = file.explanations[key];
+    const others: RewrittenExplanationsFile["explanations"][] = [
+      { [key]: { text, replaces: sha256("Another text.") } },
+      { us__scenario_001__ssi: { text, replaces } },
+      { us__scenario_002__child1_wic_eligible: { text, replaces } },
+    ];
+    for (const explanations of others) {
+      expect(() =>
+        withRewrittenExplanations(
+          makeTexts(),
+          "dashboard-data-1",
+          fileOf(explanations),
           sha256,
         ),
       ).toThrow("isn't the one that the new text replaces");

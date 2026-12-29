@@ -223,13 +223,15 @@ async function buildVersion(
   writeFileSync(summaryPath, summaryJson);
   mkdirSync(sidecarDir, { recursive: true });
 
+  const sha256 = (text: string) =>
+    createHash("sha256").update(text, "utf8").digest("hex");
   const sidecarSizes: string[] = [];
   for (const texts of Object.values(explanations)) {
     const file = withRewrittenExplanations(
-      withNoteErrata(texts, source.artifactTag, noteErrata),
+      withNoteErrata(texts, source.artifactTag, noteErrata, sha256),
       source.artifactTag,
       rewritten,
-      (text) => createHash("sha256").update(text, "utf8").digest("hex"),
+      sha256,
     );
     const sidecarJson = JSON.stringify(file);
     writeFileSync(

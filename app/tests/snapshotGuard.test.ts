@@ -78,11 +78,11 @@ beforeEach(() => {
   writeFileSync(join(src, "data.versions.json"), JSON.stringify(registry));
   writeFileSync(
     join(src, "judgeNoteErrata.json"),
-    JSON.stringify({ release: "another-release", entries: [] }),
+    JSON.stringify({ release: "another-release", digest: "", entries: [] }),
   );
   writeFileSync(
     join(src, "rewrittenExplanations.json"),
-    JSON.stringify({ release: "another-release", explanations: {} }),
+    JSON.stringify({ release: "another-release", digest: "", explanations: {} }),
   );
   writeFileSync(cached(live), payload);
   writeFileSync(cached(archive), archivedPayload);

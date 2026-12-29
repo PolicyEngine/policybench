@@ -1,5 +1,6 @@
 {
   "release": "dashboard-data-20261229",
+  "digest": "3e0c792a6acef7444eca995ff756e3ed3d6821c9d5b59684c1560716dd1994c4",
   "explanations": {
     "us__scenario_000__federal_refundable_credits": {
       "replaces": "aa48142bbc142ddeba36db9694fc5f9ba29c605977df6539eafb2b9f77511911",
@@ -43,7 +44,7 @@
     },
     "us__scenario_000__snap": {
       "replaces": "c84e0ce10f6b039fb97a53d4ce1f55d38fb21c198046535e0468966c88d0ec7a",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $8,921 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $9,088 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_000__ssi": {
       "replaces": "f1d4866bd90505b04111a30358b91d9d1a75b901a42356db6d05775574cfb002",
@@ -179,7 +180,7 @@
     },
     "us__scenario_002__snap": {
       "replaces": "e45cb427f2ab54f7cfb48e4dd11bf41a0546c79701fcb8f13a24a74c93ee409c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $10,655 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $6,800 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $11,026 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $6,800 of savings and other assets are over the asset limit."
     },
     "us__scenario_002__spouse_chip_eligible": {
       "replaces": "6d18ed8f75943cc2926a72d3e40aa32f51c49d3952c06afc21bfd9f17727c547",
@@ -423,7 +424,7 @@
     },
     "us__scenario_005__state_refundable_credits": {
       "replaces": "83fa286feab1bb6d7e876347cb320116a58eeb63407494628b90d897144ff0d6",
-      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. This household's income of $543,076 is over the limit."
+      "text": "The answer is $0. California's earned income and young child tax credits are for low incomes, and this household's $543,076 is over the limit."
     },
     "us__scenario_005__tanf": {
       "replaces": "20d30a072544dae22561a03f6da54f0836434a694ded4a589a827a20ea138a41",
@@ -987,7 +988,7 @@
     },
     "us__scenario_014__state_refundable_credits": {
       "replaces": "3e5ed28a3e13a859f33382ef534f30685fe56d71ab493288e1c4818ddf9d3b71",
-      "text": "The answer is $0. West Virginia's refundable credits are for property tax on a home, and the question lists none."
+      "text": "The answer is $0. West Virginia's refundable credits are for property taxes on homes and vehicles, and the question lists none."
     },
     "us__scenario_014__tanf": {
       "replaces": "b350340e1ee07fbb2b509a81b4179532a39b2ac7853cbce5fe94f9455e4679fd",
@@ -1259,7 +1260,7 @@
     },
     "us__scenario_021__snap": {
       "replaces": "e530690d2aa54d9d9f9e0d4640f6d2f8e350329c538f9966d7695b39d4bd7162",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $1,891 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $5,900 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,085 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $5,900 of savings and other assets are over the asset limit."
     },
     "us__scenario_021__ssi": {
       "replaces": "c550e550daeaf1ace425c3e009c5e716a4e5ae5b6846916cbe98abe4c4cb9329",
@@ -1271,7 +1272,7 @@
     },
     "us__scenario_021__state_refundable_credits": {
       "replaces": "3b3e59cce25b4321d1394e72db2ed821c408b374128e1c0544fe7384378c9840",
-      "text": "The answer is $0. Missouri's refundable credit gives back property tax or rent to older and disabled people with little income. The question lists no property tax or rent."
+      "text": "The answer is $0. Missouri's refundable property tax credit gives back property tax or rent to older and disabled people with little income. The question lists no property tax or rent."
     },
     "us__scenario_021__tanf": {
       "replaces": "38aaec02f359ff5578f8b6236f7ecaa99eff2b052776d46a427d1a0cf9c606ae",
@@ -1291,7 +1292,7 @@
     },
     "us__scenario_022__head_medicaid_eligible": {
       "replaces": "deb20579716d65e20c040e7278d5c55383c825b4f7153116081d78e432d4f7b4",
-      "text": "The answer is no. The head is 77. For older people, the $77,482 of yearly income that counts is over California's limit of $22,032."
+      "text": "The answer is no. The head is 77. For older people, the $79,917 of yearly income that counts is over California's limit of $22,032."
     },
     "us__scenario_022__head_medicare_eligible": {
       "replaces": "11bf151170bf79cb90279b11ef4b6c0b10bce57004b2c5e92a561ac0599406f1",
@@ -1319,7 +1320,7 @@
     },
     "us__scenario_022__snap": {
       "replaces": "70fe476a67a03340f4cb2be113f40734b55a4891cbb892ebae0e7a3feeafb187",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $7,889 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $266,200 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $8,092 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $266,200 of savings and other assets are over the asset limit."
     },
     "us__scenario_022__ssi": {
       "replaces": "2c095ca4d5c653996f2ad344070f4d887d6c24b2b7f6756685243d9acf73e802",
@@ -1327,7 +1328,7 @@
     },
     "us__scenario_022__state_refundable_credits": {
       "replaces": "fbaf5cb4b5c934520a119b956a039282a65ca3cf1463429f04d27305b3869499",
-      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. This household's income of $109,149 is over the limit."
+      "text": "The answer is $0. California's earned income and young child tax credits are for low incomes, and this household's $109,149 is over the limit."
     },
     "us__scenario_022__tanf": {
       "replaces": "077384e15a3a7f589f9f43e9e8536eb214eb05a84714515e93978e9460165578",
@@ -1931,7 +1932,7 @@
     },
     "us__scenario_031__state_refundable_credits": {
       "replaces": "b4f9347d56b2f0ab320296f026262d13f32b8990b3c4eb51c5db0fe4b684d51d",
-      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. The head has no earnings."
+      "text": "The answer is $0. The head has no earnings for California's earned income tax credit and no child under 6 for its young child tax credit."
     },
     "us__scenario_031__tanf": {
       "replaces": "4ff9b45bb99035c95c7e1240b846e6bc26e1bebc5ebe957cddd867c99df040eb",
@@ -2079,7 +2080,7 @@
     },
     "us__scenario_033__snap": {
       "replaces": "6f2bacf969b040f03c5a544ff681fb48882e13441b3248bd36ac85c31d9d85b4",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,318 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $303,494 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,722 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $303,494 of savings and other assets are over the asset limit."
     },
     "us__scenario_033__spouse_chip_eligible": {
       "replaces": "0f15a7353b5c286f2f201d3cab8110e6cda555d9e4e8d7135ede6c24ff5bc993",
@@ -2171,7 +2172,7 @@
     },
     "us__scenario_036__state_refundable_credits": {
       "replaces": "9917af4bb8d8775a96dcb02bb74a8f5563dffe196fa43a97b5d68c4f0413950f",
-      "text": "The answer is $0. New Jersey pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its other refundable credits are for young children, child care costs, and property tax or rent, and the question lists none of these."
+      "text": "The answer is $0. New Jersey pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. The question lists no child, dependent care, property tax or rent, so the state's credits for those don't apply either."
     },
     "us__scenario_036__tanf": {
       "replaces": "f63c9f5cc962bb7d83ef7f84f7c3fe28e1c620c10a82a02572cbda618936fd1e",
@@ -2447,7 +2448,7 @@
     },
     "us__scenario_040__snap": {
       "replaces": "a4158b831a988e59cfaa1fa5629f8c7c8a201f54f8db44d2b7b18232fe13ba6d",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,654 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $33,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,024 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $33,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_040__spouse_chip_eligible": {
       "replaces": "b58fda671e99db3d2b7eff4971116bb7936105b4d8bfe854b48065b61ab52bcf",
@@ -2523,7 +2524,7 @@
     },
     "us__scenario_042__snap": {
       "replaces": "ec1a5a35a346dc70348a3bdda1d5a58486d9e28e3430882e942f47f65d5d1b5c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,051 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $822,100 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,240 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $822,100 of savings and other assets are over the asset limit."
     },
     "us__scenario_042__ssi": {
       "replaces": "244d66997971e10aa28d18e29a519c46aaa7e6a532994c4f7384cc7684e9cdbb",
@@ -2531,11 +2532,11 @@
     },
     "us__scenario_042__state_income_tax_before_refundable_credits": {
       "replaces": "229d369aa9f3eae576ec62ac440d1a0205053f89b8a392ef94310ee97a2a1cc1",
-      "text": "The answer is $0. Wisconsin counts $30,174 of income after it leaves out Social Security, 30 percent of the capital gains and the Medicare premiums. It also lets this head leave out $24,000 of retirement income. The standard deduction covers the $6,174 that remains."
+      "text": "The answer is $0. Wisconsin counts $32,609 of income after it leaves out Social Security and 30 percent of the capital gains. It also lets this head leave out $24,000 of retirement income. The standard deduction covers the $8,609 that remains."
     },
     "us__scenario_042__state_refundable_credits": {
       "replaces": "0ef9577cad25d7eed016298181b327503dfdd7b4fafdf09918fe57db9c143dcc",
-      "text": "The answer is $0. Wisconsin's homestead credit is for household income up to $24,680, and this household's is $66,707. Its earned income tax credit is for families with children."
+      "text": "The answer is $0. Wisconsin's homestead credit is for household income up to $24,680, and this household's is $69,142. Its earned income tax credit is for families with children."
     },
     "us__scenario_042__tanf": {
       "replaces": "6bca52acf215910ad4f7b677ccd0d883e0cefa8ec348a17a795543fd4ab4b7c8",
@@ -2643,7 +2644,7 @@
     },
     "us__scenario_044__snap": {
       "replaces": "c62f435c0578f4828cda98c29206e4e9636bb3cebb4791ebcddf39f3ef64599d",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,724 a month after deductions is over the limit, and its $135,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,926 a month after deductions is over the limit, and its $135,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_044__spouse_chip_eligible": {
       "replaces": "e21eb2cf8964f50b75cbe56a2fbc807ba2ea0372ab242cfbb4f572a3ad0a73cc",
@@ -2819,7 +2820,7 @@
     },
     "us__scenario_046__state_refundable_credits": {
       "replaces": "4df7674fe8f9a5df6f7610dbe977607734fff283282fa1139d807e855e72a95b",
-      "text": "The answer is $0. Oklahoma's refundable credits are a small share of the federal earned income tax credit and credits for sales tax and property tax. All have income limits, and this household's $92,003 is over them."
+      "text": "The answer is $0. Oklahoma's earned income, sales tax and property tax credits have income limits, and this household's $92,003 is over all of them. The state also has credits for private school and homeschool costs, and the question lists none."
     },
     "us__scenario_046__tanf": {
       "replaces": "32520834cc2e868e0eafe2e429c85be0b85debc3443412492c3c37f3d5853557",
@@ -2871,7 +2872,7 @@
     },
     "us__scenario_048__snap": {
       "replaces": "68fc14a0607485e67780210b7fb49b55137d5f413320a1a517b595630576c716",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,356 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,549 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_048__ssi": {
       "replaces": "6cbe623b76dba33d785cbef338f88b0dab6fdfaa395797a74c6fda76c3377b85",
@@ -2879,7 +2880,7 @@
     },
     "us__scenario_048__state_income_tax_before_refundable_credits": {
       "replaces": "66d2955c7ae72aa5b2348067be24dc70ad33553130250b12f1150b20209de6d8",
-      "text": "The answer is $0. Ohio charges no income tax when taxable income is $26,050 or less, and this household's comes to $3,095 after its deductions and exemption."
+      "text": "The answer is $0. Ohio charges no income tax when taxable income is $26,050 or less, and this household's comes to $5,256 after its exemption."
     },
     "us__scenario_048__state_refundable_credits": {
       "replaces": "f8a9c85ab29ed55da9a545f6cdabb55d22569d4c57e05832ff4a7e563a62b7c5",
@@ -3275,7 +3276,7 @@
     },
     "us__scenario_055__snap": {
       "replaces": "e1850d1cf5da8d7004e92076d05ad04b57030fcc89261b8776e4c0a0f75744af",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $11,118 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $17,621 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $11,492 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $17,621 of savings and other assets are over the asset limit."
     },
     "us__scenario_055__ssi": {
       "replaces": "a87a9772b51e0b99151f1b51226cf279418885b0fb61e0ad534076b46be7656a",
@@ -3531,7 +3532,7 @@
     },
     "us__scenario_060__snap": {
       "replaces": "c0698eea224a056ad16397665c10452569bcfd26c162b7ac237bb40cb8a4a557",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,507 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,811 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_060__ssi": {
       "replaces": "4581394caef76aa3bb4d0392f0d8c92e5f4072cba10728cdae79a9c3a7cf8fd5",
@@ -3591,7 +3592,7 @@
     },
     "us__scenario_062__snap": {
       "replaces": "9138fab234f612ef3c59a02d57917325a04785af9921f617751ed1e01d843ff5",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,827 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $29,100 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,029 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $29,100 of savings and other assets are over the asset limit."
     },
     "us__scenario_062__ssi": {
       "replaces": "b000c0fe32f97fe67720d73ec32afb26af37a3c296715fd05f1963db4e6f3fde",
@@ -3887,7 +3888,7 @@
     },
     "us__scenario_068__state_refundable_credits": {
       "replaces": "f0411f49b9f7cd1eef337d05e98edf1a5cf4160fad6253dce87867793fc7dfc9",
-      "text": "The answer is $0. Maryland's earned income tax credit is for low incomes, and this household's $34,084 is over the limit. Its other refundable credits need a child."
+      "text": "The answer is $0. Maryland's earned income tax credit is for low incomes, and this household's $34,084 is over the limit. There is no child or other dependent here, so the state's credits for them don't apply either."
     },
     "us__scenario_068__tanf": {
       "replaces": "b42caa1c183e1c1b9741c310187161c8e2b826f9a7a1cba742534e3f5fbf9881",
@@ -3987,7 +3988,7 @@
     },
     "us__scenario_071__snap": {
       "replaces": "ff775940a9c551731de97ed5c34bcbad729f380e0c3c70ddb5040c6a13d24b1d",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,662 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $62,291 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,836 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $62,291 of savings and other assets are over the asset limit."
     },
     "us__scenario_071__ssi": {
       "replaces": "ea9a43545094e8085227f21c174e4dda621cbf2aa28036a376fbe9f037ac603f",
@@ -4003,7 +4004,7 @@
     },
     "us__scenario_072__federal_income_tax_before_refundable_credits": {
       "replaces": "3e2948c34f1aaa8faa080e06139ada94934bc688a5fba45c51f64a1637d26df2",
-      "text": "The answer is $0. Adjusted gross income is $22,901. That leaves out the $31,873 of Social Security that isn't taxed at this income. The itemized deductions of $38,125 and the $12,000 deduction for seniors are larger, so nothing is left to tax."
+      "text": "The answer is $0. Adjusted gross income is $22,901. That leaves out the $31,873 of Social Security that isn't taxed at this income. The standard deduction of $35,500 is larger, so nothing is left to tax."
     },
     "us__scenario_072__federal_refundable_credits": {
       "replaces": "f6aafc81370c0163d2aa07d4859424bf788a8507b0fe68cbdb5b0bf3be1d3397",
@@ -4047,7 +4048,7 @@
     },
     "us__scenario_072__snap": {
       "replaces": "713d005cd9d8d3ac309714bdf074e9cd8959022bff0720beef8bee0f885664a2",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,418 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $149,400 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,824 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804, and its $149,400 of savings and other assets are over the asset limit."
     },
     "us__scenario_072__spouse_chip_eligible": {
       "replaces": "616679617d25a64771f3f021ad688c8e673eac4772d78672cca3f7e72c8b5cb1",
@@ -4075,7 +4076,7 @@
     },
     "us__scenario_072__state_refundable_credits": {
       "replaces": "9963c863ba04e97d73749795c3ce800d410eddbd17f4d39f6e1f09a18ace8b01",
-      "text": "The answer is $0. Michigan pays a share of the federal earned income tax credit, and this household gets no federal credit. For a couple without a child, the earned income tax credit needs one spouse aged 25 to 64, and the head is 80 and the spouse is 77. Household resources of $37,104 are too high for its home heating credit, and its property tax credit needs property tax or rent, which the question doesn't list."
+      "text": "The answer is $0. Michigan pays a share of the federal earned income tax credit, and this household gets no federal credit. For a couple without a child, the earned income tax credit needs one spouse aged 25 to 64, and the head is 80 and the spouse is 77. Household resources of $41,974 are too high for its home heating credit, and its property tax credit needs property tax or rent, which the question doesn't list."
     },
     "us__scenario_072__tanf": {
       "replaces": "dd0185818433e4346d6e09727b3d3dface97fbf027a57f9d6914d87ef22d3ac3",
@@ -4431,7 +4432,7 @@
     },
     "us__scenario_078__state_refundable_credits": {
       "replaces": "287bfa970e77eab8c0fdfec6c533a8f999a043d08adeefae31c927428080389c",
-      "text": "The answer is $0. Maryland's earned income tax credit is for low incomes, and this household's $200,137 is over the limit. Its other refundable credits need a child."
+      "text": "The answer is $0. Maryland's earned income tax credit is for low incomes, and this household's $200,137 is over the limit. There is no child or other dependent here, so the state's credits for them don't apply either."
     },
     "us__scenario_078__tanf": {
       "replaces": "7f39d15f04084d559e7f7d9dd21029cd85073c44927a9b9838830010dd90c11e",
@@ -4559,7 +4560,7 @@
     },
     "us__scenario_080__state_refundable_credits": {
       "replaces": "5304521e8d97097181d212ab7301715f0e559f400312d9efe6d309c9e8a82a11",
-      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its refundable child care credit needs child care costs, and the question lists none."
+      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its refundable credit for child and dependent care needs costs for that care, and the question lists none."
     },
     "us__scenario_080__tanf": {
       "replaces": "454f30eedd7d9ea9d49a9a52e5e4f5425f1f135945a2ec05adfc330aa2c6315d",
@@ -4611,7 +4612,7 @@
     },
     "us__scenario_081__state_refundable_credits": {
       "replaces": "0d6a69ac13c26db8feaf5ee405095aa05acdeaff0da45095f064d5f0a6c49860",
-      "text": "The answer is $0. Massachusetts pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $175,002 is over the limit for the earned income tax credit, which is about $19,540 without a child. Its other refundable credits are for families with children or dependents and for people aged 65 or older."
+      "text": "The answer is $0. Massachusetts pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $175,002 is over the limit for the earned income tax credit, which is about $19,540 without a child. Nobody here is a child, a dependent or 65 or older, so the state's credits for them don't apply either."
     },
     "us__scenario_081__tanf": {
       "replaces": "ae9e0c71692c889aacb512f732b609d94dd77255254c5932faa7192e6d31dfd9",
@@ -4851,7 +4852,7 @@
     },
     "us__scenario_085__snap": {
       "replaces": "ff14744b1d73e04c063bc4a803692158065ab7de61a9626757e7ab86c7031c4c",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,227 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $133,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $4,430 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $133,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_085__ssi": {
       "replaces": "d874387968f628a6fccefb33de0761248a95c93e772b852e68e77984e1ecc94f",
@@ -4863,7 +4864,7 @@
     },
     "us__scenario_085__state_refundable_credits": {
       "replaces": "cd829e1db3900efadb8335cdc952ea2d9965384fa59ab4b71e60398dd604ddd2",
-      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its refundable child care credit needs child care costs, and the question lists none."
+      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. The earned income tax credit needs earnings, and the head has none. Its refundable credit for child and dependent care needs costs for that care, and the question lists none."
     },
     "us__scenario_085__tanf": {
       "replaces": "875128fb3ed89b7f155a3a7814b0bebf1383e7a638353dc5f5426ec7472e1eff",
@@ -5219,7 +5220,7 @@
     },
     "us__scenario_092__snap": {
       "replaces": "304a7920012d4feec01b61e66f9e9f85a97433cc993fff8f958a13f346bb772e",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,314 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $19,382 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $2,489 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $19,382 of savings and other assets are over the asset limit."
     },
     "us__scenario_092__ssi": {
       "replaces": "fa0d5f7d777453da9d1e8b6362d6a696df2fd7535ad7ccefc56d79022c9517ad",
@@ -5307,7 +5308,7 @@
     },
     "us__scenario_093__state_refundable_credits": {
       "replaces": "e9334ab6be1d621c5a71289f923b6cf7a7dd1d2bb27a0d875da5518c805ddfaa",
-      "text": "The answer is $0. Missouri's refundable credit gives back property tax or rent to older and disabled people with little income. The question lists no property tax or rent."
+      "text": "The answer is $0. Missouri's refundable property tax credit gives back property tax or rent to older and disabled people with little income. The question lists no property tax or rent."
     },
     "us__scenario_093__tanf": {
       "replaces": "19de4b2a607626a262737bdeed7bbccfa0de277950fe5fa192526a66fe562fab",
@@ -5411,7 +5412,7 @@
     },
     "us__scenario_098__snap": {
       "replaces": "727b1982ce1fd7ce3fb7207f72e8f84cdfa0e36c617e049662c56e34910d63be",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,006 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $11,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,310 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $11,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_098__ssi": {
       "replaces": "bf219deec1c4c23b44aea7047d89ad4427182bfa76e16b9fba0e5f5c0c1c62e1",
@@ -5531,7 +5532,7 @@
     },
     "us__scenario_099__state_refundable_credits": {
       "replaces": "1660504ed3c2c07f3ea3ae155a94fdb9f1b46d4876eeb280b626bf91eb467657",
-      "text": "The answer is $0. California's refundable credits are for people who have earnings and a low income. This household's income of $159,729 is over the limit."
+      "text": "The answer is $0. California's earned income and young child tax credits are for low incomes, and this household's $159,729 is over the limit."
     },
     "us__scenario_099__tanf": {
       "replaces": "2811495151230b011bcf51ca90a9fd644cece6cf7e88f539512f41eef4b23e73",
@@ -5843,7 +5844,7 @@
     },
     "us__scenario_107__snap": {
       "replaces": "cfc664f265a90305f18c45c0bff3bbe06c1073536827ca774df53b28feac8a1e",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,642 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,810 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330."
     },
     "us__scenario_107__ssi": {
       "replaces": "bf802b8b43ff7bd8b862d4fcb877d5b924690312dbebfd58fed193e81045e2ca",
@@ -5851,7 +5852,7 @@
     },
     "us__scenario_107__state_income_tax_before_refundable_credits": {
       "replaces": "f905d8edc4dbef243a0e3776a028276466d4c0021ed18b3b3fc2260e2f7cd166",
-      "text": "The answer is $0. Ohio charges no income tax when taxable income is $26,050 or less, and this household's comes to $10,976 after its deductions and exemption."
+      "text": "The answer is $0. Ohio charges no income tax when taxable income is $26,050 or less, and this household's comes to $11,442 after its deductions and exemption."
     },
     "us__scenario_107__state_refundable_credits": {
       "replaces": "eb464233471ff724615af0ec26dd3a543abc08055fd8d0733552033aa0fa9853",
@@ -5903,7 +5904,7 @@
     },
     "us__scenario_108__state_income_tax_before_refundable_credits": {
       "replaces": "3365e0f3610d73e4aa0fb09a773c9759b5cb42ad68bd9bc1182fc22c83c60c08",
-      "text": "The answer is $0. Wisconsin counts $5,221 of income, and its standard deduction of $13,960 is larger, so nothing is left to tax."
+      "text": "The answer is $0. Wisconsin counts $7,656 of income, and its standard deduction of $13,960 is larger, so nothing is left to tax."
     },
     "us__scenario_108__tanf": {
       "replaces": "7629dda722fc017af4ab01ee7169cb99f640ae295474a54f78a8207739f350d3",
@@ -6135,7 +6136,7 @@
     },
     "us__scenario_111__snap": {
       "replaces": "66f043348c36259320201781191ab1e5812572a414a77f9d62f4655854da6961",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,218 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804. The question leaves open whether the money from the IRA came as regular payments, so other answers count too."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $3,421 a month after deductions is over the limit for two people, which is $1,763 and from October $1,804. The question leaves open whether the money from the IRA came as regular payments, so other answers count too."
     },
     "us__scenario_111__spouse_chip_eligible": {
       "replaces": "49b8602d704d10d7c1706c8203289d8a7ba65b4bd709aac750fe48f4e179a889",
@@ -6255,7 +6256,7 @@
     },
     "us__scenario_114__snap": {
       "replaces": "71a885060616fa62652cd133adddcb23bac8a12a359d22a30e3b32d2a51c6808",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,556 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $24,179 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $5,759 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $24,179 of savings and other assets are over the asset limit."
     },
     "us__scenario_114__ssi": {
       "replaces": "304f870ca03453d071eb3bbcabd3e5d9a4f7f3bbb46afe48b7a05987493e229f",
@@ -6727,7 +6728,7 @@
     },
     "us__scenario_120__snap": {
       "replaces": "6eee97758dae94e618228054571865214ca43d7624a907bd1b8524f0639e9ae2",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $17,171 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $124,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $17,820 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $124,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_120__ssi": {
       "replaces": "57fbdb4db7150dc957c94d460bb970e3cb2725a9c5127ce7a1298222f23cb8b7",
@@ -6823,7 +6824,7 @@
     },
     "us__scenario_122__snap": {
       "replaces": "c59886c72f7b215f111ab8f5d650514cdf9a86b725a5f3f1c40ab1b53a05ba39",
-      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,035 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $221,000 of savings and other assets are over the asset limit."
+      "text": "The answer is $0. The household doesn't qualify for SNAP: its income of $6,238 a month after deductions is over the limit for one person, which is $1,305 and from October $1,330, and its $221,000 of savings and other assets are over the asset limit."
     },
     "us__scenario_122__ssi": {
       "replaces": "09ed0e4738ddcb17efd18da468540d46a66fd362fa2e08d8b214cb6408a4bce2",
@@ -6915,7 +6916,7 @@
     },
     "us__scenario_123__state_refundable_credits": {
       "replaces": "b26aa17cb561105cbceeaeea262fe6df2c33c40bcc72fd5e7846993fe3030fa4",
-      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $100,002 is over the limit for the earned income tax credit, which is about $58,860 with one child. Its refundable child care credit needs child care costs, and the question lists none."
+      "text": "The answer is $0. Pennsylvania pays a share of the federal earned income tax credit, and this household gets no federal credit. Income of $100,002 is over the limit for the earned income tax credit, which is about $58,860 with one child. Its refundable credit for child and dependent care needs costs for that care, and the question lists none."
     },
     "us__scenario_123__tanf": {
       "replaces": "098f5427eb5b61b55f7ee7ff031d5bc71887a5c682f66a89987789e0827d1456",

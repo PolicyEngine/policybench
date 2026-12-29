@@ -37,7 +37,7 @@ import {
   predictionStatus,
 } from "../lib/predictionStatus";
 import { modelPageHref } from "../lib/boardScope";
-import { mergeScenarioExplanations } from "../lib/explanations";
+import { laterTexts, mergeScenarioExplanations } from "../lib/explanations";
 import {
   explanationSource,
   findReferenceOrigin,
@@ -354,15 +354,9 @@ export default function ScenarioExplorer({
         liveVersionId,
       )
     : [];
-  // Whether the reference explanation was written after the release.
-  const selectedRewritten = selectedCell
-    ? explanations?.scenarios[resolvedScenarioId]?.[selectedCell.variable]
-        ?.rewritten
-    : undefined;
-  // Corrections to this model's note that turned up after the release.
-  const selectedNoteErrata = selectedCell
-    ? explanations?.scenarios[resolvedScenarioId]?.[selectedCell.variable]
-        ?.noteErrata?.[selectedCell.model]
+  // Corrections to this model's note and a newer explanation, if there are any.
+  const selectedLaterTexts = selectedCell
+    ? laterTexts(explanations, resolvedScenarioId, selectedCell)
     : undefined;
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -1006,9 +1000,7 @@ export default function ScenarioExplorer({
         accepted={selectedReadings}
         pickedReadingId={selectedPick}
         errata={selectedErrata}
-        noteErrata={selectedNoteErrata}
-        notesRead={explanations?.notesRead}
-        rewritten={selectedRewritten}
+        {...selectedLaterTexts}
         predictions={filteredPredictions}
         country={country}
         currencySymbol={currencySymbol}

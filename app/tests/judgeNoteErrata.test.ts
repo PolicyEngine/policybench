@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -6,9 +7,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DetailContent } from "../src/components/ScenarioExplorer";
 import pointer from "../src/data.artifact.json";
 import errataJson from "../src/judgeNoteErrata.json";
-import type { ExplanationsFile } from "../src/lib/explanations";
+import { laterTexts, type ExplanationsFile } from "../src/lib/explanations";
 import {
   JUDGE_NOTE_ERRATA_URL,
+  errataText,
   withNoteErrata,
   type JudgeNoteErrataFile,
   type NoteCorrection,
@@ -27,9 +29,17 @@ const correction = {
   corrected: "It rounded once.",
   reason: "The model’s own steps show one rounding.",
 };
-const errata: JudgeNoteErrataFile = {
+const sha256 = (text: string) =>
+  createHash("sha256").update(text, "utf8").digest("hex");
+/** A file with these entries and the digest that fits them. */
+const fileOf = (
+  entries: JudgeNoteErrataFile["entries"],
+): JudgeNoteErrataFile => ({
   release: "dashboard-data-1",
-  entries: [
+  digest: sha256(errataText(entries)),
+  entries,
+});
+const errata = fileOf([
     { ...cell, ...correction },
     {
       scenarioId: cell.scenarioId,
@@ -38,8 +48,7 @@ const errata: JudgeNoteErrataFile = {
       corrected: "",
       reason: "This one mends the note on the question.",
     },
-  ],
-};
+]);
 
 function makeTexts(): ExplanationsFile {
   return {
@@ -89,7 +98,7 @@ function render(noteErrata?: NoteCorrection[], notesRead = true): string {
 describe("putting the corrections beside the notes", () => {
   test("a correction goes to the note it mends and changes no text", () => {
     const texts = makeTexts();
-    const result = withNoteErrata(texts, "dashboard-data-1", errata);
+    const result = withNoteErrata(texts, "dashboard-data-1", errata, sha256);
     const { noteErrata, ...rest } = result.scenarios.scenario_001.snap;
     expect(result.notesRead).toBe(true);
     expect(noteErrata).toEqual({ [cell.model]: [correction] });
@@ -99,19 +108,40 @@ describe("putting the corrections beside the notes", () => {
 
   test("the texts of another release, or of a local export, stay as they are", () => {
     for (const release of ["dashboard-data-2", null]) {
-      expect(withNoteErrata(makeTexts(), release, errata)).toEqual(makeTexts());
+      expect(withNoteErrata(makeTexts(), release, errata, sha256)).toEqual(
+        makeTexts(),
+      );
     }
   });
 
   test("the texts of another country stay as they are", () => {
     const uk: ExplanationsFile = { ...makeTexts(), country: "uk" };
-    expect(withNoteErrata(uk, "dashboard-data-1", errata)).toEqual(uk);
+    expect(withNoteErrata(uk, "dashboard-data-1", errata, sha256)).toEqual(uk);
+  });
+
+  test("a correction that is missing or was changed stops the build", () => {
+    const [first, second] = errata.entries;
+    for (const entries of [
+      [first],
+      [second, first],
+      [{ ...first, corrected: "It rounded three times." }, second],
+      [{ ...first, model: "claude-opus-5" }, second],
+    ]) {
+      expect(() =>
+        withNoteErrata(
+          makeTexts(),
+          "dashboard-data-1",
+          { ...errata, entries },
+          sha256,
+        ),
+      ).toThrow("don't match the digest");
+    }
   });
 
   test("a correction that is there twice stops the build", () => {
     const entries = [errata.entries[0], errata.entries[0]];
     expect(() =>
-      withNoteErrata(makeTexts(), "dashboard-data-1", { ...errata, entries }),
+      withNoteErrata(makeTexts(), "dashboard-data-1", fileOf(entries), sha256),
     ).toThrow("two corrections to the same words");
   });
 
@@ -125,7 +155,7 @@ describe("putting the corrections beside the notes", () => {
     ]) {
       const entries = [{ ...errata.entries[0], ...change }];
       expect(() =>
-        withNoteErrata(makeTexts(), "dashboard-data-1", { ...errata, entries }),
+        withNoteErrata(makeTexts(), "dashboard-data-1", fileOf(entries), sha256),
       ).toThrow("doesn't have these words once");
     }
   });
@@ -165,6 +195,47 @@ describe("showing the corrections", () => {
     expect(html).toContain("has checked only some of them, and the <a ");
     expect(html).toContain(">errata</a> list the statements release ");
     expect(html).not.toContain("GPT-6.3 Astra read them all");
+  });
+
+  test("a note's corrections and the line under it come from the prepared texts", () => {
+    const prepared = withNoteErrata(
+      makeTexts(),
+      "dashboard-data-1",
+      errata,
+      sha256,
+    );
+    expect(laterTexts(prepared, cell.scenarioId, cell)).toEqual({
+      noteErrata: [correction],
+      notesRead: true,
+      rewritten: undefined,
+    });
+    // Another model's note, a local export, and texts that haven't loaded yet.
+    const other = { ...cell, model: "claude-opus-5" };
+    expect(laterTexts(prepared, cell.scenarioId, other).noteErrata).toBeUndefined();
+    const nothing = {
+      noteErrata: undefined,
+      notesRead: undefined,
+      rewritten: undefined,
+    };
+    expect(laterTexts(makeTexts(), cell.scenarioId, cell)).toEqual(nothing);
+    expect(laterTexts(null, cell.scenarioId, cell)).toEqual(nothing);
+    expect(laterTexts(prepared, undefined, cell)).toEqual({
+      ...nothing,
+      notesRead: true,
+    });
+  });
+
+  test("the explorer hands these texts on as they are", () => {
+    const source = readFileSync(
+      new URL("../src/components/ScenarioExplorer.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain(
+      "laterTexts(explanations, resolvedScenarioId, selectedCell)",
+    );
+    const dialog = source.split("<DetailDialog")[1].split("/>")[0];
+    expect(dialog).toContain("{...selectedLaterTexts}");
+    expect(dialog).not.toMatch(/\b(noteErrata|notesRead|rewritten)=/);
   });
 
   test("a note without a correction shows none", () => {

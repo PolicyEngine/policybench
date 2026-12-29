@@ -15,6 +15,8 @@ export const REWRITTEN_EXPLANATIONS_URL =
 export type RewrittenExplanationsFile = {
   /** The tag of the data release whose explanations these replace. */
   release: string;
+  /** The sha256 of rewrittenText(explanations): no text can go missing or change places. */
+  digest: string;
   /** By country, scenario and output, as "us__scenario_000__snap". */
   explanations: Record<
     string,
@@ -26,10 +28,20 @@ export type RewrittenExplanationsFile = {
   >;
 };
 
+/** What the file's digest covers: every key, the text it replaces and the new text. */
+export function rewrittenText(
+  explanations: RewrittenExplanationsFile["explanations"],
+): string {
+  return Object.entries(explanations)
+    .map(([key, { replaces, text }]) => [key, replaces, text].join("\n"))
+    .join("\n\n");
+}
+
 /**
  * Put the new explanations in place of the published ones, for the release they were
- * written for; any other release's texts come back as they are. Throws if a published
- * text isn't the one that a new text was written for.
+ * written for; any other release's texts come back as they are. Throws if the new texts
+ * don't match the file's digest, or if a published text isn't the one that a new text
+ * was written for.
  */
 export function withRewrittenExplanations(
   texts: ExplanationsFile,
@@ -38,6 +50,9 @@ export function withRewrittenExplanations(
   sha256: (text: string) => string,
 ): ExplanationsFile {
   if (release !== rewritten.release) return texts;
+  if (sha256(rewrittenText(rewritten.explanations)) !== rewritten.digest) {
+    throw new Error("rewrittenExplanations.json: the texts don't match the digest");
+  }
   const scenarios = structuredClone(texts.scenarios);
   for (const [key, { replaces, text }] of Object.entries(rewritten.explanations)) {
     const [country, scenarioId, variable] = key.split("__");
