@@ -1752,11 +1752,23 @@
 - Should read: “It gave no calculation for its \$1,428 and didn't mention the \$24,000 retirement income exclusion for filers 67 and older that zeroes Wisconsin tax.”
 - Why: The model shows no income figure or calculation. Taxing the IRA and pension income in full gives about \$409, so \$1,428 doesn't show that the model did this.
 
+**Note on Grok 4.5's answer**
+
+- Published: “It correctly found \$32,680 of WI AGI but stayed on the standard-deduction path.”
+- Should read: “It put WI AGI at \$32,680, about \$71 too high, and stayed on the standard-deduction path.”
+- Why: Wisconsin AGI is \$32,608.81: federal AGI of \$50,580.71 less \$16,846 of Social Security and 30 percent of the long-term gains, \$1,125.90.
+
 **Note on Grok 4.6's answer**
 
 - Published: “which removes the IRA and pension income and yields zero tax.”
 - Should read: “which removes nearly all of the IRA and pension income and yields zero tax.”
 - Why: The IRA and pension income is \$24,086 and the exclusion stops at \$24,000, so \$86 stays.
+
+**Note on Grok 4.7's answer**
+
+- Published: “That exclusion cuts WI AGI from \$32,680 to about \$8,680,”
+- Should read: “That exclusion cuts WI AGI from about \$32,609 to about \$8,609,”
+- Why: The \$32,680 is the model's own figure, about \$71 too high.
 
 ### `state_refundable_credits`
 
@@ -2143,8 +2155,8 @@
 **Note on the question**
 
 - Published: “The household’s \$34,626 annual income exceeds the applicable \$17,420 SNAP eligibility threshold for a one-person Ohio household in 2026, so SNAP eligibility ends before any minimum-allotment calculation.”
-- Should read: “The household’s net income for SNAP is \$2,549 a month, above the 2026 limit of \$1,305 for one person (\$1,330 from October), so it isn't eligible.”
-- Why: The household's net income for SNAP is \$2,549 a month. A household whose only member is 85 has to pass the net income test, not the gross one, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
+- Should read: “The household’s net income for SNAP is about \$2,549 a month, above the 2026 limit of \$1,305 for one person (\$1,330 from October), so it isn't eligible.”
+- Why: The household's net income for SNAP is about \$2,549 a month. Its only member is 85, so it has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 **Note on Claude Opus 4.7's answer**
 
@@ -2155,14 +2167,14 @@
 **Note on Claude Opus 5's answer**
 
 - Published: “The model treated age 85 as bypassing the controlling income screen and assumed the minimum allotment remained available. The household’s \$34,626 income exceeds the \$17,420 eligibility threshold, so”
-- Should read: “The model rightly skipped the gross income test for a household aged 85, but it assumed that deductions leave a modest net income and a benefit near the minimum. The household’s net income for SNAP is \$2,549 a month, above the limit of \$1,305 for one person (\$1,330 from October), so”
-- Why: The model says that this household only has to pass the net income test, which is right. It gave no net income. After deductions \$2,549 a month is left, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
+- Should read: “The model rightly skipped the gross income test for a household aged 85, but it assumed that deductions leave a modest net income and a benefit near the minimum. The household’s net income for SNAP is about \$2,549 a month, above the limit of \$1,305 for one person (\$1,330 from October), so”
+- Why: The model says that this household only has to pass the net income test, which is right. It gave no net income. After deductions about \$2,549 a month is left, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “That income exceeds the \$17,420 limit for a one-person household, producing \$0.”
-- Should read: “After SNAP’s deductions that income is \$2,549 a month, above the limit of \$1,305 for one person (\$1,330 from October), producing \$0.”
-- Why: The household's net income for SNAP is \$2,549 a month. A household whose only member is 85 has to pass the net income test, not the gross one, and the limit for one person is \$1,305 a month through September and \$1,330 from October.
+- Should read: “After SNAP’s deductions that income is about \$2,549 a month, above the limit of \$1,305 for one person (\$1,330 from October), producing \$0.”
+- Why: The household's net income for SNAP is about \$2,549 a month. Its only member is 85, so it has to pass the net income test, not the gross one. The limit for one person is \$1,305 a month through September and \$1,330 from October.
 
 ### `state_income_tax_before_refundable_credits`
 

@@ -1093,7 +1093,10 @@ type DetailDialogProps = {
   onClose: () => void;
 };
 
-const DetailDialog = React.forwardRef<HTMLDialogElement, DetailDialogProps>(
+export const DetailDialog = React.forwardRef<
+  HTMLDialogElement,
+  DetailDialogProps
+>(
   function DetailDialog(
     {
       selectedCell,
@@ -1170,7 +1173,7 @@ export type DetailContentProps = {
   errata?: JudgeTextErratum[];
   /** The later corrections to this model's note (lib/judgeNoteErrata). */
   noteErrata?: NoteCorrection[];
-  /** Whether every note of this release was read again (lib/judgeNoteErrata). */
+  /** Whether GPT-6.3 Astra read every judge-written note in this release. */
   notesRead?: boolean;
   /** Whether the reference explanation is a later one (lib/rewrittenExplanations). */
   rewritten?: boolean;

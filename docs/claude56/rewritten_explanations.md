@@ -22,6 +22,10 @@ beside PolicyEngine's values, and we fixed what it found.
 PolicyEngine takes its own estimate of a Medicare Part B premium off some incomes. The
 questions don't list such a premium, so the texts leave it out. None of these answers depends on it.
 
+SNAP's standard deduction rises by a few dollars in October 2026. The texts use the
+earlier amount for the whole year, as the reference does. Every household that they call
+over the income limit stays over it with the new one.
+
 The other 254 explanations were written for this release.
 
 ## What stays the same

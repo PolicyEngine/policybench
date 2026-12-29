@@ -4,14 +4,14 @@ For each question that a model got wrong, an AI judge wrote a short note on the 
 
 GPT-6.3 Astra read all 11,270 of these notes and listed sentences that are false or easy to misread. It read 1,012 of them before the release, and what it found there is already corrected in the published notes. It read the 2,605 notes from earlier releases twice, the second time beside the values that PolicyEngine calculates for this release, because some of those notes still had amounts from older versions of PolicyEngine. AI agents that run on Claude Opus 5.6 checked each finding against the models' own answers, the answers that count and PolicyEngine's values, and wrote the corrections. Some false sentences may be left.
 
-The 2,015 corrections cover 1,691 notes on 99 households. No score changes, because notes aren't part of the scoring. The notes stay as published until the next data release. On policybench.org, a correction to the note on a model's answer also shows under that note.
+The 2,017 corrections cover 1,693 notes on 99 households. No score changes, because notes aren't part of the scoring. The notes stay as published until the next data release. On policybench.org, a correction to the note on a model's answer also shows under that note.
 
 ## The corrections
 
 | Households | Notes corrected | Corrections |
 | --- | ---: | ---: |
 | [000 to 029](households_000_029.md) | 406 | 492 |
-| [030 to 059](households_030_059.md) | 472 | 557 |
+| [030 to 059](households_030_059.md) | 474 | 559 |
 | [060 to 089](households_060_089.md) | 380 | 453 |
 | [090 to 123](households_090_123.md) | 433 | 513 |
 

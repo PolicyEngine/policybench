@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { DetailContent } from "../src/components/ScenarioExplorer";
+import { DetailContent, DetailDialog } from "../src/components/ScenarioExplorer";
 import pointer from "../src/data.artifact.json";
 import errataJson from "../src/judgeNoteErrata.json";
 import { laterTexts, type ExplanationsFile } from "../src/lib/explanations";
@@ -15,6 +15,11 @@ import {
   type JudgeNoteErrataFile,
   type NoteCorrection,
 } from "../src/lib/judgeNoteErrata";
+import {
+  REWRITTEN_EXPLANATIONS_URL,
+  rewrittenText,
+  withRewrittenExplanations,
+} from "../src/lib/rewrittenExplanations";
 import { MODEL_LABELS } from "../src/modelMeta";
 
 const published: JudgeNoteErrataFile = errataJson;
@@ -223,6 +228,68 @@ describe("showing the corrections", () => {
       ...nothing,
       notesRead: true,
     });
+  });
+
+  test("the dialog shows all three later texts, and none without them", () => {
+    const old = makeTexts();
+    const explanations = {
+      us__scenario_001__snap: {
+        replaces: sha256("The answer is $500."),
+        text: "The answer is $500. Rent lowers the income that counts.",
+      },
+    };
+    const prepared = withRewrittenExplanations(
+      withNoteErrata(old, "dashboard-data-1", errata, sha256),
+      "dashboard-data-1",
+      {
+        release: "dashboard-data-1",
+        digest: sha256(rewrittenText(explanations)),
+        explanations,
+      },
+      sha256,
+    );
+    const dialog = (texts: ExplanationsFile) =>
+      renderToStaticMarkup(
+        createElement(DetailDialog, {
+          ...laterTexts(texts, cell.scenarioId, cell),
+          selectedCell: { variable: cell.variable, model: cell.model },
+          predictions: {
+            [cell.variable]: {
+              [cell.model]: {
+                prediction: 1000,
+                error: 500,
+                groundTruth: 500,
+                exact: 0,
+                failureSource: "llm_error",
+                annotation: NOTE,
+                referenceExplanation:
+                  texts.scenarios[cell.scenarioId][cell.variable].reference,
+              },
+            },
+          },
+          country: "us",
+          currencySymbol: "$",
+          explanationsStatus: "ready",
+          versionId: "1.2",
+          liveVersionId: "1.2",
+          onClose: () => {},
+        }),
+      );
+    const later = [
+      'data-testid="judge-note-corrections"',
+      correction.corrected,
+      "has had GPT-6.3 Astra read them all",
+      'data-testid="rewritten-explanation"',
+      REWRITTEN_EXPLANATIONS_URL,
+    ];
+    const withTexts = dialog(prepared);
+    const without = dialog(old);
+    for (const words of later) {
+      expect(withTexts).toContain(words);
+      expect(without).not.toContain(words);
+    }
+    expect(withTexts).toContain(NOTE);
+    expect(without).toContain(NOTE);
   });
 
   test("the explorer hands these texts on as they are", () => {

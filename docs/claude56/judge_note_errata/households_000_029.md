@@ -135,8 +135,8 @@
 **Note on MiniMax M3's answer**
 
 - Published: “and the household fails it regardless: the QMB limit is 100% FPL while this couple sits at 2.05x FPL.”
-- Should read: “although the couple does qualify for help with its Part B premiums: its countable income is 134.6% of FPL, just under the 135% limit.”
-- Why: In PolicyEngine's calculation, both spouses get their \$2,434.80 Part B premiums paid. Their countable income for this test is \$2,427.25 a month, against a poverty guideline of \$1,803.33.
+- Should read: “and the household fails it regardless: the QMB limit is 100% FPL, while this couple's countable income is 134.6% of FPL.”
+- Why: The 2.05 is the couple's ratio under the MAGI rules. The Medicare Savings Programs count less of the income: \$2,427.25 a month, against a poverty guideline of \$1,803.33 for two people.
 
 ### `state_income_tax_before_refundable_credits`
 

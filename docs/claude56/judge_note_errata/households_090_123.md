@@ -669,31 +669,31 @@
 **Note on the question**
 
 - Published: “The household has approximately \$35,035 of annual income after the farm-rent loss and fails PolicyEngine’s basic SNAP income eligibility requirement. Medical, standard, and shelter deductions do not produce eligibility after that failure, so neither”
-- Should read: “SNAP counts \$46,135 a year of Social Security and pension income and doesn't subtract the farm-rent loss. An elderly household is exempt from the gross-income test, but medical, standard, and shelter deductions still leave \$3,310 a month of net income, far above the limit of about \$1,300. The \$11,000 in the bank is also over the asset limit, so neither”
+- Should read: “SNAP counts \$46,135 a year of Social Security and pension income and doesn't subtract the farm-rent loss. An elderly household is exempt from the gross-income test, but medical, standard, and shelter deductions still leave about \$3,087 a month of net income, far above the limit of about \$1,300. The \$11,000 in the bank is also over the asset limit, so neither”
 - Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. The household meets the gross-income test because the head is elderly, but it fails the net-income and asset tests.
 
 **Note on Claude Fable 5's answer**
 
 - Published: “The model incorrectly exempted the elderly household from the gross-income eligibility test and then used medical and uncapped shelter deductions to manufacture net-income eligibility. It also applied”
-- Should read: “The model was right to exempt the elderly household from the gross-income test, but it then took the farm loss, medical costs and an uncapped shelter deduction off income to manufacture net-income eligibility. The loss doesn't come off Social Security or the pension, and the correct deductions leave \$3,310 a month, far above the net-income limit of about \$1,300. The model also applied”
-- Why: SNAP doesn't apply the gross-income test to a household with an elderly member. After the correct deductions, \$3,310 a month of net income is left.
+- Should read: “The model was right to exempt the elderly household from the gross-income test, but it then took the farm loss, medical costs and an uncapped shelter deduction off income to manufacture net-income eligibility. The loss doesn't come off Social Security or the pension, and the correct deductions leave about \$3,087 a month, far above the net-income limit of about \$1,300. The model also applied”
+- Why: SNAP doesn't apply the gross-income test to a household with an elderly member. After the correct deductions, about \$3,087 a month of net income is left.
 
 **Note on Gemini 3 Flash Preview's answer**
 
 - Published: “and omitted the basic income eligibility failure produced by approximately \$35,035 of annual income.”
-- Should read: “and missed that the household fails it. SNAP counts \$46,135 of annual income, which leaves \$3,310 a month after deductions, far above the limit of about \$1,300.”
+- Should read: “and missed that the household fails it. SNAP counts \$46,135 of annual income, which leaves about \$3,087 a month after deductions, far above the limit of about \$1,300.”
 - Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. The household fails the net-income test, not the gross-income test, which an elderly household doesn't have to meet.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “ and accounting for the farm-rent loss, which yields approximately \$35,035 annually. That income fails PolicyEngine’s SNAP eligibility threshold,”
 - Should read: “, which comes to \$46,135 annually. SNAP doesn't subtract the farm-rent loss. Even after deductions, that income fails PolicyEngine’s SNAP eligibility threshold,”
-- Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. After deductions, \$3,310 a month is left, far above the limit of about \$1,300.
+- Why: PolicyEngine counts \$3,844.58 a month for SNAP and doesn't subtract the farm-rent loss. After deductions, about \$3,087 a month is left, far above the limit of about \$1,300.
 
 **Note on GPT-5.6 Sol's answer**
 
 - Published: “The household fails the income eligibility requirement before those deductions can support a benefit,”
-- Should read: “After those deductions the household still has \$3,310 a month of net income and fails the net-income test,”
+- Should read: “After those deductions the household still has about \$3,087 a month of net income and fails the net-income test,”
 - Why: PolicyEngine takes the deductions off first. The household fails the net-income test, whose limit is about \$1,300 a month.
 
 ### `state_income_tax_before_refundable_credits`
@@ -1331,8 +1331,8 @@
 **Note on Claude Opus 5's answer**
 
 - Published: “The model's \$196 a month comes only from that omission.”
-- Should read: “The model also took a medical deduction of about \$340 less \$35, although the \$300 of medical costs listed for the year is under SNAP's threshold of \$35 a month, and it didn't show how it got \$196 a month.”
-- Why: The model's amount also rests on a standard deduction of about \$205 and a medical deduction of about \$340 less \$35. The listed medical costs come to \$25 a month, so none of them can be deducted.
+- Should read: “The model also took a medical deduction that the reference doesn't have, and it didn't show how it got \$196 a month.”
+- Why: The model's amount also rests on a standard deduction of about \$205 and a medical deduction of about \$340 less \$35. In the reference, the employer pays the \$8,389 health premium, and the \$300 of other medical costs is under SNAP's threshold of \$35 a month.
 
 ## Household 107
 
@@ -1397,25 +1397,25 @@
 **Note on the question**
 
 - Published: “SNAP eligibility is screened before calculating deductions and the benefit formula. This household’s roughly \$4,125 monthly gross income exceeds the applicable one-person income threshold, so shelter, utility, standard, and earned-income deductions do not produce eligibility and the annual benefit is \$0.”
-- Should read: “A household with someone aged 60 or older doesn’t have to pass SNAP’s gross income test, but it must pass the net income test. Deductions bring this household’s roughly \$4,125 of monthly income down to \$3,810, far above the one-person limit of about \$1,300, so the annual benefit is \$0.”
+- Should read: “Because the head is 75, this household is exempt from SNAP’s gross income test. It doesn’t qualify for categorical eligibility, so it must pass the net income test. Deductions bring this household’s roughly \$4,125 of monthly income down to about \$3,810, far above the one-person limit of about \$1,300, so the annual benefit is \$0.”
 - Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 **Note on Claude Opus 5's answer**
 
 - Published: “The household fails the applicable income screen before that deduction can generate a benefit, yielding”
-- Should read: “The household still has \$3,810 a month after deductions and fails the net income test, yielding”
+- Should read: “The household still has about \$3,810 a month after deductions and fails the net income test, yielding”
 - Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 **Note on GPT-5.4 mini's answer**
 
 - Published: “Gross monthly income of about \$4,125 exceeds the threshold,”
-- Should read: “Income of \$3,810 a month after deductions exceeds the net income limit,”
+- Should read: “Income of about \$3,810 a month after deductions exceeds the net income limit,”
 - Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 **Note on GPT-5.5's answer**
 
 - Published: “overcoming the household’s initial income ineligibility. It also contradicted”
-- Should read: “bringing the household’s income low enough. The deductions leave \$3,810 a month, which is above the net income limit. The model also contradicted”
+- Should read: “bringing the household’s income low enough. The deductions leave about \$3,810 a month, which is above the net income limit. The model also contradicted”
 - Why: The head is 75, so the household doesn't have to pass SNAP's gross income test. The deductions for earnings and the standard deduction take \$315.10 off \$4,124.96 a month, and the \$3,810 left fails the net income test.
 
 - Published: “so \$3,504 is the maximum allotment rather than”

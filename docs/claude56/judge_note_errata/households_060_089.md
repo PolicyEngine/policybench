@@ -57,13 +57,13 @@
 **Note on DeepSeek V4 Flash 0731's answer**
 
 - Published: “counting it leaves net income around \$3,760/month”
-- Should read: “counting it leaves net income of \$3,811/month”
+- Should read: “counting it leaves net income of about \$3,811/month”
 - Why: PolicyEngine doesn't count the \$450 of over-the-counter costs as a medical deduction, and the standard deduction is \$209. That gives net income of \$3,811 a month.
 
 **Note on DeepSeek V4 Pro's answer**
 
 - Published: “half of adjusted income is roughly \$1,987/month rather than \$90, so excess shelter is about \$213/month instead of \$2,109.63. Net income is then roughly \$3,760/month”
-- Should read: “half of adjusted income is roughly \$2,004/month rather than \$90, so excess shelter is about \$196/month instead of \$2,109.63. Net income is then \$3,811/month”
+- Should read: “half of adjusted income is roughly \$2,004/month rather than \$90, so excess shelter is about \$196/month instead of \$2,109.63. Net income is then about \$3,811/month”
 - Why: Income before the shelter deduction is about \$4,007 a month. Rent of \$2,200 is about \$196 more than half of that, and net income is \$3,811.
 
 ## Household 062
@@ -913,7 +913,7 @@
 **Note on the question**
 
 - Published: “That is far above the gross income limit for a two-person household in Michigan in 2026, so PolicyEngine finds the household ineligible and the benefit is \$0.”
-- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of \$2,824 a month and \$149,400 in the bank, so the benefit is \$0.”
+- Should read: “Because both members are over 60, the household doesn't have to meet the gross income limit, but it does have to pass the net income and asset tests. PolicyEngine finds that this one fails both, with net income of about \$2,824 a month and \$149,400 in the bank, so the benefit is \$0.”
 - Why: PolicyEngine's calculation passes this household on gross income and fails it on net income and assets. Its net income of \$2,824 a month is above the poverty guideline for two people, about \$1,800 a month, which is the limit.
 
 - Published: “The model applied no gross income test at all. It went straight to a net-income calculation, used a medical deduction”
@@ -923,7 +923,7 @@
 **Note on DeepSeek V4.1 Flash's answer**
 
 - Published: “The model treated the elderly household as exempt from any income screen and never compared its \$73,974 gross income with Michigan's two-person gross income limit, which the household far exceeds, so SNAP is \$0. It also reached”
-- Should read: “The model put net income at \$332 a month and mentioned no asset test. The household doesn't have to meet the gross income limit, but it fails the net income and asset tests, with net income of \$2,824 a month and \$149,400 in the bank, so SNAP is \$0. The model reached”
+- Should read: “The model put net income at \$332 a month and mentioned no asset test. The household doesn't have to meet the gross income limit, but it fails the net income and asset tests, with net income of about \$2,824 a month and \$149,400 in the bank, so SNAP is \$0. The model reached”
 - Why: PolicyEngine's calculation passes this household on gross income, because both members are over 60. It fails the household on net income, \$2,824 a month, and on its \$149,400 of assets.
 
 ### `state_income_tax_before_refundable_credits`
