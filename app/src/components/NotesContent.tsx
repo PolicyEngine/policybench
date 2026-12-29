@@ -327,6 +327,12 @@ function NoteMeta({ note }: { note: PolicyBenchNote }) {
           </a>
           <MetaDot />
           <span>board snapshot {note.boardSnapshot}</span>
+          {note.answerKeyEngine && (
+            <>
+              <MetaDot />
+              <span>answer key on {note.answerKeyEngine}</span>
+            </>
+          )}
         </>
       )}
     </div>

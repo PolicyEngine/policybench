@@ -57,6 +57,9 @@ export type PolicyBenchNote = {
   // note keeps its own release when later releases move the board.
   boardSnapshot: string;
   release: string;
+  // The package and version behind the release's answer key. Release notes
+  // carry it from dashboard-data-20261229 on.
+  answerKeyEngine?: string;
   // A note on a separate study, not on the board: the header shows this label
   // in place of the board release and snapshot, which the study did not use.
   metaLabel?: string;
