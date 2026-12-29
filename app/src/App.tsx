@@ -233,6 +233,8 @@ export default function App() {
     const fromUrl = countryFromQuery(availableViews);
     const next = fromUrl ?? detectVisitorCountry(availableViews);
     if (next !== selectedView) {
+      // Only the browser knows the address and time zone, so this runs after the first render.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedView(next);
     }
     if (fromUrl) {
