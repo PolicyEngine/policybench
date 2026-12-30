@@ -21,6 +21,7 @@ from .spending_facts_v2 import PAYS
 
 ASSUMPTIONS = Path(__file__).with_name("home_assumptions_v2.json")
 STATE = {getattr(states, state).fips: state for state in STATES}
+UNTAXED = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY")
 EXCLUDED = (
     "is_pregnant",
     "farm_operations_income",
@@ -217,7 +218,9 @@ class _Facts(dict):
                 continue
             value = row[col]
             if spec.kind == "money":
-                value = _money(value)
+                rule = f"{col}, in dollars of 2026 and rounded"
+                self[k] = Fact(_money(value), "imputed", rule)
+                continue
             elif spec.kind in ("year", "count"):
                 value = int(value)
             elif spec.kind == "bool":
@@ -282,7 +285,8 @@ def _family(f, r, head, a, rng):
                 2026 - rng.randrange(span), "recent divorce since age 20"
             )
         if history == "widowed":
-            year = 2026 - rng.randint(1, a["history_years"]["death"])
+            span = min(max(1, age - 19), a["history_years"]["death"])
+            year = 2026 - rng.randint(1, span)
             f["spouse_death_year"] = _assume(year, "recent widowhood")
     school = r.get("A_HSCOL")
     if age >= 15 and school == 2:
@@ -391,11 +395,17 @@ def _earnings(f, r, a, rng):
 
 
 def _fit(f):
-    """Amounts of the national file that its other facts rule out become zero."""
+    """What the national file has and the record can't hold becomes zero, and the fact
+    says so. Some of it is possible, but the text has no words for it: it gives a week
+    the same hours all year, a sole trader no employees or equipment, and one amount of
+    wages and property to one business."""
     pay, hours, weeks = f(work.PAY), f(work.HOURS), f(work.WEEKS)
-    owned = any(f(k) for k in (investment.PARTNER, investment.COMPANY, investment.RENT))
+    owned = [
+        bool(f(k)) for k in (investment.PARTNER, investment.COMPANY, investment.RENT)
+    ]
+    owned = sum(owned) == 1 and not f(investment.OWN)
     own = any(f(k) for k in work.SELF_EMPLOYED) or f(investment.WORKS)
-    teacher = f("age") >= 21 and hours >= 35 and weeks >= 36
+    teacher = f("age") >= 21 and hours >= 35 and weeks >= 36 and not f(work.TIPS)
     for key, fits in {
         work.EXTRA: pay and hours > 40,
         work.TOOLS: pay,
@@ -406,7 +416,7 @@ def _fit(f):
         work.WEEKS: pay or own,
     }.items():
         if f(key) and not fits:
-            f[key] = _assume(0, "ruled out by other facts")
+            f[key] = _assume(0, f"{f[key].source}, left out beside other facts")
 
 
 def _insurance(h, people, facts, deposits, a, rng):
@@ -551,7 +561,7 @@ def _housing(h, row, spm, first, home, bills, people, taxes, a, rng):
     payment = 0
     for members, t in taxes.items():
         for key in housing.LOANS["second"][:2]:
-            t[key] = _assume(0, "no second mortgage")
+            t[key] = _assume(0, "the national file has no second mortgage")
         if t(balance):
             # Infer a monthly rate from annual interest and outstanding principal.
             months = 12 * (a["mortgage_years"] - (h.year - t(year)))
@@ -623,7 +633,7 @@ def _assets(home, people, a):
     for asset, sources in PAYS.items():
         for f in people.values():
             target = home if asset in home else f
-            if target(asset) and target[asset].kind == "observed":
+            if target(asset) and target[asset].kind == "imputed":
                 continue
             income = sum(abs(f(k)) for k in sources)
             if investment.INTEREST in sources:
@@ -713,15 +723,21 @@ def _record(rows, a, rng):
     estimates = {m: _estimate(a["state_income_tax"], draft, m) for m in taxes}
     paid = {}
     for m, estimate in estimates.items():
-        paid[m] = max(0, round(estimate * rng.uniform(*a["withholding"]) / 10) * 10)
-        if paid[m] == estimate:
-            paid[m] += 10
-    if sum(paid.values()) == sum(estimates.values()):
+        if h.state in UNTAXED:
+            paid[m] = 0
+        elif estimate > 0:
+            paid[m] = round(estimate * rng.uniform(*a["withholding"]) / 10) * 10
+            if paid[m] == estimate:
+                paid[m] += 10
+        else:  # An employer can take out tax that comes back.
+            pay = sum(facts[p](work.PAY) for p in m)
+            paid[m] = round(pay * rng.uniform(*a["withheld_untaxed"]) / 10) * 10
+    if any(paid.values()) and sum(paid.values()) == sum(estimates.values()):
         m = next(iter(paid))
         paid[m] += 20 if paid[m] + 10 == estimates[m] else 10
     for m, amount in paid.items():
         data["tax_unit", m, work.TAX] = _assume(
-            amount, "perturbed tax rounded to ten with ties avoided"
+            amount, "share of the tax or of untaxed pay, rounded to ten, no ties"
         )
     return checked()
 

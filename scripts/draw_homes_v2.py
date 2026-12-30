@@ -1,7 +1,12 @@
 """Draw into a directory outside git. Exclusions are one ID per line.
 
-A draw takes hours. Each household's outcome is saved in `tried.jsonl` at once, and a
-later start with the same arguments goes on from there, also with a larger pool.
+A draw takes hours. Each household's outcome is saved at once, and a later start with
+the same arguments goes on from there, also with a larger pool.
+
+`public` gets the public homes and their key, and nothing else. Everything else stays in
+`secret`: the secret homes and their key, and in `secret/work` what became of each
+household, the errors and the progress. A public candidate can still become a secret
+home, so nothing of that folder is ever published.
 """
 
 import argparse
@@ -13,7 +18,6 @@ import math
 import os
 import random
 import secrets
-import sys
 import time
 import traceback
 from collections import Counter
@@ -47,6 +51,8 @@ PART_B = "medicare_part_b_premium"
 STATE_TAX = "state_income_tax_before_refundable_credits"
 LOCAL = next(q for q in ANSWERS if q.name == "local_income_tax")
 SETS = "public", "secret"
+WORK = Path("secret", "work")
+DONE = "finished.json"
 
 
 def growth(column, year):
@@ -133,7 +139,8 @@ def households(path, year, excluded, rng, zips):
     for key in weighted_order(homes["household_weight"], excluded, rng):
         home = clean(homes.loc[[key]].to_dict("records")[0])
         yield {
-            "household": home | {"zip_code": zips[home["tract_geoid"]]},
+            # A home without a ZIP code is left out later.
+            "household": home | {"zip_code": zips.get(home.get("tract_geoid"), "")},
             "person": members(groups, key),
             "tax_unit": members(tables["tax_unit"], key),
             "spm_unit": members(tables["spm_unit"], key),
@@ -189,7 +196,7 @@ def candidate(rows, assumed, seed):
         h.facts["tax_unit", m, "state_withheld_income_tax"].value
         for m in units(h, "tax_unit")
     )
-    if paid == answers["state_income_tax"]:
+    if paid and paid == answers["state_income_tax"]:
         raise LeftOut("check", "Withholding reveals the final state income tax.")
     return h, first, answers
 
@@ -237,11 +244,21 @@ def attempt(rows, assumed, seed):
     return json.loads(json.dumps(result, default=scalar, allow_nan=False))
 
 
-def note_error(folder):
-    """Only the owner may read it, since it can say something about a secret home."""
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
-    with open(os.open(folder / "errors.txt", flags, 0o600), "a") as stream:
+def note_error(output):
+    """It can say something about a secret home, like all of that folder."""
+    (output / WORK).mkdir(parents=True, exist_ok=True)
+    with (output / WORK / "errors.txt").open("a") as stream:
         stream.write(traceback.format_exc() + "\n")
+
+
+def write(path, data):
+    """The whole file or none of it, whenever the program is stopped."""
+    part = path.with_suffix(".part")
+    with part.open("w") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    part.replace(path)
 
 
 def code_digest():
@@ -257,24 +274,23 @@ def earlier(path, common, seed):
     if not path.exists():
         # The national file and this code are public. Nobody may guess the secret seed.
         seed = secrets.randbits(128) if seed is None else seed
-        path.write_text(json.dumps(common | {"seed": seed}) + "\n")
+        write(path, json.dumps(common | {"seed": seed}) + "\n")
         return seed, {}
-    saved = path.read_text()
-    whole = saved[: saved.rfind("\n") + 1]
-    if whole != saved:  # A stop cut the last line off.
-        path.write_text(whole)
-    header, *outcomes = map(json.loads, whole.splitlines())
+    saved = path.read_bytes()
+    whole = saved.rfind(b"\n") + 1
+    if whole != len(saved):  # A stop cut the last line off.
+        os.truncate(path, whole)
+    header, *outcomes = map(json.loads, saved[:whole].splitlines())
     seed = header["seed"] if seed is None else seed
     if header != common | {"seed": seed}:
         raise ValueError("The earlier start had other settings.")
     return seed, {row["id"]: row for row in outcomes}
 
 
-def collect(args, assumed, progress, label, excluded, met, texts, common):
+def collect(args, assumed, label, excluded, met, texts, common):
     """Fill one pool. `met` and `texts` are the people and texts already used."""
-    folder = args.output / label
-    folder.mkdir(mode=0o700, exist_ok=True)
-    path = folder / "tried.jsonl"
+    work = args.output / WORK
+    path = work / f"{label}.jsonl"
     seed = args.public_seed if label == "public" else None
     seed, done = earlier(path, common, seed)
     rng = random.Random(seed)
@@ -297,7 +313,7 @@ def collect(args, assumed, progress, label, excluded, met, texts, common):
                     row = attempt(rows, assumed, seed)
                 except Exception:
                     row = {"id": key, "left_out": "engine error"}
-                    note_error(folder)
+                    note_error(args.output)
                     if rejected["engine error"] >= 10 + tried // 20:
                         raise
                 log.write(json.dumps(row) + "\n")
@@ -313,9 +329,8 @@ def collect(args, assumed, progress, label, excluded, met, texts, common):
                 pool[key] = row | {"people": people}
             now = time.monotonic()
             if now - last >= 60:
-                print(
-                    f"{label} tried {tried} kept {len(pool)}", file=progress, flush=True
-                )
+                line = f"{label} tried {tried} kept {len(pool)}\n"
+                (work / "progress.txt").write_text(line)
                 last = now
             if len(pool) == args.pool:
                 break
@@ -328,7 +343,9 @@ def scaled(floors, size):
     return {q: math.ceil(n * size / 120) for q, n in floors.items()}
 
 
-def draw(args, assumed, progress):
+def draw(args, assumed):
+    (args.output / "public").mkdir(exist_ok=True)
+    (args.output / WORK).mkdir(parents=True, exist_ok=True)
     floors = {
         q.name: assumed["floors"].get(q.name, assumed["floors"].get("default", 0))
         for q in ANSWERS
@@ -349,6 +366,7 @@ def draw(args, assumed, progress):
         "national_sha256": digest(args.file),
         "zcta_sha256": digest(args.zcta),
         "assumptions_sha256": digest(args.assumptions),
+        "exclude_sha256": digest(args.exclude),
         "source_year": args.year,
         "floors": floors,
         "states": assumed["states"],
@@ -356,9 +374,7 @@ def draw(args, assumed, progress):
     excluded = set(args.exclude.read_text().split())
     met, texts, result = set(), set(), {}
     for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
-        pool, rng, counts = collect(
-            args, assumed, progress, label, excluded, met, texts, common
-        )
+        pool, rng, counts = collect(args, assumed, label, excluded, met, texts, common)
         flags = {
             i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
             for i, row in pool.items()
@@ -383,12 +399,14 @@ def draw(args, assumed, progress):
                 ],
             },
         }
-    # Both sets at once, so that a larger pool can still change them until then.
+    # A larger pool can still change both sets until the last line. A stop before it
+    # leaves files that the next start writes again.
     for label, files in result.items():
         for name, data in files.items():
-            with (args.output / label / name).open("x") as stream:
-                json.dump(data, stream, allow_nan=False)
-    return {label: len(files["homes.json"]) for label, files in result.items()}
+            write(args.output / label / name, json.dumps(data, allow_nan=False))
+    sizes = {label: len(files["homes.json"]) for label, files in result.items()}
+    write(args.output / WORK / DONE, json.dumps(sizes))
+    return sizes
 
 
 def main(argv=None):
@@ -419,27 +437,29 @@ def main(argv=None):
         assumed = load_assumptions(args.assumptions, production=True)
     except ValueError as error:
         parser.error(str(error))
-    root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for folder in (root / label for label in SETS):
-        if (folder / "homes.json").exists():
-            parser.error("the draw is finished")
-        if folder.exists() and not (folder / "tried.jsonl").exists():
-            parser.error("output already exists")
+    if (root / WORK / DONE).exists():
+        parser.error("the draw is finished")
+    if (
+        any((root / label / "homes.json").exists() for label in SETS)
+        and not (root / WORK / "public.jsonl").exists()
+    ):
+        parser.error("output already exists")
     previous = logging.root.manager.disable
+    mask = os.umask(0o077)  # Nobody else may read any of it.
     try:
         logging.disable(logging.CRITICAL)
-        progress = sys.stderr
+        root.mkdir(parents=True, exist_ok=True)
         with (
             open(os.devnull, "w") as sink,
             redirect_stdout(sink),
             redirect_stderr(sink),
         ):
-            counts = draw(args, assumed, progress)
-    except Exception as error:
+            counts = draw(args, assumed)
+    except Exception:
         note_error(root)
-        name = type(error).__name__
-        raise SystemExit(f"Draw failed with {name}. See errors.txt there.") from None
+        raise SystemExit(f"The draw failed. See {WORK}/errors.txt there.") from None
     finally:
+        os.umask(mask)
         logging.disable(previous)
     print(json.dumps(counts))
 

@@ -99,7 +99,7 @@ def complete(data):
     assert not check(h)
     assert engine_inputs(h)
     assert text(h, names(h, random.Random(8)))
-    assert all(f.source and f.kind in ("observed", "assumed") for f in h.facts.values())
+    assert all(f.source and f.kind != "unknown" for f in h.facts.values())
     return h, person_facts(h)
 
 
@@ -113,10 +113,12 @@ def test_worker():
     assert p["1"]["traditional_401k_contributions"] == 23000
     assert p["1"]["coverage"] == "job"
     assert not h.dependent_of and not h.parent_of and not h.married_to
-    assert (
-        h.facts["person", ("1",), "employment_income"].source
-        == "employment_income_before_lsr"
+    pay = h.facts["person", ("1",), "employment_income"]
+    assert pay.kind == "imputed"
+    assert pay.source == (
+        "employment_income_before_lsr, in dollars of 2026 and rounded"
     )
+    assert h.facts["person", ("1",), "age"].kind == "observed"
     assert h.facts["person", ("1",), "traditional_401k_contributions"].kind == "assumed"
 
 
@@ -330,9 +332,9 @@ def test_provenance_and_ties():
         estimate = seed * 10
         a = A | {"state_income_tax": lambda h, m: estimate}
         h = record(data, a, random.Random(seed))
-        assert (
-            unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"] != estimate
-        )
+        paid = unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"]
+        assert paid != estimate or not paid
+        assert paid <= 820 if not estimate else paid > 0
         for (_, _, key), fact in h.facts.items():
             if fact.kind == "observed":
                 assert key in {
@@ -340,15 +342,26 @@ def test_provenance_and_ties():
                     "is_female",
                     "relation",
                     "marital_history",
-                    "employment_income",
                     "weekly_hours_worked",
                     "weeks_worked",
-                    "taxable_interest_income",
-                    "tenure",
                     "county_fips",
                     "place_fips",
-                    "zip_code",
                 }
+
+
+def test_a_state_without_income_tax():
+    data = rows(person(**WAGES))
+    data["household"].update(state_fips=48, county_fips="48453", place_fips="")
+    h = record(data, A, random.Random(3))
+    assert not unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"]
+
+
+@pytest.mark.parametrize("age", [20, 24, 70])
+def test_a_spouse_who_died(age):
+    data = rows(person(age=age, A_MARITL=4))
+    for seed in range(30):
+        f = person_facts(record(data, A, random.Random(seed)))["1"]
+        assert age - (2026 - f["spouse_death_year"]) >= 19
 
 
 def test_light_import():
@@ -434,12 +447,17 @@ def test_store(tmp_path, monkeypatch, capsys):
     )
     script.main(args)
     captured = capsys.readouterr()
-    assert captured.err.splitlines() == [
-        "public tried 1 kept 1",
-        "secret tried 1 kept 1",
-    ]
+    assert not captured.err
     assert json.loads(captured.out) == {"public": 3, "secret": 3}
-    assert (output / "secret").stat().st_mode & 0o777 == 0o700
+    assert {p.name for p in output.iterdir()} == {"public", "secret"}
+    for path in (output, *output.rglob("*")):
+        assert path.stat().st_mode & 0o077 == 0
+    assert {p.name for p in (output / "secret/work").iterdir()} == {
+        "finished.json",
+        "progress.txt",
+        "public.jsonl",
+        "secret.jsonl",
+    }
 
     def read(root, label):
         return json.loads((root / label / "key.json").read_text())
@@ -451,10 +469,9 @@ def test_store(tmp_path, monkeypatch, capsys):
     for label, key in (("public", public), ("secret", secret)):
         assert key["manifest"]["pool"] == key["manifest"]["tried"] == 4
         folder = output / label
-        assert {p.name for p in folder.iterdir()} == {
+        assert {p.name for p in folder.iterdir()} - {"work"} == {
             "homes.json",
             "key.json",
-            "tried.jsonl",
         }
         records = json.loads((folder / "homes.json").read_text(), object_hook=decode)
         for item, answer in zip(records, key["homes"], strict=True):
@@ -557,7 +574,8 @@ def test_estimates_and_assets():
     assert f["bank_account_assets"] == 2500
     assert f["bond_assets"] == 1250
     assert f["stock_assets"] == 1000
-    assert unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"] == 10
+    # Nothing is taken out of the income of somebody without a job or a tax to pay.
+    assert unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"] == 0
 
 
 def decode(obj):
@@ -696,18 +714,14 @@ def keys(output):
 ANY = A | {"floors": {}}
 
 
-def test_duplicate_text_and_progress(tmp_path, monkeypatch, capsys):
+def test_duplicate_text_and_progress(tmp_path, monkeypatch):
     plant(monkeypatch, [rows(i=i) for i in range(1, 7)])
     monkeypatch.setattr(script, "text", lambda h, n: "same" if int(h.id) <= 2 else h.id)
-    clock = iter([0, 59, 60, 61, 90, 121])
+    clock = iter([0, 59, 60, 61, 90, 120])
     monkeypatch.setattr(script, "time", SimpleNamespace(monotonic=lambda: next(clock)))
-    script.draw(arguments(tmp_path), ANY, sys.stderr)
-    assert capsys.readouterr().err.splitlines() == [
-        "public tried 1 kept 1",
-        "public tried 3 kept 2",
-        "secret tried 1 kept 0",
-        "secret tried 3 kept 2",
-    ]
+    script.draw(arguments(tmp_path), ANY)
+    progress = tmp_path / "secret/work/progress.txt"
+    assert progress.read_text() == "secret tried 1 kept 0\n"
     for key in keys(tmp_path):
         assert key["manifest"]["left_out"]["duplicate text"] == 1
         assert key["manifest"]["tried"] == 3
@@ -730,7 +744,7 @@ def test_copies_of_a_survey_home(tmp_path, monkeypatch):
     for i, home in enumerate(homes):
         home["person"][0]["PERIDNUM"] = i // 2
     plant(monkeypatch, homes)
-    script.draw(arguments(tmp_path), ANY, sys.stderr)
+    script.draw(arguments(tmp_path), ANY)
     public, secret = keys(tmp_path)
     for key in (public, secret):
         assert key["manifest"]["left_out"]["same survey home"] >= 1
@@ -742,7 +756,7 @@ def test_goes_on_after_a_stop(tmp_path, monkeypatch):
     homes = [rows(person(age=30 + i), i=i) for i in range(1, 7)]
     plant(monkeypatch, homes)
     monkeypatch.setattr(script.secrets, "randbits", lambda bits: 5)
-    script.draw(arguments(tmp_path / "whole"), ANY, sys.stderr)
+    script.draw(arguments(tmp_path / "whole"), ANY)
 
     whole, tried = script.attempt, []
 
@@ -755,16 +769,16 @@ def test_goes_on_after_a_stop(tmp_path, monkeypatch):
     monkeypatch.setattr(script, "attempt", stopped)
     args = arguments(tmp_path / "stopped")
     with pytest.raises(KeyboardInterrupt):
-        script.draw(args, ANY, sys.stderr)
-    log = tmp_path / "stopped/secret/tried.jsonl"
+        script.draw(args, ANY)
+    log = tmp_path / "stopped/secret/work/secret.jsonl"
     log.write_text(log.read_text()[:-9])  # The stop cut the last line off.
     monkeypatch.setattr(script.secrets, "randbits", pytest.fail)
-    script.draw(args, ANY, sys.stderr)
+    script.draw(args, ANY)
     assert tried == [1, 2, 3, 4, 3, 4]
     assert keys(tmp_path / "stopped") == keys(tmp_path / "whole")
 
     with pytest.raises(ValueError, match="other settings"):
-        script.draw(arguments(tmp_path / "stopped", public_seed=2), ANY, sys.stderr)
+        script.draw(arguments(tmp_path / "stopped", public_seed=2), ANY)
 
 
 def test_engine_error(tmp_path, monkeypatch):
@@ -778,21 +792,82 @@ def test_engine_error(tmp_path, monkeypatch):
         return works(h)
 
     monkeypatch.setattr(script, "simulation", broken)
-    script.draw(arguments(tmp_path / "one"), ANY, sys.stderr)
+    script.draw(arguments(tmp_path / "one"), ANY)
     public, _ = keys(tmp_path / "one")
     assert public["manifest"]["left_out"]["engine error"] == 1
-    errors = tmp_path / "one/public/errors.txt"
-    assert "private" in errors.read_text()
-    assert errors.stat().st_mode & 0o777 == 0o600
+    assert "private" in (tmp_path / "one/secret/work/errors.txt").read_text()
 
     def always(h):
         raise RuntimeError("private")
 
     monkeypatch.setattr(script, "simulation", always)
     with pytest.raises(RuntimeError):
-        script.draw(arguments(tmp_path / "all"), ANY, sys.stderr)
-    log = (tmp_path / "all/public/tried.jsonl").read_text()
+        script.draw(arguments(tmp_path / "all"), ANY)
+    log = (tmp_path / "all/secret/work/public.jsonl").read_text()
     assert len(log.splitlines()) == 11
+
+
+def test_a_stop_at_every_file(tmp_path, monkeypatch):
+    """Two journals begin, and four results and the last mark are written."""
+    plant(monkeypatch, [rows(person(age=30 + i), i=i) for i in range(1, 7)])
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: 5)
+    script.draw(arguments(tmp_path / "whole"), ANY)
+    replace, count = Path.replace, []
+
+    def stopped(path, target):
+        count.append(target)
+        if len(count) == stop:
+            raise KeyboardInterrupt
+        return replace(path, target)
+
+    for stop in range(1, 8):
+        args = arguments(tmp_path / str(stop))
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "replace", stopped)
+            count.clear()
+            with pytest.raises(KeyboardInterrupt):
+                script.draw(args, ANY)
+        assert not (args.output / script.WORK / script.DONE).exists()
+        script.draw(args, ANY)
+        assert keys(args.output) == keys(tmp_path / "whole")
+        assert (args.output / script.WORK / script.DONE).exists()
+
+
+def test_a_secret_failure_stays_secret(tmp_path, monkeypatch, capsys):
+    """An error between two secret homes, seen by the command's own caller."""
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 7)]
+    plant(monkeypatch, homes)
+    stream = script.households
+
+    def failing(path, year, excluded, rng, zips):
+        yield from stream(path, year, excluded, rng, zips)
+        if excluded:
+            raise KeyError("a secret tract")
+
+    monkeypatch.setattr(script, "households", failing)
+    monkeypatch.setattr(script, "load_assumptions", lambda *a, **kw: ANY)
+    given = arguments(tmp_path / "in")
+    output = tmp_path / "out"
+    args = [str(given.file), str(output), "--year", "2026", "--public-seed", "1"]
+    args += ["--public-size", "2", "--secret-size", "2", "--pool", "5"]
+    args += ["--exclude", str(given.exclude), "--zcta", str(given.zcta)]
+    with pytest.raises(SystemExit) as caught:
+        script.main(args)
+    said = str(caught.value) + "".join(capsys.readouterr())
+    assert "tract" not in said and "KeyError" not in said
+    for path in output.rglob("*"):
+        if path.is_file() and "a secret tract" in path.read_text():
+            assert path == output / script.WORK / "errors.txt"
+    assert not list((output / "public").iterdir())
+    assert "a secret tract" in (output / script.WORK / "errors.txt").read_text()
+
+
+def test_a_tract_without_a_zip_code():
+    data = rows()
+    data["household"]["zip_code"] = ""
+    with pytest.raises(LeftOut) as caught:
+        record(data, A, random.Random(3))
+    assert caught.value.reason == "check"
 
 
 def test_a_home_outside_every_place():
@@ -843,6 +918,16 @@ def test_amounts_that_other_facts_rule_out():
     )
     assert people["1"]["fsla_overtime_premium"] == 300
     assert people["1"]["educator_expense"] == 50
+    # The text gives a person one employer, and one business its wages and property.
+    _, people = complete(rows(person(**WAGES, **imputed, tip_income=700)))
+    assert people["1"]["educator_expense"] == 0
+    amounts = list(imputed)[-2:]
+    for other, kept in ({}, True), ({"rental_income": 9}, False):
+        owner = person(partnership_income=9000, **imputed, **other)
+        h, people = complete(rows(owner))
+        for key in amounts:
+            assert people["1"][key] == (imputed[key] if kept else 0)
+            assert key in h.facts["person", ("1",), key].source
 
 
 def test_medical_costs_beside_medicare():

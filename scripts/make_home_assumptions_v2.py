@@ -242,6 +242,9 @@ def main(folder):
         "less_than_half": entry(0.5, CHOICE),
         "history_years": entry({"divorce": 15, "death": 10}, CHOICE),
         "withholding": entry([0.85, 1.15], CHOICE),
+        "withheld_untaxed": entry(
+            [0, 0.02], f"state tax taken out of pay on which none is due, {CHOICE}"
+        ),
         "federal_interest": entry({"chance": 0.1, "share": 0.5}, CHOICE),
         "works": entry(0.5, CHOICE),
         "long_disability": entry(0.9, CHOICE),

@@ -6,6 +6,7 @@
   "retirement": {"source": "invented for the tests", "url": null, "date": null, "value": {"ira": 7000, "older_ira": 8000, "plan": 23000, "catchup": 7000, "enhanced": 10000}},
   "state_income_tax": {"source": "invented for the tests", "url": null, "date": null, "value": {"default": 500}},
   "withholding": {"source": "invented for the tests", "url": null, "date": null, "value": [0.85, 1.15]},
+  "withheld_untaxed": {"source": "invented for the tests", "url": null, "date": null, "value": [0, 0.02]},
   "federal_interest": {"source": "invented for the tests", "url": null, "date": null, "value": {"chance": 0.1, "share": 0.5}},
   "works": {"source": "invented for the tests", "url": null, "date": null, "value": 0.5},
   "long_disability": {"source": "invented for the tests", "url": null, "date": null, "value": 0.9},

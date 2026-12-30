@@ -494,6 +494,7 @@
   "less_than_half": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 0.5},
   "history_years": {"source": "a choice, not a measurement", "url": null, "date": null, "value": {"divorce":15,"death":10}},
   "withholding": {"source": "a choice, not a measurement", "url": null, "date": null, "value": [0.85,1.15]},
+  "withheld_untaxed": {"source": "state tax taken out of pay on which none is due, a choice, not a measurement", "url": null, "date": null, "value": [0,0.02]},
   "federal_interest": {"source": "a choice, not a measurement", "url": null, "date": null, "value": {"chance":0.1,"share":0.5}},
   "works": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 0.5},
   "long_disability": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 0.9},
