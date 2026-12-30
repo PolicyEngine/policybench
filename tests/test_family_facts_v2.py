@@ -156,9 +156,11 @@ def test_couple():
 @pytest.mark.parametrize("key", [s.name for s in family.FACTS])
 def test_one_change(key):
     if key in NY:
-        near = ALBANY | dict(place_fips="01000")
-        a = home(row(), location=TROY)
-        b = home(row(), location=TROY | {key: near[key]})
+        # Averill Park is in Troy's county, and a new county needs a home outside.
+        near = ALBANY | dict(place_fips="03320")
+        base = TROY | (dict(place_fips="none") if key == "county_fips" else {})
+        a = home(row(), location=base)
+        b = home(row(), location=base | {key: near[key]})
     elif key == "relation":
         a = home(row(), row("partner"))
         b = home(row(), row("sibling"))
