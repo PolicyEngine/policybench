@@ -350,6 +350,11 @@ MONTHS = "months_receiving_social_security_disability"
         (row("business", **{AFTER: 9}), row("direct"), "CA", False),
         (row("direct", **{AFTER: 9}), row("job"), "CA", False),
         (row("direct", **{AFTER: 9}), row("job"), "OH", True),
+        (row("job", **{AFTER: 9}), row("none"), "OH", True),
+        (row("former", **{AFTER: 9}), row("none"), "OH", True),
+        (row("job", **{AFTER: 9, EMPLOYER: 1}), row("none"), "OH", False),
+        (row("job", **{BEFORE: 9}), row("none"), "OH", False),
+        (row("job", **{AFTER: 9}), row("none"), "PA", False),
     ],
 )
 def test_homes_the_engine_cannot_take(first, second, state, refused):
@@ -407,7 +412,8 @@ DIRECT_TOTAL_ONLY = ("mo_ccs_adjusted_income", "ca_oc_general_relief")
 )
 def test_premium_deduction(reader, months):
     def income(amount, age):
-        h = home(row("job", age=age, **{AFTER: amount}), state=reader[:2].upper())
+        plan = row("job", age=age, **{AFTER: amount, EMPLOYER: 100})
+        h = home(plan, state=reader[:2].upper())
         period = 2026 if months == 12 else "2026-01"
         return simulation(h).calculate(reader, period)[0]
 
