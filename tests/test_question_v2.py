@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from policybench import claims_facts_v2, household_facts_v2
-from policybench.answers_v2 import ANSWERS, asked, key, values
+from policybench import answers_v2, claims_facts_v2, household_facts_v2
+from policybench.answers_v2 import ANSWERS, asked, values
 from policybench.engine_situation_v2 import situation
 from policybench.fact_spec_v2 import Settled, units
 from policybench.household_facts_v2 import Fact, Household
@@ -378,7 +378,7 @@ def test_whole_home(make):
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    found = key(h, names)
+    found = answers_v2.key(h, names)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))
@@ -406,4 +406,4 @@ def test_wic_after_a_birth(breastfeeding):
     """In December the baby is 11 months old. WIC then helps a mother who
     breastfeeds, and any other has six months."""
     h = mother_and_baby(breastfeeding)
-    assert key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
+    assert answers_v2.key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
