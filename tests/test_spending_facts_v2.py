@@ -87,6 +87,30 @@ def test_property():
     ]
 
 
+@pytest.mark.parametrize(
+    "key,asset",
+    [
+        ("taxable_interest_income", "bank_account_assets"),
+        ("tax_exempt_interest_income", "bond_assets"),
+        ("qualified_dividend_income", "stock_assets"),
+        ("rental_income", "household_rental_property_equity"),
+    ],
+)
+def test_what_pays_an_income(key, asset):
+    """Anybody in the home may own it."""
+    income = {("person", ("a",), key): Fact(700, "assumed")}
+    shared = asset.startswith("household")
+    for amount, count in ((0, 1), (9000, 0)):
+        owned = {asset: amount}
+        h = home({}, {} if shared else owned, **(owned if shared else {}))
+        assert len(check(replace(h, facts=h.facts | income))) == count
+    # Government securities paid all of this interest.
+    h = home({"bond_assets": 5000})
+    income = dict.fromkeys(("taxable_interest_income", "us_govt_interest_person"), 80)
+    more = {("person", ("a",), k): Fact(v, "assumed") for k, v in income.items()}
+    assert not check(replace(h, facts=h.facts | more))
+
+
 @pytest.mark.parametrize("spec", FACTS, ids=lambda s: s.name)
 def test_one_change(spec):
     first = home(LOAN, **CAR)

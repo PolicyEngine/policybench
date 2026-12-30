@@ -78,9 +78,33 @@ INPUTS = (
 )
 
 
+# Whatever pays an income has to be in the text too, by the facts of other topics.
+TAXABLE, FEDERAL = "taxable_interest_income", "us_govt_interest_person"
+PAYS = {
+    "bank_account_assets": (TAXABLE,),
+    "bond_assets": (FEDERAL, "tax_exempt_interest_income"),
+    "stock_assets": (
+        "qualified_dividend_income",
+        "non_qualified_dividend_income",
+        "non_sch_d_capital_gains",
+    ),
+    "household_rental_property_equity": ("rental_income", "farm_rent_income"),
+}
+
+
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     home = unit_facts(h, "household")[()]
+    people = person_facts(h).values()
+    for asset, incomes in PAYS.items():
+        owned = any(row.get(asset, home.get(asset, 1)) for row in people)
+        for key in incomes:
+            # The interest includes what government securities paid.
+            paid = [row.get(key, 0) for row in people]
+            if key == TAXABLE:
+                paid = [n - row.get(FEDERAL, 0) for n, row in zip(paid, people)]
+            if any(paid) and not owned:
+                errors.append(f"The home has {key} without {asset}.")
     if COUNT in home and VALUE in home and bool(home[COUNT]) != bool(home[VALUE]):
         errors.append(f"The home's {COUNT} and {VALUE} disagree.")
     for person, row in person_facts(h).items():
