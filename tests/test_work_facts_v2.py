@@ -328,8 +328,8 @@ def test_hours(hours, weeks):
     assert monthly == pytest.approx(hours * weeks / 12)
 
 
-@pytest.mark.parametrize("hours,count", [(37.5, 0), (37.25, 1), (30.76923, 1)])
-def test_one_decimal(hours, count):
+@pytest.mark.parametrize("hours,count", [(37, 0), (37.0, 0), (37.5, 1), (8.2, 1)])
+def test_whole_hours(hours, count):
     row = dict(JOB, weekly_hours_worked=hours, weeks_worked=39)
     assert len(check(home(row))) == count
 
@@ -337,14 +337,13 @@ def test_one_decimal(hours, count):
 def test_hours_near_a_threshold():
     """However many hours and weeks, the engine's rounding never moves somebody across
     80 hours a month (SNAP and Medicaid) or 100 (Maryland's cash aid)."""
-    tenths, weeks = np.arange(1, 1681)[:, None], np.arange(1, 53)
+    hours, weeks = np.arange(1, 169)[:, None], np.arange(1, 53, dtype=np.int32)
     # As in engine_inputs, SNAP's average week and monthly_hours_worked.
-    average = (tenths / 10 * weeks / 52).astype(np.float32)
-    snap = (tenths / 10).astype(np.float32) * weeks.astype(np.float32) / 52
+    average = (hours * weeks / 52).astype(np.float32)
+    snap = (hours.astype(np.float32) * weeks / 52).astype(np.float32)
     for week in (average, snap):
-        assert week.dtype == np.float32
         for limit in (80, 100):
-            meets = tenths * weeks >= limit * 12 * 10
+            meets = hours * weeks >= limit * 12
             assert (((week * 52 / 12) >= limit) == meets).all()
 
 

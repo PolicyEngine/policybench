@@ -1,0 +1,84 @@
+{
+  "note": "The files is_medicare_eligible reads for its age, disability and renal disease routes, in the engines of two releases and on upstream main. Its immigration and work-history parameters were not compared.",
+  "engines": {
+    "dashboard-data-20261220": {
+      "version": "policyengine-us 2.239.12",
+      "compared_on": "2026-12-22"
+    },
+    "upstream main": {
+      "commit": "1c5b43c1513fe3f2ed3d51f7ad83a8169500981e",
+      "compared_on": "2026-12-22"
+    },
+    "dashboard-data-20261229": {
+      "version": "policyengine-us 2.276.19",
+      "compared_on": "2026-12-30",
+      "wheel": "policyengine_us-2.276.19-py3-none-any.whl",
+      "wheel_sha256": "be12bebf15b9c7d0977f8bbb6f4e5b81ad803d6909e09f438c4386086a49abdd"
+    }
+  },
+  "files": [
+    {
+      "path": "policyengine_us/variables/gov/hhs/medicare/eligibility/has_als.py",
+      "sha256": {
+        "2.239.12": "36544441932fde45a16d5a87784220621155db74ea492ce4e1d8d6f9ff36a7f7",
+        "main": "36544441932fde45a16d5a87784220621155db74ea492ce4e1d8d6f9ff36a7f7",
+        "2.276.19": "36544441932fde45a16d5a87784220621155db74ea492ce4e1d8d6f9ff36a7f7"
+      },
+      "identical": true
+    },
+    {
+      "path": "policyengine_us/variables/gov/hhs/medicare/eligibility/is_medicare_eligible.py",
+      "sha256": {
+        "2.239.12": "0adaced27c747f96a7b8be2efa3c3fc9bddd3538ef5ade374629175a3a495f76",
+        "main": "0adaced27c747f96a7b8be2efa3c3fc9bddd3538ef5ade374629175a3a495f76",
+        "2.276.19": "0adaced27c747f96a7b8be2efa3c3fc9bddd3538ef5ade374629175a3a495f76"
+      },
+      "identical": true
+    },
+    {
+      "path": "policyengine_us/variables/gov/hhs/medicare/eligibility/meets_medicare_esrd_entitlement.py",
+      "sha256": {
+        "2.239.12": "d3b54452412c65143ac3a70973623421c372eeb8055ee9547b1e443969b1643a",
+        "main": "d3b54452412c65143ac3a70973623421c372eeb8055ee9547b1e443969b1643a",
+        "2.276.19": "d3b54452412c65143ac3a70973623421c372eeb8055ee9547b1e443969b1643a"
+      },
+      "identical": true
+    },
+    {
+      "path": "policyengine_us/parameters/gov/hhs/medicare/eligibility/min_age.yaml",
+      "sha256": {
+        "2.239.12": "63bca55858905d4a087b1486773c81e433d2b26d231cf082d7fa7b87ce70efdb",
+        "main": "63bca55858905d4a087b1486773c81e433d2b26d231cf082d7fa7b87ce70efdb",
+        "2.276.19": "63bca55858905d4a087b1486773c81e433d2b26d231cf082d7fa7b87ce70efdb"
+      },
+      "identical": true
+    },
+    {
+      "path": "policyengine_us/parameters/gov/hhs/medicare/eligibility/min_months_receiving_social_security_disability.yaml",
+      "sha256": {
+        "2.239.12": "944439da5a16cbc7541c417aefe9349b53f3d33fbbc4059633006192323c72d3",
+        "main": "944439da5a16cbc7541c417aefe9349b53f3d33fbbc4059633006192323c72d3",
+        "2.276.19": "944439da5a16cbc7541c417aefe9349b53f3d33fbbc4059633006192323c72d3"
+      },
+      "identical": true
+    },
+    {
+      "path": "policyengine_us/variables/gov/hhs/medicare/eligibility/months_receiving_social_security_disability.py",
+      "sha256": {
+        "2.239.12": "bad5b90ea179a1dab6f8669993c6fab70857277727495a42bca97c79a71f4106",
+        "main": "bad5b90ea179a1dab6f8669993c6fab70857277727495a42bca97c79a71f4106",
+        "2.276.19": "bad5b90ea179a1dab6f8669993c6fab70857277727495a42bca97c79a71f4106"
+      },
+      "identical": true
+    },
+    {
+      "path": "policyengine_us/variables/gov/ssa/ss/social_security_disability.py",
+      "sha256": {
+        "2.239.12": "e38670316fcee3b32730984f88c33559ba7fac59aadfcc382389f111a9d51e73",
+        "main": "e38670316fcee3b32730984f88c33559ba7fac59aadfcc382389f111a9d51e73",
+        "2.276.19": "e38670316fcee3b32730984f88c33559ba7fac59aadfcc382389f111a9d51e73"
+      },
+      "identical": true
+    }
+  ]
+}
