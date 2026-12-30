@@ -1,6 +1,16 @@
 """Health and public coverage."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, missing, person_facts, units
+from .fact_spec_v2 import (
+    EARNED,
+    FactSpec,
+    Key,
+    Settled,
+    Value,
+    listed,
+    missing,
+    person_facts,
+    units,
+)
 
 SSI = "meets_ssi_disability_criteria"
 PERMANENT = "is_permanently_and_totally_disabled"
@@ -35,18 +45,14 @@ COVERAGE = {
     "indian_health_service": "the Indian Health Service",
     "other_means_tested": "a state health program for people with low income",
 }
-PLANS = {"self": "one person", "family": "a family"}
+RISK = "is_wic_at_nutritional_risk"
+SEVERE = "is_severely_disabled"
 FACTS = (
-    *(
-        FactSpec(k, "person", "bool", "yes or no", "year")
-        for k in (*FLAGS, "is_pregnant")
-    ),
-    FactSpec("current_pregnancies", "person", "count", "babies", "year", 0),
+    *(FactSpec(k, "person", "bool", "yes or no", "year") for k in (*FLAGS, PLAN)),
     FactSpec(MONTHS, "person", "count", "months", "year", 0),
     FactSpec(
         "other_coverage", "person", "enum", "plan", "year", choices=("none", *COVERAGE)
     ),
-    FactSpec(PLAN, "person", "enum", "plan", "year", choices=("none", *PLANS)),
     *(FactSpec(k, "person", "money", "USD", "year", 0) for k in (PAYROLL, DEPOSITS)),
 )
 
@@ -56,27 +62,13 @@ def _false(*keys):
 
 
 ALWAYS = (
-    (
-        "Nobody has ALS or kidney failure.",
-        _false("has_als", "meets_medicare_esrd_entitlement"),
-    ),
-    (
+    Settled(
         "Everybody aged 65 or older has worked for at least ten years in jobs "
         "that Medicare covers.",
         {("person", "medicare_quarters_of_coverage"): 40},
+        lambda h: any(row.get("age", 0) >= 65 for row in person_facts(h).values()),
     ),
-    (
-        "Nobody lives in a hospital, a nursing home or another institution.",
-        _false(
-            "ssi_lives_in_medical_treatment_facility",
-            "ssi_medicaid_pays_majority_of_care",
-            "ssi_temporary_institutionalization_applies",
-            "is_in_medicaid_facility",
-            "is_in_residential_care_facility",
-            "is_hospitalized_for_medicaid_ce",
-        ),
-    ),
-    (
+    Settled(
         "Every adult pays a fair share of what the home's food and housing cost. Apart "
         "from government help that is listed, nobody outside the home pays for any of "
         "it.",
@@ -89,23 +81,31 @@ ALWAYS = (
         )
         | {("person", "ssi_shelter_support_value"): 0.0},
     ),
-    (
-        "Nobody is in treatment for alcohol or drug use, and nobody has been "
-        "in prison or jail.",
+    # Nobody is pregnant for a whole year, so homes with a pregnancy are left out.
+    Settled(
+        "",
         _false(
+            "is_pregnant",
+            "under_60_days_postpartum",
+            "has_als",
+            "meets_medicare_esrd_entitlement",
+            "has_health_coverage_other_than_chip",
+            "is_medicaid_1115_mec_adult",
+            "ssi_lives_in_medical_treatment_facility",
+            "ssi_medicaid_pays_majority_of_care",
+            "ssi_temporary_institutionalization_applies",
+            "is_in_medicaid_facility",
+            "is_in_residential_care_facility",
+            "is_hospitalized_for_medicaid_ce",
             "is_in_substance_use_treatment_program",
             "is_in_medicaid_community_engagement_treatment_program",
             "is_incarcerated",
             "was_recently_incarcerated_for_medicaid_ce",
-        ),
+        )
+        | {("person", "current_pregnancies"): 0},
     ),
 )
-DIRECT = (
-    *(k for k in FLAGS if k != "is_tribal_member"),
-    "is_pregnant",
-    "current_pregnancies",
-    MONTHS,
-)
+DIRECT = (*(k for k in FLAGS if k != "is_tribal_member"), MONTHS)
 SOURCES = {
     k: f"has_{k}_coverage_at_interview"
     if k == "indian_health_service"
@@ -116,8 +116,9 @@ PERSON = (
     *DIRECT,
     *TRIBE,
     *SOURCES.values(),
-    "under_60_days_postpartum",
     "under_12_months_postpartum",
+    RISK,
+    SEVERE,
     PAYROLL,
     DEDUCTION + "_person",
 )
@@ -127,51 +128,44 @@ INPUTS = (
 )
 
 
-# What people earn from work, by the facts of other topics.
-EARNED = (
-    "employment_income",
-    "self_employment_income",
-    "sstb_self_employment_income",
-    "farm_operations_income",
-    "partnership_self_employment_net_earnings",
-)
-
-
 def _births(h):
-    """Each mother's baby under one and its age in months, by the family's facts."""
+    """Each mother of a baby and whom she gave birth to, by the family's facts."""
     people = person_facts(h)
     found = {}
     for parent, child in h.parent_of:
-        months = people.get(child, {}).get("months_old")
         step = parent == h.people[0] and people[child].get("relation") == "stepchild"
-        if months is None or step or not people.get(parent, {}).get("is_female"):
-            continue
-        if parent not in found or months < found[parent][1]:
-            found[parent] = child, months
+        baby = people[child].get("age") == 0 and not step
+        if baby and people[parent].get("is_female"):
+            found.setdefault(parent, []).append(child)
     return found
+
+
+def _at_risk(h):
+    """Whoever a clinic would look at for WIC."""
+    births = _births(h)
+    return [
+        person
+        for person, row in person_facts(h).items()
+        if person in births or row.get("is_breastfeeding") or row.get("age", 5) < 5
+    ]
 
 
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     people = person_facts(h)
     births = _births(h)
-    if len({child for child, _ in births.values()}) != len(births):
+    babies = [child for children in births.values() for child in children]
+    if len(set(babies)) != len(babies):
         errors.append("Two women are parents of the same baby.")
     for person, row in people.items():
         age = row.get("age")
         if row.get("is_female") is False or (age is not None and not 12 <= age <= 55):
             for key, active in (
-                ("is_pregnant", row.get("is_pregnant")),
                 ("is_breastfeeding", row.get("is_breastfeeding")),
                 ("birth", person in births),
             ):
                 if active:
                     errors.append(f"{person} has {key} inconsistent with age or sex.")
-        if "is_pregnant" in row and "current_pregnancies" in row:
-            if row["is_pregnant"] != bool(row["current_pregnancies"]):
-                errors.append(
-                    f"{person} has current_pregnancies inconsistent with is_pregnant."
-                )
         if row.get("is_breastfeeding") and not any(
             p != person and other.get("age", 0) < 5 for p, other in people.items()
         ):
@@ -192,21 +186,21 @@ def problems(h) -> list[str]:
         other = row.get("other_coverage")
         if other == "champva" and row.get("is_veteran"):
             errors.append(f"{person} has veteran status and CHAMPVA other_coverage.")
-        if row.get(PLAN, "none") != "none" and row.get("coverage") == "none":
-            errors.append(f"{person} has a {PLAN} without coverage.")
+        if row.get(PLAN) and row.get("coverage") in ("none", "member", "outside"):
+            errors.append(f"{person} holds no plan for {PLAN}.")
         total = row.get(PAYROLL, 0) + row.get(DEPOSITS, 0)
         if total:
-            plan = row.get(PLAN)
-            if plan == "none":
+            if not row.get(PLAN):
                 errors.append(f"{person} needs a {PLAN} for health savings.")
             if other in COVERAGE:
                 errors.append(f"{person} has other_coverage alongside health savings.")
             if (age or 0) >= 65 or row.get(MONTHS, 0) >= 24:
                 errors.append(f"{person} has Medicare alongside health savings.")
-            cap = 8750 if plan == "family" else 4400
+            shared = any(r.get("plan_holder") == person for r in people.values())
+            cap = 8750 if shared else 4400
             if age is None or age >= 55:
                 cap += 1000
-            if plan in PLANS and total > cap:
+            if total > cap:
                 errors.append(f"{person} exceeds the {PLAN} contribution limit.")
     return errors
 
@@ -221,16 +215,9 @@ def sentences(h, names) -> list[str]:
                 if key == SSI and row.get("age", 18) < 18:
                     words = CHILD
                 lines.append(f"{name} {words}.")
-        if row["is_pregnant"]:
-            count = row["current_pregnancies"]
-            babies = "one baby" if count == 1 else f"{count} babies"
-            lines.append(f"{name} is pregnant and expects {babies}.")
         if person in births:
-            child, months = births[person]
-            span = ("less than a month", "one month", f"{months} months")[
-                min(months, 2)
-            ]
-            lines.append(f"{name} gave birth to {names[child]} {span} ago.")
+            babies = listed(names[child] for child in births[person])
+            lines.append(f"{name} gave birth to {babies}.")
         if months := row[MONTHS]:
             span = "one month" if months == 1 else f"{months} months"
             lines.append(
@@ -239,8 +226,8 @@ def sentences(h, names) -> list[str]:
             )
         if source := COVERAGE.get(row["other_coverage"]):
             lines.append(f"{name} has health coverage through {source}.")
-        if plan := PLANS.get(row[PLAN]):
-            lines.append(f"{name} has a high-deductible health plan for {plan}.")
+        if row[PLAN]:
+            lines.append(f"{name}'s health plan is a high-deductible plan.")
         if amount := row[PAYROLL]:
             lines.append(
                 f"{name}'s employer put ${amount:,} from {name}'s pay before tax "
@@ -250,19 +237,27 @@ def sentences(h, names) -> list[str]:
             lines.append(
                 f"{name} put ${amount:,} directly into {name}'s health savings account."
             )
+    if people := listed(names[person] for person in _at_risk(h)):
+        lines.append(
+            f"A health worker found too few nutrients in the diet of {people}."
+        )
     return lines
 
 
 def engine_inputs(h) -> dict[Key, Value]:
     people = person_facts(h)
-    births = _births(h)
+    births, risk = _births(h), _at_risk(h)
     inputs = {}
     for person, row in people.items():
         values = {key: row[key] for key in DIRECT}
         values.update(dict.fromkeys(TRIBE, row["is_tribal_member"]))
         for source, key in SOURCES.items():
             values[key] = row["other_coverage"] == source
-        values["under_60_days_postpartum"] = births.get(person, ("", 12))[1] < 2
+        values[RISK] = person in risk
+        # Oregon counts whoever is blind, can't work or needs help every day.
+        values[SEVERE] = any(
+            row[key] for key in ("is_blind", PERMANENT, "is_incapable_of_self_care")
+        )
         values["under_12_months_postpartum"] = person in births
         values[PAYROLL] = float(row[PAYROLL])
         values[DEDUCTION + "_person"] = float(row[DEPOSITS])

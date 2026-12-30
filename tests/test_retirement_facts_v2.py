@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -117,6 +118,15 @@ def test_amounts(amounts):
     [
         (dict(age=61, social_security_retirement=1), topic.RETIRE),
         (dict(veterans_benefits=1), topic.KIND),
+        *(
+            (dict(age=66, marital_history=history) | {key: 1}, key)
+            for history, key in (
+                ("never married", topic.DEPENDENT),
+                ("widowed", topic.DEPENDENT),
+                ("never married", topic.SURVIVOR),
+                ("divorced", topic.SURVIVOR),
+            )
+        ),
         (dict(veterans_benefits_kind="survivor"), topic.VA),
         (dict(veterans_benefits=1, veterans_benefits_kind="disability"), topic.VETERAN),
         (dict(va_rated_totally_disabled=True), topic.TOTAL),
@@ -131,9 +141,7 @@ def test_amounts(amounts):
             topic.PLAN[0],
         ),
         (
-            dict(
-                employment_income=0, self_employment_income=0, roth_ira_contributions=1
-            ),
+            dict.fromkeys(topic.EARNED, 0) | dict(roth_ira_contributions=1),
             topic.IRA[1],
         ),
     ],
@@ -141,6 +149,12 @@ def test_amounts(amounts):
 def test_problem(changes, key):
     errors = check(home(row(**changes)))
     assert len(errors) == 1 and errors[0].startswith("a ") and key in errors[0]
+
+
+def test_wisconsin_veteran():
+    veteran = home(row(is_veteran=True, va_rated_totally_disabled=True))
+    assert not check(veteran)
+    assert len(check(replace(veteran, state="WI"))) == 1
 
 
 def test_records():
@@ -182,8 +196,9 @@ def test_input_types():
     assert inputs["person", ("b",), topic.VETERAN] is False
     for (entity, members, key), value in inputs.items():
         variable = system.variables[key]
-        assert variable.entity.key == entity == "person"
-        assert type(value) is variable.value_type
+        assert variable.entity.key == entity
+        if not isinstance(value, str):
+            assert type(value) is variable.value_type
         if getattr(variable, "possible_values", None):
             assert value in variable.possible_values.__members__
 
@@ -226,6 +241,11 @@ def test_withdrawal(key, agi):
     sim = simulation(row(age=68, **{key: 4000}))
     assert sim.calculate("adjusted_gross_income", 2026)[0] == agi
     assert sim.calculate("retirement_distributions", 2026)[0] == 4000.0000
+
+
+def test_ira_from_a_business():
+    earned = dict.fromkeys(topic.EARNED, 0) | dict(sstb_self_employment_income=9000)
+    assert not check(home(row(**earned, roth_ira_contributions=1)))
 
 
 def test_spousal_ira():

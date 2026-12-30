@@ -15,23 +15,17 @@ from policybench.household_facts_v2 import Fact, Household
 
 NAMES = dict(a="Iris", b="Owen", c="Lee", d="Ruth")
 NY = dict(
-    county_name="Kings County",
     county_fips="36047",
-    place_name="New York City",
     place_fips="51000",
     zip_code="11201",
 )
 ALBANY = dict(
-    county_name="Albany County",
     county_fips="36001",
-    place_name="none",
     place_fips="none",
     zip_code="12009",
 )
 TROY = dict(
-    county_name="Rensselaer County",
     county_fips="36083",
-    place_name="Troy",
     place_fips="75484",
     zip_code="12180",
 )
@@ -162,11 +156,9 @@ def test_couple():
 @pytest.mark.parametrize("key", [s.name for s in family.FACTS])
 def test_one_change(key):
     if key in NY:
-        near = ALBANY | dict(place_name="Albany", place_fips="01000")
+        near = ALBANY | dict(place_fips="01000")
         a = home(row(), location=TROY)
         b = home(row(), location=TROY | {key: near[key]})
-    elif key == "months_old":
-        a, b = (home(row(), row("child", 0, months_old=n), **LINKS) for n in (3, 4))
     elif key == "relation":
         a = home(row(), row("partner"))
         b = home(row(), row("sibling"))
@@ -184,11 +176,8 @@ def test_one_change(key):
         else:
             other = not value if isinstance(value, bool) else value + 1
         a, b = home(base), home(base | {key: other})
-    # Codes stay out of the prompt. The engine locates the home by code alone.
-    assert (inputs(a) == inputs(b)) == (key in ("county_name", "place_name"))
-    assert (sentences(a, NAMES) == sentences(b, NAMES)) == (
-        key in ("county_fips", "place_fips")
-    )
+    assert inputs(a) != inputs(b)
+    assert sentences(a, NAMES) != sentences(b, NAMES)
 
 
 @given(st.fixed_dictionaries(dict.fromkeys(PAYMENTS, st.integers(0, 100000))))
@@ -267,12 +256,13 @@ def test_college_required_only_for_students(key):
         (home(row(alimony_income=1)), "alimony_income"),
         (home(row(alimony_expense=1)), "alimony_expense"),
         (home(row(), location=NY | dict(county_fips="06001")), "county_fips"),
-        (home(row(), location=NY | dict(place_name="none")), "place_name"),
+        (home(row(), location=ALBANY | dict(place_fips="99999")), "place_fips"),
+        (home(row(), location=NY | dict(zip_code="1120")), "zip_code"),
         (home(row(), location=NY | dict(place_fips="none")), "place_fips"),
         (home({k: v for k, v in row().items() if k != "age"}), "missing age"),
-        (home(row(), row("child", 0), **LINKS), "months_old"),
-        (home(row(), row("child", 1, months_old=3), **LINKS), "months_old"),
-        (home(row(), location=NY | dict(place_name="Yonkers")), "place_fips"),
+        (home(row(), location=NY | dict(place_fips="84000")), "place_fips"),
+        (home(row(), row("aunt or uncle", 23), dependent_of=(("b", "a"),)), "relation"),
+        (home(row(age=20), row("sibling", 20), dependent_of=(("b", "a"),)), "age"),
         (home(row(), location=ALBANY | dict(county_fips="36047")), "county_fips"),
         (home(row(), location=NY | dict(county_fips="36001")), "county_fips"),
         (
@@ -295,7 +285,8 @@ def test_problems(h, key):
     ],
 )
 def test_relatives(relation, words, related):
-    h = home(row(), row(relation, 15), dependent_of=(("b", "a"),))
+    age = 30 if relation == "aunt or uncle" else 15
+    h = home(row(), row(relation, age), dependent_of=(("b", "a"),))
     values = inputs(h)
     assert values["person", ("b",), "is_related_to_head_or_spouse"] == related
     # Massachusetts counts a cousin for its cash aid.
@@ -305,14 +296,41 @@ def test_relatives(relation, words, related):
     assert line in sentences(h, NAMES)
 
 
+def test_baby():
+    h = home(row(), row("child", 0), **LINKS)
+    assert inputs(h)["person", ("b",), "age"] == 11 / 12
+    assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
+
+
+def test_census_places():
+    names = family.census_names()
+    assert names["36061"] == "New York County"
+    assert names["2938000"] == "Kansas City"
+    assert {code[:2] for code in names} == {
+        getattr(family.states, state).fips for state in record.STATES
+    }
+    places = [(code[:2], name) for code, name in names.items() if len(code) == 7]
+    assert len(set(places)) == len(places) > 30_000
+
+
 @pytest.mark.parametrize(
-    "months,words",
-    [(0, "less than a month old"), (1, "of one month"), (7, "of 7 months")],
+    "state,county,place,where",
+    [
+        ("MD", "24510", "04000", "in Baltimore, Maryland"),
+        ("MO", "29510", "65000", "in St. Louis, Missouri"),
+        ("KY", "21111", "48006", "in Louisville, in Jefferson County, Kentucky"),
+        ("DC", "11001", "50000", "in Washington, District of Columbia"),
+    ],
 )
-def test_baby(months, words):
-    h = home(row(), row("child", 0, months_old=months), **LINKS)
-    assert inputs(h)["person", ("b",), "age"] == months / 12
-    assert f"Owen is a boy {words}." in sentences(h, NAMES)
+def test_cities(state, county, place, where):
+    code = dict(county_fips=county, place_fips=place, zip_code="20001")
+    h = home(row(), location=code)
+    h = Household(h.id, state, h.year, h.people, h.facts)
+    assert not check(h)
+    assert sentences(h, NAMES)[0] == f"The home is {where}, with ZIP code 20001."
+    wrong = dict(h.facts) | {("household", (), "place_fips"): Fact("none", "assumed")}
+    alone = state in ("MD", "MO")
+    assert bool(check(Household(h.id, state, h.year, h.people, wrong))) == alone
 
 
 def test_input_types():
@@ -390,17 +408,3 @@ def test_support():
     key = "school_meal_countable_income"
     difference = after.calculate(key, 2026)[0] - before.calculate(key, 2026)[0]
     assert difference == 2100.0000 + 900.0000
-
-
-def test_district():
-    location = dict(
-        county_name="District of Columbia",
-        county_fips="11001",
-        place_name="Washington",
-        place_fips="50000",
-        zip_code="20001",
-    )
-    h = home(row(), location=location)
-    dc = Household(h.id, "DC", h.year, h.people, h.facts)
-    assert not check(dc)
-    assert "District of Columbia" in sentences(dc, NAMES)[0]

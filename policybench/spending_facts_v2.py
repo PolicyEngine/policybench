@@ -1,6 +1,15 @@
 """Household purchases and spending."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, missing, person_facts, unit_facts
+from .fact_spec_v2 import (
+    FactSpec,
+    Key,
+    Settled,
+    Value,
+    missing,
+    person_facts,
+    some,
+    unit_facts,
+)
 
 COUNT = "household_vehicles_owned"
 VALUE = "household_vehicles_value"
@@ -31,26 +40,29 @@ FACTS = (
         "car_loan", "person", "enum", "car", "year", choices=("none", "new", "used")
     ),
 )
+OWNED = ("bank_account_assets", "stock_assets", "bond_assets", *PROPERTY, VALUE)
 ALWAYS = (
-    (
+    Settled(
         "What people have in accounts and what they own is worth the same all year.",
-        {},
+        about=some(*OWNED),
     ),
-    (
+    Settled(
         "Gifts of money went straight to public charities, and none to a "
         "donor-advised fund.",
         {("person", "charitable_cash_donations_non_50_pct_orgs"): 0.0},
+        some("charitable_cash_donations"),
     ),
-    (
-        "Other gifts were used clothes and household goods in good condition, "
-        "given to public charities.",
+    Settled(
+        "Gifts of goods were used clothes and household goods in good condition, given "
+        "to public charities.",
         {
             ("person", "charitable_non_cash_donations_non_50_pct_orgs"): 0.0,
             ("person", "charitable_capital_gain_donations_50_pct_orgs"): 0.0,
             ("person", "charitable_capital_gain_donations_non_50_pct_orgs"): 0.0,
         },
+        some("charitable_non_cash_donations"),
     ),
-    (
+    Settled(
         "Nobody kept receipts for sales tax, and nobody bought a car, a boat, "
         "a plane or a home in 2026.",
         {
@@ -60,14 +72,15 @@ ALWAYS = (
             ("tax_unit", "purchased_qualifying_used_clean_vehicle"): False,
         },
     ),
-    (
+    Settled(
         "Student loans paid for the borrower's own time at college, and the "
         "borrower is the one who has to repay them.",
-        {},
+        about=some(STUDENT),
     ),
-    (
+    Settled(
         "Nobody owes a yearly tax on a car or on other belongings.",
         {("tax_unit", "personal_property_taxes"): 0.0},
+        some(COUNT),
     ),
 )
 INPUTS = (
@@ -88,7 +101,7 @@ PAYS = {
         "non_qualified_dividend_income",
         "non_sch_d_capital_gains",
     ),
-    "household_rental_property_equity": ("rental_income", "farm_rent_income"),
+    "household_rental_property_equity": ("rental_income",),
 }
 
 

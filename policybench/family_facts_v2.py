@@ -1,13 +1,26 @@
 """Family members and relationships."""
 
+import re
+
 from us import states
 
-from .fact_spec_v2 import FactSpec, Key, Value, missing, person_facts, unit_facts, units
+from .census_places_v2 import names as census_names
+from .fact_spec_v2 import (
+    FactSpec,
+    Key,
+    Settled,
+    Value,
+    missing,
+    person_facts,
+    some,
+    unit_facts,
+    units,
+)
 
 CARE = "pre_subsidy_childcare_expenses"
 PRIOR = "american_opportunity_credit_claimed_prior_years"
 YEARS = {"divorce_year": "divorced", "spouse_death_year": "widowed"}
-LOCATION = ("county_fips", "county_name", "place_fips", "place_name", "zip_code")
+LOCATION = ("county_fips", "place_fips", "zip_code")
 SCHOOLS = (
     "none",
     "public elementary or middle school",
@@ -67,8 +80,6 @@ COLLEGE = (*FLAGS, PRIOR, "qualified_tuition_expenses", "educational_assistance"
 FACTS = (
     FactSpec("relation", "person", "enum", "relationship", "year", choices=RELATIONS),
     FactSpec("age", "person", "count", "years", "year", 0),
-    # For a baby under one, whose age is zero.
-    FactSpec("months_old", "person", "count", "months", "year", 0, 11),
     FactSpec("is_female", "person", "bool", "yes/no", "year"),
     FactSpec(
         "marital_history",
@@ -92,7 +103,7 @@ def _all(**values):
 
 
 ALWAYS = (
-    (
+    Settled(
         "Everybody named here lives in the home for all of 2026, and nobody else does.",
         _all(
             lived_with_tax_filer_all_year=True,
@@ -103,13 +114,12 @@ ALWAYS = (
         )
         | {("tax_unit", "eitc_spouses_lived_apart_last_six_months"): False},
     ),
-    ("Everybody in the home shares its food, and meals are cooked for all.", {}),
-    (
-        "Each person's age, health and schooling are as given here in every month of "
-        "2026.",
-        {},
+    Settled(
+        "Everybody in the home shares its food, and meals are cooked for all.",
+        about=lambda h: len(h.people) > 1,
     ),
-    (
+    Settled("Nobody's age, health or schooling changes during 2026."),
+    Settled(
         "Everybody was born in the United States and has a Social Security number "
         "that is valid for work.",
         _all(
@@ -123,34 +133,20 @@ ALWAYS = (
             for credit in ("american_opportunity", "lifetime_learning")
         },
     ),
-    (
+    Settled(
         "Whoever claims a person as a dependent pays more than half of that person's "
         "living costs and of the cost of the home.",
         _all(is_claimed_under_multiple_support_agreement=False),
+        lambda h: bool(h.dependent_of),
     ),
-    (
+    Settled(
         "Nobody outside the home could claim anybody in it as a dependent.",
         _all(
             claimed_as_dependent_on_another_return=False,
             claimable_as_dependent_on_another_return=False,
         ),
     ),
-    (
-        "Nobody is or was in foster care, and the family has never been without "
-        "a home.",
-        _all(
-            is_in_foster_care=False,
-            was_in_foster_care=False,
-            is_in_foster_care_group_home=False,
-            is_homeless_child=False,
-        )
-        | {("household", "is_homeless"): False},
-    ),
-    (
-        "Nobody has been convicted of a drug crime.",
-        _all(has_felony_drug_conviction=False),
-    ),
-    (
+    Settled(
         "Paid child care is at a licensed center, and nobody helps to pay for it.",
         _all(
             childcare_provider_type_group="DCC_SACC",
@@ -158,16 +154,27 @@ ALWAYS = (
             dependent_care_employer_benefits_forfeited_or_carried_forward=0.0,
         )
         | {("spm_unit", "child_care_subsidies"): 0.0},
+        some(CARE),
     ),
-    (
-        "Nobody pays for the care of an adult, and nobody is adopting a child.",
-        _all(pre_subsidy_care_expenses=0.0, qualified_adoption_assistance_expense=0.0),
+    Settled(
+        "",
+        _all(
+            is_in_foster_care=False,
+            was_in_foster_care=False,
+            is_in_foster_care_group_home=False,
+            is_homeless_child=False,
+            is_enrolled_in_head_start=False,
+            has_felony_drug_conviction=False,
+            pre_subsidy_care_expenses=0.0,
+            qualified_adoption_assistance_expense=0.0,
+        )
+        | {("household", "is_homeless"): False},
     ),
-    ("No child has attended Head Start so far.", _all(is_enrolled_in_head_start=False)),
 )
 PERSON = (
     "age",
     "monthly_age",
+    "head_start_age_at_public_school_cutoff",
     "is_female",
     "person_id",
     "parent_1_id",
@@ -203,53 +210,46 @@ INPUTS = (
 )
 
 
-# Places and counties with a tax of their own, by the names that the text gives.
-# Whoever draws the homes checks every other name and code against Census lists.
-TAXED = {
-    ("MO", "place", "38000"): "Kansas City",
-    ("MO", "county", "29510"): "St. Louis",
-    ("DE", "place", "77580"): "Wilmington",
-    ("NY", "place", "84000"): "Yonkers",
-    ("NY", "place", "51000"): "New York City",
-    ("PA", "county", "42101"): "Philadelphia County",
-}
 NYC = ("36005", "36047", "36061", "36081", "36085")
 
 
+def _place(home):
+    """The county's name and the place's. A place outside every city has none."""
+    county, place = home["county_fips"], home["place_fips"]
+    found = "" if place == "none" else census_names().get(county[:2] + place)
+    return census_names().get(county), found
+
+
 def problems(h) -> list[str]:
-    optional = (*YEARS, *COLLEGE, "months_old")
+    optional = (*YEARS, *COLLEGE)
     errors = missing(h, [s for s in FACTS if s.name not in optional])
     home = unit_facts(h, "household")[()]
-    for key in ("county_fips", "place_fips", "zip_code"):
-        code = home.get(key)
-        if code is None or (key == "place_fips" and code == "none"):
-            continue
-        if not (len(code) == 5 and code.isascii() and code.isdigit()):
-            errors.append(f"The home needs five digits for {key}.")
-        elif key == "county_fips" and code[:2] != getattr(states, h.state).fips:
-            errors.append(f"The home's county_fips is outside {h.state}.")
-    if (home.get("place_name") == "none") != (home.get("place_fips") == "none"):
-        errors.append("The home's place_name and place_fips disagree.")
-    for (state, kind, code), name in TAXED.items():
-        coded = home.get(f"{kind}_fips") == code
-        if h.state == state and coded != (home.get(f"{kind}_name") == name):
-            errors.append(f"The home's {kind}_name and {kind}_fips disagree.")
-    in_city = h.state == "NY" and home.get("place_fips") == "51000"
-    if in_city != (home.get("county_fips") in NYC):
-        errors.append("The home's county_fips and place_fips disagree.")
+    if home.keys() >= set(LOCATION):
+        county, place = _place(home)
+        code = home["county_fips"]
+        if not county or code[:2] != getattr(states, h.state).fips:
+            errors.append(f"The home's county_fips isn't a county of {h.state}.")
+        elif place is None:
+            errors.append("The home's place_fips has no name of its own.")
+        # A city that is its own county, such as Baltimore, and the five of New York.
+        elif (county.endswith(" city") and county != f"{place} city") or (
+            (code in NYC) != (place == "New York City")
+        ):
+            errors.append("The home's county_fips and place_fips disagree.")
+        if not re.fullmatch("[0-9]{5}", home["zip_code"]):
+            errors.append("The home's zip_code isn't five digits.")
     head = h.people[0]
     if h.year != 2026:
         errors.append("The home needs year 2026.")
     spouses = dict(h.married_to) | {b: a for a, b in h.married_to}
     claims = dict(h.dependent_of)
     payers = set(claims.values())
-    for p, f in person_facts(h).items():
+    people = person_facts(h)
+    for p, f in people.items():
         relation = f.get("relation")
         history = f.get("marital_history")
         school = f.get("schooling", "none")
         age = f.get("age", 0)
-        if "age" in f and ("months_old" in f) != (age == 0):
-            errors.append(f"{p}'s age conflicts with months_old.")
         if (p == head) != (relation == "self"):
             errors.append(f"{p} has the wrong relation to the first person.")
         if (relation == "spouse") != (spouses.get(p) == head):
@@ -273,6 +273,16 @@ def problems(h) -> list[str]:
                 errors.append(f"{p}'s {k} is too late.")
             if (k in f) != (history == status):
                 errors.append(f"{p}'s marital_history requires a change to {k}.")
+        # The engine takes every young or disabled relative whom somebody claims for a
+        # child in the federal sense. An aunt or uncle isn't one, and nor is somebody
+        # who is older than the filer, unless disabled.
+        disabled = f.get("is_permanently_and_totally_disabled")
+        older = age >= people.get(claims.get(p), {}).get("age", 999)
+        if p in claims and (
+            (relation == "aunt or uncle" and (age < 24 or disabled))
+            or (older and age < 24)
+        ):
+            errors.append(f"{p}'s relation or age conflicts with dependent_of.")
         if p in payers and payers - {p, spouses.get(p)}:
             errors.append(f"{p}'s dependent_of claims conflict over home costs.")
         filer = claims.get(p)
@@ -296,15 +306,15 @@ def problems(h) -> list[str]:
 
 def sentences(h, names) -> list[str]:
     home = unit_facts(h, "household")[()]
-    place = home["place_name"]
-    where = "outside any city or town" if place == "none" else f"in {place}"
+    county, place = _place(home)
+    where = f"in {place}" if place else "outside any city or town"
     first = h.people[0]
     head = names[first]
     state = getattr(states, h.state).name
-    county = home["county_name"]
-    area = state if county == state else f"{county}, {state}"
+    alone = county in (state, f"{place} city")
+    area = state if alone else f"in {county}, {state}"
     lines = [
-        f"The home is {where}, in {area}, with ZIP code {home['zip_code']}.",
+        f"The home is {where}, {area}, with ZIP code {home['zip_code']}.",
         f"{head} runs the home.",
     ]
     people = person_facts(h)
@@ -314,11 +324,9 @@ def sentences(h, names) -> list[str]:
         noun = (("boy", "girl"), ("man", "woman"))[age >= 18][f["is_female"]]
         if age:
             lines.append(f"{name} is a {noun} of {age}.")
-        elif months := f["months_old"]:
-            span = "one month" if months == 1 else f"{months} months"
-            lines.append(f"{name} is a {noun} of {span}.")
         else:
-            lines.append(f"{name} is a {noun} less than a month old.")
+            # The only baby that is under one in every month of the year.
+            lines.append(f"{name} is a {noun} born on January 1, {h.year}.")
         relation = f["relation"]
         if relation == "unrelated":
             lines.append(f"{name} is unrelated to {head}.")
@@ -393,8 +401,11 @@ def engine_inputs(h) -> dict[Key, Value]:
         related = not filer or linked or kin
         half_time = full or part
         values = {
-            "age": f["age"] + f.get("months_old", 0) / 12,
-            "monthly_age": f["age"] + f.get("months_old", 0) / 12,
+            # A baby born on January 1 is eleven months old in December.
+            "age": float(f["age"]) or 11 / 12,
+            "monthly_age": float(f["age"]) or 11 / 12,
+            # Nobody's age changes, so it's the same when a school year starts.
+            "head_start_age_at_public_school_cutoff": float(f["age"]),
             "is_female": f["is_female"],
             "person_id": ids[p],
             "parent_1_id": one,

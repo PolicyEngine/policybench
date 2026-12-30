@@ -1,6 +1,14 @@
 """Health insurance premiums and out-of-pocket medical costs."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, listed, missing, person_facts
+from .fact_spec_v2 import (
+    SELF_EMPLOYED,
+    FactSpec,
+    Key,
+    Value,
+    listed,
+    missing,
+    person_facts,
+)
 
 EMPLOYER = "employer_sponsored_insurance_premiums"
 BEFORE = "pre_tax_health_insurance_premiums"
@@ -37,13 +45,13 @@ COSTS = {
     MEDICINE: "nonprescription medicine",
 }
 MEDICARE = "medicare_part_b_premium"
-WORK_FOR_ONESELF = (
-    "self_employment_income",
-    "sstb_self_employment_income",
-    "farm_operations_income",
-    "partnership_self_employment_net_earnings",
-    "s_corp_shareholder_medicare_wages",
+# The business that a plan of one's own belongs to, by what it pays.
+KINDS = dict(
+    zip(SELF_EMPLOYED, ("SCHEDULE_C", "SCHEDULE_C", "PARTNERSHIP"), strict=True)
 )
+KINDS["s_corp_shareholder_medicare_wages"] = "S_CORPORATION"
+WORK_FOR_ONESELF = tuple(KINDS)
+PLAN_BUSINESS = "self_employed_health_insurance_plan_business"
 FACTS: tuple[FactSpec, ...] = (
     FactSpec(
         "coverage",
@@ -76,6 +84,7 @@ INPUTS = tuple(
         MEDICARE,
         CARE,
         MEDICINE,
+        PLAN_BUSINESS,
     )
 )
 
@@ -88,6 +97,10 @@ def _on_medicare(facts):
 
 def _works_for_oneself(facts):
     return any(facts.get(name) for name in WORK_FOR_ONESELF)
+
+
+def _kinds(facts):
+    return {kind for name, kind in KINDS.items() if facts.get(name)}
 
 
 def _plan(people, person):
@@ -114,6 +127,10 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has an unexpected plan_holder {holder}.")
         if (MEDICARE in facts) != _on_medicare(facts):
             errors.append(f"{person}'s {MEDICARE} conflicts with being on Medicare.")
+        # For Medicaid the engine counts the premium as a medical bill, also where the
+        # state paid it.
+        if facts.get(MEDICARE) == 0 and any(facts.get(k) for k in (AFTER, *COSTS)):
+            errors.append(f"{person} has medical costs beside a paid {MEDICARE}.")
         if facts.get(EMPLOYER) and plan not in ("job", "former"):
             errors.append(f"{person} needs job coverage for {EMPLOYER}.")
         if facts.get(BEFORE) and plan != "job":
@@ -130,6 +147,12 @@ def problems(h) -> list[str]:
         if own and (_on_medicare(facts) or _on_medicare(people.get(spouse, {}))):
             errors.append(f"{person} works for themselves beside Medicare.")
         bought = facts.get(AFTER) and plan in ("business", "marketplace", "direct")
+        # The deduction for people who work for themselves has a limit for each
+        # business, and a partnership or corporation has to have the plan itself.
+        kinds = _kinds(facts)
+        whole = kinds <= {"SCHEDULE_C"} or (plan == "business" and len(kinds) == 1)
+        if bought and not whole:
+            errors.append(f"{person} has {AFTER} for which no one business stands.")
         if bought and (own or h.state == "OH") and _plan(people, spouse) in EMPLOYERS:
             errors.append(f"{person} has {AFTER} beside a spouse's job plan.")
         alone = plan in ("job", "former") and not facts.get(EMPLOYER)
@@ -204,7 +227,10 @@ def engine_inputs(h) -> dict[Key, Value]:
             MEDICARE: float(facts.get(MEDICARE, 0)),
             CARE: float(facts[CARE] + facts[SUPPLIES]),
             MEDICINE: float(facts[MEDICINE]),
+            PLAN_BUSINESS: "UNSPECIFIED",
         }
+        if len(kinds := _kinds(facts)) == 1:
+            values[PLAN_BUSINESS] = min(kinds)
         for variable, value in values.items():
             inputs["person", (person,), variable] = value
     return inputs

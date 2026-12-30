@@ -1,6 +1,7 @@
 """The answers and the text of the next US question, with invented households."""
 
 import re
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -8,18 +9,19 @@ import pytest
 from policybench import claims_facts_v2, household_facts_v2
 from policybench.answers_v2 import ANSWERS, asked, values
 from policybench.engine_situation_v2 import situation
-from policybench.fact_spec_v2 import units
+from policybench.fact_spec_v2 import Settled, units
 from policybench.household_facts_v2 import Fact, Household
 from policybench.question_v2 import TITLES, identity, text
 
 NAMES = {"a": "Maya", "b": "June", "c": "Ruth"}
 
 
-def home(*ages, state="CO", **links):
+def home(*ages, state="TX", **links):
     people = tuple(NAMES)[: len(ages)]
     facts = {
-        ("person", (p,), "age"): Fact(age, "assumed")
+        ("person", (p,), key): Fact(value, "assumed")
         for p, age in zip(people, ages, strict=True)
+        for key, value in (("age", age), ("is_female", True))
     }
     return Household("example", state, 2026, people, facts, **links)
 
@@ -31,7 +33,7 @@ def topic(name, lines, always=()):
     return SimpleNamespace(
         __name__=f"policybench.{name}_facts_v2",
         FACTS=(),
-        ALWAYS=tuple((sentence, {}) for sentence in always),
+        ALWAYS=tuple(Settled(sentence) for sentence in always),
         INPUTS=(),
         problems=lambda h: [],
         sentences=lambda h, names: lines,
@@ -53,15 +55,24 @@ def test_keys():
     keys = list(asked(h, names))
     assert keys[:13] == [answer.name for answer in ANSWERS if not answer.people]
     assert keys[13:] == [
-        *("maya_wic", "june_wic", "ruth_wic"),
+        "maya_wic",
         *("maya_medicaid", "june_medicaid", "ruth_medicaid"),
-        *("maya_chip", "june_chip", "ruth_chip"),
+        "june_chip",
         *("maya_medicare", "june_medicare", "ruth_medicare"),
-        "june_head_start",
-        "june_early_head_start",
     ]
-    assert "june_head_start" in asked(home(34, 17), names)
-    assert "june_head_start" not in asked(home(34, 18), names)
+    assert "local_income_tax" in keys
+    assert "local_income_tax" not in asked(home(34, state="OH"), names)
+    for age, name, there in (
+        (5, "head_start", True),
+        # From six, it depends on when the state's children have to go to school.
+        (6, "head_start", False),
+        (5, "wic", True),
+        (11, "wic", False),
+        (12, "wic", True),
+        (19, "chip", True),
+        (20, "chip", False),
+    ):
+        assert (f"june_{name}" in asked(home(34, age), names)) == there
     with pytest.raises(ValueError, match="have the name June"):
         asked(h, names | {"c": "June"})
 
@@ -98,7 +109,8 @@ def test_names():
 
 def test_words_name_no_engine():
     words = " ".join(a.words for a in ANSWERS)
-    words += " ".join(sentence for sentence, _ in claims_facts_v2.ALWAYS)
+    for t in household_facts_v2.TOPICS:
+        words += " ".join(rule.sentence for rule in t.ALWAYS)
     assert not re.search(r"PolicyEngine|_|\$\d", words)
 
 
@@ -116,8 +128,8 @@ def test_claims_agree_with_the_engine():
     """Each is what the engine takes when nobody says anything."""
     from policyengine_us.system import system
 
-    for _, settled in claims_facts_v2.ALWAYS:
-        for (entity, name), value in settled.items():
+    for rule in claims_facts_v2.ALWAYS:
+        for (entity, name), value in rule.inputs.items():
             variable = system.variables[name]
             assert variable.entity.key == entity, name
             assert type(value) is variable.value_type, name
@@ -140,7 +152,8 @@ def test_values():
     from policyengine_us.system import system
 
     names = {"a": "Maya", "b": "June"}
-    h = home(34, 4, parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    links = dict(parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    h = home(34, 4, state="CO", **links)
     inputs = household_facts_v2.engine_inputs(h, (claims_facts_v2,))
     inputs |= {key: fact.value for key, fact in h.facts.items()}
     inputs["person", ("a",), "employment_income"] = 14000
@@ -169,7 +182,6 @@ SOME = {
     "got_form_1098_t",
     "medicare_part_b_premium",
     "miscellaneous_income_source",
-    "months_old",
     "partnership_activity",
     "plan_holder",
     "pursues_degree",
@@ -178,22 +190,22 @@ SOME = {
     "spouse_death_year",
     "sstb_self_employment_activity",
     "tipped_occupation",
-    "treasury_tipped_occupation_code",
     "unemployment_compensation_months",
     "unemployment_compensation_start_month",
 }
 PLACES = {
-    "CO": ("Larimer County", "08069", "Fort Collins", "27425", "80521"),
-    "FL": ("Duval County", "12031", "Jacksonville", "35000", "32202"),
-    "TX": ("Travis County", "48453", "Austin", "05000", "78701"),
-    "WI": ("Dane County", "55025", "Madison", "48000", "53703"),
+    "CO": ("08069", "27425", "80521"),
+    "FL": ("12031", "35000", "32202"),
+    "NY": ("36083", "75484", "12180"),
+    "TX": ("48453", "05000", "78701"),
+    "WI": ("55025", "48000", "53703"),
 }
 
 
 def whole(state, shared, *people, **links):
     """A home with every fact of every topic. What isn't given is none or zero."""
     ids = tuple(NAMES)[: len(people)]
-    keys = ("county_name", "county_fips", "place_name", "place_fips", "zip_code")
+    keys = ("county_fips", "place_fips", "zip_code")
     given = {("household", (), k): v for k, v in zip(keys, PLACES[state], strict=True)}
     for person, row in zip(ids, people, strict=True):
         base = {"marital_history": "never married", "relation": "self"}
@@ -252,13 +264,14 @@ def couple_on_medicare():
     )
 
 
-def mother_and_baby(months=4):
+def mother_and_baby(breastfeeding=False):
     return whole(
         "WI",
         RENT | POWER | dict(housing_assistance=6000),
         dict(age=29, is_female=True, employment_income=19000, **JOB)
-        | dict(pre_subsidy_rent=15000, bank_account_assets=700),
-        dict(relation="child", age=0, months_old=months),
+        | dict(pre_subsidy_rent=15000, bank_account_assets=700)
+        | dict(is_breastfeeding=breastfeeding),
+        dict(relation="child", age=0),
         **PARENT,
     )
 
@@ -273,9 +286,93 @@ def carpenter():
     )
 
 
-@pytest.mark.parametrize(
-    "make", [parent_and_child, couple_on_medicare, mother_and_baby, carpenter]
+def owners_and_student():
+    """Something of most kinds."""
+    plan = dict(coverage="member", plan_holder="a")
+    return whole(
+        "NY",
+        dict(tenure="OWNED_WITH_MORTGAGE", mortgage_payments=14000)
+        | dict(first_home_mortgage_balance=200000, second_home_mortgage_balance=70000)
+        | dict(first_home_mortgage_origination_year=2020)
+        | dict(second_home_mortgage_origination_year=2019)
+        | dict(heating_type="NATURAL_GAS", gas_expense=900, phone_expense=300)
+        | dict(pre_subsidy_electricity_expense=800, state_withheld_income_tax=3000)
+        | dict(household_other_real_estate_equity=50000, household_vehicles_owned=1)
+        | dict(household_rental_property_equity=90000, household_vehicles_value=9000),
+        dict(age=52, is_female=True, marital_history="married")
+        | dict(employment_income=90000, weekly_hours_worked=45, weeks_worked=40)
+        | dict(weeks_unemployed=10, unemployment_compensation=4000)
+        | dict(unemployment_compensation_start_month=2)
+        | dict(unemployment_compensation_months=3)
+        | dict(tip_income=5000, tipped_occupation="barista", is_paid_hourly=True)
+        | dict(fsla_overtime_premium=900, primary_residence_value=400000)
+        | dict(real_estate_taxes=6000, home_mortgage_interest=9000)
+        | dict(second_residence_mortgage_interest=2000, rental_income=8000)
+        | dict(partnership_income=9000, partnership_activity="printing")
+        | dict(works_in_the_business=True, taxable_interest_income=700)
+        | dict(us_govt_interest_person=100, tax_exempt_interest_income=50)
+        | dict(qualified_dividend_income=500, long_term_capital_gains=2000)
+        | dict(bank_account_assets=9000, stock_assets=100000, bond_assets=9000)
+        | dict(charitable_cash_donations=900, charitable_non_cash_donations=300)
+        | dict(student_loan_interest=400, coverage="job", high_deductible_plan=True)
+        | dict(health_insurance_premiums=2000, health_savings_account_deposits=1000)
+        | dict(employer_sponsored_insurance_premiums=9000)
+        | dict(miscellaneous_income=40, miscellaneous_income_source="a prize"),
+        dict(relation="spouse", age=50, marital_history="married", weeks_worked=50)
+        | dict(self_employment_income=20000, self_employment_activity="a baker")
+        | dict(weekly_hours_worked=20, is_veteran=True, veterans_benefits=3000)
+        | dict(veterans_benefits_kind="disability", **plan),
+        dict(relation="child", age=20, schooling="college full time")
+        | dict(pursues_degree=True, college_takes_federal_aid=True)
+        | dict(got_form_1098_t=True, finished_four_years_of_college=False)
+        | dict(qualified_tuition_expenses=4000, educational_assistance=0)
+        | dict(american_opportunity_credit_claimed_prior_years=0, **plan),
+        married_to=(("a", "b"),),
+        parent_of=(("a", "c"), ("b", "c")),
+        dependent_of=(("c", "a"),),
+    )
+
+
+HOMES = (
+    parent_and_child,
+    couple_on_medicare,
+    mother_and_baby,
+    carpenter,
+    owners_and_student,
 )
+
+
+def others(spec, value):
+    if spec.kind == "bool":
+        return [not value]
+    if spec.kind in ("enum", "text"):
+        return [choice for choice in spec.choices if choice != value]
+    if spec.kind in ("count", "year"):
+        near = {0, 1, 2, 3, value - 1, value + 1}
+    else:
+        near = {-50, 0, 1, value + 1, value + 100}
+    return sorted(near - {value})
+
+
+@pytest.mark.parametrize("make", HOMES)
+def test_the_text_has_whatever_the_engine_gets(make):
+    """Two homes with one text have the same inputs."""
+    h = make()
+    names = {p: NAMES[p] for p in h.people}
+    words, inputs = text(h, names), household_facts_v2.engine_inputs(h)
+    valid = 0
+    for key, fact in h.facts.items():
+        for value in others(household_facts_v2.SPECS[key[2]], fact.value):
+            near = replace(h, facts=dict(h.facts) | {key: Fact(value, "assumed")})
+            if household_facts_v2.check(near):
+                continue
+            valid += 1
+            if text(near, names) == words:
+                assert household_facts_v2.engine_inputs(near) == inputs, (key, value)
+    assert valid > 100
+
+
+@pytest.mark.parametrize("make", HOMES)
 def test_whole_home(make):
     from policyengine_us import Simulation
     from policyengine_us.system import system
@@ -301,18 +398,22 @@ def test_whole_home(make):
         assert found["ssi"] == pytest.approx(12 * (1491 - 1230))
     elif make is mother_and_baby:
         assert found["june_wic"] == found["june_early_head_start"] == 1
+    elif make is owners_and_student:
+        assert found["federal_income_tax"] > 0 and found["state_income_tax"] > 0
+        assert found["ruth_medicaid"] == found["snap"] == 0
     else:
         assert found["self_employment_tax"] == pytest.approx(59000 * 0.9235 * 0.153)
         assert found["payroll_tax"] == found["state_income_tax"] == 0
 
 
-@pytest.mark.parametrize("months,eligible", [(4, 1), (7, 0)])
-def test_wic_after_a_birth(months, eligible):
-    """A mother who doesn't breastfeed has six months."""
+@pytest.mark.parametrize("breastfeeding", [True, False])
+def test_wic_after_a_birth(breastfeeding):
+    """In December the baby is 11 months old. WIC then helps a mother who
+    breastfeeds, and any other has six months."""
     from policyengine_us import Simulation
     from policyengine_us.system import system
 
-    h = mother_and_baby(months)
+    h = mother_and_baby(breastfeeding)
     inputs = household_facts_v2.engine_inputs(h)
     sim = Simulation(situation=situation(h, inputs, system.variables))
-    assert values(h, NAMES_OF_TWO, sim)["maya_wic"] == eligible
+    assert values(h, NAMES_OF_TWO, sim)["maya_wic"] == breastfeeding

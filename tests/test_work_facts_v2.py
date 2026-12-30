@@ -15,9 +15,7 @@ from policybench.household_facts_v2 import Fact, Household
 
 NAMES = {"a": "Iris", "b": "Ben"}
 JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
-TIPS = dict(
-    tip_income=6000, tipped_occupation="bartender", treasury_tipped_occupation_code=101
-)
+TIPS = dict(tip_income=6000, tipped_occupation="bartender")
 PAID = dict(
     unemployment_compensation=5200,
     unemployment_compensation_start_month=7,
@@ -64,8 +62,8 @@ def test_bartender():
         "Iris worked 45 hours a week for 52 weeks, including any self-employment.",
         "Iris earned $50,000 in wages before deductions.",
         "Iris was paid by the hour.",
-        "Iris's wages included $6,000 in tips customers gave freely for the job "
-        "of bartender.",
+        "Iris's wages included $6,000 in tips that customers gave freely to Iris as a "
+        "bartender.",
         "Iris's wages included $2,100 in extra half pay for overtime.",
         "The state income tax paid during the year through withholding or estimated "
         "payments for Iris totaled $1,300.",
@@ -114,18 +112,13 @@ def test_change(key):
         work.HOURLY: True,
         work.START: 6,
         work.MONTHS: 5,
-        work.JOB: "bar attendant",
+        work.JOB: "barista",
     }
     change = {key: changes[key] if key in changes else row.get(key, 0) + 1}
-    if key == work.CODE:
-        # The code is never printed. Change the occupation it describes too.
-        change[work.JOB] = "server"
     first, second = home(row), home(row | change)
     assert not check(first) and not check(second)
     assert work.sentences(first, NAMES) != work.sentences(second, NAMES)
-    # The engine takes the numeric code alone, never the job title.
-    changed = work.engine_inputs(first) != work.engine_inputs(second)
-    assert changed == (key != work.JOB)
+    assert work.engine_inputs(first) != work.engine_inputs(second)
 
 
 @given(
@@ -135,7 +128,7 @@ def test_amounts(amounts):
     row = dict(amounts, weekly_hours_worked=45, weeks_worked=36, weeks_unemployed=16)
     row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
     if row[work.TIPS]:
-        row.update(tipped_occupation="bartender", treasury_tipped_occupation_code=101)
+        row.update(tipped_occupation="bartender")
     if row[work.BENEFIT]:
         row.update({work.START: 1, work.MONTHS: 4})
     if not row[work.PAY]:
@@ -165,8 +158,7 @@ def test_missing(spec):
             dict(JOB, **TIPS, weekly_hours_worked=45, fsla_overtime_premium=44001),
             work.TIPS,
         ),
-        ({work.JOB: "server"}, work.JOB),
-        ({work.CODE: 102}, work.CODE),
+        ({work.JOB: "barista"}, work.JOB),
         ({work.PAY: 1, work.WEEKS: 1}, work.HOURS),
         ({work.PAY: 1, work.HOURS: 1}, work.WEEKS),
         ({work.HOURS: 1}, work.WEEKS),
@@ -186,12 +178,21 @@ def test_missing(spec):
             dict(JOB, works_in_the_business=True, weeks_worked=12),
             "works_in_the_business",
         ),
+        # 960 hours are too few for a job and a partnership.
+        (
+            dict(
+                JOB, works_in_the_business=True, weeks_worked=24, partnership_income=9
+            ),
+            "works_in_the_business",
+        ),
         ({"coverage": "job"}, work.PAY),
+        ({"coverage": "business"}, "business"),
+        (dict(JOB, age=14), "too young"),
         (dict(JOB, traditional_401k_contributions=50001), work.PAY),
         *(
             (dict(JOB, educator_expense=1) | change, work.SCHOOL)
             for change in (
-                {"age": 9},
+                {"age": 20},
                 {work.WEEKS: 35},
                 {work.HOURS: 34},
                 {"s_corp_shareholder_medicare_wages": 1},
@@ -202,6 +203,44 @@ def test_missing(spec):
 def test_problem(row, key):
     errors = check(home({}, row))
     assert len(errors) == 1 and errors[0].startswith("b ") and key in errors[0]
+
+
+CLAIMED = dict(JOB, age=17, employment_income=9000)
+
+
+@pytest.mark.parametrize(
+    "row,where,count",
+    [
+        (CLAIMED, {}, 0),
+        (CLAIMED | {"employment_income": 16001}, {}, 1),
+        (CLAIMED | {"age": 30}, {}, 1),
+        (CLAIMED | {"age": 30, "employment_income": 5000}, {}, 0),
+        (CLAIMED | {"age": 20, "schooling": "college full time"}, {}, 0),
+        (CLAIMED | {"long_term_capital_gains": -1}, {}, 1),
+        (CLAIMED | {"taxable_interest_income": 1}, {}, 1),
+        (CLAIMED, dict(state="AL"), 1),
+        (CLAIMED, dict(state="MO", place_fips="38000"), 1),
+        (CLAIMED, dict(state="MO", county_fips="29510"), 1),
+        (CLAIMED, dict(state="MO", place_fips="15670"), 0),
+    ],
+)
+def test_claimed(row, where, count):
+    place = dict(where)
+    h = home(JOB, row, state=place.pop("state", "VA"))
+    facts = {key: fact for key, fact in h.facts.items() if key[0] != "tax_unit"}
+    facts["tax_unit", ("a", "b"), work.TAX] = Fact(0, "assumed")
+    facts |= {("household", (), k): Fact(v, "assumed") for k, v in place.items()}
+    assert len(check(replace(h, facts=facts, dependent_of=(("b", "a"),)))) == count
+
+
+@pytest.mark.parametrize(
+    "county,profit,count",
+    [("36119", 50001, 1), ("36119", 50000, 0), ("36001", 50001, 0)],
+)
+def test_new_york_commuter_tax(county, profit, count):
+    h = home(dict(JOB, self_employment_income=profit), state="NY")
+    facts = {**h.facts, ("household", (), "county_fips"): Fact(county, "assumed")}
+    assert len(check(replace(h, facts=facts))) == count
 
 
 def test_input_types():

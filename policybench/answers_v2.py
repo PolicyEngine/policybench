@@ -5,17 +5,33 @@ from typing import Literal
 
 import numpy as np
 
+from .fact_spec_v2 import person_facts
+
 
 @dataclass(frozen=True)
 class Answer:
     """The value is the sum of `variables`, and for a yes or no whether it is above
-    zero. `people` is empty for an answer about the home."""
+    zero. `people` is empty for an answer about the home. The question isn't asked in
+    the states of `not_in`."""
 
     name: str
     words: str
     variables: tuple[str, ...]
     kind: Literal["money", "bool"] = "money"
-    people: Literal["", "everybody", "children"] = ""
+    people: Literal["", "everybody", "under 6", "under 20", "mothers and children"] = ""
+    not_in: tuple[str, ...] = ()
+
+
+# Whom a question about a person is asked about. The others can't get the benefit in any
+# home, or depend on a state's school law (Head Start from age six).
+ASKED = {
+    "everybody": lambda row: True,
+    "under 6": lambda row: row["age"] < 6,
+    "under 20": lambda row: row["age"] < 20,
+    "mothers and children": lambda row: (
+        row["age"] < 6 or (row["is_female"] and 12 <= row["age"] <= 55)
+    ),
+}
 
 
 ANSWERS = (
@@ -65,6 +81,9 @@ ANSWERS = (
         "Income and wage taxes of the county, city and any other local district where "
         "the home is, before any refundable local credit.",
         ("local_income_tax_before_refundable_credits",),
+        # The engine lacks local taxes on wages, profits or interest here, or a home's
+        # district can't be told from its place.
+        not_in=("AL", "CO", "IA", "KS", "KY", "MI", "OH", "OR", "PA", "WV"),
     ),
     Answer("snap", "Food benefits from SNAP.", ("snap",)),
     Answer(
@@ -100,7 +119,11 @@ ANSWERS = (
         "bool",
     ),
     Answer(
-        "wic", "Is {name} eligible for WIC?", ("is_wic_eligible",), "bool", "everybody"
+        "wic",
+        "Is {name} eligible for WIC?",
+        ("is_wic_eligible",),
+        "bool",
+        "mothers and children",
     ),
     Answer(
         "medicaid",
@@ -112,11 +135,10 @@ ANSWERS = (
     ),
     Answer(
         "chip",
-        "Is {name} eligible for the Children's Health Insurance Program, as a child or "
-        "through a pregnancy?",
+        "Is {name} eligible for the Children's Health Insurance Program?",
         ("is_chip_eligible",),
         "bool",
-        "everybody",
+        "under 20",
     ),
     Answer(
         "medicare",
@@ -130,14 +152,14 @@ ANSWERS = (
         "Is {name} eligible for Head Start's preschool program?",
         ("is_head_start_eligible",),
         "bool",
-        "children",
+        "under 6",
     ),
     Answer(
         "early_head_start",
-        "Is {name} eligible for Early Head Start, as a child or through a pregnancy?",
+        "Is {name} eligible for Early Head Start?",
         ("is_early_head_start_eligible",),
         "bool",
-        "children",
+        "under 6",
     ),
 )
 
@@ -146,12 +168,13 @@ def asked(h, names) -> dict[str, tuple[Answer, str, str]]:
     """The keys to fill in, in order, with the answer, the person and the words."""
     found = {}
     for answer in ANSWERS:
+        if h.state in answer.not_in:
+            continue
         if not answer.people:
             found[answer.name] = answer, "", answer.words
             continue
-        for person in h.people:
-            age = h.facts["person", (person,), "age"].value
-            if answer.people == "children" and age >= 18:
+        for person, row in person_facts(h).items():
+            if not ASKED[answer.people](row):
                 continue
             key = f"{names[person].lower()}_{answer.name}"
             if key in found:
