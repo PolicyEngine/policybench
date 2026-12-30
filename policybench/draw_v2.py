@@ -18,7 +18,16 @@ from .household_facts_v2 import FACTS, Fact, Household, check
 from .spending_facts_v2 import PAYS
 
 ASSUMPTIONS = Path(__file__).with_name("home_assumptions_v2.json")
+EXCLUDED = (
+    "is_pregnant",
+    "farm_operations_income",
+    "farm_rent_income",
+    "estate_income",
+)
 REASONS = (
+    *EXCLUDED,
+    "itemizes",
+    "duplicate text",
     "spm units",
     "foreign born",
     "foster child",
@@ -66,12 +75,14 @@ def _links(rows, a):
         raise LeftOut("spm units")
     if len(rows["person"]) > 8:
         raise LeftOut("too large")
-    if _id(home["county_fips"]) == work.PHILADELPHIA or (
-        home["state_code"] == "PA" and home.get("place_name") == "Philadelphia"
-    ):
+    county = _id(home["county_fips"]).zfill(5)
+    place = _id(home["place_fips"])
+    if place != "none":
+        place = place.zfill(5)
+    if county == work.PHILADELPHIA:
         raise LeftOut("Philadelphia")
-    if any(
-        _id(home.get(k)) in a["excluded_places"] for k in ("place_name", "place_fips")
+    if {place, family.census_names().get(county[:2] + place)}.intersection(
+        a["excluded_places"]
     ):
         raise LeftOut("excluded place")
     ordered = sorted(
@@ -90,6 +101,11 @@ def _links(rows, a):
     parents, married, claims = [], set(), []
     heads, groups = {}, defaultdict(list)
     for p, r in people.items():
+        for key in EXCLUDED:
+            if r.get(key) or r.get(key + "_before_lsr"):
+                raise LeftOut(key)
+        if r.get("passive_estate_income"):
+            raise LeftOut("estate_income")
         if r["PRCITSHP"] != 1:
             raise LeftOut("foreign born")
         if r["A_EXPRRP"] == 11:
@@ -239,14 +255,12 @@ def _family(f, r, head, a, rng):
         partner = (
             r.get("PECOHAB") == head["A_LINENO"] or head.get("PECOHAB") == r["A_LINENO"]
         )
-        f["relation"] = _observed(
+        f["relation"] = _assume(
             "partner" if partner else "unrelated", "A_EXPRRP PECOHAB"
         )
     else:
         f["relation"] = _observed(relation[code], "A_EXPRRP")
-    f.omit((*family.YEARS, "months_old"))
-    if age == 0:
-        f["months_old"] = _assume(rng.randrange(12), "uniform infant month")
+    f.omit(family.YEARS)
     if r.get("A_MARITL") in (None, 0) and age < 15:
         f["marital_history"] = _assume("never married", "child")
     else:
@@ -323,9 +337,8 @@ def _earnings(f, r, a, rng):
     words = a["activities"]
     f.omit(k for keys in work.CONDITIONAL.values() for k in keys)
     if f(work.TIPS):
-        job, code = rng.choice(words["tips"])
+        job = rng.choice(tuple(work.TIPPED))
         f[work.JOB] = _assume(job, "tipped occupation draw")
-        f[work.CODE] = _assume(code, "occupation code for draw")
     if f(work.BENEFIT):
         months = max(1, min(12, round(f(work.LOOKING) * 12 / 52)))
         f[work.MONTHS] = _assume(months, "weeks looking as months")
@@ -339,12 +352,18 @@ def _earnings(f, r, a, rng):
     f[investment.FEDERAL] = _assume(
         _money(f(investment.INTEREST) * share), "share of taxable interest"
     )
-    eligible = (f(investment.PARTNER) or f(investment.COMPANY)) and f(work.HOURS) * f(
-        work.WEEKS
-    ) > 500
-    f[investment.WORKS] = _assume(
-        bool(eligible) and rng.random() < a["works"], "participation above 500 hours"
-    )
+    if investment.WORKS not in r:
+        jobs = sum(
+            bool(f(k)) for k in (*work.OWNED, investment.OWN, investment.SERVICE)
+        )
+        jobs += pay > f(investment.SHAREHOLDER)
+        eligible = any(f(k) for k in work.OWNED) and (
+            f(work.HOURS) * f(work.WEEKS) > 500 * jobs
+        )
+        f[investment.WORKS] = _assume(
+            bool(f(investment.EARNINGS)) or (eligible and rng.random() < a["works"]),
+            "partnership earnings or participation above 500 hours per job",
+        )
     f.omit(investment.TEXT)
     for k, sources in investment.TEXT.items():
         if any(f(s) for s in sources):
@@ -369,7 +388,7 @@ def _insurance(h, people, facts, a, rng):
         f = facts[p]
         f.omit(("plan_holder", premium.MEDICARE))
         if p in holders:
-            f["coverage"] = _observed(
+            f["coverage"] = _assume(
                 "job" if f(work.PAY) else "former", "NOW_OWNGRP employment_income"
             )
         elif r.get("NOW_GRP") == 1:
@@ -407,15 +426,11 @@ def _insurance(h, people, facts, a, rng):
                 else rng.randint(1, 12)
             )
         f[health.MONTHS] = _assume(months, "disability duration draw")
-        f["current_pregnancies"] = _assume(int(f("is_pregnant")), "single pregnancy")
-        babies = [
-            facts[c]("months_old")
-            for parent, c in h.parent_of
-            if p == parent and facts[c]("age") == 0
-        ]
-        if babies and f("is_female"):
+        if f("is_female") and any(
+            p == parent and facts[c]("age") == 0 for parent, c in h.parent_of
+        ):
             f["is_breastfeeding"] = _assume(
-                rng.random() < a["breastfeeding"][min(babies)], "youngest baby age"
+                rng.random() < a["breastfeeding"][11], "January birth in December"
             )
         if f("age") >= 65 or months >= 24:
             f[premium.MEDICARE] = _assume(0, "pending engine estimate")
@@ -428,9 +443,12 @@ def _insurance(h, people, facts, a, rng):
             before = rng.random() < a["pretax"]
             f[premium.BEFORE] = _assume(cost if before else 0, "job premium split")
             f[premium.AFTER] = _assume(0 if before else cost, "job premium split")
-        if rng.random() < a["high_deductible"]:
+        if f[health.PLAN].kind == "assumed":
+            f[health.PLAN] = _assume(
+                rng.random() < a["high_deductible"], "job plan draw"
+            )
+        if f(health.PLAN):
             plan = "family" if p in members else "self"
-            f[health.PLAN] = _assume(plan, "job plan by membership")
             cap = a["savings"]
             if (
                 premium.MEDICARE not in f
@@ -474,7 +492,7 @@ def _housing(h, row, home, bills, people, taxes, a, rng):
         2: "RENTED",
         3: "NONE",
     }[row["H_TENURE"]]
-    home["tenure"] = _observed(tenure, "H_TENURE first_home_mortgage_balance")
+    home["tenure"] = _assume(tenure, "H_TENURE first_home_mortgage_balance")
     for f in people.values():
         if f(housing.TAX):
             f[housing.VALUE] = _assume(

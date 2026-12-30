@@ -8,7 +8,7 @@
   "withholding": {"value": [0.85, 1.15], "source": "invented for the tests", "url": null, "date": null},
   "federal_interest": {"value": {"chance": 0.1, "share": 0.5}, "source": "invented for the tests", "url": null, "date": null},
   "works": {"value": 0.5, "source": "invented for the tests", "url": null, "date": null},
-  "activities": {"value": {"ordinary": ["a carpenter", "a baker"], "sstb": ["a lawyer", "a dentist"], "misc": ["a contest prize"], "tips": [["a waiter", 101], ["a bartender", 102]]}, "source": "invented for the tests", "url": null, "date": null},
+  "activities": {"value": {"ordinary": ["a carpenter", "a baker"], "sstb": ["a lawyer", "a dentist"], "misc": ["a contest prize"]}, "source": "invented for the tests", "url": null, "date": null},
   "long_disability": {"value": 0.9, "source": "invented for the tests", "url": null, "date": null},
   "breastfeeding": {"value": [0.9,0.8,0.7,0.6,0.5,0.4,0.4,0.3,0.3,0.2,0.2,0.1], "source": "invented for the tests", "url": null, "date": null},
   "high_deductible": {"value": 0.3, "source": "invented for the tests", "url": null, "date": null},
