@@ -401,8 +401,8 @@ def engine_inputs(h) -> dict[Key, Value]:
         half_time = full or part
         values = {
             # A baby born on January 1 is eleven months old in December.
-            "age": f["age"] or 11 / 12,
-            "monthly_age": f["age"] or 11 / 12,
+            "age": float(f["age"]) or 11 / 12,
+            "monthly_age": float(f["age"]) or 11 / 12,
             "is_female": f["is_female"],
             "person_id": ids[p],
             "parent_1_id": one,

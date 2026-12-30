@@ -11,12 +11,14 @@ from .fact_spec_v2 import person_facts
 @dataclass(frozen=True)
 class Answer:
     """The value is the sum of `variables`, and for a yes or no whether it is above
-    zero. `people` is empty for an answer about the home."""
+    zero. `people` is empty for an answer about the home. The question isn't asked in
+    the states of `not_in`."""
 
     name: str
     words: str
     variables: tuple[str, ...]
     kind: Literal["money", "bool"] = "money"
+    not_in: tuple[str, ...] = ()
     people: Literal["", "everybody", "under 6", "under 20", "mothers and children"] = ""
 
 
@@ -79,6 +81,9 @@ ANSWERS = (
         "Income and wage taxes of the county, city and any other local district where "
         "the home is, before any refundable local credit.",
         ("local_income_tax_before_refundable_credits",),
+        # The engine lacks local taxes on wages, profits or interest here, or a home's
+        # district can't be told from its place.
+        not_in=("AL", "CO", "IA", "KS", "KY", "MI", "OH", "OR", "PA", "WV"),
     ),
     Answer("snap", "Food benefits from SNAP.", ("snap",)),
     Answer(
@@ -163,6 +168,8 @@ def asked(h, names) -> dict[str, tuple[Answer, str, str]]:
     """The keys to fill in, in order, with the answer, the person and the words."""
     found = {}
     for answer in ANSWERS:
+        if h.state in answer.not_in:
+            continue
         if not answer.people:
             found[answer.name] = answer, "", answer.words
             continue

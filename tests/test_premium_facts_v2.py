@@ -333,7 +333,11 @@ def test_who_paid_for_medicare():
         "Maya paid $2,434.80 for Medicare Part B.",
     ]
     assert lines[-1] == "The state paid June's Medicare Part B premium."
-    for person in (row("none", age=64, **{MEDICARE: 0}), row("none") | {"age": 65}):
+    for person in (
+        row("none", age=64, **{MEDICARE: 0}),
+        row("none") | {"age": 65},
+        row("none", age=65, **{MEDICARE: 0, "medical_supplies": 1}),
+    ):
         errors = check(home(person))
         assert len(errors) == 1 and MEDICARE in errors[0]
 

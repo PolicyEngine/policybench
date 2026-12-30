@@ -40,8 +40,8 @@ def rows(path):
     names = [name.strip() for name in head.split("|")]
     for line in lines:
         row = dict(zip(names, map(str.strip, line.split("|")), strict=False))
-        # N is a city that its county's government has taken over, such as Louisville.
-        if row["USPS"] != "PR" and row.get("FUNCSTAT") != "N":
+        # The old city of Louisville, whose name the joint government has too.
+        if row["USPS"] != "PR" and row["GEOID"] != "2148000":
             yield row["GEOID"], row["NAME"]
 
 
