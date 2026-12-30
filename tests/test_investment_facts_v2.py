@@ -15,7 +15,6 @@ from policybench.investment_facts_v2 import (
     BDC,
     COMPANY,
     EARNINGS,
-    ESTATE,
     FEDERAL,
     INTEREST,
     OTHER,
@@ -90,18 +89,10 @@ def test_businesses():
     assert values["person", ("b",), "passive_partnership_s_corp_income"] == -450
 
 
-def test_farm():
-    h = home(
-        row(farm_operations_income=-2200),
-        row(farm_rent_income=1200),
-        row(miscellaneous_income=20, miscellaneous_income_source="a prize"),
-    )
+def test_prize():
+    h = home(row(miscellaneous_income=20, miscellaneous_income_source="a prize"))
     assert not check(h)
-    assert sentences(h, NAMES) == [
-        "Ada lost $2,200 running a farm.",
-        "Ben made $1,200 renting out farmland for a share of the crop.",
-        "Cal received $20 from a prize.",
-    ]
+    assert sentences(h, NAMES) == ["Ada received $20 from a prize."]
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in topic.FACTS])
@@ -151,7 +142,6 @@ def test_amounts(amounts):
     )
     for key, amount in amounts.items():
         assert values[topic.BEFORE.get(key, key)] == amount
-    assert values["passive_estate_income"] == amounts[ESTATE]
     passive = amounts[PARTNER] + amounts[COMPANY]
     assert values["passive_partnership_s_corp_income"] == passive
 
@@ -232,8 +222,6 @@ BAKER = row(self_employment_income=20000, self_employment_activity="a baker")
     "person,tax",
     [
         (BAKER, 2825.9100),  # 20,000 x 0.9235 x 0.153
-        (row(farm_operations_income=20000), 2825.9100),
-        (row(farm_rent_income=20000), 0.0000),
         (row(rental_income=20000), 0.0000),
     ],
 )
