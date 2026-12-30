@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { openFacts } from "../lib/acceptedReadings";
+import { openFactsHref } from "../lib/openFactsList";
 import type { ReferenceReadings } from "../types";
 
 const SHOWN = 8;
@@ -18,6 +20,7 @@ export default function AcceptedAnswersNote({
   pickedRow,
   isBinary,
   currencySymbol,
+  listed,
   display,
 }: {
   accepted: ReferenceReadings;
@@ -26,6 +29,8 @@ export default function AcceptedAnswersNote({
   pickedRow?: string;
   isBinary: boolean;
   currencySymbol: "$" | "£";
+  /** Whether the page of ambiguities is about this board, and not a later one. */
+  listed: boolean;
   /** The dialog's own text of a value, so an amount reads the same in both. */
   display: (value: number) => string;
 }) {
@@ -79,6 +84,14 @@ export default function AcceptedAnswersNote({
           </li>
         ))}
       </ul>
+      {listed ? (
+        <Link
+          href={openFactsHref(accepted.scenarioId)}
+          className="mt-2 inline-block text-sm text-text-secondary underline underline-offset-2 hover:text-text"
+        >
+          Why these count, and the household&apos;s other ambiguities
+        </Link>
+      ) : null}
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text">
         {amounts.slice(0, shown).map((value) => (
           <li key={value} className="font-[family-name:var(--font-mono)]">

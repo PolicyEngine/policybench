@@ -36,7 +36,7 @@ import {
   isExcludedOutput,
   predictionStatus,
 } from "../lib/predictionStatus";
-import { modelPageHref } from "../lib/boardScope";
+import { isCurrentBoard, modelPageHref } from "../lib/boardScope";
 import { laterTexts, mergeScenarioExplanations } from "../lib/explanations";
 import {
   explanationSource,
@@ -1378,6 +1378,7 @@ export function DetailContent({
           pickedRow={pickedReadingId}
           isBinary={isBinary}
           currencySymbol={currencySymbol}
+          listed={isCurrentBoard(versionId, liveVersionId)}
           display={display}
         />
       ) : null}

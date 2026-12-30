@@ -1,11 +1,15 @@
-"""Write the list of the facts that prompts leave open, twice, from one file.
+"""Write the list of the facts that prompts leave open, three times, from one file.
 
     python scripts/make_open_facts.py [--check]
 
 ``docs/open_facts.json`` holds every word. From it come ``docs/open_facts.md``, the page
-on GitHub, and ``paper/_open_facts.qmd``, which ``paper/index.qmd`` includes as Appendix
-B. Change the JSON file and run this again: ``--check`` writes nothing and fails if
-either text is another one, and so does ``tests/test_open_facts.py``.
+on GitHub, ``paper/_open_facts.qmd``, which ``paper/index.qmd`` includes as Appendix B,
+and ``app/src/openFacts.json``, which the site's page at /ambiguities shows. Change the
+JSON file and run this again: ``--check`` writes nothing and fails if any of the three
+is another one, and so does ``tests/test_open_facts.py``.
+
+Its ``release`` is the data release that the list goes with. A new release changes it,
+once somebody has checked that the list still says what that release accepts.
 
 The JSON's texts are Markdown. A link to ``#a-heading`` goes to that heading of the
 list, by the name that GitHub gives it.
@@ -23,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path("docs/open_facts.json")
 PAGE = Path("docs/open_facts.md")
 APPENDIX = Path("paper/_open_facts.qmd")
+SITE = Path("app/src/openFacts.json")
 
 MADE = (
     "<!-- Made by scripts/make_open_facts.py from docs/open_facts.json. Change that "
@@ -137,8 +142,35 @@ def appendix(source: dict) -> str:
     return "\n\n".join(out) + "\n"
 
 
+def site(source: dict) -> str:
+    """The site's data: the same words and order, with the counts filled in and each
+    heading's name beside it, so that one address works there and on GitHub."""
+    counts = totals(source)
+
+    def named(heading: str, text: list[Block]) -> dict:
+        filled = [_filled(block, counts) for block in text]
+        return {"heading": heading, "slug": slug(heading), "text": filled}
+
+    data = {
+        "title": source["title"],
+        "release": source["release"],
+        "introduction": [_filled(block, counts) for block in source["introduction"]],
+        "about": [named(part["heading"], part["text"]) for part in source["about"]],
+        "sections": [
+            {
+                **named(section["heading"], section["text"]),
+                "facts": [
+                    {"slug": slug(fact["name"]), **fact} for fact in section["facts"]
+                ],
+            }
+            for section in source["sections"]
+        ],
+    }
+    return json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+
+
 def texts(source: dict) -> dict[Path, str]:
-    return {PAGE: page(source), APPENDIX: appendix(source)}
+    return {PAGE: page(source), APPENDIX: appendix(source), SITE: site(source)}
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:

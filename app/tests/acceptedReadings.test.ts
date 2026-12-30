@@ -132,7 +132,12 @@ describe("accepted readings", () => {
     expect(openFacts(entry, "ssi", "1-0")).toEqual([]);
   });
 
-  const note = (variable: string, scoredAgainst: number, changes = {}) => {
+  const note = (
+    variable: string,
+    scoredAgainst: number,
+    changes = {},
+    listed = true,
+  ) => {
     const accepted: ReferenceReadings = { ...entry, ...changes };
     const isBinary = variable.endsWith("_eligible");
     const amounts = inList([scoredAgainst, ...accepted.acceptedValues[variable]]);
@@ -144,6 +149,7 @@ describe("accepted readings", () => {
         pickedRow: "1-0",
         isBinary,
         currencySymbol: "$",
+        listed,
         display: isBinary ? (value) => (value === 1 ? "Yes" : "No") : amounts,
       }),
     );
@@ -161,6 +167,13 @@ describe("accepted readings", () => {
     expect(html).toContain("$90");
     expect(html).not.toContain("Show the other");
     expect(html.split("used for this model")).toHaveLength(3);
+  });
+
+  test("the note links to its household's ambiguities, on the board they're about", () => {
+    const changes = { scenarioId: "scenario_076" };
+    const href = 'href="/ambiguities?household=076"';
+    expect(note("snap", 190, changes)).toContain(href);
+    expect(note("snap", 190, changes, false)).not.toContain("/ambiguities");
   });
 
   test("a model scored on the reference sees both marks on one amount", () => {

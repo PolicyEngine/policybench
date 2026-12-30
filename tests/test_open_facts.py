@@ -1,6 +1,6 @@
-"""The list of the facts that prompts leave open: one JSON file, and the two texts
-that ``scripts/make_open_facts.py`` makes from it, the page on GitHub and the paper's
-appendix."""
+"""The list of the facts that prompts leave open: one JSON file, and the three files
+that ``scripts/make_open_facts.py`` makes from it, the page on GitHub, the paper's
+appendix and the site's data."""
 
 import json
 import re
@@ -21,7 +21,7 @@ PAGES = ("open_facts.md", "open_facts_method.md", "disclosures.md")
 MAIN = "https://github.com/PolicyEngine/policybench/blob/main/"
 
 
-def test_both_texts_are_what_the_json_file_gives():
+def test_every_file_is_what_the_json_file_gives():
     for path, text in made.texts(SOURCE).items():
         assert (ROOT / path).read_text(encoding="utf-8") == text, (
             f"{path} isn't what {made.SOURCE} gives. Change the JSON file and run "
@@ -30,11 +30,11 @@ def test_both_texts_are_what_the_json_file_gives():
 
 
 def test_the_check_fails_where_a_text_differs(tmp_path):
-    for path in (made.SOURCE, made.PAGE, made.APPENDIX):
+    for path in (made.SOURCE, *made.texts(SOURCE)):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_bytes((ROOT / path).read_bytes())
     assert made.main(["--check"], tmp_path) == 0
-    for path in (made.PAGE, made.APPENDIX):
+    for path in made.texts(SOURCE):
         text = (tmp_path / path).read_text(encoding="utf-8")
         changed = text.replace("Several answers count", "Some answers count", 1)
         assert changed != text
@@ -44,6 +44,34 @@ def test_the_check_fails_where_a_text_differs(tmp_path):
         assert made.main([], tmp_path) == 0
         assert (tmp_path / path).read_text(encoding="utf-8") == text
     assert made.main(["--check"], tmp_path) == 0
+
+
+def test_the_list_goes_with_the_live_release():
+    live = json.loads((ROOT / "app/src/data.artifact.json").read_text("utf-8"))["tag"]
+    assert SOURCE["release"] == live, (
+        f"The site shows {live}, and the list is {SOURCE['release']}'s. Check that it "
+        f"says which answers the new release accepts, then change its release in "
+        f"{made.SOURCE}."
+    )
+
+
+def test_the_site_gets_every_word_with_nothing_left_to_fill_in():
+    site = json.loads((ROOT / made.SITE).read_text(encoding="utf-8"))
+    assert site["title"] == SOURCE["title"] and site["release"] == SOURCE["release"]
+    counts = made.totals(SOURCE)
+    page = (ROOT / made.PAGE).read_text(encoding="utf-8")
+    headings = {made.slug(h) for h in re.findall(r"(?m)^#{2,3} (.+)$", page)}
+    for part in site["about"] + site["sections"]:
+        assert part["slug"] in headings, part["heading"]
+    blocks = [site["introduction"], *(p["text"] for p in site["about"])]
+    for block in [b for text in blocks for b in text]:
+        for line in [block] if isinstance(block, str) else block:
+            assert not re.search(r"\{\w+\}", line) and line in page, line
+    facts = [fact for section in site["sections"] for fact in section["facts"]]
+    assert len(facts) == counts["total"]
+    for fact, ours in zip(facts, made.facts_of(SOURCE), strict=True):
+        assert fact == {**ours, "slug": made.slug(ours["name"])}
+        assert fact["slug"] in headings
 
 
 def test_the_paper_includes_the_appendix_once():

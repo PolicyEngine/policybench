@@ -74,7 +74,7 @@
   "data": [
     {
       "label": "list of the facts that prompts leave open",
-      "href": "https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts.md"
+      "href": "/ambiguities"
     },
     {
       "label": "full account",

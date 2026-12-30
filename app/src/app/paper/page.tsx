@@ -74,6 +74,7 @@ export default function PaperPage() {
       <SiteHeader
         actionLinks={[
           { label: "Leaderboard", href: "/", type: "internal" },
+          { label: "Ambiguities", href: "/ambiguities", type: "internal" },
           { label: "Notes", href: "/notes", type: "internal" },
         ]}
         expandedContent={expanded}

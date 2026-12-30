@@ -71,6 +71,7 @@ export default async function NotePage({
         actionLinks={[
           { label: "Leaderboard", href: "/", type: "internal" },
           { label: "Paper", href: "/paper", type: "internal" },
+          { label: "Ambiguities", href: "/ambiguities", type: "internal" },
         ]}
         alwaysExpanded
       />

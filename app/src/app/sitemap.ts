@@ -28,6 +28,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.7,
     },
     {
+      url: "https://policybench.org/ambiguities",
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
       url: "https://policybench.org/notes",
       changeFrequency: "weekly",
       priority: 0.7,
