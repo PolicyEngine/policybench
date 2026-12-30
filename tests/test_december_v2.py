@@ -2,7 +2,7 @@
 
 import pytest
 
-from policybench.answers_v2 import eligibility, key, values
+from policybench.answers_v2 import Changes, eligibility, key, values
 from policybench.engine_situation_v2 import december_system, situation
 from policybench.household_facts_v2 import engine_inputs
 from tests.test_question_v2 import (
@@ -64,7 +64,7 @@ def places(monkeypatch):
     for state, location in {
         "SD": ("46099", "59020", "57104"),
         "NE": ("31055", "37000", "68102"),
-        "CT": ("09110", "37000", "06103"),
+        "CT": ("09003", "37000", "06103"),
         "SC": ("45079", "16000", "29201"),
         "HI": ("15003", "71550", "96813"),
         "MO": ("29095", "38000", "64106"),
@@ -114,16 +114,16 @@ def test_medicaid_at_seventy(state, income, savings, premium, care):
     assert december_answers(h)["maya_medicaid"] == 1
 
 
-def test_postpartum_medicaid():
+def test_medicaid_that_changes():
+    """Missouri raises the limit for savings in July."""
     h = whole(
-        "WI",
+        "MO",
         RENT | POWER,
-        dict(age=29, is_female=True, employment_income=39000, **JOB)
-        | dict(pre_subsidy_rent=9000),
-        dict(relation="child", age=0),
-        **PARENT,
+        dict(age=70, social_security_retirement=11500, bank_account_assets=6150)
+        | dict(pre_subsidy_rent=6000),
     )
-    assert key(h, NAMES)["maya_medicaid"] == 1
+    with pytest.raises(Changes, match="maya_medicaid"):
+        key(h, NAMES)
 
 
 @pytest.mark.parametrize("make", HOMES)
