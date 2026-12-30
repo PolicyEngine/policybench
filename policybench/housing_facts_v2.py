@@ -158,12 +158,29 @@ def parts(h):
     )
 
 
+def _shares(people, returns) -> bool:
+    """Whether children may live with somebody outside their family's TANF case."""
+    family = ("self", "spouse", "child", "stepchild")
+    return any(row.get("age", 99) < 19 for row in people.values()) and (
+        len(returns) > 1
+        or any(
+            row.get("relation", "self") not in family
+            or row.get("age", 0) >= 65
+            or row.get("meets_ssi_disability_criteria")
+            for row in people.values()
+        )
+    )
+
+
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     if errors:
         return errors
     home, bills, people, returns = parts(h)
     who = listed(h.people)
+    # These states pay less TANF to a family that shares its home with others.
+    if h.state in ("KS", "SD") and _shares(people, returns):
+        errors.append(f"{who} may share the home in the sense of {h.state}'s TANF.")
     rented = home["tenure"] == "RENTED"
     owned = home["tenure"].startswith("OWNED")
     mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"

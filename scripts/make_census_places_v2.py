@@ -1,17 +1,22 @@
 """Write policybench/census_places_v2.csv from the Census Bureau's gazetteer files.
 
-    python scripts/make_census_places_v2.py COUNTIES.txt PLACES.txt
+    python scripts/make_census_places_v2.py COUNTIES.txt PLACES.txt PLACES_BY_COUNTY.txt
 
-The two files are 2025_Gaz_counties_national.txt and 2025_Gaz_place_national.txt, from
-www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer. A row is a code and a
-plain name: five digits for a county, seven for a place. A name that two places of one
-state share is left out, because a text couldn't say which of them it means. So is the
-odd name with a comma or a bracket.
+The first two are 2025_Gaz_counties_national.txt and 2025_Gaz_place_national.txt, from
+www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer. The third is
+www2.census.gov/geo/docs/reference/codes2020/national_place_by_county2020.txt.
+
+A row is a code, a plain name, and for a place the counties it lies in. A county's code
+has five digits, a place's seven. A name that two places of one state share is left out,
+because a text couldn't say which of them it means. So is the odd name with a comma or a
+bracket, and a place that is newer than the third file. Connecticut has its eight
+counties, as in the engine, and not the regions that took their place in 2022.
 """
 
+import csv
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 OUT = Path(__file__).parents[1] / "policybench" / "census_places_v2.csv"
@@ -45,8 +50,15 @@ def rows(path):
             yield row["GEOID"], row["NAME"]
 
 
-def main(counties, places):
-    found = dict(rows(counties))
+def main(counties, places, places_by_county):
+    lies_in = defaultdict(set)
+    found = {code: name for code, name in rows(counties) if code[:2] != "09"}
+    with Path(places_by_county).open(encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file, delimiter="|"):
+            state, county = row["STATEFP"], row["COUNTYFP"]
+            lies_in[state + row["PLACEFP"]].add(county)
+            if state == "09":
+                found[state + county] = row["COUNTYNAME"]
     plain = {}
     for code, name in rows(places):
         if name in JOINT:
@@ -54,11 +66,15 @@ def main(counties, places):
         elif KIND.search(name) and not re.search(r"[,()/]", name):
             plain[code] = KIND.sub("", name)
     count = Counter((code[:2], name) for code, name in plain.items())
-    found |= {c: n for c, n in plain.items() if count[c[:2], n] == 1}
-    lines = [f"{code},{name}" for code, name in sorted(found.items())]
-    OUT.write_text("code,name\n" + "\n".join(lines) + "\n", encoding="utf-8")
-    left = len(plain) - sum(len(code) == 7 for code in found)
-    print(f"{len(lines)} names. {left} places share a name and are left out.")
+    one = {c: n for c, n in plain.items() if count[c[:2], n] == 1}
+    found |= {c: n for c, n in one.items() if c in lies_in}
+    lines = [
+        f"{code},{name},{' '.join(sorted(lies_in.get(code, ())))}"
+        for code, name in sorted(found.items())
+    ]
+    OUT.write_text("code,name,counties\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    new = len(one) - sum(len(code) == 7 for code in found)
+    print(f"{len(lines)} names. Left out: {len(plain) - len(one)} shared, {new} new.")
 
 
 if __name__ == "__main__":
