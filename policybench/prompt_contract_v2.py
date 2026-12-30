@@ -51,7 +51,14 @@ def canonical_household(h: Household) -> dict:
         "married_to": h.married_to,
         "dependent_of": h.dependent_of,
         "facts": [
-            (members, asdict(SPECS[name]), asdict(fact))
+            (
+                members,
+                {
+                    field: getattr(SPECS[name], field)
+                    for field in ("name", "entity", "kind", "unit", "period")
+                },
+                asdict(fact),
+            )
             for (_, members, name), fact in h.facts.items()
         ],
     }

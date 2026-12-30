@@ -311,3 +311,13 @@ def test_money_units():
     assert value_text(SPECS["hourly_wage"], 3) == "$3.00"
     with pytest.raises(ValueError):
         value_text(SPECS["profit"], -11.5)
+
+
+@pytest.mark.parametrize(
+    "change", [{"minimum": 1}, {"maximum": 100000}, {"cents": True}, {"choices": ("x",)}]
+)
+def test_identity_ignores_validation_metadata(monkeypatch, change):
+    h = home()
+    original = identity(h)
+    monkeypatch.setitem(SPECS, "wages", replace(SPECS["wages"], **change))
+    assert identity(h) == original
