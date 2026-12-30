@@ -18,7 +18,7 @@ from . import (
     work_facts_v2,
 )
 from .fact_spec_v2 import Entity as Entity
-from .fact_spec_v2 import FactSpec, Key, Value
+from .fact_spec_v2 import FactSpec, Key, Value, listed, units
 from .fact_spec_v2 import Kind as Kind
 
 Pair = tuple[str, str]
@@ -34,10 +34,21 @@ TOPICS = (
     housing_facts_v2,
     spending_facts_v2,
 )
-FACTS = tuple(spec for topic in TOPICS for spec in topic.FACTS)
+
+
+def registry(topics) -> tuple[FactSpec, ...]:
+    """The topics' facts in order. A fact and an engine input have one topic each."""
+    facts = tuple(spec for topic in topics for spec in topic.FACTS)
+    inputs = [name for topic in topics for _, name in topic.INPUTS]
+    inputs += [name for t in topics for _, found in t.ALWAYS for _, name in found]
+    for what, names in (("fact", [spec.name for spec in facts]), ("input", inputs)):
+        if twice := sorted({name for name in names if names.count(name) > 1}):
+            raise ValueError(f"More than one place for {what} {listed(twice)}")
+    return facts
+
+
+FACTS = registry(TOPICS)
 SPECS = {spec.name: spec for spec in FACTS}
-if len(SPECS) != len(FACTS):
-    raise ValueError("Duplicate household fact name")
 
 
 def _text(value):
@@ -243,3 +254,18 @@ def check(h: Household, topics=None) -> list[str]:
         for topic in TOPICS if topics is None else topics:
             errors.extend(topic.problems(h))
     return errors
+
+
+def engine_inputs(h: Household, topics=None) -> dict[Key, Value]:
+    """What the topics give the engine, for a record without problems."""
+    inputs = {}
+    for topic in TOPICS if topics is None else topics:
+        found = topic.engine_inputs(h)
+        expected = {(e, unit, name) for e, name in topic.INPUTS for unit in units(h, e)}
+        if wrong := found.keys() ^ expected:
+            raise ValueError(f"{topic.__name__}: unexpected or missing {sorted(wrong)}")
+        inputs |= found
+        for _, settled in topic.ALWAYS:
+            for (entity, name), value in settled.items():
+                inputs |= {(entity, unit, name): value for unit in units(h, entity)}
+    return inputs

@@ -1,8 +1,17 @@
 """What every topic of household facts shares.
 
-A topic module has FACTS, problems(h), sentences(h, names) and engine_inputs(h). It
-may have ALWAYS: pairs of a sentence that holds in every home of the benchmark, and
-the engine's inputs that it settles, as {(entity, variable): value}.
+A topic module has six names:
+
+- FACTS, the facts that differ between homes. Every unit has every one of them unless
+  the topic's problems(h) says otherwise, and nothing has a default.
+- ALWAYS, what holds in every home of the benchmark: pairs of a sentence and the engine
+  inputs it settles, as {(entity, variable): value}. The renderer prints these
+  sentences once, before the topics' own. Whether somebody claims a benefit or meets a
+  program's test is never here.
+- INPUTS, the engine inputs that engine_inputs(h) sets for every unit of their entity,
+  as (entity, variable). An input is in one topic only, and in INPUTS or ALWAYS.
+- problems(h), sentences(h, names) and engine_inputs(h). A monthly input's value is
+  the value of every month.
 """
 
 from dataclasses import dataclass
@@ -54,23 +63,28 @@ def units(h, entity: Entity) -> list[tuple[str, ...]]:
     return [tuple(members) for members in returns.values()]
 
 
+def unit_facts(h, entity: Entity) -> dict[tuple[str, ...], dict[str, Value]]:
+    """The facts by name of every unit of one kind."""
+    found = {members: {} for members in units(h, entity)}
+    for (kind, members, name), fact in h.facts.items():
+        if kind == entity:
+            found.setdefault(members, {})[name] = fact.value
+    return found
+
+
 def person_facts(h) -> dict[str, dict[str, Value]]:
     """Each person's facts by name, for everybody in the home."""
-    people = {person: {} for person in h.people}
-    for (entity, members, name), fact in h.facts.items():
-        if entity == "person":
-            people[members[0]][name] = fact.value
-    return people
+    return {person: facts for (person,), facts in unit_facts(h, "person").items()}
 
 
-def always_inputs(h, always) -> dict[Key, Value]:
-    """The inputs that a topic's ALWAYS settles, for every unit they belong to."""
-    return {
-        (entity, members, variable): value
-        for _, inputs in always
-        for (entity, variable), value in inputs.items()
-        for members in units(h, entity)
-    }
+def missing(h, specs) -> list[str]:
+    """A problem for every one of these facts that a unit doesn't have."""
+    return [
+        f"{' and '.join(members) or 'the home'} is missing {spec.name}."
+        for spec in specs
+        for members, facts in unit_facts(h, spec.entity).items()
+        if spec.name not in facts
+    ]
 
 
 def listed(items) -> str:

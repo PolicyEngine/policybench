@@ -1,6 +1,6 @@
 """Health insurance premiums and out-of-pocket medical costs."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, listed, person_facts
+from .fact_spec_v2 import FactSpec, Key, Value, listed, missing, person_facts
 
 EMPLOYER = "employer_sponsored_insurance_premiums"
 BEFORE = "pre_tax_health_insurance_premiums"
@@ -37,15 +37,29 @@ FACTS: tuple[FactSpec, ...] = (
     FactSpec("plan_holder", "person", "text", "person ID", "year"),
     *(FactSpec(name, "person", "money", "USD", "year", 0) for name in AMOUNTS),
 )
+ALWAYS = ()
+RESIDUAL = "other_health_insurance_premiums"
+COMPONENT = "health_insurance_premiums_without_medicare_part_b"
+INPUTS = tuple(
+    ("person", name)
+    for name in (
+        "has_esi",
+        SHARE,
+        EMPLOYER,
+        BEFORE,
+        AFTER,
+        RESIDUAL,
+        COMPONENT,
+        CARE,
+        MEDICINE,
+    )
+)
 
 
 def problems(h) -> list[str]:
     people = person_facts(h)
-    errors = []
+    errors = missing(h, [spec for spec in FACTS if spec.name != "plan_holder"])
     for person, facts in people.items():
-        for name in ("coverage", *AMOUNTS):
-            if name not in facts:
-                errors.append(f"{person} is missing {name}.")
         plan = facts.get("coverage")
         holder = facts.get("plan_holder")
         if plan == "member":
@@ -81,16 +95,17 @@ def sentences(h, names) -> list[str]:
             names[p] for p, row in people.items() if row.get("plan_holder") == person
         ]
         lines.append(PLANS[plan].format(name=name, members=listed(members)))
-        if amount := facts[EMPLOYER]:
-            extra = f" on top of {name}'s wages" if plan == "job" else ""
-            lines.append(f"The employer paid ${amount:,} for the plan{extra}.")
+        if plan in ("job", "former"):
+            amount = facts[EMPLOYER]
+            paid = f"${amount:,} for the plan" if amount else "nothing for the plan"
+            extra = f" on top of {name}'s wages" if amount and plan == "job" else ""
+            lines.append(f"The employer paid {paid}{extra}.")
         payments = []
         if amount := facts[BEFORE]:
             payments.append(f"${amount:,} out of pay before tax")
         if amount := facts[AFTER]:
             payments.append(f"${amount:,} with money already taxed")
-        if payments:
-            lines.append(f"{name} paid {listed(payments)} for the plan.")
+        lines.append(f"{name} paid {listed(payments) or 'nothing'} for the plan.")
     for person, facts in people.items():
         for key, label in (
             (CARE, "medical care, after reimbursements,"),
@@ -124,8 +139,8 @@ def engine_inputs(h) -> dict[Key, Value]:
             # would replace the component below and Medicare's premium with it.
             AFTER: float(facts[AFTER]) if plan == "business" else 0.0,
             # SPM reads the residual, while Ohio and Montana read the component.
-            "other_health_insurance_premiums": float(facts[AFTER]),
-            "health_insurance_premiums_without_medicare_part_b": float(facts[AFTER]),
+            RESIDUAL: float(facts[AFTER]),
+            COMPONENT: float(facts[AFTER]),
             CARE: float(facts[CARE] + facts[SUPPLIES]),
             MEDICINE: float(facts[MEDICINE]),
         }

@@ -8,6 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from policybench import household_facts_v2, premium_facts_v2
+from policybench.engine_situation_v2 import situation
 from policybench.household_facts_v2 import Fact, Household
 from policybench.premium_facts_v2 import FACTS, engine_inputs, sentences
 
@@ -69,6 +70,7 @@ def test_two_plans():
     assert sentences(h, NAMES) == [
         "Maya's former employer provides health insurance for Maya all year.",
         "The employer paid $2,400 for the plan.",
+        "Maya paid nothing for the plan.",
         "June's own business provides health insurance for June all year.",
         "June paid $950 with money already taxed for the plan.",
         CLOSE,
@@ -91,6 +93,16 @@ def test_direct():
         "June's nonprescription medicine cost $8.",
         CLOSE,
     ]
+
+
+def test_nothing_paid():
+    h = home(row("job"))
+    assert sentences(h, NAMES)[1:] == [
+        "The employer paid nothing for the plan.",
+        "Maya paid nothing for the plan.",
+        CLOSE,
+    ]
+    assert engine_inputs(h)["person", ("a",), SHARE] == "NONE"
 
 
 def test_plan_from_elsewhere():
@@ -207,23 +219,16 @@ def test_input_types():
 
 def simulation(h, **more):
     from policyengine_us import Simulation
+    from policyengine_us.system import system
 
     assert not check(h)
-    person = {key: {2026: value} for (_, _, key), value in engine_inputs(h).items()}
-    person.update(
-        {key: {2026: v} for key, v in {"employment_income": 60000, **more}.items()}
-    )
-    person.setdefault("age", {2026: 38})
+    more = {"age": 38, "employment_income": 60000, **more}
     if h.facts["person", ("a",), "coverage"].value == "business":
-        person["is_self_employed"] = {2026: True}
-        person["self_employment_income"] = {2026: 15000}
-    groups = ("families", "marital_units", "tax_units", "spm_units", "households")
-    situation = {group: {"unit": {"members": ["a"]}} for group in groups}
-    situation["people"] = {"a": person}
-    situation["households"]["unit"].update(
-        state_code={2026: h.state}, in_oc={2026: h.state == "CA"}
-    )
-    return Simulation(situation=situation)
+        more |= {"is_self_employed": True, "self_employment_income": 15000}
+    inputs = household_facts_v2.engine_inputs(h, (premium_facts_v2,))
+    inputs |= {("person", ("a",), key): value for key, value in more.items()}
+    inputs["household", (), "in_oc"] = h.state == "CA"
+    return Simulation(situation=situation(h, inputs, system.variables))
 
 
 @pytest.mark.parametrize("payer", [BEFORE, AFTER, EMPLOYER])
@@ -253,17 +258,24 @@ def test_after_tax(reader):
     assert sim.calculate(reader, 2026)[0] == pytest.approx(3000)
 
 
-def test_medicare_premium_counts_beside_a_plan_of_ones_own():
+@pytest.mark.parametrize(
+    "plan",
+    [
+        "direct",
+        "job",
+        # The deduction for the self-employed needs the total that replaces it.
+        pytest.param("business", marks=pytest.mark.xfail(strict=True)),
+    ],
+)
+def test_medicare_premium_counts_beside_a_plan(plan):
     reader = "medical_expense_health_insurance_premiums"
 
-    def total(plan):
-        sim = simulation(
-            home(plan), age=70, employment_income=0, medicare_part_b_premium=2400
-        )
+    def total(person):
+        sim = simulation(home(person), age=70, medicare_part_b_premium=2400)
         return sim.calculate(reader, 2026)[0]
 
     assert total(row("none")) == pytest.approx(2400)
-    assert total(row("direct", **{AFTER: 3000})) == pytest.approx(5400)
+    assert total(row(plan, **{AFTER: 3000})) == pytest.approx(5400)
 
 
 # policyengine-us 2.276.19 reads only the direct total here, so it misses a premium

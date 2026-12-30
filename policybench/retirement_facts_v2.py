@@ -3,6 +3,8 @@
 from .fact_spec_v2 import FactSpec, Key, Value
 
 FACTS: tuple[FactSpec, ...] = ()
+ALWAYS = ()
+INPUTS = ()
 
 
 def problems(h) -> list[str]:
