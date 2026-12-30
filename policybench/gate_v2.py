@@ -45,6 +45,9 @@ COVERED = {
     "ny_yonkers_nonresident_earnings": (
         "All jobs are in the home locality identified by place_fips."
     ),
+    "self_employed_health_insurance_employer_plan_eligible": (
+        "The text says who has a job's plan, and that no employer offers another."
+    ),
     "or_federal_pension_subtraction": (
         "Every workplace pension is private (taxable_private_pension_income)."
     ),
@@ -55,6 +58,7 @@ COVERED = {
             "az_charitable_contributions_to_qualifying_foster_care_organizations",
             "casualty_loss",
             "claim_of_right_repayment",
+            "co_non_refundable_credits",
             "early_withdrawal_penalty",
             "estate_income_net_investment_income_adjustment",
             "estate_royalty_income",
@@ -113,6 +117,12 @@ COVERED = {
 }
 
 
+# A state's own adjustments of income, for transactions that no home has.
+ADJUSTMENTS = ("_other_additions", "_other_subtractions")
+# Without local sales taxes, so that the state's rate is the whole rate.
+ONE_RATE = "CT DC DE IN KY MA MD ME MI MT NH NJ OR RI".split()
+
+
 @dataclass(frozen=True)
 class Trial:
     name: str
@@ -145,8 +155,8 @@ def _trace(h, names, home):
     expected = set(ESTIMATES)
     for topic in household_facts_v2.TOPICS:
         expected.update(name for _, name in topic.INPUTS)
-        for _, inputs in topic.ALWAYS:
-            expected.update(name for _, name in inputs)
+        for rule in topic.ALWAYS:
+            expected.update(name for _, name in rule.inputs)
     variables = {}
     for name in sorted(seen - supplied - set(sim.input_variables)):
         v = sim.tax_benefit_system.variables[name]
@@ -184,8 +194,6 @@ def others(v):
             return (0.25, 0.75)
         if v.name == "head_start_compulsory_school_age":
             return (5, 7)
-        if v.name == "head_start_age_at_public_school_cutoff":
-            return (1, 3)
         if v.unit not in (None, "currency-USD"):
             return (1, 3)
         return (100,) if v.definition_period == "month" else (1200, 30000)
@@ -292,17 +300,21 @@ def moves(h, names):
     return [Move(trials[i], changes[i]) for i in sorted(changes)], untried
 
 
-def unsaid(h, names):
-    """Unexplained moves, excluding inputs the engine assigns to another state."""
+def covered(h, name) -> bool:
+    """Whether the text settles an input, or it's another state's."""
     from policyengine_us.system import system
+    from policyengine_us.tools.local_sales_tax_rates import locality_sales_tax_rates
 
-    found, _ = moves(h, names)
-    gaps = []
-    for move in found:
-        name = move.trial.name
-        state = system.variables[name].defined_for
-        if state in household_facts_v2.STATES and state != h.state:
-            continue
-        if name not in COVERED:
-            gaps.append(move)
-    return gaps
+    state = system.variables[name].defined_for
+    if state in household_facts_v2.STATES and state != h.state:
+        return True
+    if name == "combined_sales_tax_rate":
+        # Elsewhere the engine has no local rates and takes the state's rate alone.
+        official = locality_sales_tax_rates(h.year).state.index
+        return h.state in ONE_RATE or h.state in official
+    return name in COVERED or name.endswith(ADJUSTMENTS)
+
+
+def unsaid(h, names):
+    """The moves by inputs that the text leaves open. A home with any can't be used."""
+    return [m for m in moves(h, names)[0] if not covered(h, m.trial.name)]

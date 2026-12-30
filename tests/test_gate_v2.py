@@ -62,8 +62,8 @@ def test_registers():
     supplied = {k for group in home.values() for row in group.values() for k in row}
     for topic in household_facts_v2.TOPICS:
         supplied.update(name for _, name in topic.INPUTS)
-        for _, inputs in topic.ALWAYS:
-            supplied.update(name for _, name in inputs)
+        for rule in topic.ALWAYS:
+            supplied.update(name for _, name in rule.inputs)
     registered = gate_v2.COVERED.keys() | gate_v2.ESTIMATES.keys()
     assert registered <= system.variables.keys()
     assert not registered & supplied
@@ -110,27 +110,32 @@ def findings(h):
     }
 
 
-def test_florida():
-    assert findings(couple_on_medicare()) == {
-        ("homeowners_insurance", "spm_unit_0", 1200): ("snap",),
-        ("homeowners_insurance", "spm_unit_0", 30000): ("snap",),
-    }
+def test_nothing_unsaid():
+    assert findings(couple_on_medicare()) == {}
 
 
-def test_texas():
+def test_a_carpenter():
+    """Whether his work counts as a trade in the sense of section 199A."""
     tax = ("federal_income_tax",)
-    both = ("federal_income_tax", "premium_tax_credit")
-    plan = "self_employed_health_insurance_plan_business"
-    access = "self_employed_health_insurance_employer_plan_eligible"
     assert findings(carpenter()) == {
         ("business_is_qualified", "a", False): tax,
         ("self_employment_income_would_be_qualified", "a", False): tax,
-        ("is_medicaid_1115_mec_adult", "a", True): (
-            "premium_tax_credit",
-            "maya_medicaid",
-        ),
-        (access, "a", True): both,
-        (plan, "a", "SCHEDULE_F"): both,
-        (plan, "a", "PARTNERSHIP"): both,
-        (plan, "a", "S_CORPORATION"): both,
     }
+
+
+@pytest.mark.parametrize(
+    "state,name,expected",
+    [
+        # Local sales taxes that the engine doesn't have, official ones, and none.
+        ("TX", "combined_sales_tax_rate", False),
+        ("WA", "combined_sales_tax_rate", True),
+        ("MA", "combined_sales_tax_rate", True),
+        ("CO", "ca_refundable_credits", True),
+        ("CO", "co_other_additions", True),
+        ("CO", "or_other_additions", True),
+        ("CO", "gambling_winnings", False),
+    ],
+)
+def test_covered(state, name, expected):
+    h = household_facts_v2.Household("x", state, 2026, ("a",))
+    assert gate_v2.covered(h, name) is expected
