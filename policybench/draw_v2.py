@@ -1,0 +1,709 @@
+"""Turn survey rows into v2 records. Randomness comes from random.Random."""
+
+import json
+from collections import Counter, defaultdict
+from dataclasses import replace
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+from . import family_facts_v2 as family
+from . import health_facts_v2 as health
+from . import housing_facts_v2 as housing
+from . import investment_facts_v2 as investment
+from . import premium_facts_v2 as premium
+from . import retirement_facts_v2 as retirement
+from . import work_facts_v2 as work
+from .fact_spec_v2 import units
+from .household_facts_v2 import FACTS, Fact, Household, check
+from .spending_facts_v2 import PAYS
+
+ASSUMPTIONS = Path(__file__).with_name("home_assumptions_v2.json")
+REASONS = (
+    "spm units",
+    "foreign born",
+    "foster child",
+    "apart",
+    "military",
+    "multiple claimants",
+    "too large",
+    "tax units",
+    "Philadelphia",
+    "excluded place",
+    "invalid rows",
+    "check",
+)
+
+
+class LeftOut(ValueError):
+    def __init__(self, reason, detail=""):
+        self.reason = reason
+        super().__init__(detail or reason)
+
+
+def load_assumptions(path=ASSUMPTIONS, *, production=False):
+    result = {}
+    for key, item in json.loads(Path(path).read_bytes()).items():
+        source = item.get("source")
+        if (
+            not isinstance(source, str)
+            or not source.strip()
+            or not {"url", "date", "value"} <= item.keys()
+        ):
+            raise ValueError(f"Missing source or metadata for {key}")
+        if production and "invented" in source.lower():
+            raise ValueError("Refusing invented assumptions")
+        result[key] = item["value"]
+    return result
+
+
+def _id(n):
+    return str(int(n)) if isinstance(n, float) and n.is_integer() else str(n)
+
+
+def _links(rows, a):
+    home = rows["household"]
+    if len(rows["spm_unit"]) != 1:
+        raise LeftOut("spm units")
+    if len(rows["person"]) > 8:
+        raise LeftOut("too large")
+    if _id(home["county_fips"]) == work.PHILADELPHIA or (
+        home["state_code"] == "PA" and home.get("place_name") == "Philadelphia"
+    ):
+        raise LeftOut("Philadelphia")
+    if any(
+        _id(home.get(k)) in a["excluded_places"] for k in ("place_name", "place_fips")
+    ):
+        raise LeftOut("excluded place")
+    ordered = sorted(
+        rows["person"], key=lambda r: (r["A_EXPRRP"] not in (1, 2), r["A_LINENO"])
+    )
+    people = {_id(r["person_id"]): r for r in ordered}
+    if (
+        not people
+        or len(people) != len(ordered)
+        or any("age" not in r or "is_female" not in r for r in ordered)
+    ):
+        raise LeftOut("invalid rows")
+    lines = {r["A_LINENO"]: p for p, r in people.items()}
+    if len(lines) != len(people):
+        raise LeftOut("invalid rows")
+    parents, married, claims = [], set(), []
+    heads, groups = {}, defaultdict(list)
+    for p, r in people.items():
+        if r["PRCITSHP"] != 1:
+            raise LeftOut("foreign born")
+        if r["A_EXPRRP"] == 11:
+            raise LeftOut("foster child")
+        status = r.get("A_MARITL", 7)
+        if status == 2 or any(
+            r.get(k) == 1
+            for k in (
+                "is_on_active_duty",
+                "is_active_duty",
+                "is_in_armed_forces",
+                "active_duty",
+                "PEAFNOW",
+            )
+        ):
+            raise LeftOut("military")
+        if status in (3, 6) or (status == 1 and r.get("A_SPOUSE") not in lines):
+            raise LeftOut("apart")
+        if r.get("A_SPOUSE", 0) > 0:
+            if r["A_SPOUSE"] not in lines:
+                raise LeftOut("apart")
+            married.add(tuple(sorted((p, lines[r["A_SPOUSE"]]))))
+        for key in ("parent_1_id", "parent_2_id"):
+            if _id(r.get(key)) in people and _id(r.get(key)) != p:
+                parents.append((_id(r[key]), p))
+        tax = r["person_tax_unit_id"]
+        groups[tax].append(p)
+        if r["tax_unit_role_input"] == "HEAD":
+            heads[tax] = p
+    taxes = {r["tax_unit_id"]: r for r in rows["tax_unit"]}
+    if (
+        taxes.keys() != groups.keys()
+        or heads.keys() != groups.keys()
+        or len(taxes) != len(rows["tax_unit"])
+    ):
+        raise LeftOut("tax units")
+    for tax, members in groups.items():
+        for p in members:
+            if people[p]["tax_unit_role_input"] == "DEPENDENT":
+                claims.append((p, heads[tax]))
+    if len({filer for _, filer in claims}) > 1:
+        raise LeftOut("multiple claimants")
+    h = Household(
+        _id(home["household_id"]),
+        home["state_code"],
+        2026,
+        tuple(people),
+        parent_of=parents,
+        married_to=married,
+        dependent_of=claims,
+    )
+    if set(units(h, "tax_unit")) != set(map(tuple, groups.values())):
+        raise LeftOut("tax units")
+    for members in groups.values():
+        adults = [p for p in members if p not in dict(claims)]
+        if [people[p]["tax_unit_role_input"] for p in adults] != ["HEAD", "SPOUSE"][
+            : len(adults)
+        ]:
+            raise LeftOut("tax units")
+    return h, people, {tuple(groups[t]): row for t, row in taxes.items()}
+
+
+def _money(value):
+    return int(Decimal(str(value)).to_integral_value(rounding=ROUND_HALF_UP))
+
+
+def _observed(value, column):
+    return Fact(value, "observed", column)
+
+
+def _assume(value, rule):
+    return Fact(value, "assumed", rule)
+
+
+ALIASES = (
+    {
+        k: k + "_before_lsr"
+        for k in (work.PAY, work.HOURS, investment.OWN, investment.SERVICE)
+    }
+    | {investment.LONG: investment.LONG + "_before_response"}
+    | {k: k + "_desired" for k in (*retirement.PLAN, *retirement.IRA)}
+)
+
+
+class _Facts(dict):
+    """One unit's facts, with convenient access to the underlying values."""
+
+    def __init__(self, entity, row):
+        super().__init__()
+        for spec in FACTS:
+            if spec.entity != entity:
+                continue
+            k = spec.name
+            col = ALIASES.get(k, k)
+            if col not in row:
+                col = k
+            if col not in row:
+                if spec.kind != "text":
+                    zero = {"bool": False, "enum": "none"}.get(spec.kind, 0)
+                    self[k] = _assume(zero, "none reported")
+                continue
+            value = row[col]
+            if spec.kind == "money":
+                value = _money(value)
+            elif spec.kind in ("year", "count"):
+                value = int(value)
+            elif spec.kind == "bool":
+                value = bool(value)
+            elif k in ("zip_code", "place_fips", "county_fips") and value != "none":
+                value = _id(value).zfill(5)
+            self[k] = _observed(value, col)
+
+    def __call__(self, key):
+        return self[key].value
+
+    def omit(self, keys):
+        for k in keys:
+            self.pop(k, None)
+
+
+def _family(f, r, head, a, rng):
+    age = f("age")
+    code = r["A_EXPRRP"]
+    relation = {
+        1: "self",
+        2: "self",
+        3: "spouse",
+        4: "spouse",
+        5: "child",
+        7: "grandchild",
+        8: "parent",
+        9: "sibling",
+        12: "unrelated",
+        14: "unrelated",
+    }
+    if code == 10:
+        gap = head["age"] - age
+        kin = (
+            "niece or nephew"
+            if gap >= 15
+            else "aunt or uncle"
+            if gap <= -15
+            else "cousin"
+        )
+        f["relation"] = _assume(kin, "other relative by age gap")
+    elif code == 13:
+        partner = (
+            r.get("PECOHAB") == head["A_LINENO"] or head.get("PECOHAB") == r["A_LINENO"]
+        )
+        f["relation"] = _observed(
+            "partner" if partner else "unrelated", "A_EXPRRP PECOHAB"
+        )
+    else:
+        f["relation"] = _observed(relation[code], "A_EXPRRP")
+    f.omit((*family.YEARS, "months_old"))
+    if age == 0:
+        f["months_old"] = _assume(rng.randrange(12), "uniform infant month")
+    if r.get("A_MARITL") in (None, 0) and age < 15:
+        f["marital_history"] = _assume("never married", "child")
+    else:
+        history = {1: "married", 4: "widowed", 5: "divorced", 7: "never married"}[
+            r["A_MARITL"]
+        ]
+        f["marital_history"] = _observed(history, "A_MARITL")
+        if history == "divorced":
+            span = min(age - 19, a["history_years"]["divorce"])
+            f["divorce_year"] = _assume(
+                2026 - rng.randrange(span), "recent divorce since age 20"
+            )
+        if history == "widowed":
+            year = 2026 - rng.randint(1, a["history_years"]["death"])
+            f["spouse_death_year"] = _assume(year, "recent widowhood")
+    school = r.get("A_HSCOL")
+    if age >= 15 and school == 2:
+        if r.get("A_FTPT") == 1:
+            f["schooling"] = _observed("college full time", "A_HSCOL A_FTPT")
+        else:
+            level = "less than" if rng.random() < a["less_than_half"] else "at least"
+            f["schooling"] = _assume(f"college {level} half time", "part time split")
+        for k in family.FLAGS:
+            f[k] = _assume(
+                age >= 23 if k == "finished_four_years_of_college" else True,
+                "college by age",
+            )
+        f[family.PRIOR] = _assume(
+            min(3, max(0, age - 18)), "years since 18 capped at three"
+        )
+    else:
+        f.omit(family.COLLEGE)
+        level = "none"
+        if 5 <= age <= 17 or (age >= 15 and school == 1):
+            kind = "private" if rng.random() < a["private"] else "public"
+            level = kind + (
+                " elementary or middle school" if age < 15 else " high school"
+            )
+        f["schooling"] = _assume(level, "age and A_HSCOL with school sector draw")
+
+
+def _earnings(f, r, a, rng):
+    age, pay = f("age"), f(work.PAY)
+    limits = a["retirement"]
+    extra = (
+        limits["enhanced"] if 60 <= age <= 63 else limits["catchup"] if age >= 50 else 0
+    )
+    plan = min(pay, limits["plan"] + extra)
+    ira = min(
+        pay + f(investment.OWN) + f(investment.SERVICE),
+        limits["older_ira" if age >= 50 else "ira"],
+    )
+    for pair, left in ((retirement.PLAN, plan), (retirement.IRA, ira)):
+        for k in pair:
+            if f(k) > left:
+                f[k] = _assume(
+                    max(0, left), "desired contribution capped by age and pay"
+                )
+            left -= f(k)
+    if any(f(k) for k in retirement.PLAN) and not f(retirement.ACTIVE):
+        f[retirement.ACTIVE] = _assume(True, "contributes to workplace plan")
+    if "PEAFEVER" in r:
+        f[retirement.VETERAN] = _observed(r["PEAFEVER"] == 1, "PEAFEVER")
+    if f(retirement.VA) and retirement.KIND not in r:
+        kind = "disability" if f(retirement.VETERAN) else "survivor"
+        f[retirement.KIND] = _assume(kind, "VA payment by veteran status")
+    for k in (
+        "survivor_benefits",
+        "financial_assistance",
+        "medical_supplies",
+        "second_residence_mortgage_interest",
+    ):
+        f[k] = _assume(0, "excluded expense or benefit")
+    words = a["activities"]
+    f.omit(k for keys in work.CONDITIONAL.values() for k in keys)
+    if f(work.TIPS):
+        job, code = rng.choice(words["tips"])
+        f[work.JOB] = _assume(job, "tipped occupation draw")
+        f[work.CODE] = _assume(code, "occupation code for draw")
+    if f(work.BENEFIT):
+        months = max(1, min(12, round(f(work.LOOKING) * 12 / 52)))
+        f[work.MONTHS] = _assume(months, "weeks looking as months")
+        f[work.START] = _assume(rng.randint(1, 13 - months), "start ending by December")
+    interest = a["federal_interest"]
+    share = (
+        interest["share"]
+        if f(investment.INTEREST) and rng.random() < interest["chance"]
+        else 0
+    )
+    f[investment.FEDERAL] = _assume(
+        _money(f(investment.INTEREST) * share), "share of taxable interest"
+    )
+    eligible = (f(investment.PARTNER) or f(investment.COMPANY)) and f(work.HOURS) * f(
+        work.WEEKS
+    ) > 500
+    f[investment.WORKS] = _assume(
+        bool(eligible) and rng.random() < a["works"], "participation above 500 hours"
+    )
+    f.omit(investment.TEXT)
+    for k, sources in investment.TEXT.items():
+        if any(f(s) for s in sources):
+            kind = (
+                "sstb"
+                if investment.SERVICE in sources or r.get("business_is_sstb")
+                else "ordinary"
+            )
+            if investment.MISC in sources:
+                kind = "misc"
+            f[k] = _assume(rng.choice(words[kind]), "activity by income type")
+    if f("auto_loan_balance"):
+        f["car_loan"] = _assume(
+            "used" if rng.random() < a["used"] else "new", "car age draw"
+        )
+
+
+def _insurance(h, people, facts, a, rng):
+    holders = {p for p, r in people.items() if r.get("NOW_OWNGRP") == 1}
+    spouses = dict(h.married_to) | {b: a for a, b in h.married_to}
+    for p, r in people.items():
+        f = facts[p]
+        f.omit(("plan_holder", premium.MEDICARE))
+        if p in holders:
+            f["coverage"] = _observed(
+                "job" if f(work.PAY) else "former", "NOW_OWNGRP employment_income"
+            )
+        elif r.get("NOW_GRP") == 1:
+            relatives = [spouses.get(p), *(x for x, child in h.parent_of if child == p)]
+            holder = next((x for x in relatives if x in holders), None)
+            f["coverage"] = _assume(
+                "member" if holder else "outside", "group plan by family links"
+            )
+            if holder:
+                f["plan_holder"] = _assume(
+                    holder, "spouse then parent with own group plan"
+                )
+        elif r.get("NOW_MRK") == 1:
+            f["coverage"] = _observed("marketplace", "NOW_MRK")
+        elif r.get("NOW_DIR") == 1:
+            f["coverage"] = _observed("direct", "NOW_DIR")
+        for col, kind in zip(
+            ("NOW_CHAMPVA", "NOW_MIL", "NOW_VACARE", "NOW_IHSFLG", "NOW_OTHMT"),
+            ("champva", "tricare", "va", "indian_health_service", "other_means_tested"),
+            strict=True,
+        ):
+            if r.get(col) == 1:
+                f["other_coverage"] = _observed(kind, col)
+                break
+        if r.get("NOW_IHSFLG") == 1:
+            f["is_tribal_member"] = _assume(True, "Indian Health Service")
+        disability = f(retirement.DISABILITY)
+        if f("age") < 65 and (disability or f("disability_benefits") or r.get("ssi")):
+            f[health.PERMANENT] = _assume(True, "disability payments or SSI under 65")
+        months = 0
+        if disability:
+            months = (
+                rng.randint(24, 120)
+                if rng.random() < a["long_disability"]
+                else rng.randint(1, 12)
+            )
+        f[health.MONTHS] = _assume(months, "disability duration draw")
+        f["current_pregnancies"] = _assume(int(f("is_pregnant")), "single pregnancy")
+        babies = [
+            facts[c]("months_old")
+            for parent, c in h.parent_of
+            if p == parent and facts[c]("age") == 0
+        ]
+        if babies and f("is_female"):
+            f["is_breastfeeding"] = _assume(
+                rng.random() < a["breastfeeding"][min(babies)], "youngest baby age"
+            )
+        if f("age") >= 65 or months >= 24:
+            f[premium.MEDICARE] = _assume(0, "pending engine estimate")
+    members = {f("plan_holder") for f in facts.values() if "plan_holder" in f}
+    for p, f in facts.items():
+        if f("coverage") != "job":
+            continue
+        cost = f(premium.AFTER) + f(premium.BEFORE)
+        if cost:
+            before = rng.random() < a["pretax"]
+            f[premium.BEFORE] = _assume(cost if before else 0, "job premium split")
+            f[premium.AFTER] = _assume(0 if before else cost, "job premium split")
+        if rng.random() < a["high_deductible"]:
+            plan = "family" if p in members else "self"
+            f[health.PLAN] = _assume(plan, "job plan by membership")
+            cap = a["savings"]
+            if (
+                premium.MEDICARE not in f
+                and f("other_coverage") == "none"
+                and rng.random() < cap["chance"]
+            ):
+                limit = cap[plan] + (cap["extra"] if f("age") >= 55 else 0)
+                left = min(
+                    limit - f(health.DEPOSITS),
+                    f(work.PAY) - sum(f(k) for k in work.TAKEN if k != health.PAYROLL),
+                )
+                if left > 0:
+                    f[health.PAYROLL] = _assume(
+                        rng.randint(1, left), "within HSA limit and pay"
+                    )
+
+
+def _housing(h, row, home, bills, people, taxes, a, rng):
+    def local(key):
+        table = a[key]
+        return table[h.state] if h.state in table else table["default"]
+
+    payment = 0
+    balance, year, interest = housing.LOANS["main"]
+    for members, t in taxes.items():
+        for key in housing.LOANS["second"][:2]:
+            t[key] = _assume(0, "no second mortgage")
+        if t(balance):
+            # Infer a monthly rate from annual interest and outstanding principal.
+            months = 12 * (a["mortgage_years"] - (h.year - t(year)))
+            if months <= 0:
+                raise LeftOut("invalid rows", "Mortgage term expired.")
+            rate = sum(people[p](interest) for p in members) / t(balance) / 12
+            if rate:
+                payment += t(balance) * rate * 12 / (1 - (1 + rate) ** -months)
+    bills[housing.PAY] = _assume(_money(payment), "amortize remaining mortgage term")
+    tenure = {
+        1: "OWNED_WITH_MORTGAGE"
+        if any(t(balance) for t in taxes.values())
+        else "OWNED_OUTRIGHT",
+        2: "RENTED",
+        3: "NONE",
+    }[row["H_TENURE"]]
+    home["tenure"] = _observed(tenure, "H_TENURE first_home_mortgage_balance")
+    for f in people.values():
+        if f(housing.TAX):
+            f[housing.VALUE] = _assume(
+                _money(f(housing.TAX) / local("property_rate")),
+                "tax divided by state rate",
+            )
+    included = tenure == "RENTED" and rng.random() < a["included"]
+    home["utilities_in_rent"] = _assume(included, "renter draw")
+    fuels = local("heating")
+    fuel = rng.choices(list(fuels), weights=list(fuels.values()))[0]
+    bills["heating_type"] = _assume(fuel, "state fuel mix")
+    bills[housing.COOL] = _assume(
+        not included and rng.random() < local("cooling"), "state cooling share"
+    )
+    heat = {
+        "ELECTRICITY": housing.POWER,
+        "NATURAL_GAS": housing.GAS,
+        "FUEL_OIL": "fuel_oil_expense",
+        "KEROSENE": "fuel_oil_expense",
+        "PROPANE": "bottled_gas_expense",
+        "WOOD": "wood_expense",
+        "COAL": "coal_expense",
+    }
+    for k in housing.BILLS:
+        amount = a["bills_per_person"].get(k, 0)
+        if k == heat.get(fuel, "other_heating_fuel_expense"):
+            amount += a["heat_per_person"][fuel]
+        if included and k != "phone_expense":
+            amount = 0
+        bills[k] = _assume(_money(amount * len(people)), "fuel and cost per person")
+
+
+def _assets(home, people, a):
+    for asset, sources in PAYS.items():
+        for f in people.values():
+            target = home if asset in home else f
+            if target(asset) and target[asset].kind == "observed":
+                continue
+            income = sum(abs(f(k)) for k in sources)
+            if investment.INTEREST in sources:
+                income -= f(investment.FEDERAL)
+            if income:
+                amount = max(1, _money(income / a["asset_yields"][asset]))
+                target[asset] = _assume(
+                    target(asset) + amount, "income divided by asset yield"
+                )
+
+
+def _estimate(table, h, members):
+    if callable(table):
+        try:
+            return float(table(h, members))
+        except Exception as error:
+            raise RuntimeError("Engine estimate failed") from error
+    for key in ((h.id, members), h.id, h.state, "default"):
+        if key in table:
+            return float(table[key])
+    raise RuntimeError("Missing estimate")
+
+
+def _record(rows, a, rng):
+    h, people, returns = _links(rows, a)
+    home = _Facts("household", rows["household"])
+    spm = rows["spm_unit"][0]
+    bills = _Facts("spm_unit", spm)
+    taxes = {m: _Facts("tax_unit", row) for m, row in returns.items()}
+    facts = {p: _Facts("person", row) for p, row in people.items()}
+    children = [p for p, _ in h.dependent_of if facts[p]("age") < 13]
+    care = "spm_unit_pre_subsidy_childcare_expenses"
+    share, extra = divmod(_money(spm.get(care, 0)), len(children) or 1)
+    for p, f in facts.items():
+        _family(f, people[p], people[h.people[0]], a, rng)
+        _earnings(f, people[p], a, rng)
+        if care in spm:
+            amount = share + (children.index(p) < extra) if p in children else 0
+            f[family.CARE] = _assume(
+                amount, "split SPM childcare among claimed children under 13"
+            )
+    _insurance(h, people, facts, a, rng)
+    _housing(h, rows["household"], home, bills, facts, taxes, a, rng)
+    _assets(home, facts, a)
+    groups = {
+        "household": {(): home},
+        "spm_unit": {h.people: bills},
+        "person": {(p,): f for p, f in facts.items()},
+        "tax_unit": taxes,
+    }
+    data = {
+        (e, m, k): v
+        for e, group in groups.items()
+        for m, f in group.items()
+        for k, v in f.items()
+    }
+
+    def checked():
+        result = replace(h, facts=data)
+        if errors := check(result):
+            raise LeftOut("check", errors[0])
+        return result
+
+    draft = checked()
+    for p, f in facts.items():
+        if premium.MEDICARE in f:
+            cost = _estimate(a[premium.MEDICARE], draft, (p,))
+            data["person", (p,), premium.MEDICARE] = _assume(
+                _money(cost), "Part B estimate"
+            )
+    draft = checked()
+    estimates = {m: _estimate(a["state_income_tax"], draft, m) for m in taxes}
+    paid = {}
+    for m, estimate in estimates.items():
+        paid[m] = max(0, round(estimate * rng.uniform(*a["withholding"]) / 10) * 10)
+        if paid[m] == estimate:
+            paid[m] += 10
+    if sum(paid.values()) == sum(estimates.values()):
+        m = next(iter(paid))
+        paid[m] += 20 if paid[m] + 10 == estimates[m] else 10
+    for m, amount in paid.items():
+        data["tax_unit", m, work.TAX] = _assume(
+            amount, "perturbed tax rounded to ten with ties avoided"
+        )
+    return checked()
+
+
+def record(rows, assumed, rng):
+    """Estimates are tables or functions taking a draft home and unit members."""
+    try:
+        return _record(rows, assumed, rng)
+    except LeftOut:
+        raise
+    except (LookupError, ValueError, ArithmeticError, TypeError) as error:
+        raise LeftOut("invalid rows") from error
+
+
+def names(h, rng):
+    pools = {
+        True: (
+            "Alice Anna Beth Clara Dana Diane Ella Emma Helen Irene Iris Jane Julia "
+            "Karen Laura Linda Lucy Maria Maya Nina Nora Paula Rosa Ruth Sara Tara Vera"
+        ).split(),
+        False: (
+            "Adam Alan Ben Carl Daniel David Eric George Henry Hugo Ivan James Kevin "
+            "Leo Lewis Luis Martin Noah Omar Oscar Paul Peter Sam Simon Tom Victor"
+        ).split(),
+    }
+    result = {}
+    for p in h.people:
+        pool = pools[h.facts["person", (p,), "is_female"].value]
+        result[p] = pool.pop(rng.randrange(len(pool)))
+    return result
+
+
+def choose(answers, floors, size, states, rng):
+    """Map home ID to state and question values. Return selected IDs.
+
+    Branch on the tightest unmet requirement. Homes with the same remaining
+    answers and state are interchangeable. Shuffle before grouping for fair
+    tie breaking and take the unused tail in that same random order.
+    """
+    pool = sorted(answers)
+    rng.shuffle(pool)
+    if size < 0 or len(pool) < size:
+        raise ValueError(f"size short by {abs(len(pool) - size)}")
+    hits = {i: frozenset(q for q in floors if answers[i].get(q)) for i in pool}
+    state = {i: answers[i]["state"] for i in pool}
+    best = None
+
+    # A large national pool usually meets every floor in one pass through
+    # the shuffled homes. Only search for trade-offs if the size binds.
+    need = Counter({q: n for q, n in floors.items() if n > 0})
+    seen, picked = set(), []
+    for i in pool:
+        if len(picked) == size or (not need and len(seen) >= states):
+            break
+        if hits[i].isdisjoint(need) and (len(seen) >= states or state[i] in seen):
+            continue
+        picked.append(i)
+        seen.add(state[i])
+        for q in hits[i] & need.keys():
+            need[q] -= 1
+            if not need[q]:
+                del need[q]
+    if not need and len(seen) >= states:
+        used = set(picked)
+        return picked + [i for i in pool if i not in used][: size - len(picked)]
+
+    def search(remaining, need, seen, slots):
+        nonlocal best
+        missing = max(0, states - len(seen))
+        if not need and not missing:
+            return remaining[:slots]
+        counts = Counter(q for i in remaining for q in hits[i] if q in need)
+        available = len({state[i] for i in remaining} - seen)
+        gaps = {q: n - min(slots, counts[q]) for q, n in need.items()}
+        if missing:
+            gaps["states"] = missing - min(slots, available)
+        gap = max(gaps, key=gaps.get)
+        if gaps[gap] > 0:
+            if best is None or gaps[gap] < best[1]:
+                best = gap, gaps[gap]
+            return None
+        candidates = [
+            i
+            for i in remaining
+            if (state[i] not in seen if gap == "states" else gap in hits[i])
+        ]
+        candidates.sort(
+            key=lambda i: (
+                len(hits[i] & need.keys()) + int(missing > 0 and state[i] not in seen)
+            ),
+            reverse=True,
+        )
+        tried = set()
+        for i in candidates:
+            signature = (hits[i], state[i] if missing else None)
+            if signature in tried:
+                continue
+            tried.add(signature)
+            left = {
+                q: n - (q in hits[i]) for q, n in need.items() if n > (q in hits[i])
+            }
+            tail = search(
+                [j for j in remaining if j != i], left, seen | {state[i]}, slots - 1
+            )
+            if tail is not None:
+                return [i, *tail]
+        return None
+
+    result = search(pool, {q: v for q, v in floors.items() if v > 0}, set(), size)
+    if result is None:
+        raise ValueError(f"{best[0]} short by {best[1]}")
+    return result
