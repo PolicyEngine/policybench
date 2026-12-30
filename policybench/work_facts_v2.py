@@ -45,9 +45,9 @@ FACTS: tuple[FactSpec, ...] = (
 )
 ALWAYS = (
     (
-        "Everybody who works for somebody else has one employer during the year, "
-        "a private company with 100 workers unless the job is teaching at a public "
-        "school with 100 workers, and works in the town where the home is.",
+        "Everybody who works for somebody else has one employer during the year, with "
+        "100 workers, in the town where the home is. It is a public school for a "
+        "teacher and a private company for everybody else.",
         {("person", "employer_headcount"): 100},
     ),
     (
@@ -77,6 +77,9 @@ ALWAYS = (
     ),
     ("Nobody is on active military duty.", {("person", "is_military"): False}),
 )
+# States and Census codes of the places that tax wages.
+PHILADELPHIA, SAINT_LOUIS = "42101", "29510"
+KANSAS_CITY, WILMINGTON, YONKERS = ("MO", "38000"), ("DE", "77580"), ("NY", "84000")
 PHILLY = "pa_philadelphia_wage_tax_taxable_wages"
 RESIDENT = "pa_philadelphia_wage_tax_resident"
 KC = "mo_kansas_city_earnings_tax_taxable_earnings"
@@ -203,10 +206,10 @@ def sentences(h, names) -> list[str]:
 
 def engine_inputs(h) -> dict[Key, Value]:
     home = unit_facts(h, "household")[()]
-    county, place = home.get("county_fips"), home.get("place_fips")
+    county, place = home.get("county_fips"), (h.state, home.get("place_fips"))
     inputs = {
-        ("household", (), "in_wilmington"): place == "1077580",
-        ("household", (), "in_yonkers"): place == "3684000",
+        ("household", (), "in_wilmington"): place == WILMINGTON,
+        ("household", (), "in_yonkers"): place == YONKERS,
     }
     for members, row in unit_facts(h, "tax_unit").items():
         inputs["tax_unit", members, TAX] = float(row[TAX])
@@ -226,10 +229,10 @@ def engine_inputs(h) -> dict[Key, Value]:
             MONTHS: row.get(MONTHS, 0),
             # Reported zero otherwise falls back to a state calculation.
             MODELED: 0.0,
-            RESIDENT: county == "42101",
-            PHILLY: values[PAY] if county == "42101" else 0.0,
-            KC: earnings if place == "2938000" else 0.0,
-            LOUIS: earnings if county == "29510" else 0.0,
+            RESIDENT: county == PHILADELPHIA,
+            PHILLY: values[PAY] if county == PHILADELPHIA else 0.0,
+            KC: earnings if place == KANSAS_CITY else 0.0,
+            LOUIS: earnings if county == SAINT_LOUIS else 0.0,
         }
         for key, value in values.items():
             inputs["person", (person,), key] = value

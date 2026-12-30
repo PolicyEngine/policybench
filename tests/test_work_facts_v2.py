@@ -271,8 +271,8 @@ def test_unemployment(paid):
 @pytest.mark.parametrize(
     "state,key,code,reader,expected",
     [
-        ("MO", "place_fips", "2938000", "mo_kansas_city_earnings_tax", 500.0000),
-        ("MO", "place_fips", "2915670", "mo_kansas_city_earnings_tax", 0.0000),
+        ("MO", "place_fips", "38000", "mo_kansas_city_earnings_tax", 500.0000),
+        ("MO", "place_fips", "15670", "mo_kansas_city_earnings_tax", 0.0000),
         ("PA", "county_fips", "42003", "pa_philadelphia_wage_tax", 0.0000),
         # Equal wages each half: 25,000 times (3.74% + 3.735%).
         pytest.param(
@@ -301,17 +301,21 @@ def test_philadelphia_first_half():
 
 
 @pytest.mark.parametrize(
-    "key,code,variable,expected",
+    "state,key,code,variable,expected",
     [
-        ("place_fips", "1077580", "in_wilmington", True),
-        ("place_fips", "3684000", "in_yonkers", True),
-        ("county_fips", "29510", work.LOUIS, 50500.0000),
-        ("place_fips", "2938000", work.KC, 50500.0000),
+        ("DE", "place_fips", "77580", "in_wilmington", True),
+        ("NY", "place_fips", "84000", "in_yonkers", True),
+        ("MO", "county_fips", "29510", work.LOUIS, 50500.0000),
+        ("MO", "place_fips", "38000", work.KC, 50500.0000),
+        # Another state's place with the same five digits.
+        ("PA", "place_fips", "77580", "in_wilmington", False),
+        ("OH", "place_fips", "84000", "in_yonkers", False),
+        ("KS", "place_fips", "38000", work.KC, 0.0000),
     ],
 )
-def test_local_inputs(key, code, variable, expected):
+def test_local_inputs(state, key, code, variable, expected):
     h = home(dict(JOB, self_employment_income=300, sstb_self_employment_income=200))
     facts = dict(h.facts)
     facts["household", (), key] = Fact(code, "assumed")
-    values = work.engine_inputs(replace(h, facts=facts))
+    values = work.engine_inputs(replace(h, state=state, facts=facts))
     assert [v for (_, _, k), v in values.items() if k == variable] == [expected]
