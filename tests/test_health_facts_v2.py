@@ -278,6 +278,13 @@ def test_postpartum():
     assert values["person", ("b",), "under_12_months_postpartum"] is False
 
 
+@pytest.mark.parametrize("key", health.FLAGS)
+def test_severe_disability(key):
+    values = record.engine_inputs(home(row(**{key: True})), (health,))
+    severe = key in ("is_blind", PERMANENT, "is_incapable_of_self_care")
+    assert values["person", ("a",), health.SEVERE] is severe
+
+
 def test_tribe():
     h = home(row(is_tribal_member=True), row())
     values = record.engine_inputs(h, (health,))

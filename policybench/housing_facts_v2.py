@@ -57,6 +57,7 @@ FUELS = {
     "coal_expense": "coal",
     "other_heating_fuel_expense": "other heating fuel",
 }
+INSURANCE = "homeowners_insurance"
 BILLS = {
     POWER: "electricity",
     GAS: "natural gas",
@@ -66,6 +67,7 @@ BILLS = {
     "trash_expense": "trash collection",
     "cooking_fuel_expense": "separate cooking fuel",
     "phone_expense": "phone service",
+    INSURANCE: "insurance on the home",
 }
 FACTS = (
     FactSpec("tenure", "household", "enum", "tenure", "year", choices=tuple(TENURE)),
@@ -173,6 +175,8 @@ def problems(h) -> list[str]:
         for key, allowed in ((RENT, rented), (TAX, owned), (VALUE, owned)):
             if row[key] and not allowed:
                 errors.append(f"{person} has {key} inconsistent with tenure.")
+    if bills[INSURANCE] and not owned:
+        errors.append(f"{who} has {INSURANCE} inconsistent with tenure.")
     if rented and not rent:
         errors.append(f"{who} needs {RENT} for rented tenure.")
     if owned and not any(row[VALUE] for row in people.values()):
@@ -226,7 +230,10 @@ def sentences(h, names) -> list[str]:
     if help_paid := bills[HELP]:
         lines.append(f"The housing authority paid ${help_paid:,} of the rent.")
     if paid := bills[PAY]:
-        lines.append(f"Payments on the main home totaled ${paid:,} including interest.")
+        lines.append(
+            f"Payments on the main home's mortgage came to ${paid:,} in principal and "
+            "interest."
+        )
     for label, (balance, year, interest) in LOANS.items():
         for members, row in returns.items():
             if amount := row[balance]:

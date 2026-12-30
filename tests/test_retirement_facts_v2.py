@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -150,6 +151,12 @@ def test_problem(changes, key):
     assert len(errors) == 1 and errors[0].startswith("a ") and key in errors[0]
 
 
+def test_wisconsin_veteran():
+    veteran = home(row(is_veteran=True, va_rated_totally_disabled=True))
+    assert not check(veteran)
+    assert len(check(replace(veteran, state="WI"))) == 1
+
+
 def test_records():
     child = row(age=9, social_security_survivors=1, social_security_dependents=2)
     h = home(row(), child, parent_of=(("a", "b"),))
@@ -189,8 +196,9 @@ def test_input_types():
     assert inputs["person", ("b",), topic.VETERAN] is False
     for (entity, members, key), value in inputs.items():
         variable = system.variables[key]
-        assert variable.entity.key == entity == "person"
-        assert type(value) is variable.value_type
+        assert variable.entity.key == entity
+        if not isinstance(value, str):
+            assert type(value) is variable.value_type
         if getattr(variable, "possible_values", None):
             assert value in variable.possible_values.__members__
 

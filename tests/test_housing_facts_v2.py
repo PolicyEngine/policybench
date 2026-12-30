@@ -88,7 +88,8 @@ def test_owner():
         "The household owns the home with a mortgage.",
         "Mira's share of the home would sell for $310,000.",
         "Mira paid $4,000 in property tax.",
-        "Payments on the main home totaled $14,000 including interest.",
+        "Payments on the main home's mortgage came to $14,000 in principal and "
+        "interest.",
         "The mortgage for Mira on the main home began in 2020, and its average balance "
         "in 2026 was $200,000.",
         "Mira paid $9,000 in mortgage interest.",
@@ -124,7 +125,7 @@ def test_free_home():
 @pytest.mark.parametrize("spec", FACTS, ids=lambda s: s.name)
 def test_one_change(spec):
     key = spec.name
-    base = LOAN | SECOND if key in LOAN or key in SECOND else RENT
+    base = LOAN | SECOND if key in (*LOAN, *SECOND, housing.INSURANCE) else RENT
     if key == "has_cooling_expense":
         base = base | dict(pre_subsidy_electricity_expense=600)
     if key == "tenure":
@@ -147,6 +148,8 @@ def test_amounts(bills, rent, aid):
     tenant = RENT | dict(pre_subsidy_rent=rent, housing_assistance=min(aid, rent))
     for base in (LOAN | SECOND, tenant):
         h = home(base | bills | dict(spm_unit_energy_subsidy=aid))
+        if base is tenant:
+            h = home(base | bills | {housing.INSURANCE: 0, housing.SUBSIDY: aid})
         assert not check(h)
         amounts = [s.name for s in FACTS if s.kind == "money"]
         expected = Counter(
@@ -175,6 +178,7 @@ BUNDLED = (
         (OWN, "pre_subsidy_rent", 1),
         (RENT, "pre_subsidy_rent", 0),
         (RENT, "real_estate_taxes", 1),
+        (RENT, "homeowners_insurance", 1),
         (RENT, "housing_assistance", 18001),
         (LOAN, "tenure", "RENTED"),
         (LOAN, "mortgage_payments", 8999),
@@ -239,6 +243,15 @@ def test_rent(aid):
     assert bool(sim.calculate("receives_housing_assistance", 2026)[0]) == bool(aid)
     takeup = sim.calculate("takes_up_housing_assistance_if_eligible", 2026)[0]
     assert bool(takeup) == bool(aid)
+
+
+def test_insurance():
+    before, after = home(OWN), home(OWN | dict(homeowners_insurance=1800))
+    assert sentences(after, NAMES)[-1] == (
+        "Bills before any help came to $1,800 for insurance on the home."
+    )
+    costs = [simulation(h).calculate("housing_cost", 2026)[0] for h in (before, after)]
+    assert costs[1] - costs[0] == 1800.0000
 
 
 def test_shelter():
