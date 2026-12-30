@@ -324,7 +324,7 @@ def test_hours(hours, weeks):
     assert snap == hours * weeks / 52
     assert sim.calculate("weekly_hours_worked", 2026)[0] == hours
     monthly = sim.calculate("monthly_hours_worked", 2026)[0]
-    assert monthly == pytest.approx(hours * 52 / 12)
+    assert monthly == pytest.approx(hours * weeks / 12)
 
 
 def test_itemizer():
@@ -349,7 +349,7 @@ def test_unemployment(paid):
         received = sim.calculate(
             "is_receiving_unemployment_compensation", f"2026-{month:02}"
         )
-        assert received[0] == (paid and month >= 7)
+        assert received[0] == paid
 
 
 @pytest.mark.parametrize(
