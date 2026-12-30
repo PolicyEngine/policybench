@@ -458,8 +458,8 @@ def test_hours_in_a_month():
     def answers(weeks):
         h = whole(
             "MD",
-            RENT | POWER,
-            dict(age=25, employment_income=8400, pre_subsidy_rent=9600)
+            {},  # Without costs of the home, SNAP stays below its maximum.
+            dict(age=25, employment_income=8400)
             | dict(weekly_hours_worked=32, weeks_worked=weeks),
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
