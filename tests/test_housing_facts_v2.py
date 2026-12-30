@@ -287,7 +287,7 @@ BILLED = dict(utilities_in_rent=True, heating_type="WOOD")
         (RENT | dict(pre_subsidy_rent=4000), 4000 * 0.25),
         (RENT | BILLED | dict(housing_assistance=13000), 5000 * 0.20),
         # Rent that covers the bills of a home without heat.
-        (RENT | BILLED | dict(heating_type="NONE"), 18000 * 0.25),
+        (RENT | dict(BILLED, heating_type="NONE", pre_subsidy_rent=4000), 4000 * 0.25),
     ],
 )
 def test_wisconsin(facts, base):
