@@ -18,8 +18,8 @@ class Answer:
     words: str
     variables: tuple[str, ...]
     kind: Literal["money", "bool"] = "money"
-    not_in: tuple[str, ...] = ()
     people: Literal["", "everybody", "under 6", "under 20", "mothers and children"] = ""
+    not_in: tuple[str, ...] = ()
 
 
 # Whom a question about a person is asked about. The others can't get the benefit in any
