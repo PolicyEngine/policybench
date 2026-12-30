@@ -358,7 +358,9 @@ def test_light_import():
 
 def test_store(tmp_path, monkeypatch, capsys):
     source = tmp_path / "small.h5"
-    inputs = [rows(person(**WAGES), i=i) for i in range(1, 10)]
+    # Each home has pay of its own, since a second home with one text is left out.
+    pay = "employment_income_before_lsr"
+    inputs = [rows(person(**WAGES | {pay: 41000 + i}), i=i) for i in range(1, 10)]
     with pd.HDFStore(source, mode="w") as db:
         db["household"] = pd.DataFrame([r["household"] for r in inputs])
         db["person"] = pd.DataFrame(
