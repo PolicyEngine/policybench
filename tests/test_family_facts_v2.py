@@ -156,9 +156,11 @@ def test_couple():
 @pytest.mark.parametrize("key", [s.name for s in family.FACTS])
 def test_one_change(key):
     if key in NY:
-        near = ALBANY | dict(place_fips="01000")
-        a = home(row(), location=TROY)
-        b = home(row(), location=TROY | {key: near[key]})
+        # Averill Park is in Troy's county, and a new county needs a home outside.
+        near = ALBANY | dict(place_fips="03320")
+        base = TROY | (dict(place_fips="none") if key == "county_fips" else {})
+        a = home(row(), location=base)
+        b = home(row(), location=base | {key: near[key]})
     elif key == "relation":
         a = home(row(), row("partner"))
         b = home(row(), row("sibling"))
@@ -264,6 +266,18 @@ def test_college_required_only_for_students(key):
         (home(row(), row("aunt or uncle", 23), dependent_of=(("b", "a"),)), "relation"),
         (home(row(age=20), row("sibling", 20), dependent_of=(("b", "a"),)), "age"),
         (home(row(), location=ALBANY | dict(county_fips="36047")), "county_fips"),
+        # Codes of the wrong length, and a village of Albany County seen from Troy's.
+        (home(row(), location=ALBANY | dict(place_fips="001")), "place_fips"),
+        (home(row(), location=ALBANY | dict(county_fips="3601000")), "county_fips"),
+        (home(row(), location=TROY | dict(county_fips="36001")), "place_fips"),
+        (
+            home(
+                row(history="widowed", spouse_death_year=2025),
+                row("grandchild", 8),
+                dependent_of=(("b", "a"),),
+            ),
+            "spouse_death_year",
+        ),
         (home(row(), location=NY | dict(county_fips="36001")), "county_fips"),
         (
             home(row(), row("sibling"), row("cousin", 9), dependent_of=(("c", "b"),)),
@@ -302,6 +316,13 @@ def test_baby():
     assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
 
 
+@pytest.mark.parametrize("state,count", [("WI", 1), ("MA", 1), ("MN", 0)])
+def test_babies_and_tanf(state, count):
+    h = home(row(), row("child", 0), **LINKS)
+    h = Household(h.id, state, h.year, h.people, h.facts, h.parent_of, h.married_to)
+    assert sum("age 0" in error for error in check(h)) == count
+
+
 def test_census_places():
     names = family.census_names()
     assert names["36061"] == "New York County"
@@ -331,6 +352,38 @@ def test_cities(state, county, place, where):
     wrong = dict(h.facts) | {("household", (), "place_fips"): Fact("none", "assumed")}
     alone = state in ("MD", "MO")
     assert bool(check(Household(h.id, state, h.year, h.people, wrong))) == alone
+
+
+@pytest.mark.parametrize(
+    "state,county,place,fits",
+    [
+        ("MD", "24510", "04000", True),
+        ("MD", "24005", "04000", False),  # Baltimore isn't in Baltimore County.
+        ("MO", "29189", "65000", False),  # Nor is St. Louis in St. Louis County.
+        ("DE", "10003", "77580", True),
+        ("DE", "10005", "77580", False),  # Wilmington, and Sussex County
+        ("CT", "09003", "37000", True),  # Hartford
+        ("CT", "09110", "37000", False),  # The engine doesn't have the regions.
+        ("NV", "32510", "09700", True),
+        ("NV", "32510", "510", False),
+    ],
+)
+def test_places_and_counties(state, county, place, fits):
+    code = dict(county_fips=county, place_fips=place, zip_code="20001")
+    h = home(row(), location=code)
+    h = Household(h.id, state, h.year, h.people, h.facts)
+    assert (not check(h)) == fits
+
+
+def test_counties_are_the_engines():
+    from policyengine_us.tools.geography.county_helpers import (
+        load_county_fips_dataset,
+    )
+
+    table = load_county_fips_dataset()
+    known = dict(zip(table["county_fips"], table["county_name"], strict=True))
+    ours = {k: v for k, v in family.census_names().items() if len(k) == 5}
+    assert ours.items() <= known.items()
 
 
 def test_input_types():

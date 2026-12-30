@@ -245,6 +245,35 @@ def test_rent(aid):
     assert bool(takeup) == bool(aid)
 
 
+@pytest.mark.parametrize(
+    "state,first,second,count",
+    [
+        ("KS", dict(age=33), dict(age=2, relation="child"), 0),
+        ("KS", dict(age=33), dict(age=2, relation="niece or nephew"), 1),
+        ("SD", dict(age=70), dict(age=2, relation="child"), 1),
+        ("KS", dict(age=33), dict(age=70, relation="unrelated"), 0),
+        ("TX", dict(age=70), dict(age=2, relation="grandchild"), 0),
+    ],
+)
+def test_shared_home(state, first, second, count):
+    h = home(OWN, {}, state)
+    people = {("a",): first, ("b",): second}
+    facts = {
+        ("person", p, key): Fact(value, "assumed")
+        for p, row in people.items()
+        for key, value in row.items()
+    }
+    one = {
+        ("tax_unit", ("a", "b"), key): fact
+        for (entity, members, key), fact in h.facts.items()
+        if entity == "tax_unit" and members == ("a",)
+    }
+    rest = {key: fact for key, fact in h.facts.items() if key[0] != "tax_unit"}
+    claims = (("b", "a"),) if second["age"] < 19 else ()
+    facts |= rest | one if claims else h.facts
+    assert len(check(replace(h, facts=facts, dependent_of=claims))) == count
+
+
 def test_insurance():
     before, after = home(OWN), home(OWN | dict(homeowners_insurance=1800))
     assert sentences(after, NAMES)[-1] == (

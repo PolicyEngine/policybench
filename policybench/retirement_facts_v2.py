@@ -23,6 +23,10 @@ ACTIVE = "ira_active_participant"
 HISTORY = "marital_history"
 WISCONSIN = "wi_veterans_property_tax_credit_"
 IRA = ("traditional_ira_contributions", "roth_ira_contributions")
+PRETAX = (
+    "health_savings_account_payroll_contributions",
+    "pre_tax_health_insurance_premiums",
+)
 PLAN = ("traditional_401k_contributions", "roth_401k_contributions")
 # No pension for low-income veterans. The engine takes $20 a month off it for SSI, and
 # SSA doesn't (secure.ssa.gov/poms.nsf/lnx/0500830302, section B.1).
@@ -137,6 +141,15 @@ def _worker(facts):
     return facts.get(RETIRE) or facts.get(DISABILITY)
 
 
+def _compensation(row):
+    """What section 219 lets a person put into an IRA, for a couple together. A tenth
+    is more than the half of the self-employment tax that it takes off."""
+    taken = (PLAN[0], *PRETAX)
+    pay = row["employment_income"] - sum(row.get(key, 0) for key in taken)
+    own = sum(row[key] for key in EARNED if key != "employment_income")
+    return max(pay, 0) + own * 9 // 10
+
+
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     people = person_facts(h)
@@ -180,8 +193,10 @@ def problems(h) -> list[str]:
         if plan and row.get(ACTIVE) is False:
             errors.append(f"{person} needs {ACTIVE} for {' and '.join(PLAN)}.")
         earners = [row] + ([people[spouse]] if spouse else [])
-        if ira and all(k in r and r[k] <= 0 for r in earners for k in EARNED):
-            errors.append(f"{person} lacks earnings for {' and '.join(IRA)}.")
+        if ira and all(k in r for r in earners for k in EARNED):
+            paid = sum(r.get(k, 0) for r in earners for k in IRA)
+            if paid > sum(map(_compensation, earners)):
+                errors.append(f"{person} lacks earnings for {' and '.join(IRA)}.")
         # gov/irs/gross_income/retirement_contributions: limit/{ira,401k}.yaml,
         # catch_up/age_threshold.yaml and catch_up/limit/{ira,k401}.yaml.
         if age is not None:

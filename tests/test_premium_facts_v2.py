@@ -26,6 +26,7 @@ AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
 MEDICARE = "medicare_part_b_premium"
 MONTHS = "months_receiving_social_security_disability"
 OWN = "self_employment_income"
+SERVICE = "sstb_self_employment_income"
 PARTNER = "partnership_self_employment_net_earnings"
 NAMES = {"a": "Maya", "b": "June", "c": "Luke"}
 
@@ -377,6 +378,7 @@ def test_who_paid_for_medicare():
         (row("marketplace", **{AFTER: 9, PARTNER: 5}), row("none"), "CA", True),
         (row("marketplace", **{AFTER: 9, OWN: 5}), row("none"), "CA", False),
         (row("business", **{AFTER: 9, OWN: 5, PARTNER: 5}), row("none"), "CA", True),
+        (row("business", **{AFTER: 9, OWN: 5, SERVICE: 5}), row("none"), "CA", True),
     ],
 )
 def test_homes_the_engine_cannot_take(first, second, state, refused):
@@ -388,7 +390,7 @@ def test_homes_the_engine_cannot_take(first, second, state, refused):
     "work,business",
     [
         ({}, "UNSPECIFIED"),
-        ({OWN: 5, "sstb_self_employment_income": 5}, "SCHEDULE_C"),
+        ({OWN: 5, SERVICE: 5}, "SCHEDULE_C"),
         ({PARTNER: 5}, "PARTNERSHIP"),
         ({"s_corp_shareholder_medicare_wages": 5}, "S_CORPORATION"),
         ({OWN: 5, PARTNER: 5}, "UNSPECIFIED"),
