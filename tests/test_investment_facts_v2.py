@@ -28,6 +28,7 @@ from policybench.investment_facts_v2 import (
 )
 
 NAMES = {"a": "Ada", "b": "Ben", "c": "Cal"}
+SERVICE = "sstb_self_employment_activity"
 AMOUNTS = [spec.name for spec in topic.FACTS if spec.kind == "money"]
 # The engine takes amounts by category but has no occupation or source text.
 WORDS = {
@@ -75,18 +76,18 @@ def test_saver():
 def test_businesses():
     h = home(
         row(sstb_self_employment_income=3000, sstb_self_employment_activity="a lawyer"),
-        row(partnership_income=-450, partnership_activity="printing"),
+        row(partnership_income=450, partnership_activity="printing"),
         married=True,
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Ada made $3,000 working independently as a lawyer.",
-        "Ben lost $450 from a partnership in printing.",
+        "Ben made $450 from a partnership in printing.",
     ]
     values = inputs(h)
     assert values["person", ("a",), "is_self_employed"] is True
     assert values["person", ("b",), "is_self_employed"] is False
-    assert values["person", ("b",), "passive_partnership_s_corp_income"] == -450
+    assert values["person", ("b",), "passive_partnership_s_corp_income"] == 450
 
 
 def test_prize():
@@ -161,12 +162,23 @@ def test_missing(spec):
         (BDC, {OTHER: 1, BDC: 2}),
         (
             EARNINGS,
-            {PARTNER: 2, EARNINGS: 3, WORKS: True, "partnership_activity": "art"},
+            {PARTNER: 2, EARNINGS: 3, WORKS: True, "partnership_activity": "printing"},
         ),
-        (EARNINGS, {PARTNER: 2, EARNINGS: 1, "partnership_activity": "art"}),
+        (EARNINGS, {PARTNER: 2, EARNINGS: 1, "partnership_activity": "printing"}),
         (WORKS, {WORKS: True}),
         (SHAREHOLDER, {SHAREHOLDER: -1}),
         *((k, {k: 1}) for k in (WAGES, PROPERTY)),
+        ("rental_income", {"rental_income": -1}),
+        *((k, {k: -1, "partnership_activity": "printing"}) for k in (PARTNER, COMPANY)),
+        *(
+            (kind, {income: 1, kind: word})
+            for income, kind, word in (
+                ("self_employment_income", "self_employment_activity", "a lawyer"),
+                ("self_employment_income", "self_employment_activity", "a farmer"),
+                (topic.SERVICE, "sstb_self_employment_activity", "a baker"),
+                (topic.MISC, "miscellaneous_income_source", "an estate"),
+            )
+        ),
         *(
             (
                 k,
@@ -186,6 +198,11 @@ def test_problem(key, changes):
     errors = check(home(row(**changes)))
     assert len(errors) == 1 and errors[0].startswith(("a ", "person ('a',) "))
     assert key in errors[0]
+
+
+def test_the_word_decides_what_the_work_is():
+    kinds = [set(topic.KINDS[key]) for key in ("self_employment_activity", SERVICE)]
+    assert not kinds[0] & kinds[1]
 
 
 def test_shareholder():
