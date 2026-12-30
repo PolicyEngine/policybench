@@ -216,10 +216,8 @@ def main(folder):
         "loan_share": entry([0.2, 0.8], f"what is owed over the value, {CHOICE}"),
         "phone": entry(
             552,
-            "12 times the median of the states' telephone allowances for SNAP, fiscal "
-            "year 2027, in policyengine-us 2.276.19",
-            None,
-            "2026-10-01",
+            "$46 a month, near what most states allow for a telephone in SNAP, "
+            f"{CHOICE}",
         ),
         "new_car": entry(
             0.146, f"share of car loan interest that qualifies, {NATIONAL}"

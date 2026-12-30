@@ -280,7 +280,7 @@ def _family(f, r, head, a, rng):
         ]
         f["marital_history"] = _observed(history, "A_MARITL")
         if history == "divorced":
-            span = min(age - 19, a["history_years"]["divorce"])
+            span = min(max(1, age - 19), a["history_years"]["divorce"])
             f["divorce_year"] = _assume(
                 2026 - rng.randrange(span), "recent divorce since age 20"
             )
@@ -476,9 +476,18 @@ def _insurance(h, people, facts, deposits, a, rng):
             # Any amount but zero, which would say that the state pays it.
             f[premium.MEDICARE] = _assume(1, "pending engine estimate")
     members = {f("plan_holder") for f in facts.values() if "plan_holder" in f}
+    spouses = {x: y for pair in h.married_to for x, y in (pair, pair[::-1])}
     for p, f in facts.items():
-        limit = a["savings"]["family" if p in members else "self"]
+        # Spouses share the limit if either's plan covers a family.
+        family = p in members or spouses.get(p) in members
+        limit = a["savings"]["family" if family else "self"]
         limit += a["savings"]["extra"] if f("age") >= 55 else 0
+        if family and p in spouses:
+            other = facts[spouses[p]]
+            limit -= sum(
+                other(k) for k in (health.DEPOSITS, health.PAYROLL) if k in other
+            )
+            limit = max(0, limit)
         free = premium.MEDICARE not in f and f("other_coverage") == "none"
         if free and deposits.get(p) and f("coverage") in premium.PLANS:
             f[health.PLAN] = _assume(True, "health savings on the tax return")
@@ -530,7 +539,14 @@ def _home_and_loan(h, first, people, taxes, local, a, rng):
     ):
         value = sum(f(housing.VALUE) for f in people.values())
         loan = _money(round(value * rng.uniform(*a["loan_share"]), -3))
-        start, percent = rng.choice(list(a["mortgage_rates"].items()))
+        years = [
+            (start, percent)
+            for start, percent in a["mortgage_rates"].items()
+            if owner("age") - (h.year - int(start)) >= 18
+        ]
+        if not years:
+            raise LeftOut("too young for a mortgage")
+        start, percent = rng.choice(years)
         t = next(t for members, t in taxes.items() if h.people[0] in members)
         rule = "mortgage in SPM_TENMORTSTATUS"
         t[balance] = _assume(loan, f"{rule}, share of the value")

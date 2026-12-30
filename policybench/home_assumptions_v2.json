@@ -485,7 +485,7 @@
   "retirement": {"source": "Notice 2025-67, limits for 2026", "url": "https://www.irs.gov/pub/irs-drop/n-25-67.pdf", "date": "2025-11-13", "value": {"ira":7500,"older_ira":8600,"plan":24500,"catchup":8000,"enhanced":11250}},
   "mortgage_rates": {"source": "Freddie Mac, Primary Mortgage Market Survey, 30-year loans, average of each year", "url": "https://www.freddiemac.com/pmms", "date": "2026-12-24", "value": {"2012":0.0366,"2013":0.0398,"2014":0.0417,"2015":0.0385,"2016":0.0365,"2017":0.0399,"2018":0.0454,"2019":0.0394,"2020":0.0311,"2021":0.0296,"2022":0.0534,"2023":0.0681,"2024":0.0672}},
   "loan_share": {"source": "what is owed over the value, a choice, not a measurement", "url": null, "date": null, "value": [0.2,0.8]},
-  "phone": {"source": "12 times the median of the states' telephone allowances for SNAP, fiscal year 2027, in policyengine-us 2.276.19", "url": null, "date": "2026-10-01", "value": 552},
+  "phone": {"source": "$46 a month, near what most states allow for a telephone in SNAP, a choice, not a measurement", "url": null, "date": null, "value": 552},
   "new_car": {"source": "share of car loan interest that qualifies, worked out from the national file that the homes come from", "url": null, "date": null, "value": 0.146},
   "asset_yields": {"source": "interest over accounts and dividends over stocks, worked out from the national file that the homes come from; bonds like accounts, and 12 years of rent for a property, are a choice, not a measurement", "url": null, "date": null, "value": {"bank_account_assets":0.046,"bond_assets":0.046,"stock_assets":0.032,"household_rental_property_equity":0.08333333333333333}},
   "state_income_tax": {"source": "policyengine-us, for each home", "url": null, "date": null, "value": {}},

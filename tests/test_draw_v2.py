@@ -975,6 +975,15 @@ def test_the_survey_says_who_has_a_mortgage(status):
         assert 2500 <= bills[h.people]["homeowners_insurance"] <= 2509
 
 
+def test_a_young_owner_with_a_mortgage():
+    data = rows(person(SPM_TENMORTSTATUS=1, age=25))
+    data["household"]["H_TENURE"] = 1
+    # The test's one year is 2018, when the owner was 17.
+    with pytest.raises(LeftOut) as stopped:
+        complete(data)
+    assert stopped.value.reason == "too young for a mortgage"
+
+
 def test_a_tenant_without_a_mortgage():
     data = rows(person(pre_subsidy_rent=9000, home_mortgage_interest=900))
     data["household"]["H_TENURE"] = 2
@@ -998,6 +1007,21 @@ def test_bills_come_from_the_brackets():
         assert (bills["phone_expense"], bills["trash_expense"]) == (500, 80)
         for other in ("gas_expense", "wood_expense", "bottled_gas_expense"):
             assert bool(bills[other]) == (other == key)
+
+
+def test_spouses_share_the_limit_for_health_savings():
+    """The first has a family's plan and the return's 8,000, which is the limit here."""
+    data = rows(
+        person(A_MARITL=1, A_SPOUSE=2, NOW_OWNGRP=1, **WAGES),
+        person(2, 36, 4, "SPOUSE", A_MARITL=1, A_SPOUSE=1, NOW_OWNGRP=1, **WAGES),
+        person(3, 6, 5, "DEPENDENT", parent_1_id=1, parent_2_id=2, NOW_GRP=1),
+    )
+    data["tax_unit"][0]["health_savings_account_ald"] = 9999
+    for seed in range(9):
+        people = person_facts(record(data, A, random.Random(seed)))
+        kinds = ("deposits", "payroll_contributions")
+        saved = [people[i][f"health_savings_account_{k}"] for i in "12" for k in kinds]
+        assert sum(saved) == 8000
 
 
 @pytest.mark.parametrize(
