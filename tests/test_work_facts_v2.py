@@ -205,6 +205,43 @@ def test_problem(row, key):
     assert len(errors) == 1 and errors[0].startswith("b ") and key in errors[0]
 
 
+CLAIMED = dict(JOB, age=17, employment_income=9000)
+
+
+@pytest.mark.parametrize(
+    "row,where,count",
+    [
+        (CLAIMED, {}, 0),
+        (CLAIMED | {"employment_income": 16001}, {}, 1),
+        (CLAIMED | {"age": 30}, {}, 1),
+        (CLAIMED | {"age": 30, "employment_income": 5000}, {}, 0),
+        (CLAIMED | {"age": 20, "schooling": "college full time"}, {}, 0),
+        (CLAIMED | {"long_term_capital_gains": -1}, {}, 1),
+        (CLAIMED | {"taxable_interest_income": 1}, {}, 1),
+        (CLAIMED, dict(state="AL"), 1),
+        (CLAIMED, dict(state="MO", place_fips="38000"), 1),
+        (CLAIMED, dict(state="MO", county_fips="29510"), 1),
+        (CLAIMED, dict(state="MO", place_fips="15670"), 0),
+    ],
+)
+def test_claimed(row, where, count):
+    place = dict(where)
+    h = home(JOB, row, state=place.pop("state", "VA"))
+    facts = dict(h.facts)
+    facts |= {("household", (), k): Fact(v, "assumed") for k, v in place.items()}
+    assert len(check(replace(h, facts=facts, dependent_of=(("b", "a"),)))) == count
+
+
+@pytest.mark.parametrize(
+    "county,profit,count",
+    [("36119", 50001, 1), ("36119", 50000, 0), ("36001", 50001, 0)],
+)
+def test_new_york_commuter_tax(county, profit, count):
+    h = home(dict(JOB, self_employment_income=profit), state="NY")
+    facts = {**h.facts, ("household", (), "county_fips"): Fact(county, "assumed")}
+    assert len(check(replace(h, facts=facts))) == count
+
+
 def test_input_types():
     inputs = households.engine_inputs(home(dict(JOB, **TIPS), {}), (work,))
     from policyengine_us.system import system
