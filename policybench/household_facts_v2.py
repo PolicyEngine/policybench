@@ -174,7 +174,8 @@ STATES = (
 ).split()
 
 
-def check(h: Household) -> list[str]:
+def check(h: Household, topics=None) -> list[str]:
+    """Every problem in the record. A topic's own tests pass that topic alone."""
     errors = []
     people = set(h.people)
     if not people or len(people) != len(h.people):
@@ -239,6 +240,6 @@ def check(h: Household) -> list[str]:
         elif spec and (error := value_error(spec, fact.value)):
             errors.append(f"{path}: {error}.")
     if not errors:
-        for topic in TOPICS:
+        for topic in TOPICS if topics is None else topics:
             errors.extend(topic.problems(h))
     return errors

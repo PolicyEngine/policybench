@@ -11,10 +11,19 @@ MEDICINE = "over_the_counter_health_expenses"
 SHARE = "employer_contribution_to_health_insurance_premiums_category"
 AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
 PLANS = {
-    "job": "{name}'s job covers {members} all year.",
-    "former": "{name}'s former employer covers {members} all year.",
-    "direct": "{name} bought a plan directly covering {members} all year.",
-    "business": "{name}'s own business covers {members} all year.",
+    "job": "{name}'s job provides health insurance for {members} all year.",
+    "former": "{name}'s former employer provides health insurance for {members} all "
+    "year.",
+    "business": "{name}'s own business provides health insurance for {members} all "
+    "year.",
+    "direct": "{name} bought health insurance that covers {members} all year.",
+}
+# Nobody in the home holds a plan that covers the person.
+OTHERS = {
+    "outside": "The job of somebody who lives elsewhere provides health insurance for "
+    "{name} all year.",
+    "none": "{name} has no health insurance that somebody bought or that comes with a "
+    "job or a business.",
 }
 FACTS: tuple[FactSpec, ...] = (
     FactSpec(
@@ -23,7 +32,7 @@ FACTS: tuple[FactSpec, ...] = (
         "enum",
         "plan",
         "year",
-        choices=(*PLANS, "member", "none"),
+        choices=(*PLANS, "member", *OTHERS),
     ),
     FactSpec("plan_holder", "person", "text", "person ID", "year"),
     *(FactSpec(name, "person", "money", "USD", "year", 0) for name in AMOUNTS),
@@ -79,11 +88,8 @@ def sentences(h, names) -> list[str]:
         if plan == "member":
             continue
         name = names[person]
-        if plan == "none":
-            lines.append(
-                f"{name} has no health plan through a job, a business "
-                "or direct purchase."
-            )
+        if plan in OTHERS:
+            lines.append(OTHERS[plan].format(name=name))
             continue
         members = [name] + [
             names[p] for p, row in people.items() if row.get("plan_holder") == person
@@ -101,14 +107,15 @@ def sentences(h, names) -> list[str]:
             lines.append(f"{name} paid {_join(payments)} for the plan.")
     for person, facts in people.items():
         for key, label in (
-            (CARE, "medical care after reimbursements"),
+            (CARE, "medical care, after reimbursements,"),
             (SUPPLIES, "medical supplies bought without a prescription"),
             (MEDICINE, "nonprescription medicine"),
         ):
             if amount := facts[key]:
                 lines.append(f"{names[person]}'s {label} cost ${amount:,}.")
     lines.append(
-        "Nobody in the home paid for any other health insurance or medical care."
+        "Nobody in the home paid for any other private health insurance or medical "
+        "care."
     )
     return lines
 
@@ -123,13 +130,14 @@ def engine_inputs(h) -> dict[Key, Value]:
         if facts[EMPLOYER]:
             share = "SOME" if facts[BEFORE] or facts[AFTER] else "ALL"
         values = {
-            "has_esi": plan in ("job", "former"),
+            "has_esi": plan in ("job", "former", "outside"),
             SHARE: share,
             EMPLOYER: float(facts[EMPLOYER]),
             BEFORE: float(facts[BEFORE]),
-            AFTER: float(facts[AFTER]),
+            # The deduction for the self-employed reads this total alone. Elsewhere it
+            # would replace the component below and Medicare's premium with it.
+            AFTER: float(facts[AFTER]) if plan == "business" else 0.0,
             # SPM reads the residual, while Ohio and Montana read the component.
-            # Readers of both the direct total and component select one.
             "other_health_insurance_premiums": float(facts[AFTER]),
             "health_insurance_premiums_without_medicare_part_b": float(facts[AFTER]),
             CARE: float(facts[CARE] + facts[SUPPLIES]),

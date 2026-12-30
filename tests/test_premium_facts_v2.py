@@ -7,7 +7,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from policybench.household_facts_v2 import Fact, Household, check
+from policybench import household_facts_v2, premium_facts_v2
+from policybench.household_facts_v2 import Fact, Household
 from policybench.premium_facts_v2 import FACTS, engine_inputs, sentences
 
 EMPLOYER = "employer_sponsored_insurance_premiums"
@@ -19,7 +20,13 @@ MEDICINE = "over_the_counter_health_expenses"
 SHARE = "employer_contribution_to_health_insurance_premiums_category"
 AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
 NAMES = {"a": "Maya", "b": "June", "c": "Luke"}
-CLOSE = "Nobody in the home paid for any other health insurance or medical care."
+CLOSE = (
+    "Nobody in the home paid for any other private health insurance or medical care."
+)
+
+
+def check(h):
+    return household_facts_v2.check(h, (premium_facts_v2,))
 
 
 def row(plan, **changes):
@@ -43,11 +50,11 @@ def test_family():
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "Maya's job covers Maya and June all year.",
+        "Maya's job provides health insurance for Maya and June all year.",
         "The employer paid $5,400 for the plan on top of Maya's wages.",
         "Maya paid $1,200 out of pay before tax and $600 with money already "
         "taxed for the plan.",
-        "June's medical care after reimbursements cost $350.",
+        "June's medical care, after reimbursements, cost $350.",
         CLOSE,
     ]
     values = engine_inputs(h)
@@ -60,9 +67,9 @@ def test_two_plans():
     h = home(row("former", **{EMPLOYER: 2400}), row("business", **{AFTER: 950}))
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "Maya's former employer covers Maya all year.",
+        "Maya's former employer provides health insurance for Maya all year.",
         "The employer paid $2,400 for the plan.",
-        "June's own business covers June all year.",
+        "June's own business provides health insurance for June all year.",
         "June paid $950 with money already taxed for the plan.",
         CLOSE,
     ]
@@ -76,13 +83,25 @@ def test_direct():
     h = home(row("direct", **{AFTER: 780}), row("none", **{SUPPLIES: 30, MEDICINE: 8}))
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "Maya bought a plan directly covering Maya all year.",
+        "Maya bought health insurance that covers Maya all year.",
         "Maya paid $780 with money already taxed for the plan.",
-        "June has no health plan through a job, a business or direct purchase.",
+        "June has no health insurance that somebody bought or that comes with a job or "
+        "a business.",
         "June's medical supplies bought without a prescription cost $30.",
         "June's nonprescription medicine cost $8.",
         CLOSE,
     ]
+
+
+def test_plan_from_elsewhere():
+    h = home(row("outside"))
+    assert not check(h)
+    assert sentences(h, NAMES) == [
+        "The job of somebody who lives elsewhere provides health insurance for Maya "
+        "all year.",
+        CLOSE,
+    ]
+    assert engine_inputs(h)["person", ("a",), "has_esi"] is True
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in FACTS])
@@ -113,8 +132,8 @@ def test_amounts(amounts):
     assert values[EMPLOYER] == amounts[EMPLOYER]
     assert values[BEFORE] == amounts[BEFORE]
     # Sum each alternative representation separately, as the readers do.
+    assert values[AFTER] == 0
     for key in (
-        AFTER,
         "other_health_insurance_premiums",
         "health_insurance_premiums_without_medicare_part_b",
     ):
@@ -141,6 +160,9 @@ def test_missing(key):
         ("direct", BEFORE),
         ("business", BEFORE),
         ("none", AFTER),
+        ("outside", EMPLOYER),
+        ("outside", BEFORE),
+        ("outside", AFTER),
         ("member", EMPLOYER),
         ("member", BEFORE),
         ("member", AFTER),
@@ -183,12 +205,15 @@ def test_input_types():
             assert type(value) is variable.value_type
 
 
-def simulation(h):
+def simulation(h, **more):
     from policyengine_us import Simulation
 
     assert not check(h)
     person = {key: {2026: value} for (_, _, key), value in engine_inputs(h).items()}
-    person.update(age={2026: 38}, employment_income={2026: 60000})
+    person.update(
+        {key: {2026: v} for key, v in {"employment_income": 60000, **more}.items()}
+    )
+    person.setdefault("age", {2026: 38})
     if h.facts["person", ("a",), "coverage"].value == "business":
         person["is_self_employed"] = {2026: True}
         person["self_employment_income"] = {2026: 15000}
@@ -226,6 +251,19 @@ def test_after_tax(reader):
     plan = "business" if reader.startswith("self_employed") else "job"
     sim = simulation(home(row(plan, **{AFTER: 3000})))
     assert sim.calculate(reader, 2026)[0] == pytest.approx(3000)
+
+
+def test_medicare_premium_counts_beside_a_plan_of_ones_own():
+    reader = "medical_expense_health_insurance_premiums"
+
+    def total(plan):
+        sim = simulation(
+            home(plan), age=70, employment_income=0, medicare_part_b_premium=2400
+        )
+        return sim.calculate(reader, 2026)[0]
+
+    assert total(row("none")) == pytest.approx(2400)
+    assert total(row("direct", **{AFTER: 3000})) == pytest.approx(5400)
 
 
 @pytest.mark.parametrize(
