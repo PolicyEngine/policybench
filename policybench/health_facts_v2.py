@@ -177,6 +177,8 @@ def problems(h) -> list[str]:
                 errors.append(f"{person} needs a {PLAN} for health savings.")
             if other in COVERAGE:
                 errors.append(f"{person} has other_coverage alongside health savings.")
+            if (age or 0) >= 65 or row.get(MONTHS, 0) >= 24:
+                errors.append(f"{person} has Medicare alongside health savings.")
             cap = 8750 if plan == "family" else 4400
             if age is None or age >= 55:
                 cap += 1000
@@ -200,10 +202,8 @@ def sentences(h, names) -> list[str]:
             lines.append(f"{name} is pregnant and expects {babies}.")
         since = row["months_since_birth"]
         if since < 12:
-            when = {0: "this month", 1: "one month ago"}.get(
-                since, f"{since} months ago"
-            )
-            lines.append(f"{name} last gave birth {when}.")
+            span = ("less than a month", "one month", f"{since} months")[min(since, 2)]
+            lines.append(f"On January 1, 2026, {name} had given birth {span} before.")
         if months := row[MONTHS]:
             span = "one month" if months == 1 else f"{months} months"
             lines.append(

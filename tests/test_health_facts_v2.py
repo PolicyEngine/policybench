@@ -96,7 +96,7 @@ def test_baby():
     assert sentences(h, NAMES) == [
         "Rae is breastfeeding.",
         "Rae is a member of a federally recognized tribe.",
-        "Rae last gave birth one month ago.",
+        "On January 1, 2026, Rae had given birth one month before.",
         "Leo has a condition that severely limits everyday activities for at "
         "least a year.",
         "Leo has health coverage through the Indian Health Service.",
@@ -182,6 +182,8 @@ def test_parent(wrong, change):
         ({PLAN: "self", DEPOSITS: 1, "other_coverage": "tricare"}, "other_coverage"),
         ({PLAN: "self", PAYROLL: 1, DEPOSITS: 4400, "age": 54}, PLAN),
         ({PLAN: "family", DEPOSITS: 9751, "age": 55}, PLAN),
+        ({PLAN: "self", PAYROLL: 1, "age": 65}, "Medicare"),
+        ({PLAN: "self", DEPOSITS: 1, MONTHS: 24}, "Medicare"),
     ],
 )
 def test_contradiction(change, key):
