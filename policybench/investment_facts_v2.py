@@ -114,6 +114,26 @@ ALWAYS = (
     ),
     ("Whoever rents out property has hired somebody to run it.", {}),
     (
+        "Nobody gambled, had a debt forgiven, or had income from another country or a "
+        "United States territory.",
+        {
+            ("person", "gambling_winnings"): 0.0,
+            ("person", "gambling_losses"): 0.0,
+            ("person", "debt_relief"): 0.0,
+            ("tax_unit", "puerto_rico_income"): 0.0,
+            ("tax_unit", "specified_possession_income"): 0.0,
+            ("tax_unit", "foreign_housing_exclusion"): 0.0,
+        },
+    ),
+    (
+        "Nobody saved in a college savings plan or an ABLE account.",
+        {
+            ("person", "investment_in_529_plan_indv"): 0.0,
+            ("person", "count_529_contribution_beneficiaries"): 0,
+            ("person", "able_contributions_person"): 0.0,
+        },
+    ),
+    (
         "People who run a farm do its work themselves, and people who rent out "
         "farmland don't help to farm it.",
         {},
@@ -170,15 +190,6 @@ def sentences(h, names) -> list[str]:
             lines.append(
                 template.format(n=names[person], a=amount, result=result, **row)
             )
-    lines.append(
-        "Nobody in the home had any other investment, business, farm, rental, "
-        "trust, estate or miscellaneous income or losses, business payroll "
-        "or costs for equipment and buildings."
-    )
-    lines.append(
-        "Except as stated, nobody in the home worked in a partnership or "
-        "corporation as an owner."
-    )
     return lines
 
 

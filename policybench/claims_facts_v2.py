@@ -43,6 +43,8 @@ ALWAYS = (
             "person",
             False,
             "is_enrolled_in_ccdf",
+            "has_chip_health_coverage_at_interview",
+            "has_medicaid_health_coverage_at_interview",
             "receives_medicaid",
             "receives_ssi",
             "receives_wic",
@@ -55,6 +57,22 @@ ALWAYS = (
             "receives_tanf",
             "was_calworks_recipient",
         ),
+    ),
+    (
+        "Nobody gets general assistance in cash from a state or a county.",
+        {
+            ("person", "general_assistance"): 0.0,
+            ("spm_unit", "ny_safety_net_assistance"): 0.0,
+        },
+    ),
+    (
+        "Nobody got the premium tax credit in advance, and nobody owes money for an "
+        "earlier year's taxes.",
+        {
+            ("person", "aca_advance_ptc_paid_on_eligible_estimate"): False,
+            ("tax_unit", "excess_advance_ptc_repayment"): 0.0,
+            ("tax_unit", "recapture_of_investment_credit"): 0.0,
+        },
     ),
     (
         "A health worker found that everybody who is pregnant, gave birth in the past "

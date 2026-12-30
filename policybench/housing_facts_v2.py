@@ -87,8 +87,8 @@ ALWAYS = (
         },
     ),
     (
-        "All property tax is for the home the family lives in, which is taxed as "
-        "a main home.",
+        "Property tax that is listed is for the home that the household lives in, "
+        "which is taxed as a main home.",
         {},
     ),
     (
@@ -98,6 +98,17 @@ ALWAYS = (
             ("tax_unit", "mn_renters_credit_property_tax_exempt"): False,
             ("tax_unit", "nd_renters_refund_property_tax_exempt"): False,
             ("tax_unit", "mn_renters_credit_qualifying_crp"): True,
+        },
+    ),
+    (
+        "Nobody paid for solar panels, batteries, heat pumps or other work that saves "
+        "energy at home.",
+        {
+            ("tax_unit", "solar_electric_property_expenditures"): 0.0,
+            ("tax_unit", "solar_water_heating_property_expenditures"): 0.0,
+            ("tax_unit", "geothermal_heat_pump_property_expenditures"): 0.0,
+            ("tax_unit", "small_wind_energy_property_expenditures"): 0.0,
+            ("tax_unit", "qualified_battery_storage_technology_expenditures"): 0.0,
         },
     ),
     (
@@ -150,6 +161,9 @@ def problems(h) -> list[str]:
     owned = home["tenure"].startswith("OWNED")
     mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"
     rent = sum(row[RENT] for row in people.values())
+    equity = home.get("household_other_real_estate_equity", 1)
+    if any(row[LOANS["second"][0]] for row in returns.values()) and not equity:
+        errors.append(f"{who} needs other real estate for a second home.")
     for person, row in people.items():
         for key, allowed in ((RENT, rented), (TAX, owned), (VALUE, owned)):
             if row[key] and not allowed:
@@ -163,7 +177,7 @@ def problems(h) -> list[str]:
     for label, (balance, year, interest) in LOANS.items():
         for members, row in returns.items():
             group = listed(members)
-            if bool(row[balance]) != bool(row[year]) or row[year] > h.year:
+            if bool(row[balance]) != bool(row[year]) or row[year] >= h.year:
                 errors.append(f"{group} has invalid {year} for {balance}.")
             if bool(row[balance]) != any(people[p][interest] for p in members):
                 errors.append(f"{group} has inconsistent {balance} and {interest}.")
@@ -214,7 +228,7 @@ def sentences(h, names) -> list[str]:
                 payers = listed(names[p] for p in members if people[p][interest])
                 lines.append(
                     f"The mortgage for {payers} on the {label} home began in "
-                    f"{row[year]} and has a balance of ${amount:,}."
+                    f"{row[year]}, and its average balance in {h.year} was ${amount:,}."
                 )
                 if label == "second":
                     lines.append("The second home is for personal use only.")
@@ -222,7 +236,8 @@ def sentences(h, names) -> list[str]:
                     if cost := people[p][interest]:
                         lines.append(f"{names[p]} paid ${cost:,} in mortgage interest.")
     if home["utilities_in_rent"]:
-        lines.append("Rent covers heat, electricity, gas and water.")
+        heat = "" if bills["heating_type"] == "NONE" else "heat, "
+        lines.append(f"Rent covers {heat}electricity, gas and water.")
     fuel = HEAT[bills["heating_type"]]
     lines.append(
         f"The main heat source is {fuel}." if fuel else "The home is unheated."
@@ -234,10 +249,6 @@ def sentences(h, names) -> list[str]:
         lines.append(f"Bills before any help came to {listed(costs)}.")
     if aid := bills[SUBSIDY]:
         lines.append(f"The government provided ${aid:,} for heat or electricity.")
-    lines.append(
-        "No other bills are included in rent or paid separately for housing or "
-        "utilities. There are no other mortgages or payments toward these costs."
-    )
     return lines
 
 

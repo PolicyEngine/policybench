@@ -28,14 +28,15 @@ ALBANY = dict(
     place_fips="none",
     zip_code="12009",
 )
-HERE = "The home is in New York City, in Kings County, New York."
-OWNER = "The home is owned or rented in Iris's name."
-CLOSE = [
-    "There are no other dependent claims, support payments or paid child care.",
-    "Except as stated, nobody attends school, studies for a degree, attends a "
-    "college that accepts federal aid, has finished four years of college or "
-    "has college costs, grants, scholarships, forms or past education credits.",
-]
+TROY = dict(
+    county_name="Rensselaer County",
+    county_fips="36083",
+    place_name="Troy",
+    place_fips="75484",
+    zip_code="12180",
+)
+HERE = "The home is in New York City, in Kings County, New York, with ZIP code 11201."
+OWNER = "Iris runs the home."
 
 
 def row(relation="self", age=38, history="never married", **changes):
@@ -88,7 +89,8 @@ def test_student():
     h = home(STUDENT | {PRIOR: 1, "educational_assistance": 750}, location=ALBANY)
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "The home is outside any city or town, in Albany County, New York.",
+        "The home is outside any city or town, in Albany County, New York, with ZIP "
+        "code 12009.",
         OWNER,
         "Iris is a woman of 22.",
         "Iris has never married.",
@@ -99,7 +101,6 @@ def test_student():
         "The American opportunity credit was claimed for Iris in one earlier year.",
         "Iris's tuition and required fees cost $4,000.",
         "Iris received $750 in scholarships and grants.",
-        *CLOSE,
     ]
 
 
@@ -123,7 +124,6 @@ def test_parent():
         "Owen attends public elementary or middle school.",
         "Care for Owen cost $3,000 so the adults could work.",
         "Iris claims Owen as a dependent.",
-        *CLOSE,
     ]
 
 
@@ -156,17 +156,17 @@ def test_couple():
         "Iris and Owen are married.",
         "Owen is a parent of Lee.",
         "Owen claims Lee as a dependent.",
-        *CLOSE,
     ]
 
 
 @pytest.mark.parametrize("key", [s.name for s in family.FACTS])
 def test_one_change(key):
     if key in NY:
-        a, b = home(row()), home(row(), location=NY | {key: ALBANY[key]})
-        if key.startswith("place"):
-            other = "01000" if key == "place_fips" else "Albany"
-            b = home(row(), location=NY | {key: other})
+        near = ALBANY | dict(place_name="Albany", place_fips="01000")
+        a = home(row(), location=TROY)
+        b = home(row(), location=TROY | {key: near[key]})
+    elif key == "months_old":
+        a, b = (home(row(), row("child", 0, months_old=n), **LINKS) for n in (3, 4))
     elif key == "relation":
         a = home(row(), row("partner"))
         b = home(row(), row("sibling"))
@@ -187,7 +187,7 @@ def test_one_change(key):
     # Codes stay out of the prompt. The engine locates the home by code alone.
     assert (inputs(a) == inputs(b)) == (key in ("county_name", "place_name"))
     assert (sentences(a, NAMES) == sentences(b, NAMES)) == (
-        key in ("county_fips", "place_fips", "zip_code")
+        key in ("county_fips", "place_fips")
     )
 
 
@@ -270,10 +270,49 @@ def test_college_required_only_for_students(key):
         (home(row(), location=NY | dict(place_name="none")), "place_name"),
         (home(row(), location=NY | dict(place_fips="none")), "place_fips"),
         (home({k: v for k, v in row().items() if k != "age"}), "missing age"),
+        (home(row(), row("child", 0), **LINKS), "months_old"),
+        (home(row(), row("child", 1, months_old=3), **LINKS), "months_old"),
+        (home(row(), location=NY | dict(place_name="Yonkers")), "place_fips"),
+        (home(row(), location=ALBANY | dict(county_fips="36047")), "county_fips"),
+        (home(row(), location=NY | dict(county_fips="36001")), "county_fips"),
+        (
+            home(row(), row("sibling"), row("cousin", 9), dependent_of=(("c", "b"),)),
+            "needs parent_of",
+        ),
     ],
 )
 def test_problems(h, key):
     assert any(key in e for e in check(h))
+
+
+@pytest.mark.parametrize(
+    "relation,words,related",
+    [
+        ("niece or nephew", "nephew", True),
+        ("aunt or uncle", "uncle", True),
+        ("cousin", "cousin", False),
+        ("unrelated", "", False),
+    ],
+)
+def test_relatives(relation, words, related):
+    h = home(row(), row(relation, 15), dependent_of=(("b", "a"),))
+    values = inputs(h)
+    assert values["person", ("b",), "is_related_to_head_or_spouse"] == related
+    # Massachusetts counts a cousin for its cash aid.
+    local = values["person", ("b",), "is_tafdc_related_to_head_or_spouse"]
+    assert local == (relation != "unrelated")
+    line = f"Owen is Iris's {words}." if words else "Owen is unrelated to Iris."
+    assert line in sentences(h, NAMES)
+
+
+@pytest.mark.parametrize(
+    "months,words",
+    [(0, "less than a month old"), (1, "of one month"), (7, "of 7 months")],
+)
+def test_baby(months, words):
+    h = home(row(), row("child", 0, months_old=months), **LINKS)
+    assert inputs(h)["person", ("b",), "age"] == months / 12
+    assert f"Owen is a boy {words}." in sentences(h, NAMES)
 
 
 def test_input_types():

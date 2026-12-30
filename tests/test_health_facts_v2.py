@@ -10,7 +10,6 @@ from hypothesis import strategies as st
 from policybench import health_facts_v2 as health
 from policybench import household_facts_v2 as record
 from policybench.engine_situation_v2 import situation
-from policybench.fact_spec_v2 import FactSpec
 from policybench.health_facts_v2 import (
     DEPOSITS,
     FACTS,
@@ -24,27 +23,7 @@ from policybench.health_facts_v2 import (
 )
 
 NAMES = {"a": "Rae", "b": "Leo", "c": "Kit"}
-CLOSE = [
-    "There are no other disabilities, pregnancies, births in the past year, "
-    "cases of breastfeeding or months of Social Security disability payments.",
-    "There are no other tribal memberships, military, veterans', tribal or "
-    "state health plans, high-deductible plans or health savings deposits.",
-]
 PREGNANT = {"is_pregnant": True, "current_pregnancies": 1}
-
-
-@pytest.fixture(autouse=True)
-def other_topics(monkeypatch):
-    for key, kind in [
-        ("age", "count"),
-        ("is_female", "bool"),
-        ("is_veteran", "bool"),
-        ("social_security_disability", "money"),
-        ("employment_income", "money"),
-    ]:
-        if key not in record.SPECS:
-            spec = FactSpec(key, "person", kind, "", "year")
-            monkeypatch.setitem(record.SPECS, key, spec)
 
 
 def check(h):
@@ -56,7 +35,6 @@ def row(**changes):
         **dict.fromkeys(health.FLAGS, False),
         "is_pregnant": False,
         "current_pregnancies": 0,
-        "months_since_birth": 12,
         MONTHS: 0,
         "other_coverage": "none",
         PLAN: "none",
@@ -82,25 +60,23 @@ def test_twins():
     assert sentences(h, NAMES) == [
         "Rae is legally blind.",
         "Rae is pregnant and expects 2 babies.",
-        *CLOSE,
     ]
 
 
 def test_baby():
     h = home(
-        row(months_since_birth=1, is_breastfeeding=True, is_tribal_member=True),
-        row(age=0, other_coverage="indian_health_service", **{SSI: True}),
+        row(is_female=True, is_breastfeeding=True, is_tribal_member=True),
+        row(age=0, months_old=1, other_coverage="indian_health_service", **{SSI: True}),
         parent_of=(("a", "b"),),
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Rae is breastfeeding.",
         "Rae is a member of a federally recognized tribe.",
-        "On January 1, 2026, Rae had given birth one month before.",
+        "Rae gave birth to Leo one month ago.",
         "Leo has a condition that severely limits everyday activities for at "
         "least a year.",
         "Leo has health coverage through the Indian Health Service.",
-        *CLOSE,
     ]
 
 
@@ -119,7 +95,6 @@ def test_savings():
         "Before January 2026, Leo received Social Security disability payments "
         "for 30 months.",
         "Leo has health coverage through the Department of Veterans Affairs.",
-        *CLOSE,
     ]
 
 
@@ -157,9 +132,7 @@ def test_amounts(pay, direct):
 
 
 @pytest.mark.parametrize("wrong", [{"is_female": False}, {"age": 11}, {"age": 56}])
-@pytest.mark.parametrize(
-    "change", [PREGNANT, {"months_since_birth": 0}, {"is_breastfeeding": True}]
-)
+@pytest.mark.parametrize("change", [PREGNANT, {"is_breastfeeding": True}])
 def test_parent(wrong, change):
     h = home(row(**wrong, **change), row(age=0), parent_of=(("a", "b"),))
     assert any(e.startswith("a ") and next(iter(change)) in e for e in check(h))
@@ -170,7 +143,9 @@ def test_parent(wrong, change):
     [
         ({"is_pregnant": True}, "current_pregnancies"),
         ({"current_pregnancies": 2}, "is_pregnant"),
-        ({"months_since_birth": 3}, "months_since_birth"),
+        ({MONTHS: 13}, MONTHS),
+        ({PLAN: "self", "coverage": "none"}, PLAN),
+        ({PERMANENT: True, "self_employment_income": 20281}, PERMANENT),
         ({"is_breastfeeding": True}, "is_breastfeeding"),
         ({"social_security_disability": 1}, MONTHS),
         ({"social_security_disability": 0, MONTHS: 1}, MONTHS),
@@ -191,12 +166,31 @@ def test_contradiction(change, key):
     assert len(errors) == 1 and errors[0].startswith("a ") and key in errors[0]
 
 
-def test_child_age_and_link():
-    parent = row(months_since_birth=1, is_breastfeeding=True)
-    assert len(check(home(parent, row(age=0)))) == 1
-    for age, count in [(0, 0), (1, 1), (5, 2)]:
-        h = home(parent, row(age=age), parent_of=(("a", "b"),))
-        assert len(check(h)) == count
+def test_breastfeeding_needs_a_small_child():
+    parent = row(is_breastfeeding=True)
+    for age, count in [(0, 0), (4, 0), (5, 1)]:
+        assert len(check(home(parent, row(age=age)))) == count
+
+
+def test_births():
+    baby = row(age=0, months_old=3)
+    mother = row(is_female=True, age=30)
+
+    def errors(*people, **links):
+        return check(home(*people, **links))
+
+    link = (("a", "b"),)
+    assert not errors(mother, baby, parent_of=link)
+    assert "birth" in errors(mother | {"age": 56}, baby, parent_of=link)[0]
+    # A father, a stepmother and a grown-up's baby elsewhere say nothing of a birth.
+    for parent in (mother | {"is_female": False}, mother):
+        step = {"relation": "stepchild"} if parent == mother else {}
+        h = home(parent, baby | step, parent_of=link)
+        values = record.engine_inputs(h, (health,))
+        assert not check(h)
+        assert not values["person", ("a",), "under_12_months_postpartum"]
+    both = (("a", "c"), ("b", "c"))
+    assert "same baby" in errors(mother, mother, baby, parent_of=both)[0]
 
 
 @pytest.mark.parametrize("source", health.COVERAGE)
@@ -286,13 +280,15 @@ def test_disability(key):
     assert dependent.calculate("is_cdcc_eligible", 2026)[0] == care
 
 
-@pytest.mark.parametrize("months", [0, 1, 2, 11, 12])
+@pytest.mark.parametrize("months", [0, 1, 2, 11])
 def test_postpartum(months):
-    h = home(row(months_since_birth=months), row(age=0), parent_of=(("a", "b"),))
+    baby = row(age=0, months_old=months)
+    h = home(row(is_female=True), baby, parent_of=(("a", "b"),))
     assert not check(h)
     values = record.engine_inputs(h, (health,))
     assert values["person", ("a",), "under_60_days_postpartum"] == (months < 2)
-    assert values["person", ("a",), "under_12_months_postpartum"] == (months < 12)
+    assert values["person", ("a",), "under_12_months_postpartum"] is True
+    assert values["person", ("b",), "under_12_months_postpartum"] is False
 
 
 def test_tribe():

@@ -7,8 +7,8 @@ from .prompt_contract_v2 import question_id
 LAW_DATE = "December 31, 2026"
 START = (
     "Work out the taxes and benefits of one home in the United States for 2026. "
-    "Everything that sets this home apart is written below. Dollar amounts are for all "
-    "of 2026 unless the text says otherwise."
+    "What isn't mentioned below didn't happen and doesn't exist. Dollar amounts are "
+    "for all of 2026 unless the text says otherwise."
 )
 TITLES = {
     "family": "Home and family",

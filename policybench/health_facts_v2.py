@@ -42,7 +42,6 @@ FACTS = (
         for k in (*FLAGS, "is_pregnant")
     ),
     FactSpec("current_pregnancies", "person", "count", "babies", "year", 0),
-    FactSpec("months_since_birth", "person", "count", "months", "year", 0, 12),
     FactSpec(MONTHS, "person", "count", "months", "year", 0),
     FactSpec(
         "other_coverage", "person", "enum", "plan", "year", choices=("none", *COVERAGE)
@@ -78,8 +77,9 @@ ALWAYS = (
         ),
     ),
     (
-        "Everybody pays a fair share of the home's food and housing, and nobody "
-        "outside the home pays for any of it.",
+        "Every adult pays a fair share of what the home's food and housing cost. Apart "
+        "from government help that is listed, nobody outside the home pays for any of "
+        "it.",
         _false(
             "ssi_lives_in_another_persons_household",
             "ssi_receives_food_from_others",
@@ -127,17 +127,43 @@ INPUTS = (
 )
 
 
+# What people earn from work, by the facts of other topics.
+EARNED = (
+    "employment_income",
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "farm_operations_income",
+    "partnership_self_employment_net_earnings",
+)
+
+
+def _births(h):
+    """Each mother's baby under one and its age in months, by the family's facts."""
+    people = person_facts(h)
+    found = {}
+    for parent, child in h.parent_of:
+        months = people.get(child, {}).get("months_old")
+        step = parent == h.people[0] and people[child].get("relation") == "stepchild"
+        if months is None or step or not people.get(parent, {}).get("is_female"):
+            continue
+        if parent not in found or months < found[parent][1]:
+            found[parent] = child, months
+    return found
+
+
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     people = person_facts(h)
+    births = _births(h)
+    if len({child for child, _ in births.values()}) != len(births):
+        errors.append("Two women are parents of the same baby.")
     for person, row in people.items():
         age = row.get("age")
-        recent = row.get("months_since_birth", 12) < 12
         if row.get("is_female") is False or (age is not None and not 12 <= age <= 55):
             for key, active in (
                 ("is_pregnant", row.get("is_pregnant")),
                 ("is_breastfeeding", row.get("is_breastfeeding")),
-                ("months_since_birth", recent),
+                ("birth", person in births),
             ):
                 if active:
                     errors.append(f"{person} has {key} inconsistent with age or sex.")
@@ -146,15 +172,13 @@ def problems(h) -> list[str]:
                 errors.append(
                     f"{person} has current_pregnancies inconsistent with is_pregnant."
                 )
-        if recent and not any(
-            parent == person and people[child].get("age", 0) < 1
-            for parent, child in h.parent_of
-        ):
-            errors.append(f"{person} has months_since_birth under 12 without a baby.")
         if row.get("is_breastfeeding") and not any(
             p != person and other.get("age", 0) < 5 for p, other in people.items()
         ):
             errors.append(f"{person} has is_breastfeeding without a child under five.")
+        # Medicare would begin during the year.
+        if 12 < row.get(MONTHS, 0) < 24:
+            errors.append(f"{person} has {MONTHS} between 12 and 24.")
         if MONTHS in row and "social_security_disability" in row:
             if bool(row[MONTHS]) != bool(row["social_security_disability"]):
                 errors.append(
@@ -163,17 +187,17 @@ def problems(h) -> list[str]:
         # policyengine_us/parameters/gov/ssa/sga/{blind,non_blind}.yaml, 2026.
         limit = 2830 if row.get("is_blind") else 1690
         for key in (SSI, PERMANENT):
-            if row.get(key) and row.get("employment_income", 0) > 12 * limit:
-                errors.append(
-                    f"{person} has employment_income inconsistent with {key}."
-                )
+            if row.get(key) and sum(row.get(k, 0) for k in EARNED) > 12 * limit:
+                errors.append(f"{person} earns too much for {key}.")
         other = row.get("other_coverage")
         if other == "champva" and row.get("is_veteran"):
             errors.append(f"{person} has veteran status and CHAMPVA other_coverage.")
+        if row.get(PLAN, "none") != "none" and row.get("coverage") == "none":
+            errors.append(f"{person} has a {PLAN} without coverage.")
         total = row.get(PAYROLL, 0) + row.get(DEPOSITS, 0)
         if total:
             plan = row.get(PLAN)
-            if plan == "none" or row.get("coverage") == "none":
+            if plan == "none":
                 errors.append(f"{person} needs a {PLAN} for health savings.")
             if other in COVERAGE:
                 errors.append(f"{person} has other_coverage alongside health savings.")
@@ -189,6 +213,7 @@ def problems(h) -> list[str]:
 
 def sentences(h, names) -> list[str]:
     lines = []
+    births = _births(h)
     for person, row in person_facts(h).items():
         name = names[person]
         for key, words in FLAGS.items():
@@ -200,10 +225,12 @@ def sentences(h, names) -> list[str]:
             count = row["current_pregnancies"]
             babies = "one baby" if count == 1 else f"{count} babies"
             lines.append(f"{name} is pregnant and expects {babies}.")
-        since = row["months_since_birth"]
-        if since < 12:
-            span = ("less than a month", "one month", f"{since} months")[min(since, 2)]
-            lines.append(f"On January 1, 2026, {name} had given birth {span} before.")
+        if person in births:
+            child, months = births[person]
+            span = ("less than a month", "one month", f"{months} months")[
+                min(months, 2)
+            ]
+            lines.append(f"{name} gave birth to {names[child]} {span} ago.")
         if months := row[MONTHS]:
             span = "one month" if months == 1 else f"{months} months"
             lines.append(
@@ -223,24 +250,20 @@ def sentences(h, names) -> list[str]:
             lines.append(
                 f"{name} put ${amount:,} directly into {name}'s health savings account."
             )
-    return lines + [
-        "There are no other disabilities, pregnancies, births in the past year, "
-        "cases of breastfeeding or months of Social Security disability payments.",
-        "There are no other tribal memberships, military, veterans', tribal or "
-        "state health plans, high-deductible plans or health savings deposits.",
-    ]
+    return lines
 
 
 def engine_inputs(h) -> dict[Key, Value]:
     people = person_facts(h)
+    births = _births(h)
     inputs = {}
     for person, row in people.items():
         values = {key: row[key] for key in DIRECT}
         values.update(dict.fromkeys(TRIBE, row["is_tribal_member"]))
         for source, key in SOURCES.items():
             values[key] = row["other_coverage"] == source
-        values["under_60_days_postpartum"] = row["months_since_birth"] < 2
-        values["under_12_months_postpartum"] = row["months_since_birth"] < 12
+        values["under_60_days_postpartum"] = births.get(person, ("", 12))[1] < 2
+        values["under_12_months_postpartum"] = person in births
         values[PAYROLL] = float(row[PAYROLL])
         values[DEDUCTION + "_person"] = float(row[DEPOSITS])
         for key, value in values.items():

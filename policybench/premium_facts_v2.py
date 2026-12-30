@@ -36,6 +36,7 @@ COSTS = {
     SUPPLIES: "medical supplies bought without a prescription",
     MEDICINE: "nonprescription medicine",
 }
+MEDICARE = "medicare_part_b_premium"
 WORK_FOR_ONESELF = (
     "self_employment_income",
     "sstb_self_employment_income",
@@ -54,6 +55,8 @@ FACTS: tuple[FactSpec, ...] = (
     ),
     FactSpec("plan_holder", "person", "text", "person ID", "year"),
     *(FactSpec(name, "person", "money", "USD", "year", 0) for name in AMOUNTS),
+    # Only for somebody on Medicare, after any help from the state.
+    FactSpec(MEDICARE, "person", "money", "USD", "year", 0, cents=True),
 )
 ALWAYS = ()
 RESIDUAL = "other_health_insurance_premiums"
@@ -70,6 +73,7 @@ INPUTS = tuple(
         AFTER,
         RESIDUAL,
         COMPONENT,
+        MEDICARE,
         CARE,
         MEDICINE,
     )
@@ -93,7 +97,8 @@ def _plan(people, person):
 
 def problems(h) -> list[str]:
     people = person_facts(h)
-    errors = missing(h, [spec for spec in FACTS if spec.name != "plan_holder"])
+    optional = ("plan_holder", MEDICARE)
+    errors = missing(h, [spec for spec in FACTS if spec.name not in optional])
     spouses = {a: b for pair in h.married_to for a, b in (pair, pair[::-1])}
     for person, facts in people.items():
         plan = facts.get("coverage")
@@ -107,6 +112,8 @@ def problems(h) -> list[str]:
                 errors.append(f"{person} has invalid plan_holder {holder}.")
         elif holder is not None:
             errors.append(f"{person} has an unexpected plan_holder {holder}.")
+        if (MEDICARE in facts) != _on_medicare(facts):
+            errors.append(f"{person}'s {MEDICARE} conflicts with being on Medicare.")
         if facts.get(EMPLOYER) and plan not in ("job", "former"):
             errors.append(f"{person} needs job coverage for {EMPLOYER}.")
         if facts.get(BEFORE) and plan != "job":
@@ -164,10 +171,10 @@ def sentences(h, names) -> list[str]:
         for key, label in COSTS.items():
             if amount := facts[key]:
                 lines.append(f"{payer} paid ${amount:,} for {whose} {label}.")
-    lines.append(
-        "Nobody in the home paid for any other private health insurance or medical "
-        "care."
-    )
+        if amount := facts.get(MEDICARE):
+            lines.append(f"{names[person]} paid ${amount:,.2f} for Medicare Part B.")
+        elif MEDICARE in facts:
+            lines.append(f"The state paid {names[person]}'s Medicare Part B premium.")
     return lines
 
 
@@ -194,6 +201,7 @@ def engine_inputs(h) -> dict[Key, Value]:
             # Ohio and Montana the component.
             RESIDUAL: float(facts[AFTER]),
             COMPONENT: float(facts[AFTER]),
+            MEDICARE: float(facts.get(MEDICARE, 0)),
             CARE: float(facts[CARE] + facts[SUPPLIES]),
             MEDICINE: float(facts[MEDICINE]),
         }

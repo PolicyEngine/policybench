@@ -46,8 +46,8 @@ FACTS: tuple[FactSpec, ...] = (
 ALWAYS = (
     (
         "Everybody who works for somebody else has one employer during the year, with "
-        "100 workers, in the town where the home is. It is a public school for a "
-        "teacher and a private company for everybody else.",
+        "100 workers, in the same city, town or rural area as the home. It is a public "
+        "school for a teacher and a private company for everybody else.",
         {("person", "employer_headcount"): 100},
     ),
     (
@@ -76,6 +76,14 @@ ALWAYS = (
         },
     ),
     ("Nobody is on active military duty.", {("person", "is_military"): False}),
+    (
+        "Nobody got strike pay, and Medicaid pays nobody to look after somebody at "
+        "home.",
+        {
+            ("person", "strike_benefits"): 0.0,
+            ("person", "qualified_medicaid_waiver_payments"): 0.0,
+        },
+    ),
 )
 # States and Census codes of the places that tax wages.
 PHILADELPHIA, SAINT_LOUIS = "42101", "29510"
@@ -95,9 +103,29 @@ INPUTS = (
 )
 
 
+# Facts of other topics that a job or a business has to fit.
+BUSINESS = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "farm_operations_income",
+    "partnership_self_employment_net_earnings",
+    "works_in_the_business",
+)
+TAKEN = (
+    "health_savings_account_payroll_contributions",
+    "pre_tax_health_insurance_premiums",
+    "traditional_401k_contributions",
+    "roth_401k_contributions",
+)
+
+
 def problems(h) -> list[str]:
     optional = {key for keys in CONDITIONAL.values() for key in keys}
     errors = missing(h, [spec for spec in FACTS if spec.name not in optional])
+    # The engine takes January's rate for the year, although the rate falls in July. It
+    # has none of the city's taxes on profits, interest and dividends.
+    if unit_facts(h, "household")[()].get("county_fips") == PHILADELPHIA:
+        errors.append("The engine lacks some of Philadelphia's taxes.")
     for person, row in person_facts(h).items():
         for amount, keys in CONDITIONAL.items():
             for key in keys:
@@ -117,6 +145,28 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs {HOURS} for {PAY if pay else WEEKS}.")
         if (pay or hours) and not weeks:
             errors.append(f"{person} needs {WEEKS} for {PAY if pay else HOURS}.")
+        business = any(row.get(key) for key in BUSINESS)
+        if weeks and BUSINESS[0] in row and not (pay or business):
+            errors.append(f"{person} has {WEEKS} without a job or a business.")
+        if business and not weeks:
+            errors.append(f"{person} needs {WEEKS} for a business.")
+        if row.get("works_in_the_business") and hours * weeks <= 500:
+            errors.append(f"{person} has {WEEKS} too short for works_in_the_business.")
+        if row.get("coverage") == "job" and not pay:
+            errors.append(f"{person} has job coverage without {PAY}.")
+        if sum(row.get(key, 0) for key in TAKEN) > pay:
+            errors.append(f"{person} has more taken out of pay than {PAY}.")
+        if (
+            pay
+            and row.get(SCHOOL)
+            and (
+                row.get("age", 22) < 22
+                or hours < 35
+                or weeks < 36
+                or row.get("s_corp_shareholder_medicare_wages")
+            )
+        ):
+            errors.append(f"{person} can't be a teacher for {SCHOOL}.")
         if weeks + looking > 52:
             errors.append(f"{person} has more than 52 {WEEKS} and {LOOKING} combined.")
         if row.get(EXTRA) and hours <= 40:
@@ -193,14 +243,6 @@ def sentences(h, names) -> list[str]:
                 f"The {tax} income tax paid during the year through withholding or "
                 f"estimated payments for {group} totaled ${amount:,}."
             )
-    lines.append(
-        "Nobody had any other wages, tips, overtime pay, hourly pay, work hours, "
-        "weeks of work or job hunting, unemployment payments or workers' compensation."
-    )
-    lines.append(
-        f"Nobody had any other {tax} income tax payments or refunds or unreimbursed "
-        "employee or classroom expenses."
-    )
     return lines
 
 

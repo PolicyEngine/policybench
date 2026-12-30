@@ -16,10 +16,6 @@ from policybench.household_facts_v2 import Fact, Household
 from policybench.housing_facts_v2 import FACTS, sentences
 
 NAMES = {"a": "Mira", "b": "Bo"}
-CLOSE = (
-    "No other bills are included in rent or paid separately for housing or "
-    "utilities. There are no other mortgages or payments toward these costs."
-)
 RENT = dict(tenure="RENTED", pre_subsidy_rent=18000)
 OWN = dict(tenure="OWNED_OUTRIGHT", primary_residence_value=310000)
 LOAN = dict(
@@ -77,7 +73,6 @@ def test_tenants():
         "The housing authority paid $3,000 of the rent.",
         "Rent covers heat, electricity, gas and water.",
         "The main heat source is natural gas.",
-        CLOSE,
     ]
     data = inputs(h)
     for p, paid in (("a", 5000), ("b", 10000)):
@@ -94,15 +89,14 @@ def test_owner():
         "Mira's share of the home would sell for $310,000.",
         "Mira paid $4,000 in property tax.",
         "Payments on the main home totaled $14,000 including interest.",
-        "The mortgage for Mira on the main home began in 2020 and has a balance "
-        "of $200,000.",
+        "The mortgage for Mira on the main home began in 2020, and its average balance "
+        "in 2026 was $200,000.",
         "Mira paid $9,000 in mortgage interest.",
-        "The mortgage for Mira on the second home began in 2019 and has a balance "
-        "of $70,000.",
+        "The mortgage for Mira on the second home began in 2019, and its average "
+        "balance in 2026 was $70,000.",
         "The second home is for personal use only.",
         "Mira paid $2,000 in mortgage interest.",
         "The home is unheated.",
-        CLOSE,
     ]
 
 
@@ -124,7 +118,6 @@ def test_free_home():
         "Bills before any help came to $1,200 for electricity and $300 for "
         "phone service.",
         "The government provided $100 for heat or electricity.",
-        CLOSE,
     ]
 
 
@@ -186,9 +179,9 @@ BUNDLED = (
         (LOAN, "tenure", "RENTED"),
         (LOAN, "mortgage_payments", 8999),
         (LOAN, "first_home_mortgage_origination_year", 0),
-        (LOAN, "first_home_mortgage_origination_year", 2027),
+        (LOAN, "first_home_mortgage_origination_year", 2026),
         (SECOND, "second_home_mortgage_origination_year", 0),
-        (SECOND, "second_home_mortgage_origination_year", 2027),
+        (SECOND, "second_home_mortgage_origination_year", 2026),
         (SECOND, "second_home_mortgage_balance", 0),
         (SECOND, "second_residence_mortgage_interest", 0),
         (OWN, "primary_residence_value", 0),

@@ -24,12 +24,6 @@ STUDENT = "student_loan_interest"
 QUALIFIED = "qualified_passenger_vehicle_loan_interest_person"
 CAR = {COUNT: 1, VALUE: 21000}
 LOAN = {"car_loan": "new", BALANCE: 16000, INTEREST: 2400}
-CLOSE = [
-    "Nobody owns any other bank accounts, stocks, mutual funds, bonds, "
-    "government securities, vehicles or real estate apart from the home.",
-    "Nobody has any other car loans, gave anything else to charity or paid "
-    "any other student loan interest.",
-]
 
 
 def home(*rows, **shared):
@@ -56,7 +50,6 @@ def test_savings():
         "Iris has $1,250 in bank accounts.",
         "Iris owns $900 in stocks and mutual funds.",
         "Lee owns $50 in bonds and government securities.",
-        *CLOSE,
     ]
 
 
@@ -70,7 +63,6 @@ def test_new_car():
         "Iris bought a new car in 2025 for personal use.",
         "The car was built in the United States and secures the loan.",
         "Iris owes $16,000 on the car loan and paid $2,400 in interest.",
-        *CLOSE,
     ]
 
 
@@ -92,7 +84,6 @@ def test_property():
         "Iris gave goods worth $450 to charity.",
         "Lee bought a used car before 2026.",
         "Lee owes $16,000 on the car loan and paid $2,400 in interest.",
-        *CLOSE,
     ]
 
 

@@ -75,6 +75,13 @@ ALWAYS = (
             ("person", "wa_pte_retired_due_to_disability"): False,
         },
     ),
+    (
+        "Nobody got railroad retirement benefits or money for school as a veteran.",
+        {
+            ("person", "railroad_benefits"): 0.0,
+            ("person", "gi_cash_assistance"): 0.0,
+        },
+    ),
     ("Nobody took money out of a retirement account in 2024 or 2025.", {}),
     (
         "Money taken out of an account was kept, and none of it moved to another "
@@ -187,13 +194,7 @@ def sentences(h, names) -> list[str]:
                 )
                 lines.append(f"{name} {phrase}.")
         lines.extend(f"{name} {words}." for k, words in FLAGS.items() if row[k])
-    return lines + [
-        "Nobody received any other Social Security, pension, disability, survivor "
-        "or veterans' payments or cash help from friends or relatives.",
-        "There were no other veterans, total disability ratings from Veterans "
-        "Affairs, workplace retirement plan participants, retirement account "
-        "contributions or withdrawals.",
-    ]
+    return lines
 
 
 def engine_inputs(h) -> dict[Key, Value]:

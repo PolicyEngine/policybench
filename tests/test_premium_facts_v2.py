@@ -23,10 +23,9 @@ MEDICINE = "over_the_counter_health_expenses"
 SHARE = "employer_contribution_to_health_insurance_premiums_category"
 PRIVATE = "has_non_marketplace_direct_purchase_health_coverage_at_interview"
 AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
+MEDICARE = "medicare_part_b_premium"
+MONTHS = "months_receiving_social_security_disability"
 NAMES = {"a": "Maya", "b": "June", "c": "Luke"}
-CLOSE = (
-    "Nobody in the home paid for any other private health insurance or medical care."
-)
 
 
 def check(h):
@@ -34,7 +33,9 @@ def check(h):
 
 
 def row(plan, **changes):
-    return {"coverage": plan, **dict.fromkeys(AMOUNTS, 0), **changes}
+    enrolled = changes.get("age", 0) >= 65 or changes.get(MONTHS, 0) >= 24
+    medicare = {MEDICARE: 2400} if enrolled else {}
+    return {"coverage": plan, **dict.fromkeys(AMOUNTS, 0), **medicare, **changes}
 
 
 def home(*rows, state="CA"):
@@ -59,7 +60,6 @@ def test_family():
         "Maya paid $1,200 out of pay before tax and $600 with money already "
         "taxed for the plan.",
         "June paid $350 for June's own medical care, after reimbursements.",
-        CLOSE,
     ]
     values = engine_inputs(h)
     assert values["person", ("a",), SHARE] == "SOME"
@@ -76,7 +76,6 @@ def test_two_plans():
         "Maya paid nothing for the plan.",
         "June's own business provides health insurance for June all year.",
         "June paid $950 with money already taxed for the plan.",
-        CLOSE,
     ]
     values = engine_inputs(h)
     assert values["person", ("a",), SHARE] == "ALL"
@@ -95,7 +94,6 @@ def test_direct():
         "a business.",
         "June paid $30 for June's own medical supplies bought without a prescription.",
         "June paid $8 for June's own nonprescription medicine.",
-        CLOSE,
     ]
 
 
@@ -104,7 +102,6 @@ def test_nothing_paid():
     assert sentences(h, NAMES)[1:] == [
         "The employer paid nothing for the plan.",
         "Maya paid nothing for the plan.",
-        CLOSE,
     ]
     assert engine_inputs(h)["person", ("a",), SHARE] == "NONE"
 
@@ -115,7 +112,6 @@ def test_plan_from_elsewhere():
     assert sentences(h, NAMES) == [
         "The job of somebody who lives elsewhere provides health insurance for Maya "
         "all year, and nobody in this home pays for it.",
-        CLOSE,
     ]
     assert engine_inputs(h)["person", ("a",), "has_esi"] is True
 
@@ -130,7 +126,6 @@ def test_who_pays_for_a_child():
         "health insurance Marketplace.",
         "Maya paid nothing for the plan.",
         "Maya paid $90 for June's medical care, after reimbursements.",
-        CLOSE,
     ]
 
 
@@ -161,6 +156,8 @@ def test_one_change(key):
             return home(row("job"), row("direct"), row("member", plan_holder=holder))
 
         first, second = example("a"), example("b")
+    elif key == MEDICARE:
+        first, second = (home(row("job", age=70, **{key: n})) for n in (0, 2434.8))
     else:
         first = home(row("job"))
         second = home(row("direct") if key == "coverage" else row("job", **{key: 1}))
@@ -318,13 +315,27 @@ def test_deduction_of_somebody_who_works_for_oneself(plan):
 @pytest.mark.parametrize("plan", ["job", "direct", "marketplace"])
 def test_medicare_premium_counts_beside_a_plan(plan):
     reader = "medical_expense_health_insurance_premiums"
-    more = dict(medicare_part_b_premium=2400)
-    assert premium(home(row("none", age=70)), reader, **more) == pytest.approx(2400)
+    assert premium(home(row("none", age=70)), reader) == pytest.approx(2400)
     both = home(row(plan, age=70, **{AFTER: 3000}))
-    assert premium(both, reader, **more) == pytest.approx(5400)
+    assert premium(both, reader) == pytest.approx(5400)
 
 
-MONTHS = "months_receiving_social_security_disability"
+def test_who_paid_for_medicare():
+    h = home(
+        row("none", age=70, **{MEDICARE: 2434.8}),
+        row("none", age=40, **{MONTHS: 24, MEDICARE: 0}),
+    )
+    assert not check(h)
+    lines = sentences(h, NAMES)
+    assert lines[1:3] == [
+        "June has no health insurance that somebody bought or that comes with a job or "
+        "a business.",
+        "Maya paid $2,434.80 for Medicare Part B.",
+    ]
+    assert lines[-1] == "The state paid June's Medicare Part B premium."
+    for person in (row("none", age=64, **{MEDICARE: 0}), row("none") | {"age": 65}):
+        errors = check(home(person))
+        assert len(errors) == 1 and MEDICARE in errors[0]
 
 
 @pytest.mark.parametrize(

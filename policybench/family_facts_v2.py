@@ -28,7 +28,9 @@ RELATIONS = (
     "grandparent",
     "grandchild",
     "sibling",
-    "other relative",
+    "niece or nephew",
+    "aunt or uncle",
+    "cousin",
     "unrelated",
 )
 PAYMENTS = {
@@ -65,6 +67,8 @@ COLLEGE = (*FLAGS, PRIOR, "qualified_tuition_expenses", "educational_assistance"
 FACTS = (
     FactSpec("relation", "person", "enum", "relationship", "year", choices=RELATIONS),
     FactSpec("age", "person", "count", "years", "year", 0),
+    # For a baby under one, whose age is zero.
+    FactSpec("months_old", "person", "count", "months", "year", 0, 11),
     FactSpec("is_female", "person", "bool", "yes/no", "year"),
     FactSpec(
         "marital_history",
@@ -100,7 +104,11 @@ ALWAYS = (
         | {("tax_unit", "eitc_spouses_lived_apart_last_six_months"): False},
     ),
     ("Everybody in the home shares its food, and meals are cooked for all.", {}),
-    ("Each person is the age given here for all of 2026.", {}),
+    (
+        "Each person's age, health and schooling are as given here in every month of "
+        "2026.",
+        {},
+    ),
     (
         "Everybody was born in the United States and has a Social Security number "
         "that is valid for work.",
@@ -151,6 +159,10 @@ ALWAYS = (
         )
         | {("spm_unit", "child_care_subsidies"): 0.0},
     ),
+    (
+        "Nobody pays for the care of an adult, and nobody is adopting a child.",
+        _all(pre_subsidy_care_expenses=0.0, qualified_adoption_assistance_expense=0.0),
+    ),
     ("No child has attended Head Start so far.", _all(is_enrolled_in_head_start=False)),
 )
 PERSON = (
@@ -191,8 +203,22 @@ INPUTS = (
 )
 
 
+# Places and counties with a tax of their own, by the names that the text gives.
+# Whoever draws the homes checks every other name and code against Census lists.
+TAXED = {
+    ("MO", "place", "38000"): "Kansas City",
+    ("MO", "county", "29510"): "St. Louis",
+    ("DE", "place", "77580"): "Wilmington",
+    ("NY", "place", "84000"): "Yonkers",
+    ("NY", "place", "51000"): "New York City",
+    ("PA", "county", "42101"): "Philadelphia County",
+}
+NYC = ("36005", "36047", "36061", "36081", "36085")
+
+
 def problems(h) -> list[str]:
-    errors = missing(h, [s for s in FACTS if s.name not in (*YEARS, *COLLEGE)])
+    optional = (*YEARS, *COLLEGE, "months_old")
+    errors = missing(h, [s for s in FACTS if s.name not in optional])
     home = unit_facts(h, "household")[()]
     for key in ("county_fips", "place_fips", "zip_code"):
         code = home.get(key)
@@ -204,6 +230,13 @@ def problems(h) -> list[str]:
             errors.append(f"The home's county_fips is outside {h.state}.")
     if (home.get("place_name") == "none") != (home.get("place_fips") == "none"):
         errors.append("The home's place_name and place_fips disagree.")
+    for (state, kind, code), name in TAXED.items():
+        coded = home.get(f"{kind}_fips") == code
+        if h.state == state and coded != (home.get(f"{kind}_name") == name):
+            errors.append(f"The home's {kind}_name and {kind}_fips disagree.")
+    in_city = h.state == "NY" and home.get("place_fips") == "51000"
+    if in_city != (home.get("county_fips") in NYC):
+        errors.append("The home's county_fips and place_fips disagree.")
     head = h.people[0]
     if h.year != 2026:
         errors.append("The home needs year 2026.")
@@ -215,6 +248,8 @@ def problems(h) -> list[str]:
         history = f.get("marital_history")
         school = f.get("schooling", "none")
         age = f.get("age", 0)
+        if "age" in f and ("months_old" in f) != (age == 0):
+            errors.append(f"{p}'s age conflicts with months_old.")
         if (p == head) != (relation == "self"):
             errors.append(f"{p} has the wrong relation to the first person.")
         if (relation == "spouse") != (spouses.get(p) == head):
@@ -240,6 +275,11 @@ def problems(h) -> list[str]:
                 errors.append(f"{p}'s marital_history requires a change to {k}.")
         if p in payers and payers - {p, spouses.get(p)}:
             errors.append(f"{p}'s dependent_of claims conflict over home costs.")
+        filer = claims.get(p)
+        payer = (filer, spouses.get(filer))
+        if filer and head not in payer:
+            if not any((a, p) in h.parent_of or (p, a) in h.parent_of for a in payer):
+                errors.append(f"{p}'s dependent_of link needs parent_of with {filer}.")
         college = school.startswith("college")
         if (college and age < 16) or ("school" in school and not 5 <= age <= 20):
             errors.append(f"{p}'s schooling conflicts with age.")
@@ -264,20 +304,27 @@ def sentences(h, names) -> list[str]:
     county = home["county_name"]
     area = state if county == state else f"{county}, {state}"
     lines = [
-        f"The home is {where}, in {area}.",
-        f"The home is owned or rented in {head}'s name.",
+        f"The home is {where}, in {area}, with ZIP code {home['zip_code']}.",
+        f"{head} runs the home.",
     ]
     people = person_facts(h)
     for p, f in people.items():
         name = names[p]
         age = f["age"]
         noun = (("boy", "girl"), ("man", "woman"))[age >= 18][f["is_female"]]
-        lines.append(f"{name} is a {noun} of {age}.")
+        if age:
+            lines.append(f"{name} is a {noun} of {age}.")
+        elif months := f["months_old"]:
+            span = "one month" if months == 1 else f"{months} months"
+            lines.append(f"{name} is a {noun} of {span}.")
+        else:
+            lines.append(f"{name} is a {noun} less than a month old.")
         relation = f["relation"]
         if relation == "unrelated":
             lines.append(f"{name} is unrelated to {head}.")
         elif relation not in ("self", "spouse"):
-            label = "relative" if relation == "other relative" else relation
+            words = relation.split(" or ")
+            label = words[0] if f["is_female"] else words[-1]
             lines.append(f"{name} is {head}'s {label}.")
         history = f["marital_history"]
         if history == "never married":
@@ -310,12 +357,7 @@ def sentences(h, names) -> list[str]:
         lines.append(f"{names[a]} is a parent of {names[b]}.")
     for child, filer in h.dependent_of:
         lines.append(f"{names[filer]} claims {names[child]} as a dependent.")
-    return lines + [
-        "There are no other dependent claims, support payments or paid child care.",
-        "Except as stated, nobody attends school, studies for a degree, attends a "
-        "college that accepts federal aid, has finished four years of college or "
-        "has college costs, grants, scholarships, forms or past education credits.",
-    ]
+    return lines
 
 
 def engine_inputs(h) -> dict[Key, Value]:
@@ -345,17 +387,14 @@ def engine_inputs(h) -> dict[Key, Value]:
         filer = claims.get(p)
         couple = next((pair for pair in h.married_to if filer in pair), (filer,))
         parent = any((p, a) in h.parent_of for a in couple)
-        related = (
-            not filer
-            or relation not in ("unrelated", "partner")
-            or bool(set(parents) & set(couple))
-            or parent
-        )
         with_head = h.people[0] in couple
+        linked = parent or not set(parents).isdisjoint(couple)
+        kin = with_head and relation not in ("unrelated", "partner", "cousin")
+        related = not filer or linked or kin
         half_time = full or part
         values = {
-            "age": float(f["age"]),
-            "monthly_age": float(f["age"]),
+            "age": f["age"] + f.get("months_old", 0) / 12,
+            "monthly_age": f["age"] + f.get("months_old", 0) / 12,
             "is_female": f["is_female"],
             "person_id": ids[p],
             "parent_1_id": one,
@@ -364,7 +403,8 @@ def engine_inputs(h) -> dict[Key, Value]:
             "is_household_head": p == h.people[0],
             "is_unmarried_partner_of_household_head": relation == "partner",
             "is_related_to_head_or_spouse": related,
-            "is_tafdc_related_to_head_or_spouse": related,
+            "is_tafdc_related_to_head_or_spouse": related
+            or (with_head and relation == "cousin"),
             "is_parent_of_filer_or_spouse": parent,
             "is_grandparent_of_filer_or_spouse": with_head
             and relation == "grandparent",

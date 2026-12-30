@@ -29,13 +29,6 @@ from policybench.investment_facts_v2 import (
 )
 
 NAMES = {"a": "Ada", "b": "Ben", "c": "Cal"}
-CLOSE = [
-    "Nobody in the home had any other investment, business, farm, rental, "
-    "trust, estate or miscellaneous income or losses, business payroll "
-    "or costs for equipment and buildings.",
-    "Except as stated, nobody in the home worked in a partnership or "
-    "corporation as an owner.",
-]
 AMOUNTS = [spec.name for spec in topic.FACTS if spec.kind == "money"]
 # The engine takes amounts by category but has no occupation or source text.
 WORDS = {
@@ -77,7 +70,6 @@ def test_saver():
         "Ada received $1,500 in interest apart from state and local bonds.",
         "Of that interest, $500 came from United States savings bonds or "
         "Treasury securities.",
-        *CLOSE,
     ]
 
 
@@ -91,7 +83,6 @@ def test_businesses():
     assert sentences(h, NAMES) == [
         "Ada made $3,000 working independently as a lawyer.",
         "Ben lost $450 from a partnership in printing.",
-        *CLOSE,
     ]
     values = inputs(h)
     assert values["person", ("a",), "is_self_employed"] is True
@@ -110,7 +101,6 @@ def test_farm():
         "Ada lost $2,200 running a farm.",
         "Ben made $1,200 renting out farmland for a share of the crop.",
         "Cal received $20 from a prize.",
-        *CLOSE,
     ]
 
 
@@ -211,7 +201,6 @@ def test_problem(key, changes):
 def test_shareholder():
     person = row(s_corp_shareholder_medicare_wages=500)
     assert inputs(home(person))["person", ("a",), "is_self_employed"] is True
-    # The work topic is still a stub.
     errors = topic.problems(home({**person, "employment_income": 400}))
     assert errors == [f"a has {SHAREHOLDER} above employment_income."]
 

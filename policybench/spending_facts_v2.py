@@ -32,7 +32,10 @@ FACTS = (
     ),
 )
 ALWAYS = (
-    ("Balances and values stay the same all year.", {}),
+    (
+        "What people have in accounts and what they own is worth the same all year.",
+        {},
+    ),
     (
         "Gifts of money went straight to public charities, and none to a "
         "donor-advised fund.",
@@ -124,14 +127,6 @@ def sentences(h, names) -> list[str]:
             f"{name} owes ${row[BALANCE]:,} on the car loan and paid "
             f"${row[INTEREST]:,} in interest."
         )
-    lines.extend(
-        [
-            "Nobody owns any other bank accounts, stocks, mutual funds, bonds, "
-            "government securities, vehicles or real estate apart from the home.",
-            "Nobody has any other car loans, gave anything else to charity or paid "
-            "any other student loan interest.",
-        ]
-    )
     return lines
 
 

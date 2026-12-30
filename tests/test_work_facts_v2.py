@@ -14,12 +14,6 @@ from policybench.engine_situation_v2 import situation
 from policybench.household_facts_v2 import Fact, Household
 
 NAMES = {"a": "Iris", "b": "Ben"}
-CLOSE = (
-    "Nobody had any other wages, tips, overtime pay, hourly pay, work hours, "
-    "weeks of work or job hunting, unemployment payments or workers' compensation.",
-    "Nobody had any other state income tax payments or refunds or unreimbursed "
-    "employee or classroom expenses.",
-)
 JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
 TIPS = dict(
     tip_income=6000, tipped_occupation="bartender", treasury_tipped_occupation_code=101
@@ -75,7 +69,6 @@ def test_bartender():
         "Iris's wages included $2,100 in extra half pay for overtime.",
         "The state income tax paid during the year through withholding or estimated "
         "payments for Iris totaled $1,300.",
-        *CLOSE,
     ]
 
 
@@ -87,7 +80,6 @@ def test_out_of_work():
         "Iris received $5,200 in unemployment payments after any repayments over "
         "6 months starting in July.",
         "Ben received $800 in workers' compensation.",
-        *CLOSE,
     ]
 
 
@@ -111,14 +103,13 @@ def test_teacher():
         "repayment from the employer.",
         "Iris teaches full time in a public elementary school and spent $410 on "
         "classroom supplies without reimbursement.",
-        *CLOSE,
     ]
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
 def test_change(key):
     row = dict(JOB, **TIPS, **PAID)
-    row.update(weeks_worked=25, weekly_hours_worked=45, weeks_unemployed=26)
+    row.update(weeks_worked=36, weekly_hours_worked=45, weeks_unemployed=15)
     changes = {
         work.HOURLY: True,
         work.START: 6,
@@ -141,7 +132,7 @@ def test_change(key):
     st.fixed_dictionaries(dict.fromkeys((*work.MONEY, work.TAX), st.integers(0, 99999)))
 )
 def test_amounts(amounts):
-    row = dict(amounts, weekly_hours_worked=45, weeks_worked=32, weeks_unemployed=20)
+    row = dict(amounts, weekly_hours_worked=45, weeks_worked=36, weeks_unemployed=16)
     row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
     if row[work.TIPS]:
         row.update(tipped_occupation="bartender", treasury_tipped_occupation_code=101)
@@ -189,6 +180,23 @@ def test_missing(spec):
         ({work.SCHOOL: 1}, work.SCHOOL),
         ({work.TOOLS: 1}, work.TOOLS),
         ({work.HOURLY: True}, work.HOURLY),
+        (dict(JOB, self_employment_income=0, employment_income=0), work.WEEKS),
+        ({"self_employment_income": 9}, work.WEEKS),
+        (
+            dict(JOB, works_in_the_business=True, weeks_worked=12),
+            "works_in_the_business",
+        ),
+        ({"coverage": "job"}, work.PAY),
+        (dict(JOB, traditional_401k_contributions=50001), work.PAY),
+        *(
+            (dict(JOB, educator_expense=1) | change, work.SCHOOL)
+            for change in (
+                {"age": 9},
+                {work.WEEKS: 35},
+                {work.HOURS: 34},
+                {"s_corp_shareholder_medicare_wages": 1},
+            )
+        ),
     ],
 )
 def test_problem(row, key):
@@ -214,7 +222,7 @@ def simulation(h, geography=None, **more):
     from policyengine_us.system import system
 
     assert not check(h)
-    # Geography belongs to a topic that isn't registered yet.
+    # The family topic has the geography.
     if geography:
         facts = dict(h.facts)
         facts["household", (), geography[0]] = Fact(geography[1], "assumed")
@@ -274,17 +282,8 @@ def test_unemployment(paid):
         ("MO", "place_fips", "38000", "mo_kansas_city_earnings_tax", 500.0000),
         ("MO", "place_fips", "15670", "mo_kansas_city_earnings_tax", 0.0000),
         ("PA", "county_fips", "42003", "pa_philadelphia_wage_tax", 0.0000),
-        # Equal wages each half: 25,000 times (3.74% + 3.735%).
-        pytest.param(
-            "PA",
-            "county_fips",
-            "42101",
-            "pa_philadelphia_wage_tax",
-            1868.7500,
-            marks=pytest.mark.xfail(
-                strict=True, raises=AssertionError, reason="Annual rate misses July cut"
-            ),
-        ),
+        # January's rate all year. The city's falls in July, so check() refuses this.
+        ("PA", "county_fips", "42101", "pa_philadelphia_wage_tax", 1870.0000),
     ],
 )
 def test_city(state, key, code, reader, expected):
@@ -292,12 +291,11 @@ def test_city(state, key, code, reader, expected):
     assert sim.calculate(reader, 2026)[0] == pytest.approx(expected)
 
 
-def test_philadelphia_first_half():
-    # All pay before the July rate change: 50,000 times 3.74%.
-    h = home(dict(JOB, weeks_worked=26), state="PA")
-    sim = simulation(h, ("county_fips", "42101"))
-    tax = sim.calculate("pa_philadelphia_wage_tax", 2026)[0]
-    assert tax == pytest.approx(1870.0000)
+def test_philadelphia():
+    h = home(JOB, state="PA")
+    for county, count in (("42101", 1), ("42003", 0)):
+        facts = {**h.facts, ("household", (), "county_fips"): Fact(county, "assumed")}
+        assert len(check(replace(h, facts=facts))) == count
 
 
 @pytest.mark.parametrize(

@@ -10,18 +10,10 @@ from hypothesis import strategies as st
 from policybench import household_facts_v2 as record
 from policybench import retirement_facts_v2 as topic
 from policybench.engine_situation_v2 import situation
-from policybench.fact_spec_v2 import FactSpec
 from policybench.retirement_facts_v2 import FACTS, engine_inputs, sentences
 
 NAMES = {"a": "Ana", "b": "Bo", "c": "Cal"}
 ZERO = {"money": 0, "bool": False, "enum": "none"}
-CLOSE = [
-    "Nobody received any other Social Security, pension, disability, survivor "
-    "or veterans' payments or cash help from friends or relatives.",
-    "There were no other veterans, total disability ratings from Veterans "
-    "Affairs, workplace retirement plan participants, retirement account "
-    "contributions or withdrawals.",
-]
 
 
 def row(**changes):
@@ -39,13 +31,7 @@ def home(*rows, **links):
 
 
 def check(h):
-    # Stand in for the three facts from topics still under construction.
-    with pytest.MonkeyPatch.context() as patch:
-        for key in ("age", "employment_income", "self_employment_income"):
-            if key not in record.SPECS:
-                spec = FactSpec(key, "person", "count", "units", "year")
-                patch.setitem(record.SPECS, key, spec)
-        return record.check(h, (topic,))
+    return record.check(h, (topic,))
 
 
 def test_pension():
@@ -62,7 +48,6 @@ def test_pension():
         "Ana received $8,000 from the part of Ana's pension funded by the employer.",
         "Ana received $500 from the part of Ana's pension that returned money Ana "
         "had paid in from income already taxed.",
-        *CLOSE,
     ]
 
 
@@ -77,7 +62,6 @@ def test_parent():
         "Ana received $14,000 in Social Security disability benefits on Ana's record.",
         "Bo received $700 in Social Security on a deceased parent's record.",
         "Bo received $3,500 in Social Security on Ana's record.",
-        *CLOSE,
     ]
 
 
@@ -97,7 +81,6 @@ def test_saver():
         "Bo received $6,000 from the Department of Veterans Affairs as compensation "
         "for a disability from military service.",
         "Bo is a veteran.",
-        *CLOSE,
     ]
 
 
