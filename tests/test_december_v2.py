@@ -120,7 +120,7 @@ def test_medicaid_that_changes():
         "MO",
         RENT | POWER,
         dict(age=70, social_security_retirement=11500, bank_account_assets=6150)
-        | dict(pre_subsidy_rent=6000),
+        | dict(medicare_part_b_premium=0, pre_subsidy_rent=6000),
     )
     with pytest.raises(Changes, match="maya_medicaid"):
         key(h, NAMES)
