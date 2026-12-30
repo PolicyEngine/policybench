@@ -59,8 +59,10 @@ def request(question, model):
 
     mid = v1.resolve_openrouter_alias(v1.MODELS.get(model, model))
     prompt = question_v2.text(*question) + "\n\n" + reply_v2.INSTRUCTIONS
-    cap = v1.litellm.model_cost.get(mid, {}).get("max_output_tokens")
-    budget = min(MAX_OUTPUT_TOKENS, cap or MAX_OUTPUT_TOKENS)
+    # The cards hold documented maximums that litellm's map can have wrong.
+    listed = v1.litellm.model_cost.get(mid, {}).get("max_output_tokens")
+    documented = v1._completion_budget_ceiling(mid)
+    budget = min(MAX_OUTPUT_TOKENS, documented, listed or MAX_OUTPUT_TOKENS)
     req = dict(model=mid, timeout=TIMEOUT, caching=False, num_retries=0, max_retries=0)
     if v1._uses_responses_api(mid):
         req.update(input=prompt, max_output_tokens=budget, store=False)
@@ -123,11 +125,14 @@ def _finish(raw, req):
 
 
 def _repair(req, raw, missing):
+    reply = _message(raw).get("content")
+    if not reply or not str(reply).strip():
+        return  # Some APIs refuse an empty turn, so the same request goes again.
     field = "input" if "input" in req else "messages"
     history = req[field]
     if isinstance(history, str):
         history = [{"role": "user", "content": history}]
-    history.append(dict(role="assistant", content=_message(raw).get("content") or ""))
+    history.append(dict(role="assistant", content=reply))
     history.append(dict(role="user", content=reply_v2.again(missing)))
     req[field] = history
 
@@ -400,9 +405,9 @@ def main(argv=None):
     questions = [from_entry(row) for row in json.loads(args.homes.read_text())]
     if not args.dry_run:
         rows = run(questions, args.models, args.folder, _send, args.limit, args.again)
-        failed = [r["home"] for r in rows if r.get("failed")]
+        failed = [f"{r['model']} {r['home']}" for r in rows if r.get("failed")]
         if failed:
-            print("Failed homes:", *failed)
+            print("Failed homes:", *failed, sep="\n")
             raise SystemExit(1)
         return
     for model in args.models:

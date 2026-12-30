@@ -12,7 +12,10 @@ from policybench import eval_no_tools as v1
 from policybench import question_v2, reply_v2
 from policybench import run_v2 as runner
 from policybench.answers_v2 import asked
-from policybench.completion_budget import with_completion_budget
+from policybench.completion_budget import (
+    completion_budget_from_kwargs,
+    with_completion_budget,
+)
 from tests.test_question_v2 import NAMES_OF_TWO, parent_and_child
 from tests.test_v1_question_identity import RENTER, outputs
 
@@ -97,9 +100,25 @@ def test_matches_v1(model):
     for field in ("tools", "tool_choice", "response_format"):
         expected.pop(field, None)
     cap = v1.litellm.model_cost.get(mid, {}).get("max_output_tokens")
-    expected = with_completion_budget(expected, min(65_536, cap or 65_536))
+    limit = min(65_536, cap or 65_536, v1._completion_budget_ceiling(mid))
+    expected = with_completion_budget(expected, limit)
     expected.update(timeout=900, caching=False, num_retries=0, max_retries=0)
     assert runner.request(QUESTION, model) == expected
+
+
+@pytest.mark.parametrize(
+    "model,limit",
+    [
+        (GPT, 65_536),
+        # litellm's map says 1,048,576 for Carbon and 128,000 for Sonnet 4.6.
+        ("gemini-4-carbon", 32_768),
+        ("claude-sonnet-4.6", 64_000),
+        ("claude-haiku-4.5", 64_000),
+    ],
+)
+def test_documented_limits(model, limit):
+    request = runner.request(QUESTION, model)
+    assert completion_budget_from_kwargs(request) == limit
 
 
 @pytest.mark.parametrize("wrapper", ["```json\n%s\n```", "Here: %s Done.", "%s"])
@@ -136,6 +155,9 @@ def test_cut_off_then_empty(tmp_path):
     assert result["answers"] == {"snap": CELL}
     assert result["calls"][0]["finish"] == "length"
     assert result["calls"][-1]["finish"] == "empty"
+    # The request goes again as it was, without an empty turn.
+    first, second, third = (call["request"]["messages"] for call in result["calls"])
+    assert len(first) == 1 and len(second) == 3 and second == third
     runner.run([QUESTION], [TEXT], tmp_path, send, 500)
     assert send.call_count == v1.MAX_REPAIR_ROUNDS + 1
 
