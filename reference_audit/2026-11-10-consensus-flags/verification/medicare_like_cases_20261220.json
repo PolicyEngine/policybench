@@ -1,0 +1,370 @@
+{
+  "summary": {
+    "people": 25,
+    "with_ssdi_listed": 5,
+    "with_ssdi_excluded": 5,
+    "with_ssdi_two_answers": 0,
+    "without_ssdi": 20,
+    "without_ssdi_only_no_accepted": 20
+  },
+  "rows": [
+    {
+      "scenario_id": "scenario_007",
+      "variable": "head_medicare_eligible",
+      "age": 56,
+      "facts": [
+        "Social Security disability income: $19,285"
+      ],
+      "lists_ssdi": true,
+      "excluded": "reference_depends_on_unlisted_input",
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_008",
+      "variable": "spouse_medicare_eligible",
+      "age": 41,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_015",
+      "variable": "head_medicare_eligible",
+      "age": 36,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "head_medicare_eligible",
+      "age": 28,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_027",
+      "variable": "spouse_medicare_eligible",
+      "age": 39,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_039",
+      "variable": "head_medicare_eligible",
+      "age": 61,
+      "facts": [
+        "is disabled",
+        "Social Security retirement income: $36,105"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_057",
+      "variable": "head_medicare_eligible",
+      "age": 43,
+      "facts": [
+        "disability benefits: $14",
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_057",
+      "variable": "spouse_medicare_eligible",
+      "age": 20,
+      "facts": [
+        "disability benefits: $24",
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_064",
+      "variable": "dependent1_medicare_eligible",
+      "age": 27,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_067",
+      "variable": "dependent1_medicare_eligible",
+      "age": 23,
+      "facts": [
+        "disability benefits: $10,800",
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_073",
+      "variable": "head_medicare_eligible",
+      "age": 57,
+      "facts": [
+        "Social Security disability income: $22,646"
+      ],
+      "lists_ssdi": true,
+      "excluded": "reference_depends_on_unlisted_input",
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_074",
+      "variable": "head_medicare_eligible",
+      "age": 54,
+      "facts": [
+        "Social Security disability income: $33,640"
+      ],
+      "lists_ssdi": true,
+      "excluded": "reference_depends_on_unlisted_input",
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_075",
+      "variable": "head_medicare_eligible",
+      "age": 62,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_079",
+      "variable": "head_medicare_eligible",
+      "age": 58,
+      "facts": [
+        "is disabled",
+        "Social Security disability income: $7,560"
+      ],
+      "lists_ssdi": true,
+      "excluded": "reference_depends_on_unlisted_input",
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_079",
+      "variable": "spouse_medicare_eligible",
+      "age": 55,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_080",
+      "variable": "head_medicare_eligible",
+      "age": 41,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_084",
+      "variable": "head_medicare_eligible",
+      "age": 62,
+      "facts": [
+        "disability benefits: $8,400",
+        "is disabled",
+        "Social Security disability income: $24,828"
+      ],
+      "lists_ssdi": true,
+      "excluded": "reference_depends_on_unlisted_input",
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_088",
+      "variable": "head_medicare_eligible",
+      "age": 56,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_093",
+      "variable": "dependent1_medicare_eligible",
+      "age": 27,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_100",
+      "variable": "head_medicare_eligible",
+      "age": 46,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "head_medicare_eligible",
+      "age": 26,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "spouse_medicare_eligible",
+      "age": 26,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_111",
+      "variable": "spouse_medicare_eligible",
+      "age": 49,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_116",
+      "variable": "spouse_medicare_eligible",
+      "age": 42,
+      "facts": [
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    },
+    {
+      "scenario_id": "scenario_121",
+      "variable": "head_medicare_eligible",
+      "age": 53,
+      "facts": [
+        "disability benefits: $13,044",
+        "is disabled"
+      ],
+      "lists_ssdi": false,
+      "excluded": null,
+      "reference": 0.0,
+      "accepted_answers": [
+        0.0
+      ]
+    }
+  ]
+}

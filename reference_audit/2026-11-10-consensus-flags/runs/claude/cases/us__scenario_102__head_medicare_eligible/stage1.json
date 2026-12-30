@@ -1,0 +1,58 @@
+{
+  "ambiguity": "The consensus models assumed PolicyEngine treats any disabled person as Medicare-eligible. The output definition for Medicare does not mention PolicyEngine, and the law requires 24 months of SSDI entitlement, ALS or ESRD, not just a disability. Reading \"is disabled\" as implying long-term SSDI receipt would mean inferring unlisted benefit receipt, which the prompt forbids. Head's $41,200 in wages, well above the substantial gainful activity level, also rules that inference out. I see no reasonable reading that gives 1.",
+  "citations": [
+    {
+      "pinpoint": "\u00a7 426(b)(1)-(2)(A)(i)",
+      "pre_freeze": true,
+      "published": "in force since 1972 amendments; current codification",
+      "quote": "Every individual who\u2014(1) has not attained age 65, and (2)(A) is entitled to, and has for 24 calendar months been entitled to, (i) disability insurance benefits under section 423 of this title",
+      "source": "42 U.S. Code \u00a7 426 (Social Security Act \u00a7 226), Entitlement to hospital insurance benefits",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "\u00a7 426(a)(1)",
+      "pre_freeze": true,
+      "published": "current codification",
+      "quote": "Every individual who\u2014(1) has attained age 65, and (2)(A) is entitled to monthly insurance benefits under section 402 of this title",
+      "source": "42 U.S. Code \u00a7 426 (Social Security Act \u00a7 226)",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "\u00a7 426(h) (ALS)",
+      "pre_freeze": true,
+      "published": "current codification",
+      "quote": "Subsection (b) shall be applied as if there were no requirement for any entitlement to benefits, or status, for a period longer than 1 month.",
+      "source": "42 U.S. Code \u00a7 426 (Social Security Act \u00a7 226)",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "\u00a7 426-1(a)",
+      "pre_freeze": true,
+      "published": "current codification",
+      "quote": "Notwithstanding any provision to the contrary in section 426 of this title or subchapter XVIII, every individual who\u2014",
+      "source": "42 U.S. Code \u00a7 426-1 (Social Security Act \u00a7 226A), End stage renal disease program",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426-1"
+    },
+    {
+      "pinpoint": "\u00a7 1395o(a)(1)-(2)",
+      "pre_freeze": true,
+      "published": "current codification",
+      "quote": "Every individual who\u2014(1) is entitled to hospital insurance benefits under part A ... (2) has attained age 65 and is a resident of the United States",
+      "source": "42 U.S. Code \u00a7 1395o (Social Security Act \u00a7 1836), Eligibility for Part B",
+      "url": "https://www.law.cornell.edu/uscode/text/42/1395o"
+    },
+    {
+      "pinpoint": "Disability benefits section",
+      "pre_freeze": true,
+      "published": "undated page (references 2023)",
+      "quote": "If you're under 65 and getting disability benefits from Social Security, you get Medicare automatically after getting disability benefits for 24 months or when you turn 65 \u2013 whichever comes first.",
+      "source": "Medicare.gov (CMS), Which path is right for me?",
+      "url": "https://www.medicare.gov/basics/get-started-with-medicare/other-paths"
+    }
+  ],
+  "computation": "1) Age route: 42 U.S.C. 426(a) gives Part A to people who have reached age 65 (and meet the benefit or insured-status conditions). Head is 26, so this route fails.\n2) Disability route: Under 42 U.S.C. 426(b), a person under 65 is entitled to Part A only if they are entitled to Social Security disability insurance benefits under section 423, or to the comparable child, widow(er) or Railroad Retirement disability benefits, and have been entitled for 24 calendar months. Being disabled is not enough on its own. Medicare.gov describes the same rule: people under 65 who are \"getting disability benefits from Social Security\" get Medicare \"after getting disability benefits for 24 months.\" The household lists no Social Security disability benefits, so under the prompt's rule that unlisted amounts are 0, Head receives none. Head also earns $41,200 a year (about $3,433 a month, working 35 hours a week). That is far above the 2026 substantial gainful activity level of roughly $1,690 a month, which I did not cite because the SSA page returned 403. Earnings at that level are inconsistent with SSDI entitlement under 42 U.S.C. 423(d). So the 24-month entitlement condition is not met.\n3) ALS route: 42 U.S.C. 426(h) drops the 24-month wait for ALS but still requires entitlement to the underlying benefit. ALS is not listed, so it is treated as false.\n4) ESRD route: 42 U.S.C. 426-1 requires end-stage renal disease that needs dialysis or a transplant. This is not listed, so it is treated as false.\n5) Part B: Under 42 U.S.C. 1395o(a), a person can enroll only if entitled to Part A, or if aged 65 or older and a citizen or qualifying resident. Head meets neither condition.\nResult: Head is not eligible for Medicare. Value = 0, which matches the engine reference. None of these rules are year-specific, and all were in force well before the 2026-07-03 freeze.",
+  "confidence": "high",
+  "definition_reading": "The output asks whether Head is eligible for Medicare (Part A entitlement or the right to enroll in Part B) in 2026. Head is 26 and flagged as disabled. Head has no listed Social Security disability benefits, 24-month entitlement history, ALS or ESRD, and earns $41,200 in wages. Under 42 U.S.C. 426, 426-1 and 1395o, a person under 65 gets Medicare only through 24 months of SSDI (or equivalent) entitlement, ALS with SSDI entitlement, or ESRD. A disability flag alone does not qualify anyone, so Head is not eligible.",
+  "independent_answer": 0,
+  "law_supports": "reference"
+}
