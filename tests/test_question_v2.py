@@ -198,7 +198,7 @@ PLACES = {
     "FL": ("12031", "35000", "32202"),
     "NY": ("36083", "75484", "12180"),
     "TX": ("48453", "05000", "78701"),
-    "WI": ("55025", "48000", "53703"),
+    "MN": ("27053", "43000", "55401"),
 }
 
 
@@ -266,7 +266,7 @@ def couple_on_medicare():
 
 def mother_and_baby(breastfeeding=False):
     return whole(
-        "WI",
+        "MN",
         RENT | POWER | dict(housing_assistance=6000),
         dict(age=29, is_female=True, employment_income=19000, **JOB)
         | dict(pre_subsidy_rent=15000, bank_account_assets=700)

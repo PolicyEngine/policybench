@@ -167,11 +167,21 @@ OWN_RETURN = (
     "taxable_ira_distributions",
     "taxable_401k_distributions",
     "taxable_403b_distributions",
+    # A person whom somebody can claim can't deduct them (section 223(b)(6)).
+    "health_savings_account_payroll_contributions",
+    "health_savings_account_deposits",
 )
+SECURITY = tuple(
+    f"social_security_{kind}"
+    for kind in ("retirement", "disability", "survivors", "dependents")
+)
+YOUNGER = ("child", "stepchild", "grandchild", "sibling", "niece or nephew")
 
 
 def _claimed(h, person, row, taxed) -> list[str]:
     """What a person whom somebody claims can't have."""
+    filer = dict(h.dependent_of)[person]
+    couple = next((pair for pair in h.married_to if filer in pair), (filer,))
     errors = [
         f"{person} is claimed by somebody and has {key}."
         for key in OWN_RETURN
@@ -180,10 +190,16 @@ def _claimed(h, person, row, taxed) -> list[str]:
     # Below the standard deduction, for a child in the federal sense. Others can't be
     # claimed with a gross income of about $5,000 or more.
     age = row.get("age", 0)
-    child = age < 19 or (age < 24 and row.get("schooling") == "college full time")
+    child = (h.people[0] in couple and row.get("relation") in YOUNGER) or any(
+        (p, person) in h.parent_of for p in couple
+    )
+    child &= age < 19 or (age < 24 and row.get("schooling") == "college full time")
     limit = 0 if taxed or h.state == "AL" else 16_000 if child else 5_000
     if row.get(PAY, 0) > limit:
         errors.append(f"{person} is claimed by somebody and has too high {PAY}.")
+    # Section 86 taxes Social Security where half of it and other income pass $25,000.
+    elif row.get(PAY, 0) + sum(row.get(key, 0) for key in SECURITY) / 2 > 25_000:
+        errors.append(f"{person} is claimed by somebody and has taxable {SECURITY[0]}.")
     return errors
 
 

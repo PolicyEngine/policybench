@@ -144,6 +144,19 @@ def test_amounts(amounts):
             dict.fromkeys(topic.EARNED, 0) | dict(roth_ira_contributions=1),
             topic.IRA[1],
         ),
+        # A baker with 1,000 of profit, whose pension doesn't count.
+        (
+            dict.fromkeys(topic.EARNED, 0)
+            | dict(self_employment_income=1000, traditional_ira_contributions=901)
+            | dict(taxable_private_pension_income=35000),
+            topic.IRA[0],
+        ),
+        (
+            dict.fromkeys(topic.EARNED, 0)
+            | dict(employment_income=5000, pre_tax_health_insurance_premiums=1000)
+            | dict(roth_ira_contributions=4001),
+            topic.IRA[1],
+        ),
     ],
 )
 def test_problem(changes, key):

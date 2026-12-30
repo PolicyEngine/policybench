@@ -27,6 +27,23 @@ TEXT = {
     "partnership_activity": (PARTNER, COMPANY),
     "miscellaneous_income_source": (MISC,),
 }
+# Section 199A treats some services less well than other trades. The word in the text
+# decides which of the two facts it can stand for.
+KINDS = {
+    "self_employment_activity": (
+        *("a baker", "a car mechanic", "a carpenter", "a gardener"),
+        *("a house painter", "a plumber", "a tailor"),
+    ),
+    "sstb_self_employment_activity": (
+        *("a dentist", "a financial adviser", "a lawyer", "a veterinarian"),
+        *("an accountant", "an actor"),
+    ),
+    "partnership_activity": (
+        *("car repair", "construction", "furniture making", "landscaping"),
+        "printing",
+    ),
+    "miscellaneous_income_source": ("a prize", "an award"),
+}
 LINES = {
     INTEREST: "{n} received {a} in interest apart from state and local bonds.",
     FEDERAL: "Of that interest, {a} came from United States savings bonds or "
@@ -55,7 +72,9 @@ LINES = {
     MISC: "{n} received {a} from {miscellaneous_income_source}.",
 }
 
-SIGNED = (LONG, SHORT, PARTNER, COMPANY, RENT)
+# How much a loss of a business or a rental lowers other income depends on what the
+# owner has put in and on other years. Homes with one are left out.
+SIGNED = (LONG, SHORT)
 AMOUNTS = tuple(key for key in LINES if key != WORKS)
 REQUIRED = (
     *(
@@ -66,7 +85,10 @@ REQUIRED = (
 )
 FACTS: tuple[FactSpec, ...] = (
     *REQUIRED,
-    *(FactSpec(key, "person", "text", "description", "year") for key in TEXT),
+    *(
+        FactSpec(key, "person", "enum", "description", "year", choices=words)
+        for key, words in KINDS.items()
+    ),
 )
 ALWAYS = (
     Settled(

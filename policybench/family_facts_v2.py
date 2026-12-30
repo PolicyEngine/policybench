@@ -4,6 +4,7 @@ import re
 
 from us import states
 
+from .census_places_v2 import counties as census_counties
 from .census_places_v2 import names as census_names
 from .fact_spec_v2 import (
     FactSpec,
@@ -120,10 +121,9 @@ ALWAYS = (
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
     Settled(
-        "Everybody was born in the United States and has a Social Security number "
+        "Everybody is a citizen of the United States and has a Social Security number "
         "that is valid for work.",
         _all(
-            is_born_outside_us=False,
             immigration_status="CITIZEN",
             ssn_card_type="CITIZEN",
             has_tin=True,
@@ -225,19 +225,31 @@ def problems(h) -> list[str]:
     errors = missing(h, [s for s in FACTS if s.name not in optional])
     home = unit_facts(h, "household")[()]
     if home.keys() >= set(LOCATION):
+        code, inside = home["county_fips"], home["place_fips"]
         county, place = _place(home)
-        code = home["county_fips"]
-        if not county or code[:2] != getattr(states, h.state).fips:
-            errors.append(f"The home's county_fips isn't a county of {h.state}.")
-        elif place is None:
-            errors.append("The home's place_fips has no name of its own.")
-        # A city that is its own county, such as Baltimore, and the five of New York.
-        elif (county.endswith(" city") and county != f"{place} city") or (
-            (code in NYC) != (place == "New York City")
+        five = re.compile("[0-9]{5}")
+        lies_in = census_counties().get(code[:2] + inside, ())
+        if (
+            not five.fullmatch(code)
+            or not county
+            or code[:2] != getattr(states, h.state).fips
         ):
-            errors.append("The home's county_fips and place_fips disagree.")
+            errors.append(f"The home's county_fips isn't a county of {h.state}.")
+        elif inside != "none" and not (five.fullmatch(inside) and place):
+            errors.append("The home's place_fips has no name of its own.")
+        elif inside != "none" and code[2:] not in lies_in:
+            errors.append("The home's place_fips isn't in its county_fips.")
+        # No home of a county that is one city, such as Baltimore, is outside the city.
+        elif inside == "none" and (county.endswith(" city") or code in NYC):
+            errors.append("The home's county_fips needs its city's place_fips.")
         if not re.fullmatch("[0-9]{5}", home["zip_code"]):
             errors.append("The home's zip_code isn't five digits.")
+    # These states' TANF follows a baby's weeks or months, and the engine has one age
+    # for the year.
+    if h.state in ("MA", "WI") and any(
+        row.get("age") == 0 for row in person_facts(h).values()
+    ):
+        errors.append(f"The home has a baby of age 0 in {h.state}.")
     head = h.people[0]
     if h.year != 2026:
         errors.append("The home needs year 2026.")
@@ -283,6 +295,15 @@ def problems(h) -> list[str]:
             or (older and age < 24)
         ):
             errors.append(f"{p}'s relation or age conflicts with dependent_of.")
+        # The engine can't tell a widow's grandchild from her child, who alone can give
+        # her a surviving spouse's tax return.
+        kept = [child for child, filer in h.dependent_of if filer == p]
+        if (
+            h.year - f.get("spouse_death_year", 0) in (1, 2)
+            and kept
+            and not any((p, child) in h.parent_of for child in kept)
+        ):
+            errors.append(f"{p}'s spouse_death_year conflicts with dependent_of.")
         if p in payers and payers - {p, spouses.get(p)}:
             errors.append(f"{p}'s dependent_of claims conflict over home costs.")
         filer = claims.get(p)
