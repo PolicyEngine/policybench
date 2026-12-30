@@ -21,6 +21,8 @@ export interface ListedFact {
 
 export interface OpenFactsList {
   title: string;
+  /** The data release that the list goes with, by its tag. */
+  release: string;
   introduction: Block[];
   about: { heading: string; slug: string; text: Block[] }[];
   sections: {
@@ -44,7 +46,8 @@ export const listedHouseholds = [
 
 /** The list, filtered to one household, by the number that the list uses. */
 export function openFactsHref(scenarioId: string): string {
-  return `${OPEN_FACTS_PATH}?household=${scenarioId.replace(/^scenario_/, "")}`;
+  const household = scenarioId.replace(/^scenario_/, "");
+  return OPEN_FACTS_PATH + searchFor({ ...NO_FILTER, household });
 }
 
 export function householdHref(household: string): string {
@@ -97,6 +100,37 @@ export const NO_FILTER: OpenFactsFilter = {
   counts: "all",
   household: "",
 };
+
+/** A filter as the page's address holds it. */
+export function searchFor(filter: OpenFactsFilter): string {
+  const params = new URLSearchParams();
+  if (filter.household) params.set("household", filter.household);
+  if (filter.counts !== "all") params.set("answers", filter.counts);
+  if (filter.query.trim()) params.set("q", filter.query);
+  return params.size ? `?${params}` : "";
+}
+
+/**
+ * The filter that an address asks for. A household that the list doesn't have
+ * filters nothing, and comes back in `unknown` so that the page can say so.
+ */
+export function filterFrom(search: string): {
+  filter: OpenFactsFilter;
+  unknown: string;
+} {
+  const params = new URLSearchParams(search);
+  const household = params.get("household") ?? "";
+  const known = listedHouseholds.includes(household);
+  const answers = params.get("answers");
+  return {
+    filter: {
+      query: params.get("q") ?? "",
+      counts: answers === "several" || answers === "one" ? answers : "all",
+      household: known ? household : "",
+    },
+    unknown: known ? "" : household.slice(0, 20),
+  };
+}
 
 export function matchingFacts(filter: OpenFactsFilter): ListedFact[] {
   const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);

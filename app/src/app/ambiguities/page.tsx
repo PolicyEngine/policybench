@@ -41,10 +41,8 @@ export const metadata: Metadata = {
   },
 };
 
-/** The release that the list goes with: the newest whose note links to it. */
-const release = notes.find((note) =>
-  note.data.some(({ href }) => href === OPEN_FACTS_PATH),
-)!;
+/** The list's release, by its own note: the first of the notes that name it. */
+const release = notes.filter((note) => note.release === openFactsList.release).at(-1)!;
 
 export default function AmbiguitiesPage() {
   const expanded = (

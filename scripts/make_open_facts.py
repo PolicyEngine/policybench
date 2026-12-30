@@ -8,6 +8,9 @@ and ``app/src/openFacts.json``, which the site's page at /ambiguities shows. Cha
 JSON file and run this again: ``--check`` writes nothing and fails if any of the three
 is another one, and so does ``tests/test_open_facts.py``.
 
+Its ``release`` is the data release that the list goes with. A new release changes it,
+once somebody has checked that the list still says what that release accepts.
+
 The JSON's texts are Markdown. A link to ``#a-heading`` goes to that heading of the
 list, by the name that GitHub gives it.
 """
@@ -150,6 +153,7 @@ def site(source: dict) -> str:
 
     data = {
         "title": source["title"],
+        "release": source["release"],
         "introduction": [_filled(block, counts) for block in source["introduction"]],
         "about": [named(part["heading"], part["text"]) for part in source["about"]],
         "sections": [

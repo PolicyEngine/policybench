@@ -46,8 +46,18 @@ def test_the_check_fails_where_a_text_differs(tmp_path):
     assert made.main(["--check"], tmp_path) == 0
 
 
+def test_the_list_goes_with_the_live_release():
+    live = json.loads((ROOT / "app/src/data.artifact.json").read_text("utf-8"))["tag"]
+    assert SOURCE["release"] == live, (
+        f"The site shows {live}, and the list is {SOURCE['release']}'s. Check that it "
+        f"says which answers the new release accepts, then change its release in "
+        f"{made.SOURCE}."
+    )
+
+
 def test_the_site_gets_every_word_with_nothing_left_to_fill_in():
     site = json.loads((ROOT / made.SITE).read_text(encoding="utf-8"))
+    assert site["title"] == SOURCE["title"] and site["release"] == SOURCE["release"]
     counts = made.totals(SOURCE)
     page = (ROOT / made.PAGE).read_text(encoding="utf-8")
     headings = {made.slug(h) for h in re.findall(r"(?m)^#{2,3} (.+)$", page)}

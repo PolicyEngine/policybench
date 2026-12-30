@@ -1,5 +1,6 @@
 {
  "title": "The facts that prompts leave open",
+ "release": "dashboard-data-20261229",
  "introduction": [
   "PolicyBench asks AI models 1,984 questions about taxes and benefits in 2026 for 100 US households. Some ask for a dollar amount, such as federal income tax or a year of food benefits. Others ask yes or no, such as whether a child is eligible for Medicaid. Each prompt describes one household in a short list of facts. It says that a number it doesn't list is zero, and that any other fact it doesn't list is false. It says not to infer income, expenses, assets, benefits, rent or health coverage. It also says to assume that people file tax returns and take up benefits.",
   "Some things still change an answer, and the prompt doesn't settle them. A prompt can list a health premium and not say who paid it. A question can ask for income tax and not say whether the extra tax on early withdrawals belongs in it. We call each of these an open fact. This list has the 179 that we found, by subject, and says which answers count."

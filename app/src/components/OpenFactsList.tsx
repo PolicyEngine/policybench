@@ -6,17 +6,20 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
 
 import {
   NO_FILTER,
+  filterFrom,
   householdHref,
   listedFacts,
   listedHouseholds,
   matchingFacts,
   openFactsList,
+  searchFor,
   textParts,
   type Block,
   type ListedFact,
@@ -26,13 +29,13 @@ import {
 const LINK =
   "text-primary-strong underline decoration-primary-strong/30 decoration-1 underline-offset-[3px] transition-colors hover:decoration-primary-strong";
 const FIELD =
-  "rounded-md border border-border bg-bg px-3 py-2 text-sm text-text";
+  "rounded-md border border-border bg-bg px-3 py-2 text-sm text-text disabled:opacity-60";
 const HOUSEHOLDS_IN_ALL = 100;
 
 const COUNTS: { value: OpenFactsFilter["counts"]; label: string }[] = [
   { value: "all", label: "All facts" },
-  { value: "several", label: "Several answers count" },
-  { value: "one", label: "One answer counts" },
+  { value: "several", label: "Several answers, for some household" },
+  { value: "one", label: "One answer, for every household" },
 ];
 
 function Text({ text }: { text: string }) {
@@ -91,6 +94,7 @@ function Fact({ fact, hidden }: { fact: ListedFact; hidden: boolean }) {
   return (
     <article
       id={fact.slug}
+      tabIndex={-1}
       hidden={hidden}
       className="scroll-mt-6 border-t border-border-subtle py-6 md:scroll-mt-28"
     >
@@ -115,38 +119,47 @@ function Fact({ fact, hidden }: { fact: ListedFact; hidden: boolean }) {
   );
 }
 
+const never = () => () => {};
+
 export default function OpenFactsList() {
+  // The fields do nothing until the page's code runs.
+  const ready = useSyncExternalStore(never, () => true, () => false);
   const [filter, setFilter] = useState<OpenFactsFilter>(NO_FILTER);
+  const [unknown, setUnknown] = useState("");
   const shown = useMemo(
     () => new Set(matchingFacts(filter).map(({ slug }) => slug)),
     [filter],
   );
   const filtered = shown.size < listedFacts.length;
 
-  // Post-mount, so that the server's full list hydrates first.
+  // The address holds the filter: on arrival, and after Back or Forward. The first
+  // read waits, so that the server's full list hydrates first.
   useEffect(() => {
     const apply = () => {
-      const household =
-        new URLSearchParams(window.location.search).get("household") ?? "";
-      if (listedHouseholds.includes(household)) {
-        setFilter((current) => ({ ...current, household }));
-      }
+      const asked = filterFrom(window.location.search);
+      setFilter(asked.filter);
+      setUnknown(asked.unknown);
     };
     const timer = window.setTimeout(apply, 0);
-    return () => window.clearTimeout(timer);
+    window.addEventListener("popstate", apply);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", apply);
+    };
   }, []);
 
   const change = (update: Partial<OpenFactsFilter>) => {
-    setFilter((current) => ({ ...current, ...update }));
-    if (update.household === undefined) return;
-    const url = new URL(window.location.href);
-    if (update.household) url.searchParams.set("household", update.household);
-    else url.searchParams.delete("household");
-    window.history.replaceState(null, "", url);
+    const next = { ...filter, ...update };
+    setFilter(next);
+    setUnknown("");
+    const { pathname, hash } = window.location;
+    window.history.replaceState(null, "", pathname + searchFor(next) + hash);
   };
 
   // A link to a fact that the filter hides has to show it first.
   const reveal = (event: MouseEvent) => {
+    // Any other click opens the link elsewhere.
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const link = (event.target as Element).closest('a[href^="#"]');
     const target = document.getElementById(
       link?.getAttribute("href")?.slice(1) ?? "",
@@ -155,10 +168,9 @@ export default function OpenFactsList() {
     // The browser would go there before the filter is off, so it's done here.
     event.preventDefault();
     flushSync(() => setFilter(NO_FILTER));
-    const url = new URL(window.location.href);
-    url.searchParams.delete("household");
-    url.hash = target.id;
-    window.history.pushState(null, "", url);
+    const { pathname } = window.location;
+    window.history.pushState(null, "", `${pathname}#${target.id}`);
+    target.focus({ preventScroll: true });
     target.scrollIntoView({ behavior: "instant" });
   };
 
@@ -185,6 +197,7 @@ export default function OpenFactsList() {
         <div className="flex flex-wrap items-center gap-3">
           <input
             type="search"
+            disabled={!ready}
             value={filter.query}
             onChange={(event) => change({ query: event.target.value })}
             placeholder="Search the list"
@@ -192,6 +205,7 @@ export default function OpenFactsList() {
             className={`${FIELD} w-full sm:w-64`}
           />
           <select
+            disabled={!ready}
             value={filter.household}
             onChange={(event) => change({ household: event.target.value })}
             aria-label="Household"
@@ -205,6 +219,7 @@ export default function OpenFactsList() {
             ))}
           </select>
           <select
+            disabled={!ready}
             value={filter.counts}
             onChange={(event) =>
               change({ counts: event.target.value as OpenFactsFilter["counts"] })
@@ -233,6 +248,23 @@ export default function OpenFactsList() {
             </button>
           ) : null}
         </div>
+        {unknown ? (
+          <p className="mt-3 text-sm text-text">
+            There&apos;s no household {unknown} on this list, so every fact is
+            shown.
+          </p>
+        ) : null}
+        {filter.household && filter.counts === "several" ? (
+          <p className="mt-3 text-sm text-text-secondary">
+            Several answers count for each of these in at least one household. For
+            household {filter.household}, read the entry: it can be only one there.
+          </p>
+        ) : null}
+        <noscript>
+          <p className="mt-3 text-sm text-text-secondary">
+            Searching and filtering need JavaScript. The whole list is below.
+          </p>
+        </noscript>
       </div>
 
       <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
@@ -269,6 +301,7 @@ export default function OpenFactsList() {
             <section
               key={slug}
               id={slug}
+              tabIndex={-1}
               hidden={!facts.some((fact) => shown.has(fact.slug))}
               aria-labelledby={`${slug}-heading`}
               className="scroll-mt-4 pt-8 pb-4 md:scroll-mt-20"
@@ -293,7 +326,7 @@ export default function OpenFactsList() {
           ))}
           {shown.size === 0 ? (
             <p className="py-10 text-sm text-text-secondary">
-              No fact matches. Try fewer words, or another household.
+              No fact matches. Change a filter, or show all of them.
             </p>
           ) : null}
         </div>

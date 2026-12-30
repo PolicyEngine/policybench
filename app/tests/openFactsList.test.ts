@@ -8,20 +8,44 @@ import OpenFactsList from "../src/components/OpenFactsList";
 import {
   NO_FILTER,
   OPEN_FACTS_PATH,
-  householdHref,
+  filterFrom,
   listedFacts,
   listedHouseholds,
   matchingFacts,
   openFactsHref,
   openFactsList,
+  searchFor,
   textParts,
+  type Block,
 } from "../src/lib/openFactsList";
 import { notes } from "../src/notes";
+import artifact from "../src/data.artifact.json";
 import bundle from "../src/data-summary.json";
 import type { DashboardBundle } from "../src/types";
 
 const markup = renderToStaticMarkup(createElement(OpenFactsList));
 const us = (bundle as unknown as DashboardBundle).countries.us!;
+
+/** The page's words alone, as a reader sees them. */
+function words(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .replace(/ (?=[.,;:)])/g, "");
+}
+
+function written(blocks: Block[]): string[] {
+  return blocks.flat().map((text) =>
+    words(
+      textParts(text)
+        .map((part) => part.text)
+        .join(" "),
+    ).trim(),
+  );
+}
 
 describe("the list of open facts", () => {
   test("the page shows every fact, and nothing is hidden before a filter", () => {
@@ -31,6 +55,25 @@ describe("the list of open facts", () => {
     expect(markup.match(/<article /g)).toHaveLength(listedFacts.length);
     expect(/<(article|section|li)[^>]* hidden=""/.test(markup)).toBe(false);
     expect(markup.includes(`${listedFacts.length} facts`)).toBe(true);
+  });
+
+  test("each fact stands under its name with its whole answer and reason, in order", () => {
+    const { about, sections } = openFactsList;
+    const articles = markup.match(/<article [\s\S]*?<\/article>/g)!.map(words);
+    listedFacts.forEach(({ name, answer, why }, index) => {
+      let from = 0;
+      for (const text of written([name, ...answer, why])) {
+        const at = articles[index].indexOf(text, from);
+        expect({ name, text, found: at >= 0 }).toEqual({ name, text, found: true });
+        from = at + text.length;
+      }
+    });
+    const page = words(markup);
+    for (const { heading, text } of [...about, ...sections]) {
+      for (const line of written([heading, ...text])) {
+        expect({ line, found: page.includes(line) }).toEqual({ line, found: true });
+      }
+    }
   });
 
   test("every address on the page is its own, and every link in it goes somewhere", () => {
@@ -51,7 +94,7 @@ describe("the list of open facts", () => {
     for (const { households } of listedFacts) {
       if (households.length === board.length) continue;
       for (const household of households) {
-        const href = householdHref(household).replace(/&/g, "&amp;");
+        const href = `/?country=us&amp;scenario=scenario_${household}#scenarios`;
         expect(markup.includes(`href="${href}"`)).toBe(true);
       }
     }
@@ -91,6 +134,29 @@ describe("the list of open facts", () => {
     expect(matchingFacts({ ...NO_FILTER, query: "no such words" })).toEqual([]);
   });
 
+  test("the address holds the filter, so that Back brings it back", () => {
+    expect(openFactsHref("scenario_076")).toBe("/ambiguities?household=076");
+    expect(searchFor(NO_FILTER)).toBe("");
+    for (const filter of [
+      NO_FILTER,
+      { ...NO_FILTER, household: "076" },
+      { query: "car loan & tax", counts: "several", household: "003" },
+      { ...NO_FILTER, counts: "one" },
+    ] as const) {
+      expect(filterFrom(searchFor(filter))).toEqual({ filter, unknown: "" });
+    }
+    // What the list doesn't know filters nothing, and is named.
+    expect(filterFrom("?household=999&answers=two")).toEqual({
+      filter: NO_FILTER,
+      unknown: "999",
+    });
+  });
+
+  test("the fields wait for the page's code, and say so without it", () => {
+    expect(markup.match(/<(input|select) [^>]*disabled=""/g)).toHaveLength(3);
+    expect(words(markup)).toContain("Searching and filtering need JavaScript.");
+  });
+
   test("a text's links are read, and the rest stays as it is", () => {
     expect(textParts("See [the rule](#a-rule), then [more](https://x.org/a).")).toEqual([
       { text: "See " },
@@ -104,11 +170,16 @@ describe("the list of open facts", () => {
 });
 
 describe("the ambiguities page", () => {
-  test("it names the release that it goes with, whose note links to it", () => {
+  test("it names the live release, whose note links to it", () => {
     const page = renderToStaticMarkup(createElement(AmbiguitiesPage));
-    const note = notes.find(({ data }) =>
-      data.some(({ href }) => href === OPEN_FACTS_PATH),
+    // tests/test_open_facts.py holds the list to the live release as well.
+    expect(openFactsList.release).toBe(artifact.tag);
+    const [, year, month, day] = artifact.tag.match(/(\d{4})(\d\d)(\d\d)$/)!;
+    const note = notes.find(
+      ({ date, release }) =>
+        release === artifact.tag && date === `${year}-${month}-${day}`,
     )!;
+    expect(note.data.map(({ href }) => href)).toContain(OPEN_FACTS_PATH);
     expect(page).toContain(`href="/notes/${note.slug}"`);
     expect(note.answerKeyEngine).toBeTruthy();
     expect(page).toContain(note.answerKeyEngine!);
