@@ -113,10 +113,11 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs current job coverage for {BEFORE}.")
         if facts.get(AFTER) and plan not in PLANS:
             errors.append(f"{person} must hold a plan for {AFTER}.")
-        # Two kinds of home that the engine can't take. It leaves Medicare's premium out
-        # of the deduction for people who work for themselves, and it takes a job plan
-        # of either spouse as open to both. The first counts by "Purpose of Form" in
-        # https://www.irs.gov/pub/irs-prior/i7206--2025.pdf.
+        # Homes that the engine can get wrong. It leaves Medicare's premium out of the
+        # deduction for people who work for themselves, and the premium counts by
+        # "Purpose of Form" in https://www.irs.gov/pub/irs-prior/i7206--2025.pdf. It
+        # takes a job plan of either spouse as open to both, and for Ohio's deduction
+        # it takes every job plan as one that the employer helps to pay for.
         spouse = spouses.get(person)
         own = plan == "business" or _works_for_oneself(facts)
         if own and (_on_medicare(facts) or _on_medicare(people.get(spouse, {}))):
@@ -124,6 +125,9 @@ def problems(h) -> list[str]:
         bought = facts.get(AFTER) and plan in ("business", "marketplace", "direct")
         if bought and (own or h.state == "OH") and _plan(people, spouse) in EMPLOYERS:
             errors.append(f"{person} has {AFTER} beside a spouse's job plan.")
+        alone = plan in ("job", "former") and not facts.get(EMPLOYER)
+        if h.state == "OH" and facts.get(AFTER) and alone:
+            errors.append(f"{person} has {AFTER} and no {EMPLOYER} in Ohio.")
     return errors
 
 

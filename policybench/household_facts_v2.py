@@ -38,6 +38,7 @@ TOPICS = (
 
 def registry(topics) -> tuple[FactSpec, ...]:
     """The topics' facts in order. A fact and an engine input have one topic each."""
+    topics = tuple(topics)
     for topic in topics:
         for name in ("FACTS", "ALWAYS", "INPUTS"):
             if type(getattr(topic, name)) is not tuple:

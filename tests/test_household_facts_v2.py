@@ -460,6 +460,8 @@ def test_engine_inputs_have_one_place():
     for topics in ((first, first), (first, settled), (state,), (role,)):
         with pytest.raises(ValueError, match="More than one place"):
             record.engine_inputs(h, topics)
+        with pytest.raises(ValueError, match="More than one place"):
+            record.registry(iter(topics))
     assert record.engine_inputs(h, iter((first,))) == ages
     for name in ("FACTS", "ALWAYS", "INPUTS"):
         with pytest.raises(TypeError, match=f"topic.{name} must be a tuple"):
