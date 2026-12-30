@@ -3,12 +3,16 @@
 from calendar import month_name
 
 from .fact_spec_v2 import (
+    EARNED,
+    SELF_EMPLOYED,
     FactSpec,
     Key,
+    Settled,
     Value,
     listed,
     missing,
     person_facts,
+    some,
     unit_facts,
 )
 
@@ -30,11 +34,29 @@ SCHOOL = "educator_expense"
 REFUND = "salt_refund_income"
 INJURY = "workers_compensation"
 MONEY = (PAY, TIPS, EXTRA, BENEFIT, INJURY, REFUND, TOOLS, SCHOOL)
-CONDITIONAL = {TIPS: (JOB, CODE), BENEFIT: (START, MONTHS)}
+CONDITIONAL = {TIPS: (JOB,), BENEFIT: (START, MONTHS)}
+# Some of the occupations in Treasury's table of those that got tips before 2025, with
+# their codes, from www.federalregister.gov/d/2026-07104.
+TIPPED = {
+    "bartender": 101,
+    "waiter in a restaurant": 102,
+    "cook in a restaurant": 105,
+    "barista": 107,
+    "dishwasher in a restaurant": 108,
+    "baker": 110,
+    "hotel porter": 301,
+    "hotel housekeeper": 304,
+    "pet groomer": 506,
+    "hairdresser": 603,
+    "manicurist": 605,
+    "tour guide": 704,
+    "parking attendant": 801,
+    "taxi driver": 802,
+    "pizza delivery driver": 804,
+}
 FACTS: tuple[FactSpec, ...] = (
     *(FactSpec(k, "person", "money", "USD", "year", 0) for k in MONEY),
-    FactSpec(JOB, "person", "text", "occupation", "year"),
-    FactSpec(CODE, "person", "count", "code", "year", 0),
+    FactSpec(JOB, "person", "enum", "occupation", "year", choices=tuple(TIPPED)),
     FactSpec(HOURLY, "person", "bool", "yes or no", "year"),
     FactSpec(HOURS, "person", "hours", "hours", "week", 0, 168),
     FactSpec(WEEKS, "person", "count", "weeks", "year", 0, 52),
@@ -44,26 +66,34 @@ FACTS: tuple[FactSpec, ...] = (
     FactSpec(TAX, "tax_unit", "money", "USD", "year", 0),
 )
 ALWAYS = (
-    (
+    Settled(
         "Everybody who works for somebody else has one employer during the year, with "
         "100 workers, in the same city, town or rural area as the home. It is a public "
         "school for a teacher and a private company for everybody else.",
         {("person", "employer_headcount"): 100},
+        some(PAY),
     ),
-    (
+    Settled(
+        "Nobody works in child care or home care.",
+        {("person", "co_care_worker_credit_eligible_care_worker"): False},
+        some(*EARNED),
+    ),
+    Settled(
         "Employers take the worker's share of state programs such as paid family "
         "leave out of pay, as far as the state allows.",
         {("person", "employer_state_payroll_premium_deduction_share"): 1.0},
+        some(PAY),
     ),
-    (
+    Settled(
         "No employer offers health insurance to anybody who isn't on its plan.",
         {
             ("person", "offered_esi"): False,
             ("person", "esi_family_coverage_offered"): False,
         },
+        some(PAY),
     ),
-    (
-        "Nobody takes part in a work or training program.",
+    Settled(
+        "",
         {
             ("person", "is_in_work_program"): False,
             ("person", "is_snap_work_program_participant"): False,
@@ -73,13 +103,7 @@ ALWAYS = (
             ("person", "is_federal_work_study_participant"): False,
             ("person", "weekly_snap_work_program_hours"): 0.0,
             ("person", "medicaid_community_engagement_work_program_hours"): 0.0,
-        },
-    ),
-    ("Nobody is on active military duty.", {("person", "is_military"): False}),
-    (
-        "Nobody got strike pay, and Medicaid pays nobody to look after somebody at "
-        "home.",
-        {
+            ("person", "is_military"): False,
             ("person", "strike_benefits"): 0.0,
             ("person", "qualified_medicaid_waiver_payments"): 0.0,
         },
@@ -104,13 +128,8 @@ INPUTS = (
 
 
 # Facts of other topics that a job or a business has to fit.
-BUSINESS = (
-    "self_employment_income",
-    "sstb_self_employment_income",
-    "farm_operations_income",
-    "partnership_self_employment_net_earnings",
-    "works_in_the_business",
-)
+WORKS = "works_in_the_business"
+OWNED = ("partnership_income", "s_corp_income")
 TAKEN = (
     "health_savings_account_payroll_contributions",
     "pre_tax_health_insurance_premiums",
@@ -145,26 +164,29 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs {HOURS} for {PAY if pay else WEEKS}.")
         if (pay or hours) and not weeks:
             errors.append(f"{person} needs {WEEKS} for {PAY if pay else HOURS}.")
-        business = any(row.get(key) for key in BUSINESS)
-        if weeks and BUSINESS[0] in row and not (pay or business):
+        shareholder = row.get("s_corp_shareholder_medicare_wages", 0)
+        business = row.get(WORKS) or any(row.get(key) for key in SELF_EMPLOYED)
+        if weeks and SELF_EMPLOYED[0] in row and not (pay or business):
             errors.append(f"{person} has {WEEKS} without a job or a business.")
         if business and not weeks:
             errors.append(f"{person} needs {WEEKS} for a business.")
-        if row.get("works_in_the_business") and hours * weeks <= 500:
-            errors.append(f"{person} has {WEEKS} too short for works_in_the_business.")
+        # More than 500 hours in each partnership and corporation, and in other work.
+        jobs = sum(bool(row.get(key)) for key in (*OWNED, *SELF_EMPLOYED[:2]))
+        jobs += pay > shareholder
+        if row.get(WORKS) and hours * weeks <= 500 * jobs:
+            errors.append(f"{person} has {HOURS} too low for {WORKS}.")
         if row.get("coverage") == "job" and not pay:
             errors.append(f"{person} has job coverage without {PAY}.")
+        if row.get("coverage") == "business" and not (business or shareholder):
+            errors.append(f"{person} has business coverage without a business.")
+        if row.get("age", 15) < 15 and (pay or business or weeks):
+            errors.append(f"{person} is too young for {PAY if pay else WEEKS}.")
         if sum(row.get(key, 0) for key in TAKEN) > pay:
             errors.append(f"{person} has more taken out of pay than {PAY}.")
         if (
             pay
             and row.get(SCHOOL)
-            and (
-                row.get("age", 22) < 22
-                or hours < 35
-                or weeks < 36
-                or row.get("s_corp_shareholder_medicare_wages")
-            )
+            and (row.get("age", 21) < 21 or hours < 35 or weeks < 36 or shareholder)
         ):
             errors.append(f"{person} can't be a teacher for {SCHOOL}.")
         if weeks + looking > 52:
@@ -197,8 +219,8 @@ def sentences(h, names) -> list[str]:
             lines.append(f"{name} was paid by the hour.")
         if tips := row[TIPS]:
             lines.append(
-                f"{name}'s wages included ${tips:,} in tips customers gave freely "
-                f"for the job of {row[JOB]}."
+                f"{name}'s wages included ${tips:,} in tips that customers gave "
+                f"freely to {name} as a {row[JOB]}."
             )
         if extra := row[EXTRA]:
             lines.append(
@@ -266,7 +288,7 @@ def engine_inputs(h) -> dict[Key, Value]:
             HOURLY: row[HOURLY],
             WEEKS: row[WEEKS],
             LAST: values[HOURS],
-            CODE: row.get(CODE, 0),
+            CODE: TIPPED.get(row.get(JOB), 0),
             START: row.get(START, 0),
             MONTHS: row.get(MONTHS, 0),
             # Reported zero otherwise falls back to a state calculation.

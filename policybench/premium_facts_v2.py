@@ -1,6 +1,14 @@
 """Health insurance premiums and out-of-pocket medical costs."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, listed, missing, person_facts
+from .fact_spec_v2 import (
+    SELF_EMPLOYED,
+    FactSpec,
+    Key,
+    Value,
+    listed,
+    missing,
+    person_facts,
+)
 
 EMPLOYER = "employer_sponsored_insurance_premiums"
 BEFORE = "pre_tax_health_insurance_premiums"
@@ -37,13 +45,7 @@ COSTS = {
     MEDICINE: "nonprescription medicine",
 }
 MEDICARE = "medicare_part_b_premium"
-WORK_FOR_ONESELF = (
-    "self_employment_income",
-    "sstb_self_employment_income",
-    "farm_operations_income",
-    "partnership_self_employment_net_earnings",
-    "s_corp_shareholder_medicare_wages",
-)
+WORK_FOR_ONESELF = (*SELF_EMPLOYED, "s_corp_shareholder_medicare_wages")
 FACTS: tuple[FactSpec, ...] = (
     FactSpec(
         "coverage",

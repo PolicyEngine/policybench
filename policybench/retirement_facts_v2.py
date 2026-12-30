@@ -1,6 +1,15 @@
 """Retirement savings and pensions."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, missing, person_facts
+from .fact_spec_v2 import (
+    EARNED,
+    FactSpec,
+    Key,
+    Settled,
+    Value,
+    missing,
+    person_facts,
+    some,
+)
 
 RETIRE = "social_security_retirement"
 DISABILITY = "social_security_disability"
@@ -11,6 +20,7 @@ KIND = "veterans_benefits_kind"
 VETERAN = "is_veteran"
 TOTAL = "va_rated_totally_disabled"
 ACTIVE = "ira_active_participant"
+HISTORY = "marital_history"
 IRA = ("traditional_ira_contributions", "roth_ira_contributions")
 PLAN = ("traditional_401k_contributions", "roth_401k_contributions")
 # No pension for low-income veterans. The engine takes $20 a month off it for SSI, and
@@ -55,38 +65,45 @@ FACTS = (
     *(FactSpec(k, "person", "bool", "yes or no", "year") for k in FLAGS),
     FactSpec(KIND, "person", "enum", "payment", "year", choices=tuple(PAYMENTS)),
 )
+OUT = (
+    "taxable_ira_distributions",
+    "tax_exempt_ira_distributions",
+    "taxable_401k_distributions",
+    "taxable_403b_distributions",
+)
 ALWAYS = (
-    (
+    Settled(
         "Every workplace pension is from a private company, and the person had "
         "retired from it at the plan's normal age.",
-        {},
+        about=some(
+            "taxable_private_pension_income", "tax_exempt_private_pension_income"
+        ),
     ),
-    (
+    Settled(
         "Employers alone paid for their disability insurance.",
         {("person", "tax_exempt_disability_benefits"): 0.0},
+        some("disability_benefits"),
     ),
-    (
-        "Nobody retired because of a disability.",
+    Settled(
+        "Nobody took money out of a retirement account in 2024 or 2025.",
+        about=some(*IRA, *PLAN),
+    ),
+    Settled(
+        "Money taken out of an account was kept, and none of it moved to another "
+        "account.",
+        about=some(*OUT),
+    ),
+    Settled(
+        "",
         {
             ("person", "retired_on_total_disability"): False,
             ("person", "disability_benefits_before_minimum_retirement_age"): 0.0,
             ("person", "total_disability_payments"): 0.0,
             ("person", "permanent_disability_retirement_pay_weeks"): 0.0,
             ("person", "wa_pte_retired_due_to_disability"): False,
-        },
-    ),
-    (
-        "Nobody got railroad retirement benefits or money for school as a veteran.",
-        {
             ("person", "railroad_benefits"): 0.0,
             ("person", "gi_cash_assistance"): 0.0,
         },
-    ),
-    ("Nobody took money out of a retirement account in 2024 or 2025.", {}),
-    (
-        "Money taken out of an account was kept, and none of it moved to another "
-        "account.",
-        {},
     ),
 )
 RATINGS = (
@@ -136,6 +153,11 @@ def problems(h) -> list[str]:
                     errors.append(f"{person} has no parent's record for {DEPENDENT}.")
             elif spouse and not _worker(people[spouse]):
                 errors.append(f"{person} has no spouse's record for {DEPENDENT}.")
+            elif not spouse and row.get(HISTORY, "divorced") != "divorced":
+                errors.append(f"{person} has no former spouse for {DEPENDENT}.")
+        widowed = row.get(HISTORY, "widowed") == "widowed"
+        if not child and not widowed and (row[SURVIVOR] or row.get(KIND) == "survivor"):
+            errors.append(f"{person} has no deceased spouse for {SURVIVOR} or {VA}.")
         kind = row.get(KIND)
         if kind is not None and bool(row[VA]) != (kind != "none"):
             errors.append(f"{person} has inconsistent {VA} and {KIND}.")
@@ -152,11 +174,7 @@ def problems(h) -> list[str]:
         if plan and row.get(ACTIVE) is False:
             errors.append(f"{person} needs {ACTIVE} for {' and '.join(PLAN)}.")
         earners = [row] + ([people[spouse]] if spouse else [])
-        if ira and all(
-            k in r and r[k] <= 0
-            for r in earners
-            for k in ("employment_income", "self_employment_income")
-        ):
+        if ira and all(k in r and r[k] <= 0 for r in earners for k in EARNED):
             errors.append(f"{person} lacks earnings for {' and '.join(IRA)}.")
         # gov/irs/gross_income/retirement_contributions: limit/{ira,401k}.yaml,
         # catch_up/age_threshold.yaml and catch_up/limit/{ira,k401}.yaml.
