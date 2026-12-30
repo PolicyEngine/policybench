@@ -136,6 +136,17 @@ def test_claims_agree_with_the_engine():
             assert variable.default_value == value, name
 
 
+def test_relief():
+    """No cash that the text rules out counts for SNAP."""
+    from policyengine_us.system import system
+
+    sources = system.parameters("2026-01-01").gov.usda.snap.income.sources
+    stay = {"tanf", "ma_eaedc", "snap_reported_unit_cash_assistance"}
+    ends = "_countable_for_snap"
+    found = {name.removesuffix(ends) for name in sources.unearned_spm_unit}
+    assert found - stay == set(claims_facts_v2.RELIEF)
+
+
 def test_answers_fit_the_engine():
     from policyengine_us.system import system
 
