@@ -46,8 +46,7 @@ KINDS = {
 }
 LINES = {
     INTEREST: "{n} received {a} in interest apart from state and local bonds.",
-    FEDERAL: "Of that interest, {a} came from United States savings bonds or "
-    "Treasury securities.",
+    FEDERAL: "Of that interest, {a} came from United States Treasury notes.",
     "tax_exempt_interest_income": "{n} received {a} in state and local bond interest.",
     "qualified_dividend_income": "{n} received {a} in qualified dividends.",
     OTHER: "{n} received {a} in nonqualified dividends.",
@@ -103,11 +102,22 @@ ALWAYS = (
     Settled(
         "Interest that didn't come from the United States government came from banks "
         "in the home state.",
-        about=some(INTEREST),
+        {("person", "us_bonds_for_higher_ed"): 0.0},
+        some(INTEREST),
     ),
     Settled(
-        "What was sold was shares or fund units, bought after 2015.",
-        about=some(LONG, SHORT),
+        "What was sold was shares or fund units, bought through a broker after 2015 "
+        "and not got from an employer.",
+        {("person", "ia_employee_owner_stock_capital_gain"): 0.0},
+        some(LONG, SHORT),
+    ),
+    Settled(
+        "Nobody borrowed money to invest.",
+        {
+            ("person", "investment_interest_expense"): 0.0,
+            ("person", "investment_income_elected_form_4952"): 0.0,
+        },
+        some(INTEREST, "qualified_dividend_income", OTHER, LONG, SHORT),
     ),
     Settled(
         "Nobody who works independently had any costs for that work or paid anybody "
@@ -124,6 +134,17 @@ ALWAYS = (
         "What a partnership, a corporation or a rental brought in is given after its "
         "costs.",
         about=some(PARTNER, COMPANY, RENT),
+    ),
+    Settled(
+        "No partnership or corporation paid or withheld state or city income tax for "
+        "its owners.",
+        {
+            ("person", "ny_pass_through_entity_tax_direct_share"): 0.0,
+            ("person", "nyc_pass_through_entity_tax_direct_share"): 0.0,
+            ("tax_unit", "il_pass_through_entity_tax_credit"): 0.0,
+            ("tax_unit", "il_pass_through_withholding"): 0.0,
+        },
+        some(PARTNER, COMPANY),
     ),
     Settled(
         "People who rent out property choose the tenants and set the rent. They have "

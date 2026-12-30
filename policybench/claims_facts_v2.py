@@ -58,7 +58,10 @@ ALWAYS = (
         ),
     ),
     Settled(
-        "Nobody gets a benefit that is neither listed above nor asked about below.",
+        "Whoever gets SSI also gets what the state adds to it, and people who are old, "
+        "blind or disabled get the state's own cash aid for them if they qualify. "
+        "Nobody gets any other benefit that is neither listed above nor asked about "
+        "below.",
         {
             ("person", "general_assistance"): 0.0,
             ("person", "is_enrolled_in_ccdf"): False,

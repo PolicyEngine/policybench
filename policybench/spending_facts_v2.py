@@ -53,6 +53,14 @@ ALWAYS = (
         some("charitable_cash_donations"),
     ),
     Settled(
+        "None of these charities is on Arizona's lists for its tax credits.",
+        {
+            ("tax_unit", f"az_charitable_contributions_to_qualifying_{kind}"): 0.0
+            for kind in ("charitable_organizations", "foster_care_organizations")
+        },
+        lambda h: h.state == "AZ" and some("charitable_cash_donations")(h),
+    ),
+    Settled(
         "Gifts of goods were used clothes and household goods in good condition, given "
         "to public charities.",
         {
