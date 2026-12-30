@@ -6,11 +6,15 @@ import random
 import subprocess
 import sys
 from collections import Counter
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
+from policybench import work_facts_v2 as work
 from policybench.draw_v2 import (
     ASSUMPTIONS,
     REASONS,
@@ -21,7 +25,7 @@ from policybench.draw_v2 import (
     record,
 )
 from policybench.fact_spec_v2 import person_facts, unit_facts
-from policybench.household_facts_v2 import check, engine_inputs
+from policybench.household_facts_v2 import Fact, Household, check, engine_inputs
 from policybench.question_v2 import text
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/draw_homes_v2.py"
@@ -29,6 +33,12 @@ spec = importlib.util.spec_from_file_location("draw_homes", SCRIPT)
 script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(script)
 A = load_assumptions()
+UNSUPPORTED = (
+    "is_pregnant",
+    "farm_operations_income",
+    "farm_rent_income",
+    "estate_income",
+)
 
 
 def person(i=1, age=35, relation=1, role="HEAD", tax=1, **kw):
@@ -54,9 +64,8 @@ def rows(*people, i=1):
         "household": dict(
             household_id=i,
             state_code="CO",
-            county_name="Larimer County",
+            household_weight=1,
             county_fips="08069",
-            place_name="Fort Collins",
             place_fips="27425",
             zip_code="80521",
             H_TENURE=3,
@@ -154,7 +163,10 @@ def test_baby():
         rows(person(NOW_MRK=1), person(2, 0, 5, "DEPENDENT", parent_1_id=1))
     )
     assert h.parent_of == (("1", "2"),) and h.dependent_of == (("2", "1"),)
-    assert 0 <= p["2"]["months_old"] < 12 and p["2"]["schooling"] == "none"
+    assert "months_old" not in p["2"] and p["2"]["schooling"] == "none"
+    prompt = text(h, names(h, random.Random(8)))
+    assert "born on January 1, 2026" in prompt
+    assert "Fort Collins" in prompt and "Larimer County" in prompt
     assert p["1"]["coverage"] == "marketplace"
 
 
@@ -223,11 +235,13 @@ def test_reasons():
         "check": rows(person(employment_income_before_lsr=12)),
     }
     cases["Philadelphia"]["household"]["county_fips"] = "42101"
-    cases["excluded place"]["household"]["place_name"] = "Excluded"
-    assert set(cases) == set(REASONS)
+    cases["excluded place"]["household"]["place_fips"] = "06970"
+    for key in UNSUPPORTED:
+        cases[key] = rows(person(**{key: 1}))
+    assert set(cases) | {"itemizes", "duplicate text"} == set(REASONS)
     for reason, data in cases.items():
         with pytest.raises(LeftOut) as caught:
-            record(data, A | {"excluded_places": ["Excluded"]}, random.Random(0))
+            record(data, A | {"excluded_places": ["Black Forest"]}, random.Random(0))
         assert caught.value.reason == reason
         if reason == "check":
             assert "weekly_hours_worked" in str(caught.value)
@@ -315,8 +329,6 @@ def test_provenance_and_ties():
                     "tenure",
                     "county_fips",
                     "place_fips",
-                    "place_name",
-                    "county_name",
                     "zip_code",
                 }
 
@@ -367,6 +379,8 @@ def test_store(tmp_path, monkeypatch, capsys):
         "3",
         "--exclude",
         str(exclude),
+        "--pool",
+        "4",
     ]
     for change, reason in (
         ({0: str(tmp_path / "missing")}, "missing input"),
@@ -384,25 +398,50 @@ def test_store(tmp_path, monkeypatch, capsys):
         script, "load_assumptions", lambda *args, **kw: A | {"floors": {"default": 0}}
     )
     monkeypatch.setattr(script, "estimates", lambda: {})
-    monkeypatch.setattr(script, "simulation", lambda h: print("private", h.id))
+    originals = {}
+
+    def simulate(h):
+        print("private", h.id)
+        originals[h.id] = h
+        return SimpleNamespace(calculate=lambda k, y: [False])
+
+    monkeypatch.setattr(script, "simulation", simulate)
     monkeypatch.setattr(
         script, "values", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
     )
     script.main(args)
     captured = capsys.readouterr()
-    assert not captured.err and json.loads(captured.out) == {"public": 3, "secret": 3}
+    assert captured.err.splitlines() == [
+        "public tried 1 kept 1",
+        "secret tried 1 kept 1",
+    ]
+    assert json.loads(captured.out) == {"public": 3, "secret": 3}
     assert (output / "secret").stat().st_mode & 0o777 == 0o700
 
     def read(root, label):
-        return json.loads((root / label / "homes.json").read_text())
+        return json.loads((root / label / "key.json").read_text())
 
     public, secret = [read(output, label) for label in ("public", "secret")]
-    assert (
-        len(
-            {item["record"]["id"] for item in public["homes"] + secret["homes"]} - {"1"}
-        )
-        == 6
-    )
+    all_keys = public["homes"] + secret["homes"]
+    assert len({item["id"] for item in all_keys} - {"1"}) == 6
+    assert len({item["text"] for item in all_keys}) == 6
+    for label, key in (("public", public), ("secret", secret)):
+        assert key["manifest"]["pool"] == key["manifest"]["tried"] == 4
+        folder = output / label
+        assert {p.name for p in folder.iterdir()} == {"homes.json", "key.json"}
+        records = json.loads((folder / "homes.json").read_text(), object_hook=decode)
+        for item, answer in zip(records, key["homes"], strict=True):
+            assert item["id"] == answer["id"]
+            assert answer["answers"][item["names"]["1"].lower() + "_wic"] == 1
+            assert "answers" not in item and "text" not in item
+            first = item.pop("names")
+            item["facts"] = {
+                (e, tuple(m), k): Fact(**v) for e, m, k, v in item["facts"]
+            }
+            restored = Household(**item)
+            assert restored == originals[restored.id]
+            assert list(item["facts"]) == list(restored.facts)
+            assert text(restored, first) == answer["text"]
     assert secret["manifest"]["nonzero"]["wic"] == 3
     args[1] = str(tmp_path / "repeat")
     script.main(args)
@@ -429,7 +468,7 @@ def test_metadata_and_lightweight_growth(tmp_path, monkeypatch):
         "spm_unit_pre_subsidy_childcare_expenses": 3,
     }
     monkeypatch.setattr(script, "growth", lambda col, year: factors[col])
-    (result,) = script.households(source, 2025, set())
+    (result,) = script.households(source, 2025, set(), random.Random(2))
     assert result["person"][0]["employment_income_before_lsr"] == 82001.1000
     assert result["person"][0]["weekly_hours_worked_before_lsr"] == 40
     assert result["spm_unit"][0]["spm_unit_pre_subsidy_childcare_expenses"] == 60
@@ -460,7 +499,8 @@ def test_names_and_savings():
     assert len(set(first.values())) == 3
     assert first == names(h, random.Random(1)) != names(h, random.Random(2))
     f = person_facts(h)["1"]
-    assert f["high_deductible_plan"] == "family"
+    assert f["high_deductible_plan"] is True
+    assert person_facts(h)["2"]["high_deductible_plan"] is False
     assert 0 < f["health_savings_account_payroll_contributions"] <= 8000
     assert f["pre_tax_health_insurance_premiums"] == 700
     assert f["health_insurance_premiums"] == 0
@@ -482,3 +522,134 @@ def test_estimates_and_assets():
     assert f["bond_assets"] == 1250
     assert f["stock_assets"] == 1000
     assert unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"] == 10
+
+
+def decode(obj):
+    if set(obj) == {"Decimal"}:
+        return Decimal(obj["Decimal"])
+    if set(obj) == {"date"}:
+        return date.fromisoformat(obj["date"])
+    return obj
+
+
+def test_tags_and_weights():
+    for value in (Decimal("12.50"), date(2026, 1, 1)):
+        tagged = json.dumps(value, default=script.scalar)
+        assert json.loads(tagged) == {type(value).__name__: str(value)}
+        assert json.loads(tagged, object_hook=decode) == value
+    weights = {1: 1, 2: 0, 3: 1e30, 4: 1, 5: 1e40}
+    assert script.weighted_order(weights, {"5"}, random.Random(3)) == [3, 4, 1]
+
+
+def test_tips_and_hours():
+    assert "tips" not in A["activities"]
+    for hours, active in ((20, False), (21, True)):
+        data = rows(
+            person(
+                employment_income_before_lsr=12000,
+                tip_income=50,
+                weekly_hours_worked_before_lsr=hours,
+                weeks_worked=50,
+                partnership_income=100,
+            )
+        )
+        h = record(data, A | {"works": 1}, random.Random(2))
+        f = person_facts(h)["1"]
+        assert f["works_in_the_business"] is active
+        assert work.CODE not in f
+        code = work.TIPPED[f[work.JOB]]
+        assert engine_inputs(h)["person", ("1",), work.CODE] == code
+
+
+def test_before_simulation(monkeypatch):
+    monkeypatch.setattr(script, "simulation", lambda *args: pytest.fail("simulation"))
+    for key in UNSUPPORTED:
+        with pytest.raises(LeftOut, match=key):
+            script.candidate(rows(person(age=70, **{key: 1})), A, 1)
+    for key in ("social_security_dependents", "social_security_survivors"):
+        with pytest.raises(LeftOut, match="spouse"):
+            script.candidate(rows(person(age=70, **{key: 100})), A, 1)
+    for income in (WAGES, {"taxable_interest_income": 1}):
+        child = person(2, 17, 5, "DEPENDENT", parent_1_id=1, **income)
+        with pytest.raises(LeftOut, match="claimed"):
+            script.candidate(rows(person(age=70), child), A, 1)
+    child = person(
+        2, 17, 5, "DEPENDENT", parent_1_id=1, **JOB, employment_income_before_lsr=500
+    )
+    _, facts = complete(rows(person(), child))
+    assert facts["2"][work.PAY] == 500
+
+
+def test_simulation_budget_and_itemizing(monkeypatch):
+    calls = []
+
+    def simulate(h, estimate=False):
+        calls.append(h.id)
+
+        def calculate(key, year):
+            assert year == 2026
+            if key == "tax_unit_itemizes":
+                return [False, True]
+            return [100, 100]
+
+        return SimpleNamespace(calculate=calculate)
+
+    monkeypatch.setattr(script, "simulation", simulate)
+    monkeypatch.setattr(script, "values", lambda *args: {"state_income_tax": 0})
+    data = rows(person(age=71), person(2, 72, 12, tax=2))
+    with pytest.raises(LeftOut, match="itemizes"):
+        script.candidate(data, A, 4)
+    assert len(calls) == 3
+    data["household"].update(
+        state_code="TX", county_fips="48453", place_fips="none", zip_code="78701"
+    )
+    script.candidate(data, A, 4)
+    assert len(calls) == 6
+
+
+def test_duplicate_text_and_progress(tmp_path, monkeypatch, capsys):
+    args = SimpleNamespace(
+        file=ASSUMPTIONS,
+        assumptions=ASSUMPTIONS,
+        year=2026,
+        output=tmp_path,
+        exclude=tmp_path / "excluded",
+        public_seed=1,
+        secret_seed=2,
+        public_size=2,
+        secret_size=2,
+        pool=2,
+    )
+    args.exclude.write_text("")
+    tried = []
+
+    def stream(path, year, excluded, rng):
+        for i in range(1, 7):
+            if str(i) not in excluded:
+                tried.append(i)
+                yield rows(i=i)
+
+    monkeypatch.setattr(script, "households", stream)
+    monkeypatch.setattr(script, "text", lambda h, n: "same" if int(h.id) <= 2 else h.id)
+    monkeypatch.setattr(script, "estimates", lambda: {})
+    monkeypatch.setattr(
+        script, "simulation", lambda h: SimpleNamespace(calculate=lambda *a: [False])
+    )
+    monkeypatch.setattr(
+        script, "values", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
+    )
+    clock = iter([0, 59, 60, 61, 90, 121])
+    monkeypatch.setattr(script, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    script.draw(args, A | {"floors": {}}, sys.stderr)
+    assert tried == [1, 2, 3, 2, 4, 5]
+    assert capsys.readouterr().err.splitlines() == [
+        "public tried 1 kept 1",
+        "public tried 3 kept 2",
+        "secret tried 1 kept 0",
+        "secret tried 3 kept 2",
+    ]
+    for label in ("public", "secret"):
+        key = json.loads((tmp_path / label / "key.json").read_text())
+        assert key["manifest"]["left_out"]["duplicate text"] == 1
+        assert key["manifest"]["tried"] == 3
+        assert key["manifest"]["pool"] == 2

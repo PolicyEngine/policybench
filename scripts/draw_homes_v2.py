@@ -4,10 +4,16 @@ import argparse
 import hashlib
 import json
 import logging
+import math
 import os
 import random
+import sys
+import time
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import asdict
+from datetime import date
+from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
 
@@ -28,11 +34,11 @@ from policybench.draw_v2 import (
 from policybench.engine_situation_v2 import situation
 from policybench.fact_spec_v2 import units
 from policybench.household_facts_v2 import FACTS, engine_inputs
-from policybench.prompt_contract_v2 import canonical_household
 from policybench.question_v2 import text
 
 PART_B = "medicare_part_b_premium"
 STATE_TAX = "state_income_tax_before_refundable_credits"
+LOCAL = next(q for q in ANSWERS if q.name == "local_income_tax")
 
 
 def growth(column, year):
@@ -52,7 +58,17 @@ def growth(column, year):
     return 1 if after is None or not before else after / before
 
 
-def households(path, year, excluded, selected=None):
+def weighted_order(weights, excluded, rng):
+    ranked = []
+    for key, weight in sorted(weights.items()):
+        if _id(key) in excluded or not math.isfinite(weight) or weight <= 0:
+            continue
+        u = rng.random()
+        ranked.append((-math.log(u) / weight if u else math.inf, key))
+    return [key for _, key in sorted(ranked)]
+
+
+def households(path, year, excluded, rng):
     money = {s.name for s in FACTS if s.kind == "money"}
     money.discard("medical_supplies")  # Always zero, no engine input.
     money.update(ALIASES[k] for k in ALIASES if k in money)
@@ -92,9 +108,7 @@ def households(path, year, excluded, selected=None):
     def members(group, key):
         return [clean(r) for r in group.get_group(key).to_dict("records")]
 
-    for key in sorted(homes.index):
-        if _id(key) in excluded or (selected is not None and _id(key) not in selected):
-            continue
+    for key in weighted_order(homes["household_weight"], excluded, rng):
         yield {
             "household": clean(homes.loc[[key]].to_dict("records")[0]),
             "person": members(groups, key),
@@ -137,11 +151,13 @@ def digest(path):
 
 
 def candidate(rows, assumed, seed):
-    # Replay just the winners instead of retaining every complete record.
     rng = random.Random(f"{seed}/{_id(rows['household']['household_id'])}")
     h = record(rows, assumed | estimates(), rng)
     first = names(h, rng)
-    answers = values(h, first, simulation(h))
+    final = simulation(h)
+    if h.state in LOCAL.not_in and any(final.calculate("tax_unit_itemizes", h.year)):
+        raise LeftOut("itemizes")
+    answers = values(h, first, final)
     # Recheck against the final answer in case withholding changed the tax.
     paid = sum(
         h.facts["tax_unit", m, "state_withheld_income_tax"].value
@@ -152,7 +168,29 @@ def candidate(rows, assumed, seed):
     return h, first, answers
 
 
-def draw(args, assumed):
+def scalar(value):
+    if isinstance(value, Decimal):
+        return {"Decimal": str(value)}
+    if isinstance(value, date):
+        return {"date": value.isoformat()}
+    raise TypeError(type(value).__name__)
+
+
+def entry(h, first):
+    return {
+        "id": h.id,
+        "state": h.state,
+        "year": h.year,
+        "people": h.people,
+        "facts": [[e, m, k, asdict(v)] for (e, m, k), v in h.facts.items()],
+        "parent_of": h.parent_of,
+        "married_to": h.married_to,
+        "dependent_of": h.dependent_of,
+        "names": first,
+    }
+
+
+def draw(args, assumed, progress):
     floors = {
         q.name: assumed["floors"].get(q.name, assumed["floors"].get("default", 0))
         for q in ANSWERS
@@ -176,6 +214,7 @@ def draw(args, assumed):
         "states": assumed["states"],
     }
     excluded = set(args.exclude.read_text().split())
+    selected_texts = set()
     counts = {}
     for label, seed, size in (
         ("public", args.public_seed, args.public_size),
@@ -184,45 +223,60 @@ def draw(args, assumed):
         rng = random.Random(seed)
         rejected = Counter(dict.fromkeys(REASONS, 0))
         pool = {}
-        for rows in households(args.file, args.year, excluded):
+        homes = {}
+        seen = selected_texts.copy()
+        tried = 0
+        last = -math.inf
+        for rows in households(args.file, args.year, excluded, rng):
+            tried += 1
             try:
                 h, first, answers = candidate(rows, assumed, seed)
+                prompt = text(h, first)
+                if prompt in seen:
+                    raise LeftOut("duplicate text")
             except LeftOut as error:
                 rejected[error.reason] += 1
-                continue
-            hits = {q.name for k, (q, _, _) in asked(h, first).items() if answers[k]}
-            pool[h.id] = {"state": h.state, **dict.fromkeys(hits, True)}
+            else:
+                seen.add(prompt)
+                homes[h.id] = h, first, prompt, answers
+                hits = {
+                    q.name for k, (q, _, _) in asked(h, first).items() if answers[k]
+                }
+                pool[h.id] = {"state": h.state, **dict.fromkeys(hits, True)}
+            now = time.monotonic()
+            if now - last >= 60:
+                print(
+                    f"{label} tried {tried} kept {len(pool)}", file=progress, flush=True
+                )
+                last = now
+            if len(pool) == args.pool:
+                break
         selected = choose(pool, floors, size, assumed["states"], rng)
-        homes = {}
-        for rows in households(args.file, args.year, excluded, set(selected)):
-            h, first, answers = candidate(rows, assumed, seed)
-            homes[h.id] = h, first, answers
         excluded.update(selected)
         manifest = common | {
             "seed": seed,
+            "tried": tried,
+            "pool": len(pool),
             "left_out": rejected,
             "nonzero": {q: sum(bool(pool[i].get(q)) for i in selected) for q in floors},
         }
         if label == "secret":
             manifest["public_seed"] = args.public_seed
         records = []
+        keys = []
         for i in selected:
-            h, first, answers = homes[i]
-            records.append(
-                {
-                    "record": canonical_household(h),
-                    "names": first,
-                    "text": text(h, first),
-                    "answers": answers,
-                }
-            )
+            h, first, prompt, answers = homes[i]
+            selected_texts.add(prompt)
+            records.append(entry(h, first))
+            keys.append({"id": i, "text": prompt, "answers": answers})
         folder = args.output / label
         folder.mkdir(mode=0o700)
         with (folder / "homes.json").open("x") as stream:
+            json.dump(records, stream, default=scalar, allow_nan=False)
+        with (folder / "key.json").open("x") as stream:
             json.dump(
-                {"manifest": manifest, "homes": records},
+                {"manifest": manifest, "homes": keys},
                 stream,
-                default=str,
                 allow_nan=False,
             )
         counts[label] = len(selected)
@@ -236,10 +290,13 @@ def main(argv=None):
     parser.add_argument("--assumptions", type=Path, default=ASSUMPTIONS)
     parser.add_argument("--exclude", type=Path, required=True)
     parser.add_argument("--year", type=int, required=True)
+    parser.add_argument("--pool", type=int, required=True)
     for label in ("public", "secret"):
         parser.add_argument(f"--{label}-seed", type=int, required=True)
         parser.add_argument(f"--{label}-size", type=int, required=True)
     args = parser.parse_args(argv)
+    if args.pool < max(1, args.public_size, args.secret_size):
+        parser.error("pool must be positive and cover each set")
     for path in (args.file, args.exclude, args.assumptions):
         if not path.is_file():
             parser.error("missing input file")
@@ -259,12 +316,13 @@ def main(argv=None):
     previous = logging.root.manager.disable
     try:
         logging.disable(logging.CRITICAL)
+        progress = sys.stderr
         with (
             open(os.devnull, "w") as sink,
             redirect_stdout(sink),
             redirect_stderr(sink),
         ):
-            counts = draw(args, assumed)
+            counts = draw(args, assumed, progress)
     except Exception:
         raise SystemExit("Draw failed. Check inputs, sizes and floors.") from None
     finally:
