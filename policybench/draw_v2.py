@@ -34,7 +34,7 @@ REASONS = (
     "duplicate text",
     "engine error",
     "spm units",
-    "foreign born",
+    "not a citizen",
     "foster child",
     "apart",
     "military",
@@ -112,8 +112,8 @@ def _links(rows, a):
                 raise LeftOut(key)
         if r.get("passive_estate_income"):
             raise LeftOut("estate_income")
-        if r["PRCITSHP"] != 1:
-            raise LeftOut("foreign born")
+        if r["PRCITSHP"] == 5:
+            raise LeftOut("not a citizen")
         if r["A_EXPRRP"] == 11:
             raise LeftOut("foster child")
         status = r.get("A_MARITL", 7)

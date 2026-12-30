@@ -63,11 +63,12 @@ def rows(*people, i=1):
     return {
         "household": dict(
             household_id=i,
-            state_code="CO",
+            state_fips=8,
             household_weight=1,
             county_fips="08069",
             place_fips="27425",
             zip_code="80521",
+            tract_geoid="08069000300",
             H_TENURE=3,
         ),
         "person": [{"PERIDNUM": f"{i}-{p['A_LINENO']}"} | p for p in people],
@@ -77,6 +78,15 @@ def rows(*people, i=1):
         ],
         "spm_unit": [{}],
     }
+
+
+def write_zips(path):
+    """The tract of these homes, with more land in the first of two ZIP code areas."""
+    path.write_text(
+        "GEOID_ZCTA5_20|GEOID_TRACT_20|AREALAND_PART\n"
+        "|08069000300|900\n80521|08069000300|500\n80526|08069000300|400\n"
+    )
+    return path
 
 
 JOB = dict(weekly_hours_worked_before_lsr=40, weeks_worked=52)
@@ -217,7 +227,7 @@ def test_business():
 def test_reasons():
     cases = {
         "spm units": rows() | {"spm_unit": [{}, {}]},
-        "foreign born": rows(person(PRCITSHP=2)),
+        "not a citizen": rows(person(PRCITSHP=5)),
         "foster child": rows(person(), person(2, 5, 11)),
         "apart": rows(person(A_MARITL=6)),
         "military": rows(person(A_MARITL=2)),
@@ -238,7 +248,8 @@ def test_reasons():
     cases["excluded place"]["household"]["place_fips"] = "06970"
     for key in UNSUPPORTED:
         cases[key] = rows(person(**{key: 1}))
-    assert set(cases) | {"itemizes", "duplicate text"} == set(REASONS)
+    later = {"itemizes", "same survey home", "duplicate text", "engine error"}
+    assert set(cases) | later == set(REASONS)
     for reason, data in cases.items():
         with pytest.raises(LeftOut) as caught:
             record(data, A | {"excluded_places": ["Black Forest"]}, random.Random(0))
@@ -254,7 +265,7 @@ def test_random():
         head = person(
             age=rng.randrange(18, 86),
             A_MARITL=rng.choice([4, 5, 6, 7, 7, 7]),
-            PRCITSHP=rng.choice([1] * 9 + [2]),
+            PRCITSHP=rng.choice([1] * 8 + [4, 5]),
             NOW_OWNGRP=rng.randrange(2),
             employment_income_before_lsr=rng.randrange(90000),
             weeks_worked=rng.choice([0, 40, 52, 52]),
@@ -377,6 +388,8 @@ def test_store(tmp_path, monkeypatch, capsys):
         "3",
         "--exclude",
         str(exclude),
+        "--zcta",
+        str(write_zips(tmp_path / "zips")),
         "--pool",
         "4",
     ]
@@ -475,7 +488,11 @@ def test_metadata_and_lightweight_growth(tmp_path, monkeypatch):
         "spm_unit_pre_subsidy_childcare_expenses": 3,
     }
     monkeypatch.setattr(script, "growth", lambda col, year: factors[col])
-    (result,) = script.households(source, 2025, set(), random.Random(2))
+    zips = script.zip_codes(write_zips(tmp_path / "zips"))
+    assert zips == {"08069000300": "80521"}
+    del data["household"]["zip_code"]
+    (result,) = script.households(source, 2025, set(), random.Random(2), zips)
+    assert result["household"]["zip_code"] == "80521"
     assert result["person"][0]["employment_income_before_lsr"] == 82001.1000
     assert result["person"][0]["weekly_hours_worked_before_lsr"] == 40
     assert result["spm_unit"][0]["spm_unit_pre_subsidy_childcare_expenses"] == 60
@@ -607,7 +624,7 @@ def test_simulation_budget_and_itemizing(monkeypatch):
         script.candidate(data, A, 4)
     assert len(calls) == 3
     data["household"].update(
-        state_code="TX", county_fips="48453", place_fips="none", zip_code="78701"
+        state_fips=48, county_fips="48453", place_fips="", zip_code="78701"
     )
     script.candidate(data, A, 4)
     assert len(calls) == 6
@@ -623,6 +640,7 @@ def arguments(output, **changes):
         year=2026,
         output=output,
         exclude=exclude,
+        zcta=write_zips(output / "zips"),
         public_seed=1,
         public_size=2,
         secret_size=2,
@@ -634,7 +652,7 @@ def arguments(output, **changes):
 def plant(monkeypatch, homes):
     """A national file of invented homes, and an engine that gives 1 for everything."""
 
-    def stream(path, year, excluded, rng):
+    def stream(path, year, excluded, rng, zips):
         for home in homes:
             if str(home["household"]["household_id"]) not in excluded:
                 yield home
@@ -762,6 +780,65 @@ def test_a_home_outside_every_place():
     data["household"]["place_fips"] = ""
     h, _ = complete(data)
     assert h.facts["household", (), "place_fips"].value == "none"
+
+
+def test_help_with_the_rent():
+    data = rows(person(pre_subsidy_rent=9000, SPM_CAPHOUSESUB=9500))
+    data["household"]["H_TENURE"] = 2
+    for receives, amount in ((True, 9000), (False, 0)):
+        data["spm_unit"][0]["receives_housing_assistance"] = receives
+        h, _ = complete(data)
+        assert unit_facts(h, "spm_unit")[h.people]["housing_assistance"] == amount
+
+
+@pytest.mark.parametrize("cars", [0, 1])
+def test_the_home_has_the_car_loan(cars):
+    data = rows()
+    data["household"].update(
+        auto_loan_balance=8000,
+        auto_loan_interest=500,
+        household_vehicles_owned=cars,
+        household_vehicles_value=9000 * cars,
+    )
+    _, people = complete(data)
+    assert people["1"]["auto_loan_balance"] == 8000 * cars
+    assert people["1"]["car_loan"] == ("none" if not cars else people["1"]["car_loan"])
+    assert (people["1"]["car_loan"] != "none") == bool(cars)
+
+
+def test_amounts_that_other_facts_rule_out():
+    imputed = dict(
+        fsla_overtime_premium=300,
+        unreimbursed_business_employee_expenses=40,
+        educator_expense=50,
+        unadjusted_basis_qualified_property=60,
+        w2_wages_from_qualified_business=70,
+    )
+    h, people = complete(rows(person(**imputed, weeks_worked=9)))
+    for key in (*imputed, "weeks_worked"):
+        assert people["1"][key] == 0
+        assert h.facts["person", ("1",), key].kind == "assumed"
+    _, people = complete(
+        rows(person(**WAGES | dict(weekly_hours_worked_before_lsr=45), **imputed))
+    )
+    assert people["1"]["fsla_overtime_premium"] == 300
+    assert people["1"]["educator_expense"] == 50
+
+
+def test_medical_costs_beside_medicare():
+    h, people = complete(rows(person(age=70, other_medical_expenses=400)))
+    assert people["1"]["medicare_part_b_premium"] == 2000
+
+
+def test_an_owner_without_property_tax():
+    data = rows(person())
+    data["household"]["H_TENURE"] = 1
+    _, people = complete(data)
+    assert people["1"]["primary_residence_value"] == 300000
+    data["household"]["H_TENURE"] = 3
+    data["person"][0]["real_estate_taxes"] = 900
+    _, people = complete(data)
+    assert people["1"]["real_estate_taxes"] == 0
 
 
 def test_a_partnership_that_sells_a_service():
