@@ -1,19 +1,268 @@
 """Housing tenure and costs."""
 
-from .fact_spec_v2 import FactSpec, Key, Value
+from .fact_spec_v2 import FactSpec, Key, Value, listed, missing, unit_facts
 
-FACTS: tuple[FactSpec, ...] = ()
-ALWAYS = ()
-INPUTS = ()
+TENURE = {
+    "OWNED_OUTRIGHT": "The household owns the home without a mortgage.",
+    "OWNED_WITH_MORTGAGE": "The household owns the home with a mortgage.",
+    "RENTED": "The household rents the home.",
+    "NONE": "The household lives in the home rent free and does not own the home.",
+}
+HEAT = {
+    "ELECTRICITY": "electricity",
+    "NATURAL_GAS": "natural gas",
+    "FUEL_OIL": "fuel oil",
+    "KEROSENE": "kerosene",
+    "PROPANE": "propane",
+    "WOOD": "wood",
+    "COAL": "coal",
+    "SOLAR": "solar energy",
+    "OTHER": "another fuel",
+    "NONE": "",
+}
+RENT = "pre_subsidy_rent"
+HELP = "housing_assistance"
+VALUE = "primary_residence_value"
+TAX = "real_estate_taxes"
+PAY = "mortgage_payments"
+POWER = "pre_subsidy_electricity_expense"
+GAS = "gas_expense"
+COOL = "has_cooling_expense"
+SUBSIDY = "spm_unit_energy_subsidy"
+LOANS = {
+    "main": (
+        "first_home_mortgage_balance",
+        "first_home_mortgage_origination_year",
+        "home_mortgage_interest",
+    ),
+    "second": (
+        "second_home_mortgage_balance",
+        "second_home_mortgage_origination_year",
+        "second_residence_mortgage_interest",
+    ),
+}
+FUELS = {
+    "fuel_oil_expense": "fuel oil or kerosene",
+    "bottled_gas_expense": "propane",
+    "wood_expense": "wood",
+    "coal_expense": "coal",
+    "other_heating_fuel_expense": "other heating fuel",
+}
+BILLS = {
+    POWER: "electricity",
+    GAS: "natural gas",
+    **FUELS,
+    "water_expense": "water",
+    "sewage_expense": "sewer service",
+    "trash_expense": "trash collection",
+    "cooking_fuel_expense": "separate cooking fuel",
+    "phone_expense": "phone service",
+}
+FACTS = (
+    FactSpec("tenure", "household", "enum", "tenure", "year", choices=tuple(TENURE)),
+    FactSpec("utilities_in_rent", "household", "bool", "yes/no", "year"),
+    FactSpec("heating_type", "spm_unit", "enum", "fuel", "year", choices=tuple(HEAT)),
+    FactSpec(COOL, "spm_unit", "bool", "yes/no", "year"),
+    *(
+        FactSpec(key, entity, "money", "USD", "year", 0)
+        for entity, keys in (
+            ("person", (RENT, VALUE, TAX, *(loan[2] for loan in LOANS.values()))),
+            ("spm_unit", (HELP, PAY, SUBSIDY, *BILLS)),
+            ("tax_unit", [loan[0] for loan in LOANS.values()]),
+        )
+        for key in keys
+    ),
+    *(
+        FactSpec(year, "tax_unit", "year", "year", "year", 0)
+        for _, year, _ in LOANS.values()
+    ),
+)
+ALWAYS = (
+    (
+        "Each mortgage paid only for buying the home, and nobody has changed or "
+        "replaced it since.",
+        {
+            ("tax_unit", "first_home_non_acquisition_debt"): 0.0,
+            ("tax_unit", "second_home_non_acquisition_debt"): 0.0,
+        },
+    ),
+    (
+        "All property tax is for the home the family lives in, which is taxed as "
+        "a main home.",
+        {},
+    ),
+    (
+        "Landlords pay ordinary property tax on what they rent out, and have given "
+        "their tenants the state's certificate of rent paid where the state has one.",
+        {
+            ("tax_unit", "mn_renters_credit_property_tax_exempt"): False,
+            ("tax_unit", "nd_renters_refund_property_tax_exempt"): False,
+            ("tax_unit", "mn_renters_credit_qualifying_crp"): True,
+        },
+    ),
+    (
+        "Nobody lives in public housing, a rooming house or a shared living facility.",
+        {
+            ("household", "is_in_public_housing"): False,
+            ("household", "is_sro"): False,
+            ("household", "is_shared_living"): False,
+            ("spm_unit", "sd_tanf_is_shared_living"): False,
+        },
+    ),
+)
+WITH = "wi_property_tax_credit_rent_with_heat"
+WITHOUT = "wi_property_tax_credit_rent_without_heat"
+SHARED = "rent_is_shared_with_another_tax_unit"
+DIRECT = {
+    s.name: s for s in FACTS if s.entity != "household" and s.name != "phone_expense"
+}
+INPUTS = (
+    *((s.entity, s.name) for s in DIRECT.values()),
+    ("household", "tenure_type"),
+    ("household", "tenant_pays_utilities"),
+    ("spm_unit", "heat_expense_included_in_rent"),
+    ("spm_unit", "phone_cost"),
+    ("spm_unit", "heating_cooling_expense"),
+    ("spm_unit", "receives_housing_assistance"),
+    ("spm_unit", "takes_up_housing_assistance_if_eligible"),
+    ("person", WITH),
+    ("person", WITHOUT),
+    ("tax_unit", SHARED),
+)
+
+
+def parts(h):
+    return (
+        unit_facts(h, "household")[()],
+        unit_facts(h, "spm_unit")[h.people],
+        {p: row for (p,), row in unit_facts(h, "person").items()},
+        unit_facts(h, "tax_unit"),
+    )
 
 
 def problems(h) -> list[str]:
-    return []
+    errors = missing(h, FACTS)
+    if errors:
+        return errors
+    home, bills, people, returns = parts(h)
+    who = listed(h.people)
+    rented = home["tenure"] == "RENTED"
+    owned = home["tenure"].startswith("OWNED")
+    mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"
+    rent = sum(row[RENT] for row in people.values())
+    for person, row in people.items():
+        for key, allowed in ((RENT, rented), (TAX, owned), (VALUE, owned)):
+            if row[key] and not allowed:
+                errors.append(f"{person} has {key} inconsistent with tenure.")
+    if rented and not rent:
+        errors.append(f"{who} needs {RENT} for rented tenure.")
+    if owned and not any(row[VALUE] for row in people.values()):
+        errors.append(f"{who} needs {VALUE} for owned tenure.")
+    if bills[HELP] > rent:
+        errors.append(f"{who} has {HELP} above {RENT}.")
+    for label, (balance, year, interest) in LOANS.items():
+        for members, row in returns.items():
+            group = listed(members)
+            if bool(row[balance]) != bool(row[year]) or row[year] > h.year:
+                errors.append(f"{group} has invalid {year} for {balance}.")
+            if bool(row[balance]) != any(people[p][interest] for p in members):
+                errors.append(f"{group} has inconsistent {balance} and {interest}.")
+        if label == "main":
+            total = sum(row[interest] for row in people.values())
+            if total > bills[PAY]:
+                errors.append(f"{who} has {interest} above {PAY}.")
+            for key, amount in (
+                (balance, any(row[balance] for row in returns.values())),
+                (interest, total),
+                (PAY, bills[PAY]),
+            ):
+                if mortgage != bool(amount):
+                    errors.append(f"{who} has {key} inconsistent with tenure.")
+    if home["utilities_in_rent"]:
+        if not rented:
+            errors.append(f"{who} needs rented tenure for utilities_in_rent.")
+        for key in (POWER, GAS, *FUELS, "water_expense", COOL):
+            if bills[key]:
+                errors.append(f"{who} has {key} despite utilities_in_rent.")
+    elif bills["heating_type"] == "NATURAL_GAS" and not bills[GAS]:
+        errors.append(f"{who} needs {GAS} for natural gas heating_type.")
+    return errors
 
 
 def sentences(h, names) -> list[str]:
-    return []
+    home, bills, people, returns = parts(h)
+    lines = [TENURE[home["tenure"]]]
+    for person, row in people.items():
+        name = names[person]
+        if rent := row[RENT]:
+            lines.append(f"{name} owed ${rent:,} in rent before any help.")
+        if value := row[VALUE]:
+            lines.append(f"{name}'s share of the home would sell for ${value:,}.")
+        if tax := row[TAX]:
+            lines.append(f"{name} paid ${tax:,} in property tax.")
+    if help_paid := bills[HELP]:
+        lines.append(f"The housing authority paid ${help_paid:,} of the rent.")
+    if paid := bills[PAY]:
+        lines.append(f"Payments on the main home totaled ${paid:,} including interest.")
+    for label, (balance, year, interest) in LOANS.items():
+        for members, row in returns.items():
+            if amount := row[balance]:
+                payers = listed(names[p] for p in members if people[p][interest])
+                lines.append(
+                    f"The mortgage for {payers} on the {label} home began in "
+                    f"{row[year]} and has a balance of ${amount:,}."
+                )
+                if label == "second":
+                    lines.append("The second home is for personal use only.")
+                for p in members:
+                    if cost := people[p][interest]:
+                        lines.append(f"{names[p]} paid ${cost:,} in mortgage interest.")
+    if home["utilities_in_rent"]:
+        lines.append("Rent covers heat, electricity, gas and water.")
+    fuel = HEAT[bills["heating_type"]]
+    lines.append(
+        f"The main heat source is {fuel}." if fuel else "The home is unheated."
+    )
+    if bills[COOL]:
+        lines.append("The household pays separately for summer cooling.")
+    costs = [f"${bills[k]:,} for {label}" for k, label in BILLS.items() if bills[k]]
+    if costs:
+        lines.append(f"Bills before any help came to {listed(costs)}.")
+    if aid := bills[SUBSIDY]:
+        lines.append(f"The government provided ${aid:,} for heat or electricity.")
+    lines.append(
+        "No other bills are included in rent or paid separately for housing or "
+        "utilities. There are no other mortgages or payments toward these costs."
+    )
+    return lines
 
 
 def engine_inputs(h) -> dict[Key, Value]:
-    return {}
+    home, bills, people, returns = parts(h)
+    included = home["utilities_in_rent"]
+    inputs = {}
+    for key, fact in h.facts.items():
+        if spec := DIRECT.get(key[2]):
+            inputs[key] = float(fact.value) if spec.kind == "money" else fact.value
+    inputs["household", (), "tenure_type"] = home["tenure"]
+    inputs["household", (), "tenant_pays_utilities"] = not included
+    assisted = bills[HELP] > 0
+    for key, value in {
+        "heat_expense_included_in_rent": included,
+        "phone_cost": float(bills["phone_expense"]),
+        # Head Start adds this to gas and electricity. SNAP uses the fuel bills.
+        "heating_cooling_expense": float(sum(bills[k] for k in FUELS)),
+        "receives_housing_assistance": assisted,
+        "takes_up_housing_assistance_if_eligible": assisted,
+    }.items():
+        inputs["spm_unit", h.people, key] = value
+    # Wisconsin replaces rent with the two categories. Match rent's allocation.
+    rent = sum(row[RENT] for row in people.values())
+    for person, row in people.items():
+        paid = float(row[RENT] * (rent - bills[HELP]) / rent) if rent else 0.0
+        inputs["person", (person,), WITH] = paid if included else 0.0
+        inputs["person", (person,), WITHOUT] = 0.0 if included else paid
+    paying = [unit for unit in returns if any(people[p][RENT] for p in unit)]
+    for unit in returns:
+        inputs["tax_unit", unit, SHARED] = unit in paying and len(paying) > 1
+    return inputs
