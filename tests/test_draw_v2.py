@@ -549,7 +549,6 @@ def test_tags_and_weights():
 
 
 def test_tips_and_hours():
-    assert "tips" not in A["activities"]
     for hours, active in ((20, False), (21, True)):
         data = rows(
             person(
@@ -756,6 +755,19 @@ def test_engine_error(tmp_path, monkeypatch):
         script.draw(arguments(tmp_path / "all"), ANY, sys.stderr)
     log = (tmp_path / "all/public/tried.jsonl").read_text()
     assert len(log.splitlines()) == 11
+
+
+def test_a_home_outside_every_place():
+    data = rows()
+    data["household"]["place_fips"] = ""
+    h, _ = complete(data)
+    assert h.facts["household", (), "place_fips"].value == "none"
+
+
+def test_a_partnership_that_sells_a_service():
+    law = person(partnership_income=9000, business_is_sstb=True)
+    with pytest.raises(LeftOut, match="partnership"):
+        record(rows(law), A, random.Random(3))
 
 
 @pytest.mark.parametrize("tenure, cost", [(1, 1500), (2, 0)])

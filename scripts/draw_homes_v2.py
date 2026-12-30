@@ -5,6 +5,7 @@ later start with the same arguments goes on from there, also with a larger pool.
 """
 
 import argparse
+import csv
 import hashlib
 import json
 import logging
@@ -75,7 +76,21 @@ def weighted_order(weights, excluded, rng):
     return [key for _, key in sorted(ranked)]
 
 
-def households(path, year, excluded, rng):
+def zip_codes(path):
+    """For each census tract the ZIP code area with most of its land. The file is
+    www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_tract20_natl.txt.
+    """
+    best = {}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="|"):
+            area, land = row["GEOID_ZCTA5_20"], int(row["AREALAND_PART"] or 0)
+            tract = row["GEOID_TRACT_20"]
+            if area and (tract not in best or (land, area) > best[tract]):
+                best[tract] = land, area
+    return {tract: area for tract, (_, area) in best.items()}
+
+
+def households(path, year, excluded, rng, zips):
     money = {s.name for s in FACTS if s.kind == "money"}
     money.discard("medical_supplies")  # Always zero, no engine input.
     money.update(ALIASES[k] for k in ALIASES if k in money)
@@ -116,8 +131,9 @@ def households(path, year, excluded, rng):
         return [clean(r) for r in group.get_group(key).to_dict("records")]
 
     for key in weighted_order(homes["household_weight"], excluded, rng):
+        home = clean(homes.loc[[key]].to_dict("records")[0])
         yield {
-            "household": clean(homes.loc[[key]].to_dict("records")[0]),
+            "household": home | {"zip_code": zips[home["tract_geoid"]]},
             "person": members(groups, key),
             "tax_unit": members(tables["tax_unit"], key),
             "spm_unit": members(tables["spm_unit"], key),
@@ -261,9 +277,10 @@ def collect(args, assumed, progress, label, excluded, met, texts, common):
     rng = random.Random(seed)
     rejected = Counter(dict.fromkeys(REASONS, 0))
     pool, met, texts = {}, set(met), set(texts)
+    zips = zip_codes(args.zcta)
     tried, last = 0, -math.inf
     with path.open("a") as log:
-        for rows in households(args.file, args.year, excluded, rng):
+        for rows in households(args.file, args.year, excluded, rng, zips):
             tried += 1
             key = _id(rows["household"]["household_id"])
             # The national file holds many homes more than once, in other places.
@@ -322,6 +339,7 @@ def draw(args, assumed, progress):
         },
         "code_sha256": code_digest(),
         "national_sha256": digest(args.file),
+        "zcta_sha256": digest(args.zcta),
         "assumptions_sha256": digest(args.assumptions),
         "source_year": args.year,
         "floors": floors,
@@ -369,6 +387,7 @@ def main(argv=None):
     parser.add_argument("file", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--assumptions", type=Path, default=ASSUMPTIONS)
+    parser.add_argument("--zcta", type=Path, required=True)
     parser.add_argument("--exclude", type=Path, required=True)
     parser.add_argument("--year", type=int, required=True)
     parser.add_argument("--pool", type=int, required=True)
@@ -378,7 +397,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.pool < max(1, args.public_size, args.secret_size):
         parser.error("pool must be positive and cover each set")
-    for path in (args.file, args.exclude, args.assumptions):
+    for path in (args.file, args.zcta, args.exclude, args.assumptions):
         if not path.is_file():
             parser.error("missing input file")
     root = args.output.resolve()

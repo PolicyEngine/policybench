@@ -6,6 +6,8 @@ from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from us import states
+
 from . import family_facts_v2 as family
 from . import health_facts_v2 as health
 from . import housing_facts_v2 as housing
@@ -14,10 +16,11 @@ from . import premium_facts_v2 as premium
 from . import retirement_facts_v2 as retirement
 from . import work_facts_v2 as work
 from .fact_spec_v2 import units
-from .household_facts_v2 import FACTS, Fact, Household, check
+from .household_facts_v2 import FACTS, STATES, Fact, Household, check
 from .spending_facts_v2 import PAYS
 
 ASSUMPTIONS = Path(__file__).with_name("home_assumptions_v2.json")
+STATE = {getattr(states, state).fips: state for state in STATES}
 EXCLUDED = (
     "is_pregnant",
     "farm_operations_income",
@@ -78,7 +81,8 @@ def _links(rows, a):
     if len(rows["person"]) > 8:
         raise LeftOut("too large")
     county = _id(home["county_fips"]).zfill(5)
-    place = _id(home["place_fips"])
+    # The national file leaves the place of a home outside every place empty.
+    place = _id(home["place_fips"]) or "none"
     if place != "none":
         place = place.zfill(5)
     if county == work.PHILADELPHIA:
@@ -121,6 +125,7 @@ def _links(rows, a):
                 "is_in_armed_forces",
                 "active_duty",
                 "PEAFNOW",
+                "is_military",
             )
         ):
             raise LeftOut("military")
@@ -152,7 +157,7 @@ def _links(rows, a):
         raise LeftOut("multiple claimants")
     h = Household(
         _id(home["household_id"]),
-        home["state_code"],
+        STATE[_id(home["state_fips"]).zfill(2)],
         2026,
         tuple(people),
         parent_of=parents,
@@ -217,7 +222,7 @@ class _Facts(dict):
             elif spec.kind == "bool":
                 value = bool(value)
             elif k in ("zip_code", "place_fips", "county_fips") and value != "none":
-                value = _id(value).zfill(5)
+                value = _id(value).zfill(5) if value != "" else "none"
             self[k] = _observed(value, col)
 
     def __call__(self, key):
@@ -311,8 +316,9 @@ def _earnings(f, r, a, rng):
         limits["enhanced"] if 60 <= age <= 63 else limits["catchup"] if age >= 50 else 0
     )
     plan = min(pay, limits["plan"] + extra)
+    own = f(investment.OWN) + f(investment.SERVICE)
     ira = min(
-        pay + f(investment.OWN) + f(investment.SERVICE),
+        max(0, pay - f(retirement.PLAN[0])) + own * 9 // 10,
         limits["older_ira" if age >= 50 else "ira"],
     )
     for pair, left in ((retirement.PLAN, plan), (retirement.IRA, ira)):
@@ -336,7 +342,6 @@ def _earnings(f, r, a, rng):
         "second_residence_mortgage_interest",
     ):
         f[k] = _assume(0, "excluded expense or benefit")
-    words = a["activities"]
     f.omit(k for keys in work.CONDITIONAL.values() for k in keys)
     if f(work.TIPS):
         job = rng.choice(tuple(work.TIPPED))
@@ -369,18 +374,33 @@ def _earnings(f, r, a, rng):
     f.omit(investment.TEXT)
     for k, sources in investment.TEXT.items():
         if any(f(s) for s in sources):
-            kind = (
-                "sstb"
-                if investment.SERVICE in sources or r.get("business_is_sstb")
-                else "ordinary"
-            )
-            if investment.MISC in sources:
-                kind = "misc"
-            f[k] = _assume(rng.choice(words[kind]), "activity by income type")
+            if investment.PARTNER in sources and r.get("business_is_sstb"):
+                raise LeftOut("check", "The text can't say what the partnership does.")
+            word = rng.choice(investment.KINDS[k])
+            f[k] = _assume(word, "activity by income type")
     if f("auto_loan_balance"):
         f["car_loan"] = _assume(
             "used" if rng.random() < a["used"] else "new", "car age draw"
         )
+
+
+def _fit(f):
+    """Amounts of the national file that its other facts rule out become zero."""
+    pay, hours, weeks = f(work.PAY), f(work.HOURS), f(work.WEEKS)
+    owned = any(f(k) for k in (investment.PARTNER, investment.COMPANY, investment.RENT))
+    own = any(f(k) for k in work.SELF_EMPLOYED) or f(investment.WORKS)
+    teacher = f("age") >= 21 and hours >= 35 and weeks >= 36
+    for key, fits in {
+        work.EXTRA: pay and hours > 40,
+        work.TOOLS: pay,
+        work.SCHOOL: pay and teacher,
+        investment.WAGES: owned,
+        investment.PROPERTY: owned,
+        work.HOURS: pay or own,
+        work.WEEKS: pay or own,
+    }.items():
+        if f(key) and not fits:
+            f[key] = _assume(0, "ruled out by other facts")
 
 
 def _insurance(h, people, facts, a, rng):
@@ -418,7 +438,9 @@ def _insurance(h, people, facts, a, rng):
         if r.get("NOW_IHSFLG") == 1:
             f["is_tribal_member"] = _assume(True, "Indian Health Service")
         disability = f(retirement.DISABILITY)
-        if f("age") < 65 and (disability or f("disability_benefits") or r.get("ssi")):
+        if f("age") < 65 and (
+            disability or f("disability_benefits") or r.get("SSI_VAL")
+        ):
             f[health.PERMANENT] = _assume(True, "disability payments or SSI under 65")
         months = 0
         if disability:
@@ -435,7 +457,8 @@ def _insurance(h, people, facts, a, rng):
                 rng.random() < a["breastfeeding"][11], "January birth in December"
             )
         if f("age") >= 65 or months >= 24:
-            f[premium.MEDICARE] = _assume(0, "pending engine estimate")
+            # Any amount but zero, which would say that the state pays it.
+            f[premium.MEDICARE] = _assume(1, "pending engine estimate")
     members = {f("plan_holder") for f in facts.values() if "plan_holder" in f}
     for p, f in facts.items():
         if f("coverage") != "job":
@@ -468,7 +491,7 @@ def _insurance(h, people, facts, a, rng):
                     )
 
 
-def _housing(h, row, home, bills, people, taxes, a, rng):
+def _housing(h, row, spm, subsidy, home, bills, people, taxes, a, rng):
     def local(key):
         table = a[key]
         return table[h.state] if h.state in table else table["default"]
@@ -495,12 +518,24 @@ def _housing(h, row, home, bills, people, taxes, a, rng):
         3: "NONE",
     }[row["H_TENURE"]]
     home["tenure"] = _assume(tenure, "H_TENURE first_home_mortgage_balance")
+    if tenure == "RENTED" and spm.get("receives_housing_assistance"):
+        rent = sum(f(housing.RENT) for f in people.values())
+        bills[housing.HELP] = _assume(
+            min(rent, _money(subsidy)), "SPM_CAPHOUSESUB up to the rent"
+        )
+    owned = tenure.startswith("OWNED")
     for f in people.values():
+        if f(housing.TAX) and not owned:
+            f[housing.TAX] = _assume(0, "ruled out by tenure")
         if f(housing.TAX):
             f[housing.VALUE] = _assume(
                 _money(f(housing.TAX) / local("property_rate")),
                 "tax divided by state rate",
             )
+    if owned and not any(f(housing.VALUE) for f in people.values()):
+        people[h.people[0]][housing.VALUE] = _assume(
+            local("home_value"), "state median, since no property tax is reported"
+        )
     included = tenure == "RENTED" and rng.random() < a["included"]
     home["utilities_in_rent"] = _assume(included, "renter draw")
     fuels = local("heating")
@@ -526,7 +561,7 @@ def _housing(h, row, home, bills, people, taxes, a, rng):
             amount = 0
         if k == housing.INSURANCE:
             bills[k] = _assume(
-                _money(local("insurance")) if tenure.startswith("OWNED") else 0,
+                _money(local("insurance")) if owned else 0,
                 "state cost for owners",
             )
             continue
@@ -564,23 +599,32 @@ def _estimate(table, h, members):
 def _record(rows, a, rng):
     h, people, returns = _links(rows, a)
     home = _Facts("household", rows["household"])
+    home["zip_code"] = _assume(home("zip_code"), "ZIP code area of the census tract")
     spm = rows["spm_unit"][0]
     bills = _Facts("spm_unit", spm)
     taxes = {m: _Facts("tax_unit", row) for m, row in returns.items()}
     facts = {p: _Facts("person", row) for p, row in people.items()}
+    cars = home("household_vehicles_owned")
+    for key in ("auto_loan_balance", "auto_loan_interest"):
+        amount = _money(rows["household"].get(key, 0)) if cars else 0
+        facts[h.people[0]][key] = _assume(
+            amount, "the home's loan as the first person's"
+        )
     children = [p for p, _ in h.dependent_of if facts[p]("age") < 13]
     care = "spm_unit_pre_subsidy_childcare_expenses"
     share, extra = divmod(_money(spm.get(care, 0)), len(children) or 1)
     for p, f in facts.items():
         _family(f, people[p], people[h.people[0]], a, rng)
         _earnings(f, people[p], a, rng)
+        _fit(f)
         if care in spm:
             amount = share + (children.index(p) < extra) if p in children else 0
             f[family.CARE] = _assume(
                 amount, "split SPM childcare among claimed children under 13"
             )
     _insurance(h, people, facts, a, rng)
-    _housing(h, rows["household"], home, bills, facts, taxes, a, rng)
+    subsidy = people[h.people[0]].get("SPM_CAPHOUSESUB", 0)
+    _housing(h, rows["household"], spm, subsidy, home, bills, facts, taxes, a, rng)
     _assets(home, facts, a)
     groups = {
         "household": {(): home},
