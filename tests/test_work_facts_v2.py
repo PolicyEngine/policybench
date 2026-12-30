@@ -255,7 +255,7 @@ def test_claimed(row, where, count):
 
 @pytest.mark.parametrize(
     "county,profit,count",
-    [("36119", 50001, 1), ("36119", 50000, 0), ("36001", 50001, 0)],
+    [("36119", 150001, 1), ("36119", 150000, 0), ("36001", 150001, 0)],
 )
 def test_new_york_commuter_tax(county, profit, count):
     h = home(dict(JOB, self_employment_income=profit), state="NY")
