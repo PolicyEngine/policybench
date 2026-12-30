@@ -250,6 +250,9 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs {HOURS} for {PAY if pay else WEEKS}.")
         if (pay or hours) and not weeks:
             errors.append(f"{person} needs {WEEKS} for {PAY if pay else HOURS}.")
+        # The engine rounds. It would take 99.9999975 hours a month for 100.
+        if hours * 10 % 1:
+            errors.append(f"{person} has {HOURS} with more than one decimal.")
         shareholder = row.get("s_corp_shareholder_medicare_wages", 0)
         business = row.get(WORKS) or any(row.get(key) for key in SELF_EMPLOYED)
         if weeks and SELF_EMPLOYED[0] in row and not (pay or business):

@@ -159,8 +159,8 @@ def _faces_work_rule(h, person) -> bool:
     row = people[person]
     if h.state not in EARLY or not 19 <= row.get("age", 0) < 65:
         return False
-    # 80 hours a month. Pay of 80 hours at the minimum wage is enough too, but the
-    # test counts the income of the return after its deductions, so it isn't used.
+    # 80 hours a month. An income of 80 hours at the minimum wage, $6,960 a year, is
+    # enough too. It is the return's, after deductions, so pay can't show it.
     works = row.get("weekly_hours_worked", 0) * row.get("weeks_worked", 0) >= 80 * 12
     student = row.get("schooling") in (
         "college full time",
