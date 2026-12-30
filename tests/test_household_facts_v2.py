@@ -10,6 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from policybench import household_facts_v2 as record
+from policybench.fact_spec_v2 import always_inputs, listed, units
 from policybench.household_facts_v2 import SPECS, Fact, FactSpec, Household, check
 from policybench.prompt_contract_v2 import canonical_household, question_id, value_text
 
@@ -372,3 +373,31 @@ def test_unit_membership(entity, first, second):
         assert not check(home({**facts, (entity, members, second): assumed(10)}))
     errors = check(home({**facts, (entity, ("ben",), second): assumed(10)}))
     assert any(entity in error and "ben" in error for error in errors)
+
+
+def test_units():
+    h = Household(
+        "sample",
+        "CA",
+        2026,
+        ("amy", "zoe", "ben", "lou", "kim"),
+        married_to=(("zoe", "ben"),),
+        dependent_of=(("amy", "ben"), ("kim", "lou")),
+    )
+    assert units(h, "person") == [("amy",), ("zoe",), ("ben",), ("lou",), ("kim",)]
+    assert units(h, "couple") == [("zoe", "ben")]
+    assert units(h, "tax_unit") == [("amy", "zoe", "ben"), ("lou", "kim")]
+    assert units(h, "spm_unit") == [h.people]
+    assert units(h, "household") == [()]
+    always = (
+        ("Nobody is blind.", {("person", "is_blind"): False}),
+        ("They file a return.", {("tax_unit", "files"): True}),
+    )
+    inputs = always_inputs(h, always)
+    assert len(inputs) == 7
+    assert inputs["person", ("kim",), "is_blind"] is False
+    assert inputs["tax_unit", ("lou", "kim"), "files"] is True
+
+
+def test_listed():
+    assert [listed("abc"[:n]) for n in range(4)] == ["", "a", "a and b", "a, b, and c"]

@@ -1,6 +1,6 @@
 """Health insurance premiums and out-of-pocket medical costs."""
 
-from .fact_spec_v2 import FactSpec, Key, Value
+from .fact_spec_v2 import FactSpec, Key, Value, listed, person_facts
 
 EMPLOYER = "employer_sponsored_insurance_premiums"
 BEFORE = "pre_tax_health_insurance_premiums"
@@ -39,16 +39,8 @@ FACTS: tuple[FactSpec, ...] = (
 )
 
 
-def _people(h):
-    people = {person: {} for person in h.people}
-    for (entity, members, name), fact in h.facts.items():
-        if entity == "person":
-            people[members[0]][name] = fact.value
-    return people
-
-
 def problems(h) -> list[str]:
-    people = _people(h)
+    people = person_facts(h)
     errors = []
     for person, facts in people.items():
         for name in ("coverage", *AMOUNTS):
@@ -74,14 +66,8 @@ def problems(h) -> list[str]:
     return errors
 
 
-def _join(items):
-    if len(items) < 3:
-        return " and ".join(items)
-    return ", ".join(items[:-1]) + ", and " + items[-1]
-
-
 def sentences(h, names) -> list[str]:
-    people = _people(h)
+    people = person_facts(h)
     lines = []
     for person, facts in people.items():
         plan = facts["coverage"]
@@ -94,7 +80,7 @@ def sentences(h, names) -> list[str]:
         members = [name] + [
             names[p] for p, row in people.items() if row.get("plan_holder") == person
         ]
-        lines.append(PLANS[plan].format(name=name, members=_join(members)))
+        lines.append(PLANS[plan].format(name=name, members=listed(members)))
         if amount := facts[EMPLOYER]:
             extra = f" on top of {name}'s wages" if plan == "job" else ""
             lines.append(f"The employer paid ${amount:,} for the plan{extra}.")
@@ -104,7 +90,7 @@ def sentences(h, names) -> list[str]:
         if amount := facts[AFTER]:
             payments.append(f"${amount:,} with money already taxed")
         if payments:
-            lines.append(f"{name} paid {_join(payments)} for the plan.")
+            lines.append(f"{name} paid {listed(payments)} for the plan.")
     for person, facts in people.items():
         for key, label in (
             (CARE, "medical care, after reimbursements,"),
@@ -121,7 +107,7 @@ def sentences(h, names) -> list[str]:
 
 
 def engine_inputs(h) -> dict[Key, Value]:
-    people = _people(h)
+    people = person_facts(h)
     inputs = {}
     for person, facts in people.items():
         holder = facts.get("plan_holder", person)
