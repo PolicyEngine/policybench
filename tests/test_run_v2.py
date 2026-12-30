@@ -32,7 +32,6 @@ USAGE = {"prompt_tokens": 100, "completion_tokens": 10}
 def chat(data, finish="stop"):
     text = data if isinstance(data, str) else json.dumps(data)
     return {
-        "model": "reported",
         "choices": [{"message": {"content": text}, "finish_reason": finish}],
         "usage": USAGE,
     }
@@ -170,18 +169,19 @@ def test_refusal():
 
 
 def test_crash_after_reply(tmp_path, monkeypatch):
-    send = Mock(side_effect=[chat(ALL)])
+    raw = chat(ALL) | {"model": CHAT}
+    send = Mock(side_effect=[raw])
     with monkeypatch.context() as patch:
         patch.setattr(runner, "read", Mock(side_effect=RuntimeError("crash")))
         with pytest.raises(RuntimeError, match="crash"):
             runner.run([QUESTION], [CHAT], tmp_path, send, 100)
-    assert saved(tmp_path)["calls"][0]["raw"] == chat(ALL)
+    assert saved(tmp_path)["calls"][0]["raw"] == raw
     runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     result = saved(tmp_path)
     assert result["answers"] == ALL
     assert result["model"] == CHAT
     usage = result["calls"][0]["usage"]
-    assert usage["provider_resolved_model"] == "reported"
+    assert usage["provider_resolved_model"] == CHAT
     assert result["spent"] == (100 * 1.5 + 10 * 7.5) / 1_000_000
     assert send.call_count == 1
 
@@ -405,3 +405,204 @@ def test_folder_lock_and_unknown_home(tmp_path):
     blocked.assert_not_called()
     assert first["failed"] == second["failed"] == "unknown"
     assert first["calls"][0]["started"] <= second["calls"][0]["started"]
+
+
+@pytest.mark.parametrize("stage", ["write_text", "open", "fsync", "replace", "dir"])
+def test_v2_disk_full(stage, tmp_path, monkeypatch):
+    owner = runner.os if stage in ("fsync", "dir") else runner.Path
+    method = "fsync" if owner is runner.os else stage
+    original = getattr(owner, method)
+    send = Mock(return_value=chat(ALL))
+    count = 0
+
+    def fault(*args, **kwargs):
+        nonlocal count
+        if send.called:
+            count += 1
+            if count == (2 if stage == "dir" else 1):
+                raise OSError(28, "disk full")
+        return original(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(owner, method, fault)
+        with pytest.raises(OSError, match="disk full"):
+            runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert row["answers"] == ALL and send.call_count == 1
+
+
+def test_v2_broken(tmp_path):
+    send = Mock(return_value=chat(ALL))
+    runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    path = next(tmp_path.iterdir()).with_suffix(".pending")
+    for data in ("{", "{}"):
+        path.write_text(data)
+        runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert {p.read_text() for p in tmp_path.glob("*.broken*")} == {"{", "{}"}
+    assert send.call_count == 1
+
+
+@pytest.mark.parametrize("wrap", ["%s", "Here:\n```json\n%s\n```"])
+@pytest.mark.parametrize("n", [1, 2])
+def test_v2_duplicates(wrap, n):
+    first = '"snap":{"value":%d}' % n
+    last = '"snap":{"value":2,"explanation":"final"}'
+    for text in ("{%s,%s}", "draft {%s} final {%s}"):
+        expected = {"snap": {"value": 2, "explanation": "final"}} if n == 2 else {}
+        assert runner.read(wrap % (text % (first, last))) == expected
+    repeated = runner.read(wrap % ('{"snap":{"value":%d,"value":2}}' % n))
+    assert repeated == ({"snap": {"value": 2, "explanation": ""}} if n == 2 else {})
+    assert not runner.read(wrap % '{"extra":{"snap":{"value":3}}}')
+
+
+def test_v2_boundaries():
+    a, b = '{"snap":{"value":1', "2}}"
+    parts = [{"type": "output_text", "text": x} for x in (a, b)]
+    raw = {"output": [{"content": [p]} for p in parts], "output_text": a + b}
+    assert not runner.read(raw)
+    assert runner.read({"output": [{"content": parts}]})["snap"]["value"] == 12
+    words = '}" {"ssi":{"value":4}}'
+    data = {"snap": CELL | {"explanation": words}, "second": CELL}
+    assert runner.read("{oops " + json.dumps(data)[:-1] + ', "third": {') == data
+
+
+def test_v2_alias(tmp_path):
+    alias = "gemini/" + CHAT
+    send = Mock(return_value=chat(ALL))
+    with pytest.raises(ValueError, match="Duplicate"):
+        runner.run([QUESTION], [CHAT, alias], tmp_path, send, 100)
+    send.assert_not_called()
+    runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    with pytest.raises(ValueError, match="Duplicate"):
+        runner.run([QUESTION], [alias], tmp_path, send, 100)
+    assert send.call_count == 1
+
+
+@pytest.mark.parametrize("cost,expected", [(0.3, 0.3000), (0, 0.000225)])
+def test_v2_higher(cost, expected):
+    raw = chat(ALL) | {"usage": USAGE | {"cost": cost}}
+    assert runner.ask(QUESTION, CHAT, Mock(return_value=raw))["spent"] == expected
+
+
+@pytest.mark.parametrize("tokens,factor", [(200_000, 1), (200_001, 2)])
+def test_v2_grok(tokens, factor):
+    model = "grok-4.7"
+    req = runner.request(QUESTION, model)
+    req["pad"] = ""
+    req["pad"] = "x" * (tokens - 2000 - len(json.dumps(req).encode()))
+    budget = completion_budget_from_kwargs(req)
+    assert runner.maximum(req) == pytest.approx(
+        factor * (2 * tokens + 6 * budget) / 1e6
+    )
+    raw = chat(ALL) | {"usage": USAGE | {"prompt_tokens": tokens}}
+    row = runner.ask(QUESTION, model, Mock(return_value=raw))
+    assert row["spent"] == factor * (2 * tokens + 60) / 1e6
+
+
+def test_v2_accept_name(tmp_path, monkeypatch):
+    send = Mock(return_value=chat(ALL) | {"model": "other"})
+    folder = tmp_path / "records"
+    with pytest.raises(ValueError, match=CHAT + ".*other"):
+        runner.run([QUESTION], [CHAT], folder, send, 100)
+    row = saved(folder)
+    assert row["calls"][0]["answered_by"] == "other" and row["spent"] == 0.000225
+    homes = tmp_path / "homes.json"
+    homes.write_text(json.dumps([runner.to_entry(*QUESTION)]))
+    monkeypatch.setattr(runner, "_send", send)
+    args = ["--homes", str(homes), "--models", CHAT, "--folder", str(folder)]
+    runner.main(
+        args + ["--limit", "100", "--accept-name", "other", "--accept-name", "x"]
+    )
+    assert saved(folder)["answers"] == ALL and send.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "name", [None, CHAT + "-20261206", "a/b/" + CHAT.upper() + "-2026-12-06-latest"]
+)
+def test_v2_name(name):
+    raw = chat(ALL) if name is None else chat(ALL) | {"model": name}
+    row = runner.ask(QUESTION, CHAT, Mock(return_value=raw))
+    assert row["calls"][0]["answered_by"] == name
+    assert row["answers"] == ALL
+
+
+def test_v2_odd():
+    raw = chat(ALL) | {"odd": [float("nan"), b"abc", runner.date(2026, 1, 1)]}
+    row = runner.ask(QUESTION, CHAT, Mock(return_value=raw))
+    assert row["calls"][0]["raw"]["odd"] == ["nan", "b'abc'", "2026-01-01"]
+    json.dumps(row, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"choices": [None]},
+        {"usage": "oops"},
+        {"usage": USAGE | {"cost": "0.30"}},
+        {"usage": USAGE | {"cost": float("inf")}},
+        {"usage": USAGE | {"prompt_tokens": -1}},
+        {"usage": USAGE | {"completion_tokens": True}},
+        {"usage": USAGE | {"completion_tokens": 1.5}},
+    ],
+)
+def test_v2_unreadable(bad, tmp_path):
+    questions = [QUESTION, (replace(QUESTION[0], id="second"), QUESTION[1])]
+    send = Mock(side_effect=[chat(ALL) | bad, chat(ALL), chat(ALL)])
+    for _ in range(2):
+        first, second = runner.run(questions, [CHAT], tmp_path, send, 100)
+        assert first["failed"] == "unreadable reply" and second["done"]
+        assert first["spent"] == round(first["calls"][0]["reserved"], 12)
+        assert send.call_count == 2
+    first, second = runner.run(questions, [CHAT], tmp_path, send, 100, again=True)
+    assert first["done"] and first["includes_reserves"] and send.call_count == 3
+
+
+def test_v2_cache(tmp_path):
+    raw = v1.litellm.ModelResponse(**chat(ALL))
+    raw._hidden_params["cache_hit"] = True
+    send = Mock(return_value=raw)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="cached"):
+            runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert saved(tmp_path)["calls"][0]["cache_hit"] and send.call_count == 1
+
+
+def test_v2_retry_bound(monkeypatch):
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    send = Mock(side_effect=ConnectionError())
+    row = runner.ask(QUESTION, CHAT, send)
+    assert send.call_count == v1.MAX_ATTEMPTS
+    assert row["spent"] == round(row["calls"][0]["reserved"] * v1.MAX_ATTEMPTS, 12)
+
+
+def test_v2_repr(tmp_path):
+    class Odd:
+        def __str__(self):
+            raise ValueError
+
+        def __repr__(self):
+            return "odd"
+
+    raw = chat(ALL) | {"odd": Odd()}
+    send = Mock(return_value=raw)
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert row["failed"] == "unreadable reply"
+    assert row["calls"][0]["raw"] == repr(raw)
+
+
+def test_v2_known_redirect():
+    raw = chat(ALL) | {"model": CHAT}
+    row = runner.ask(QUESTION, "gemini-3.5-flash", Mock(return_value=raw))
+    assert row["calls"][0]["answered_by"] == CHAT
+
+
+def test_v2_stale_pending(tmp_path):
+    send = Mock(return_value=chat(ALL))
+    runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    old = saved(tmp_path)
+    path = next(tmp_path.iterdir()).with_suffix(".pending")
+    old["calls"][0]["raw"] = chat({})
+    path.write_text(json.dumps(old))
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert row["calls"][0]["raw"] == chat(ALL)
+    assert len(list(tmp_path.glob("*.broken*"))) == 1

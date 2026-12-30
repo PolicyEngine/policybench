@@ -79,29 +79,51 @@ def _message(raw):
     choice = (raw.get("choices") or [{}])[0]
     if "output" not in raw and "output_text" not in raw:
         return choice.get("message") or raw.get("message") or raw
-    parts = [p for i in raw.get("output") or [] for p in i.get("content") or []]
-    text = "".join(p["text"] for p in parts if p.get("type") == "output_text")
-    refused = any(p.get("type") == "refusal" for p in parts)
-    return dict(content=raw.get("output_text") or text, refusal=refused)
+    texts, refused = [], False
+    for item in raw.get("output") or []:
+        if item.get("type", "message") == "message":
+            parts = item.get("content") or []
+            chunks = (p["text"] for p in parts if p["type"] == "output_text")
+            texts.append("".join(chunks))
+            refused |= any(p["type"] == "refusal" for p in parts)
+    texts = texts or [raw.get("output_text") or ""]
+    return dict(content="\n".join(texts), texts=texts, refusal=refused)
+
+
+def _cells(text):
+    decoder = json.JSONDecoder(object_pairs_hook=tuple)
+    pos = 0
+    while (start := text.find("{", pos)) >= 0:
+        pos = start + 1
+        while match := re.compile(r'\s*("(?:[^"\\]|\\.)*")\s*:\s*').match(text, pos):
+            try:
+                key = json.loads(match[1])
+                cell, pos = decoder.raw_decode(text, match.end())
+            except ValueError:
+                return  # Never restart inside an unfinished cell.
+            if isinstance(cell, tuple):
+                words = dict(cell).get("explanation")
+                words = words if isinstance(words, str) else ""
+                for field, value in cell:
+                    if not reply_v2.missing({key: {field: value}}, [key]):
+                        yield key, dict(value=value, explanation=words)
+            comma = re.compile(r"\s*,").match(text, pos)
+            if not comma:
+                break
+            pos = comma.end()
 
 
 def read(reply):
     """Accept only complete numeric cells, even in a truncated object."""
-    from . import eval_no_tools as v1
-
-    text = _message(reply).get("content") if isinstance(reply, dict) else reply
-    if not isinstance(text, str):
-        return {}
-    data = v1._parse_json_object_string(text)
-    if not isinstance(data, dict):
-        keys = re.findall(r'"(\w+)"\s*:\s*{', text)
-        data = v1._extract_complete_variable_objects_from_text(text, keys)
-    answers = {}
-    for key in data.keys() - set(reply_v2.missing(data, data)):
-        words = data[key].get("explanation")
-        explanation = words if isinstance(words, str) else ""
-        answers[key] = dict(value=data[key]["value"], explanation=explanation)
-    return answers
+    msg = _message(reply) if isinstance(reply, dict) else {"content": reply}
+    answers, conflicts = {}, set()
+    for text in msg.get("texts", [msg.get("content")]):
+        if isinstance(text, str):
+            for key, cell in _cells(text):
+                if key in answers and answers[key]["value"] != cell["value"]:
+                    conflicts.add(key)
+                answers[key] = cell
+    return {k: v for k, v in answers.items() if k not in conflicts}
 
 
 def _finish(raw, req):
@@ -158,7 +180,11 @@ def maximum(req):
         prices.append(cost)
     if not max(prices):
         raise ValueError("Unknown price")
-    return max(prices)
+    return max(prices) * _tier(mid, tokens)
+
+
+def _tier(mid, tokens):
+    return 2 if mid.split("/")[-1] == "grok-4.7" and tokens > 200_000 else 1
 
 
 def _safe(value):
@@ -175,13 +201,17 @@ def _safe(value):
         if isinstance(item, list):
             return [clean(x) for x in item]
         if isinstance(item, dict):
-            return {clean(k): clean(v) for k, v in item.items()}
-        if isinstance(item, str):
-            for secret in secrets:
-                item = item.replace(secret, "[REDACTED]")
+            return {clean(str(k)): clean(v) for k, v in item.items()}
+        if item is None or isinstance(item, int):
+            return item
+        if isinstance(item, float) and math.isfinite(item):
+            return item
+        item = str(item)
+        for secret in secrets:
+            item = item.replace(secret, "[REDACTED]")
         return item
 
-    return clean(redact(json.loads(json.dumps(value, default=vars))))
+    return redact(clean(value))
 
 
 def _send(**req):
@@ -217,27 +247,87 @@ def _attempt(req, send, calls, remaining, save):
         if isinstance(exc, (TimeoutError, v1.litellm.Timeout)):
             call.update(error="unknown", retry=False)
     else:
-        if hasattr(raw, "model_dump"):
-            raw = raw.model_dump(mode="json")
-        if isinstance(raw, str) or raw is None:
-            raw = {"content": raw}
-        call["raw"] = _safe(raw)
+        try:
+            call["cache_hit"] = v1._response_cache_hit(raw)
+            data = raw.model_dump() if hasattr(raw, "model_dump") else raw
+            if isinstance(data, str) or data is None:
+                data = {"content": data}
+            call["raw"] = _safe(data)
+            call["answered_by"] = call["raw"].get("model")
+        except Exception:
+            try:
+                call.update(raw=_safe(repr(raw)), answered_by=None)
+            except Exception:
+                call.update(raw=object.__repr__(raw), answered_by=None)
     call["seconds"] = time.monotonic() - start
     save()
     return call
 
 
+def _validate(usage):
+    for key, n in usage.items():
+        if n is not None and (key.endswith("_tokens") or key == "cost"):
+            if type(n) not in (int, float) or not math.isfinite(n) or n < 0:
+                raise ValueError
+            if key != "cost" and n != int(n):
+                raise ValueError
+        elif isinstance(n, dict):
+            _validate(n)
+
+
+def _account(call):
+    from . import eval_no_tools as v1
+
+    raw, req = call["raw"], call["request"]
+    try:
+        usage = raw.get("usage", {}).copy()
+        _validate(usage)
+        for chat, native in (("prompt", "input"), ("completion", "output")):
+            if usage.get(chat + "_tokens") == 0:
+                usage.setdefault(native + "_tokens", 0)
+        meta = v1._extract_usage_metadata(
+            SimpleNamespace(**(raw | {"usage": usage})), req["model"], [], ""
+        )
+        cost = meta["reconstructed_cost_usd"]
+        if cost is not None:
+            cost *= _tier(req["model"], meta["prompt_tokens"] or 0)
+            _validate({"cost": cost})
+            meta["reconstructed_cost_usd"] = cost
+            meta["total_cost_usd"] = max(cost, usage.get("cost") or 0)
+        call["finish"] = _finish(raw, req)
+        call["usage"] = meta
+        call["answered_by"] = raw.get("model")
+        if not isinstance(call["answered_by"], (str, type(None))):
+            raise ValueError
+    except (AttributeError, TypeError, ValueError, IndexError, KeyError, OverflowError):
+        call.update(usage={}, finish="unreadable reply")
+
+
 def _charge(call):
     cost = call.get("usage", {}).get("total_cost_usd")
-    if cost is None:
-        return call["reserved"]
-    if not math.isfinite(cost) or cost < 0:
-        raise ValueError("Invalid reported cost")
-    return cost
+    return call["reserved"] if cost is None else cost
 
 
-def _drive(question, record, send, remaining, save, again=False):
-    """Replay saved turns first. Only the unrecorded suffix may spend money."""
+def _name(name):
+    return re.sub(r"(-latest|-\d{4}-?\d\d-?\d\d)+$", "", name.lower().split("/")[-1])
+
+
+# Retired IDs whose documented redirects actually answered (config.MODELS).
+REDIRECTS = {
+    "gemini-3.5-flash": "gemini-3.6-flash",
+    "gemini-3.7-flash": "gemini-3.8-flash",
+    "deepseek-v4-flash": "deepseek-flash",
+}
+
+
+def _drive(question, record, send, remaining, save, again=False, accept_name=()):
+    """Replay saved turns first.
+
+    After a refused, rate-limited or broken connection the same request goes again
+    at once, up to MAX_ATTEMPTS times, and the most that the lost call could have
+    cost stays counted. After a timeout nobody knows the outcome, and the request
+    goes again only with --again.
+    """
     from . import eval_no_tools as v1
 
     req = deepcopy(record["request"])
@@ -256,10 +346,14 @@ def _drive(question, record, send, remaining, save, again=False):
             elif call["request"] != req:
                 raise ValueError("Saved and current repair requests differ")
             if "raw" in call:
-                break
+                if fresh:
+                    _account(call)
+                if call["finish"] != "unreadable reply":
+                    break
             remaining -= _charge(call)
-            error = call.get("error", "unknown")
-            if not fresh and (call is not calls[-1] or again or error != "unknown"):
+            error = call.get("error", call.get("finish", "unknown"))
+            blocked = error in ("unknown", "unreadable reply")
+            if not fresh and (call is not calls[-1] or again or not blocked):
                 continue
             attempt += 1
             if not call.get("retry") or attempt >= v1.MAX_ATTEMPTS:
@@ -269,19 +363,15 @@ def _drive(question, record, send, remaining, save, again=False):
         if record.get("failed"):
             break
         raw = call["raw"]
-        if v1._response_cache_hit(raw):
+        if call.get("cache_hit") or v1._response_cache_hit(raw):
             raise RuntimeError("Unexpected cached reply")
-        if "usage" not in call:
-            # Preserve zero chat counts through v1's fallback to native fields.
-            usage = dict(raw.get("usage") or {})
-            for chat, native in (("prompt", "input"), ("completion", "output")):
-                if usage.get(chat + "_tokens") == 0:
-                    usage.setdefault(native + "_tokens", 0)
-            call["usage"] = v1._extract_usage_metadata(
-                SimpleNamespace(**(raw | {"usage": usage})), req["model"], [], ""
-            )
+        name, mid = call["answered_by"], _name(req["model"])
+        allowed = (mid, REDIRECTS.get(mid))
+        if name and name not in accept_name and _name(name) not in allowed:
+            record["spent"] = round(math.fsum(map(_charge, calls)), 12)
+            save()
+            raise ValueError(f"Requested {req['model']}, answered by {name}")
         remaining -= _charge(call)
-        call["finish"] = _finish(raw, req)
         found = read(raw)
         answers.update({key: found[key] for key in missing if key in found})
         missing = reply_v2.missing(answers, missing)
@@ -337,15 +427,40 @@ def _digest(value):
 
 def _save(path, record, directory):
     temporary = path.with_suffix(".pending")
-    with temporary.open("w") as stream:
-        json.dump(record, stream, allow_nan=False)
-        stream.flush()
+    data = json.dumps(record, allow_nan=False)
+    try:
+        temporary.write_text(data)
+    except OSError:
+        temporary.write_text(data)  # One last chance after a short write.
+        raise
+    with temporary.open() as stream:
         os.fsync(stream.fileno())
     temporary.replace(path)
     os.fsync(directory)
 
 
-def run(questions, models, folder, send, limit, again=False):
+def _recover(pending):
+    path = pending.with_suffix(".json")
+    old = json.loads(path.read_text())["calls"] if path.exists() else []
+    try:
+        new = json.loads(pending.read_text())
+        calls = new["calls"]
+        valid = path.stem == "v2-" + _digest([new["model"], new["home"]])
+        if old and not {"raw", "error"}.intersection(old[-1]):
+            valid &= old[-1].items() <= calls[len(old) - 1].items()
+            old = old[:-1]
+        if valid and isinstance(calls, list) and calls[: len(old)] == old:
+            pending.replace(path)
+            return
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        pass
+    i = 1
+    while (broken := pending.with_name(f"{pending.name}.broken{i}")).exists():
+        i += 1
+    pending.rename(broken)
+
+
+def run(questions, models, folder, send, limit, again=False, accept_name=()):
     """A folder is one cumulative dollar budget, including previous invocations."""
     if limit is None or not math.isfinite(limit) or limit < 0:
         raise ValueError("A finite dollar limit is required")
@@ -356,14 +471,17 @@ def run(questions, models, folder, send, limit, again=False):
         fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         records = {}
         for path in folder.iterdir():
-            valid = re.fullmatch(r"v2-[a-f0-9]{64}\.(json|pending)", path.name)
-            if path.is_symlink() or not valid:
+            pattern = r"v2-[a-f0-9]{64}\.(json|pending(\.broken\d+)?)"
+            valid = re.fullmatch(pattern, path.name)
+            if path.is_symlink() or not path.is_file() or not valid:
                 raise ValueError("Expected a v2-only folder")
-            if path.suffix == ".json":
-                saved = json.loads(path.read_text())
-                if path.stem != "v2-" + _digest([saved["model"], saved["home"]]):
-                    raise ValueError("Misplaced v2 record")
-                records[path] = saved
+        for path in folder.glob("*.pending"):
+            _recover(path)
+        for path in folder.glob("*.json"):
+            saved = json.loads(path.read_text())
+            if path.stem != "v2-" + _digest([saved["model"], saved["home"]]):
+                raise ValueError("Misplaced v2 record")
+            records[path] = saved
         plan = {}
         questions = list(questions)
         for model in models:
@@ -377,6 +495,15 @@ def run(questions, models, folder, send, limit, again=False):
                     if record.get(key) != new[key]:
                         raise ValueError(f"saved {key} differs from requested {key}")
                 plan[path] = question
+        seen = set()
+        for row in records.values():
+            key = row["home"], _digest(row["request"])
+            if key in seen:
+                raise ValueError("Duplicate request for one home")
+            seen.add(key)
+            for call in row["calls"]:
+                if "raw" in call:
+                    _account(call)
         spent = sum(_charge(c) for r in records.values() for c in r["calls"])
         for path, question in plan.items():
             record = records[path]
@@ -384,7 +511,7 @@ def run(questions, models, folder, send, limit, again=False):
                 continue
             spent -= sum(map(_charge, record["calls"]))
             save = partial(_save, path, record, directory)
-            _drive(question, record, send, limit - spent, save, again)
+            _drive(question, record, send, limit - spent, save, again, accept_name)
             spent += math.fsum(map(_charge, record["calls"]))
         return [records[path] for path in plan]
     finally:
@@ -399,12 +526,16 @@ def main(argv=None):
     parser.add_argument("--limit", type=float)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--again", action="store_true")
+    parser.add_argument("--accept-name", action="append", default=[])
     args = parser.parse_args(argv)
     if not args.dry_run and (args.folder is None or args.limit is None):
         parser.error("--folder and --limit are required")
     questions = [from_entry(row) for row in json.loads(args.homes.read_text())]
     if not args.dry_run:
-        rows = run(questions, args.models, args.folder, _send, args.limit, args.again)
+        models, folder = args.models, args.folder
+        rows = run(
+            questions, models, folder, _send, args.limit, args.again, args.accept_name
+        )
         failed = [f"{r['model']} {r['home']}" for r in rows if r.get("failed")]
         if failed:
             print("Failed homes:", *failed, sep="\n")
