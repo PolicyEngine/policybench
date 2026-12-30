@@ -9,11 +9,46 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from policybench.household_facts_v2 import SPECS, Fact, Household, check
+from policybench import household_facts_v2 as record
+from policybench.household_facts_v2 import SPECS, Fact, FactSpec, Household, check
 from policybench.prompt_contract_v2 import canonical_household, question_id, value_text
 
 PEOPLE = ("zoe", "ben", "amy")
 OUTPUTS = ("b", "a", "c")
+
+EXAMPLES = (
+    FactSpec("age", "person", "count", "years", "year", 0, 125),
+    FactSpec("wages", "person", "money", "USD", "year", 0),
+    FactSpec("profit", "person", "money", "USD", "year"),
+    FactSpec("hourly_wage", "person", "money", "USD", "hour", 0, cents=True),
+    FactSpec("hours", "person", "hours", "hours", "week", 0, 168),
+    FactSpec("weeks", "person", "count", "weeks", "year", 0, 53),
+    FactSpec("student", "person", "bool", "yes/no", "year"),
+    FactSpec("birth_date", "person", "date", "date", "once"),
+    FactSpec("arrival_year", "person", "year", "year", "once", 1, 9999),
+    FactSpec("occupation", "person", "text", "label", "year"),
+    FactSpec("marriage_date", "couple", "date", "date", "once"),
+    FactSpec("joint_account", "couple", "bool", "yes/no", "year"),
+    FactSpec("donations", "tax_unit", "money", "USD", "year", 0),
+    FactSpec("files", "tax_unit", "bool", "yes/no", "year"),
+    FactSpec("food", "spm_unit", "money", "USD", "month", 0),
+    FactSpec("savings_rate", "spm_unit", "rate", "fraction", "year", 0, 1),
+    FactSpec("rent", "household", "money", "USD", "month", 0),
+    FactSpec("rooms", "household", "count", "rooms", "year", 0),
+    FactSpec("tenure", "household", "enum", "type", "year", choices=("own", "rent")),
+)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def example_registry():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(record, "TOPICS", ())
+        patch.setattr(record, "FACTS", EXAMPLES)
+        for name in tuple(SPECS):
+            patch.delitem(SPECS, name)
+        for spec in EXAMPLES:
+            patch.setitem(SPECS, spec.name, spec)
+        yield
 
 
 def person(name, who="zoe"):

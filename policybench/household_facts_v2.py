@@ -7,51 +7,37 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from types import MappingProxyType
 from typing import Literal
 
-Entity = Literal["person", "couple", "tax_unit", "spm_unit", "household"]
-Kind = Literal[
-    "money", "rate", "count", "hours", "date", "year", "bool", "enum", "text"
-]
-Value = int | float | Decimal | date | bool | str
-Key = tuple[Entity, tuple[str, ...], str]
+from . import (
+    family_facts_v2,
+    health_facts_v2,
+    housing_facts_v2,
+    investment_facts_v2,
+    premium_facts_v2,
+    retirement_facts_v2,
+    spending_facts_v2,
+    work_facts_v2,
+)
+from .fact_spec_v2 import Entity as Entity
+from .fact_spec_v2 import FactSpec, Key, Value
+from .fact_spec_v2 import Kind as Kind
+
 Pair = tuple[str, str]
 
 
-@dataclass(frozen=True)
-class FactSpec:
-    name: str
-    entity: Entity
-    kind: Kind
-    unit: str
-    period: str
-    minimum: int | None = None
-    maximum: int | None = None
-    cents: bool = False
-    choices: tuple[str, ...] = ()
-
-
-# Examples for tests only. Registry order determines fact order within each unit.
-FACTS = (
-    FactSpec("age", "person", "count", "years", "year", 0, 125),
-    FactSpec("wages", "person", "money", "USD", "year", 0),
-    FactSpec("profit", "person", "money", "USD", "year"),
-    FactSpec("hourly_wage", "person", "money", "USD", "hour", 0, cents=True),
-    FactSpec("hours", "person", "hours", "hours", "week", 0, 168),
-    FactSpec("weeks", "person", "count", "weeks", "year", 0, 53),
-    FactSpec("student", "person", "bool", "yes/no", "year"),
-    FactSpec("birth_date", "person", "date", "date", "once"),
-    FactSpec("arrival_year", "person", "year", "year", "once", 1, 9999),
-    FactSpec("occupation", "person", "text", "label", "year"),
-    FactSpec("marriage_date", "couple", "date", "date", "once"),
-    FactSpec("joint_account", "couple", "bool", "yes/no", "year"),
-    FactSpec("donations", "tax_unit", "money", "USD", "year", 0),
-    FactSpec("files", "tax_unit", "bool", "yes/no", "year"),
-    FactSpec("food", "spm_unit", "money", "USD", "month", 0),
-    FactSpec("savings_rate", "spm_unit", "rate", "fraction", "year", 0, 1),
-    FactSpec("rent", "household", "money", "USD", "month", 0),
-    FactSpec("rooms", "household", "count", "rooms", "year", 0),
-    FactSpec("tenure", "household", "enum", "type", "year", choices=("own", "rent")),
+TOPICS = (
+    family_facts_v2,
+    work_facts_v2,
+    investment_facts_v2,
+    retirement_facts_v2,
+    health_facts_v2,
+    premium_facts_v2,
+    housing_facts_v2,
+    spending_facts_v2,
 )
+FACTS = tuple(spec for topic in TOPICS for spec in topic.FACTS)
 SPECS = {spec.name: spec for spec in FACTS}
+if len(SPECS) != len(FACTS):
+    raise ValueError("Duplicate household fact name")
 
 
 def _text(value):
@@ -252,4 +238,7 @@ def check(h: Household) -> list[str]:
             errors.append(f"{path} is unknown.")
         elif spec and (error := value_error(spec, fact.value)):
             errors.append(f"{path}: {error}.")
+    if not errors:
+        for topic in TOPICS:
+            errors.extend(topic.problems(h))
     return errors
