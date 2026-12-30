@@ -326,6 +326,7 @@ def test_relatives(relation, words, related):
 def test_baby():
     h = home(row(), row("child", 0), **LINKS)
     assert inputs(h)["person", ("b",), "age"] == 11 / 12
+    assert inputs(h)["person", ("b",), "birth_year"] == 2026
     assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
 
 

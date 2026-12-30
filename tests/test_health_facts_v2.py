@@ -330,6 +330,17 @@ def test_tribe():
         assert values["person", ("b",), key] is False
 
 
+@pytest.mark.parametrize("second,count", [(0, 0), (1, 1)])
+def test_spouses_share_a_familys_limit(second, count):
+    h = home(
+        row(age=54, **{PLAN: True, DEPOSITS: 8750}),
+        row(age=55, **{PLAN: True, PAYROLL: 1000 + second}),
+        row(age=9, plan_holder="a"),
+        married_to=(("a", "b"),),
+    )
+    assert sum("limit of a family" in error for error in health.problems(h)) == count
+
+
 def test_limits():
     h = home(
         row(age=55, **{PLAN: True, DEPOSITS: 9750}),
