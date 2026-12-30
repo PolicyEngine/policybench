@@ -183,8 +183,12 @@ def asked(h, names) -> dict[str, tuple[Answer, str, str]]:
     return found
 
 
-def values(h, names, simulation) -> dict[str, float]:
-    """The engine's value for each key. Yes is one, and as of December."""
+class Changes(ValueError):
+    """An answer for the year rests on a yes or no that is another in December."""
+
+
+def values(h, names, simulation, kind=None) -> dict[str, float]:
+    """Read one simulation, optionally restricted to one kind of answer."""
     variables = simulation.tax_benefit_system.variables
 
     def value(answer, person):
@@ -197,4 +201,40 @@ def values(h, names, simulation) -> dict[str, float]:
             total += found[h.people.index(person)] if person else found.sum()
         return float(total > 0) if answer.kind == "bool" else float(total)
 
-    return {key: value(a, person) for key, (a, person, _) in asked(h, names).items()}
+    return {
+        key: value(a, person)
+        for key, (a, person, _) in asked(h, names).items()
+        if kind is None or a.kind == kind
+    }
+
+
+def eligibility(h, names, data) -> dict[str, float]:
+    """Read just the yes or no answers from the December system."""
+    from policyengine_us import Simulation
+
+    from .engine_situation_v2 import december_system
+
+    december = Simulation(situation=data, tax_benefit_system=december_system())
+    return values(h, names, december, "bool")
+
+
+def key(h, names, simulation=None) -> dict[str, float]:
+    """Annual amounts under ordinary rules and eligibility under December rules.
+
+    The engine has one Medicaid and one CHIP answer for the year, by January's rules,
+    and the premium tax credit follows it. A home with another one in December is
+    refused.
+    """
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    from .engine_situation_v2 import situation
+    from .household_facts_v2 import engine_inputs
+
+    data = situation(h, engine_inputs(h), system.variables)
+    january = values(h, names, simulation or Simulation(situation=data))
+    found = january | eligibility(h, names, data)
+    for name, (answer, _, _) in asked(h, names).items():
+        if answer.name in ("medicaid", "chip") and found[name] != january[name]:
+            raise Changes(name)
+    return found

@@ -1,5 +1,7 @@
 """A household record as a policyengine-us situation."""
 
+from functools import cache
+
 from .fact_spec_v2 import units
 
 GROUPS = {
@@ -45,3 +47,25 @@ def situation(h, inputs, variables) -> dict:
     for (entity, members, name), value in inputs.items():
         places[entity, members][name] = periods(name, value)
     return result
+
+
+@cache
+def december_system():
+    """Give annual and monthly eligibility formulas the same December rules."""
+    from policyengine_core.parameters import Parameter
+    from policyengine_us.system import system
+
+    december = system.clone()
+    for p in december.parameters.get_descendants():
+        if not isinstance(p, Parameter):
+            continue
+        value = p("2026-12-31")
+        # Leave out next year's weekly limits that start partway through December.
+        if value != p("2026-12-01"):
+            continue
+        if p("2026-01-01") != value or any(
+            "2026-01-01" < entry.instant_str < "2027" and entry.value != value
+            for entry in p.values_list
+        ):
+            p.update(period="2026", value=value)
+    return december
