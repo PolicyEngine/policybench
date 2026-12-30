@@ -271,6 +271,9 @@ def problems(h) -> list[str]:
         # 29 CFR 570.35: 18 hours in a week with school and 40 in one without.
         elif age < 16 and hours > (18 if weeks > 10 else 40):
             errors.append(f"{person} is too young for {HOURS}.")
+        # Most states let people serve alcohol from 18 or 21.
+        if row.get(JOB) == "bartender" and row.get("age", 21) < 21:
+            errors.append(f"{person} is too young for a bartender.")
         # The text gives each person one employer.
         if row.get(SCHOOL) and row.get(TIPS):
             errors.append(f"{person} teaches and has {TIPS}.")
@@ -325,9 +328,9 @@ def sentences(h, names) -> list[str]:
             )
         if amount := row[BENEFIT]:
             lines.append(
-                f"{name} received ${amount:,} in unemployment payments after any "
-                f"repayments over {_span(row[MONTHS], 'month')} starting in "
-                f"{month_name[row[START]]}."
+                f"{name} received ${amount:,} in unemployment payments over "
+                f"{_span(row[MONTHS], 'month')} starting in {month_name[row[START]]}, "
+                "and had to pay none of it back."
             )
         if amount := row[INJURY]:
             lines.append(f"{name} received ${amount:,} in workers' compensation.")

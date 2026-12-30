@@ -75,8 +75,8 @@ def test_out_of_work():
     assert not check(h)
     assert work.sentences(h, NAMES) == [
         "Iris spent 26 weeks out of work looking for a job.",
-        "Iris received $5,200 in unemployment payments after any repayments over "
-        "6 months starting in July.",
+        "Iris received $5,200 in unemployment payments over 6 months starting in July, "
+        "and had to pay none of it back.",
         "Ben received $800 in workers' compensation.",
     ]
 
@@ -141,6 +141,14 @@ def test_amounts(amounts):
     for key in amounts:
         entity = "tax_unit" if key == work.TAX else "person"
         assert values[entity, ("a",), key] == row[key]
+
+
+@pytest.mark.parametrize(
+    "age,job,count", [(20, "bartender", 1), (21, "bartender", 0), (20, "barista", 0)]
+)
+def test_too_young_for_a_bar(age, job, count):
+    h = home(dict(JOB, **TIPS, age=age) | {work.JOB: job})
+    assert sum("bartender" in error for error in work.problems(h)) == count
 
 
 @pytest.mark.parametrize("spec", work.FACTS, ids=lambda spec: spec.name)
