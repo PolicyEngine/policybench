@@ -9,7 +9,6 @@ COMPANY = "s_corp_income"
 EARNINGS = "partnership_self_employment_net_earnings"
 SHAREHOLDER = "s_corp_shareholder_medicare_wages"
 WORKS = "works_in_the_business"
-MANAGES = "manages_the_rental"
 RENT = "rental_income"
 FARM = "farm_operations_income"
 ESTATE = "estate_income"
@@ -52,32 +51,25 @@ LINES = {
     "owns more than two percent.",
     WORKS: "{n} worked more than 500 hours in each listed partnership or corporation.",
     RENT: "{n} {result} renting out property.",
-    MANAGES: "{n} personally ran the rental for more than 750 hours and more than "
-    "half of {n}'s working time.",
     FARM: "{n} {result} running a farm.",
     "farm_rent_income": "{n} {result} renting out farmland for a share of the crop.",
     ESTATE: "{n} {result} from a trust or estate's business or property "
     "without doing any work for it.",
-    WAGES: "{n}'s share of wages paid to workers by all businesses was {a}.",
-    "sstb_" + WAGES: "Of those wages, {a} came from {n}'s work as "
-    "{sstb_self_employment_activity}.",
+    WAGES: "{n}'s share of the wages that these businesses paid to workers was {a}.",
     PROPERTY: "{n}'s share of the original cost of business equipment and buildings "
     "was {a}.",
-    "sstb_" + PROPERTY: "Of that cost, {a} was for {n}'s work as "
-    "{sstb_self_employment_activity}.",
     MISC: "{n} received {a} from {miscellaneous_income_source}.",
 }
 
-FLAGS = (WORKS, MANAGES)
 CROP = "farm_rent_income"
-SIGNED = (LONG, SHORT, OWN, SERVICE, PARTNER, COMPANY, RENT, FARM, CROP, ESTATE)
-AMOUNTS = tuple(key for key in LINES if key not in FLAGS)
+SIGNED = (LONG, SHORT, PARTNER, COMPANY, RENT, FARM, CROP, ESTATE)
+AMOUNTS = tuple(key for key in LINES if key != WORKS)
 REQUIRED = (
     *(
         FactSpec(key, "person", "money", "USD", "year", None if key in SIGNED else 0)
         for key in AMOUNTS
     ),
-    *(FactSpec(key, "person", "bool", "yes or no", "year") for key in FLAGS),
+    FactSpec(WORKS, "person", "bool", "yes or no", "year"),
 )
 FACTS: tuple[FactSpec, ...] = (
     *REQUIRED,
@@ -106,9 +98,21 @@ ALWAYS = (
         },
     ),
     (
-        "What a business, a farm or a rental brought in is given after its costs.",
-        {("spm_unit", "snap_self_employment_income_expense"): 0.0},
+        "Nobody who works independently had any business costs, and nobody paid "
+        "workers for that work.",
+        {
+            ("spm_unit", "snap_self_employment_income_expense"): 0.0,
+            ("spm_unit", "snap_self_employment_has_allowable_cost"): False,
+            ("person", "sstb_" + WAGES): 0.0,
+            ("person", "sstb_" + PROPERTY): 0.0,
+        },
     ),
+    (
+        "What a partnership, a corporation, a farm or a rental brought in is given "
+        "after its costs.",
+        {},
+    ),
+    ("Whoever rents out property has hired somebody to run it.", {}),
     (
         "People who run a farm do its work themselves, and people who rent out "
         "farmland don't help to farm it.",
@@ -140,27 +144,17 @@ def problems(h) -> list[str]:
             (INTEREST, (FEDERAL,)),
             (OTHER, (TRUST, BDC)),
             (PARTNER, (EARNINGS,)),
-            (WAGES, ("sstb_" + WAGES,)),
-            (PROPERTY, ("sstb_" + PROPERTY,)),
             ("employment_income", (SHAREHOLDER,)),
         ):
             if whole in row and sum(row.get(k, 0) for k in parts) > max(0, row[whole]):
                 errors.append(f"{person} has {' and '.join(parts)} above {whole}.")
         for key, sources in (
             (WORKS, (PARTNER, COMPANY)),
-            (MANAGES, (RENT,)),
             (EARNINGS, (WORKS,)),
-            ("sstb_" + WAGES, (SERVICE,)),
-            ("sstb_" + PROPERTY, (SERVICE,)),
+            *((k, (PARTNER, COMPANY, RENT, FARM, ESTATE)) for k in (WAGES, PROPERTY)),
         ):
             if row.get(key) and not any(row.get(k) for k in sources):
                 errors.append(f"{person} needs {' or '.join(sources)} for {key}.")
-        if not any(
-            row.get(k) for k in (OWN, PARTNER, COMPANY, RENT, FARM, CROP, ESTATE)
-        ):
-            for key in (WAGES, PROPERTY):
-                if row.get(key, 0) > row.get("sstb_" + key, 0):
-                    errors.append(f"{person} lacks a business for {key}.")
     return errors
 
 
@@ -183,7 +177,7 @@ def sentences(h, names) -> list[str]:
     )
     lines.append(
         "Except as stated, nobody in the home worked in a partnership or "
-        "corporation as an owner or personally ran a rental."
+        "corporation as an owner."
     )
     return lines
 
@@ -194,7 +188,7 @@ def engine_inputs(h) -> dict[Key, Value]:
         values = {BEFORE.get(key, key): float(row[key]) for key in AMOUNTS}
         # These amounts classify income already in the totals.
         values[PASSIVE] = 0.0 if row[WORKS] else float(row[PARTNER] + row[COMPANY])
-        values[UNMANAGED] = 0.0 if row[MANAGES] else float(row[RENT])
+        values[UNMANAGED] = float(row[RENT])
         values["passive_estate_income"] = float(row[ESTATE])
         values["is_self_employed"] = any(
             row[key] for key in (OWN, SERVICE, FARM, EARNINGS, SHAREHOLDER)

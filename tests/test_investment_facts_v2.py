@@ -18,7 +18,6 @@ from policybench.investment_facts_v2 import (
     ESTATE,
     FEDERAL,
     INTEREST,
-    MANAGES,
     OTHER,
     PARTNER,
     PROPERTY,
@@ -35,7 +34,7 @@ CLOSE = [
     "trust, estate or miscellaneous income or losses, business payroll "
     "or costs for equipment and buildings.",
     "Except as stated, nobody in the home worked in a partnership or "
-    "corporation as an owner or personally ran a rental.",
+    "corporation as an owner.",
 ]
 AMOUNTS = [spec.name for spec in topic.FACTS if spec.kind == "money"]
 # The engine takes amounts by category but has no occupation or source text.
@@ -48,7 +47,7 @@ WORDS = {
 
 
 def row(**changes):
-    return {**dict.fromkeys(AMOUNTS, 0), WORKS: False, MANAGES: False, **changes}
+    return {**dict.fromkeys(AMOUNTS, 0), WORKS: False, **changes}
 
 
 def home(*rows, state="FL", married=False):
@@ -123,7 +122,6 @@ def test_one_change(key):
         base[EARNINGS] = 0
     change = {
         WORKS: False,
-        MANAGES: True,
         "self_employment_activity": "a tailor",
         "sstb_self_employment_activity": "a dentist",
         "partnership_activity": "printing",
@@ -187,18 +185,15 @@ def test_missing(spec):
         ),
         (EARNINGS, {PARTNER: 2, EARNINGS: 1, "partnership_activity": "art"}),
         (WORKS, {WORKS: True}),
-        (MANAGES, {MANAGES: True}),
         (SHAREHOLDER, {SHAREHOLDER: -1}),
         *((k, {k: 1}) for k in (WAGES, PROPERTY)),
-        *(("sstb_" + k, {k: 1, "sstb_" + k: 1}) for k in (WAGES, PROPERTY)),
         *(
             (
-                "sstb_" + k,
+                k,
                 {
                     k: 1,
-                    "sstb_" + k: 2,
-                    "sstb_self_employment_income": 50,
-                    "sstb_self_employment_activity": "a lawyer",
+                    "self_employment_income": 50,
+                    "self_employment_activity": "a baker",
                 },
             )
             for k in (WAGES, PROPERTY)
@@ -283,26 +278,22 @@ def test_partnership():
     assert tax == pytest.approx(1412.9550, abs=0.001)
 
 
-ALL_RENT = pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="Investment tax includes all rent"
-)
-
-
-@pytest.mark.parametrize("managed", [False, pytest.param(True, marks=ALL_RENT)])
-def test_rent(managed):
-    person = row(rental_income=50000, manages_the_rental=managed)
+def test_rent():
+    person = row(rental_income=50000)
     sim = simulation(home(person, row(), married=True), wages=300000)
     tax = sim.calculate("net_investment_income_tax", 2026)[0]
-    assert tax == (0.0000 if managed else 1900.0000)  # 50,000 x 0.038
+    assert tax == 1900.0000  # 50,000 x 0.038
 
 
-EXTRA_COST = pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="California deducts 40% from net income"
+@pytest.mark.parametrize(
+    "state,monthly",
+    [
+        ("FL", 1666.6667),  # 20,000 / 12
+        ("CA", 1000.0000),  # less 40%, with or without costs
+        ("GA", 1666.6667),  # 40% off only with a cost
+    ],
 )
-
-
-@pytest.mark.parametrize("state", ["FL", pytest.param("CA", marks=EXTRA_COST)])
-def test_snap(state):
+def test_snap(state, monthly):
     sim = simulation(home(BAKER, state=state))
-    monthly = sim.calculate("snap_earned_income", "2026-01")[0]
-    assert monthly == pytest.approx(1666.6667, abs=0.001)  # 20,000 / 12
+    counted = sim.calculate("snap_earned_income", "2026-01")[0]
+    assert counted == pytest.approx(monthly, abs=0.001)
