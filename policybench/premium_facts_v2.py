@@ -41,6 +41,7 @@ WORK_FOR_ONESELF = (
     "sstb_self_employment_income",
     "farm_operations_income",
     "partnership_self_employment_net_earnings",
+    "s_corp_shareholder_medicare_wages",
 )
 FACTS: tuple[FactSpec, ...] = (
     FactSpec(
@@ -112,16 +113,16 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs current job coverage for {BEFORE}.")
         if facts.get(AFTER) and plan not in PLANS:
             errors.append(f"{person} must hold a plan for {AFTER}.")
-        # Two kinds of home that the engine can't take. It would lose Medicare's own
-        # premium, and it takes either spouse's job plan as open to both.
-        if not facts.get(AFTER) or plan not in ("business", "marketplace", "direct"):
-            continue
+        # Two kinds of home that the engine can't take. It leaves Medicare's premium out
+        # of the deduction for people who work for themselves, and it takes a job plan
+        # of either spouse as open to both. The first counts by "Purpose of Form" in
+        # https://www.irs.gov/pub/irs-prior/i7206--2025.pdf.
+        spouse = spouses.get(person)
         own = plan == "business" or _works_for_oneself(facts)
-        if own and _on_medicare(facts):
-            errors.append(
-                f"{person} is on Medicare, works for themselves and has {AFTER}."
-            )
-        if (own or h.state == "OH") and _plan(people, spouses.get(person)) in EMPLOYERS:
+        if own and (_on_medicare(facts) or _on_medicare(people.get(spouse, {}))):
+            errors.append(f"{person} works for themselves beside Medicare.")
+        bought = facts.get(AFTER) and plan in ("business", "marketplace", "direct")
+        if bought and (own or h.state == "OH") and _plan(people, spouse) in EMPLOYERS:
             errors.append(f"{person} has {AFTER} beside a spouse's job plan.")
     return errors
 
