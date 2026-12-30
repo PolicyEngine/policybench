@@ -47,8 +47,11 @@ include = ["policybench*"]
 
 [tool.setuptools.package-data]
 policybench = [
-    "benchmark_specs.json", "population_weights.json", "uk_audit_councils.csv",
+    "benchmark_specs.json",
+    "census_places_v2.csv",
     "home_assumptions_v2.json",
+    "population_weights.json",
+    "uk_audit_councils.csv",
 ]
 
 [tool.ruff]

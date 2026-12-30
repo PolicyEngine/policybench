@@ -7,8 +7,10 @@ from .prompt_contract_v2 import question_id
 LAW_DATE = "December 31, 2026"
 START = (
     "Work out the taxes and benefits of one home in the United States for 2026. "
-    "What isn't mentioned below didn't happen and doesn't exist. Dollar amounts are "
-    "for all of 2026 unless the text says otherwise."
+    "Everything that matters about the home is written below. What isn't written isn't "
+    "the case: nobody has any other income, property, debt, cost, illness or special "
+    "status, and nothing else happened. Dollar amounts are for all of 2026 unless the "
+    "text says otherwise."
 )
 TITLES = {
     "family": "Home and family",
@@ -48,8 +50,8 @@ def text(h, names, topics=None) -> str:
         raise ValueError("Expected one plain name for each person")
     parts = [START]
     for topic in topics:
-        always = [sentence for sentence, _ in topic.ALWAYS]
-        if lines := topic.sentences(h, names) + always:
+        settled = [r.sentence for r in topic.ALWAYS if r.sentence and r.about(h)]
+        if lines := topic.sentences(h, names) + settled:
             parts.append(f"{_titled(topic)}\n\n{' '.join(lines)}")
     parts.append("What to give\n\n" + " ".join(CONVENTIONS))
     answers = [f"- {key}: {words}" for key, (_, _, words) in asked(h, names).items()]

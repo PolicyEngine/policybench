@@ -1,6 +1,6 @@
 """Investments and investment income."""
 
-from .fact_spec_v2 import FactSpec, Key, Value, missing, person_facts
+from .fact_spec_v2 import FactSpec, Key, Settled, Value, missing, person_facts, some
 
 OWN = "self_employment_income"
 SERVICE = "sstb_self_employment_income"
@@ -10,8 +10,6 @@ EARNINGS = "partnership_self_employment_net_earnings"
 SHAREHOLDER = "s_corp_shareholder_medicare_wages"
 WORKS = "works_in_the_business"
 RENT = "rental_income"
-FARM = "farm_operations_income"
-ESTATE = "estate_income"
 WAGES = "w2_wages_from_qualified_business"
 PROPERTY = "unadjusted_basis_qualified_property"
 INTEREST = "taxable_interest_income"
@@ -51,18 +49,13 @@ LINES = {
     "owns more than two percent.",
     WORKS: "{n} worked more than 500 hours in each listed partnership or corporation.",
     RENT: "{n} {result} renting out property.",
-    FARM: "{n} {result} running a farm.",
-    "farm_rent_income": "{n} {result} renting out farmland for a share of the crop.",
-    ESTATE: "{n} {result} from a trust or estate's business or property "
-    "without doing any work for it.",
     WAGES: "{n}'s share of the wages that these businesses paid to workers was {a}.",
     PROPERTY: "{n}'s share of the original cost of business equipment and buildings "
     "was {a}.",
     MISC: "{n} received {a} from {miscellaneous_income_source}.",
 }
 
-CROP = "farm_rent_income"
-SIGNED = (LONG, SHORT, PARTNER, COMPANY, RENT, FARM, CROP, ESTATE)
+SIGNED = (LONG, SHORT, PARTNER, COMPANY, RENT)
 AMOUNTS = tuple(key for key in LINES if key != WORKS)
 REQUIRED = (
     *(
@@ -76,67 +69,67 @@ FACTS: tuple[FactSpec, ...] = (
     *(FactSpec(key, "person", "text", "description", "year") for key in TEXT),
 )
 ALWAYS = (
-    (
-        "Interest that is free of federal tax comes from bonds of the home state "
-        "and its towns, and other interest apart from United States savings bonds "
-        "and Treasury securities comes from banks in the home state.",
+    Settled(
+        "Interest that is free of federal tax comes from bonds of the home state and "
+        "its towns.",
         {
             ("person", "ca_out_of_state_municipal_bond_interest"): 0.0,
             ("tax_unit", "in_oos_municipal_obligation_interest_add_back"): 0.0,
         },
+        some("tax_exempt_interest_income"),
     ),
-    (
-        "Everything sold at a long-term gain or loss was shares or fund units, "
-        "bought after 2015 and held for more than a year.",
-        {},
+    Settled(
+        "Interest that didn't come from the United States government came from banks "
+        "in the home state.",
+        about=some(INTEREST),
     ),
-    (
-        "Nobody carried a loss over from an earlier year.",
-        {
-            ("person", "long_term_capital_loss_carryover"): 0.0,
-            ("tax_unit", "nj_alternative_business_loss_carryforward"): 0.0,
-        },
+    Settled(
+        "What was sold was shares or fund units, bought after 2015.",
+        about=some(LONG, SHORT),
     ),
-    (
-        "Nobody who works independently had any business costs, and nobody paid "
-        "workers for that work.",
+    Settled(
+        "Nobody who works independently had any costs for that work or paid anybody "
+        "for it.",
         {
             ("spm_unit", "snap_self_employment_income_expense"): 0.0,
             ("spm_unit", "snap_self_employment_has_allowable_cost"): False,
             ("person", "sstb_" + WAGES): 0.0,
             ("person", "sstb_" + PROPERTY): 0.0,
         },
+        some(OWN, SERVICE),
     ),
-    (
-        "What a partnership, a corporation, a farm or a rental brought in is given "
-        "after its costs.",
-        {},
+    Settled(
+        "What a partnership, a corporation or a rental brought in is given after its "
+        "costs.",
+        about=some(PARTNER, COMPANY, RENT),
     ),
-    ("Whoever rents out property has hired somebody to run it.", {}),
-    (
-        "Nobody gambled, had a debt forgiven, or had income from another country or a "
-        "United States territory.",
+    Settled(
+        "People who rent out property choose the tenants and set the rent. They have "
+        "hired others to run it, who worked on it for more than 250 hours in the year "
+        "and wrote down when. The property has books of its own.",
+        about=some(RENT),
+    ),
+    # Homes that are left out. The engine leaves a farm's profit out of SNAP, and what
+    # a trust or an estate pays out has too many kinds for one sentence.
+    Settled(
+        "",
         {
+            ("person", "farm_operations_income"): 0.0,
+            ("person", "farm_rent_income"): 0.0,
+            ("person", "estate_income"): 0.0,
+            ("person", "passive_estate_income"): 0.0,
+            ("person", "long_term_capital_loss_carryover"): 0.0,
+            ("tax_unit", "nj_alternative_business_loss_carryforward"): 0.0,
             ("person", "gambling_winnings"): 0.0,
             ("person", "gambling_losses"): 0.0,
             ("person", "debt_relief"): 0.0,
             ("tax_unit", "puerto_rico_income"): 0.0,
             ("tax_unit", "specified_possession_income"): 0.0,
             ("tax_unit", "foreign_housing_exclusion"): 0.0,
-        },
-    ),
-    (
-        "Nobody saved in a college savings plan or an ABLE account.",
-        {
             ("person", "investment_in_529_plan_indv"): 0.0,
             ("person", "count_529_contribution_beneficiaries"): 0,
             ("person", "able_contributions_person"): 0.0,
         },
-    ),
-    (
-        "People who run a farm do its work themselves, and people who rent out "
-        "farmland don't help to farm it.",
-        {},
     ),
 )
 BEFORE = {
@@ -149,7 +142,6 @@ UNMANAGED = "rental_income_without_material_participation"
 INPUTS = tuple(("person", BEFORE.get(key, key)) for key in AMOUNTS) + (
     ("person", PASSIVE),
     ("person", UNMANAGED),
-    ("person", "passive_estate_income"),
     ("person", "is_self_employed"),
 )
 
@@ -171,7 +163,7 @@ def problems(h) -> list[str]:
         for key, sources in (
             (WORKS, (PARTNER, COMPANY)),
             (EARNINGS, (WORKS,)),
-            *((k, (PARTNER, COMPANY, RENT, FARM, ESTATE)) for k in (WAGES, PROPERTY)),
+            *((k, (PARTNER, COMPANY, RENT)) for k in (WAGES, PROPERTY)),
         ):
             if row.get(key) and not any(row.get(k) for k in sources):
                 errors.append(f"{person} needs {' or '.join(sources)} for {key}.")
@@ -200,9 +192,8 @@ def engine_inputs(h) -> dict[Key, Value]:
         # These amounts classify income already in the totals.
         values[PASSIVE] = 0.0 if row[WORKS] else float(row[PARTNER] + row[COMPANY])
         values[UNMANAGED] = float(row[RENT])
-        values["passive_estate_income"] = float(row[ESTATE])
         values["is_self_employed"] = any(
-            row[key] for key in (OWN, SERVICE, FARM, EARNINGS, SHAREHOLDER)
+            row[key] for key in (OWN, SERVICE, EARNINGS, SHAREHOLDER)
         )
         for key, value in values.items():
             inputs["person", (person,), key] = value
