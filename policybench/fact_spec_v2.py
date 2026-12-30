@@ -4,10 +4,8 @@ A topic module has six names:
 
 - FACTS, the facts that differ between homes. Every unit has every one of them unless
   the topic's problems(h) says otherwise, and nothing has a default.
-- ALWAYS, what holds in every home of the benchmark: pairs of a sentence and the engine
-  inputs it settles, as {(entity, variable): value}. The renderer prints these
-  sentences once, before the topics' own. Whether somebody claims a benefit or meets a
-  program's test is never here.
+- ALWAYS, what holds in every home of the benchmark, as Settled. Whether somebody
+  meets a program's test is never here.
 - INPUTS, the engine inputs that engine_inputs(h) sets for every unit of their entity,
   as (entity, variable). An input is in one topic only, and in INPUTS or ALWAYS.
   Those in FROM_RECORD come from the record's own fields and are in no topic.
@@ -15,7 +13,8 @@ A topic module has six names:
   the value of every month.
 """
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -41,7 +40,38 @@ class FactSpec:
     choices: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Settled:
+    """Engine inputs with one value in every home, as {(entity, variable): value}.
+
+    The sentence says what they mean, and it's printed where `about` says that the home
+    has anything of the kind. Without a sentence, the question's opening settles them:
+    what isn't written isn't the case.
+    """
+
+    sentence: str
+    inputs: dict = field(default_factory=dict)
+    about: Callable = lambda h: True
+
+
+def some(*names) -> Callable:
+    """Whether a home has any of these facts as more than a none, a zero or a no."""
+
+    def about(h):
+        found = (fact.value for (_, _, name), fact in h.facts.items() if name in names)
+        return any(value not in (0, "none", "NONE") for value in found)
+
+    return about
+
+
 FROM_RECORD = ("state_code", "tax_unit_role_input")
+# The facts that say what somebody earned by working, in the topics that have them.
+SELF_EMPLOYED = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "partnership_self_employment_net_earnings",
+)
+EARNED = ("employment_income", *SELF_EMPLOYED)
 
 
 def units(h, entity: Entity) -> list[tuple[str, ...]]:

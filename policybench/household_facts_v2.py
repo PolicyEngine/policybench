@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from . import (
+    claims_facts_v2,
     family_facts_v2,
     health_facts_v2,
     housing_facts_v2,
@@ -33,6 +34,7 @@ TOPICS = (
     premium_facts_v2,
     housing_facts_v2,
     spending_facts_v2,
+    claims_facts_v2,
 )
 
 
@@ -45,7 +47,7 @@ def registry(topics) -> tuple[FactSpec, ...]:
                 raise TypeError(f"{topic.__name__}.{name} must be a tuple")
     facts = tuple(spec for topic in topics for spec in topic.FACTS)
     inputs = [*FROM_RECORD, *(name for topic in topics for _, name in topic.INPUTS)]
-    inputs += [name for t in topics for _, found in t.ALWAYS for _, name in found]
+    inputs += [name for t in topics for rule in t.ALWAYS for _, name in rule.inputs]
     for what, names in (("fact", [spec.name for spec in facts]), ("input", inputs)):
         if twice := sorted({name for name in names if names.count(name) > 1}):
             raise ValueError(f"More than one place for {what} {listed(twice)}")
@@ -276,7 +278,7 @@ def engine_inputs(h: Household, topics=None) -> dict[Key, Value]:
         if wrong := found.keys() ^ expected:
             raise ValueError(f"{topic.__name__}: unexpected or missing {sorted(wrong)}")
         inputs |= found
-        for _, settled in topic.ALWAYS:
-            for (entity, name), value in settled.items():
+        for rule in topic.ALWAYS:
+            for (entity, name), value in rule.inputs.items():
                 inputs |= {(entity, unit, name): value for unit in units(h, entity)}
     return inputs

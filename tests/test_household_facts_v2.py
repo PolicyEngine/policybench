@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from policybench import household_facts_v2 as record
 from policybench.engine_situation_v2 import situation
-from policybench.fact_spec_v2 import listed, missing, units
+from policybench.fact_spec_v2 import Settled, listed, missing, some, units
 from policybench.household_facts_v2 import SPECS, Fact, FactSpec, Household, check
 from policybench.prompt_contract_v2 import canonical_household, question_id, value_text
 
@@ -412,13 +412,15 @@ def topic(name="topic", facts=(), always=(), inputs=(), values=()):
 
 
 def test_topics_share_nothing():
-    blind = topic(always=(("Nobody is blind.", {("person", "is_blind"): False}),))
+    blind = topic(
+        always=(Settled("Nobody is blind.", {("person", "is_blind"): False}),)
+    )
     ages = topic(facts=EXAMPLES[:2], inputs=(("person", "age"),))
     assert record.registry((blind, ages)) == EXAMPLES[:2]
     for other in (
         topic(facts=EXAMPLES[1:2]),
         topic(inputs=(("person", "is_blind"),)),
-        topic(always=(("Everybody is 40.", {("person", "age"): 40}),)),
+        topic(always=(Settled("Everybody is 40.", {("person", "age"): 40}),)),
         blind,
     ):
         with pytest.raises(ValueError, match="More than one place"):
@@ -428,8 +430,8 @@ def test_topics_share_nothing():
 def test_engine_inputs():
     h = extended_family()
     always = (
-        ("Nobody is blind.", {("person", "is_blind"): False}),
-        ("They file a return.", {("tax_unit", "files"): True}),
+        Settled("Nobody is blind.", {("person", "is_blind"): False}),
+        Settled("", {("tax_unit", "files"): True}, about=lambda h: False),
     )
     returns = {
         ("tax_unit", ("amy", "zoe", "ben"), "gifts"): 5.0,
@@ -454,8 +456,8 @@ def test_engine_inputs_have_one_place():
     h = extended_family()
     ages = {("person", (p,), "age"): 40 for p in h.people}
     first = topic("first", inputs=(("person", "age"),), values=ages)
-    settled = topic(always=(("Everybody is 42.", {("person", "age"): 42}),))
-    state = topic(always=(("It is New York.", {("household", "state_code"): "NY"}),))
+    settled = topic(always=(Settled("Everybody is 42.", {("person", "age"): 42}),))
+    state = topic(always=(Settled("", {("household", "state_code"): "NY"}),))
     role = topic(inputs=(("person", "tax_unit_role_input"),))
     for topics in ((first, first), (first, settled), (state,), (role,)):
         with pytest.raises(ValueError, match="More than one place"):
@@ -466,6 +468,17 @@ def test_engine_inputs_have_one_place():
     for name in ("FACTS", "ALWAYS", "INPUTS"):
         with pytest.raises(TypeError, match=f"topic.{name} must be a tuple"):
             record.registry((SimpleNamespace(**{**vars(topic()), name: iter(())}),))
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [(0, False), (3, True), (False, False), (True, True), ("none", False)]
+    + [("NONE", False), ("RENTED", True)],
+)
+def test_some(value, expected):
+    h = Household("x", "CA", 2026, ("amy",), {("household", (), "a"): assumed(value)})
+    assert some("a", "b")(h) is expected
+    assert some("b")(h) is False
 
 
 def test_missing():
