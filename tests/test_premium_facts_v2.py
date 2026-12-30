@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 from hypothesis import given
@@ -262,7 +263,10 @@ def simulation(h, **more):
     own = {spec.name for spec in FACTS}
     inputs = {("person", (p,), "age"): 38 for p in h.people}
     inputs["person", ("a",), "employment_income"] = 60000
-    inputs |= {k: fact.value for k, fact in h.facts.items() if k[2] not in own}
+    for key, fact in h.facts.items():
+        if key[2] not in own:
+            amount = isinstance(fact.value, Decimal)
+            inputs[key] = float(fact.value) if amount else fact.value
     inputs |= {("person", ("a",), key): value for key, value in more.items()}
     inputs["household", (), "in_oc"] = h.state == "CA"
     inputs |= household_facts_v2.engine_inputs(h, (premium_facts_v2,))
@@ -327,6 +331,10 @@ MONTHS = "months_receiving_social_security_disability"
     "first,second,state,refused",
     [
         (row("business", age=64, **{AFTER: 9}), row("none"), "CA", False),
+        (row("business", age=65), row("none"), "CA", True),
+        (row("business"), row("none", age=65), "CA", True),
+        (row("none", age=65, self_employment_income=5), row("none"), "CA", True),
+        (row("none", age=65), row("none"), "CA", False),
         (row("business", age=65, **{AFTER: 9}), row("none"), "CA", True),
         (row("business", age=40, **{MONTHS: 24, AFTER: 9}), row("none"), "CA", True),
         (row("business", age=40, **{MONTHS: 23, AFTER: 9}), row("none"), "CA", False),
@@ -346,8 +354,21 @@ MONTHS = "months_receiving_social_security_disability"
 )
 def test_homes_the_engine_cannot_take(first, second, state, refused):
     h = replace(home(first, second, state=state), married_to=(("a", "b"),))
-    errors = premium_facts_v2.problems(h)
-    assert len(errors) == refused and all(AFTER in error for error in errors)
+    assert len(premium_facts_v2.problems(h)) == refused
+
+
+def test_marketplace_credit():
+    """A job plan bars the credit. Whether a plan bought elsewhere does isn't settled
+    here: the engine gives what the home could get on the Marketplace."""
+
+    def credit(plan):
+        return premium(home(row(plan), state="PA"), "aca_ptc", employment_income=30000)
+
+    assert credit("none") > 0
+    for plan in ("marketplace", "direct", "business"):
+        assert credit(plan) == pytest.approx(credit("none"))
+    for plan in ("job", "former", "outside"):
+        assert credit(plan) == 0
 
 
 def test_private_coverage_and_chip():
