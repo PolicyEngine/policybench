@@ -314,10 +314,26 @@ def test_money_units():
 
 
 @pytest.mark.parametrize(
-    "change", [{"minimum": 1}, {"maximum": 100000}, {"cents": True}, {"choices": ("x",)}]
+    "change",
+    [{"minimum": 1}, {"maximum": 100000}, {"cents": True}, {"choices": ("x",)}],
 )
 def test_identity_ignores_validation_metadata(monkeypatch, change):
     h = home()
     original = identity(h)
     monkeypatch.setitem(SPECS, "wages", replace(SPECS["wages"], **change))
     assert identity(h) == original
+
+
+@pytest.mark.parametrize(
+    "entity,first,second",
+    [
+        ("tax_unit", "files", "donations"),
+        ("spm_unit", "savings_rate", "food"),
+    ],
+)
+def test_unit_membership(entity, first, second):
+    facts = {(entity, PEOPLE[:2], first): FACTS[entity, PEOPLE, first]}
+    for members in (("ben", "zoe"), ("amy",)):
+        assert not check(home({**facts, (entity, members, second): assumed(10)}))
+    errors = check(home({**facts, (entity, ("ben",), second): assumed(10)}))
+    assert any(entity in error and "ben" in error for error in errors)

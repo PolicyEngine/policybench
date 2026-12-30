@@ -126,7 +126,10 @@ def _prepare(name, fact):
 
 @dataclass(frozen=True)
 class Household:
-    """Facts use (entity, members, name). The household itself uses empty members."""
+    """Facts use (entity, members, name). The household itself uses empty members.
+
+    A couple's dependent names one spouse in dependent_of. A second link conflicts.
+    """
 
     id: str
     state: str
@@ -223,6 +226,7 @@ def check(h: Household) -> list[str]:
                     seen.add(person)
                     pending.extend(links.get(person, ()))
 
+    memberships = {}
     for (entity, members, name), fact in h.facts.items():
         path = f"{entity} {members} {name}"
         if set(members) - people:
@@ -234,6 +238,11 @@ def check(h: Household) -> list[str]:
             errors.append(f"{path} has invalid members.")
         if entity == "couple" and members not in h.married_to:
             errors.append(f"{path} lacks a matching marriage.")
+        if entity in ("tax_unit", "spm_unit"):
+            for person in members:
+                previous = memberships.setdefault((entity, person), members)
+                if previous != members:
+                    errors.append(f"{path} shares {person} with {entity} {previous}.")
         spec = SPECS.get(name)
         if not spec:
             errors.append(f"{path} is not registered.")
