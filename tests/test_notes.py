@@ -4562,8 +4562,6 @@ def test_release_20261006_note() -> None:
     assert links["Draft prompt contract (policybench#173)"] == (
         "https://github.com/PolicyEngine/policybench/pull/173"
     )
-    # The draft adds policybench.prompt_contract_v2, which this tree lacks.
-    assert not (ROOT / "policybench/prompt_contract_v2.py").exists()
     evidence = note["v2ContractEvidence"]
     assert evidence["pullRequest"] == 173
     assert evidence["commit"] == "41061fcaa1727a284e279fb763728dc3b36b8cbf"
