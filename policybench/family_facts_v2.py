@@ -161,7 +161,6 @@ PERSON = (
     "parent_1_id",
     "parent_2_id",
     "own_children_in_household",
-    "tax_unit_role_input",
     "is_household_head",
     "is_unmarried_partner_of_household_head",
     "is_related_to_head_or_spouse",
@@ -239,8 +238,6 @@ def problems(h) -> list[str]:
                 errors.append(f"{p}'s {k} is too late.")
             if (k in f) != (history == status):
                 errors.append(f"{p}'s marital_history requires a change to {k}.")
-        if p in claims and (p in spouses or p in payers or claims[p] in claims):
-            errors.append(f"{p} has an invalid dependent_of link.")
         if p in payers and payers - {p, spouses.get(p)}:
             errors.append(f"{p}'s dependent_of claims conflict over home costs.")
         college = school.startswith("college")
@@ -345,7 +342,6 @@ def engine_inputs(h) -> dict[Key, Value]:
         school = f["schooling"]
         full = school == "college full time"
         part = school == "college at least half time"
-        role = "SPOUSE" if p in second else "HEAD"
         filer = claims.get(p)
         couple = next((pair for pair in h.married_to if filer in pair), (filer,))
         parent = any((p, a) in h.parent_of for a in couple)
@@ -366,7 +362,6 @@ def engine_inputs(h) -> dict[Key, Value]:
             "parent_2_id": two,
             "own_children_in_household": sum(a == p for a, _ in h.parent_of),
             "is_household_head": p == h.people[0],
-            "tax_unit_role_input": "DEPENDENT" if filer else role,
             "is_unmarried_partner_of_household_head": relation == "partner",
             "is_related_to_head_or_spouse": related,
             "is_tafdc_related_to_head_or_spouse": related,
