@@ -107,7 +107,7 @@ ALWAYS = (
     ),
     Settled(
         "What was sold was shares or fund units, bought through a broker after 2015 "
-        "and not got from an employer.",
+        "and not received from an employer.",
         {("person", "ia_employee_owner_stock_capital_gain"): 0.0},
         some(LONG, SHORT),
     ),

@@ -167,8 +167,8 @@ def _faces_work_rule(h, person) -> bool:
     exempt = row.get("is_blind") or row.get(SSI) or row.get(MONTHS, 0) >= 24
     unit = next(members for members in units(h, "tax_unit") if person in members)
     claimed = {child for child, _ in h.dependent_of}
-    young = any(p in claimed and people[p].get("age", 99) <= 13 for p in unit)
-    return not (works or student or exempt or young)
+    child = any(p in claimed and people[p].get("age", 99) <= 13 for p in unit)
+    return not (works or student or exempt or child and person not in claimed)
 
 
 def problems(h) -> list[str]:
