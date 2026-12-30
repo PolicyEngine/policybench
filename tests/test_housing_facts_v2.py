@@ -237,12 +237,38 @@ def simulation(h, wages=0):
 
 @pytest.mark.parametrize("aid", [0, 7000])
 def test_rent(aid):
-    sim = simulation(home(RENT | dict(housing_assistance=aid)))
+    h = home(RENT | dict(housing_assistance=aid))
+    assert inputs(h)["spm_unit", h.people, "wy_power_shelter_qualified"] is not bool(
+        aid
+    )
+    sim = simulation(h)
     assert sim.calculate("housing_assistance", 2026)[0] == aid
     assert sim.calculate("rent", 2026)[0] == 18000.0000 - aid
     assert bool(sim.calculate("receives_housing_assistance", 2026)[0]) == bool(aid)
     takeup = sim.calculate("takes_up_housing_assistance_if_eligible", 2026)[0]
     assert bool(takeup) == bool(aid)
+
+
+@pytest.mark.parametrize(
+    "facts,first,child,count",
+    [
+        (RENT, dict(age=33), 7, 0),
+        (RENT, dict(age=65), 7, 1),
+        (RENT, dict(age=33, is_blind=True), 7, 1),
+        ({}, dict(age=33), 7, 1),
+        ({}, dict(age=33), 19, 0),
+    ],
+)
+def test_wyoming(facts, first, child, count):
+    h = home(facts, {}, "WY")
+    ages = {("a",): first, ("b",): dict(age=child)}
+    more = {
+        ("person", p, key): Fact(value, "assumed")
+        for p, row in ages.items()
+        for key, value in row.items()
+    }
+    h = replace(h, facts=h.facts | more)
+    assert sum("WY's TANF" in error for error in housing.problems(h)) == count
 
 
 @pytest.mark.parametrize(

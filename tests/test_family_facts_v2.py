@@ -326,7 +326,17 @@ def test_relatives(relation, words, related):
 def test_baby():
     h = home(row(), row("child", 0), **LINKS)
     assert inputs(h)["person", ("b",), "age"] == 11 / 12
+    assert inputs(h)["person", ("b",), "birth_year"] == 2026
     assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
+
+
+@pytest.mark.parametrize(
+    "schooling,there", [("public high school", True), ("none", False)]
+)
+def test_meals_at_school(schooling, there):
+    h = home(row(), row("child", 16, schooling=schooling), **LINKS)
+    settled = " ".join(rule.sentence for rule in family.ALWAYS if rule.about(h))
+    assert ("Every school serves" in settled) == there
 
 
 @pytest.mark.parametrize("state,count", [("WI", 1), ("MA", 1), ("MN", 0)])
@@ -368,6 +378,23 @@ def test_turning_18_and_tanf(state, school, pay, count):
     facts = {**h.facts, ("person", ("b",), "employment_income"): Fact(pay, "assumed")}
     h = Household(h.id, state, h.year, h.people, facts, h.parent_of)
     assert sum("is 18" in error for error in family.problems(h)) == count
+
+
+def test_independent_work_at_18_in_michigan():
+    """Michigan's TANF counts it, and the student isn't anybody's dependent here."""
+    h = home(row(), row("child", 18, schooling="public high school"), **LINKS)
+    key = ("person", ("b",), "sstb_self_employment_income")
+    h = replace(
+        h, state="MI", dependent_of=(), facts=h.facts | {key: Fact(9600, "assumed")}
+    )
+    assert any("is 18" in error for error in family.problems(h))
+
+
+@pytest.mark.parametrize("age,count", [(17, 0), (18, 1)])
+def test_too_old_for_middle_school(age, count):
+    school = "public elementary or middle school"
+    h = home(row(), row("child", age, schooling=school), **LINKS)
+    assert sum("too old" in error for error in family.problems(h)) == count
 
 
 @pytest.mark.parametrize("age,count", [(17, 0), (18, 1), (19, 0)])

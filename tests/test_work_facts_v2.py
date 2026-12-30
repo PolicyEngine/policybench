@@ -16,11 +16,7 @@ from policybench.household_facts_v2 import Fact, Household
 NAMES = {"a": "Iris", "b": "Ben"}
 JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
 TIPS = dict(tip_income=6000, tipped_occupation="bartender")
-PAID = dict(
-    unemployment_compensation=5200,
-    unemployment_compensation_start_month=7,
-    unemployment_compensation_months=6,
-)
+PAID = dict(unemployment_compensation=5200)
 
 
 def check(h):
@@ -75,10 +71,26 @@ def test_out_of_work():
     assert not check(h)
     assert work.sentences(h, NAMES) == [
         "Iris spent 26 weeks out of work looking for a job.",
-        "Iris received $5,200 in unemployment payments after any repayments over "
-        "6 months starting in July.",
+        "Iris received $5,200 in unemployment payments and had to pay none of it back.",
         "Ben received $800 in workers' compensation.",
     ]
+
+
+def test_unemployment_payments_in_every_month():
+    """SNAP counts a twelfth of the year's payments in each month."""
+    h = home(dict(PAID, weeks_unemployed=26), JOB)
+    values = work.engine_inputs(h)
+    found = {
+        p: (values["person", (p,), work.START], values["person", (p,), work.MONTHS])
+        for p in h.people
+    }
+    assert found == {"a": (1, 12), "b": (0, 0)}
+
+
+@pytest.mark.parametrize("weeks,hours", [(52, 40), (26, 20), (0, 0)])
+def test_average_week(weeks, hours):
+    row = dict(JOB, weeks_worked=weeks) if weeks else {}
+    assert work.engine_inputs(home(row))["person", ("a",), work.LAST] == hours
 
 
 def test_teacher():
@@ -110,8 +122,6 @@ def test_change(key):
     row.update(weeks_worked=36, weekly_hours_worked=45, weeks_unemployed=15)
     changes = {
         work.HOURLY: True,
-        work.START: 6,
-        work.MONTHS: 5,
         work.JOB: "barista",
     }
     change = {key: changes[key] if key in changes else row.get(key, 0) + 1}
@@ -129,8 +139,6 @@ def test_amounts(amounts):
     row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
     if row[work.TIPS]:
         row.update({work.JOB: "bartender", work.SCHOOL: 0})
-    if row[work.BENEFIT]:
-        row.update({work.START: 1, work.MONTHS: 4})
     if not row[work.PAY]:
         row[work.TOOLS] = row[work.SCHOOL] = 0
     h = home(row)
@@ -141,6 +149,14 @@ def test_amounts(amounts):
     for key in amounts:
         entity = "tax_unit" if key == work.TAX else "person"
         assert values[entity, ("a",), key] == row[key]
+
+
+@pytest.mark.parametrize(
+    "age,job,count", [(20, "bartender", 1), (21, "bartender", 0), (20, "barista", 0)]
+)
+def test_too_young_for_a_bar(age, job, count):
+    h = home(dict(JOB, **TIPS, age=age) | {work.JOB: job})
+    assert sum("bartender" in error for error in work.problems(h)) == count
 
 
 @pytest.mark.parametrize("spec", work.FACTS, ids=lambda spec: spec.name)
@@ -165,9 +181,6 @@ def test_missing(spec):
         ({work.WEEKS: 1}, work.HOURS),
         (dict(JOB, weeks_unemployed=1), work.LOOKING),
         (PAID, work.LOOKING),
-        (PAID | {work.LOOKING: 26, work.START: 8}, work.MONTHS),
-        ({work.START: 1}, work.START),
-        ({work.MONTHS: 1}, work.MONTHS),
         (dict(JOB, fsla_overtime_premium=1), work.EXTRA),
         ({work.SCHOOL: 1}, work.SCHOOL),
         ({work.TOOLS: 1}, work.TOOLS),
@@ -311,7 +324,7 @@ def test_hours(hours, weeks):
     assert snap == hours * weeks / 52
     assert sim.calculate("weekly_hours_worked", 2026)[0] == hours
     monthly = sim.calculate("monthly_hours_worked", 2026)[0]
-    assert monthly == pytest.approx(hours * 52 / 12)
+    assert monthly == pytest.approx(hours * weeks / 12)
 
 
 def test_itemizer():
@@ -336,7 +349,7 @@ def test_unemployment(paid):
         received = sim.calculate(
             "is_receiving_unemployment_compensation", f"2026-{month:02}"
         )
-        assert received[0] == (paid and month >= 7)
+        assert received[0] == paid
 
 
 @pytest.mark.parametrize(

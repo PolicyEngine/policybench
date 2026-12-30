@@ -1,10 +1,14 @@
-"""Who claims benefits and files returns. The same in every home."""
+"""Who claims benefits and files returns."""
 
-from .fact_spec_v2 import FactSpec, Key, Settled, Value
+from .fact_spec_v2 import FactSpec, Key, Settled, Value, person_facts
 
 
 def _all(entity, value, *names):
     return {(entity, name): value for name in names}
+
+
+def _children(h):
+    return any(row.get("age", 99) < 19 for row in person_facts(h).values())
 
 
 # Cash from a state or county that the engine works out by itself and counts for SNAP:
@@ -58,8 +62,19 @@ ALWAYS = (
         | _all("tax_unit", True, "takes_up_aca_if_eligible"),
     ),
     Settled(
+        "Whoever gets cash under Temporary Assistance for Needy Families does the work "
+        "or training that the program asks for.",
+        about=_children,
+    ),
+    # The agency chooses the placement.
+    Settled(
+        "Any paid placement in Wisconsin Works is a community service job.",
+        about=lambda h: h.state == "WI" and _children(h),
+    ),
+    Settled(
         "Apart from Medicare, nobody got any benefit that is asked about below before "
-        "2026.",
+        "2026. But treat the three months in three years for which adults can get SNAP "
+        "without enough work as used up before 2026, whoever they are.",
         _all(
             "person",
             False,
@@ -101,7 +116,8 @@ ALWAYS = (
     Settled(
         "Everybody files an income tax return if the law asks for it or if it brings "
         "money back, and not otherwise. They claim each deduction and credit that they "
-        "can. Spouses file together.",
+        "can. Where they have a choice, they take what leaves the lowest tax after "
+        "credits. Spouses file together.",
         _all(
             "tax_unit",
             True,
