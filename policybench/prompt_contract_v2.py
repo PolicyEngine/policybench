@@ -1,0 +1,67 @@
+"""Value text and question identity for the next US question."""
+
+import hashlib
+import json
+from dataclasses import asdict
+from decimal import Decimal
+
+from .household_facts_v2 import SPECS, FactSpec, Household, Value, check, value_error
+
+VERSION = "policybench-us-v2.0"
+
+
+def value_text(spec: FactSpec, value: Value) -> str:
+    if error := value_error(spec, value):
+        raise ValueError(f"{spec.name}: {error}")
+    if spec.kind == "money":
+        return f"${Decimal(str(value)):,f}"
+    if spec.kind == "bool":
+        return "yes" if value else "no"
+    if spec.kind == "rate":
+        sign, digits, exponent = Decimal(str(value)).as_tuple()
+        percent = Decimal((sign, digits, exponent + 2))
+        return f"{percent:f}%"
+    if spec.kind == "hours":
+        return f"{value} hours"
+    return str(value)
+
+
+def canonical_household(h: Household) -> dict:
+    if errors := check(h):
+        raise ValueError(" ".join(errors))
+    return {
+        "id": h.id,
+        "state": h.state,
+        "year": h.year,
+        "people": h.people,
+        "parent_of": h.parent_of,
+        "married_to": h.married_to,
+        "dependent_of": h.dependent_of,
+        "facts": [
+            (members, asdict(SPECS[name]), asdict(fact))
+            for (_, members, name), fact in h.facts.items()
+        ],
+    }
+
+
+def question_id(
+    household: Household,
+    conventions: str,
+    outputs: tuple[str, ...],
+    answer_format: str,
+) -> str:
+    if type(outputs) not in (list, tuple) or not all(
+        type(item) is str for item in (conventions, answer_format, *outputs)
+    ):
+        raise TypeError("Expected text and ordered output names")
+    payload = {
+        "version": VERSION,
+        "household": canonical_household(household),
+        "conventions": conventions,
+        "outputs": outputs,
+        "answer_format": answer_format,
+    }
+    data = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), allow_nan=False, default=str
+    )
+    return hashlib.sha256(data.encode("ascii")).hexdigest()
