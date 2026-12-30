@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -19,6 +20,7 @@ CARE = "other_medical_expenses"
 SUPPLIES = "medical_supplies"
 MEDICINE = "over_the_counter_health_expenses"
 SHARE = "employer_contribution_to_health_insurance_premiums_category"
+PRIVATE = "has_non_marketplace_direct_purchase_health_coverage_at_interview"
 AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
 NAMES = {"a": "Maya", "b": "June", "c": "Luke"}
 CLOSE = (
@@ -55,7 +57,7 @@ def test_family():
         "The employer paid $5,400 for the plan on top of Maya's wages.",
         "Maya paid $1,200 out of pay before tax and $600 with money already "
         "taxed for the plan.",
-        "June's medical care, after reimbursements, cost $350.",
+        "June paid $350 for June's own medical care, after reimbursements.",
         CLOSE,
     ]
     values = engine_inputs(h)
@@ -85,12 +87,13 @@ def test_direct():
     h = home(row("direct", **{AFTER: 780}), row("none", **{SUPPLIES: 30, MEDICINE: 8}))
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "Maya bought health insurance that covers Maya all year.",
+        "Maya bought health insurance for Maya for all of the year straight from an "
+        "insurance company.",
         "Maya paid $780 with money already taxed for the plan.",
         "June has no health insurance that somebody bought or that comes with a job or "
         "a business.",
-        "June's medical supplies bought without a prescription cost $30.",
-        "June's nonprescription medicine cost $8.",
+        "June paid $30 for June's own medical supplies bought without a prescription.",
+        "June paid $8 for June's own nonprescription medicine.",
         CLOSE,
     ]
 
@@ -110,10 +113,43 @@ def test_plan_from_elsewhere():
     assert not check(h)
     assert sentences(h, NAMES) == [
         "The job of somebody who lives elsewhere provides health insurance for Maya "
-        "all year.",
+        "all year, and nobody in this home pays for it.",
         CLOSE,
     ]
     assert engine_inputs(h)["person", ("a",), "has_esi"] is True
+
+
+def test_who_pays_for_a_child():
+    h = replace(
+        home(row("marketplace"), row("member", plan_holder="a", **{CARE: 90})),
+        dependent_of=(("b", "a"),),
+    )
+    assert sentences(h, NAMES) == [
+        "Maya bought health insurance for Maya and June for all of the year on the "
+        "health insurance Marketplace.",
+        "Maya paid nothing for the plan.",
+        "Maya paid $90 for June's medical care, after reimbursements.",
+        CLOSE,
+    ]
+
+
+@pytest.mark.parametrize(
+    "plan,flag",
+    [
+        ("job", "has_esi"),
+        ("former", "has_esi"),
+        ("marketplace", "has_marketplace_health_coverage_at_interview"),
+        ("direct", PRIVATE),
+        ("business", PRIVATE),
+    ],
+)
+def test_coverage_of_everybody_on_the_plan(plan, flag):
+    h = home(row(plan), row("member", plan_holder="a"), row("none"))
+    flags = ("has_esi", "has_marketplace_health_coverage_at_interview", PRIVATE)
+    values = engine_inputs(h)
+    for person, covered in (("a", True), ("b", True), ("c", False)):
+        found = [f for f in flags if values["person", (person,), f]]
+        assert found == [flag] * covered
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in FACTS])
@@ -144,8 +180,8 @@ def test_amounts(amounts):
     assert values[EMPLOYER] == amounts[EMPLOYER]
     assert values[BEFORE] == amounts[BEFORE]
     # Sum each alternative representation separately, as the readers do.
-    assert values[AFTER] == 0
     for key in (
+        AFTER,
         "other_health_insurance_premiums",
         "health_insurance_premiums_without_medicare_part_b",
     ):
@@ -218,16 +254,18 @@ def test_input_types():
 
 
 def simulation(h, **more):
+    """Facts of other topics, such as an age, go to the engine as they are."""
     from policyengine_us import Simulation
     from policyengine_us.system import system
 
-    assert not check(h)
-    more = {"age": 38, "employment_income": 60000, **more}
-    if h.facts["person", ("a",), "coverage"].value == "business":
-        more |= {"is_self_employed": True, "self_employment_income": 15000}
-    inputs = household_facts_v2.engine_inputs(h, (premium_facts_v2,))
+    assert not premium_facts_v2.problems(h)
+    own = {spec.name for spec in FACTS}
+    inputs = {("person", (p,), "age"): 38 for p in h.people}
+    inputs["person", ("a",), "employment_income"] = 60000
+    inputs |= {k: fact.value for k, fact in h.facts.items() if k[2] not in own}
     inputs |= {("person", ("a",), key): value for key, value in more.items()}
     inputs["household", (), "in_oc"] = h.state == "CA"
+    inputs |= household_facts_v2.engine_inputs(h, (premium_facts_v2,))
     return Simulation(situation=situation(h, inputs, system.variables))
 
 
@@ -253,34 +291,86 @@ def test_payroll(payer):
     ],
 )
 def test_after_tax(reader):
-    plan = "business" if reader.startswith("self_employed") else "job"
-    sim = simulation(home(row(plan, **{AFTER: 3000})))
-    assert sim.calculate(reader, 2026)[0] == pytest.approx(3000)
+    h = home(row("job", **{AFTER: 3000}))
+    if reader.startswith("self_employed"):
+        h = home(row("business", self_employment_income=15000, **{AFTER: 3000}))
+        assert premium(h, reader, is_self_employed=True) == pytest.approx(3000)
+    else:
+        assert premium(h, reader) == pytest.approx(3000)
+
+
+def premium(h, reader, **more):
+    return simulation(h, **more).calculate(reader, 2026)[0]
+
+
+@pytest.mark.parametrize("plan", ["business", "marketplace", "direct"])
+def test_deduction_of_somebody_who_works_for_oneself(plan):
+    h = home(row(plan, self_employment_income=71165, **{AFTER: 3097}), state="PA")
+    more = dict(is_self_employed=True, employment_income=0)
+    reader = "self_employed_health_insurance_ald"
+    assert premium(h, reader, **more) == pytest.approx(3097)
+
+
+@pytest.mark.parametrize("plan", ["job", "direct", "marketplace"])
+def test_medicare_premium_counts_beside_a_plan(plan):
+    reader = "medical_expense_health_insurance_premiums"
+    more = dict(medicare_part_b_premium=2400)
+    assert premium(home(row("none", age=70)), reader, **more) == pytest.approx(2400)
+    both = home(row(plan, age=70, **{AFTER: 3000}))
+    assert premium(both, reader, **more) == pytest.approx(5400)
+
+
+MONTHS = "months_receiving_social_security_disability"
 
 
 @pytest.mark.parametrize(
-    "plan",
+    "first,second,state,refused",
     [
-        "direct",
-        "job",
-        # The deduction for the self-employed needs the total that replaces it.
-        pytest.param("business", marks=pytest.mark.xfail(strict=True)),
+        (row("business", age=64, **{AFTER: 9}), row("none"), "CA", False),
+        (row("business", age=65, **{AFTER: 9}), row("none"), "CA", True),
+        (row("business", age=40, **{MONTHS: 24, AFTER: 9}), row("none"), "CA", True),
+        (row("business", age=40, **{MONTHS: 23, AFTER: 9}), row("none"), "CA", False),
+        (row("direct", age=70, **{AFTER: 9}), row("none"), "CA", False),
+        (
+            row("direct", age=70, self_employment_income=5, **{AFTER: 9}),
+            row("none"),
+            "CA",
+            True,
+        ),
+        (row("business", **{AFTER: 9}), row("outside"), "CA", True),
+        (row("business", **{AFTER: 9}), row("job"), "CA", True),
+        (row("business", **{AFTER: 9}), row("direct"), "CA", False),
+        (row("direct", **{AFTER: 9}), row("job"), "CA", False),
+        (row("direct", **{AFTER: 9}), row("job"), "OH", True),
     ],
 )
-def test_medicare_premium_counts_beside_a_plan(plan):
-    reader = "medical_expense_health_insurance_premiums"
-
-    def total(person):
-        sim = simulation(home(person), age=70, medicare_part_b_premium=2400)
-        return sim.calculate(reader, 2026)[0]
-
-    assert total(row("none")) == pytest.approx(2400)
-    assert total(row(plan, **{AFTER: 3000})) == pytest.approx(5400)
+def test_homes_the_engine_cannot_take(first, second, state, refused):
+    h = replace(home(first, second, state=state), married_to=(("a", "b"),))
+    errors = premium_facts_v2.problems(h)
+    assert len(errors) == refused and all(AFTER in error for error in errors)
 
 
-# policyengine-us 2.276.19 reads only the direct total here, so it misses a premium
-# that comes in parts. Strict: this fails as soon as a newer engine reads the parts.
-DIRECT_TOTAL_ONLY = pytest.mark.xfail(strict=True, reason="reads the direct total only")
+def test_private_coverage_and_chip():
+    def eligible(plan):
+        h = replace(
+            home(
+                row(plan, employment_income=48000),
+                row("none" if plan == "none" else "member", age=9),
+                state="PA",
+            ),
+            dependent_of=(("b", "a"),),
+            parent_of=(("a", "b"),),
+        )
+        if plan != "none":
+            holder = {("person", ("b",), "plan_holder"): Fact("a", "assumed")}
+            h = replace(h, facts={**h.facts, **holder})
+        return bool(simulation(h).calculate("is_chip_eligible", 2026)[1])
+
+    assert eligible("none")
+    assert not any(map(eligible, ("business", "marketplace", "direct")))
+
+
+DIRECT_TOTAL_ONLY = ("mo_ccs_adjusted_income", "ca_oc_general_relief")
 
 
 @pytest.mark.parametrize(
@@ -290,15 +380,18 @@ DIRECT_TOTAL_ONLY = pytest.mark.xfail(strict=True, reason="reads the direct tota
         ("nd_liheap_countable_income", 12),
         ("oh_liheap_countable_income", 12),
         ("mt_liheap_countable_income", 12),
-        pytest.param("mo_ccs_adjusted_income", 1, marks=DIRECT_TOTAL_ONLY),
-        pytest.param(
-            "ca_oc_general_relief_countable_income_person", 1, marks=DIRECT_TOTAL_ONLY
-        ),
+        ("mo_ccs_adjusted_income", 1),
+        ("ca_oc_general_relief_countable_income_person", 1),
     ],
 )
 def test_premium_deduction(reader, months):
-    def income(amount):
-        sim = simulation(home(row("job", **{AFTER: amount}), state=reader[:2].upper()))
-        return sim.calculate(reader, 2026 if months == 12 else "2026-01")[0]
+    def income(amount, age):
+        h = home(row("job", age=age, **{AFTER: amount}), state=reader[:2].upper())
+        period = 2026 if months == 12 else "2026-01"
+        return simulation(h).calculate(reader, period)[0]
 
-    assert income(0) - income(3000) == pytest.approx(3000 * months / 12)
+    assert income(0, 38) - income(3000, 38) == pytest.approx(3000 * months / 12)
+    # policyengine-us 2.276.19 reads only the direct total in two places, so it misses
+    # the premium of somebody on Medicare there. A repaired engine changes the zero.
+    expected = 0 if reader.startswith(DIRECT_TOTAL_ONLY) else 3000 * months / 12
+    assert income(0, 70) - income(3000, 70) == pytest.approx(expected)

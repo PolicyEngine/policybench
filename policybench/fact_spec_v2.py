@@ -10,6 +10,7 @@ A topic module has six names:
   program's test is never here.
 - INPUTS, the engine inputs that engine_inputs(h) sets for every unit of their entity,
   as (entity, variable). An input is in one topic only, and in INPUTS or ALWAYS.
+  Those in FROM_RECORD come from the record's own fields and are in no topic.
 - problems(h), sentences(h, names) and engine_inputs(h). A monthly input's value is
   the value of every month.
 """
@@ -38,6 +39,9 @@ class FactSpec:
     maximum: int | None = None
     cents: bool = False
     choices: tuple[str, ...] = ()
+
+
+FROM_RECORD = ("state_code", "tax_unit_role_input")
 
 
 def units(h, entity: Entity) -> list[tuple[str, ...]]:
