@@ -193,7 +193,9 @@ def _claimed(h, person, row, taxed) -> list[str]:
     child = (h.people[0] in couple and row.get("relation") in YOUNGER) or any(
         (p, person) in h.parent_of for p in couple
     )
-    child &= age < 19 or (age < 24 and row.get("schooling") == "college full time")
+    school = row.get("schooling", "none")
+    student = school == "college full time" or "school" in school
+    child &= age < 19 or (age < 24 and student)
     limit = 0 if taxed or h.state == "AL" else 16_000 if child else 5_000
     if row.get(PAY, 0) > limit:
         errors.append(f"{person} is claimed by somebody and has too high {PAY}.")
@@ -252,8 +254,15 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has job coverage without {PAY}.")
         if row.get("coverage") == "business" and not (business or shareholder):
             errors.append(f"{person} has business coverage without a business.")
-        if row.get("age", 15) < 15 and (pay or business or weeks):
+        age = row.get("age", 16)
+        if age < 15 and (pay or business or weeks):
             errors.append(f"{person} is too young for {PAY if pay else WEEKS}.")
+        # 29 CFR 570.35: 18 hours in a week with school and 40 in one without.
+        elif age < 16 and hours > (18 if weeks > 10 else 40):
+            errors.append(f"{person} is too young for {HOURS}.")
+        # The text gives each person one employer.
+        if row.get(SCHOOL) and row.get(TIPS):
+            errors.append(f"{person} teaches and has {TIPS}.")
         if sum(row.get(key, 0) for key in TAKEN) > pay:
             errors.append(f"{person} has more taken out of pay than {PAY}.")
         if (
