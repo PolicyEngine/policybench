@@ -355,7 +355,10 @@ def draw(args, assumed, progress):
             i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
             for i, row in pool.items()
         }
-        selected = choose(flags, floors, size, assumed["states"], rng)
+        # The floors and the states are meant for 120 homes.
+        need = {q: math.ceil(n * size / 120) for q, n in floors.items()}
+        spread = min(size, assumed["states"])
+        selected = choose(flags, need, size, spread, rng)
         for i in selected:
             excluded.add(i)
             met |= pool[i]["people"]

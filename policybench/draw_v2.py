@@ -302,7 +302,8 @@ def _family(f, r, head, a, rng):
         f.omit(family.COLLEGE)
         level = "none"
         if 5 <= age <= 17 or (age >= 15 and school == 1):
-            kind = "private" if rng.random() < a["private"] else "public"
+            stage = "elementary" if age < 15 else "high"
+            kind = "private" if rng.random() < a["private"][stage] else "public"
             level = kind + (
                 " elementary or middle school" if age < 15 else " high school"
             )
@@ -344,8 +345,12 @@ def _earnings(f, r, a, rng):
         f[k] = _assume(0, "excluded expense or benefit")
     f.omit(k for keys in work.CONDITIONAL.values() for k in keys)
     if f(work.TIPS):
-        job = rng.choice(tuple(work.TIPPED))
-        f[work.JOB] = _assume(job, "tipped occupation draw")
+        codes = {code: job for job, code in work.TIPPED.items()}
+        if job := codes.get(r.get(work.CODE)):
+            f[work.JOB] = _observed(job, work.CODE)
+        else:
+            job = rng.choice(tuple(work.TIPPED))
+            f[work.JOB] = _assume(job, "tipped occupation draw")
     if f(work.BENEFIT):
         months = max(1, min(12, round(f(work.LOOKING) * 12 / 52)))
         f[work.MONTHS] = _assume(months, "weeks looking as months")
@@ -380,7 +385,7 @@ def _earnings(f, r, a, rng):
             f[k] = _assume(word, "activity by income type")
     if f("auto_loan_balance"):
         f["car_loan"] = _assume(
-            "used" if rng.random() < a["used"] else "new", "car age draw"
+            "new" if rng.random() < a["new_car"] else "used", "car age draw"
         )
 
 
@@ -403,7 +408,7 @@ def _fit(f):
             f[key] = _assume(0, "ruled out by other facts")
 
 
-def _insurance(h, people, facts, a, rng):
+def _insurance(h, people, facts, deposits, a, rng):
     holders = {p for p, r in people.items() if r.get("NOW_OWNGRP") == 1}
     spouses = dict(h.married_to) | {b: a for a, b in h.married_to}
     for p, r in people.items():
@@ -454,13 +459,21 @@ def _insurance(h, people, facts, a, rng):
             p == parent and facts[c]("age") == 0 for parent, c in h.parent_of
         ):
             f["is_breastfeeding"] = _assume(
-                rng.random() < a["breastfeeding"][11], "January birth in December"
+                rng.random() < a["breastfeeding"], "January birth in December"
             )
         if f("age") >= 65 or months >= 24:
             # Any amount but zero, which would say that the state pays it.
             f[premium.MEDICARE] = _assume(1, "pending engine estimate")
     members = {f("plan_holder") for f in facts.values() if "plan_holder" in f}
     for p, f in facts.items():
+        limit = a["savings"]["family" if p in members else "self"]
+        limit += a["savings"]["extra"] if f("age") >= 55 else 0
+        free = premium.MEDICARE not in f and f("other_coverage") == "none"
+        if free and deposits.get(p) and f("coverage") in premium.PLANS:
+            f[health.PLAN] = _assume(True, "health savings on the tax return")
+            f[health.DEPOSITS] = _assume(
+                min(deposits[p], limit), "the return's health savings up to the limit"
+            )
         if f("coverage") != "job":
             continue
         cost = f(premium.AFTER) + f(premium.BEFORE)
@@ -468,19 +481,12 @@ def _insurance(h, people, facts, a, rng):
             before = rng.random() < a["pretax"]
             f[premium.BEFORE] = _assume(cost if before else 0, "job premium split")
             f[premium.AFTER] = _assume(0 if before else cost, "job premium split")
-        if f[health.PLAN].kind == "assumed":
+        if not f(health.PLAN) and f[health.PLAN].kind == "assumed":
             f[health.PLAN] = _assume(
                 rng.random() < a["high_deductible"], "job plan draw"
             )
         if f(health.PLAN):
-            plan = "family" if p in members else "self"
-            cap = a["savings"]
-            if (
-                premium.MEDICARE not in f
-                and f("other_coverage") == "none"
-                and rng.random() < cap["chance"]
-            ):
-                limit = cap[plan] + (cap["extra"] if f("age") >= 55 else 0)
+            if free and rng.random() < a["saves"]:
                 left = min(
                     limit - f(health.DEPOSITS),
                     f(work.PAY) - sum(f(k) for k in work.TAKEN if k != health.PAYROLL),
@@ -491,13 +497,57 @@ def _insurance(h, people, facts, a, rng):
                     )
 
 
-def _housing(h, row, spm, subsidy, home, bills, people, taxes, a, rng):
+def _home_and_loan(h, first, people, taxes, local, a, rng):
+    """The value of an owned home, and its mortgage where the survey has one. The
+    national file has property tax and mortgages of people who itemize only."""
+    balance, year, interest = housing.LOANS["main"]
+    rate = local("property_rate")
+    for f in people.values():
+        if f(housing.TAX):
+            f[housing.VALUE] = _assume(
+                _money(f(housing.TAX) / rate), "tax divided by state rate"
+            )
+    owner = people[h.people[0]]
+    if not any(f(housing.VALUE) for f in people.values()):
+        low, high = local("home_value")
+        value = round(rng.uniform(low, high), -3)
+        owner[housing.VALUE] = _assume(_money(value), "between the state's quartiles")
+        owner[housing.TAX] = _assume(_money(value * rate), "value times state rate")
+    # SPM_TENMORTSTATUS 1 is an owner with a mortgage.
+    if first.get("SPM_TENMORTSTATUS") == 1 and not any(
+        t(balance) for t in taxes.values()
+    ):
+        value = sum(f(housing.VALUE) for f in people.values())
+        loan = _money(round(value * rng.uniform(*a["loan_share"]), -3))
+        start, percent = rng.choice(list(a["mortgage_rates"].items()))
+        t = next(t for members, t in taxes.items() if h.people[0] in members)
+        rule = "mortgage in SPM_TENMORTSTATUS"
+        t[balance] = _assume(loan, f"{rule}, share of the value")
+        t[year] = _assume(int(start), f"{rule}, year draw")
+        owner[interest] = _assume(
+            _money(loan * percent), f"{rule}, average rate of the year"
+        )
+
+
+def _housing(h, row, spm, first, home, bills, people, taxes, a, rng):
     def local(key):
         table = a[key]
         return table[h.state] if h.state in table else table["default"]
 
-    payment = 0
     balance, year, interest = housing.LOANS["main"]
+    owned = row["H_TENURE"] == 1
+    if owned:
+        _home_and_loan(h, first, people, taxes, local, a, rng)
+    else:
+        for group, keys in (
+            (people, (housing.TAX, interest)),
+            (taxes, (balance, year)),
+        ):
+            for f in group.values():
+                for key in keys:
+                    if f(key):
+                        f[key] = _assume(0, "ruled out by tenure")
+    payment = 0
     for members, t in taxes.items():
         for key in housing.LOANS["second"][:2]:
             t[key] = _assume(0, "no second mortgage")
@@ -521,51 +571,51 @@ def _housing(h, row, spm, subsidy, home, bills, people, taxes, a, rng):
     if tenure == "RENTED" and spm.get("receives_housing_assistance"):
         rent = sum(f(housing.RENT) for f in people.values())
         bills[housing.HELP] = _assume(
-            min(rent, _money(subsidy)), "SPM_CAPHOUSESUB up to the rent"
-        )
-    owned = tenure.startswith("OWNED")
-    for f in people.values():
-        if f(housing.TAX) and not owned:
-            f[housing.TAX] = _assume(0, "ruled out by tenure")
-        if f(housing.TAX):
-            f[housing.VALUE] = _assume(
-                _money(f(housing.TAX) / local("property_rate")),
-                "tax divided by state rate",
-            )
-    if owned and not any(f(housing.VALUE) for f in people.values()):
-        people[h.people[0]][housing.VALUE] = _assume(
-            local("home_value"), "state median, since no property tax is reported"
+            min(rent, _money(first.get("SPM_CAPHOUSESUB", 0))),
+            "SPM_CAPHOUSESUB up to the rent",
         )
     included = tenure == "RENTED" and rng.random() < a["included"]
     home["utilities_in_rent"] = _assume(included, "renter draw")
+
+    def cost(key, *kind):
+        """An amount from the bracket of a home in the state."""
+        table = local(key)
+        for k in kind:
+            table = table[k]
+        low, high = rng.choices(a["brackets"][key], weights=table)[0]
+        return rng.randint(low, high)
+
     fuels = local("heating")
     fuel = rng.choices(list(fuels), weights=list(fuels.values()))[0]
     bills["heating_type"] = _assume(fuel, "state fuel mix")
     bills[housing.COOL] = _assume(
         not included and rng.random() < local("cooling"), "state cooling share"
     )
-    heat = {
-        "ELECTRICITY": housing.POWER,
-        "NATURAL_GAS": housing.GAS,
+    other = {
         "FUEL_OIL": "fuel_oil_expense",
         "KEROSENE": "fuel_oil_expense",
         "PROPANE": "bottled_gas_expense",
         "WOOD": "wood_expense",
         "COAL": "coal_expense",
+        "OTHER": "other_heating_fuel_expense",
     }
-    for k in housing.BILLS:
-        amount = a["bills_per_person"].get(k, 0)
-        if k == heat.get(fuel, "other_heating_fuel_expense"):
-            amount += a["heat_per_person"][fuel]
-        if included and k != "phone_expense":
-            amount = 0
-        if k == housing.INSURANCE:
-            bills[k] = _assume(
-                _money(local("insurance")) if owned else 0,
-                "state cost for owners",
-            )
-            continue
-        bills[k] = _assume(_money(amount * len(people)), "fuel and cost per person")
+    amounts = dict.fromkeys(housing.BILLS, 0) | {"phone_expense": a["phone"]}
+    if not included:
+        water = cost("water_and_sewer")
+        amounts |= {
+            housing.POWER: 12 * cost("electricity"),
+            "water_expense": water // 2,
+            "sewage_expense": water - water // 2,
+            "trash_expense": a["trash"],
+        }
+        if fuel == "NATURAL_GAS":
+            amounts[housing.GAS] = 12 * cost("gas")
+        elif fuel in other:
+            amounts[other[fuel]] = cost("other_fuel")
+    if owned:
+        amounts[housing.INSURANCE] = cost("insurance", tenure)
+    for k, amount in amounts.items():
+        bills[k] = _assume(amount, "bracket of a home in the state")
 
 
 def _assets(home, people, a):
@@ -622,9 +672,15 @@ def _record(rows, a, rng):
             f[family.CARE] = _assume(
                 amount, "split SPM childcare among claimed children under 13"
             )
-    _insurance(h, people, facts, a, rng)
-    subsidy = people[h.people[0]].get("SPM_CAPHOUSESUB", 0)
-    _housing(h, rows["household"], spm, subsidy, home, bills, facts, taxes, a, rng)
+    deposits = {
+        p: _money(returns[m].get("health_savings_account_ald", 0))
+        for m in returns
+        for p in m
+        if people[p]["tax_unit_role_input"] == "HEAD"
+    }
+    _insurance(h, people, facts, deposits, a, rng)
+    first = people[h.people[0]]
+    _housing(h, rows["household"], spm, first, home, bills, facts, taxes, a, rng)
     _assets(home, facts, a)
     groups = {
         "household": {(): home},

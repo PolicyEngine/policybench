@@ -32,7 +32,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/draw_homes_v2.py"
 spec = importlib.util.spec_from_file_location("draw_homes", SCRIPT)
 script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(script)
-A = load_assumptions()
+INVENTED = Path(__file__).parent / "data" / "home_assumptions_v2.json"
+A = load_assumptions(INVENTED)
 UNSUPPORTED = (
     "is_pregnant",
     "farm_operations_income",
@@ -394,6 +395,8 @@ def test_store(tmp_path, monkeypatch, capsys):
         str(write_zips(tmp_path / "zips")),
         "--pool",
         "4",
+        "--assumptions",
+        str(INVENTED),
     ]
     for change, reason in (
         ({0: str(tmp_path / "missing")}, "missing input"),
@@ -475,8 +478,9 @@ def test_store(tmp_path, monkeypatch, capsys):
 
 
 def test_metadata_and_lightweight_growth(tmp_path, monkeypatch):
-    entries = json.loads(ASSUMPTIONS.read_text())
+    entries = json.loads(INVENTED.read_text())
     assert all(item["source"] == "invented for the tests" for item in entries.values())
+    assert load_assumptions(ASSUMPTIONS, production=True).keys() == entries.keys()
     source = tmp_path / "growth.h5"
     data = rows(person(**WAGES, person_household_id=1, person_spm_unit_id=1))
     data["spm_unit"][0].update(
@@ -519,7 +523,7 @@ def test_names_and_savings():
         person(2, 8, 5, "DEPENDENT", parent_1_id=1, NOW_GRP=1),
         person(3, 6, 5, "DEPENDENT", parent_1_id=1, NOW_GRP=1),
     )
-    a = A | {"high_deductible": 1, "savings": A["savings"] | {"chance": 1}, "pretax": 1}
+    a = A | {"high_deductible": 1, "saves": 1, "pretax": 1}
     h = record(data, a, random.Random(1))
     first = names(h, random.Random(1))
     assert len(set(first.values())) == 3
@@ -637,8 +641,8 @@ def arguments(output, **changes):
     exclude = output / "excluded"
     exclude.write_text("")
     given = dict(
-        file=ASSUMPTIONS,
-        assumptions=ASSUMPTIONS,
+        file=INVENTED,
+        assumptions=INVENTED,
         year=2026,
         output=output,
         exclude=exclude,
@@ -837,6 +841,7 @@ def test_an_owner_without_property_tax():
     data["household"]["H_TENURE"] = 1
     _, people = complete(data)
     assert people["1"]["primary_residence_value"] == 300000
+    assert people["1"]["real_estate_taxes"] == 3000
     data["household"]["H_TENURE"] = 3
     data["person"][0]["real_estate_taxes"] = 900
     _, people = complete(data)
@@ -849,11 +854,113 @@ def test_a_partnership_that_sells_a_service():
         record(rows(law), A, random.Random(3))
 
 
-@pytest.mark.parametrize("tenure, cost", [(1, 1500), (2, 0)])
-def test_insurance_on_the_home(tenure, cost):
-    data = rows(person(real_estate_taxes=2000 if tenure == 1 else 0))
-    data["household"]["H_TENURE"] = tenure
-    if tenure == 2:
-        data["person"][0]["pre_subsidy_rent"] = 9000
-    h, _ = complete(data)
-    assert unit_facts(h, "spm_unit")[h.people]["homeowners_insurance"] == cost
+@pytest.mark.parametrize("status", [1, 2])
+def test_the_survey_says_who_has_a_mortgage(status):
+    data = rows(person(SPM_TENMORTSTATUS=status))
+    data["household"]["H_TENURE"] = 1
+    h, people = complete(data)
+    home, bills = (unit_facts(h, unit) for unit in ("household", "spm_unit"))
+    loan = unit_facts(h, "tax_unit")[h.people]
+    if status == 1:
+        assert home[()]["tenure"] == "OWNED_WITH_MORTGAGE"
+        assert loan["first_home_mortgage_balance"] == 150000
+        assert loan["first_home_mortgage_origination_year"] == 2018
+        assert people["1"]["home_mortgage_interest"] == 6000
+        # 264 months are left at 4% a year: 150,000 x 0.04 / (1 - (1 + 0.04/12)^-264).
+        assert bills[h.people]["mortgage_payments"] == 10263
+        assert 1500 <= bills[h.people]["homeowners_insurance"] <= 1509
+    else:
+        assert home[()]["tenure"] == "OWNED_OUTRIGHT"
+        assert not loan["first_home_mortgage_balance"]
+        assert not bills[h.people]["mortgage_payments"]
+        assert 2500 <= bills[h.people]["homeowners_insurance"] <= 2509
+
+
+def test_a_tenant_without_a_mortgage():
+    data = rows(person(pre_subsidy_rent=9000, home_mortgage_interest=900))
+    data["household"]["H_TENURE"] = 2
+    data["tax_unit"][0].update(
+        first_home_mortgage_balance=100000, first_home_mortgage_origination_year=2016
+    )
+    h, people = complete(data)
+    assert people["1"]["home_mortgage_interest"] == 0
+    assert not unit_facts(h, "tax_unit")[h.people]["first_home_mortgage_balance"]
+    assert not unit_facts(h, "spm_unit")[h.people]["homeowners_insurance"]
+
+
+def test_bills_come_from_the_brackets():
+    fuels = {"ELECTRICITY": None, "NATURAL_GAS": "gas_expense", "WOOD": "wood_expense"}
+    for fuel, key in fuels.items():
+        a = A | {"heating": {"default": {fuel: 1}}, "included": 0}
+        h = record(rows(), a, random.Random(3))
+        bills = unit_facts(h, "spm_unit")[h.people]
+        assert 12 * 50 <= bills["pre_subsidy_electricity_expense"] <= 12 * 69
+        assert bills["water_expense"] + bills["sewage_expense"] in (0, *range(300, 310))
+        assert (bills["phone_expense"], bills["trash_expense"]) == (500, 80)
+        for other in ("gas_expense", "wood_expense", "bottled_gas_expense"):
+            assert bool(bills[other]) == (other == key)
+
+
+@pytest.mark.parametrize(
+    "facts, saved",
+    [
+        (dict(NOW_DIR=1), 900),
+        (dict(NOW_DIR=1, health=99999), 4000),
+        (dict(NOW_DIR=1, health=99999, age=56), 4500),
+        ({}, 0),
+        (dict(NOW_DIR=1, age=70), 0),
+    ],
+)
+def test_health_savings_on_the_return(facts, saved):
+    facts = dict(facts)
+    amount = facts.pop("health", 900)
+    data = rows(person(**facts))
+    data["tax_unit"][0]["health_savings_account_ald"] = amount
+    _, people = complete(data)
+    assert people["1"]["health_savings_account_deposits"] == saved
+    assert people["1"]["high_deductible_plan"] == bool(saved)
+
+
+@pytest.mark.parametrize("code, kind", [(105, "observed"), (0, "assumed")])
+def test_a_tipped_job(code, kind):
+    data = rows(person(**WAGES, tip_income=700, treasury_tipped_occupation_code=code))
+    h, people = complete(data)
+    assert h.facts["person", ("1",), "tipped_occupation"].kind == kind
+    if code:
+        assert people["1"]["tipped_occupation"] == "cook in a restaurant"
+
+
+def test_floors_name_every_question():
+    assumed = load_assumptions(ASSUMPTIONS, production=True)
+    names = {question.name for question in script.ANSWERS}
+    assert assumed["floors"].keys() == names
+    assert all(0 < n <= 120 for n in assumed["floors"].values())
+
+
+def test_every_state_has_real_shares():
+    from policybench.household_facts_v2 import STATES
+
+    real = load_assumptions(ASSUMPTIONS, production=True)
+    tables = [v for v in real.values() if isinstance(v, dict) and "WY" in v]
+    assert len(tables) == 9
+    for table in tables:
+        assert table.keys() == set(STATES)
+    for key, brackets in real["brackets"].items():
+        assert all(low <= high for low, high in brackets)
+        for row in real[key].values():
+            for shares in row.values() if isinstance(row, dict) else [row]:
+                assert len(shares) == len(brackets)
+                assert sum(shares) == pytest.approx(1, abs=0.001)
+    for state in ("CO", "HI", "TX", "VT"):
+        data = rows()
+        data["household"].update(
+            {
+                "CO": {},
+                "HI": dict(state_fips=15, county_fips="15003", place_fips=""),
+                "TX": dict(state_fips=48, county_fips="48453", place_fips=""),
+                "VT": dict(state_fips=50, county_fips="50023", place_fips=""),
+            }[state]
+        )
+        tables = {k: A[k] for k in ("state_income_tax", "medicare_part_b_premium")}
+        for seed in range(5):
+            assert record(data, real | tables, random.Random(seed)).state == state
