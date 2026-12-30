@@ -66,9 +66,9 @@ LINES = {
     "owns more than two percent.",
     WORKS: "{n} worked more than 500 hours in each listed partnership or corporation.",
     RENT: "{n} {result} renting out property.",
-    WAGES: "{n}'s share of the wages that these businesses paid to workers was {a}.",
-    PROPERTY: "{n}'s share of the original cost of business equipment and buildings "
-    "was {a}.",
+    WAGES: "{n}'s share of the wages that this business paid to workers was {a}.",
+    PROPERTY: "{n}'s share of the original cost of this business's equipment and "
+    "buildings was {a}.",
     MISC: "{n} received {a} from {miscellaneous_income_source}.",
 }
 
@@ -189,6 +189,12 @@ def problems(h) -> list[str]:
         ):
             if row.get(key) and not any(row.get(k) for k in sources):
                 errors.append(f"{person} needs {' or '.join(sources)} for {key}.")
+        # Section 199A limits the deduction for each business by its own wages and
+        # property. The record has one amount for all of them.
+        many = sum(bool(row.get(k)) for k in (OWN, PARTNER, COMPANY, RENT)) > 1
+        for key in (WAGES, PROPERTY):
+            if many and row.get(key):
+                errors.append(f"{person} has {key} for more than one business.")
     return errors
 
 
