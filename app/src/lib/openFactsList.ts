@@ -141,3 +141,12 @@ export function matchingFacts(filter: OpenFactsFilter): ListedFact[] {
       words.every((word) => searched.get(fact.slug)!.includes(word)),
   );
 }
+
+/** Whether a filter hides the fact or the whole subject of that name. */
+export function hides(filter: OpenFactsFilter, slug: string): boolean {
+  const facts =
+    openFactsList.sections.find((section) => section.slug === slug)?.facts ??
+    listedFacts.filter((fact) => fact.slug === slug);
+  const shown = matchingFacts(filter);
+  return facts.length > 0 && !facts.some((fact) => shown.includes(fact));
+}

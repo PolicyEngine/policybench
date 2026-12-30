@@ -9,6 +9,7 @@ import {
   NO_FILTER,
   OPEN_FACTS_PATH,
   filterFrom,
+  hides,
   listedFacts,
   listedHouseholds,
   matchingFacts,
@@ -150,6 +151,25 @@ describe("the list of open facts", () => {
       filter: NO_FILTER,
       unknown: "999",
     });
+  });
+
+  test("a filter hides an entry, or a subject once all its entries are hidden", () => {
+    const filter = { ...NO_FILTER, household: "076", query: "premium" };
+    const shown = matchingFacts(filter);
+    expect(hides(filter, "whether-a-single-parent-files-as-head-of-household")).toBe(true);
+    expect(hides(filter, "who-paid-the-employer-health-premium")).toBe(false);
+    for (const { slug, facts } of openFactsList.sections) {
+      expect(hides(filter, slug)).toBe(!facts.some((fact) => shown.includes(fact)));
+      expect(hides(NO_FILTER, slug)).toBe(false);
+    }
+    // A name of something else on the page, or of nothing.
+    for (const name of ["", "how-to-read-the-list", "no-such-name"]) {
+      expect(hides(filter, name)).toBe(false);
+    }
+    // The address holds each name as it is.
+    for (const { slug } of [...openFactsList.sections, ...listedFacts]) {
+      expect(slug).toMatch(/^[a-z0-9_-]+$/);
+    }
   });
 
   test("the fields wait for the page's code, and say so without it", () => {

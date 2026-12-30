@@ -3,8 +3,10 @@
 import Link from "next/link";
 import {
   Fragment,
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type MouseEvent,
@@ -14,6 +16,7 @@ import { flushSync } from "react-dom";
 import {
   NO_FILTER,
   filterFrom,
+  hides,
   householdHref,
   listedFacts,
   listedHouseholds,
@@ -121,39 +124,84 @@ function Fact({ fact, hidden }: { fact: ListedFact; hidden: boolean }) {
 
 const never = () => () => {};
 
+/**
+ * Goes to an entry and stays there while the browser settles. Back and Forward make
+ * it restore a position of its own a moment later, measured on the list as it was.
+ * Whatever the reader does next ends the hold.
+ */
+function goTo(target: HTMLElement) {
+  const place = () => target.scrollIntoView({ behavior: "instant" });
+  target.focus({ preventScroll: true });
+  place();
+  const hold = new AbortController();
+  const { signal } = hold;
+  window.addEventListener("scroll", place, { signal });
+  for (const act of ["wheel", "touchstart", "pointerdown", "keydown", "popstate"]) {
+    window.addEventListener(act, () => hold.abort(), { signal, passive: true });
+  }
+  window.setTimeout(() => hold.abort(), 400);
+}
+
 export default function OpenFactsList() {
   // The fields do nothing until the page's code runs.
   const ready = useSyncExternalStore(never, () => true, () => false);
   const [filter, setFilter] = useState<OpenFactsFilter>(NO_FILTER);
   const [unknown, setUnknown] = useState("");
+  const current = useRef(filter);
   const shown = useMemo(
     () => new Set(matchingFacts(filter).map(({ slug }) => slug)),
     [filter],
   );
   const filtered = shown.size < listedFacts.length;
 
-  // The address holds the filter: on arrival, and after Back or Forward. The first
-  // read waits, so that the server's full list hydrates first.
+  // The address holds the filter and the entry to go to: on arrival, after Back or
+  // Forward, and after a link on the page. The first read waits, so that the server's
+  // full list hydrates first.
+  const follow = useCallback(() => {
+    const { pathname, search, hash } = window.location;
+    const { filter: asked, unknown: missing } = filterFrom(search);
+    const slug = hash.slice(1);
+    // An address that names an entry shows it, whatever its filter leaves out.
+    const hidden = hides(asked, slug);
+    if (hidden) window.history.replaceState(null, "", pathname + hash);
+    const next = hidden ? NO_FILTER : asked;
+    const changed = hidden || searchFor(next) !== searchFor(current.current);
+    current.current = next;
+    flushSync(() => {
+      setFilter(next);
+      setUnknown(hidden ? "" : missing);
+    });
+    // On an unchanged list the browser finds the place by itself.
+    const target = changed && slug ? document.getElementById(slug) : null;
+    if (target) goTo(target);
+  }, []);
   useEffect(() => {
-    const apply = () => {
-      const asked = filterFrom(window.location.search);
-      setFilter(asked.filter);
-      setUnknown(asked.unknown);
-    };
-    const timer = window.setTimeout(apply, 0);
-    window.addEventListener("popstate", apply);
+    const timer = window.setTimeout(follow, 0);
+    window.addEventListener("popstate", follow);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("popstate", apply);
+      window.removeEventListener("popstate", follow);
+    };
+  }, [follow]);
+
+  // The site scrolls smoothly, which takes seconds on a list this long, and Back
+  // can't interrupt it.
+  useEffect(() => {
+    const { style } = document.documentElement;
+    style.scrollBehavior = "auto";
+    return () => {
+      style.scrollBehavior = "";
     };
   }, []);
 
   const change = (update: Partial<OpenFactsFilter>) => {
     const next = { ...filter, ...update };
+    current.current = next;
     setFilter(next);
     setUnknown("");
     const { pathname, hash } = window.location;
-    window.history.replaceState(null, "", pathname + searchFor(next) + hash);
+    const entry = hides(next, hash.slice(1)) ? "" : hash;
+    window.history.replaceState(null, "", pathname + searchFor(next) + entry);
   };
 
   // A link to a fact that the filter hides has to show it first.
@@ -161,17 +209,12 @@ export default function OpenFactsList() {
     // Any other click opens the link elsewhere.
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const link = (event.target as Element).closest('a[href^="#"]');
-    const target = document.getElementById(
-      link?.getAttribute("href")?.slice(1) ?? "",
-    );
-    if (!target?.hidden) return;
+    const hash = link?.getAttribute("href");
+    if (!hash || !hides(filter, hash.slice(1))) return;
     // The browser would go there before the filter is off, so it's done here.
     event.preventDefault();
-    flushSync(() => setFilter(NO_FILTER));
-    const { pathname } = window.location;
-    window.history.pushState(null, "", `${pathname}#${target.id}`);
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ behavior: "instant" });
+    window.history.pushState(null, "", window.location.pathname + hash);
+    follow();
   };
 
   return (
@@ -250,8 +293,8 @@ export default function OpenFactsList() {
         </div>
         {unknown ? (
           <p className="mt-3 text-sm text-text">
-            There&apos;s no household {unknown} on this list, so every fact is
-            shown.
+            There&apos;s no household {unknown} on this list, so that filter is
+            off.
           </p>
         ) : null}
         {filter.household && filter.counts === "several" ? (
