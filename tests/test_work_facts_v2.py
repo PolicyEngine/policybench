@@ -227,7 +227,8 @@ CLAIMED = dict(JOB, age=17, employment_income=9000)
 def test_claimed(row, where, count):
     place = dict(where)
     h = home(JOB, row, state=place.pop("state", "VA"))
-    facts = dict(h.facts)
+    facts = {key: fact for key, fact in h.facts.items() if key[0] != "tax_unit"}
+    facts["tax_unit", ("a", "b"), work.TAX] = Fact(0, "assumed")
     facts |= {("household", (), k): Fact(v, "assumed") for k, v in place.items()}
     assert len(check(replace(h, facts=facts, dependent_of=(("b", "a"),)))) == count
 
