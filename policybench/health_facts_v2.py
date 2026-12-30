@@ -46,6 +46,7 @@ COVERAGE = {
     "other_means_tested": "a state health program for people with low income",
 }
 RISK = "is_wic_at_nutritional_risk"
+SEVERE = "is_severely_disabled"
 FACTS = (
     *(FactSpec(k, "person", "bool", "yes or no", "year") for k in (*FLAGS, PLAN)),
     FactSpec(MONTHS, "person", "count", "months", "year", 0),
@@ -88,6 +89,8 @@ ALWAYS = (
             "under_60_days_postpartum",
             "has_als",
             "meets_medicare_esrd_entitlement",
+            "has_health_coverage_other_than_chip",
+            "is_medicaid_1115_mec_adult",
             "ssi_lives_in_medical_treatment_facility",
             "ssi_medicaid_pays_majority_of_care",
             "ssi_temporary_institutionalization_applies",
@@ -115,6 +118,7 @@ PERSON = (
     *SOURCES.values(),
     "under_12_months_postpartum",
     RISK,
+    SEVERE,
     PAYROLL,
     DEDUCTION + "_person",
 )
@@ -250,6 +254,10 @@ def engine_inputs(h) -> dict[Key, Value]:
         for source, key in SOURCES.items():
             values[key] = row["other_coverage"] == source
         values[RISK] = person in risk
+        # Oregon counts whoever is blind, can't work or needs help every day.
+        values[SEVERE] = any(
+            row[key] for key in ("is_blind", PERMANENT, "is_incapable_of_self_care")
+        )
         values["under_12_months_postpartum"] = person in births
         values[PAYROLL] = float(row[PAYROLL])
         values[DEDUCTION + "_person"] = float(row[DEPOSITS])
