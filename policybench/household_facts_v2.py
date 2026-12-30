@@ -17,8 +17,8 @@ from . import (
     spending_facts_v2,
     work_facts_v2,
 )
+from .fact_spec_v2 import FROM_RECORD, FactSpec, Key, Value, listed, units
 from .fact_spec_v2 import Entity as Entity
-from .fact_spec_v2 import FactSpec, Key, Value, listed, units
 from .fact_spec_v2 import Kind as Kind
 
 Pair = tuple[str, str]
@@ -38,8 +38,12 @@ TOPICS = (
 
 def registry(topics) -> tuple[FactSpec, ...]:
     """The topics' facts in order. A fact and an engine input have one topic each."""
+    for topic in topics:
+        for name in ("FACTS", "ALWAYS", "INPUTS"):
+            if type(getattr(topic, name)) is not tuple:
+                raise TypeError(f"{topic.__name__}.{name} must be a tuple")
     facts = tuple(spec for topic in topics for spec in topic.FACTS)
-    inputs = [name for topic in topics for _, name in topic.INPUTS]
+    inputs = [*FROM_RECORD, *(name for topic in topics for _, name in topic.INPUTS)]
     inputs += [name for t in topics for _, found in t.ALWAYS for _, name in found]
     for what, names in (("fact", [spec.name for spec in facts]), ("input", inputs)):
         if twice := sorted({name for name in names if names.count(name) > 1}):
@@ -223,6 +227,10 @@ def check(h: Household, topics=None) -> list[str]:
                 if person not in seen:
                     seen.add(person)
                     pending.extend(links.get(person, ()))
+    claims = dict(h.dependent_of)
+    for person, filer in claims.items():
+        if person in spouses or filer in claims:
+            errors.append(f"{person} dependent_of {filer} isn't one plain return.")
 
     memberships = {}
     for (entity, members, name), fact in h.facts.items():
@@ -258,8 +266,10 @@ def check(h: Household, topics=None) -> list[str]:
 
 def engine_inputs(h: Household, topics=None) -> dict[Key, Value]:
     """What the topics give the engine, for a record without problems."""
+    topics = TOPICS if topics is None else tuple(topics)
+    registry(topics)
     inputs = {}
-    for topic in TOPICS if topics is None else topics:
+    for topic in topics:
         found = topic.engine_inputs(h)
         expected = {(e, unit, name) for e, name in topic.INPUTS for unit in units(h, e)}
         if wrong := found.keys() ^ expected:
