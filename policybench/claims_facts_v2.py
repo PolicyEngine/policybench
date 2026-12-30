@@ -73,9 +73,8 @@ ALWAYS = (
     ),
     Settled(
         "Apart from Medicare, nobody got any benefit that is asked about below before "
-        "2026, with one exception: adults who can't get SNAP for more than three "
-        "months in three years without enough work have none of those months left for "
-        "2026.",
+        "2026. But treat the three months in three years for which adults can get SNAP "
+        "without enough work as used up before 2026, whoever they are.",
         _all(
             "person",
             False,

@@ -188,6 +188,18 @@ def problems(h) -> list[str]:
     # These states pay less TANF to a family that shares its home with others.
     if h.state in ("KS", "SD") and _shares(people, returns):
         errors.append(f"{who} may share the home in the sense of {h.state}'s TANF.")
+    # Wyoming pays less TANF if nobody pays for the home, if somebody in it gets SSI,
+    # and to a parent under 18.
+    if h.state == "WY" and any(row.get("age", 99) < 19 for row in people.values()):
+        parents = {parent for parent, _ in h.parent_of}
+        if home["tenure"] == "NONE" or any(
+            row.get("age", 0) >= 65
+            or row.get("is_blind")
+            or row.get("meets_ssi_disability_criteria")
+            or (person in parents and row.get("age", 18) < 18)
+            for person, row in people.items()
+        ):
+            errors.append(f"{who} may get less of WY's TANF.")
     rented = home["tenure"] == "RENTED"
     owned = home["tenure"].startswith("OWNED")
     mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"

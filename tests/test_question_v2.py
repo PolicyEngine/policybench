@@ -208,8 +208,6 @@ SOME = {
     "spouse_death_year",
     "sstb_self_employment_activity",
     "tipped_occupation",
-    "unemployment_compensation_months",
-    "unemployment_compensation_start_month",
 }
 PLACES = {
     "CO": ("08069", "27425", "80521"),
@@ -320,8 +318,6 @@ def owners_and_student():
         dict(age=52, is_female=True, marital_history="married")
         | dict(employment_income=90000, weekly_hours_worked=45, weeks_worked=40)
         | dict(weeks_unemployed=10, unemployment_compensation=4000)
-        | dict(unemployment_compensation_start_month=2)
-        | dict(unemployment_compensation_months=3)
         | dict(tip_income=5000, tipped_occupation="barista", is_paid_hourly=True)
         | dict(fsla_overtime_premium=900, primary_residence_value=400000)
         | dict(real_estate_taxes=6000, home_mortgage_interest=9000)
