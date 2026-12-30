@@ -19,11 +19,6 @@ PAYROLL = "health_savings_account_payroll_contributions"
 DEPOSITS = "health_savings_account_deposits"
 DEDUCTION = "health_savings_account_ald"
 PLAN = "high_deductible_plan"
-PRETAX = (
-    PAYROLL,
-    "pre_tax_health_insurance_premiums",
-    "traditional_401k_contributions",
-)
 FLAGS = {
     "is_blind": "is legally blind",
     "is_disabled": "has a condition that limits daily activities",
@@ -164,10 +159,9 @@ def _faces_work_rule(h, person) -> bool:
     row = people[person]
     if h.state not in EARLY or not 19 <= row.get("age", 0) < 65:
         return False
-    # 80 hours a month, or pay of 80 hours at the federal minimum wage of $7.25.
+    # 80 hours a month. Pay of 80 hours at the minimum wage is enough too, but the
+    # test counts the income of the return after its deductions, so it isn't used.
     works = row.get("weekly_hours_worked", 0) * row.get("weeks_worked", 0) >= 80 * 12
-    pay = row.get("employment_income", 0) - sum(row.get(key, 0) for key in PRETAX)
-    works |= pay >= 80 * 7.25 * 12
     student = row.get("schooling") in (
         "college full time",
         "college at least half time",

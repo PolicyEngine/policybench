@@ -81,7 +81,7 @@ ALWAYS = (
         about=some(WEEKS),
     ),
     Settled(
-        "Weeks spent looking for a job were spread evenly over the year.",
+        "Every month had the same share of the weeks spent looking for a job.",
         about=some(LOOKING),
     ),
     Settled(

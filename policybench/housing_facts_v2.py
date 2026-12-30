@@ -188,11 +188,16 @@ def problems(h) -> list[str]:
     # These states pay less TANF to a family that shares its home with others.
     if h.state in ("KS", "SD") and _shares(people, returns):
         errors.append(f"{who} may share the home in the sense of {h.state}'s TANF.")
+    rented = home["tenure"] == "RENTED"
+    owned = home["tenure"].startswith("OWNED")
+    mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"
+    rent = sum(row[RENT] for row in people.values())
     # Wyoming pays less TANF if nobody pays for the home, if somebody in it gets SSI,
-    # and to a parent under 18.
+    # and to a parent under 18. Bills for power or water may not count.
     if h.state == "WY" and any(row.get("age", 99) < 19 for row in people.values()):
         parents = {parent for parent, _ in h.parent_of}
-        if home["tenure"] == "NONE" or any(
+        taxed = any(row[TAX] for row in people.values())
+        if not (rent or mortgage or taxed or bills[INSURANCE]) or any(
             row.get("age", 0) >= 65
             or row.get("is_blind")
             or row.get("meets_ssi_disability_criteria")
@@ -200,10 +205,6 @@ def problems(h) -> list[str]:
             for person, row in people.items()
         ):
             errors.append(f"{who} may get less of WY's TANF.")
-    rented = home["tenure"] == "RENTED"
-    owned = home["tenure"].startswith("OWNED")
-    mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"
-    rent = sum(row[RENT] for row in people.values())
     equity = home.get("household_other_real_estate_equity", 1)
     if any(row[LOANS["second"][0]] for row in returns.values()) and not equity:
         errors.append(f"{who} needs other real estate for a second home.")
