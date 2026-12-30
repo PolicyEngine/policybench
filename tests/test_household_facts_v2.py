@@ -1,0 +1,339 @@
+import json
+import subprocess
+import sys
+from dataclasses import FrozenInstanceError, replace
+from datetime import date
+from decimal import Decimal, localcontext
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from policybench.household_facts_v2 import SPECS, Fact, Household, check
+from policybench.prompt_contract_v2 import canonical_household, question_id, value_text
+
+PEOPLE = ("zoe", "ben", "amy")
+OUTPUTS = ("b", "a", "c")
+
+
+def person(name, who="zoe"):
+    return "person", (who,), name
+
+
+def assumed(value):
+    return Fact(value, "assumed")
+
+
+FACTS = {
+    person("student", "amy"): assumed(True),
+    person("wages"): Fact(41600, "observed", "example"),
+    person("age"): Fact(36, "imputed", "example"),
+    ("household", (), "rent"): assumed(800),
+    ("couple", PEOPLE[:2], "marriage_date"): assumed(date(2010, 5, 1)),
+    ("tax_unit", PEOPLE, "files"): assumed(True),
+    ("spm_unit", PEOPLE, "savings_rate"): assumed(0.125),
+}
+
+
+def home(facts=FACTS):
+    return Household(
+        "sample",
+        "CA",
+        2025,
+        PEOPLE,
+        facts,
+        parent_of=(("zoe", "amy"),),
+        married_to=(("zoe", "ben"),),
+        dependent_of=(("amy", "zoe"),),
+    )
+
+
+def identity(h, outputs=OUTPUTS):
+    return question_id(h, "example", outputs, "json")
+
+
+@given(st.permutations(tuple(FACTS)))
+def test_registry_order(keys):
+    h = home({k: FACTS[k] for k in keys})
+    assert [k for k in h.facts if k[0] == "person"] == [
+        person("age"),
+        person("wages"),
+        person("student", "amy"),
+    ]
+    assert json.dumps(canonical_household(h), default=str) == json.dumps(
+        canonical_household(home()), default=str
+    )
+    assert identity(h) == identity(home())
+
+
+@given(
+    st.integers(0, 125).filter(lambda n: n != 36),
+    st.sampled_from(tuple(FACTS)),
+    st.permutations(PEOPLE),
+    st.permutations(OUTPUTS),
+)
+def test_identity_changes(age, key, people, outputs):
+    h = home()
+    original = identity(h)
+    assert not check(h)
+    changed = home({**FACTS, person("age"): replace(FACTS[person("age")], value=age)})
+    assert not check(changed)
+    assert identity(changed) != original
+    assert identity(home({k: v for k, v in FACTS.items() if k != key})) != original
+    reordered = identity(replace(h, people=people))
+    assert (reordered == original) == (tuple(people) == PEOPLE)
+    assert (identity(h, outputs) == original) == (tuple(outputs) == OUTPUTS)
+    name = key[-1]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(SPECS, name, replace(SPECS[name], unit="different"))
+        assert identity(h) != original
+
+
+def test_other_identity_inputs():
+    h = home()
+    assert len(identity(h)) == 64
+    assert question_id(h, "changed", OUTPUTS, "json") != identity(h)
+    assert question_id(h, "example", OUTPUTS, "csv") != identity(h)
+    assert identity(replace(h, parent_of=())) != identity(h)
+    assert identity(replace(h, year=2024)) != identity(h)
+    assert identity(replace(h, state="NY")) != identity(h)
+    assert identity(replace(h, id="other")) != identity(h)
+    changed = replace(FACTS[person("age")], source="other")
+    assert identity(home({**FACTS, person("age"): changed})) != identity(h)
+
+
+@given(
+    st.decimals(-(10**20), 10**20, places=5),
+    st.sampled_from(("profit", "hourly_wage")),
+)
+def test_money_round_trip(amount, name):
+    key = person(name)
+    if name == "hourly_wage":
+        amount = abs(amount)
+    with localcontext() as context:
+        context.prec = 5
+        h = home({key: assumed(amount)})
+        assert not check(h)
+        value = h.facts[key].value
+        text = value_text(SPECS[name], value)
+        assert text.startswith("-$" if value < 0 else "$")
+        assert Decimal(text.replace("$", "", 1).replace(",", "")) == value
+        assert value.as_tuple().exponent == (-2 if SPECS[name].cents else 0)
+
+
+def test_halves_away_from_zero():
+    h = home(
+        {
+            person("profit"): assumed(-10.5),
+            person("wages"): assumed(10.5),
+            person("hourly_wage"): assumed(2.675),
+        }
+    )
+    assert h.facts[person("profit")].value == -11
+    assert h.facts[person("wages")].value == 11
+    assert h.facts[person("hourly_wage")].value == Decimal("2.68")
+
+
+def test_value_text_never_rounds():
+    assert value_text(SPECS["wages"], 41600) == "$41,600"
+    with pytest.raises(ValueError):
+        value_text(SPECS["hourly_wage"], Decimal("3.125"))
+    assert value_text(SPECS["hours"], 37.125) == "37.125 hours"
+    assert value_text(SPECS["savings_rate"], 0.012345) == "1.2345%"
+    assert value_text(SPECS["birth_date"], date(2000, 2, 1)) == "2000-02-01"
+    assert value_text(SPECS["age"], 3) == "3"
+    assert value_text(SPECS["student"], True) == "yes"
+    assert value_text(SPECS["student"], False) == "no"
+
+
+def test_missing_zero_and_no():
+    h = home({person("age"): assumed(0), person("student"): assumed(False)})
+    assert not check(h)
+    assert type(h.facts[person("age")].value) is int
+    assert h.facts[person("age")].value == 0
+    assert h.facts[person("student")].value is False
+    assert h.facts.get(person("wages")) is None
+    with pytest.raises(KeyError):
+        h.facts[person("wages")]
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("age", True),
+        ("age", 2.0),
+        ("age", "5"),
+        ("age", 126),
+        ("hours", False),
+        ("hours", 169),
+        ("hours", float("inf")),
+        ("wages", float("nan")),
+        ("wages", Decimal("-Infinity")),
+        ("wages", -0.01),
+        ("wages", True),
+        ("arrival_year", 0),
+        ("student", 1),
+        ("birth_date", "2000-02-01"),
+        ("occupation", " "),
+        ("tenure", "other"),
+        ("savings_rate", 1.1),
+    ],
+)
+def test_refused_values(name, value):
+    key = next((k for k in FACTS if k[-1] == name), person(name))
+    if name == "tenure":
+        key = ("household", (), name)
+    h = home({key: assumed(value)})
+    assert len(check(h)) == 1 and name in check(h)[0]
+    with pytest.raises(ValueError, match=name):
+        identity(h)
+    with pytest.raises(ValueError):
+        value_text(SPECS[name], value)
+
+
+@given(st.characters(categories=("Cc", "Zl", "Zp")))
+def test_single_line(char):
+    text = f"before{char}after"
+    with pytest.raises(ValueError):
+        Fact(1, "observed", text)
+    assert check(home({person("occupation"): assumed(text)}))
+
+
+def test_provenance():
+    for kind in ("observed", "imputed"):
+        for source in (None, "", " ", 1):
+            with pytest.raises(ValueError):
+                Fact(1, kind, source)
+    for value, kind in [(1, "unknown"), (None, "assumed"), (1, "guess")]:
+        with pytest.raises(ValueError):
+            Fact(value, kind)
+    with pytest.raises(TypeError):
+        assumed([])
+
+
+@given(st.integers(-1000, -1))
+def test_all_problems(age):
+    h = home(
+        {
+            person("age"): assumed(age),
+            person("rent"): assumed(0),
+            person("missing"): assumed(0),
+            person("student"): Fact(None, "unknown", "missing"),
+            person("hours", "sam"): assumed(10),
+        }
+    )
+    errors = check(h)
+    assert len(errors) == 5
+    for _, (who,), name in h.facts:
+        assert any(who in error and name in error for error in errors)
+    with pytest.raises(ValueError):
+        identity(h)
+
+
+def test_relationships():
+    h = home()
+    for change in (
+        dict(people=("zoe", "zoe")),
+        dict(parent_of=[("amy", "sam")]),
+        dict(parent_of=[("amy", "ben"), ("ben", "amy")]),
+        dict(married_to=[("zoe", "zoe")]),
+        dict(married_to=[*h.married_to, ("amy", "ben")]),
+        dict(dependent_of=[("amy", "amy")]),
+        dict(dependent_of=[("amy", "ben"), ("amy", "zoe")]),
+        dict(dependent_of=[("amy", "ben"), ("ben", "amy")]),
+        dict(dependent_of=[("zoe", "ben")]),
+    ):
+        assert check(replace(h, **change))
+    assert identity(replace(h, married_to=[("ben", "zoe")])) == identity(h)
+
+
+def test_immutable():
+    facts, people, parents = dict(FACTS), list(PEOPLE), [["zoe", "amy"]]
+    h = replace(home(), facts=facts, people=people, parent_of=parents)
+    facts.clear()
+    people.clear()
+    parents[0].clear()
+    assert h == home()
+    with pytest.raises(TypeError):
+        h.facts[person("age")] = assumed(12)
+    with pytest.raises(FrozenInstanceError):
+        h.facts[person("age")].value = 12
+
+
+def test_light_imports():
+    code = """
+import sys
+import policybench.household_facts_v2
+import policybench.prompt_contract_v2
+assert not {"policyengine_us", "litellm"}.intersection(sys.modules)
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_loss_text():
+    assert value_text(SPECS["profit"], -11) == "-$11"
+
+
+@pytest.mark.parametrize("key", [person("hours"), ("spm_unit", PEOPLE, "savings_rate")])
+@given(data=st.data(), zeros=st.integers(1, 6))
+def test_equal_numeric_forms(key, data, zeros):
+    spec = SPECS[key[-1]]
+    number = data.draw(
+        st.one_of(
+            st.integers(0, spec.maximum).map(Decimal),
+            st.decimals(0, spec.maximum, places=5),
+        )
+    )
+    padded = Decimal(f"{number:.5f}" + "0" * zeros)
+    forms = [number, padded, float(number)]
+    if number == int(number):
+        forms.append(int(number))
+    baseline = home({key: assumed(number)})
+    stored = baseline.facts[key].value
+    assert isinstance(stored, Decimal) and stored == number
+    for value in forms:
+        h = home({key: assumed(value)})
+        assert h.facts[key].value.as_tuple() == stored.as_tuple()
+        assert value_text(spec, value) == value_text(spec, number)
+        assert identity(h) == identity(baseline)
+
+
+def test_plain_numeric_text():
+    assert value_text(SPECS["hours"], 40.0) == "40 hours"
+    assert value_text(SPECS["hours"], 0.00001) == "0.00001 hours"
+    assert value_text(SPECS["savings_rate"], Decimal("0.070")) == "7%"
+    assert value_text(SPECS["savings_rate"], -0.0) == "0%"
+
+
+def test_money_units():
+    assert value_text(SPECS["wages"], 41600.0) == "$41,600"
+    assert value_text(SPECS["hourly_wage"], Decimal("3.100")) == "$3.10"
+    assert value_text(SPECS["hourly_wage"], 3) == "$3.00"
+    with pytest.raises(ValueError):
+        value_text(SPECS["profit"], -11.5)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"minimum": 1}, {"maximum": 100000}, {"cents": True}, {"choices": ("x",)}],
+)
+def test_identity_ignores_validation_metadata(monkeypatch, change):
+    h = home()
+    original = identity(h)
+    monkeypatch.setitem(SPECS, "wages", replace(SPECS["wages"], **change))
+    assert identity(h) == original
+
+
+@pytest.mark.parametrize(
+    "entity,first,second",
+    [
+        ("tax_unit", "files", "donations"),
+        ("spm_unit", "savings_rate", "food"),
+    ],
+)
+def test_unit_membership(entity, first, second):
+    facts = {(entity, PEOPLE[:2], first): FACTS[entity, PEOPLE, first]}
+    for members in (("ben", "zoe"), ("amy",)):
+        assert not check(home({**facts, (entity, members, second): assumed(10)}))
+    errors = check(home({**facts, (entity, ("ben",), second): assumed(10)}))
+    assert any(entity in error and "ben" in error for error in errors)
