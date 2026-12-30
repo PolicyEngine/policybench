@@ -105,6 +105,9 @@ ALWAYS = (
         | {("person", "current_pregnancies"): 0},
     ),
 )
+# They ask new applicants for Medicaid to work from 2026, a year before the country. The
+# text doesn't say who applies when.
+EARLY = ("IA", "MT", "NE")
 DIRECT = (*(k for k in FLAGS if k != "is_tribal_member"), MONTHS)
 SOURCES = {
     k: f"has_{k}_coverage_at_interview"
@@ -150,6 +153,24 @@ def _at_risk(h):
     ]
 
 
+def _faces_work_rule(h, person) -> bool:
+    """Whether a new applicant's Medicaid could depend on hours or an exemption."""
+    people = person_facts(h)
+    row = people[person]
+    if h.state not in EARLY or not 19 <= row.get("age", 0) < 65:
+        return False
+    works = row.get("weekly_hours_worked", 0) >= 20 and row.get("weeks_worked", 0) >= 50
+    student = row.get("schooling") in (
+        "college full time",
+        "college at least half time",
+    )
+    exempt = row.get("is_blind") or row.get(SSI) or row.get(MONTHS, 0) >= 24
+    unit = next(members for members in units(h, "tax_unit") if person in members)
+    claimed = {child for child, _ in h.dependent_of}
+    child = any(p in claimed and people[p].get("age", 99) <= 13 for p in unit)
+    return not (works or student or exempt or child and person not in claimed)
+
+
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     people = person_facts(h)
@@ -158,6 +179,8 @@ def problems(h) -> list[str]:
     if len(set(babies)) != len(babies):
         errors.append("Two women are parents of the same baby.")
     for person, row in people.items():
+        if _faces_work_rule(h, person):
+            errors.append(f"{person} may face {h.state}'s work rule for Medicaid.")
         age = row.get("age")
         if row.get("is_female") is False or (age is not None and not 12 <= age <= 55):
             for key, active in (
