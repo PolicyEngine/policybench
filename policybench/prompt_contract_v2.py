@@ -5,7 +5,15 @@ import json
 from dataclasses import asdict
 from decimal import Decimal
 
-from .household_facts_v2 import SPECS, FactSpec, Household, Value, check, value_error
+from .household_facts_v2 import (
+    SPECS,
+    FactSpec,
+    Household,
+    Value,
+    _canonical_decimal,
+    check,
+    value_error,
+)
 
 VERSION = "policybench-us-v2.0"
 
@@ -20,11 +28,11 @@ def value_text(spec: FactSpec, value: Value) -> str:
     if spec.kind == "bool":
         return "yes" if value else "no"
     if spec.kind == "rate":
-        sign, digits, exponent = Decimal(str(value)).as_tuple()
+        sign, digits, exponent = _canonical_decimal(value).as_tuple()
         percent = Decimal((sign, digits, exponent + 2))
         return f"{percent:f}%"
     if spec.kind == "hours":
-        return f"{value} hours"
+        return f"{_canonical_decimal(value):f} hours"
     return str(value)
 
 

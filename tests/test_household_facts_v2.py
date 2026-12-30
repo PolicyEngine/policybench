@@ -271,3 +271,34 @@ assert not {"policyengine_us", "litellm"}.intersection(sys.modules)
 
 def test_loss_text():
     assert value_text(SPECS["profit"], -11) == "-$11"
+
+
+@pytest.mark.parametrize("key", [person("hours"), ("spm_unit", PEOPLE, "savings_rate")])
+@given(data=st.data(), zeros=st.integers(1, 6))
+def test_equal_numeric_forms(key, data, zeros):
+    spec = SPECS[key[-1]]
+    number = data.draw(
+        st.one_of(
+            st.integers(0, spec.maximum).map(Decimal),
+            st.decimals(0, spec.maximum, places=5),
+        )
+    )
+    padded = Decimal(f"{number:.5f}" + "0" * zeros)
+    forms = [number, padded, float(number)]
+    if number == int(number):
+        forms.append(int(number))
+    baseline = home({key: assumed(number)})
+    stored = baseline.facts[key].value
+    assert isinstance(stored, Decimal) and stored == number
+    for value in forms:
+        h = home({key: assumed(value)})
+        assert h.facts[key].value.as_tuple() == stored.as_tuple()
+        assert value_text(spec, value) == value_text(spec, number)
+        assert identity(h) == identity(baseline)
+
+
+def test_plain_numeric_text():
+    assert value_text(SPECS["hours"], 40.0) == "40 hours"
+    assert value_text(SPECS["hours"], 0.00001) == "0.00001 hours"
+    assert value_text(SPECS["savings_rate"], Decimal("0.070")) == "7%"
+    assert value_text(SPECS["savings_rate"], -0.0) == "0%"

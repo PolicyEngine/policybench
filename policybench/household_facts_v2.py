@@ -99,9 +99,22 @@ def value_error(spec: FactSpec, value: Value) -> str | None:
     return None
 
 
+def _canonical_decimal(value):
+    number = Decimal(str(value))
+    if not number:
+        return Decimal(0)
+    # Decimal.normalize() can round to the active context's precision.
+    text = format(number, "f")
+    return Decimal(text.rstrip("0").rstrip(".") if "." in text else text)
+
+
 def _prepare(name, fact):
     spec = SPECS.get(name)
-    if spec and spec.kind == "money" and not value_error(spec, fact.value):
+    if not spec or value_error(spec, fact.value):
+        return fact
+    if spec.kind in ("hours", "rate"):
+        return replace(fact, value=_canonical_decimal(fact.value))
+    if spec.kind == "money":
         amount = Decimal(str(fact.value))
         quantum = Decimal("0.01" if spec.cents else "1")
         # Nearest unit, with exact halves away from zero, independent of context.
