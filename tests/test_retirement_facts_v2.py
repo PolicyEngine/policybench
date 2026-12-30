@@ -84,14 +84,18 @@ def test_parent():
 def test_saver():
     h = home(
         row(ira_active_participant=True, roth_401k_contributions=1800),
-        row(veterans_benefits=6000, veterans_benefits_kind="pension", is_veteran=True),
+        row(
+            veterans_benefits=6000,
+            veterans_benefits_kind="disability",
+            is_veteran=True,
+        ),
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Ana put $1,800 into a Roth 401(k) for 2026.",
         "Ana took part in an employer's retirement plan in 2026.",
-        "Bo received $6,000 from the Department of Veterans Affairs as a pension "
-        "for low-income veterans.",
+        "Bo received $6,000 from the Department of Veterans Affairs as compensation "
+        "for a disability from military service.",
         "Bo is a veteran.",
         *CLOSE,
     ]
@@ -104,7 +108,7 @@ def test_one_change(spec):
     second = first | {key: 1 if spec.kind == "money" else not first[key]}
     if key in (topic.KIND, topic.VA):
         first.update(veterans_benefits=3, veterans_benefits_kind="disability")
-        second = first | {key: "pension" if key == topic.KIND else 4}
+        second = first | {key: "survivor" if key == topic.KIND else 4}
     a, b = home(first), home(second)
     assert not check(a) and not check(b)
     assert sentences(a, NAMES) != sentences(b, NAMES)
@@ -131,7 +135,6 @@ def test_amounts(amounts):
         (dict(age=61, social_security_retirement=1), topic.RETIRE),
         (dict(veterans_benefits=1), topic.KIND),
         (dict(veterans_benefits_kind="survivor"), topic.VA),
-        (dict(veterans_benefits=1, veterans_benefits_kind="pension"), topic.VETERAN),
         (dict(veterans_benefits=1, veterans_benefits_kind="disability"), topic.VETERAN),
         (dict(va_rated_totally_disabled=True), topic.TOTAL),
         (dict(roth_401k_contributions=1), topic.ACTIVE),
@@ -265,24 +268,7 @@ def test_income():
     assert sim.calculate("irs_gross_income", 2026)[0] == 6000.0000
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [
-        "disability",
-        pytest.param(
-            "pension",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason=(
-                    "SSA POMS SI 00830.302 B.1 treats needs-based veterans' pensions "
-                    "as unearned income without the $20 general exclusion. "
-                    "PolicyEngine-US 2.276.19 deducts $20 a month and returns $5,760."
-                ),
-            ),
-        ),
-        "survivor",
-    ],
-)
+@pytest.mark.parametrize("kind", ["disability", "survivor"])
 def test_veterans(kind):
     sim = simulation(
         row(
@@ -295,6 +281,4 @@ def test_veterans(kind):
     assert sim.calculate("irs_gross_income", 2026)[0] == 0.0000
     assert sim.calculate("snap_unearned_income", "2026-01")[0] == 500.0000
     assert sim.calculate("ssi_unearned_income", 2026)[0] == 6000.0000
-    assert sim.calculate("ssi_countable_income", "2026")[0] == (
-        6000.0000 if kind == "pension" else 5760.0000
-    )
+    assert sim.calculate("ssi_countable_income", "2026")[0] == 5760.0000

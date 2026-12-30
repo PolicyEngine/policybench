@@ -13,10 +13,11 @@ TOTAL = "va_rated_totally_disabled"
 ACTIVE = "ira_active_participant"
 IRA = ("traditional_ira_contributions", "roth_ira_contributions")
 PLAN = ("traditional_401k_contributions", "roth_401k_contributions")
+# No pension for low-income veterans. The engine takes $20 a month off it for SSI, and
+# SSA doesn't (secure.ssa.gov/poms.nsf/lnx/0500830302, section B.1).
 PAYMENTS = {
     "none": "",
     "disability": "compensation for a disability from military service",
-    "pension": "a pension for low-income veterans",
     "survivor": "survivor compensation as the {relation} of a disabled veteran",
 }
 AMOUNTS = {
@@ -132,7 +133,7 @@ def problems(h) -> list[str]:
         if kind is not None and bool(row[VA]) != (kind != "none"):
             errors.append(f"{person} has inconsistent {VA} and {KIND}.")
         if row.get(VETERAN) is False:
-            if kind in ("disability", "pension"):
+            if kind == "disability":
                 errors.append(f"{person} needs {VETERAN} for {KIND} {kind}.")
             if row.get(TOTAL):
                 errors.append(f"{person} needs {VETERAN} for {TOTAL}.")
@@ -207,7 +208,7 @@ def engine_inputs(h) -> dict[Key, Value]:
             ACTIVE: row[ACTIVE],
             **dict.fromkeys(RATINGS, row[TOTAL]),
             SERVICE: row[TOTAL] or row[KIND] == "disability",
-            PENSION: row[KIND] == "pension",
+            PENSION: False,
             CHILD: survivor and child,
             SPOUSE: survivor and not child,
         }
