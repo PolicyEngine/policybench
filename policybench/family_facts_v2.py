@@ -282,6 +282,13 @@ def problems(h) -> list[str]:
         row.get("age") == 0 for row in person_facts(h).values()
     ):
         errors.append(f"The home has a baby of age 0 in {h.state}.")
+    # Massachusetts pays cash to whoever raises a child of no kin. The text rules out
+    # cash aid that isn't asked about, but for people who are old or disabled.
+    claimed = {child for child, _ in h.dependent_of}
+    for p, row in person_facts(h).items():
+        distant = row.get("relation") in ("unrelated", "partner", "cousin")
+        if h.state == "MA" and p in claimed and distant and row.get("age", 0) < 18:
+            errors.append(f"{p} is a child of no kin in MA.")
     head = h.people[0]
     ages = {p: row.get("age", 0) for p, row in person_facts(h).items()}
     for parent, child in h.parent_of:
