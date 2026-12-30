@@ -22,9 +22,12 @@ def value_text(spec: FactSpec, value: Value) -> str:
     if error := value_error(spec, value):
         raise ValueError(f"{spec.name}: {error}")
     if spec.kind == "money":
-        amount = Decimal(str(value))
+        amount = _canonical_decimal(value)
+        places = 2 if spec.cents else 0
+        if amount.as_tuple().exponent < -places:
+            raise ValueError(f"{spec.name}: expected an amount rounded to its unit")
         sign = "-" if amount < 0 else ""
-        return f"{sign}${amount.copy_abs():,f}"
+        return f"{sign}${amount.copy_abs():,.{places}f}"
     if spec.kind == "bool":
         return "yes" if value else "no"
     if spec.kind == "rate":

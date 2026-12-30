@@ -136,7 +136,8 @@ def test_halves_away_from_zero():
 
 def test_value_text_never_rounds():
     assert value_text(SPECS["wages"], 41600) == "$41,600"
-    assert value_text(SPECS["hourly_wage"], Decimal("3.125")) == "$3.125"
+    with pytest.raises(ValueError):
+        value_text(SPECS["hourly_wage"], Decimal("3.125"))
     assert value_text(SPECS["hours"], 37.125) == "37.125 hours"
     assert value_text(SPECS["savings_rate"], 0.012345) == "1.2345%"
     assert value_text(SPECS["birth_date"], date(2000, 2, 1)) == "2000-02-01"
@@ -302,3 +303,11 @@ def test_plain_numeric_text():
     assert value_text(SPECS["hours"], 0.00001) == "0.00001 hours"
     assert value_text(SPECS["savings_rate"], Decimal("0.070")) == "7%"
     assert value_text(SPECS["savings_rate"], -0.0) == "0%"
+
+
+def test_money_units():
+    assert value_text(SPECS["wages"], 41600.0) == "$41,600"
+    assert value_text(SPECS["hourly_wage"], Decimal("3.100")) == "$3.10"
+    assert value_text(SPECS["hourly_wage"], 3) == "$3.00"
+    with pytest.raises(ValueError):
+        value_text(SPECS["profit"], -11.5)
