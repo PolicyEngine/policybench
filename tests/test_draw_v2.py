@@ -249,7 +249,13 @@ def test_reasons():
     cases["excluded place"]["household"]["place_fips"] = "06970"
     for key in UNSUPPORTED:
         cases[key] = rows(person(**{key: 1}))
-    later = {"itemizes", "same survey home", "duplicate text", "engine error"}
+    later = {
+        "itemizes",
+        "changes",
+        "same survey home",
+        "duplicate text",
+        "engine error",
+    }
     assert set(cases) | later == set(REASONS)
     for reason, data in cases.items():
         with pytest.raises(LeftOut) as caught:
@@ -424,7 +430,7 @@ def test_store(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(script, "simulation", simulate)
     monkeypatch.setattr(
-        script, "values", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
+        script, "key", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
     )
     script.main(args)
     captured = capsys.readouterr()
@@ -624,7 +630,7 @@ def test_simulation_budget_and_itemizing(monkeypatch):
         return SimpleNamespace(calculate=calculate)
 
     monkeypatch.setattr(script, "simulation", simulate)
-    monkeypatch.setattr(script, "values", lambda *args: {"state_income_tax": 0})
+    monkeypatch.setattr(script, "key", lambda *args: {"state_income_tax": 0})
     data = rows(person(age=71), person(2, 72, 12, tax=2))
     with pytest.raises(LeftOut, match="itemizes"):
         script.candidate(data, A, 4)
@@ -634,6 +640,14 @@ def test_simulation_budget_and_itemizing(monkeypatch):
     )
     script.candidate(data, A, 4)
     assert len(calls) == 6
+
+    def changes(*args):
+        raise script.Changes("1_medicaid")
+
+    monkeypatch.setattr(script, "key", changes)
+    with pytest.raises(LeftOut) as caught:
+        script.candidate(data, A, 4)
+    assert caught.value.reason == "changes"
 
 
 def arguments(output, **changes):
@@ -669,7 +683,7 @@ def plant(monkeypatch, homes):
         script, "simulation", lambda h: SimpleNamespace(calculate=lambda *a: [False])
     )
     monkeypatch.setattr(
-        script, "values", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
+        script, "key", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
     )
 
 
@@ -935,6 +949,11 @@ def test_floors_name_every_question():
     names = {question.name for question in script.ANSWERS}
     assert assumed["floors"].keys() == names
     assert all(0 < n <= 120 for n in assumed["floors"].values())
+    assert script.scaled({"snap": 30, "tanf": 9, "ssi": 0}, 60) == {
+        "snap": 15,
+        "tanf": 5,
+        "ssi": 0,
+    }
 
 
 def test_every_state_has_real_shares():

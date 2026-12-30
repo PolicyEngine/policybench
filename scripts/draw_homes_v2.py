@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.answers_v2 import ANSWERS, asked, values
+from policybench.answers_v2 import ANSWERS, Changes, asked, key
 from policybench.draw_v2 import (
     ALIASES,
     ASSUMPTIONS,
@@ -68,11 +68,11 @@ def growth(column, year):
 
 def weighted_order(weights, excluded, rng):
     ranked = []
-    for key, weight in sorted(weights.items()):
-        if _id(key) in excluded or not math.isfinite(weight) or weight <= 0:
+    for home, weight in sorted(weights.items()):
+        if _id(home) in excluded or not math.isfinite(weight) or weight <= 0:
             continue
         u = rng.random()
-        ranked.append((-math.log(u) / weight if u else math.inf, key))
+        ranked.append((-math.log(u) / weight if u else math.inf, home))
     return [key for _, key in sorted(ranked)]
 
 
@@ -180,7 +180,10 @@ def candidate(rows, assumed, seed):
     final = simulation(h)
     if h.state in LOCAL.not_in and any(final.calculate("tax_unit_itemizes", h.year)):
         raise LeftOut("itemizes")
-    answers = values(h, first, final)
+    try:
+        answers = key(h, first, final)
+    except Changes as error:
+        raise LeftOut("changes", str(error)) from error
     # Recheck against the final answer in case withholding changed the tax.
     paid = sum(
         h.facts["tax_unit", m, "state_withheld_income_tax"].value
@@ -320,6 +323,11 @@ def collect(args, assumed, progress, label, excluded, met, texts, common):
     return pool, rng, {"seed": seed} | counts
 
 
+def scaled(floors, size):
+    """The floors are meant for 120 homes, and a smaller set needs its share."""
+    return {q: math.ceil(n * size / 120) for q, n in floors.items()}
+
+
 def draw(args, assumed, progress):
     floors = {
         q.name: assumed["floors"].get(q.name, assumed["floors"].get("default", 0))
@@ -355,10 +363,8 @@ def draw(args, assumed, progress):
             i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
             for i, row in pool.items()
         }
-        # The floors and the states are meant for 120 homes.
-        need = {q: math.ceil(n * size / 120) for q, n in floors.items()}
         spread = min(size, assumed["states"])
-        selected = choose(flags, need, size, spread, rng)
+        selected = choose(flags, scaled(floors, size), size, spread, rng)
         for i in selected:
             excluded.add(i)
             met |= pool[i]["people"]

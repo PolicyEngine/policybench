@@ -30,6 +30,7 @@ EXCLUDED = (
 REASONS = (
     *EXCLUDED,
     "itemizes",
+    "changes",
     "same survey home",
     "duplicate text",
     "engine error",
