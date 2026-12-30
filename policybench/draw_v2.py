@@ -356,10 +356,6 @@ def _earnings(f, r, a, rng):
         else:
             job = rng.choice(tuple(work.TIPPED))
             f[work.JOB] = _assume(job, "tipped occupation draw")
-    if f(work.BENEFIT):
-        months = max(1, min(12, round(f(work.LOOKING) * 12 / 52)))
-        f[work.MONTHS] = _assume(months, "weeks looking as months")
-        f[work.START] = _assume(rng.randint(1, 13 - months), "start ending by December")
     interest = a["federal_interest"]
     share = (
         interest["share"]
