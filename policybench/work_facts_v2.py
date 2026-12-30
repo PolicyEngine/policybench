@@ -139,8 +139,8 @@ TAKEN = (
 
 
 # The Metropolitan Transportation Authority's counties tax what people earn from
-# working for themselves above $50,000 (New York Tax Law, section 801). The engine has
-# the employers' part of that tax only.
+# working for themselves above $150,000 (New York Tax Law, section 801, for years from
+# 2026). The engine has the employers' part of that tax only.
 MTA = (
     *("36005", "36027", "36047", "36059", "36061", "36071"),
     *("36079", "36081", "36085", "36087", "36103", "36119"),
@@ -198,7 +198,7 @@ def _claimed(h, person, row, taxed) -> list[str]:
     if row.get(PAY, 0) > limit:
         errors.append(f"{person} is claimed by somebody and has too high {PAY}.")
     # Section 86 taxes Social Security where half of it and other income pass $25,000.
-    elif row.get(PAY, 0) + sum(row.get(key, 0) for key in SECURITY) / 2 > 25_000:
+    elif 2 * row.get(PAY, 0) + sum(row.get(key, 0) for key in SECURITY) > 50_000:
         errors.append(f"{person} is claimed by somebody and has taxable {SECURITY[0]}.")
     return errors
 
@@ -217,7 +217,7 @@ def problems(h) -> list[str]:
     for person, row in person_facts(h).items():
         if person in claimed:
             errors.extend(_claimed(h, person, row, taxed))
-        if county in MTA and sum(row.get(k, 0) for k in SELF_EMPLOYED) > 50_000:
+        if county in MTA and sum(row.get(k, 0) for k in SELF_EMPLOYED) > 150_000:
             errors.append(f"{person} owes a tax on {SELF_EMPLOYED[0]} to the MTA.")
         for amount, keys in CONDITIONAL.items():
             for key in keys:
