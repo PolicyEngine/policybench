@@ -1,0 +1,202 @@
+"""Health insurance premiums and out-of-pocket medical costs."""
+
+from .fact_spec_v2 import FactSpec, Key, Value, listed, missing, person_facts
+
+EMPLOYER = "employer_sponsored_insurance_premiums"
+BEFORE = "pre_tax_health_insurance_premiums"
+AFTER = "health_insurance_premiums"
+CARE = "other_medical_expenses"
+SUPPLIES = "medical_supplies"
+MEDICINE = "over_the_counter_health_expenses"
+SHARE = "employer_contribution_to_health_insurance_premiums_category"
+AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
+PLANS = {
+    "job": "{name}'s job provides health insurance for {members} all year.",
+    "former": "{name}'s former employer provides health insurance for {members} all "
+    "year.",
+    "business": "{name}'s own business provides health insurance for {members} all "
+    "year.",
+    "marketplace": "{name} bought health insurance for {members} for all of the year "
+    "on the health insurance Marketplace.",
+    "direct": "{name} bought health insurance for {members} for all of the year "
+    "straight from an insurance company.",
+}
+# Nobody in the home holds a plan that covers the person.
+OTHERS = {
+    "outside": "The job of somebody who lives elsewhere provides health insurance for "
+    "{name} all year, and nobody in this home pays for it.",
+    "none": "{name} has no health insurance that somebody bought or that comes with a "
+    "job or a business.",
+}
+EMPLOYERS = ("job", "former", "outside")
+MARKETPLACE = "has_marketplace_health_coverage_at_interview"
+PRIVATE = "has_non_marketplace_direct_purchase_health_coverage_at_interview"
+COSTS = {
+    CARE: "medical care, after reimbursements",
+    SUPPLIES: "medical supplies bought without a prescription",
+    MEDICINE: "nonprescription medicine",
+}
+WORK_FOR_ONESELF = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "farm_operations_income",
+    "partnership_self_employment_net_earnings",
+    "s_corp_shareholder_medicare_wages",
+)
+FACTS: tuple[FactSpec, ...] = (
+    FactSpec(
+        "coverage",
+        "person",
+        "enum",
+        "plan",
+        "year",
+        choices=(*PLANS, "member", *OTHERS),
+    ),
+    FactSpec("plan_holder", "person", "text", "person ID", "year"),
+    *(FactSpec(name, "person", "money", "USD", "year", 0) for name in AMOUNTS),
+)
+ALWAYS = ()
+RESIDUAL = "other_health_insurance_premiums"
+COMPONENT = "health_insurance_premiums_without_medicare_part_b"
+INPUTS = tuple(
+    ("person", name)
+    for name in (
+        "has_esi",
+        MARKETPLACE,
+        PRIVATE,
+        SHARE,
+        EMPLOYER,
+        BEFORE,
+        AFTER,
+        RESIDUAL,
+        COMPONENT,
+        CARE,
+        MEDICINE,
+    )
+)
+
+
+def _on_medicare(facts):
+    """By the facts of other topics, if the record has them."""
+    months = facts.get("months_receiving_social_security_disability", 0)
+    return facts.get("age", 0) >= 65 or months >= 24
+
+
+def _works_for_oneself(facts):
+    return any(facts.get(name) for name in WORK_FOR_ONESELF)
+
+
+def _plan(people, person):
+    holder = people.get(person, {}).get("plan_holder", person)
+    return people.get(holder, {}).get("coverage")
+
+
+def problems(h) -> list[str]:
+    people = person_facts(h)
+    errors = missing(h, [spec for spec in FACTS if spec.name != "plan_holder"])
+    spouses = {a: b for pair in h.married_to for a, b in (pair, pair[::-1])}
+    for person, facts in people.items():
+        plan = facts.get("coverage")
+        holder = facts.get("plan_holder")
+        if plan == "member":
+            if holder is None:
+                errors.append(f"{person} is missing plan_holder.")
+            elif (
+                holder == person or people.get(holder, {}).get("coverage") not in PLANS
+            ):
+                errors.append(f"{person} has invalid plan_holder {holder}.")
+        elif holder is not None:
+            errors.append(f"{person} has an unexpected plan_holder {holder}.")
+        if facts.get(EMPLOYER) and plan not in ("job", "former"):
+            errors.append(f"{person} needs job coverage for {EMPLOYER}.")
+        if facts.get(BEFORE) and plan != "job":
+            errors.append(f"{person} needs current job coverage for {BEFORE}.")
+        if facts.get(AFTER) and plan not in PLANS:
+            errors.append(f"{person} must hold a plan for {AFTER}.")
+        # Homes that the engine can get wrong. It leaves Medicare's premium out of the
+        # deduction for people who work for themselves, and the premium counts by
+        # "Purpose of Form" in https://www.irs.gov/pub/irs-prior/i7206--2025.pdf. It
+        # takes a job plan of either spouse as open to both, and for Ohio's deduction
+        # it takes every job plan as one that the employer helps to pay for.
+        spouse = spouses.get(person)
+        own = plan == "business" or _works_for_oneself(facts)
+        if own and (_on_medicare(facts) or _on_medicare(people.get(spouse, {}))):
+            errors.append(f"{person} works for themselves beside Medicare.")
+        bought = facts.get(AFTER) and plan in ("business", "marketplace", "direct")
+        if bought and (own or h.state == "OH") and _plan(people, spouse) in EMPLOYERS:
+            errors.append(f"{person} has {AFTER} beside a spouse's job plan.")
+        alone = plan in ("job", "former") and not facts.get(EMPLOYER)
+        if h.state == "OH" and facts.get(AFTER) and alone:
+            errors.append(f"{person} has {AFTER} and no {EMPLOYER} in Ohio.")
+    return errors
+
+
+def sentences(h, names) -> list[str]:
+    people = person_facts(h)
+    lines = []
+    for person, facts in people.items():
+        plan = facts["coverage"]
+        if plan == "member":
+            continue
+        name = names[person]
+        if plan in OTHERS:
+            lines.append(OTHERS[plan].format(name=name))
+            continue
+        members = [name] + [
+            names[p] for p, row in people.items() if row.get("plan_holder") == person
+        ]
+        lines.append(PLANS[plan].format(name=name, members=listed(members)))
+        if plan in ("job", "former"):
+            amount = facts[EMPLOYER]
+            paid = f"${amount:,} for the plan" if amount else "nothing for the plan"
+            extra = f" on top of {name}'s wages" if amount and plan == "job" else ""
+            lines.append(f"The employer paid {paid}{extra}.")
+        payments = []
+        if amount := facts[BEFORE]:
+            payments.append(f"${amount:,} out of pay before tax")
+        if amount := facts[AFTER]:
+            payments.append(f"${amount:,} with money already taxed")
+        lines.append(f"{name} paid {listed(payments) or 'nothing'} for the plan.")
+    claimed = dict(h.dependent_of)
+    for person, facts in people.items():
+        payer = names[claimed.get(person, person)]
+        whose = f"{names[person]}'s" + (" own" if person not in claimed else "")
+        for key, label in COSTS.items():
+            if amount := facts[key]:
+                lines.append(f"{payer} paid ${amount:,} for {whose} {label}.")
+    lines.append(
+        "Nobody in the home paid for any other private health insurance or medical "
+        "care."
+    )
+    return lines
+
+
+def engine_inputs(h) -> dict[Key, Value]:
+    people = person_facts(h)
+    inputs = {}
+    for person, facts in people.items():
+        plan = _plan(people, person)
+        share = "NONE"
+        if facts[EMPLOYER]:
+            share = "SOME" if facts[BEFORE] or facts[AFTER] else "ALL"
+        values = {
+            "has_esi": plan in EMPLOYERS,
+            MARKETPLACE: plan == "marketplace",
+            PRIVATE: plan in ("direct", "business"),
+            SHARE: share,
+            EMPLOYER: float(facts[EMPLOYER]),
+            BEFORE: float(facts[BEFORE]),
+            # Some readers take this total alone, such as the deduction for people who
+            # work for themselves. Others take it for all premiums, so for somebody on
+            # Medicare it would hide Medicare's own.
+            AFTER: 0.0 if _on_medicare(facts) else float(facts[AFTER]),
+            # The same amount again for readers that take the parts: SPM the residual,
+            # Ohio and Montana the component.
+            RESIDUAL: float(facts[AFTER]),
+            COMPONENT: float(facts[AFTER]),
+            CARE: float(facts[CARE] + facts[SUPPLIES]),
+            MEDICINE: float(facts[MEDICINE]),
+        }
+        for variable, value in values.items():
+            inputs["person", (person,), variable] = value
+    return inputs

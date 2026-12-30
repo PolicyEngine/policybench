@@ -7,50 +7,52 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from types import MappingProxyType
 from typing import Literal
 
-Entity = Literal["person", "couple", "tax_unit", "spm_unit", "household"]
-Kind = Literal[
-    "money", "rate", "count", "hours", "date", "year", "bool", "enum", "text"
-]
-Value = int | float | Decimal | date | bool | str
-Key = tuple[Entity, tuple[str, ...], str]
+from . import (
+    family_facts_v2,
+    health_facts_v2,
+    housing_facts_v2,
+    investment_facts_v2,
+    premium_facts_v2,
+    retirement_facts_v2,
+    spending_facts_v2,
+    work_facts_v2,
+)
+from .fact_spec_v2 import FROM_RECORD, FactSpec, Key, Value, listed, units
+from .fact_spec_v2 import Entity as Entity
+from .fact_spec_v2 import Kind as Kind
+
 Pair = tuple[str, str]
 
 
-@dataclass(frozen=True)
-class FactSpec:
-    name: str
-    entity: Entity
-    kind: Kind
-    unit: str
-    period: str
-    minimum: int | None = None
-    maximum: int | None = None
-    cents: bool = False
-    choices: tuple[str, ...] = ()
-
-
-# Examples for tests only. Registry order determines fact order within each unit.
-FACTS = (
-    FactSpec("age", "person", "count", "years", "year", 0, 125),
-    FactSpec("wages", "person", "money", "USD", "year", 0),
-    FactSpec("profit", "person", "money", "USD", "year"),
-    FactSpec("hourly_wage", "person", "money", "USD", "hour", 0, cents=True),
-    FactSpec("hours", "person", "hours", "hours", "week", 0, 168),
-    FactSpec("weeks", "person", "count", "weeks", "year", 0, 53),
-    FactSpec("student", "person", "bool", "yes/no", "year"),
-    FactSpec("birth_date", "person", "date", "date", "once"),
-    FactSpec("arrival_year", "person", "year", "year", "once", 1, 9999),
-    FactSpec("occupation", "person", "text", "label", "year"),
-    FactSpec("marriage_date", "couple", "date", "date", "once"),
-    FactSpec("joint_account", "couple", "bool", "yes/no", "year"),
-    FactSpec("donations", "tax_unit", "money", "USD", "year", 0),
-    FactSpec("files", "tax_unit", "bool", "yes/no", "year"),
-    FactSpec("food", "spm_unit", "money", "USD", "month", 0),
-    FactSpec("savings_rate", "spm_unit", "rate", "fraction", "year", 0, 1),
-    FactSpec("rent", "household", "money", "USD", "month", 0),
-    FactSpec("rooms", "household", "count", "rooms", "year", 0),
-    FactSpec("tenure", "household", "enum", "type", "year", choices=("own", "rent")),
+TOPICS = (
+    family_facts_v2,
+    work_facts_v2,
+    investment_facts_v2,
+    retirement_facts_v2,
+    health_facts_v2,
+    premium_facts_v2,
+    housing_facts_v2,
+    spending_facts_v2,
 )
+
+
+def registry(topics) -> tuple[FactSpec, ...]:
+    """The topics' facts in order. A fact and an engine input have one topic each."""
+    topics = tuple(topics)
+    for topic in topics:
+        for name in ("FACTS", "ALWAYS", "INPUTS"):
+            if type(getattr(topic, name)) is not tuple:
+                raise TypeError(f"{topic.__name__}.{name} must be a tuple")
+    facts = tuple(spec for topic in topics for spec in topic.FACTS)
+    inputs = [*FROM_RECORD, *(name for topic in topics for _, name in topic.INPUTS)]
+    inputs += [name for t in topics for _, found in t.ALWAYS for _, name in found]
+    for what, names in (("fact", [spec.name for spec in facts]), ("input", inputs)):
+        if twice := sorted({name for name in names if names.count(name) > 1}):
+            raise ValueError(f"More than one place for {what} {listed(twice)}")
+    return facts
+
+
+FACTS = registry(TOPICS)
 SPECS = {spec.name: spec for spec in FACTS}
 
 
@@ -188,7 +190,8 @@ STATES = (
 ).split()
 
 
-def check(h: Household) -> list[str]:
+def check(h: Household, topics=None) -> list[str]:
+    """Every problem in the record. A topic's own tests pass that topic alone."""
     errors = []
     people = set(h.people)
     if not people or len(people) != len(h.people):
@@ -225,6 +228,10 @@ def check(h: Household) -> list[str]:
                 if person not in seen:
                     seen.add(person)
                     pending.extend(links.get(person, ()))
+    claims = dict(h.dependent_of)
+    for person, filer in claims.items():
+        if person in spouses or filer in claims:
+            errors.append(f"{person} dependent_of {filer} isn't one plain return.")
 
     memberships = {}
     for (entity, members, name), fact in h.facts.items():
@@ -252,4 +259,24 @@ def check(h: Household) -> list[str]:
             errors.append(f"{path} is unknown.")
         elif spec and (error := value_error(spec, fact.value)):
             errors.append(f"{path}: {error}.")
+    if not errors:
+        for topic in TOPICS if topics is None else topics:
+            errors.extend(topic.problems(h))
     return errors
+
+
+def engine_inputs(h: Household, topics=None) -> dict[Key, Value]:
+    """What the topics give the engine, for a record without problems."""
+    topics = TOPICS if topics is None else tuple(topics)
+    registry(topics)
+    inputs = {}
+    for topic in topics:
+        found = topic.engine_inputs(h)
+        expected = {(e, unit, name) for e, name in topic.INPUTS for unit in units(h, e)}
+        if wrong := found.keys() ^ expected:
+            raise ValueError(f"{topic.__name__}: unexpected or missing {sorted(wrong)}")
+        inputs |= found
+        for _, settled in topic.ALWAYS:
+            for (entity, name), value in settled.items():
+                inputs |= {(entity, unit, name): value for unit in units(h, entity)}
+    return inputs

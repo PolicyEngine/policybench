@@ -4,16 +4,54 @@ import sys
 from dataclasses import FrozenInstanceError, replace
 from datetime import date
 from decimal import Decimal, localcontext
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from policybench.household_facts_v2 import SPECS, Fact, Household, check
+from policybench import household_facts_v2 as record
+from policybench.engine_situation_v2 import situation
+from policybench.fact_spec_v2 import listed, missing, units
+from policybench.household_facts_v2 import SPECS, Fact, FactSpec, Household, check
 from policybench.prompt_contract_v2 import canonical_household, question_id, value_text
 
 PEOPLE = ("zoe", "ben", "amy")
 OUTPUTS = ("b", "a", "c")
+
+EXAMPLES = (
+    FactSpec("age", "person", "count", "years", "year", 0, 125),
+    FactSpec("wages", "person", "money", "USD", "year", 0),
+    FactSpec("profit", "person", "money", "USD", "year"),
+    FactSpec("hourly_wage", "person", "money", "USD", "hour", 0, cents=True),
+    FactSpec("hours", "person", "hours", "hours", "week", 0, 168),
+    FactSpec("weeks", "person", "count", "weeks", "year", 0, 53),
+    FactSpec("student", "person", "bool", "yes/no", "year"),
+    FactSpec("birth_date", "person", "date", "date", "once"),
+    FactSpec("arrival_year", "person", "year", "year", "once", 1, 9999),
+    FactSpec("occupation", "person", "text", "label", "year"),
+    FactSpec("marriage_date", "couple", "date", "date", "once"),
+    FactSpec("joint_account", "couple", "bool", "yes/no", "year"),
+    FactSpec("donations", "tax_unit", "money", "USD", "year", 0),
+    FactSpec("files", "tax_unit", "bool", "yes/no", "year"),
+    FactSpec("food", "spm_unit", "money", "USD", "month", 0),
+    FactSpec("savings_rate", "spm_unit", "rate", "fraction", "year", 0, 1),
+    FactSpec("rent", "household", "money", "USD", "month", 0),
+    FactSpec("rooms", "household", "count", "rooms", "year", 0),
+    FactSpec("tenure", "household", "enum", "type", "year", choices=("own", "rent")),
+)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def example_registry():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(record, "TOPICS", ())
+        patch.setattr(record, "FACTS", EXAMPLES)
+        for name in tuple(SPECS):
+            patch.delitem(SPECS, name)
+        for spec in EXAMPLES:
+            patch.setitem(SPECS, spec.name, spec)
+        yield
 
 
 def person(name, who="zoe"):
@@ -242,6 +280,9 @@ def test_relationships():
         dict(dependent_of=[("amy", "ben"), ("amy", "zoe")]),
         dict(dependent_of=[("amy", "ben"), ("ben", "amy")]),
         dict(dependent_of=[("zoe", "ben")]),
+        dict(married_to=(), dependent_of=[("amy", "ben"), ("ben", "zoe")]),
+        dict(married_to=(), dependent_of=[("ben", "zoe"), ("amy", "ben")]),
+        dict(dependent_of=[("zoe", "amy")]),
     ):
         assert check(replace(h, **change))
     assert identity(replace(h, married_to=[("ben", "zoe")])) == identity(h)
@@ -337,3 +378,173 @@ def test_unit_membership(entity, first, second):
         assert not check(home({**facts, (entity, members, second): assumed(10)}))
     errors = check(home({**facts, (entity, ("ben",), second): assumed(10)}))
     assert any(entity in error and "ben" in error for error in errors)
+
+
+def test_units():
+    h = extended_family()
+    assert units(h, "person") == [("amy",), ("zoe",), ("ben",), ("lou",), ("kim",)]
+    assert units(h, "couple") == [("zoe", "ben")]
+    assert units(h, "tax_unit") == [("amy", "zoe", "ben"), ("lou", "kim")]
+    assert units(h, "spm_unit") == [h.people]
+    assert units(h, "household") == [()]
+
+
+def extended_family(facts=()):
+    return Household(
+        "sample",
+        "CA",
+        2026,
+        ("amy", "zoe", "ben", "lou", "kim"),
+        dict(facts),
+        married_to=(("zoe", "ben"),),
+        dependent_of=(("amy", "ben"), ("kim", "lou")),
+    )
+
+
+def topic(name="topic", facts=(), always=(), inputs=(), values=()):
+    return SimpleNamespace(
+        __name__=name,
+        FACTS=facts,
+        ALWAYS=always,
+        INPUTS=inputs,
+        engine_inputs=lambda h: dict(values),
+    )
+
+
+def test_topics_share_nothing():
+    blind = topic(always=(("Nobody is blind.", {("person", "is_blind"): False}),))
+    ages = topic(facts=EXAMPLES[:2], inputs=(("person", "age"),))
+    assert record.registry((blind, ages)) == EXAMPLES[:2]
+    for other in (
+        topic(facts=EXAMPLES[1:2]),
+        topic(inputs=(("person", "is_blind"),)),
+        topic(always=(("Everybody is 40.", {("person", "age"): 40}),)),
+        blind,
+    ):
+        with pytest.raises(ValueError, match="More than one place"):
+            record.registry((blind, ages, other))
+
+
+def test_engine_inputs():
+    h = extended_family()
+    always = (
+        ("Nobody is blind.", {("person", "is_blind"): False}),
+        ("They file a return.", {("tax_unit", "files"): True}),
+    )
+    returns = {
+        ("tax_unit", ("amy", "zoe", "ben"), "gifts"): 5.0,
+        ("tax_unit", ("lou", "kim"), "gifts"): 0.0,
+    }
+    gifts = (("tax_unit", "gifts"),)
+    good = topic("gifts", always=always, inputs=gifts, values=returns)
+    inputs = record.engine_inputs(h, (good,))
+    assert len(inputs) == 9
+    assert inputs["person", ("kim",), "is_blind"] is False
+    assert inputs["tax_unit", ("lou", "kim"), "files"] is True
+    assert returns.items() <= inputs.items()
+
+    del returns["tax_unit", ("lou", "kim"), "gifts"]
+    for values in (returns, {**returns, ("tax_unit", ("lou",), "gifts"): 1.0}):
+        bad = topic("gifts", inputs=gifts, values=values)
+        with pytest.raises(ValueError, match="gifts: unexpected or missing .*lou"):
+            record.engine_inputs(h, (bad,))
+
+
+def test_engine_inputs_have_one_place():
+    h = extended_family()
+    ages = {("person", (p,), "age"): 40 for p in h.people}
+    first = topic("first", inputs=(("person", "age"),), values=ages)
+    settled = topic(always=(("Everybody is 42.", {("person", "age"): 42}),))
+    state = topic(always=(("It is New York.", {("household", "state_code"): "NY"}),))
+    role = topic(inputs=(("person", "tax_unit_role_input"),))
+    for topics in ((first, first), (first, settled), (state,), (role,)):
+        with pytest.raises(ValueError, match="More than one place"):
+            record.engine_inputs(h, topics)
+        with pytest.raises(ValueError, match="More than one place"):
+            record.registry(iter(topics))
+    assert record.engine_inputs(h, iter((first,))) == ages
+    for name in ("FACTS", "ALWAYS", "INPUTS"):
+        with pytest.raises(TypeError, match=f"topic.{name} must be a tuple"):
+            record.registry((SimpleNamespace(**{**vars(topic()), name: iter(())}),))
+
+
+def test_missing():
+    specs = (
+        FactSpec("tall", "person", "bool", "yes or no", "year"),
+        FactSpec("files", "tax_unit", "bool", "yes or no", "year"),
+        FactSpec("rooms", "household", "count", "rooms", "year"),
+    )
+    tall = {("person", (p,), "tall"): assumed(True) for p in ("amy", "zoe", "ben")}
+    files = {("tax_unit", ("lou", "kim"), "files"): assumed(True)}
+    assert missing(extended_family(tall | files), specs) == [
+        "lou is missing tall.",
+        "kim is missing tall.",
+        "amy and zoe and ben is missing files.",
+        "the home is missing rooms.",
+    ]
+
+
+def test_situation():
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    h = extended_family()
+    inputs = {
+        ("person", ("amy",), "age"): 9,
+        ("person", ("ben",), "is_household_head"): True,
+        ("person", ("amy",), "is_in_foster_care"): True,
+        ("tax_unit", ("lou", "kim"), "personal_property_taxes"): 700.0,
+        ("household", (), "county_fips"): "06001",
+    }
+    sim = Simulation(situation=situation(h, inputs, system.variables))
+    assert sim.calculate("age", 2026).tolist()[0] == 9
+    assert sim.calculate("is_household_head", 2026).tolist() == [False] * 2 + [
+        True,
+        False,
+        False,
+    ]
+    for month in ("2026-01", "2026-12"):
+        assert (
+            sim.calculate("is_in_foster_care", month).tolist() == [True] + [False] * 4
+        )
+    assert sim.calculate("personal_property_taxes", 2026).tolist() == [0, 700]
+    assert sim.calculate("state_code_str", 2026).tolist() == ["CA"]
+    assert sim.calculate("county_str", 2026).tolist() == ["ALAMEDA_COUNTY_CA"]
+    assert sim.calculate("marital_unit_id", 2026).size == 4
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_roles_on_a_return(reverse):
+    """An adult dependent isn't the filer's spouse, whatever the order."""
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    people = ("old", "filer", "lodger", "wife", "husband", "child")
+    ages = dict(zip(people, (73, 42, 30, 50, 51, 9), strict=True))
+    h = Household(
+        "sample",
+        "CA",
+        2026,
+        people[::-1] if reverse else people,
+        married_to=(("husband", "wife"),),
+        dependent_of=(("old", "filer"), ("child", "wife")),
+        parent_of=(("old", "filer"), ("wife", "child")),
+    )
+    assert not check(h)
+    inputs = {("person", (p,), "age"): age for p, age in ages.items()}
+    inputs["person", ("filer",), "employment_income"] = 56000
+    sim = Simulation(situation=situation(h, inputs, system.variables))
+
+    def who(role):
+        return {p for p, x in zip(h.people, sim.calculate(role, 2026)) if x}
+
+    assert who("is_tax_unit_dependent") == {"old", "child"}
+    assert who("is_tax_unit_spouse") == {h.married_to[0][1]}
+    assert who("is_tax_unit_head") == {"filer", "lodger", h.married_to[0][0]}
+    returns = units(h, "tax_unit")
+    joint = [r for r, x in zip(returns, sim.calculate("tax_unit_married", 2026)) if x]
+    assert [set(r) for r in joint] == [{"wife", "husband", "child"}]
+
+
+def test_listed():
+    assert [listed("abc"[:n]) for n in range(4)] == ["", "a", "a and b", "a, b, and c"]
