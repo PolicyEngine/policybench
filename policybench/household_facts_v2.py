@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from . import (
+    claims_facts_v2,
     family_facts_v2,
     health_facts_v2,
     housing_facts_v2,
@@ -33,6 +34,7 @@ TOPICS = (
     premium_facts_v2,
     housing_facts_v2,
     spending_facts_v2,
+    claims_facts_v2,
 )
 
 
