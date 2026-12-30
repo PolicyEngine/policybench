@@ -1,0 +1,484 @@
+"""Invented survey rows only."""
+
+import importlib.util
+import json
+import random
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from policybench.draw_v2 import (
+    ASSUMPTIONS,
+    REASONS,
+    LeftOut,
+    choose,
+    load_assumptions,
+    names,
+    record,
+)
+from policybench.fact_spec_v2 import person_facts, unit_facts
+from policybench.household_facts_v2 import check, engine_inputs
+from policybench.question_v2 import text
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts/draw_homes_v2.py"
+spec = importlib.util.spec_from_file_location("draw_homes", SCRIPT)
+script = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(script)
+A = load_assumptions()
+
+
+def person(i=1, age=35, relation=1, role="HEAD", tax=1, **kw):
+    return (
+        dict(
+            person_id=i,
+            age=age,
+            is_female=i == 1,
+            A_LINENO=i,
+            A_EXPRRP=relation,
+            PRCITSHP=1,
+            A_MARITL=7,
+            person_tax_unit_id=tax,
+            tax_unit_role_input=role,
+        )
+        | kw
+    )
+
+
+def rows(*people, i=1):
+    people = people or (person(),)
+    return {
+        "household": dict(
+            household_id=i,
+            state_code="CO",
+            county_name="Larimer County",
+            county_fips="08069",
+            place_name="Fort Collins",
+            place_fips="27425",
+            zip_code="80521",
+            H_TENURE=3,
+        ),
+        "person": list(people),
+        "tax_unit": [
+            {"tax_unit_id": t}
+            for t in sorted({p["person_tax_unit_id"] for p in people})
+        ],
+        "spm_unit": [{}],
+    }
+
+
+JOB = dict(weekly_hours_worked_before_lsr=40, weeks_worked=52)
+WAGES = JOB | dict(employment_income_before_lsr=41000.55)
+
+
+def complete(data):
+    h = record(data, A, random.Random(3))
+    assert not check(h)
+    assert engine_inputs(h)
+    assert text(h, names(h, random.Random(8)))
+    assert all(f.source and f.kind in ("observed", "assumed") for f in h.facts.values())
+    return h, person_facts(h)
+
+
+def test_worker():
+    h, p = complete(
+        rows(
+            person(**WAGES, NOW_OWNGRP=1, traditional_401k_contributions_desired=40000)
+        )
+    )
+    assert p["1"]["employment_income"] == 41001
+    assert p["1"]["traditional_401k_contributions"] == 23000
+    assert p["1"]["coverage"] == "job"
+    assert not h.dependent_of and not h.parent_of and not h.married_to
+    assert (
+        h.facts["person", ("1",), "employment_income"].source
+        == "employment_income_before_lsr"
+    )
+    assert h.facts["person", ("1",), "traditional_401k_contributions"].kind == "assumed"
+
+
+def test_family():
+    data = rows(
+        person(2, 36, 4, "SPOUSE", A_MARITL=1, A_SPOUSE=1, NOW_GRP=1),
+        person(A_MARITL=1, A_SPOUSE=2, NOW_OWNGRP=1, **WAGES),
+        *(
+            person(i, 6, 5, "DEPENDENT", parent_1_id=1, parent_2_id=2, NOW_GRP=1)
+            for i in (3, 4)
+        ),
+    )
+    data["spm_unit"][0]["spm_unit_pre_subsidy_childcare_expenses"] = 901
+    h, p = complete(data)
+    assert h.married_to == (("1", "2"),)
+    assert h.parent_of == (("1", "3"), ("1", "4"), ("2", "3"), ("2", "4"))
+    assert h.dependent_of == (("3", "1"), ("4", "1"))
+    assert [r["relation"] for r in p.values()] == ["self", "spouse", "child", "child"]
+    assert all(
+        p[i]["coverage"] == "member" and p[i]["plan_holder"] == "1" for i in "234"
+    )
+    assert [p[i]["pre_subsidy_childcare_expenses"] for i in "34"] == [451, 450]
+
+
+def test_partner():
+    h, p = complete(
+        rows(
+            person(PECOHAB=2),
+            person(2, 29, 13, tax=2, PECOHAB=1),
+            person(3, 8, 12, "DEPENDENT", 2, parent_1_id=2, NOW_GRP=1),
+        )
+    )
+    assert h.parent_of == (("2", "3"),) and h.dependent_of == (("3", "2"),)
+    assert p["2"]["relation"] == "partner" and not h.married_to
+    assert p["3"]["relation"] == "unrelated" and p["3"]["coverage"] == "outside"
+
+
+def test_grandparent():
+    h, p = complete(rows(person(age=61, A_MARITL=4), person(2, 10, 7, "DEPENDENT")))
+    assert not h.parent_of and h.dependent_of == (("2", "1"),)
+    assert p["2"]["relation"] == "grandchild"
+    assert 2016 <= p["1"]["spouse_death_year"] <= 2025
+
+
+def test_medicare():
+    _, p = complete(
+        rows(person(age=74, NOW_OWNGRP=1, social_security_retirement=13000))
+    )
+    assert p["1"]["medicare_part_b_premium"] == 2000
+    assert p["1"]["coverage"] == "former"
+
+
+def test_baby():
+    h, p = complete(
+        rows(person(NOW_MRK=1), person(2, 0, 5, "DEPENDENT", parent_1_id=1))
+    )
+    assert h.parent_of == (("1", "2"),) and h.dependent_of == (("2", "1"),)
+    assert 0 <= p["2"]["months_old"] < 12 and p["2"]["schooling"] == "none"
+    assert p["1"]["coverage"] == "marketplace"
+
+
+def test_student():
+    h, p = complete(
+        rows(
+            person(age=50),
+            person(
+                2,
+                20,
+                5,
+                "DEPENDENT",
+                parent_1_id=1,
+                A_HSCOL=2,
+                A_FTPT=1,
+                qualified_tuition_expenses=1000,
+            ),
+        )
+    )
+    assert h.dependent_of == (("2", "1"),)
+    assert p["2"]["schooling"] == "college full time"
+    assert p["2"]["american_opportunity_credit_claimed_prior_years"] == 2
+    assert p["2"]["qualified_tuition_expenses"] == 1000
+
+
+def test_business():
+    data = rows(
+        person(
+            **JOB,
+            self_employment_income_before_lsr=30000,
+            rental_income=5000,
+            real_estate_taxes=2000,
+            home_mortgage_interest=6000,
+            NOW_DIR=1,
+        )
+    )
+    data["household"]["H_TENURE"] = 1
+    data["tax_unit"][0].update(
+        first_home_mortgage_balance=100000, first_home_mortgage_origination_year=2016
+    )
+    h, p = complete(data)
+    assert p["1"]["primary_residence_value"] == 200000
+    assert p["1"]["coverage"] == "direct"
+    assert unit_facts(h, "household")[()]["household_rental_property_equity"] == 60000
+    assert unit_facts(h, "spm_unit")[h.people]["mortgage_payments"] == 8597
+
+
+def test_reasons():
+    cases = {
+        "spm units": rows() | {"spm_unit": [{}, {}]},
+        "foreign born": rows(person(PRCITSHP=2)),
+        "foster child": rows(person(), person(2, 5, 11)),
+        "apart": rows(person(A_MARITL=6)),
+        "military": rows(person(A_MARITL=2)),
+        "multiple claimants": rows(
+            person(),
+            person(2, 5, 5, "DEPENDENT", parent_1_id=1),
+            person(3, 33, 12, tax=2),
+            person(4, 9, 12, "DEPENDENT", 2, parent_1_id=3),
+        ),
+        "too large": rows(*(person(i) for i in range(1, 10))),
+        "tax units": rows(person(), person(2, 22, 12)),
+        "Philadelphia": rows(),
+        "excluded place": rows(),
+        "invalid rows": rows() | {"person": []},
+        "check": rows(person(employment_income_before_lsr=12)),
+    }
+    cases["Philadelphia"]["household"]["county_fips"] = "42101"
+    cases["excluded place"]["household"]["place_name"] = "Excluded"
+    assert set(cases) == set(REASONS)
+    for reason, data in cases.items():
+        with pytest.raises(LeftOut) as caught:
+            record(data, A | {"excluded_places": ["Excluded"]}, random.Random(0))
+        assert caught.value.reason == reason
+        if reason == "check":
+            assert "weekly_hours_worked" in str(caught.value)
+
+
+def test_random():
+    rng = random.Random(87)
+    counts = Counter()
+    for _ in range(300):
+        head = person(
+            age=rng.randrange(18, 86),
+            A_MARITL=rng.choice([4, 5, 6, 7, 7, 7]),
+            PRCITSHP=rng.choice([1] * 9 + [2]),
+            NOW_OWNGRP=rng.randrange(2),
+            employment_income_before_lsr=rng.randrange(90000),
+            weeks_worked=rng.choice([0, 40, 52, 52]),
+            weekly_hours_worked_before_lsr=40,
+        )
+        data = rows(
+            head,
+            *(
+                person(
+                    i,
+                    rng.randrange(19),
+                    rng.choice([5, 5, 7, 11]),
+                    "DEPENDENT",
+                    parent_1_id=1,
+                )
+                for i in range(2, rng.randrange(2, 6))
+            ),
+        )
+        try:
+            h = record(data, A, rng)
+        except LeftOut as error:
+            assert error.reason in REASONS
+            counts[error.reason] += 1
+        else:
+            assert not check(h)
+            counts["accepted"] += 1
+    print(counts)
+    assert counts["accepted"] > 30
+
+
+def test_floors():
+    pool = {
+        i: {"state": "CO" if i < 10 else "TX", "a": i % 2, "b": i % 3}
+        for i in range(20)
+    }
+
+    def pick(seed, data):
+        return choose(data, {"a": 3, "b": 4}, 6, 2, random.Random(seed))
+
+    ids = pick(8, pool)
+    assert ids == pick(8, dict(reversed(list(pool.items()))))
+    assert ids != pick(9, pool)
+    assert len(set(ids)) == 6 and len({pool[i]["state"] for i in ids}) == 2
+    assert sum(bool(pool[i]["a"]) for i in ids) >= 3
+    assert sum(bool(pool[i]["b"]) for i in ids) >= 4
+    with pytest.raises(ValueError, match="a short by 2"):
+        choose(pool, {"a": 12}, 15, 1, random.Random(4))
+    with pytest.raises(ValueError, match="states short by 1"):
+        choose(pool, {}, 5, 3, random.Random(4))
+
+
+def test_provenance_and_ties():
+    data = rows(person(taxable_interest_income=250, **WAGES))
+    for seed in range(60):
+        estimate = seed * 10
+        a = A | {"state_income_tax": lambda h, m: estimate}
+        h = record(data, a, random.Random(seed))
+        assert (
+            unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"] != estimate
+        )
+        for (_, _, key), fact in h.facts.items():
+            if fact.kind == "observed":
+                assert key in {
+                    "age",
+                    "is_female",
+                    "relation",
+                    "marital_history",
+                    "employment_income",
+                    "weekly_hours_worked",
+                    "weeks_worked",
+                    "taxable_interest_income",
+                    "tenure",
+                    "county_fips",
+                    "place_fips",
+                    "place_name",
+                    "county_name",
+                    "zip_code",
+                }
+
+
+def test_light_import():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, policybench.draw_v2; "
+            "assert not {'litellm','policyengine_us'} & sys.modules.keys()",
+        ],
+        check=True,
+    )
+
+
+def test_store(tmp_path, monkeypatch, capsys):
+    source = tmp_path / "small.h5"
+    inputs = [rows(person(**WAGES), i=i) for i in range(1, 10)]
+    with pd.HDFStore(source, mode="w") as db:
+        db["household"] = pd.DataFrame([r["household"] for r in inputs])
+        db["person"] = pd.DataFrame(
+            [
+                r["person"][0]
+                | dict(
+                    person_household_id=i, person_tax_unit_id=i, person_spm_unit_id=i
+                )
+                for i, r in enumerate(inputs, 1)
+            ]
+        )
+        for entity in ("tax_unit", "spm_unit"):
+            db[entity] = pd.DataFrame({entity + "_id": range(1, 10)})
+    exclude = tmp_path / "exclude"
+    exclude.write_text("1\n")
+    output = tmp_path / "out"
+    args = [
+        str(source),
+        str(output),
+        "--year",
+        "2026",
+        "--public-seed",
+        "8",
+        "--secret-seed",
+        "9",
+        "--public-size",
+        "3",
+        "--secret-size",
+        "3",
+        "--exclude",
+        str(exclude),
+    ]
+    for change, reason in (
+        ({0: str(tmp_path / "missing")}, "missing input"),
+        ({1: str(SCRIPT.parent)}, "inside git"),
+        ({}, "invented"),
+    ):
+        with pytest.raises(SystemExit):
+            script.main([change.get(i, v) for i, v in enumerate(args)])
+        assert reason in capsys.readouterr().err
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"x": {"value": 1, "url": null, "date": null}}')
+    with pytest.raises(ValueError, match="source"):
+        load_assumptions(bad)
+    monkeypatch.setattr(
+        script, "load_assumptions", lambda *args, **kw: A | {"floors": {"default": 0}}
+    )
+    monkeypatch.setattr(script, "estimates", lambda: {})
+    monkeypatch.setattr(script, "simulation", lambda h: print("private", h.id))
+    monkeypatch.setattr(
+        script, "values", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
+    )
+    script.main(args)
+    captured = capsys.readouterr()
+    assert not captured.err and json.loads(captured.out) == {"public": 3, "secret": 3}
+    assert (output / "secret").stat().st_mode & 0o777 == 0o700
+
+    def read(root, label):
+        return json.loads((root / label / "homes.json").read_text())
+
+    public, secret = [read(output, label) for label in ("public", "secret")]
+    assert (
+        len(
+            {item["record"]["id"] for item in public["homes"] + secret["homes"]} - {"1"}
+        )
+        == 6
+    )
+    assert secret["manifest"]["nonzero"]["wic"] == 3
+    args[1] = str(tmp_path / "repeat")
+    script.main(args)
+    assert read(Path(args[1]), "secret") == secret
+    args[1] = str(tmp_path / "other")
+    args[7] = "13"
+    script.main(args)
+    assert read(Path(args[1]), "secret")["homes"] != secret["homes"]
+
+
+def test_metadata_and_lightweight_growth(tmp_path, monkeypatch):
+    entries = json.loads(ASSUMPTIONS.read_text())
+    assert all(item["source"] == "invented for the tests" for item in entries.values())
+    source = tmp_path / "growth.h5"
+    data = rows(person(**WAGES, person_household_id=1, person_spm_unit_id=1))
+    data["spm_unit"][0].update(
+        spm_unit_id=1, spm_unit_pre_subsidy_childcare_expenses=20
+    )
+    with pd.HDFStore(source, mode="w") as db:
+        for entity, table in data.items():
+            db[entity] = pd.DataFrame([table] if entity == "household" else table)
+    factors = {
+        "employment_income_before_lsr": 2,
+        "spm_unit_pre_subsidy_childcare_expenses": 3,
+    }
+    monkeypatch.setattr(script, "growth", lambda col, year: factors[col])
+    (result,) = script.households(source, 2025, set())
+    assert result["person"][0]["employment_income_before_lsr"] == 82001.1000
+    assert result["person"][0]["weekly_hours_worked_before_lsr"] == 40
+    assert result["spm_unit"][0]["spm_unit_pre_subsidy_childcare_expenses"] == 60
+
+
+def test_one_state_and_joint_floors():
+    pool = {
+        1: {"state": "CO", "a": 1, "b": 1},
+        2: {"state": "CO", "b": 1, "c": 1},
+        3: {"state": "CO", "a": 1, "d": 1},
+        4: {"state": "CO", "c": 1},
+        5: {"state": "CO", "d": 1},
+    }
+    for seed in range(20):
+        result = choose(pool, dict.fromkeys("abcd", 1), 2, 1, random.Random(seed))
+        assert set(result) == {2, 3}
+
+
+def test_names_and_savings():
+    data = rows(
+        person(**WAGES, NOW_OWNGRP=1, health_insurance_premiums=700),
+        person(2, 8, 5, "DEPENDENT", parent_1_id=1, NOW_GRP=1),
+        person(3, 6, 5, "DEPENDENT", parent_1_id=1, NOW_GRP=1),
+    )
+    a = A | {"high_deductible": 1, "savings": A["savings"] | {"chance": 1}, "pretax": 1}
+    h = record(data, a, random.Random(1))
+    first = names(h, random.Random(1))
+    assert len(set(first.values())) == 3
+    assert first == names(h, random.Random(1)) != names(h, random.Random(2))
+    f = person_facts(h)["1"]
+    assert f["high_deductible_plan"] == "family"
+    assert 0 < f["health_savings_account_payroll_contributions"] <= 8000
+    assert f["pre_tax_health_insurance_premiums"] == 700
+    assert f["health_insurance_premiums"] == 0
+
+
+def test_estimates_and_assets():
+    data = rows(
+        person(age=71, taxable_interest_income=100, non_qualified_dividend_income=50)
+    )
+    a = A | {
+        "federal_interest": {"chance": 1, "share": 0.5},
+        "medicare_part_b_premium": lambda h, m: 1234,
+        "state_income_tax": {("1", ("1",)): 0},
+    }
+    h = record(data, a, random.Random(0))
+    f = person_facts(h)["1"]
+    assert f["medicare_part_b_premium"] == 1234
+    assert f["bank_account_assets"] == 2500
+    assert f["bond_assets"] == 1250
+    assert f["stock_assets"] == 1000
+    assert unit_facts(h, "tax_unit")[h.people]["state_withheld_income_tax"] == 10
