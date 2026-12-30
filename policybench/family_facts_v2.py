@@ -128,10 +128,9 @@ ALWAYS = (
             "school" in f.get("schooling", "") for f in person_facts(h).values()
         ),
     ),
-    # Six states' cash assistance asks this about a student of 18.
     Settled(
-        "Anybody of 18 who attends high school is expected to finish it before turning "
-        "19.",
+        "Where a program asks whether a high school student of 18 will finish before "
+        "turning 19, the answer is yes.",
         _all(
             **{
                 f"{program}_before_19": True
@@ -318,9 +317,18 @@ def problems(h) -> list[str]:
             relation in YOUNGER and age >= ages[head]
         ):
             errors.append(f"{p}'s relation conflicts with age.")
-        # The engine takes the month of the eighteenth birthday, which both programs
-        # treat in a way of its own, for every month of the year.
-        works = f.get("employment_income") or f.get("self_employment_income")
+        if age >= 18 and school.endswith("middle school"):
+            errors.append(f"{p} is too old for {school}.")
+        # Both programs have a rule for the month of the eighteenth birthday, which
+        # the text doesn't give.
+        works = any(
+            f.get(key)
+            for key in (
+                "employment_income",
+                "self_employment_income",
+                "sstb_self_employment_income",
+            )
+        )
         if age == 18 and (
             (h.state == "RI" and not school.endswith("high school"))
             or (h.state == "MI" and works and "school" in school)

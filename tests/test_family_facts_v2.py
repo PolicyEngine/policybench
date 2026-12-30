@@ -380,6 +380,23 @@ def test_turning_18_and_tanf(state, school, pay, count):
     assert sum("is 18" in error for error in family.problems(h)) == count
 
 
+def test_independent_work_at_18_in_michigan():
+    """Michigan's TANF counts it, and the student isn't anybody's dependent here."""
+    h = home(row(), row("child", 18, schooling="public high school"), **LINKS)
+    key = ("person", ("b",), "sstb_self_employment_income")
+    h = replace(
+        h, state="MI", dependent_of=(), facts=h.facts | {key: Fact(9600, "assumed")}
+    )
+    assert any("is 18" in error for error in family.problems(h))
+
+
+@pytest.mark.parametrize("age,count", [(17, 0), (18, 1)])
+def test_too_old_for_middle_school(age, count):
+    school = "public elementary or middle school"
+    h = home(row(), row("child", age, schooling=school), **LINKS)
+    assert sum("too old" in error for error in family.problems(h)) == count
+
+
 @pytest.mark.parametrize("age,count", [(17, 0), (18, 1), (19, 0)])
 def test_finishing_high_school(age, count):
     h = home(row(), row("child", age, schooling="public high school"), **LINKS)

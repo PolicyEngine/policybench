@@ -105,7 +105,7 @@ ALWAYS = (
     ),
     Settled(
         "The property tax is for the home that the household lives in, which is taxed "
-        "as a main home.",
+        "as a main home. It was the same in 2025.",
         about=some(TAX),
     ),
     Settled(
