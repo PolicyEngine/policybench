@@ -16,7 +16,7 @@ from policybench.question_v2 import TITLES, identity, text
 NAMES = {"a": "Maya", "b": "June", "c": "Ruth"}
 
 
-def home(*ages, state="CO", **links):
+def home(*ages, state="TX", **links):
     people = tuple(NAMES)[: len(ages)]
     facts = {
         ("person", (p,), key): Fact(value, "assumed")
@@ -60,6 +60,8 @@ def test_keys():
         "june_chip",
         *("maya_medicare", "june_medicare", "ruth_medicare"),
     ]
+    assert "local_income_tax" in keys
+    assert "local_income_tax" not in asked(home(34, state="OH"), names)
     for age, name, there in (
         (5, "head_start", True),
         # From six, it depends on when the state's children have to go to school.
@@ -150,7 +152,8 @@ def test_values():
     from policyengine_us.system import system
 
     names = {"a": "Maya", "b": "June"}
-    h = home(34, 4, parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    links = dict(parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    h = home(34, 4, state="CO", **links)
     inputs = household_facts_v2.engine_inputs(h, (claims_facts_v2,))
     inputs |= {key: fact.value for key, fact in h.facts.items()}
     inputs["person", ("a",), "employment_income"] = 14000

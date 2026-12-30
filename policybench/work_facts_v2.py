@@ -138,14 +138,71 @@ TAKEN = (
 )
 
 
+# The Metropolitan Transportation Authority's counties tax what people earn from
+# working for themselves above $50,000 (New York Tax Law, section 801). The engine has
+# the employers' part of that tax only.
+MTA = (
+    *("36005", "36027", "36047", "36059", "36061", "36071"),
+    *("36079", "36081", "36085", "36087", "36103", "36119"),
+)
+# Income that a person whom somebody claims can't have. Seven states' taxes on the
+# parent's return count it in the engine, although it belongs on the person's own.
+OWN_RETURN = (
+    *SELF_EMPLOYED,
+    *OWNED,
+    "rental_income",
+    "taxable_interest_income",
+    "tax_exempt_interest_income",
+    "qualified_dividend_income",
+    "non_qualified_dividend_income",
+    "long_term_capital_gains",
+    "short_term_capital_gains",
+    "non_sch_d_capital_gains",
+    "miscellaneous_income",
+    "alimony_income",
+    BENEFIT,
+    REFUND,
+    "disability_benefits",
+    "taxable_private_pension_income",
+    "taxable_ira_distributions",
+    "taxable_401k_distributions",
+    "taxable_403b_distributions",
+)
+
+
+def _claimed(h, person, row, taxed) -> list[str]:
+    """What a person whom somebody claims can't have."""
+    errors = [
+        f"{person} is claimed by somebody and has {key}."
+        for key in OWN_RETURN
+        if row.get(key)
+    ]
+    # Below the standard deduction, for a child in the federal sense. Others can't be
+    # claimed with a gross income of about $5,000 or more.
+    age = row.get("age", 0)
+    child = age < 19 or (age < 24 and row.get("schooling") == "college full time")
+    limit = 0 if taxed or h.state == "AL" else 16_000 if child else 5_000
+    if row.get(PAY, 0) > limit:
+        errors.append(f"{person} is claimed by somebody and has too high {PAY}.")
+    return errors
+
+
 def problems(h) -> list[str]:
     optional = {key for keys in CONDITIONAL.values() for key in keys}
     errors = missing(h, [spec for spec in FACTS if spec.name not in optional])
     # The engine takes January's rate for the year, although the rate falls in July. It
     # has none of the city's taxes on profits, interest and dividends.
-    if unit_facts(h, "household")[()].get("county_fips") == PHILADELPHIA:
+    home = unit_facts(h, "household")[()]
+    county, place = home.get("county_fips"), (h.state, home.get("place_fips"))
+    if county == PHILADELPHIA:
         errors.append("The engine lacks some of Philadelphia's taxes.")
+    taxed = county == SAINT_LOUIS or place in (KANSAS_CITY, WILMINGTON, YONKERS)
+    claimed = dict(h.dependent_of)
     for person, row in person_facts(h).items():
+        if person in claimed:
+            errors.extend(_claimed(h, person, row, taxed))
+        if county in MTA and sum(row.get(k, 0) for k in SELF_EMPLOYED) > 50_000:
+            errors.append(f"{person} owes a tax on {SELF_EMPLOYED[0]} to the MTA.")
         for amount, keys in CONDITIONAL.items():
             for key in keys:
                 if row.get(amount) and key not in row:

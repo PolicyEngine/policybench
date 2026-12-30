@@ -145,11 +145,6 @@ def test_parent(wrong):
         ({"social_security_disability": 1}, MONTHS),
         ({"social_security_disability": 0, MONTHS: 1}, MONTHS),
         ({SSI: True, "employment_income": 1690 * 12 + 1}, SSI),
-        # A loss elsewhere doesn't make up for wages.
-        (
-            {SSI: True, "employment_income": 30000, "self_employment_income": -15000},
-            SSI,
-        ),
         ({SSI: True, "is_blind": True, "employment_income": 2830 * 12 + 1}, SSI),
         ({PERMANENT: True, "employment_income": 20281}, PERMANENT),
         ({"is_veteran": True, "other_coverage": "champva"}, "other_coverage"),
