@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import AmbiguitiesPage, { metadata } from "../src/app/ambiguities/page";
 import sitemap from "../src/app/sitemap";
 import OpenFactsList from "../src/components/OpenFactsList";
+import { goTo } from "../src/lib/goTo";
 import {
   NO_FILTER,
   OPEN_FACTS_PATH,
@@ -13,6 +14,7 @@ import {
   listedFacts,
   listedHouseholds,
   matchingFacts,
+  nameIn,
   openFactsHref,
   openFactsList,
   searchFor,
@@ -169,6 +171,49 @@ describe("the list of open facts", () => {
     // The address holds each name as it is.
     for (const { slug } of [...openFactsList.sections, ...listedFacts]) {
       expect(slug).toMatch(/^[a-z0-9_-]+$/);
+    }
+  });
+
+  test("an address may write a name percent-encoded, or badly", () => {
+    expect(nameIn("#%77ho-paid-the-employer-health-premium")).toBe(
+      "who-paid-the-employer-health-premium",
+    );
+    for (const hash of ["", "#", "#%", "#%zz"]) expect(nameIn(hash)).toBe("");
+  });
+
+  test("an entry stays in place while the browser settles, until the reader acts", () => {
+    const page = Object.assign(new EventTarget(), { setTimeout: () => 0 });
+    const focus = { activeElement: "the page" };
+    const fakes = { window: page, document: focus };
+    const before = Object.keys(fakes).map(
+      (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+    );
+    for (const [name, value] of Object.entries(fakes)) {
+      Object.defineProperty(globalThis, name, { value, configurable: true });
+    }
+    try {
+      const acts = ["wheel", "touchstart", "pointerdown", "keydown", "popstate"];
+      for (const act of [...acts, "moves the focus"]) {
+        let placed = 0;
+        goTo({
+          focus: () => (focus.activeElement = "the entry"),
+          scrollIntoView: () => (placed += 1),
+        });
+        page.dispatchEvent(new Event("scroll"));
+        expect({ act, placed }).toEqual({ act, placed: 2 });
+        if (acts.includes(act)) page.dispatchEvent(new Event(act));
+        else focus.activeElement = "another link";
+        page.dispatchEvent(new Event("scroll"));
+        // It has ended, even if the focus comes back.
+        focus.activeElement = "the entry";
+        page.dispatchEvent(new Event("scroll"));
+        expect({ act, placed }).toEqual({ act, placed: 2 });
+      }
+    } finally {
+      for (const [name, was] of before) {
+        if (was) Object.defineProperty(globalThis, name, was);
+        else Reflect.deleteProperty(globalThis, name);
+      }
     }
   });
 

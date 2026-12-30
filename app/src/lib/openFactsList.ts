@@ -142,6 +142,15 @@ export function matchingFacts(filter: OpenFactsFilter): ListedFact[] {
   );
 }
 
+/** The name in an address after its `#`, which may be percent-encoded. */
+export function nameIn(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+
 /** Whether a filter hides the fact or the whole subject of that name. */
 export function hides(filter: OpenFactsFilter, slug: string): boolean {
   const facts =

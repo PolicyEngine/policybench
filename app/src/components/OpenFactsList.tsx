@@ -13,6 +13,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { goTo } from "../lib/goTo";
 import {
   NO_FILTER,
   filterFrom,
@@ -21,6 +22,7 @@ import {
   listedFacts,
   listedHouseholds,
   matchingFacts,
+  nameIn,
   openFactsList,
   searchFor,
   textParts,
@@ -124,24 +126,6 @@ function Fact({ fact, hidden }: { fact: ListedFact; hidden: boolean }) {
 
 const never = () => () => {};
 
-/**
- * Goes to an entry and stays there while the browser settles. Back and Forward make
- * it restore a position of its own a moment later, measured on the list as it was.
- * Whatever the reader does next ends the hold.
- */
-function goTo(target: HTMLElement) {
-  const place = () => target.scrollIntoView({ behavior: "instant" });
-  target.focus({ preventScroll: true });
-  place();
-  const hold = new AbortController();
-  const { signal } = hold;
-  window.addEventListener("scroll", place, { signal });
-  for (const act of ["wheel", "touchstart", "pointerdown", "keydown", "popstate"]) {
-    window.addEventListener(act, () => hold.abort(), { signal, passive: true });
-  }
-  window.setTimeout(() => hold.abort(), 400);
-}
-
 export default function OpenFactsList() {
   // The fields do nothing until the page's code runs.
   const ready = useSyncExternalStore(never, () => true, () => false);
@@ -160,7 +144,7 @@ export default function OpenFactsList() {
   const follow = useCallback(() => {
     const { pathname, search, hash } = window.location;
     const { filter: asked, unknown: missing } = filterFrom(search);
-    const slug = hash.slice(1);
+    const slug = nameIn(hash);
     // An address that names an entry shows it, whatever its filter leaves out.
     const hidden = hides(asked, slug);
     if (hidden) window.history.replaceState(null, "", pathname + hash);
@@ -200,7 +184,7 @@ export default function OpenFactsList() {
     setFilter(next);
     setUnknown("");
     const { pathname, hash } = window.location;
-    const entry = hides(next, hash.slice(1)) ? "" : hash;
+    const entry = hides(next, nameIn(hash)) ? "" : hash;
     window.history.replaceState(null, "", pathname + searchFor(next) + entry);
   };
 
@@ -210,7 +194,7 @@ export default function OpenFactsList() {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const link = (event.target as Element).closest('a[href^="#"]');
     const hash = link?.getAttribute("href");
-    if (!hash || !hides(filter, hash.slice(1))) return;
+    if (!hash || !hides(filter, nameIn(hash))) return;
     // The browser would go there before the filter is off, so it's done here.
     event.preventDefault();
     window.history.pushState(null, "", window.location.pathname + hash);
