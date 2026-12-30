@@ -116,6 +116,10 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has an unexpected plan_holder {holder}.")
         if (MEDICARE in facts) != _on_medicare(facts):
             errors.append(f"{person}'s {MEDICARE} conflicts with being on Medicare.")
+        # For Medicaid the engine counts the premium as a medical bill, also where the
+        # state paid it.
+        if facts.get(MEDICARE) == 0 and any(facts.get(k) for k in (AFTER, *COSTS)):
+            errors.append(f"{person} has medical costs beside a paid {MEDICARE}.")
         if facts.get(EMPLOYER) and plan not in ("job", "former"):
             errors.append(f"{person} needs job coverage for {EMPLOYER}.")
         if facts.get(BEFORE) and plan != "job":

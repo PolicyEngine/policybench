@@ -66,8 +66,8 @@ ALWAYS = (
         },
     ),
     Settled(
-        "Nobody got the premium tax credit in advance, and nobody owes money for an "
-        "earlier year's taxes.",
+        "Nobody got the premium tax credit in advance, and nobody has to pay back a "
+        "credit from an earlier year.",
         {
             ("person", "aca_advance_ptc_paid_on_eligible_estimate"): False,
             ("tax_unit", "excess_advance_ptc_repayment"): 0.0,
@@ -75,9 +75,9 @@ ALWAYS = (
         },
     ),
     Settled(
-        "Everybody files each income tax return that the law asks for or that brings "
-        "money back, and claims each deduction and credit that they can. Spouses file "
-        "together.",
+        "Everybody files an income tax return if the law asks for it or if it brings "
+        "money back, and not otherwise. They claim each deduction and credit that they "
+        "can. Spouses file together.",
         _all(
             "tax_unit",
             True,
