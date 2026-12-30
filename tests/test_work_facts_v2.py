@@ -1,0 +1,321 @@
+"""Invented households with wages, work expenses and unemployment."""
+
+import re
+from collections import Counter
+from dataclasses import replace
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from policybench import household_facts_v2 as households
+from policybench import work_facts_v2 as work
+from policybench.engine_situation_v2 import situation
+from policybench.household_facts_v2 import Fact, Household
+
+NAMES = {"a": "Iris", "b": "Ben"}
+CLOSE = (
+    "Nobody had any other wages, tips, overtime pay, hourly pay, work hours, "
+    "weeks of work or job hunting, unemployment payments or workers' compensation.",
+    "Nobody had any other state income tax payments or refunds or unreimbursed "
+    "employee or classroom expenses.",
+)
+JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
+TIPS = dict(
+    tip_income=6000, tipped_occupation="bartender", treasury_tipped_occupation_code=101
+)
+PAID = dict(
+    unemployment_compensation=5200,
+    unemployment_compensation_start_month=7,
+    unemployment_compensation_months=6,
+)
+
+
+def check(h):
+    return households.check(h, (work,))
+
+
+def home(*rows, state="VA"):
+    people = tuple(NAMES)[: len(rows)]
+    facts = {}
+    for person, changes in zip(people, rows, strict=True):
+        row = {
+            **dict.fromkeys(work.MONEY, 0),
+            "is_paid_hourly": False,
+            "weekly_hours_worked": 0,
+            "weeks_worked": 0,
+            "weeks_unemployed": 0,
+            "state_withheld_income_tax": 0,
+            **changes,
+        }
+        for key, value in row.items():
+            entity = "tax_unit" if key == work.TAX else "person"
+            facts[entity, (person,), key] = Fact(value, "assumed")
+    return Household("example", state, 2026, people, facts)
+
+
+def test_bartender():
+    h = home(
+        dict(
+            JOB,
+            **TIPS,
+            weekly_hours_worked=45,
+            is_paid_hourly=True,
+            fsla_overtime_premium=2100,
+            state_withheld_income_tax=1300,
+        )
+    )
+    assert not check(h)
+    assert work.sentences(h, NAMES) == [
+        "Iris worked 45 hours a week for 52 weeks, including any self-employment.",
+        "Iris earned $50,000 in wages before deductions.",
+        "Iris was paid by the hour.",
+        "Iris's wages included $6,000 in tips customers gave freely for the job "
+        "of bartender.",
+        "Iris's wages included $2,100 in extra half pay for overtime.",
+        "The state income tax paid during the year through withholding or estimated "
+        "payments for Iris totaled $1,300.",
+        *CLOSE,
+    ]
+
+
+def test_out_of_work():
+    h = home(dict(PAID, weeks_unemployed=26), dict(workers_compensation=800))
+    assert not check(h)
+    assert work.sentences(h, NAMES) == [
+        "Iris spent 26 weeks out of work looking for a job.",
+        "Iris received $5,200 in unemployment payments after any repayments over "
+        "6 months starting in July.",
+        "Ben received $800 in workers' compensation.",
+        *CLOSE,
+    ]
+
+
+def test_teacher():
+    h = home(
+        dict(
+            JOB,
+            educator_expense=410,
+            salt_refund_income=120,
+            unreimbursed_business_employee_expenses=70,
+        )
+    )
+    assert not check(h)
+    assert work.sentences(h, NAMES) == [
+        "Iris worked 40 hours a week for 52 weeks, including any self-employment.",
+        "Iris earned $50,000 in wages before deductions.",
+        "In 2026 Iris received a $120 refund of 2025 income tax from the state "
+        "where the home is.",
+        "Iris listed deductions one by one for 2025 and deducted that tax in full.",
+        "Iris spent $70 on tools and supplies required by Iris's employer, with no "
+        "repayment from the employer.",
+        "Iris teaches full time in a public elementary school and spent $410 on "
+        "classroom supplies without reimbursement.",
+        *CLOSE,
+    ]
+
+
+@pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
+def test_change(key):
+    row = dict(JOB, **TIPS, **PAID)
+    row.update(weeks_worked=25, weekly_hours_worked=45, weeks_unemployed=26)
+    changes = {
+        work.HOURLY: True,
+        work.START: 6,
+        work.MONTHS: 5,
+        work.JOB: "bar attendant",
+    }
+    change = {key: changes[key] if key in changes else row.get(key, 0) + 1}
+    if key == work.CODE:
+        # The code is never printed. Change the occupation it describes too.
+        change[work.JOB] = "server"
+    first, second = home(row), home(row | change)
+    assert not check(first) and not check(second)
+    assert work.sentences(first, NAMES) != work.sentences(second, NAMES)
+    # The engine takes the numeric code alone, never the job title.
+    changed = work.engine_inputs(first) != work.engine_inputs(second)
+    assert changed == (key != work.JOB)
+
+
+@given(
+    st.fixed_dictionaries(dict.fromkeys((*work.MONEY, work.TAX), st.integers(0, 99999)))
+)
+def test_amounts(amounts):
+    row = dict(amounts, weekly_hours_worked=45, weeks_worked=32, weeks_unemployed=20)
+    row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
+    if row[work.TIPS]:
+        row.update(tipped_occupation="bartender", treasury_tipped_occupation_code=101)
+    if row[work.BENEFIT]:
+        row.update({work.START: 1, work.MONTHS: 4})
+    if not row[work.PAY]:
+        row[work.TOOLS] = row[work.SCHOOL] = 0
+    h = home(row)
+    assert not check(h)
+    printed = re.findall(r"\$[\d,]+", " ".join(work.sentences(h, NAMES)))
+    assert Counter(printed) == Counter(f"${row[k]:,}" for k in amounts if row[k])
+    values = work.engine_inputs(h)
+    for key in amounts:
+        entity = "tax_unit" if key == work.TAX else "person"
+        assert values[entity, ("a",), key] == row[key]
+
+
+@pytest.mark.parametrize("spec", work.FACTS, ids=lambda spec: spec.name)
+def test_missing(spec):
+    h = home(dict(JOB, **TIPS, **PAID, weeks_worked=26, weeks_unemployed=26))
+    facts = dict(h.facts)
+    del facts[spec.entity, ("a",), spec.name]
+    assert f"a is missing {spec.name}." in check(replace(h, facts=facts))
+
+
+@pytest.mark.parametrize(
+    "row,key",
+    [
+        (
+            dict(JOB, **TIPS, weekly_hours_worked=45, fsla_overtime_premium=44001),
+            work.TIPS,
+        ),
+        ({work.JOB: "server"}, work.JOB),
+        ({work.CODE: 102}, work.CODE),
+        ({work.PAY: 1, work.WEEKS: 1}, work.HOURS),
+        ({work.PAY: 1, work.HOURS: 1}, work.WEEKS),
+        ({work.HOURS: 1}, work.WEEKS),
+        ({work.WEEKS: 1}, work.HOURS),
+        (dict(JOB, weeks_unemployed=1), work.LOOKING),
+        (PAID, work.LOOKING),
+        (PAID | {work.LOOKING: 26, work.START: 8}, work.MONTHS),
+        ({work.START: 1}, work.START),
+        ({work.MONTHS: 1}, work.MONTHS),
+        (dict(JOB, fsla_overtime_premium=1), work.EXTRA),
+        ({work.SCHOOL: 1}, work.SCHOOL),
+        ({work.TOOLS: 1}, work.TOOLS),
+        ({work.HOURLY: True}, work.HOURLY),
+    ],
+)
+def test_problem(row, key):
+    errors = check(home({}, row))
+    assert len(errors) == 1 and errors[0].startswith("b ") and key in errors[0]
+
+
+def test_input_types():
+    inputs = households.engine_inputs(home(dict(JOB, **TIPS), {}), (work,))
+    from policyengine_us.system import system
+
+    for (entity, _, key), value in inputs.items():
+        variable = system.variables[key]
+        assert variable.entity.key == entity
+        if hasattr(variable, "possible_values"):
+            assert value in variable.possible_values.__members__
+        else:
+            assert type(value) is variable.value_type
+
+
+def simulation(h, geography=None, **more):
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    assert not check(h)
+    # Geography belongs to a topic that isn't registered yet.
+    if geography:
+        facts = dict(h.facts)
+        facts["household", (), geography[0]] = Fact(geography[1], "assumed")
+        h = replace(h, facts=facts)
+    inputs = households.engine_inputs(h, (work,))
+    for key, value in dict(age=36, **more).items():
+        inputs[system.variables[key].entity.key, ("a",), key] = value
+    return Simulation(situation=situation(h, inputs, system.variables))
+
+
+def test_tips():
+    sim = simulation(home(dict(JOB, **TIPS)))
+    tax = sim.calculate("employee_social_security_tax", 2026)[0]
+    assert tax == pytest.approx(3100.0000)  # 50,000 times 6.2%
+    assert sim.calculate("tip_income_deduction", 2026)[0] == 6000.0000
+    assert sim.calculate("irs_gross_income", 2026)[0] == 50000.0000
+
+
+@pytest.mark.parametrize("hours,weeks", [(40, 52), (20, 52), (40, 26)])
+def test_hours(hours, weeks):
+    sim = simulation(home(dict(JOB, weekly_hours_worked=hours, weeks_worked=weeks)))
+    snap = sim.calculate("snap_work_requirement_weekly_hours", 2026)[0]
+    assert snap == hours * weeks / 52
+    assert sim.calculate("weekly_hours_worked", 2026)[0] == hours
+    monthly = sim.calculate("monthly_hours_worked", 2026)[0]
+    assert monthly == pytest.approx(hours * 52 / 12)
+
+
+def test_itemizer():
+    def salt(paid):
+        sim = simulation(
+            home(dict(JOB, state_withheld_income_tax=paid)),
+            real_estate_taxes=18000,
+            actual_state_and_local_sales_tax=1500,
+        )
+        assert sim.calculate("tax_unit_itemizes", 2026)[0]
+        return sim.calculate("salt_deduction", 2026)[0]
+
+    assert salt(3000) - salt(0) == 1500.0000  # 3,000 less the 1,500 sales tax
+
+
+@pytest.mark.parametrize("paid", [True, False])
+def test_unemployment(paid):
+    row = dict(PAID if paid else {}, weeks_unemployed=26)
+    sim = simulation(home(row))
+    assert sim.calculate("irs_gross_income", 2026)[0] == (5200.0000 if paid else 0)
+    for month in range(1, 13):
+        received = sim.calculate(
+            "is_receiving_unemployment_compensation", f"2026-{month:02}"
+        )
+        assert received[0] == (paid and month >= 7)
+
+
+@pytest.mark.parametrize(
+    "state,key,code,reader,expected",
+    [
+        ("MO", "place_fips", "38000", "mo_kansas_city_earnings_tax", 500.0000),
+        ("MO", "place_fips", "15670", "mo_kansas_city_earnings_tax", 0.0000),
+        ("PA", "county_fips", "42003", "pa_philadelphia_wage_tax", 0.0000),
+        # Equal wages each half: 25,000 times (3.74% + 3.735%).
+        pytest.param(
+            "PA",
+            "county_fips",
+            "42101",
+            "pa_philadelphia_wage_tax",
+            1868.7500,
+            marks=pytest.mark.xfail(
+                strict=True, raises=AssertionError, reason="Annual rate misses July cut"
+            ),
+        ),
+    ],
+)
+def test_city(state, key, code, reader, expected):
+    sim = simulation(home(JOB, state=state), (key, code))
+    assert sim.calculate(reader, 2026)[0] == pytest.approx(expected)
+
+
+def test_philadelphia_first_half():
+    # All pay before the July rate change: 50,000 times 3.74%.
+    h = home(dict(JOB, weeks_worked=26), state="PA")
+    sim = simulation(h, ("county_fips", "42101"))
+    tax = sim.calculate("pa_philadelphia_wage_tax", 2026)[0]
+    assert tax == pytest.approx(1870.0000)
+
+
+@pytest.mark.parametrize(
+    "state,key,code,variable,expected",
+    [
+        ("DE", "place_fips", "77580", "in_wilmington", True),
+        ("NY", "place_fips", "84000", "in_yonkers", True),
+        ("MO", "county_fips", "29510", work.LOUIS, 50500.0000),
+        ("MO", "place_fips", "38000", work.KC, 50500.0000),
+        # Another state's place with the same five digits.
+        ("PA", "place_fips", "77580", "in_wilmington", False),
+        ("OH", "place_fips", "84000", "in_yonkers", False),
+        ("KS", "place_fips", "38000", work.KC, 0.0000),
+    ],
+)
+def test_local_inputs(state, key, code, variable, expected):
+    h = home(dict(JOB, self_employment_income=300, sstb_self_employment_income=200))
+    facts = dict(h.facts)
+    facts["household", (), key] = Fact(code, "assumed")
+    values = work.engine_inputs(replace(h, state=state, facts=facts))
+    assert [v for (_, _, k), v in values.items() if k == variable] == [expected]
