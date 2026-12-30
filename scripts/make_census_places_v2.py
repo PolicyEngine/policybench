@@ -20,7 +20,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 OUT = Path(__file__).parents[1] / "policybench" / "census_places_v2.csv"
-KIND = re.compile(r" (city|town|village|borough|CDP|municipality|corporation)$")
+KIND = re.compile(
+    r" (city and borough|city|town|village|borough|CDP|municipality|corporation)$"
+)
 # Cities that share a government with their county.
 JOINT = {
     "Anaconda-Deer Lodge County": "Anaconda",

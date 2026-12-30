@@ -106,7 +106,7 @@ def test_teacher():
 
 @pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
 def test_change(key):
-    row = dict(JOB, **TIPS, **PAID)
+    row = dict(JOB, **PAID) if key == work.SCHOOL else dict(JOB, **TIPS, **PAID)
     row.update(weeks_worked=36, weekly_hours_worked=45, weeks_unemployed=15)
     changes = {
         work.HOURLY: True,
@@ -128,7 +128,7 @@ def test_amounts(amounts):
     row = dict(amounts, weekly_hours_worked=45, weeks_worked=36, weeks_unemployed=16)
     row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
     if row[work.TIPS]:
-        row.update(tipped_occupation="bartender")
+        row.update({work.JOB: "bartender", work.SCHOOL: 0})
     if row[work.BENEFIT]:
         row.update({work.START: 1, work.MONTHS: 4})
     if not row[work.PAY]:
@@ -188,6 +188,8 @@ def test_missing(spec):
         ({"coverage": "job"}, work.PAY),
         ({"coverage": "business"}, "business"),
         (dict(JOB, age=14), "too young"),
+        (dict(JOB, age=15), work.HOURS),
+        (dict(JOB, **TIPS, educator_expense=1), "teaches"),
         (dict(JOB, traditional_401k_contributions=50001), work.PAY),
         *(
             (dict(JOB, educator_expense=1) | change, work.SCHOOL)
@@ -217,6 +219,8 @@ RETIRED = {"age": 70, "relation": "parent"}
         (CLAIMED | {"age": 30}, {}, 1),
         (CLAIMED | {"age": 30, "employment_income": 5000}, {}, 0),
         (CLAIMED | {"age": 20, "schooling": "college full time"}, {}, 0),
+        (CLAIMED | {"age": 20, "schooling": "public high school"}, {}, 0),
+        (CLAIMED | {"age": 20, "schooling": "college at least half time"}, {}, 1),
         (CLAIMED | {"long_term_capital_gains": -1}, {}, 1),
         (CLAIMED | {"taxable_interest_income": 1}, {}, 1),
         (CLAIMED | {"health_savings_account_deposits": 1}, {}, 1),
