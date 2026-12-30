@@ -98,9 +98,14 @@ ALWAYS = (
         },
         some(*(loan[0] for loan in LOANS.values())),
     ),
+    # Michigan's credit for heating counts from November to October.
+    Settled(
+        "Bills for the home were the same in late 2025 as in 2026.",
+        about=some(*BILLS),
+    ),
     Settled(
         "The property tax is for the home that the household lives in, which is taxed "
-        "as a main home.",
+        "as a main home. It was the same in 2025.",
         about=some(TAX),
     ),
     Settled(
@@ -131,6 +136,7 @@ ALWAYS = (
 WITH = "wi_property_tax_credit_rent_with_heat"
 WITHOUT = "wi_property_tax_credit_rent_without_heat"
 SHARED = "rent_is_shared_with_another_tax_unit"
+POWER_SHELTER = "wy_power_shelter_qualified"
 DIRECT = {
     s.name: s for s in FACTS if s.entity != "household" and s.name != "phone_expense"
 }
@@ -142,6 +148,7 @@ INPUTS = (
     ("spm_unit", "phone_cost"),
     ("spm_unit", "heating_cooling_expense"),
     ("spm_unit", "receives_housing_assistance"),
+    ("spm_unit", "wy_power_shelter_qualified"),
     ("spm_unit", "takes_up_housing_assistance_if_eligible"),
     ("person", WITH),
     ("person", WITHOUT),
@@ -185,6 +192,19 @@ def problems(h) -> list[str]:
     owned = home["tenure"].startswith("OWNED")
     mortgage = home["tenure"] == "OWNED_WITH_MORTGAGE"
     rent = sum(row[RENT] for row in people.values())
+    # Wyoming pays less TANF if nobody pays for the home, if somebody in it gets SSI,
+    # and to a parent under 18. Bills for power or water may not count.
+    if h.state == "WY" and any(row.get("age", 99) < 19 for row in people.values()):
+        parents = {parent for parent, _ in h.parent_of}
+        taxed = any(row[TAX] for row in people.values())
+        if not (rent or mortgage or taxed or bills[INSURANCE]) or any(
+            row.get("age", 0) >= 65
+            or row.get("is_blind")
+            or row.get("meets_ssi_disability_criteria")
+            or (person in parents and row.get("age", 18) < 18)
+            for person, row in people.items()
+        ):
+            errors.append(f"{who} may get less of WY's TANF.")
     equity = home.get("household_other_real_estate_equity", 1)
     if any(row[LOANS["second"][0]] for row in returns.values()) and not equity:
         errors.append(f"{who} needs other real estate for a second home.")
@@ -299,6 +319,8 @@ def engine_inputs(h) -> dict[Key, Value]:
         "heating_cooling_expense": float(sum(bills[k] for k in FUELS)),
         "receives_housing_assistance": assisted,
         "takes_up_housing_assistance_if_eligible": assisted,
+        # Wyoming pays less cash to a home with help from the housing authority.
+        POWER_SHELTER: not assisted,
     }.items():
         inputs["spm_unit", h.people, key] = value
     # Wisconsin replaces rent with the two categories. Match rent's allocation.

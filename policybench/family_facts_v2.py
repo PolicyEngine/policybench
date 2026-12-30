@@ -120,10 +120,17 @@ ALWAYS = (
         about=lambda h: len(h.people) > 1,
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
-    # Six states' cash assistance asks this about a student of 18.
     Settled(
-        "Anybody of 18 who attends high school is expected to finish it before turning "
-        "19.",
+        "Every school serves breakfast and lunch under the federal school meal "
+        "programs, and joins any program of its state for free meals. None has chosen "
+        "the federal option to serve free meals to all its pupils.",
+        about=lambda h: any(
+            "school" in f.get("schooling", "") for f in person_facts(h).values()
+        ),
+    ),
+    Settled(
+        "Where a program asks whether a high school student of 18 will finish before "
+        "turning 19, the answer is yes.",
         _all(
             **{
                 f"{program}_before_19": True
@@ -196,6 +203,7 @@ ALWAYS = (
 PERSON = (
     "age",
     "monthly_age",
+    "birth_year",
     "head_start_age_at_public_school_cutoff",
     "is_female",
     "person_id",
@@ -282,6 +290,13 @@ def problems(h) -> list[str]:
         row.get("age") == 0 for row in person_facts(h).values()
     ):
         errors.append(f"The home has a baby of age 0 in {h.state}.")
+    # Massachusetts pays cash to whoever raises a child of no kin. The text rules out
+    # cash aid that isn't asked about, but for people who are old or disabled.
+    claimed = {child for child, _ in h.dependent_of}
+    for p, row in person_facts(h).items():
+        distant = row.get("relation") in ("unrelated", "partner", "cousin")
+        if h.state == "MA" and p in claimed and distant and row.get("age", 0) < 18:
+            errors.append(f"{p} is a child of no kin in MA.")
     head = h.people[0]
     ages = {p: row.get("age", 0) for p, row in person_facts(h).items()}
     for parent, child in h.parent_of:
@@ -302,9 +317,18 @@ def problems(h) -> list[str]:
             relation in YOUNGER and age >= ages[head]
         ):
             errors.append(f"{p}'s relation conflicts with age.")
-        # The engine takes the month of the eighteenth birthday, which both programs
-        # treat in a way of its own, for every month of the year.
-        works = f.get("employment_income") or f.get("self_employment_income")
+        if age >= 18 and school.endswith("middle school"):
+            errors.append(f"{p} is too old for {school}.")
+        # Both programs have a rule for the month of the eighteenth birthday, which
+        # the text doesn't give.
+        works = any(
+            f.get(key)
+            for key in (
+                "employment_income",
+                "self_employment_income",
+                "sstb_self_employment_income",
+            )
+        )
         if age == 18 and (
             (h.state == "RI" and not school.endswith("high school"))
             or (h.state == "MI" and works and "school" in school)
@@ -479,6 +503,8 @@ def engine_inputs(h) -> dict[Key, Value]:
             # A baby born on January 1 is eleven months old in December.
             "age": float(f["age"]) or 11 / 12,
             "monthly_age": float(f["age"]) or 11 / 12,
+            # From eleven months the engine would take the year before.
+            "birth_year": h.year - f["age"],
             # Nobody's age changes, so it's the same when a school year starts.
             "head_start_age_at_public_school_cutoff": float(f["age"]),
             "is_female": f["is_female"],

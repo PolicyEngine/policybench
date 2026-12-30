@@ -53,6 +53,15 @@ def test_savings():
     ]
 
 
+@pytest.mark.parametrize(
+    "state,gift,count", [("AZ", 30, 1), ("AZ", 0, 0), ("TX", 30, 0)]
+)
+def test_arizona_charities(state, gift, count):
+    h = replace(home({"charitable_cash_donations": gift}), state=state)
+    settled = [r.sentence for r in spending_facts_v2.ALWAYS if r.about(h)]
+    assert sum("Arizona" in line for line in settled) == count
+
+
 def test_new_car():
     h = home({**LOAN, STUDENT: 750, "charitable_cash_donations": 30}, **CAR)
     assert not check(h)

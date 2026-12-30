@@ -68,8 +68,7 @@ def test_saver():
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Ada received $1,500 in interest apart from state and local bonds.",
-        "Of that interest, $500 came from United States savings bonds or "
-        "Treasury securities.",
+        "Of that interest, $500 came from United States Treasury notes.",
     ]
 
 
@@ -88,6 +87,20 @@ def test_businesses():
     assert values["person", ("a",), "is_self_employed"] is True
     assert values["person", ("b",), "is_self_employed"] is False
     assert values["person", ("b",), "passive_partnership_s_corp_income"] == 450
+
+
+def test_sentences_that_close_a_gap():
+    def settled(**changes):
+        h = home(row(**changes))
+        return " ".join(r.sentence for r in topic.ALWAYS if r.about(h))
+
+    assert "paid or withheld state or city" not in settled(rental_income=9)
+    assert "paid or withheld state or city" in settled(
+        partnership_income=9, partnership_activity="printing"
+    )
+    assert "bought through a broker" in settled(long_term_capital_gains=9)
+    assert "borrowed money to invest" in settled(qualified_dividend_income=9)
+    assert not settled()
 
 
 def test_prize():

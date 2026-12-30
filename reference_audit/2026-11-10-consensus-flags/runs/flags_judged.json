@@ -1,0 +1,104 @@
+{
+  "params": {
+    "min_models": 5,
+    "top_k": 5,
+    "min_top": 3,
+    "tolerance": 1.0,
+    "answer_rounding": "nearest",
+    "zero_cluster_min_models": 5,
+    "binary_outputs": "mismatch"
+  },
+  "top_models": [
+    "gemini-helium",
+    "gpt-6-sol",
+    "gemini-4-hydrogen",
+    "gpt-6.2-astra",
+    "gpt-6.3-astra"
+  ],
+  "source": "paper/snapshot/20260501/runs/us_full_run_20260612_policyengine_4_16_1_populace/data.json.gz",
+  "source_sha256": "c284cdaa5115c54797fe2ef87687d84492afb8331402036a8a2318db9c5e141d",
+  "models": 60,
+  "scored_cells": 1841,
+  "flagged_cells": 2,
+  "selection": "two cells chosen by scripts/select_flags.py; see the README",
+  "flags": [
+    {
+      "scenario_id": "scenario_102",
+      "variable": "head_medicare_eligible",
+      "state": "NC",
+      "reference": 0.0,
+      "models_answered": 60,
+      "models_exact": 52,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 1.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-opus-4.7",
+            "deepseek-v4.1-flash",
+            "gpt-5.5",
+            "gpt-5.6-sol",
+            "gpt-6-astra",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "kimi-k2.6"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-opus-4.7": 1.0,
+            "deepseek-v4.1-flash": 1.0,
+            "gpt-5.5": 1.0,
+            "gpt-5.6-sol": 1.0,
+            "gpt-6-astra": 1.0,
+            "gpt-6.1-sol": 1.0,
+            "gpt-6.1-terra": 1.0,
+            "kimi-k2.6": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_102",
+      "variable": "spouse_medicare_eligible",
+      "state": "NC",
+      "reference": 0.0,
+      "models_answered": 60,
+      "models_exact": 52,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 1.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-fable-5",
+            "deepseek-v4.1-flash",
+            "gpt-5.5",
+            "gpt-5.6-sol",
+            "gpt-6-astra",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "kimi-k2.6"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-fable-5": 1.0,
+            "deepseek-v4.1-flash": 1.0,
+            "gpt-5.5": 1.0,
+            "gpt-5.6-sol": 1.0,
+            "gpt-6-astra": 1.0,
+            "gpt-6.1-sol": 1.0,
+            "gpt-6.1-terra": 1.0,
+            "kimi-k2.6": 1.0
+          }
+        }
+      ]
+    }
+  ]
+}
