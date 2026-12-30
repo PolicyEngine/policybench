@@ -121,10 +121,9 @@ ALWAYS = (
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
     Settled(
-        "Everybody was born in the United States and has a Social Security number "
+        "Everybody is a citizen of the United States and has a Social Security number "
         "that is valid for work.",
         _all(
-            is_born_outside_us=False,
             immigration_status="CITIZEN",
             ssn_card_type="CITIZEN",
             has_tin=True,
