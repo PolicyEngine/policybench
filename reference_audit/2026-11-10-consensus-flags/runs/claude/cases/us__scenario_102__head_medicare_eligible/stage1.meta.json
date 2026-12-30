@@ -1,0 +1,55 @@
+{
+  "blinding": "tools",
+  "cost_usd": 0.2540994,
+  "duration_ms": 46287,
+  "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+  "judge_auth": {
+    "account": null,
+    "method": "oauth_token",
+    "org": null
+  },
+  "judge_cli_version": "2.1.284 (Claude Code)",
+  "judge_effort": "xhigh",
+  "judge_model_reported": [
+    "claude-haiku-4-5-20251001",
+    "claude-opus-5-5"
+  ],
+  "judge_model_requested": "claude-opus-5-5",
+  "judge_runner": "scripts/run_reference_adversary_claude.sh",
+  "judged_at_utc": "2026-12-22T19:22:22.598948+00:00",
+  "output_file": "stage1.json",
+  "output_sha256": "f095800ce8fcc9b62cce859086502bc653e98896b8fec7a15390fc39ccadfee8",
+  "prompt_file": "stage1_prompt.md",
+  "prompt_sha256": "c5fe3d88a2add8349fb021d514a24cfe42018b62396aa16b7614437b79a3ca9d",
+  "session_id": "cafb220e-000b-44cd-ba3e-97f6ac284568",
+  "stage": 1,
+  "tool_policy": {
+    "allowed_tools": [
+      "WebSearch",
+      "WebFetch"
+    ],
+    "blocked_domains": [
+      "policybench.org",
+      "www.policybench.org",
+      "policyengine.org",
+      "www.policyengine.org",
+      "github.com",
+      "raw.githubusercontent.com"
+    ],
+    "enforcement": "--tools and --disallowedTools WebFetch(domain:...) rules, then a transcript audit"
+  },
+  "web_activity": {
+    "denied_fetches": [],
+    "fetches": [
+      "https://www.law.cornell.edu/uscode/text/42/426",
+      "https://www.law.cornell.edu/uscode/text/42/1395o",
+      "https://www.law.cornell.edu/uscode/text/42/426-1",
+      "https://www.ssa.gov/medicare/plan/eligibility",
+      "https://www.medicare.gov/basics/get-started-with-medicare/other-paths",
+      "https://www.ssa.gov/oact/cola/sga.html"
+    ],
+    "searches": [
+      "Medicare eligibility under 65 Social Security disability benefits 24 months medicare.gov"
+    ]
+  }
+}

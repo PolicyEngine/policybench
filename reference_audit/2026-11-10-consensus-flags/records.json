@@ -1,0 +1,60 @@
+[
+  {
+    "scenario_id": "scenario_102",
+    "variable": "head_medicare_eligible",
+    "state": "NC",
+    "prompt_sha256": "6f0b2b91f4297900ef9f51cc8ccca859e037c56bba94041d0d219c992016a7c3",
+    "reference": 0.0,
+    "verdict": "reference_holds",
+    "checked_on": "2026-12-22",
+    "release": "dashboard-data-20261220",
+    "engine": "policyengine-us 2.239.12",
+    "evidence": "reference_audit/2026-11-10-consensus-flags/README.md",
+    "consensus": [
+      {
+        "answer": 1.0,
+        "models": [
+          "claude-opus-4.7",
+          "deepseek-v4.1-flash",
+          "gpt-5.5",
+          "gpt-5.6-sol",
+          "gpt-6-astra",
+          "gpt-6.1-sol",
+          "gpt-6.1-terra",
+          "kimi-k2.6"
+        ],
+        "explanation": "The eight models treat the head's listed disability as enough for Medicare. Under 65, 42 U.S.C. 426(b) ordinarily requires 24 months of qualifying disability-benefit entitlement, deemed entitlement through government work, or qualifying railroad status; 426(h) shortens that for medically determined ALS, and 42 U.S.C. 426-1 is a separate route for end-stage renal disease. The prompt lists none of these for this 26-year-old and says to treat unlisted facts as false, so the answer is 0."
+      }
+    ],
+    "independent_review": "GPT-6.3 Astra, 2026-12-22 (reference_audit/2026-11-10-consensus-flags/reviews/review_nc102.md): reads the statutes on its own and finds the reference holds at 0, high confidence; the listed disability cannot establish Medicare entitlement by itself."
+  },
+  {
+    "scenario_id": "scenario_102",
+    "variable": "spouse_medicare_eligible",
+    "state": "NC",
+    "prompt_sha256": "6f0b2b91f4297900ef9f51cc8ccca859e037c56bba94041d0d219c992016a7c3",
+    "reference": 0.0,
+    "verdict": "reference_holds",
+    "checked_on": "2026-12-22",
+    "release": "dashboard-data-20261220",
+    "engine": "policyengine-us 2.239.12",
+    "evidence": "reference_audit/2026-11-10-consensus-flags/README.md",
+    "consensus": [
+      {
+        "answer": 1.0,
+        "models": [
+          "claude-fable-5",
+          "deepseek-v4.1-flash",
+          "gpt-5.5",
+          "gpt-5.6-sol",
+          "gpt-6-astra",
+          "gpt-6.1-sol",
+          "gpt-6.1-terra",
+          "kimi-k2.6"
+        ],
+        "explanation": "The eight models treat the spouse's listed disability as enough for Medicare. Under 65, 42 U.S.C. 426(b) ordinarily requires 24 months of qualifying disability-benefit entitlement, deemed entitlement through government work, or qualifying railroad status; 426(h) shortens that for medically determined ALS, and 42 U.S.C. 426-1 is a separate route for end-stage renal disease. The prompt lists none of these for this 26-year-old and says to treat unlisted facts as false, so the answer is 0."
+      }
+    ],
+    "independent_review": "GPT-6.3 Astra, 2026-12-22 (reference_audit/2026-11-10-consensus-flags/reviews/review_nc102.md): reads the statutes on its own and finds the reference holds at 0, high confidence; the listed disability cannot establish Medicare entitlement by itself."
+  }
+]

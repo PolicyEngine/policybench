@@ -1,0 +1,66 @@
+{
+  "ambiguity": "One could read \"is disabled\" as standing in for Medicare-qualifying disability status, as the consensus models did by assuming a simplified \"65 or older, or disabled\" rule. Under that reading the answer would be 1. The law and the prompt don't support it. Section 426(b) requires 24 months of disability-benefit entitlement, not just disability. The prompt forbids inferring benefit receipt. And the spouse's $46,000 in earnings is far above the 2026 SGA amount, which rules out SSDI entitlement.",
+  "citations": [
+    {
+      "pinpoint": "subsection (b)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "Every individual who\u2014(1) has not attained age 65, and (2)(A) is entitled to, and has for 24 calendar months been entitled to, (i) disability insurance benefits",
+      "source": "42 U.S.C. 426 (Social Security Act sec. 226), Entitlement to hospital insurance benefits",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "subsection (a)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "Every individual who\u2014(1) has attained age 65, and (2)(A) is entitled to monthly insurance benefits",
+      "source": "42 U.S.C. 426 (Social Security Act sec. 226)",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "subsection (a)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "is entitled to hospital insurance benefits under part A, or has attained age 65 and is a resident of the United States",
+      "source": "42 U.S.C. 1395o (Social Security Act sec. 1836), Eligible individuals for Part B",
+      "url": "https://www.law.cornell.edu/uscode/text/42/1395o"
+    },
+    {
+      "pinpoint": "subsection (a)(2)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "is medically determined to have end stage renal disease",
+      "source": "42 U.S.C. 426-1, End stage renal disease program",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426-1"
+    },
+    {
+      "pinpoint": "subsection (d)(1)(A)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "inability to engage in any substantial gainful activity by reason of any medically determinable physical or mental impairment",
+      "source": "42 U.S.C. 423 (Social Security Act sec. 223), Disability insurance benefit payments",
+      "url": "https://www.law.cornell.edu/uscode/text/42/423"
+    },
+    {
+      "pinpoint": "Disability benefits section",
+      "pre_freeze": null,
+      "published": "current CMS web page (accessed 2026-12-22; date not stated)",
+      "quote": "If you're under 65 and getting disability benefits from Social Security, you get Medicare automatically after getting disability benefits for 24 months or when you turn 65",
+      "source": "Medicare.gov, Which path is right for me?",
+      "url": "https://www.medicare.gov/basics/get-started-with-medicare/other-paths"
+    },
+    {
+      "pinpoint": "SGA amounts for 2026",
+      "pre_freeze": true,
+      "published": "2025 (2026 COLA release, October 2025)",
+      "quote": "The SGA amount for persons with disabilities other than blindness is $1,690 per month in 2026.",
+      "source": "SSA Red Book, What's New in 2026? (the page returned 403; the figure comes from the ssa.gov search snippet)",
+      "url": "https://www.ssa.gov/redbook/newfor2026.htm"
+    }
+  ],
+  "computation": "1) Under 42 U.S.C. 426(a), Medicare Part A based on age needs the person to have reached age 65. The spouse is 26, so this route is closed.\n2) Under 42 U.S.C. 426(b), a person under 65 qualifies for Part A only after being entitled to Social Security disability insurance benefits (or disability-based child's, widow's or widower's benefits) for 24 calendar months. Being \"disabled\" is not enough on its own; there must be 24 months of benefit entitlement. The household lists no SSDI or other Social Security benefit, and the prompt says \"do not infer unlisted ... benefit receipt.\" So the spouse has no qualifying entitlement. The spouse also could not be entitled to SSDI. Under 42 U.S.C. 423(d)(1)(A), disability means the \"inability to engage in any substantial gainful activity\" (SGA). The spouse works 40 hours a week and earns $46,000 a year, about $3,833 a month. The 2026 SGA amount for people who are not blind, $1,690 a month, was published by SSA in late 2025, before the freeze. The spouse's earnings are far above it.\n3) Under 42 U.S.C. 426-1, end-stage renal disease is another route to Medicare, and ALS is a special case with no waiting period. ESRD needs a medical finding of end-stage renal disease, and ALS also needs Social Security disability benefits. Neither is listed, so both count as false.\n4) Under 42 U.S.C. 1395o(a), Part B is open only to people entitled to Part A or people aged 65 or older. The spouse is neither, so Part B is closed too.\nResult: the spouse is not eligible for Medicare, so the answer is 0. This matches the reference.",
+  "confidence": "high",
+  "definition_reading": "I read \"whether Spouse is eligible for Medicare\" as asking whether the 26-year-old spouse meets any statutory route to Medicare Part A or Part B in 2026. The routes are: age 65 or older; 24 months of entitlement to Social Security disability benefits; end-stage renal disease; or ALS with disability benefits. The \"is disabled\" flag alone, without any listed SSDI entitlement, does not meet any of these. Under the prompt's conventions, unlisted benefit receipt and medical conditions are false.",
+  "independent_answer": 0,
+  "law_supports": "reference"
+}
