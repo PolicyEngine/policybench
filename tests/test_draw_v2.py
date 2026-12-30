@@ -70,7 +70,7 @@ def rows(*people, i=1):
             zip_code="80521",
             H_TENURE=3,
         ),
-        "person": list(people),
+        "person": [{"PERIDNUM": f"{i}-{p['A_LINENO']}"} | p for p in people],
         "tax_unit": [
             {"tax_unit_id": t}
             for t in sorted({p["person_tax_unit_id"] for p in people})
@@ -371,8 +371,6 @@ def test_store(tmp_path, monkeypatch, capsys):
         "2026",
         "--public-seed",
         "8",
-        "--secret-seed",
-        "9",
         "--public-size",
         "3",
         "--secret-size",
@@ -398,6 +396,7 @@ def test_store(tmp_path, monkeypatch, capsys):
         script, "load_assumptions", lambda *args, **kw: A | {"floors": {"default": 0}}
     )
     monkeypatch.setattr(script, "estimates", lambda: {})
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: bits)
     originals = {}
 
     def simulate(h):
@@ -428,7 +427,11 @@ def test_store(tmp_path, monkeypatch, capsys):
     for label, key in (("public", public), ("secret", secret)):
         assert key["manifest"]["pool"] == key["manifest"]["tried"] == 4
         folder = output / label
-        assert {p.name for p in folder.iterdir()} == {"homes.json", "key.json"}
+        assert {p.name for p in folder.iterdir()} == {
+            "homes.json",
+            "key.json",
+            "tried.jsonl",
+        }
         records = json.loads((folder / "homes.json").read_text(), object_hook=decode)
         for item, answer in zip(records, key["homes"], strict=True):
             assert item["id"] == answer["id"]
@@ -443,11 +446,15 @@ def test_store(tmp_path, monkeypatch, capsys):
             assert list(item["facts"]) == list(restored.facts)
             assert text(restored, first) == answer["text"]
     assert secret["manifest"]["nonzero"]["wic"] == 3
+    assert secret["manifest"]["seed"] == 128
+    with pytest.raises(SystemExit):
+        script.main(args)
+    assert "finished" in capsys.readouterr().err
     args[1] = str(tmp_path / "repeat")
     script.main(args)
     assert read(Path(args[1]), "secret") == secret
     args[1] = str(tmp_path / "other")
-    args[7] = "13"
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: 13)
     script.main(args)
     assert read(Path(args[1]), "secret")["homes"] != secret["homes"]
 
@@ -607,30 +614,33 @@ def test_simulation_budget_and_itemizing(monkeypatch):
     assert len(calls) == 6
 
 
-def test_duplicate_text_and_progress(tmp_path, monkeypatch, capsys):
-    args = SimpleNamespace(
+def arguments(output, **changes):
+    output.mkdir(exist_ok=True)
+    exclude = output / "excluded"
+    exclude.write_text("")
+    given = dict(
         file=ASSUMPTIONS,
         assumptions=ASSUMPTIONS,
         year=2026,
-        output=tmp_path,
-        exclude=tmp_path / "excluded",
+        output=output,
+        exclude=exclude,
         public_seed=1,
-        secret_seed=2,
         public_size=2,
         secret_size=2,
         pool=2,
     )
-    args.exclude.write_text("")
-    tried = []
+    return SimpleNamespace(**given | changes)
+
+
+def plant(monkeypatch, homes):
+    """A national file of invented homes, and an engine that gives 1 for everything."""
 
     def stream(path, year, excluded, rng):
-        for i in range(1, 7):
-            if str(i) not in excluded:
-                tried.append(i)
-                yield rows(i=i)
+        for home in homes:
+            if str(home["household"]["household_id"]) not in excluded:
+                yield home
 
     monkeypatch.setattr(script, "households", stream)
-    monkeypatch.setattr(script, "text", lambda h, n: "same" if int(h.id) <= 2 else h.id)
     monkeypatch.setattr(script, "estimates", lambda: {})
     monkeypatch.setattr(
         script, "simulation", lambda h: SimpleNamespace(calculate=lambda *a: [False])
@@ -638,18 +648,121 @@ def test_duplicate_text_and_progress(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         script, "values", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
     )
+
+
+def keys(output):
+    return [
+        json.loads((output / label / "key.json").read_text()) for label in script.SETS
+    ]
+
+
+ANY = A | {"floors": {}}
+
+
+def test_duplicate_text_and_progress(tmp_path, monkeypatch, capsys):
+    plant(monkeypatch, [rows(i=i) for i in range(1, 7)])
+    monkeypatch.setattr(script, "text", lambda h, n: "same" if int(h.id) <= 2 else h.id)
     clock = iter([0, 59, 60, 61, 90, 121])
     monkeypatch.setattr(script, "time", SimpleNamespace(monotonic=lambda: next(clock)))
-    script.draw(args, A | {"floors": {}}, sys.stderr)
-    assert tried == [1, 2, 3, 2, 4, 5]
+    script.draw(arguments(tmp_path), ANY, sys.stderr)
     assert capsys.readouterr().err.splitlines() == [
         "public tried 1 kept 1",
         "public tried 3 kept 2",
         "secret tried 1 kept 0",
         "secret tried 3 kept 2",
     ]
-    for label in ("public", "secret"):
-        key = json.loads((tmp_path / label / "key.json").read_text())
+    for key in keys(tmp_path):
         assert key["manifest"]["left_out"]["duplicate text"] == 1
         assert key["manifest"]["tried"] == 3
         assert key["manifest"]["pool"] == 2
+
+
+def test_same_but_for_the_names(monkeypatch):
+    plant(monkeypatch, [])
+    found = []
+    for name in ("Anna", "Beth"):
+        monkeypatch.setattr(script, "names", lambda h, rng, name=name: {"1": name})
+        found.append(script.attempt(rows(), ANY, 1))
+    first, second = found
+    assert first["text"] != second["text"]
+    assert first["nameless"] == second["nameless"]
+
+
+def test_copies_of_a_survey_home(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 9)]
+    for i, home in enumerate(homes):
+        home["person"][0]["PERIDNUM"] = i // 2
+    plant(monkeypatch, homes)
+    script.draw(arguments(tmp_path), ANY, sys.stderr)
+    public, secret = keys(tmp_path)
+    for key in (public, secret):
+        assert key["manifest"]["left_out"]["same survey home"] >= 1
+    chosen = [int(home["id"]) for key in (public, secret) for home in key["homes"]]
+    assert len({(i - 1) // 2 for i in chosen}) == 4
+
+
+def test_goes_on_after_a_stop(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 7)]
+    plant(monkeypatch, homes)
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: 5)
+    script.draw(arguments(tmp_path / "whole"), ANY, sys.stderr)
+
+    whole, tried = script.attempt, []
+
+    def stopped(home, assumed, seed):
+        tried.append(home["household"]["household_id"])
+        if len(tried) == 4:
+            raise KeyboardInterrupt
+        return whole(home, assumed, seed)
+
+    monkeypatch.setattr(script, "attempt", stopped)
+    args = arguments(tmp_path / "stopped")
+    with pytest.raises(KeyboardInterrupt):
+        script.draw(args, ANY, sys.stderr)
+    log = tmp_path / "stopped/secret/tried.jsonl"
+    log.write_text(log.read_text()[:-9])  # The stop cut the last line off.
+    monkeypatch.setattr(script.secrets, "randbits", pytest.fail)
+    script.draw(args, ANY, sys.stderr)
+    assert tried == [1, 2, 3, 4, 3, 4]
+    assert keys(tmp_path / "stopped") == keys(tmp_path / "whole")
+
+    with pytest.raises(ValueError, match="other settings"):
+        script.draw(arguments(tmp_path / "stopped", public_seed=2), ANY, sys.stderr)
+
+
+def test_engine_error(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 30)]
+    plant(monkeypatch, homes)
+    works = script.simulation
+
+    def broken(h):
+        if int(h.id) == 2:
+            raise RuntimeError("private")
+        return works(h)
+
+    monkeypatch.setattr(script, "simulation", broken)
+    script.draw(arguments(tmp_path / "one"), ANY, sys.stderr)
+    public, _ = keys(tmp_path / "one")
+    assert public["manifest"]["left_out"]["engine error"] == 1
+    errors = tmp_path / "one/public/errors.txt"
+    assert "private" in errors.read_text()
+    assert errors.stat().st_mode & 0o777 == 0o600
+
+    def always(h):
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(script, "simulation", always)
+    with pytest.raises(RuntimeError):
+        script.draw(arguments(tmp_path / "all"), ANY, sys.stderr)
+    log = (tmp_path / "all/public/tried.jsonl").read_text()
+    assert len(log.splitlines()) == 11
+
+
+@pytest.mark.parametrize("tenure, cost", [(1, 1500), (2, 0)])
+def test_insurance_on_the_home(tenure, cost):
+    data = rows(person(real_estate_taxes=2000 if tenure == 1 else 0))
+    data["household"]["H_TENURE"] = tenure
+    if tenure == 2:
+        data["person"][0]["pre_subsidy_rent"] = 9000
+    h, _ = complete(data)
+    assert unit_facts(h, "spm_unit")[h.people]["homeowners_insurance"] == cost

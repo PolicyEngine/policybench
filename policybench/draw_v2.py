@@ -27,7 +27,9 @@ EXCLUDED = (
 REASONS = (
     *EXCLUDED,
     "itemizes",
+    "same survey home",
     "duplicate text",
+    "engine error",
     "spm units",
     "foreign born",
     "foster child",
@@ -522,6 +524,12 @@ def _housing(h, row, home, bills, people, taxes, a, rng):
             amount += a["heat_per_person"][fuel]
         if included and k != "phone_expense":
             amount = 0
+        if k == housing.INSURANCE:
+            bills[k] = _assume(
+                _money(local("insurance")) if tenure.startswith("OWNED") else 0,
+                "state cost for owners",
+            )
+            continue
         bills[k] = _assume(_money(amount * len(people)), "fuel and cost per person")
 
 

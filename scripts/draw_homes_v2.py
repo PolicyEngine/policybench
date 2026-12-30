@@ -1,4 +1,8 @@
-"""Draw into a fresh directory outside git. Exclusions are one ID per line."""
+"""Draw into a directory outside git. Exclusions are one ID per line.
+
+A draw takes hours. Each household's outcome is saved in `tried.jsonl` at once, and a
+later start with the same arguments goes on from there, also with a larger pool.
+"""
 
 import argparse
 import hashlib
@@ -7,8 +11,10 @@ import logging
 import math
 import os
 import random
+import secrets
 import sys
 import time
+import traceback
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict
@@ -39,6 +45,7 @@ from policybench.question_v2 import text
 PART_B = "medicare_part_b_premium"
 STATE_TAX = "state_income_tax_before_refundable_credits"
 LOCAL = next(q for q in ANSWERS if q.name == "local_income_tax")
+SETS = "public", "secret"
 
 
 def growth(column, year):
@@ -190,6 +197,112 @@ def entry(h, first):
     }
 
 
+def attempt(rows, assumed, seed):
+    """What becomes of a household, as JSON: why it's left out, or its record."""
+    result = {"id": _id(rows["household"]["household_id"])}
+    try:
+        h, first, answers = candidate(rows, assumed, seed)
+    except LeftOut as error:
+        return result | {"left_out": error.reason}
+    result |= {
+        "left_out": None,
+        "home": entry(h, first),
+        "text": text(h, first),
+        # Two homes that differ only in the drawn names are the same.
+        "nameless": text(h, dict(zip(h.people, "ABCDEFGH", strict=False))),
+        "answers": answers,
+        "nonzero": sorted(
+            {q.name for k, (q, _, _) in asked(h, first).items() if answers[k]}
+        ),
+    }
+    return json.loads(json.dumps(result, default=scalar, allow_nan=False))
+
+
+def note_error(folder):
+    """Only the owner may read it, since it can say something about a secret home."""
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+    with open(os.open(folder / "errors.txt", flags, 0o600), "a") as stream:
+        stream.write(traceback.format_exc() + "\n")
+
+
+def code_digest():
+    """Everything of v2 that a home or an answer rests on."""
+    package = Path(ASSUMPTIONS).parent
+    files = [*sorted(package.glob("*_v2.*")), Path(__file__)]
+    return hashlib.sha256(b"".join(p.read_bytes() for p in files)).hexdigest()
+
+
+def earlier(path, common, seed):
+    """The seed, and the outcomes that an earlier start with these settings saved."""
+    common = json.loads(json.dumps(common))
+    if not path.exists():
+        # The national file and this code are public. Nobody may guess the secret seed.
+        seed = secrets.randbits(128) if seed is None else seed
+        path.write_text(json.dumps(common | {"seed": seed}) + "\n")
+        return seed, {}
+    saved = path.read_text()
+    whole = saved[: saved.rfind("\n") + 1]
+    if whole != saved:  # A stop cut the last line off.
+        path.write_text(whole)
+    header, *outcomes = map(json.loads, whole.splitlines())
+    seed = header["seed"] if seed is None else seed
+    if header != common | {"seed": seed}:
+        raise ValueError("The earlier start had other settings.")
+    return seed, {row["id"]: row for row in outcomes}
+
+
+def collect(args, assumed, progress, label, excluded, met, texts, common):
+    """Fill one pool. `met` and `texts` are the people and texts already used."""
+    folder = args.output / label
+    folder.mkdir(mode=0o700, exist_ok=True)
+    path = folder / "tried.jsonl"
+    seed = args.public_seed if label == "public" else None
+    seed, done = earlier(path, common, seed)
+    rng = random.Random(seed)
+    rejected = Counter(dict.fromkeys(REASONS, 0))
+    pool, met, texts = {}, set(met), set(texts)
+    tried, last = 0, -math.inf
+    with path.open("a") as log:
+        for rows in households(args.file, args.year, excluded, rng):
+            tried += 1
+            key = _id(rows["household"]["household_id"])
+            # The national file holds many homes more than once, in other places.
+            people = {str(r["PERIDNUM"]) for r in rows["person"]}
+            if people & met:
+                row = {"left_out": "same survey home"}
+            elif key in done:
+                row = done[key]
+            else:
+                try:
+                    row = attempt(rows, assumed, seed)
+                except Exception:
+                    row = {"id": key, "left_out": "engine error"}
+                    note_error(folder)
+                    if rejected["engine error"] >= 10 + tried // 20:
+                        raise
+                log.write(json.dumps(row) + "\n")
+                log.flush()
+            reason = row["left_out"]
+            if not reason and row["nameless"] in texts:
+                reason = "duplicate text"
+            if reason:
+                rejected[reason] += 1
+            else:
+                met |= people
+                texts.add(row["nameless"])
+                pool[key] = row | {"people": people}
+            now = time.monotonic()
+            if now - last >= 60:
+                print(
+                    f"{label} tried {tried} kept {len(pool)}", file=progress, flush=True
+                )
+                last = now
+            if len(pool) == args.pool:
+                break
+    counts = {"tried": tried, "pool": len(pool), "left_out": rejected}
+    return pool, rng, {"seed": seed} | counts
+
+
 def draw(args, assumed, progress):
     floors = {
         q.name: assumed["floors"].get(q.name, assumed["floors"].get("default", 0))
@@ -207,6 +320,7 @@ def draw(args, assumed, progress):
                 "tables",
             )
         },
+        "code_sha256": code_digest(),
         "national_sha256": digest(args.file),
         "assumptions_sha256": digest(args.assumptions),
         "source_year": args.year,
@@ -214,73 +328,40 @@ def draw(args, assumed, progress):
         "states": assumed["states"],
     }
     excluded = set(args.exclude.read_text().split())
-    selected_texts = set()
-    counts = {}
-    for label, seed, size in (
-        ("public", args.public_seed, args.public_size),
-        ("secret", args.secret_seed, args.secret_size),
-    ):
-        rng = random.Random(seed)
-        rejected = Counter(dict.fromkeys(REASONS, 0))
-        pool = {}
-        homes = {}
-        seen = selected_texts.copy()
-        tried = 0
-        last = -math.inf
-        for rows in households(args.file, args.year, excluded, rng):
-            tried += 1
-            try:
-                h, first, answers = candidate(rows, assumed, seed)
-                prompt = text(h, first)
-                if prompt in seen:
-                    raise LeftOut("duplicate text")
-            except LeftOut as error:
-                rejected[error.reason] += 1
-            else:
-                seen.add(prompt)
-                homes[h.id] = h, first, prompt, answers
-                hits = {
-                    q.name for k, (q, _, _) in asked(h, first).items() if answers[k]
-                }
-                pool[h.id] = {"state": h.state, **dict.fromkeys(hits, True)}
-            now = time.monotonic()
-            if now - last >= 60:
-                print(
-                    f"{label} tried {tried} kept {len(pool)}", file=progress, flush=True
-                )
-                last = now
-            if len(pool) == args.pool:
-                break
-        selected = choose(pool, floors, size, assumed["states"], rng)
-        excluded.update(selected)
-        manifest = common | {
-            "seed": seed,
-            "tried": tried,
-            "pool": len(pool),
-            "left_out": rejected,
-            "nonzero": {q: sum(bool(pool[i].get(q)) for i in selected) for q in floors},
+    met, texts, result = set(), set(), {}
+    for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
+        pool, rng, counts = collect(
+            args, assumed, progress, label, excluded, met, texts, common
+        )
+        flags = {
+            i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
+            for i, row in pool.items()
         }
+        selected = choose(flags, floors, size, assumed["states"], rng)
+        for i in selected:
+            excluded.add(i)
+            met |= pool[i]["people"]
+            texts.add(pool[i]["nameless"])
+        manifest = common | counts
+        manifest["nonzero"] = {q: sum(q in flags[i] for i in selected) for q in floors}
         if label == "secret":
             manifest["public_seed"] = args.public_seed
-        records = []
-        keys = []
-        for i in selected:
-            h, first, prompt, answers = homes[i]
-            selected_texts.add(prompt)
-            records.append(entry(h, first))
-            keys.append({"id": i, "text": prompt, "answers": answers})
-        folder = args.output / label
-        folder.mkdir(mode=0o700)
-        with (folder / "homes.json").open("x") as stream:
-            json.dump(records, stream, default=scalar, allow_nan=False)
-        with (folder / "key.json").open("x") as stream:
-            json.dump(
-                {"manifest": manifest, "homes": keys},
-                stream,
-                allow_nan=False,
-            )
-        counts[label] = len(selected)
-    return counts
+        homes = [pool[i] for i in selected]
+        result[label] = {
+            "homes.json": [row["home"] for row in homes],
+            "key.json": {
+                "manifest": manifest,
+                "homes": [
+                    {k: row[k] for k in ("id", "text", "answers")} for row in homes
+                ],
+            },
+        }
+    # Both sets at once, so that a larger pool can still change them until then.
+    for label, files in result.items():
+        for name, data in files.items():
+            with (args.output / label / name).open("x") as stream:
+                json.dump(data, stream, allow_nan=False)
+    return {label: len(files["homes.json"]) for label, files in result.items()}
 
 
 def main(argv=None):
@@ -291,8 +372,8 @@ def main(argv=None):
     parser.add_argument("--exclude", type=Path, required=True)
     parser.add_argument("--year", type=int, required=True)
     parser.add_argument("--pool", type=int, required=True)
-    for label in ("public", "secret"):
-        parser.add_argument(f"--{label}-seed", type=int, required=True)
+    parser.add_argument("--public-seed", type=int, required=True)
+    for label in SETS:
         parser.add_argument(f"--{label}-size", type=int, required=True)
     args = parser.parse_args(argv)
     if args.pool < max(1, args.public_size, args.secret_size):
@@ -311,8 +392,11 @@ def main(argv=None):
     except ValueError as error:
         parser.error(str(error))
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if any((root / label).exists() for label in ("public", "secret")):
-        parser.error("output already exists")
+    for folder in (root / label for label in SETS):
+        if (folder / "homes.json").exists():
+            parser.error("the draw is finished")
+        if folder.exists() and not (folder / "tried.jsonl").exists():
+            parser.error("output already exists")
     previous = logging.root.manager.disable
     try:
         logging.disable(logging.CRITICAL)
@@ -323,8 +407,10 @@ def main(argv=None):
             redirect_stderr(sink),
         ):
             counts = draw(args, assumed, progress)
-    except Exception:
-        raise SystemExit("Draw failed. Check inputs, sizes and floors.") from None
+    except Exception as error:
+        note_error(root)
+        name = type(error).__name__
+        raise SystemExit(f"Draw failed with {name}. See errors.txt there.") from None
     finally:
         logging.disable(previous)
     print(json.dumps(counts))

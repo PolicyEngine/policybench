@@ -20,6 +20,7 @@
   "bills_per_person": {"value": {"pre_subsidy_electricity_expense": 650, "water_expense": 180, "sewage_expense": 120, "trash_expense": 80, "phone_expense": 250, "cooking_fuel_expense": 50}, "source": "invented for the tests", "url": null, "date": null},
   "heat_per_person": {"value": {"ELECTRICITY": 400, "NATURAL_GAS": 500, "FUEL_OIL": 700, "KEROSENE": 650, "PROPANE": 450, "WOOD": 310, "COAL": 430, "SOLAR": 50, "OTHER": 120}, "source": "invented for the tests", "url": null, "date": null},
   "included": {"value": 0.1, "source": "invented for the tests", "url": null, "date": null},
+  "insurance": {"value": {"default": 1500, "TX": 2500}, "source": "invented for the tests", "url": null, "date": null},
   "property_rate": {"value": {"default": 0.01, "TX": 0.02}, "source": "invented for the tests", "url": null, "date": null},
   "mortgage_years": {"value": 30, "source": "invented for the tests", "url": null, "date": null},
   "asset_yields": {"value": {"bank_account_assets": 0.02, "stock_assets": 0.05, "bond_assets": 0.04, "household_rental_property_equity": 0.08333333333333333}, "source": "invented for the tests", "url": null, "date": null},
