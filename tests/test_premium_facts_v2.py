@@ -25,6 +25,8 @@ PRIVATE = "has_non_marketplace_direct_purchase_health_coverage_at_interview"
 AMOUNTS = (EMPLOYER, BEFORE, AFTER, CARE, SUPPLIES, MEDICINE)
 MEDICARE = "medicare_part_b_premium"
 MONTHS = "months_receiving_social_security_disability"
+OWN = "self_employment_income"
+PARTNER = "partnership_self_employment_net_earnings"
 NAMES = {"a": "Maya", "b": "June", "c": "Luke"}
 
 
@@ -245,7 +247,7 @@ def test_input_types():
     for (entity, members, key), value in engine_inputs(home(row("job"))).items():
         variable = system.variables[key]
         assert variable.entity.key == entity == "person" and members == ("a",)
-        if key == SHARE:
+        if key in (SHARE, premium_facts_v2.PLAN_BUSINESS):
             assert value in variable.possible_values.__members__
         else:
             assert type(value) is variable.value_type
@@ -370,11 +372,31 @@ def test_who_paid_for_medicare():
         (row("job", **{AFTER: 9, EMPLOYER: 1}), row("none"), "OH", False),
         (row("job", **{BEFORE: 9}), row("none"), "OH", False),
         (row("job", **{AFTER: 9}), row("none"), "PA", False),
+        # A partner's plan has to be the partnership's, and one plan has one business.
+        (row("business", **{AFTER: 9, PARTNER: 5}), row("none"), "CA", False),
+        (row("marketplace", **{AFTER: 9, PARTNER: 5}), row("none"), "CA", True),
+        (row("marketplace", **{AFTER: 9, OWN: 5}), row("none"), "CA", False),
+        (row("business", **{AFTER: 9, OWN: 5, PARTNER: 5}), row("none"), "CA", True),
     ],
 )
 def test_homes_the_engine_cannot_take(first, second, state, refused):
     h = replace(home(first, second, state=state), married_to=(("a", "b"),))
     assert len(premium_facts_v2.problems(h)) == refused
+
+
+@pytest.mark.parametrize(
+    "work,business",
+    [
+        ({}, "UNSPECIFIED"),
+        ({OWN: 5, "sstb_self_employment_income": 5}, "SCHEDULE_C"),
+        ({PARTNER: 5}, "PARTNERSHIP"),
+        ({"s_corp_shareholder_medicare_wages": 5}, "S_CORPORATION"),
+        ({OWN: 5, PARTNER: 5}, "UNSPECIFIED"),
+    ],
+)
+def test_the_business_of_a_plan(work, business):
+    inputs = engine_inputs(home(row("business", **work)))
+    assert inputs["person", ("a",), premium_facts_v2.PLAN_BUSINESS] == business
 
 
 def test_marketplace_credit():

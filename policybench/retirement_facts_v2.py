@@ -21,6 +21,7 @@ VETERAN = "is_veteran"
 TOTAL = "va_rated_totally_disabled"
 ACTIVE = "ira_active_participant"
 HISTORY = "marital_history"
+WISCONSIN = "wi_veterans_property_tax_credit_"
 IRA = ("traditional_ira_contributions", "roth_ira_contributions")
 PLAN = ("traditional_401k_contributions", "roth_401k_contributions")
 # No pension for low-income veterans. The engine takes $20 a month off it for SSI, and
@@ -103,6 +104,8 @@ ALWAYS = (
             ("person", "wa_pte_retired_due_to_disability"): False,
             ("person", "railroad_benefits"): 0.0,
             ("person", "gi_cash_assistance"): 0.0,
+            ("tax_unit", WISCONSIN + "spouse_claim_status"): "NOT_CLAIMED",
+            ("tax_unit", WISCONSIN + "retirement_income_exclusion_claimed"): False,
         },
     ),
 )
@@ -158,6 +161,9 @@ def problems(h) -> list[str]:
         widowed = row.get(HISTORY, "widowed") == "widowed"
         if not child and not widowed and (row[SURVIVOR] or row.get(KIND) == "survivor"):
             errors.append(f"{person} has no deceased spouse for {SURVIVOR} or {VA}.")
+        # A credit for the property tax of a disabled veteran takes the place of others.
+        if h.state == "WI" and row.get(TOTAL):
+            errors.append(f"{person} has {TOTAL} in Wisconsin.")
         kind = row.get(KIND)
         if kind is not None and bool(row[VA]) != (kind != "none"):
             errors.append(f"{person} has inconsistent {VA} and {KIND}.")

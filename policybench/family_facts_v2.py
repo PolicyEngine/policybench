@@ -174,6 +174,7 @@ ALWAYS = (
 PERSON = (
     "age",
     "monthly_age",
+    "head_start_age_at_public_school_cutoff",
     "is_female",
     "person_id",
     "parent_1_id",
@@ -403,6 +404,8 @@ def engine_inputs(h) -> dict[Key, Value]:
             # A baby born on January 1 is eleven months old in December.
             "age": float(f["age"]) or 11 / 12,
             "monthly_age": float(f["age"]) or 11 / 12,
+            # Nobody's age changes, so it's the same when a school year starts.
+            "head_start_age_at_public_school_cutoff": float(f["age"]),
             "is_female": f["is_female"],
             "person_id": ids[p],
             "parent_1_id": one,
