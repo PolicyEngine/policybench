@@ -188,6 +188,8 @@ def test_missing(spec):
         ({"coverage": "job"}, work.PAY),
         ({"coverage": "business"}, "business"),
         (dict(JOB, age=14), "too young"),
+        (dict(JOB, age=15), work.HOURS),
+        (dict(JOB, **TIPS, educator_expense=1), "teaches"),
         (dict(JOB, traditional_401k_contributions=50001), work.PAY),
         *(
             (dict(JOB, educator_expense=1) | change, work.SCHOOL)
@@ -217,6 +219,8 @@ RETIRED = {"age": 70, "relation": "parent"}
         (CLAIMED | {"age": 30}, {}, 1),
         (CLAIMED | {"age": 30, "employment_income": 5000}, {}, 0),
         (CLAIMED | {"age": 20, "schooling": "college full time"}, {}, 0),
+        (CLAIMED | {"age": 20, "schooling": "public high school"}, {}, 0),
+        (CLAIMED | {"age": 20, "schooling": "college at least half time"}, {}, 1),
         (CLAIMED | {"long_term_capital_gains": -1}, {}, 1),
         (CLAIMED | {"taxable_interest_income": 1}, {}, 1),
         (CLAIMED | {"health_savings_account_deposits": 1}, {}, 1),
