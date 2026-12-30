@@ -266,6 +266,11 @@ def test_medicare_premium_counts_beside_a_plan_of_ones_own():
     assert total(row("direct", **{AFTER: 3000})) == pytest.approx(5400)
 
 
+# policyengine-us 2.276.19 reads only the direct total here, so it misses a premium
+# that comes in parts. Strict: this fails as soon as a newer engine reads the parts.
+DIRECT_TOTAL_ONLY = pytest.mark.xfail(strict=True, reason="reads the direct total only")
+
+
 @pytest.mark.parametrize(
     "reader,months",
     [
@@ -273,8 +278,10 @@ def test_medicare_premium_counts_beside_a_plan_of_ones_own():
         ("nd_liheap_countable_income", 12),
         ("oh_liheap_countable_income", 12),
         ("mt_liheap_countable_income", 12),
-        ("mo_ccs_adjusted_income", 1),
-        ("ca_oc_general_relief_countable_income_person", 1),
+        pytest.param("mo_ccs_adjusted_income", 1, marks=DIRECT_TOTAL_ONLY),
+        pytest.param(
+            "ca_oc_general_relief_countable_income_person", 1, marks=DIRECT_TOTAL_ONLY
+        ),
     ],
 )
 def test_premium_deduction(reader, months):
