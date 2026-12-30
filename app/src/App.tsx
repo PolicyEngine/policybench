@@ -358,6 +358,7 @@ export default function App() {
         activeNav={activeNav}
         actionLinks={[
           { label: "Paper", href: "/paper", type: "internal" },
+          { label: "Ambiguities", href: "/ambiguities", type: "internal" },
           { label: "Notes", href: "/notes", type: "internal" },
         ]}
         versionId={versionId}

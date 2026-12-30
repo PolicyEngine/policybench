@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { MODEL_LABELS } from "../modelMeta";
 import versionRegistryJson from "../data.versions.json";
 import {
@@ -19,6 +21,7 @@ import {
   referenceSourceSentence,
 } from "../lib/referenceCorrections";
 import { excludedOutputEngineSentence } from "../lib/referenceEngine";
+import { OPEN_FACTS_PATH } from "../lib/openFactsList";
 import { PROMPT_EXAMPLE_KNOWN_ISSUE } from "../lib/knownIssues";
 import {
   capitalizeFirst,
@@ -332,12 +335,12 @@ export default function Methodology({
               widened its lead over GPT-6.2 Astra from 0.43 to 0.70 points.
               With neither the corrections nor the car loan decision, it would
               be third. The{" "}
-              <a
-                href="https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts.md"
+              <Link
+                href={OPEN_FACTS_PATH}
                 className="underline underline-offset-2 hover:text-text"
               >
                 list of the facts that prompts leave open
-              </a>{" "}
+              </Link>{" "}
               says which answers count for each fact, and why.{" "}
               <a
                 href="https://github.com/PolicyEngine/policybench/blob/main/docs/open_facts_method.md"

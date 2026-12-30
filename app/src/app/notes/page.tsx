@@ -74,6 +74,7 @@ export default function NotesPage() {
         actionLinks={[
           { label: "Leaderboard", href: "/", type: "internal" },
           { label: "Paper", href: "/paper", type: "internal" },
+          { label: "Ambiguities", href: "/ambiguities", type: "internal" },
         ]}
         expandedContent={expanded}
         alwaysExpanded
