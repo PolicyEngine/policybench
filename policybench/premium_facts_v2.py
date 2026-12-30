@@ -16,15 +16,32 @@ PLANS = {
     "year.",
     "business": "{name}'s own business provides health insurance for {members} all "
     "year.",
-    "direct": "{name} bought health insurance that covers {members} all year.",
+    "marketplace": "{name} bought health insurance for {members} for all of the year "
+    "on the health insurance Marketplace.",
+    "direct": "{name} bought health insurance for {members} for all of the year "
+    "straight from an insurance company.",
 }
 # Nobody in the home holds a plan that covers the person.
 OTHERS = {
     "outside": "The job of somebody who lives elsewhere provides health insurance for "
-    "{name} all year.",
+    "{name} all year, and nobody in this home pays for it.",
     "none": "{name} has no health insurance that somebody bought or that comes with a "
     "job or a business.",
 }
+EMPLOYERS = ("job", "former", "outside")
+MARKETPLACE = "has_marketplace_health_coverage_at_interview"
+PRIVATE = "has_non_marketplace_direct_purchase_health_coverage_at_interview"
+COSTS = {
+    CARE: "medical care, after reimbursements",
+    SUPPLIES: "medical supplies bought without a prescription",
+    MEDICINE: "nonprescription medicine",
+}
+WORK_FOR_ONESELF = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "farm_operations_income",
+    "partnership_self_employment_net_earnings",
+)
 FACTS: tuple[FactSpec, ...] = (
     FactSpec(
         "coverage",
@@ -44,6 +61,8 @@ INPUTS = tuple(
     ("person", name)
     for name in (
         "has_esi",
+        MARKETPLACE,
+        PRIVATE,
         SHARE,
         EMPLOYER,
         BEFORE,
@@ -56,9 +75,25 @@ INPUTS = tuple(
 )
 
 
+def _on_medicare(facts):
+    """By the facts of other topics, if the record has them."""
+    months = facts.get("months_receiving_social_security_disability", 0)
+    return facts.get("age", 0) >= 65 or months >= 24
+
+
+def _works_for_oneself(facts):
+    return any(facts.get(name) for name in WORK_FOR_ONESELF)
+
+
+def _plan(people, person):
+    holder = people.get(person, {}).get("plan_holder", person)
+    return people.get(holder, {}).get("coverage")
+
+
 def problems(h) -> list[str]:
     people = person_facts(h)
     errors = missing(h, [spec for spec in FACTS if spec.name != "plan_holder"])
+    spouses = {a: b for pair in h.married_to for a, b in (pair, pair[::-1])}
     for person, facts in people.items():
         plan = facts.get("coverage")
         holder = facts.get("plan_holder")
@@ -77,6 +112,17 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs current job coverage for {BEFORE}.")
         if facts.get(AFTER) and plan not in PLANS:
             errors.append(f"{person} must hold a plan for {AFTER}.")
+        # Two kinds of home that the engine can't take. It would lose Medicare's own
+        # premium, and it takes either spouse's job plan as open to both.
+        if not facts.get(AFTER) or plan not in ("business", "marketplace", "direct"):
+            continue
+        own = plan == "business" or _works_for_oneself(facts)
+        if own and _on_medicare(facts):
+            errors.append(
+                f"{person} is on Medicare, works for themselves and has {AFTER}."
+            )
+        if (own or h.state == "OH") and _plan(people, spouses.get(person)) in EMPLOYERS:
+            errors.append(f"{person} has {AFTER} beside a spouse's job plan.")
     return errors
 
 
@@ -106,14 +152,13 @@ def sentences(h, names) -> list[str]:
         if amount := facts[AFTER]:
             payments.append(f"${amount:,} with money already taxed")
         lines.append(f"{name} paid {listed(payments) or 'nothing'} for the plan.")
+    claimed = dict(h.dependent_of)
     for person, facts in people.items():
-        for key, label in (
-            (CARE, "medical care, after reimbursements,"),
-            (SUPPLIES, "medical supplies bought without a prescription"),
-            (MEDICINE, "nonprescription medicine"),
-        ):
+        payer = names[claimed.get(person, person)]
+        whose = f"{names[person]}'s" + (" own" if person not in claimed else "")
+        for key, label in COSTS.items():
             if amount := facts[key]:
-                lines.append(f"{names[person]}'s {label} cost ${amount:,}.")
+                lines.append(f"{payer} paid ${amount:,} for {whose} {label}.")
     lines.append(
         "Nobody in the home paid for any other private health insurance or medical "
         "care."
@@ -125,20 +170,23 @@ def engine_inputs(h) -> dict[Key, Value]:
     people = person_facts(h)
     inputs = {}
     for person, facts in people.items():
-        holder = facts.get("plan_holder", person)
-        plan = people[holder]["coverage"]
+        plan = _plan(people, person)
         share = "NONE"
         if facts[EMPLOYER]:
             share = "SOME" if facts[BEFORE] or facts[AFTER] else "ALL"
         values = {
-            "has_esi": plan in ("job", "former", "outside"),
+            "has_esi": plan in EMPLOYERS,
+            MARKETPLACE: plan == "marketplace",
+            PRIVATE: plan in ("direct", "business"),
             SHARE: share,
             EMPLOYER: float(facts[EMPLOYER]),
             BEFORE: float(facts[BEFORE]),
-            # The deduction for the self-employed reads this total alone. Elsewhere it
-            # would replace the component below and Medicare's premium with it.
-            AFTER: float(facts[AFTER]) if plan == "business" else 0.0,
-            # SPM reads the residual, while Ohio and Montana read the component.
+            # Some readers take this total alone, such as the deduction for people who
+            # work for themselves. Others take it for all premiums, so for somebody on
+            # Medicare it would hide Medicare's own.
+            AFTER: 0.0 if _on_medicare(facts) else float(facts[AFTER]),
+            # The same amount again for readers that take the parts: SPM the residual,
+            # Ohio and Montana the component.
             RESIDUAL: float(facts[AFTER]),
             COMPONENT: float(facts[AFTER]),
             CARE: float(facts[CARE] + facts[SUPPLIES]),

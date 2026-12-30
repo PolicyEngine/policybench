@@ -280,6 +280,9 @@ def test_relationships():
         dict(dependent_of=[("amy", "ben"), ("amy", "zoe")]),
         dict(dependent_of=[("amy", "ben"), ("ben", "amy")]),
         dict(dependent_of=[("zoe", "ben")]),
+        dict(married_to=(), dependent_of=[("amy", "ben"), ("ben", "zoe")]),
+        dict(married_to=(), dependent_of=[("ben", "zoe"), ("amy", "ben")]),
+        dict(dependent_of=[("zoe", "amy")]),
     ):
         assert check(replace(h, **change))
     assert identity(replace(h, married_to=[("ben", "zoe")])) == identity(h)
@@ -432,7 +435,8 @@ def test_engine_inputs():
         ("tax_unit", ("amy", "zoe", "ben"), "gifts"): 5.0,
         ("tax_unit", ("lou", "kim"), "gifts"): 0.0,
     }
-    good = topic("gifts", always=always, inputs=[("tax_unit", "gifts")], values=returns)
+    gifts = (("tax_unit", "gifts"),)
+    good = topic("gifts", always=always, inputs=gifts, values=returns)
     inputs = record.engine_inputs(h, (good,))
     assert len(inputs) == 9
     assert inputs["person", ("kim",), "is_blind"] is False
@@ -441,9 +445,25 @@ def test_engine_inputs():
 
     del returns["tax_unit", ("lou", "kim"), "gifts"]
     for values in (returns, {**returns, ("tax_unit", ("lou",), "gifts"): 1.0}):
-        bad = topic("gifts", inputs=[("tax_unit", "gifts")], values=values)
+        bad = topic("gifts", inputs=gifts, values=values)
         with pytest.raises(ValueError, match="gifts: unexpected or missing .*lou"):
             record.engine_inputs(h, (bad,))
+
+
+def test_engine_inputs_have_one_place():
+    h = extended_family()
+    ages = {("person", (p,), "age"): 40 for p in h.people}
+    first = topic("first", inputs=(("person", "age"),), values=ages)
+    settled = topic(always=(("Everybody is 42.", {("person", "age"): 42}),))
+    state = topic(always=(("It is New York.", {("household", "state_code"): "NY"}),))
+    role = topic(inputs=(("person", "tax_unit_role_input"),))
+    for topics in ((first, first), (first, settled), (state,), (role,)):
+        with pytest.raises(ValueError, match="More than one place"):
+            record.engine_inputs(h, topics)
+    assert record.engine_inputs(h, iter((first,))) == ages
+    for name in ("FACTS", "ALWAYS", "INPUTS"):
+        with pytest.raises(TypeError, match=f"topic.{name} must be a tuple"):
+            record.registry((SimpleNamespace(**{**vars(topic()), name: iter(())}),))
 
 
 def test_missing():
@@ -489,6 +509,39 @@ def test_situation():
     assert sim.calculate("state_code_str", 2026).tolist() == ["CA"]
     assert sim.calculate("county_str", 2026).tolist() == ["ALAMEDA_COUNTY_CA"]
     assert sim.calculate("marital_unit_id", 2026).size == 4
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_roles_on_a_return(reverse):
+    """An adult dependent isn't the filer's spouse, whatever the order."""
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    people = ("old", "filer", "lodger", "wife", "husband", "child")
+    ages = dict(zip(people, (73, 42, 30, 50, 51, 9), strict=True))
+    h = Household(
+        "sample",
+        "CA",
+        2026,
+        people[::-1] if reverse else people,
+        married_to=(("husband", "wife"),),
+        dependent_of=(("old", "filer"), ("child", "wife")),
+        parent_of=(("old", "filer"), ("wife", "child")),
+    )
+    assert not check(h)
+    inputs = {("person", (p,), "age"): age for p, age in ages.items()}
+    inputs["person", ("filer",), "employment_income"] = 56000
+    sim = Simulation(situation=situation(h, inputs, system.variables))
+
+    def who(role):
+        return {p for p, x in zip(h.people, sim.calculate(role, 2026)) if x}
+
+    assert who("is_tax_unit_dependent") == {"old", "child"}
+    assert who("is_tax_unit_spouse") == {h.married_to[0][1]}
+    assert who("is_tax_unit_head") == {"filer", "lodger", h.married_to[0][0]}
+    returns = units(h, "tax_unit")
+    joint = [r for r, x in zip(returns, sim.calculate("tax_unit_married", 2026)) if x]
+    assert [set(r) for r in joint] == [{"wife", "husband", "child"}]
 
 
 def test_listed():
