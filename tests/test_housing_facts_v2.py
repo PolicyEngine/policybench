@@ -132,6 +132,8 @@ def test_free_home():
 def test_one_change(spec):
     key = spec.name
     base = LOAN | SECOND if key in LOAN or key in SECOND else RENT
+    if key == "has_cooling_expense":
+        base = base | dict(pre_subsidy_electricity_expense=600)
     if key == "tenure":
         first, second = home({}), home(OWN)
     else:
@@ -192,6 +194,8 @@ BUNDLED = (
         (OWN, "primary_residence_value", 0),
         (OWN, "utilities_in_rent", True),
         ({"heating_type": "NATURAL_GAS"}, "gas_expense", 0),
+        ({"heating_type": "ELECTRICITY"}, "pre_subsidy_electricity_expense", 0),
+        ({"has_cooling_expense": True}, "pre_subsidy_electricity_expense", 0),
         *[(LOAN, k, 0) for k in MORTGAGE],
         *[(OWN, k, 1) for k in MORTGAGE],
         *[(RENT | dict(utilities_in_rent=True), k, 1) for k in BUNDLED],

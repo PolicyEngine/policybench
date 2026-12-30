@@ -184,8 +184,12 @@ def problems(h) -> list[str]:
         for key in (POWER, GAS, *FUELS, "water_expense", COOL):
             if bills[key]:
                 errors.append(f"{who} has {key} despite utilities_in_rent.")
-    elif bills["heating_type"] == "NATURAL_GAS" and not bills[GAS]:
-        errors.append(f"{who} needs {GAS} for natural gas heating_type.")
+    else:
+        heat = bills["heating_type"]
+        if heat == "NATURAL_GAS" and not bills[GAS]:
+            errors.append(f"{who} needs {GAS} for natural gas heating_type.")
+        if (heat == "ELECTRICITY" or bills[COOL]) and not bills[POWER]:
+            errors.append(f"{who} needs {POWER} for electric heat or cooling.")
     return errors
 
 
