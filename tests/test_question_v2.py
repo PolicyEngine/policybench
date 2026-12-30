@@ -208,8 +208,6 @@ SOME = {
     "spouse_death_year",
     "sstb_self_employment_activity",
     "tipped_occupation",
-    "unemployment_compensation_months",
-    "unemployment_compensation_start_month",
 }
 PLACES = {
     "CO": ("08069", "27425", "80521"),
@@ -217,6 +215,7 @@ PLACES = {
     "NY": ("36083", "75484", "12180"),
     "TX": ("48453", "05000", "78701"),
     "MN": ("27053", "43000", "55401"),
+    "MD": ("24510", "04000", "21201"),
 }
 
 
@@ -320,8 +319,6 @@ def owners_and_student():
         dict(age=52, is_female=True, marital_history="married")
         | dict(employment_income=90000, weekly_hours_worked=45, weeks_worked=40)
         | dict(weeks_unemployed=10, unemployment_compensation=4000)
-        | dict(unemployment_compensation_start_month=2)
-        | dict(unemployment_compensation_months=3)
         | dict(tip_income=5000, tipped_occupation="barista", is_paid_hourly=True)
         | dict(fsla_overtime_premium=900, primary_residence_value=400000)
         | dict(real_estate_taxes=6000, home_mortgage_interest=9000)
@@ -440,3 +437,26 @@ def test_wic_after_a_birth(breastfeeding):
     breastfeeds, and any other has six months."""
     h = mother_and_baby(breastfeeding)
     assert answers_v2.key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
+
+
+def test_hours_in_a_month():
+    """Work is spread over the year. In Maryland, 32 hours for 24 weeks are 64 hours
+    a month, and below 100 hours cash aid takes off half as much for child care."""
+
+    def answers(weeks):
+        h = whole(
+            "MD",
+            {},  # Without costs of the home, SNAP stays below its maximum.
+            dict(age=25, employment_income=8400)
+            | dict(weekly_hours_worked=32, weeks_worked=weeks),
+            dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
+            **PARENT,
+        )
+        found = answers_v2.key(h, NAMES_OF_TWO)
+        return found["tanf"], found["snap"]
+
+    (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
+    # Child care of 200.00 a month counts in full or up to 100.00.
+    assert more_tanf - tanf == pytest.approx(12 * 100)
+    # SNAP falls by 30 percent of the cash aid.
+    assert snap - less_snap == pytest.approx(12 * 30, abs=12)
