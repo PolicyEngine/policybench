@@ -356,7 +356,7 @@ def others(spec, value):
 
 @pytest.mark.parametrize("make", HOMES)
 def test_the_text_has_whatever_the_engine_gets(make):
-    """Two homes with one text have the same inputs."""
+    """A change of one fact that leaves the text alone leaves the inputs alone."""
     h = make()
     names = {p: NAMES[p] for p in h.people}
     words, inputs = text(h, names), household_facts_v2.engine_inputs(h)
@@ -370,6 +370,21 @@ def test_the_text_has_whatever_the_engine_gets(make):
             if text(near, names) == words:
                 assert household_facts_v2.engine_inputs(near) == inputs, (key, value)
     assert valid > 100
+
+
+def test_a_business_moved_with_its_work():
+    """The deduction for a business depends on what it does, so the words that say so
+    can't go with the other kind of business."""
+    h = carpenter()
+    facts = dict(h.facts)
+    for (entity, who, key), fact in h.facts.items():
+        if key in ("self_employment_income", "self_employment_activity"):
+            facts[entity, who, "sstb_" + key] = fact
+            del facts[entity, who, key]
+            if key == "self_employment_income":
+                facts[entity, who, key] = replace(fact, value=0)
+    (error,) = household_facts_v2.check(replace(h, facts=facts))
+    assert "sstb_self_employment_activity" in error
 
 
 @pytest.mark.parametrize("make", HOMES)
