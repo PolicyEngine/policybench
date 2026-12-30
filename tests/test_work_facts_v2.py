@@ -106,7 +106,7 @@ def test_teacher():
 
 @pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
 def test_change(key):
-    row = dict(JOB, **TIPS, **PAID)
+    row = dict(JOB, **PAID) if key == work.SCHOOL else dict(JOB, **TIPS, **PAID)
     row.update(weeks_worked=36, weekly_hours_worked=45, weeks_unemployed=15)
     changes = {
         work.HOURLY: True,
@@ -128,7 +128,7 @@ def test_amounts(amounts):
     row = dict(amounts, weekly_hours_worked=45, weeks_worked=36, weeks_unemployed=16)
     row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
     if row[work.TIPS]:
-        row.update(tipped_occupation="bartender")
+        row.update({work.JOB: "bartender", work.SCHOOL: 0})
     if row[work.BENEFIT]:
         row.update({work.START: 1, work.MONTHS: 4})
     if not row[work.PAY]:
