@@ -59,6 +59,8 @@ ALWAYS = (
     ),
     Settled(
         "Apart from Medicare, nobody got any benefit that is asked about below before "
+        "2026, with one exception: adults who can't get SNAP for more than three "
+        "months in three years without enough work have none of those months left for "
         "2026.",
         _all(
             "person",
@@ -101,7 +103,8 @@ ALWAYS = (
     Settled(
         "Everybody files an income tax return if the law asks for it or if it brings "
         "money back, and not otherwise. They claim each deduction and credit that they "
-        "can. Spouses file together.",
+        "can. Where they have a choice, they take what leaves the lowest tax after "
+        "credits. Spouses file together.",
         _all(
             "tax_unit",
             True,

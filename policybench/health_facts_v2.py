@@ -225,6 +225,17 @@ def problems(h) -> list[str]:
                 cap += 1000
             if total > cap:
                 errors.append(f"{person} exceeds the {PLAN} contribution limit.")
+    # Spouses share the limit if either has a plan for a family, 26 USC 223(b)(5).
+    holders = {row.get("plan_holder") for row in people.values()}
+    for pair in h.married_to:
+        rows = [people[p] for p in pair]
+        cap = 8750 + sum(1000 for row in rows if row.get("age", 55) >= 55)
+        total = sum(row.get(PAYROLL, 0) + row.get(DEPOSITS, 0) for row in rows)
+        family = any(people[p].get(PLAN) and p in holders for p in pair)
+        if family and total > cap:
+            errors.append(
+                f"{pair[0]} and {pair[1]} exceed the limit of a family {PLAN}."
+            )
     return errors
 
 

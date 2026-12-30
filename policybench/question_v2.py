@@ -9,8 +9,8 @@ START = (
     "Work out the taxes and benefits of one home in the United States for 2026. "
     "Everything that matters about the home is written below. What isn't written isn't "
     "the case: nobody has any other income, property, debt, cost, illness or special "
-    "status, and nothing else happened. Dollar amounts are for all of 2026 unless the "
-    "text says otherwise."
+    "status, and nothing else happened. What people earned, received or paid is for "
+    "all of 2026 and came in equal parts each month, unless the text says otherwise."
 )
 TITLES = {
     "family": "Home and family",

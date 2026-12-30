@@ -78,7 +78,8 @@ OUT = (
 )
 ALWAYS = (
     Settled(
-        "Every workplace pension is from a private company, and the person had "
+        "Every workplace pension is a private company's plan that promises a fixed "
+        "amount each month for life (a defined-benefit plan), and the person had "
         "retired from it at the plan's normal age.",
         about=some(
             "taxable_private_pension_income", "tax_exempt_private_pension_income"

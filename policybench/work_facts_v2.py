@@ -73,6 +73,17 @@ ALWAYS = (
         {("person", "employer_headcount"): 100},
         some(PAY),
     ),
+    # Some public schools have a pension in place of Social Security.
+    Settled(
+        "Every job is covered by Social Security, by Medicare and by the state's "
+        "insurance for workers if it has any.",
+        about=some(PAY),
+    ),
+    Settled(
+        "Weeks of work were spread evenly over the year, with the same hours and pay "
+        "in each.",
+        about=some(WEEKS),
+    ),
     Settled(
         "Nobody works in child care or home care.",
         {("person", "co_care_worker_credit_eligible_care_worker"): False},

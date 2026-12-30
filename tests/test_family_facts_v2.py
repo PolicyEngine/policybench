@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -325,7 +326,17 @@ def test_relatives(relation, words, related):
 def test_baby():
     h = home(row(), row("child", 0), **LINKS)
     assert inputs(h)["person", ("b",), "age"] == 11 / 12
+    assert inputs(h)["person", ("b",), "birth_year"] == 2026
     assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
+
+
+@pytest.mark.parametrize(
+    "schooling,there", [("public high school", True), ("none", False)]
+)
+def test_meals_at_school(schooling, there):
+    h = home(row(), row("child", 16, schooling=schooling), **LINKS)
+    settled = " ".join(rule.sentence for rule in family.ALWAYS if rule.about(h))
+    assert ("Every school serves" in settled) == there
 
 
 @pytest.mark.parametrize("state,count", [("WI", 1), ("MA", 1), ("MN", 0)])
@@ -333,6 +344,22 @@ def test_babies_and_tanf(state, count):
     h = home(row(), row("child", 0), **LINKS)
     h = Household(h.id, state, h.year, h.people, h.facts, h.parent_of, h.married_to)
     assert sum("age 0" in error for error in check(h)) == count
+
+
+@pytest.mark.parametrize(
+    "state,relation,age,count",
+    [
+        ("MA", "unrelated", 9, 1),
+        ("MA", "cousin", 17, 1),
+        ("MA", "unrelated", 18, 0),
+        ("MA", "sibling", 9, 0),
+        ("CT", "unrelated", 9, 0),
+    ],
+)
+def test_a_child_of_no_kin(state, relation, age, count):
+    h = home(row(), row(relation, age), dependent_of=(("b", "a"),))
+    h = replace(h, state=state)
+    assert sum("no kin" in error for error in check(h)) == count
 
 
 @pytest.mark.parametrize(
