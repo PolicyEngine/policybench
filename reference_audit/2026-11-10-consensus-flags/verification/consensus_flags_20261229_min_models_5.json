@@ -5,7 +5,7 @@
     "min_top": 3,
     "tolerance": 1.0,
     "answer_rounding": "nearest",
-    "zero_cluster_min_models": 15,
+    "zero_cluster_min_models": 5,
     "binary_outputs": "mismatch"
   },
   "top_models": [
@@ -19,7 +19,7 @@
   "source_sha256": "be8832a1a3224f495fe4baad34ea71eda0a9f22e1bbc4fbde1184d681b736631",
   "models": 62,
   "scored_cells": 1984,
-  "flagged_cells": 184,
+  "flagged_cells": 209,
   "flags": [
     {
       "scenario_id": "scenario_000",
@@ -65,6 +65,34 @@
             "gpt-6.2-astra": 1058.6,
             "gpt-6.2-sol": 1058.6,
             "gpt-6.3-astra": 1058.6
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 9,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-4.8",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-4.8": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -181,6 +209,28 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "glm-5.2",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "glm-5.2": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "minimax-m3": 0.0
+          }
+        },
         {
           "answer": 1017.0,
           "n_models": 6,
@@ -539,6 +589,51 @@
     },
     {
       "scenario_id": "scenario_008",
+      "variable": "child5_head_start_eligible",
+      "state": "NJ",
+      "reference": 1.0,
+      "models_answered": 62,
+      "models_exact": 52,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 10,
+          "n_top": 1,
+          "models": [
+            "claude-fable-5.2",
+            "claude-sonnet-4.6",
+            "claude-sonnet-5.5",
+            "deepseek-v4-pro",
+            "gemini-3.1-pro-preview",
+            "gemini-4-carbon",
+            "gemini-4-neon",
+            "gemini-helium",
+            "gpt-6.2-sol",
+            "qwen3.8-max"
+          ],
+          "top_models": [
+            "gemini-helium"
+          ],
+          "predictions": {
+            "claude-fable-5.2": 0.0,
+            "claude-sonnet-4.6": 0.0,
+            "claude-sonnet-5.5": 0.0,
+            "deepseek-v4-pro": 0.0,
+            "gemini-3.1-pro-preview": 0.0,
+            "gemini-4-carbon": 0.0,
+            "gemini-4-neon": 0.0,
+            "gemini-helium": 0.0,
+            "gpt-6.2-sol": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_008",
       "variable": "child5_wic_eligible",
       "state": "NJ",
       "reference": 0.0,
@@ -668,6 +763,41 @@
     },
     {
       "scenario_id": "scenario_008",
+      "variable": "head_medicaid_eligible",
+      "state": "NJ",
+      "reference": 1.0,
+      "models_answered": 62,
+      "models_exact": 56,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "qwen-3.7-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "qwen-3.7-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_008",
       "variable": "payroll_tax",
       "state": "NJ",
       "reference": 2276.659912109375,
@@ -749,6 +879,30 @@
       ],
       "clusters": [
         {
+          "answer": 0.0,
+          "n_models": 7,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "grok-build-0.1",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "grok-build-0.1": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
+        {
           "answer": 15118.0,
           "n_models": 6,
           "n_top": 1,
@@ -821,6 +975,44 @@
       ],
       "clusters": [
         {
+          "answer": 0.0,
+          "n_models": 14,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-4.7",
+            "claude-opus-5",
+            "claude-sonnet-5",
+            "deepseek-v4-flash-0731",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "gpt-5.6-luna",
+            "grok-4.3",
+            "qwen-3.7-max",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-4.7": 0.0,
+            "claude-opus-5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "deepseek-v4-flash-0731": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-5.6-luna": 0.0,
+            "grok-4.3": 0.0,
+            "qwen-3.7-max": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
+        {
           "answer": 215.0,
           "n_models": 5,
           "n_top": 0,
@@ -887,6 +1079,32 @@
             "gpt-6.2-astra": 5342.4,
             "gpt-6.2-sol": 5342.4,
             "gpt-6.3-astra": 5342.4
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.1-flash-lite-preview",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen-3.7-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0
           }
         },
         {
@@ -1330,6 +1548,41 @@
     },
     {
       "scenario_id": "scenario_014",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "state": "WV",
+      "reference": 6311.35986328125,
+      "models_answered": 61,
+      "models_exact": 25,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "gemini-3.5-flash-lite",
+            "glm-5.3",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "gemini-3.5-flash-lite": 0.0,
+            "glm-5.3": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_014",
       "variable": "state_income_tax_before_refundable_credits",
       "state": "WV",
       "reference": 3092.202392578125,
@@ -1382,6 +1635,28 @@
             "gpt-6.1-terra": 3255.03,
             "gpt-6.2-sol": 3255.03,
             "muse-wonder": 3255.03
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "gemini-3.5-flash-lite",
+            "glm-5.3",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "gemini-3.5-flash-lite": 0.0,
+            "glm-5.3": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
           }
         },
         {
@@ -1617,6 +1892,39 @@
       ]
     },
     {
+      "scenario_id": "scenario_022",
+      "variable": "state_income_tax_before_refundable_credits",
+      "state": "CA",
+      "reference": 1968.76806640625,
+      "models_answered": 61,
+      "models_exact": 0,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
       "scenario_id": "scenario_023",
       "variable": "payroll_tax",
       "state": "CA",
@@ -1709,6 +2017,51 @@
             "gemini-3.6-flash": 1526.26,
             "gemini-3.8-flash": 1526.26,
             "gemini-4-argon": 1526.26
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_023",
+      "variable": "snap",
+      "state": "CA",
+      "reference": 408.0,
+      "models_answered": 60,
+      "models_exact": 4,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 11,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-5",
+            "claude-sonnet-5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "gpt-5.6-terra",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-5.6-terra": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -2489,6 +2842,45 @@
             "claude-sonnet-5": 1.0,
             "gpt-5.6-terra": 1.0,
             "qwen3.8-max": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_028",
+      "variable": "federal_refundable_credits",
+      "state": "PA",
+      "reference": 3274.927978515625,
+      "models_answered": 60,
+      "models_exact": 16,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "deepseek-v4-pro",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.7-flash",
+            "gpt-5.4-nano",
+            "grok-4.3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "deepseek-v4-pro": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gemini-3.7-flash": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0
           }
         }
       ]
@@ -3685,6 +4077,109 @@
       ]
     },
     {
+      "scenario_id": "scenario_032",
+      "variable": "state_refundable_credits",
+      "state": "MN",
+      "reference": 2187.60009765625,
+      "models_answered": 61,
+      "models_exact": 0,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 7,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-sonnet-5",
+            "gemini-3.1-flash-lite-preview",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "minimax-m3": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_036",
+      "variable": "state_income_tax_before_refundable_credits",
+      "state": "NJ",
+      "reference": 1724.155029296875,
+      "models_answered": 61,
+      "models_exact": 30,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "deepseek-v4-pro",
+            "gemini-3.5-flash",
+            "gpt-5.6-luna",
+            "gpt-6-sol",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "deepseek-v4-pro": 0.0,
+            "gemini-3.5-flash": 0.0,
+            "gpt-5.6-luna": 0.0,
+            "gpt-6-sol": 0.0,
+            "minimax-m3": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_037",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "state": "NC",
+      "reference": 1649.199951171875,
+      "models_answered": 61,
+      "models_exact": 26,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
       "scenario_id": "scenario_038",
       "variable": "child1_chip_eligible",
       "state": "LA",
@@ -4019,6 +4514,28 @@
             "grok-4.7": 1990.175,
             "muse-wonder": 1990.0
           }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "qwen3.8-max": 0.0
+          }
         }
       ]
     },
@@ -4033,6 +4550,28 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "claude-sonnet-5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-6.1-sol": 0.0,
+            "gpt-6.1-terra": 0.0
+          }
+        },
         {
           "answer": 604.0,
           "n_models": 5,
@@ -4229,6 +4768,32 @@
             "grok-4.6": 3504.0,
             "muse-spark-1.3": 3504.0
           }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
         }
       ]
     },
@@ -4243,6 +4808,32 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "gemini-3.5-flash-lite",
+            "glm-5.2",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "glm-5.2": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
         {
           "answer": 1295.0,
           "n_models": 7,
@@ -4782,6 +5373,61 @@
             "gemini-3.8-flash": 8291.0,
             "gemini-4-argon": 8290.56
           }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "qwen-3.7-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "qwen-3.7-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_054",
+      "variable": "head_medicaid_eligible",
+      "state": "NC",
+      "reference": 1.0,
+      "models_answered": 62,
+      "models_exact": 56,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen-3.7-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0
+          }
         }
       ]
     },
@@ -4887,6 +5533,81 @@
             "gpt-6.2-sol": 6068.4,
             "gpt-6.3-astra": 6068.4,
             "ox-alpha": 6068.4
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 10,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-nano",
+            "gpt-5.6-luna",
+            "grok-4.3",
+            "inkling",
+            "kimi-k2.6",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-5.6-luna": 0.0,
+            "grok-4.3": 0.0,
+            "inkling": 0.0,
+            "kimi-k2.6": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_056",
+      "variable": "head_medicaid_eligible",
+      "state": "NJ",
+      "reference": 1.0,
+      "models_answered": 61,
+      "models_exact": 50,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 11,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-opus-4.8",
+            "claude-opus-5",
+            "claude-sonnet-4.6",
+            "claude-sonnet-5",
+            "glm-5.2",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen-3.7-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-opus-4.8": 0.0,
+            "claude-opus-5": 0.0,
+            "claude-sonnet-4.6": 0.0,
+            "claude-sonnet-5": 0.0,
+            "glm-5.2": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0
           }
         }
       ]
@@ -5182,6 +5903,57 @@
     },
     {
       "scenario_id": "scenario_057",
+      "variable": "federal_refundable_credits",
+      "state": "LA",
+      "reference": 664.0,
+      "models_answered": 62,
+      "models_exact": 25,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 14,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "deepseek-v4-pro-0813",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "gpt-5.6-terra",
+            "grok-4.3",
+            "inkling",
+            "kimi-k2.6",
+            "minimax-m3",
+            "qwen-3.7-max",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "deepseek-v4-pro-0813": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-5.6-terra": 0.0,
+            "grok-4.3": 0.0,
+            "inkling": 0.0,
+            "kimi-k2.6": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_057",
       "variable": "head_medicare_eligible",
       "state": "LA",
       "reference": 0.0,
@@ -5234,6 +6006,36 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 10,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "glm-5.2",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "glm-5.2": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
         {
           "answer": 842.0,
           "n_models": 8,
@@ -5397,6 +6199,44 @@
             "gpt-6.3-astra": 13183.0,
             "kimi-k3": 13183.0,
             "muse-spark-1.3": 13183.0
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 14,
+          "n_top": 0,
+          "models": [
+            "claude-fable-5",
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-5",
+            "claude-sonnet-5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "glm-5.2",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-fable-5": 0.0,
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gemini-3.8-flash": 0.0,
+            "glm-5.2": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -5731,6 +6571,90 @@
     },
     {
       "scenario_id": "scenario_066",
+      "variable": "federal_refundable_credits",
+      "state": "VA",
+      "reference": 39.779998779296875,
+      "models_answered": 62,
+      "models_exact": 52,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 9,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_066",
+      "variable": "head_medicaid_eligible",
+      "state": "VA",
+      "reference": 1.0,
+      "models_answered": 62,
+      "models_exact": 52,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 10,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-sonnet-4.6",
+            "claude-sonnet-5",
+            "gemini-3.1-flash-lite-preview",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen-3.7-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-sonnet-4.6": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_066",
       "variable": "snap",
       "state": "VA",
       "reference": 3576.0,
@@ -5740,6 +6664,40 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 12,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-sonnet-4.6",
+            "claude-sonnet-5",
+            "ergo-1.0",
+            "gemini-3.1-flash-lite-preview",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "gpt-5.6-terra",
+            "grok-4.3",
+            "kimi-k2.6",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-sonnet-4.6": 0.0,
+            "claude-sonnet-5": 0.0,
+            "ergo-1.0": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-5.6-terra": 0.0,
+            "grok-4.3": 0.0,
+            "kimi-k2.6": 0.0,
+            "minimax-m3": 0.0
+          }
+        },
         {
           "answer": 3504.0,
           "n_models": 9,
@@ -5977,6 +6935,41 @@
     },
     {
       "scenario_id": "scenario_068",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "state": "MD",
+      "reference": 1910.0799560546875,
+      "models_answered": 61,
+      "models_exact": 25,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_068",
       "variable": "state_income_tax_before_refundable_credits",
       "state": "MD",
       "reference": 1252.989990234375,
@@ -6019,6 +7012,26 @@
             "gpt-6-astra": 1255.37,
             "gpt-6-luna": 1255.0,
             "gpt-6.2-astra": 1255.37
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -6899,6 +7912,32 @@
             "muse-spark-1.3": 315.18,
             "muse-wonder": 315.18
           }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gemini-3.8-flash": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0
+          }
         }
       ]
     },
@@ -6953,6 +7992,36 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 10,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "deepseek-v4-pro",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "deepseek-v4-pro": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
         {
           "answer": 1956.0,
           "n_models": 8,
@@ -7054,6 +8123,34 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 9,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-sonnet-5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0
+          }
+        },
         {
           "answer": 10512.0,
           "n_models": 6,
@@ -7181,6 +8278,41 @@
             "ox-alpha": 0.0,
             "qwen-3.7-max": 0.0,
             "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_080",
+      "variable": "head_medicaid_eligible",
+      "state": "PA",
+      "reference": 1.0,
+      "models_answered": 61,
+      "models_exact": 55,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0
           }
         }
       ]
@@ -7793,6 +8925,39 @@
     },
     {
       "scenario_id": "scenario_085",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "state": "PA",
+      "reference": 2322.832275390625,
+      "models_answered": 61,
+      "models_exact": 23,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "minimax-m3": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_085",
       "variable": "state_income_tax_before_refundable_credits",
       "state": "PA",
       "reference": 0.0,
@@ -8066,6 +9231,47 @@
     },
     {
       "scenario_id": "scenario_091",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "state": "WI",
+      "reference": 1350.1400146484375,
+      "models_answered": 61,
+      "models_exact": 22,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 9,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gemini-3-flash-preview",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "gpt-5.6-luna",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen-3.7-max",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gemini-3-flash-preview": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "gpt-5.6-luna": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_091",
       "variable": "federal_refundable_credits",
       "state": "WI",
       "reference": 0.0,
@@ -8095,6 +9301,43 @@
             "gpt-5.6-luna": 1000.0,
             "minimax-m3": 1000.0,
             "qwen-3.7-max": 1000.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_091",
+      "variable": "state_income_tax_before_refundable_credits",
+      "state": "WI",
+      "reference": 791.0020141601562,
+      "models_answered": 61,
+      "models_exact": 1,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 7,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -8817,6 +10060,39 @@
     },
     {
       "scenario_id": "scenario_100",
+      "variable": "child2_head_start_eligible",
+      "state": "MT",
+      "reference": 1.0,
+      "models_answered": 62,
+      "models_exact": 57,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "gemini-3.1-pro-preview",
+            "gemini-3.5-flash-lite",
+            "gemini-4-neon",
+            "gpt-5.4-nano",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "gemini-3.1-pro-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gemini-4-neon": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_100",
       "variable": "child2_wic_eligible",
       "state": "MT",
       "reference": 0.0,
@@ -8864,6 +10140,49 @@
     },
     {
       "scenario_id": "scenario_100",
+      "variable": "federal_refundable_credits",
+      "state": "MT",
+      "reference": 822.4000244140625,
+      "models_answered": 62,
+      "models_exact": 33,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 10,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gemini-3.1-pro-preview",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.7-flash",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-pro-preview": 0.0,
+            "gemini-3.5-flash": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gemini-3.7-flash": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_100",
       "variable": "snap",
       "state": "MT",
       "reference": 6924.0,
@@ -8873,6 +10192,26 @@
         "min_models"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
         {
           "answer": 9420.0,
           "n_models": 5,
@@ -9468,6 +10807,26 @@
             "gpt-6.1-sol": 7935.6,
             "gpt-6.2-astra": 7935.6
           }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "claude-sonnet-5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-nano",
+            "grok-4.3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0
+          }
         }
       ]
     },
@@ -9675,6 +11034,39 @@
             "grok-4.3": 1.0,
             "minimax-m3": 1.0,
             "qwen3.8-max": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_112",
+      "variable": "payroll_tax",
+      "state": "TX",
+      "reference": 453.1094970703125,
+      "models_answered": 62,
+      "models_exact": 55,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 5,
+          "n_top": 0,
+          "models": [
+            "deepseek-v4-pro",
+            "gemini-3.1-pro-preview",
+            "gemini-3.5-flash",
+            "gemini-3.7-flash",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "deepseek-v4-pro": 0.0,
+            "gemini-3.1-pro-preview": 0.0,
+            "gemini-3.5-flash": 0.0,
+            "gemini-3.7-flash": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -9895,6 +11287,28 @@
             "gpt-6.2-astra": 3654.16,
             "gpt-6.2-sol": 3654.16,
             "gpt-6.3-astra": 3654.16
+          }
+        },
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0
           }
         },
         {
@@ -10120,6 +11534,34 @@
       ],
       "clusters": [
         {
+          "answer": 0.0,
+          "n_models": 9,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen3.8-max": 0.0
+          }
+        },
+        {
           "answer": 1385.0,
           "n_models": 7,
           "n_top": 1,
@@ -10143,6 +11585,51 @@
             "grok-4.7": 1384.5,
             "muse-wonder": 1385.28,
             "ox-alpha": 1384.5
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_118",
+      "variable": "ssi",
+      "state": "NY",
+      "reference": 9368.04,
+      "models_answered": 62,
+      "models_exact": 28,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 11,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-4.8",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3",
+            "qwen-3.7-max",
+            "qwen3.8-max"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-4.8": 0.0,
+            "gemini-3.1-flash-lite-preview": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "qwen-3.7-max": 0.0,
+            "qwen3.8-max": 0.0
           }
         }
       ]
@@ -10369,6 +11856,45 @@
             "kimi-k3": 1.0,
             "muse-spark-1.3": 1.0,
             "ox-alpha": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_119",
+      "variable": "federal_refundable_credits",
+      "state": "VA",
+      "reference": 3365.922607421875,
+      "models_answered": 59,
+      "models_exact": 11,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 8,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-4.8",
+            "claude-sonnet-5",
+            "gemini-3.5-flash-lite",
+            "grok-4.3",
+            "minimax-m3",
+            "ox-alpha"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-4.8": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0,
+            "ox-alpha": 0.0
           }
         }
       ]
@@ -10645,6 +12171,41 @@
     },
     {
       "scenario_id": "scenario_122",
+      "variable": "federal_income_tax_before_refundable_credits",
+      "state": "MN",
+      "reference": 4746.64013671875,
+      "models_answered": 61,
+      "models_exact": 17,
+      "trigger": [
+        "min_models"
+      ],
+      "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 6,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-5.5",
+            "gemini-3.5-flash-lite",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-5.5": 0.0,
+            "gemini-3.5-flash-lite": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "scenario_122",
       "variable": "state_income_tax_before_refundable_credits",
       "state": "MN",
       "reference": 1034.9698486328125,
@@ -10655,6 +12216,34 @@
         "min_top"
       ],
       "clusters": [
+        {
+          "answer": 0.0,
+          "n_models": 9,
+          "n_top": 0,
+          "models": [
+            "claude-haiku-4.5",
+            "claude-haiku-5.5",
+            "claude-opus-4.7",
+            "claude-opus-4.8",
+            "claude-sonnet-5",
+            "gpt-5.4-mini",
+            "gpt-5.4-nano",
+            "grok-4.3",
+            "minimax-m3"
+          ],
+          "top_models": [],
+          "predictions": {
+            "claude-haiku-4.5": 0.0,
+            "claude-haiku-5.5": 0.0,
+            "claude-opus-4.7": 0.0,
+            "claude-opus-4.8": 0.0,
+            "claude-sonnet-5": 0.0,
+            "gpt-5.4-mini": 0.0,
+            "gpt-5.4-nano": 0.0,
+            "grok-4.3": 0.0,
+            "minimax-m3": 0.0
+          }
+        },
         {
           "answer": 1011.0,
           "n_models": 9,

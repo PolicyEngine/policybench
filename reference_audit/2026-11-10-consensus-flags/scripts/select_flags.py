@@ -2,8 +2,9 @@
 
 Scenario 102's two Medicare cells were flagged on release dashboard-data-20261027
 and fall short of the trigger's default threshold on dashboard-data-20261220 (8
-models each, against 15). Their clusters come from a report on that release with the
-model threshold lowered to 5. The script copies each flag as the trigger wrote it.
+models each, against 15). Their clusters come from a report on that release with
+--min-models 5 --zero-cluster-min-models 5. The script copies each flag as the
+trigger wrote it.
 
     python select_flags.py <default.json> <low.json> <out.json>
 """
