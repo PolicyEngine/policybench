@@ -100,7 +100,8 @@ def _works_for_oneself(facts):
 
 
 def _kinds(facts):
-    return {kind for name, kind in KINDS.items() if facts.get(name)}
+    """One for each business, so two of the same kind when somebody has both."""
+    return [kind for name, kind in KINDS.items() if facts.get(name)]
 
 
 def _plan(people, person):
@@ -150,7 +151,9 @@ def problems(h) -> list[str]:
         # The deduction for people who work for themselves has a limit for each
         # business, and a partnership or corporation has to have the plan itself.
         kinds = _kinds(facts)
-        whole = kinds <= {"SCHEDULE_C"} or (plan == "business" and len(kinds) == 1)
+        whole = kinds in ([], ["SCHEDULE_C"]) or (
+            plan == "business" and len(kinds) == 1
+        )
         if bought and not whole:
             errors.append(f"{person} has {AFTER} for which no one business stands.")
         if bought and (own or h.state == "OH") and _plan(people, spouse) in EMPLOYERS:
@@ -229,7 +232,7 @@ def engine_inputs(h) -> dict[Key, Value]:
             MEDICINE: float(facts[MEDICINE]),
             PLAN_BUSINESS: "UNSPECIFIED",
         }
-        if len(kinds := _kinds(facts)) == 1:
+        if len(kinds := set(_kinds(facts))) == 1:
             values[PLAN_BUSINESS] = min(kinds)
         for variable, value in values.items():
             inputs["person", (person,), variable] = value

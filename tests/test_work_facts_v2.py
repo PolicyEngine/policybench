@@ -205,7 +205,8 @@ def test_problem(row, key):
     assert len(errors) == 1 and errors[0].startswith("b ") and key in errors[0]
 
 
-CLAIMED = dict(JOB, age=17, employment_income=9000)
+CLAIMED = dict(JOB, age=17, relation="child", employment_income=9000)
+RETIRED = {"age": 70, "relation": "parent"}
 
 
 @pytest.mark.parametrize(
@@ -218,6 +219,25 @@ CLAIMED = dict(JOB, age=17, employment_income=9000)
         (CLAIMED | {"age": 20, "schooling": "college full time"}, {}, 0),
         (CLAIMED | {"long_term_capital_gains": -1}, {}, 1),
         (CLAIMED | {"taxable_interest_income": 1}, {}, 1),
+        (CLAIMED | {"health_savings_account_deposits": 1}, {}, 1),
+        # Neither can be a qualifying child, and both earn too much for a relative.
+        (CLAIMED | {"relation": "cousin"}, {}, 1),
+        (CLAIMED | {"relation": "unrelated"}, {}, 1),
+        # Half of the Social Security and the wages come to 25,000 and to 25,001.
+        (
+            CLAIMED
+            | RETIRED
+            | {"employment_income": 5000, "social_security_retirement": 40000},
+            {},
+            0,
+        ),
+        (
+            CLAIMED
+            | RETIRED
+            | {"employment_income": 5000, "social_security_survivors": 40002},
+            {},
+            1,
+        ),
         (CLAIMED, dict(state="AL"), 1),
         (CLAIMED, dict(state="MO", place_fips="38000"), 1),
         (CLAIMED, dict(state="MO", county_fips="29510"), 1),
