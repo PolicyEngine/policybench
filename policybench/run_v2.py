@@ -1,4 +1,4 @@
-"""Ask the next US question. A question is a (Household, names) pair."""
+"""Give each model a process, folder and limit. One lock serializes its homes."""
 
 import argparse
 import fcntl
@@ -12,15 +12,19 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 
 from . import question_v2, reply_v2
 from .answers_v2 import asked
-from .completion_budget import completion_budget_from_kwargs
+from .completion_budget import completion_budget_from_kwargs, with_completion_budget
 from .household_facts_v2 import Fact, Household
 from .redaction import redact
+
+MAX_OUTPUT_TOKENS = 65_536
+TIMEOUT = 900
 
 
 def to_entry(h, names):
@@ -50,93 +54,52 @@ def from_entry(entry):
     return Household(**fields, facts=facts), names
 
 
-def _tools(req, keys):
-    """The only tool today is the answer itself."""
-    from . import eval_no_tools as v1
-
-    name = reply_v2.FUNCTION
-    function = v1._build_answer_tool([])["function"]
-    function.update(name=name, parameters=reply_v2.schema(keys))
-    if "input" in req:
-        req["tools"] = [{"type": "function", **function}]
-        req["tool_choice"] = {"type": "function", "name": name}
-    else:
-        req["tools"] = [{"type": "function", "function": function}]
-        req["tool_choice"] = v1._tool_choice_for(name)
-
-
 def request(question, model):
     from . import eval_no_tools as v1
 
     mid = v1.resolve_openrouter_alias(v1.MODELS.get(model, model))
-    keys = list(asked(*question))
-    how = "function" if v1._answer_contract_for_model(mid) == "tool" else "text"
-    prompt = question_v2.text(*question) + "\n\n" + reply_v2.instructions(keys, how)
-    req = dict(
-        model=mid,
-        timeout=v1._request_timeout_seconds(mid),
-        caching=False,
-        num_retries=0,
-        max_retries=0,
-    )
-    controls = v1._completion_controls(mid, variables=keys)
+    prompt = question_v2.text(*question) + "\n\n" + reply_v2.INSTRUCTIONS
+    cap = v1.litellm.model_cost.get(mid, {}).get("max_output_tokens")
+    budget = min(MAX_OUTPUT_TOKENS, cap or MAX_OUTPUT_TOKENS)
+    req = dict(model=mid, timeout=TIMEOUT, caching=False, num_retries=0, max_retries=0)
     if v1._uses_responses_api(mid):
-        v1._reject_sensitivity_knobs_for_responses(mid)
-        req.update(input=prompt, max_output_tokens=controls["max_completion_tokens"])
-        req["store"] = False
+        req.update(input=prompt, max_output_tokens=budget, store=False)
     else:
+        controls = with_completion_budget(v1._completion_controls(mid), budget)
         req.update(messages=[{"role": "user", "content": prompt}], **controls)
-        if how == "text":
-            req["response_format"] = {"type": "json_object"}
-    if how == "function":
-        _tools(req, keys)
+    # Future tools would be attached here.
     v1._apply_thinking_configuration(req, mid)
     v1._apply_openrouter_routing(req, mid)
     return req
 
 
 def _message(raw):
-    from . import eval_no_tools as v1
-
-    if "output" in raw or "output_text" in raw:
-        text, calls = v1._responses_content_and_tool_calls(SimpleNamespace(**raw))
-        return {"content": text, "tool_calls": calls}
     choice = (raw.get("choices") or [{}])[0]
-    return choice.get("message") or raw.get("message") or raw
-
-
-def _payload(raw):
-    if isinstance(raw, str) or raw is None:
-        return raw
-    msg = _message(raw)
-    calls = msg.get("tool_calls") or [msg]
-    for call in calls:
-        fn = call.get("function") or call.get("function_call") or call
-        if fn.get("name") == reply_v2.FUNCTION:
-            return fn.get("arguments")
-    return msg.get("content")
+    if "output" not in raw and "output_text" not in raw:
+        return choice.get("message") or raw.get("message") or raw
+    parts = [p for i in raw.get("output") or [] for p in i.get("content") or []]
+    text = "".join(p["text"] for p in parts if p.get("type") == "output_text")
+    refused = any(p.get("type") == "refusal" for p in parts)
+    return dict(content=raw.get("output_text") or text, refusal=refused)
 
 
 def read(reply):
     """Accept only complete numeric cells, even in a truncated object."""
     from . import eval_no_tools as v1
 
-    data = _payload(reply)
-    if isinstance(data, str):
-        parsed = v1._parse_json_object_string(data)
-        if isinstance(parsed, dict):
-            data = parsed
-        else:
-            keys = re.findall(r'"(\w+)"\s*:\s*{', data)
-            data = v1._extract_complete_variable_objects_from_text(data, keys)
-    if not isinstance(data, dict):
+    text = _message(reply).get("content") if isinstance(reply, dict) else reply
+    if not isinstance(text, str):
         return {}
-    missing = set(reply_v2.missing(data, data))
-    return {
-        k: {"value": v["value"], "explanation": v["explanation"]}
-        for k, v in data.items()
-        if k not in missing
-    }
+    data = v1._parse_json_object_string(text)
+    if not isinstance(data, dict):
+        keys = re.findall(r'"(\w+)"\s*:\s*{', text)
+        data = v1._extract_complete_variable_objects_from_text(text, keys)
+    answers = {}
+    for key in data.keys() - set(reply_v2.missing(data, data)):
+        words = data[key].get("explanation")
+        explanation = words if isinstance(words, str) else ""
+        answers[key] = dict(value=data[key]["value"], explanation=explanation)
+    return answers
 
 
 def _finish(raw, req):
@@ -148,50 +111,33 @@ def _finish(raw, req):
         completion_budget_tokens=completion_budget_from_kwargs(req),
     )
     stop = (raw.get("usage") or {}).get("anthropic_stop_reason")
-    refused = any(
-        part.get("type") == "refusal"
-        for item in raw.get("output") or []
-        for part in item.get("content") or []
-    )
-    if refused or _message(raw).get("refusal") or stop == "refusal":
+    message = _message(raw)
+    if message.get("refusal") or stop == "refusal":
         return "refusal"
     if stop == "max_tokens" or reason == "max_tokens":
         return "length"
     if reason in ("length", "refusal", "content_filter", "incomplete"):
         return reason
-    content = _payload(raw)
+    content = message.get("content")
     return (reason or "stop") if content and str(content).strip() else "empty"
 
 
 def _repair(req, raw, missing):
-    how = "function" if "tools" in req else "text"
-    follow = reply_v2.again(missing, how)
-    # Replay locally, without provider storage or dangling tool-call IDs.
-    previous = _payload(raw) or ""
-    if not isinstance(previous, str):
-        previous = json.dumps(previous)
     field = "input" if "input" in req else "messages"
     history = req[field]
     if isinstance(history, str):
         history = [{"role": "user", "content": history}]
-    req[field] = [
-        *history,
-        {"role": "assistant", "content": previous},
-        {"role": "user", "content": follow},
-    ]
-    if how == "function":
-        _tools(req, missing)
+    history.append(dict(role="assistant", content=_message(raw).get("content") or ""))
+    history.append(dict(role="user", content=reply_v2.again(missing)))
+    req[field] = history
 
 
 def maximum(req):
-    """Reserve the full input window, including any provider framing and history."""
+    """Allow one token per JSON byte plus provider framing."""
     from . import eval_no_tools as v1
 
     mid = req["model"]
-    info = v1.litellm.model_cost.get(mid, {})
-    # Allow four million input tokens for new cards without a published map.
-    tokens = v1.GPT_RESPONSES_MAX_INPUT_TOKENS.get(mid) or info.get("max_input_tokens")
-    tokens = tokens or 4_194_304
+    tokens = len(json.dumps(req).encode()) + 2_000
     prices = []
     for cached, written in ((0, 0), (tokens, 0), (0, tokens)):
         cost = v1._reconstruct_token_cost(
@@ -211,11 +157,13 @@ def maximum(req):
 
 
 def _safe(value):
-    """Remove credentials and opaque environment strings even in echoed text."""
+    """Remove long, nonnumeric credential values even in echoed text."""
     secrets = {
         v
         for k, v in os.environ.items()
-        if v and (len(v) >= 8 or re.search("key|secret|password|token", k, re.I))
+        if len(v) >= 16
+        and not v.isdigit()
+        and re.search("key|secret|password|token", k, re.I)
     }
 
     def clean(item):
@@ -261,6 +209,8 @@ def _attempt(req, send, calls, remaining, save):
             or v1._is_retryable_provider_error(exc)
         )
         call.update(error=type(exc).__name__, retry=retry)
+        if isinstance(exc, (TimeoutError, v1.litellm.Timeout)):
+            call.update(error="unknown", retry=False)
     else:
         if hasattr(raw, "model_dump"):
             raw = raw.model_dump(mode="json")
@@ -281,7 +231,7 @@ def _charge(call):
     return cost
 
 
-def _drive(question, record, send, remaining, save):
+def _drive(question, record, send, remaining, save, again=False):
     """Replay saved turns first. Only the unrecorded suffix may spend money."""
     from . import eval_no_tools as v1
 
@@ -290,32 +240,38 @@ def _drive(question, record, send, remaining, save):
     answers = {}
     calls = record["calls"]
     saved = iter(calls.copy())
+    record.pop("failed", None)
     for turn in range(v1.MAX_REPAIR_ROUNDS + 1):
-        for attempt in range(v1.MAX_ATTEMPTS):
+        attempt = 0
+        while True:
             call = next(saved, None)
-            if call is None:
+            fresh = call is None
+            if fresh:
                 call = _attempt(req, send, calls, remaining, save)
             elif call["request"] != req:
                 raise ValueError("Saved and current repair requests differ")
             if "raw" in call:
                 break
             remaining -= _charge(call)
-            if not call.get("retry") or attempt + 1 == v1.MAX_ATTEMPTS:
-                raise RuntimeError("Provider call failed or outcome unknown")
-            time.sleep(v1.RETRY_BASE_DELAY * 2**attempt)
+            error = call.get("error", "unknown")
+            if not fresh and (call is not calls[-1] or again or error != "unknown"):
+                continue
+            attempt += 1
+            if not call.get("retry") or attempt >= v1.MAX_ATTEMPTS:
+                record["failed"] = error
+                break
+            time.sleep(v1.RETRY_BASE_DELAY * 2 ** (attempt - 1))
+        if record.get("failed"):
+            break
         raw = call["raw"]
         if v1._response_cache_hit(raw):
             raise RuntimeError("Unexpected cached reply")
         if "usage" not in call:
-            # v1 falls back to Responses fields for falsy chat counts. Preserve
-            # a reported zero (e.g. a filtered answer) without altering raw.
+            # Preserve zero chat counts through v1's fallback to native fields.
             usage = dict(raw.get("usage") or {})
-            for chat, native in (
-                ("prompt_tokens", "input_tokens"),
-                ("completion_tokens", "output_tokens"),
-            ):
-                if usage.get(chat) == 0:
-                    usage.setdefault(native, 0)
+            for chat, native in (("prompt", "input"), ("completion", "output")):
+                if usage.get(chat + "_tokens") == 0:
+                    usage.setdefault(native + "_tokens", 0)
             call["usage"] = v1._extract_usage_metadata(
                 SimpleNamespace(**(raw | {"usage": usage})), req["model"], [], ""
             )
@@ -325,14 +281,14 @@ def _drive(question, record, send, remaining, save):
         answers.update({key: found[key] for key in missing if key in found})
         missing = reply_v2.missing(answers, missing)
         record.update(answers=answers, missing=missing)
+        record["unexplained"] = reply_v2.unexplained(answers, answers)
         if not missing or call["finish"] in ("refusal", "content_filter", "incomplete"):
             break
         if turn < v1.MAX_REPAIR_ROUNDS:
             _repair(req, raw, missing)
             save()
-    # Suppress binary arithmetic noise only in the displayed dollar total.
     record.update(
-        done=True,
+        done="failed" not in record,
         spent=round(math.fsum(map(_charge, calls)), 12),
         includes_reserves=any(
             c.get("usage", {}).get("total_cost_usd") is None for c in calls
@@ -350,17 +306,18 @@ def _record(question, model):
         raise ValueError("Invalid attempt or repair count")
     if _safe([question[0].id, model, req]) != [question[0].id, model, req]:
         raise ValueError("Unsafe request")
-    how = "function" if "tools" in req else "text"
     packages = ("policybench", "policyengine-us", "litellm", "numpy", "openai")
     return dict(
         home=question[0].id,
         model=model,
-        identity=question_v2.identity(*question, how),
+        identity=question_v2.identity(*question, reply_v2.INSTRUCTIONS),
+        output_limit=MAX_OUTPUT_TOKENS,
         request=req,
         rounds=v1.MAX_REPAIR_ROUNDS,
         attempts=v1.MAX_ATTEMPTS,
         versions={p: version(p) for p in packages},
         calls=[],
+        unexplained=[],
     )
 
 
@@ -383,16 +340,7 @@ def _save(path, record, directory):
     os.fsync(directory)
 
 
-def _check(old, new):
-    for field in ("identity", "request", "rounds", "attempts"):
-        a, b = old[field], new[field]
-        if a != b:
-            if field == "request":
-                a, b = _digest(a), _digest(b)
-            raise ValueError(f"{field} mismatch: saved {a}, requested {b}")
-
-
-def run(questions, models, folder, send, limit):
+def run(questions, models, folder, send, limit, again=False):
     """A folder is one cumulative dollar budget, including previous invocations."""
     if limit is None or not math.isfinite(limit) or limit < 0:
         raise ValueError("A finite dollar limit is required")
@@ -403,9 +351,8 @@ def run(questions, models, folder, send, limit):
         fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         records = {}
         for path in folder.iterdir():
-            if path.is_symlink() or not re.fullmatch(
-                r"v2-[a-f0-9]{64}\.(json|pending)", path.name
-            ):
+            valid = re.fullmatch(r"v2-[a-f0-9]{64}\.(json|pending)", path.name)
+            if path.is_symlink() or not valid:
                 raise ValueError("Expected a v2-only folder")
             if path.suffix == ".json":
                 saved = json.loads(path.read_text())
@@ -420,7 +367,10 @@ def run(questions, models, folder, send, limit):
                 maximum(new["request"])
                 path = folder / ("v2-" + _digest([model, new["home"]]) + ".json")
                 record = records.setdefault(path, new)
-                _check(record, new)
+                fields = ("identity", "request", "rounds", "attempts", "output_limit")
+                for key in fields:
+                    if record.get(key) != new[key]:
+                        raise ValueError(f"saved {key} differs from requested {key}")
                 plan[path] = question
         spent = sum(_charge(c) for r in records.values() for c in r["calls"])
         for path, question in plan.items():
@@ -428,11 +378,8 @@ def run(questions, models, folder, send, limit):
             if record.get("done"):
                 continue
             spent -= sum(map(_charge, record["calls"]))
-
-            def save():
-                _save(path, record, directory)
-
-            _drive(question, record, send, limit - spent, save)
+            save = partial(_save, path, record, directory)
+            _drive(question, record, send, limit - spent, save, again)
             spent += math.fsum(map(_charge, record["calls"]))
         return [records[path] for path in plan]
     finally:
@@ -446,20 +393,24 @@ def main(argv=None):
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--limit", type=float)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--again", action="store_true")
     args = parser.parse_args(argv)
     if not args.dry_run and (args.folder is None or args.limit is None):
         parser.error("--folder and --limit are required")
     questions = [from_entry(row) for row in json.loads(args.homes.read_text())]
     if not args.dry_run:
-        run(questions, args.models, args.folder, _send, args.limit)
+        rows = run(questions, args.models, args.folder, _send, args.limit, args.again)
+        failed = [r["home"] for r in rows if r.get("failed")]
+        if failed:
+            print("Failed homes:", *failed)
+            raise SystemExit(1)
         return
     for model in args.models:
         rows = [_record(q, model) for q in questions]
         size = max((len(json.dumps(r["request"])) for r in rows), default=0)
-        total = sum(
-            maximum(r["request"]) * (1 + r["rounds"]) * r["attempts"] for r in rows
-        )
-        print(f"{model}: {len(rows)} homes, up to {size} bytes, at most ${total:.6f}")
+        total = sum(maximum(r["request"]) * r["attempts"] for r in rows)
+        label = f"{model}: {len(rows)} homes, up to {size} bytes"
+        print(f"{label}, at most ${total:.6f} before repairs")
 
 
 if __name__ == "__main__":

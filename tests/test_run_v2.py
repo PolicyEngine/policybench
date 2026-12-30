@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
@@ -11,6 +12,7 @@ from policybench import eval_no_tools as v1
 from policybench import question_v2, reply_v2
 from policybench import run_v2 as runner
 from policybench.answers_v2 import asked
+from policybench.completion_budget import with_completion_budget
 from tests.test_question_v2 import NAMES_OF_TWO, parent_and_child
 from tests.test_v1_question_identity import RENTER, outputs
 
@@ -33,13 +35,9 @@ def chat(data, finish="stop"):
     }
 
 
-def function(data):
-    return {"name": "submit_answers", "arguments": json.dumps(data)}
-
-
 def response(data):
     return {
-        "output": [{"type": "function_call", **function(data)}],
+        "output": [{"content": [{"type": "output_text", "text": json.dumps(data)}]}],
         "status": "completed",
         "usage": {"input_tokens": 100, "output_tokens": 10},
     }
@@ -91,20 +89,16 @@ def test_matches_v1(model):
         v1._responses_request_kwargs if native else v1._chat_completion_request_kwargs
     )
     _, expected = builder(RENTER, outputs(RENTER), mid)
-    how = "function" if "tools" in expected else "text"
-    prompt = question_v2.text(*QUESTION) + "\n\n" + reply_v2.instructions(KEYS, how)
+    prompt = question_v2.text(*QUESTION) + "\n\n" + reply_v2.INSTRUCTIONS
     if native:
         expected.update(input=prompt, store=False)
     else:
         expected["messages"] = [{"role": "user", "content": prompt}]
-    if how == "function":
-        tool = expected["tools"][0]
-        choice = expected["tool_choice"]
-        tool.get("function", tool).update(
-            name="submit_answers", parameters=reply_v2.schema(KEYS)
-        )
-        choice.get("function", choice)["name"] = "submit_answers"
-    expected.update(caching=False, num_retries=0, max_retries=0)
+    for field in ("tools", "tool_choice", "response_format"):
+        expected.pop(field, None)
+    cap = v1.litellm.model_cost.get(mid, {}).get("max_output_tokens")
+    expected = with_completion_budget(expected, min(65_536, cap or 65_536))
+    expected.update(timeout=900, caching=False, num_retries=0, max_retries=0)
     assert runner.request(QUESTION, model) == expected
 
 
@@ -114,9 +108,8 @@ def test_text(wrapper):
     assert not runner.read(wrapper % json.dumps({"snap": CELL | {"value": "zero"}}))
 
 
-def test_chat_tool():
-    raw = chat("")
-    raw["choices"][0]["message"]["tool_calls"] = [{"function": function(ALL)}]
+def test_fenced_with_words():
+    raw = chat("Here you go.\n```json\n" + json.dumps(ALL) + "\n```\nDone.")
     assert runner.read(raw) == ALL
 
 
@@ -131,10 +124,8 @@ def test_repair(model, reply):
     history = req["input" if model == GPT else "messages"]
     assert [m["role"] for m in history] == ["user", "assistant", "user"]
     assert json.loads(history[1]["content"]) == first
-    how = "function" if model == GPT else "text"
-    assert history[2]["content"] == reply_v2.again(KEYS[:2], how)
-    if model == GPT:
-        assert req["tools"][0]["parameters"] == reply_v2.schema(KEYS[:2])
+    assert history[2]["content"] == reply_v2.again(KEYS[:2])
+    assert not {"tools", "tool_choice", "response_format"} & req.keys()
 
 
 def test_cut_off_then_empty(tmp_path):
@@ -177,21 +168,23 @@ def test_unknown_outcome(tmp_path):
     send = Mock(side_effect=KeyboardInterrupt)
     with pytest.raises(KeyboardInterrupt):
         runner.run([QUESTION], [CHAT], tmp_path, send, 100)
-    with pytest.raises(RuntimeError, match="unknown"):
-        runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    (result,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert result["failed"] == "unknown"
+    assert result["spent"] == round(result["calls"][0]["reserved"], 12)
     assert send.call_count == 1
 
 
-@pytest.mark.parametrize("change", ["text", "schema", "timeout"])
+@pytest.mark.parametrize("change", ["text", "instructions", "timeout", "tokens"])
 def test_mismatch(tmp_path, monkeypatch, change):
     send = Mock(side_effect=[chat(ALL)])
     runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     if change == "text":
         monkeypatch.setattr(question_v2, "START", "Changed.")
-    elif change == "schema":
-        monkeypatch.setattr(reply_v2, "schema", lambda keys: {})
+    elif change == "instructions":
+        monkeypatch.setattr(reply_v2, "INSTRUCTIONS", "Changed.")
     else:
-        monkeypatch.setattr(v1, "_request_timeout_seconds", lambda mid: 1)
+        field = "TIMEOUT" if change == "timeout" else "MAX_OUTPUT_TOKENS"
+        monkeypatch.setattr(runner, field, 1)
     with pytest.raises(ValueError, match="saved .* requested"):
         runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     assert send.call_count == 1
@@ -297,3 +290,96 @@ def test_resume_counts_other_models(tmp_path):
     with pytest.raises(ValueError, match="limit"):
         runner.run([QUESTION], [CHAT], tmp_path, send, limit)
     assert send.call_count == 1
+
+
+def test_lower_cap_and_reservation(monkeypatch):
+    mid = v1.MODELS[CHAT]
+    monkeypatch.setitem(v1.litellm.model_cost, mid, {"max_output_tokens": 4096})
+    price = Mock(return_value=v1.ReconstructedCost(1, False))
+    monkeypatch.setattr(v1, "_reconstruct_token_cost", price)
+    req = runner.request(QUESTION, CHAT)
+    assert req["max_completion_tokens"] == 4096
+    assert runner.maximum(req) == 1
+    tokens = len(json.dumps(req).encode()) + 2000
+    assert price.call_count == 3
+    for call in price.call_args_list:
+        assert call.kwargs["prompt_tokens"] == tokens
+        assert call.kwargs["completion_tokens"] == 4096
+
+
+def test_ordinary_values(tmp_path, monkeypatch):
+    word = "straightforwardly"
+    monkeypatch.setenv("MAX_THINKING_TOKENS", "0")
+    monkeypatch.setenv("ADVERB", word)
+    monkeypatch.setenv("TEST_TOKEN", "1234567890123456")
+    raw = chat(ALL) | {"echo": word + " 1234567890123456"}
+    runner.run([QUESTION], [CHAT], tmp_path, Mock(return_value=raw), 100)
+    assert saved(tmp_path)["calls"][0]["raw"] == raw
+    assert saved(tmp_path)["answers"] == ALL
+
+
+def test_unexplained_is_final():
+    first = {KEYS[0]: {"value": 3}}
+    send = Mock(side_effect=[chat(first), chat(ALL)])
+    result = runner.ask(QUESTION, CHAT, send)
+    assert result["identity"] == question_v2.identity(*QUESTION, reply_v2.INSTRUCTIONS)
+    assert result["answers"][KEYS[0]] == {"value": 3, "explanation": ""}
+    assert result["unexplained"] == KEYS[:1]
+    assert send.call_args.kwargs["messages"][-1]["content"] == reply_v2.again(KEYS[1:])
+
+
+def test_cut_off_cells():
+    whole = dict.fromkeys(KEYS[:2], CELL)
+    text = json.dumps(whole)[:-1] + ', "third": {"value": 12'
+    assert runner.read(chat(text, "length")) == whole
+
+
+def test_failed_home_then_resume(tmp_path):
+    questions = [QUESTION, (replace(QUESTION[0], id="second"), QUESTION[1])]
+    send = Mock(side_effect=[ValueError("permanent"), chat(ALL), chat(ALL)])
+    first, second = runner.run(questions, [CHAT], tmp_path, send, 100)
+    assert first["failed"] == "ValueError" and not first["done"]
+    assert second["done"] and second["answers"] == ALL
+    first, second = runner.run(questions, [CHAT], tmp_path, send, 100)
+    assert first["done"] and "failed" not in first
+    assert len(first["calls"]) == 2 and len(second["calls"]) == 1
+    assert send.call_count == 3
+
+
+def test_again(tmp_path, monkeypatch, capsys):
+    homes = tmp_path / "homes.json"
+    folder = tmp_path / "records"
+    homes.write_text(json.dumps([runner.to_entry(*QUESTION)]))
+    args = ["--homes", str(homes), "--models", CHAT, "--folder", str(folder)]
+    send = Mock(side_effect=[TimeoutError(), chat(ALL)])
+    monkeypatch.setattr(runner, "_send", send)
+    for _ in range(2):
+        with pytest.raises(SystemExit) as exc:
+            runner.main(args + ["--limit", "100"])
+        assert exc.value.code == 1
+        assert QUESTION[0].id in capsys.readouterr().out
+        assert send.call_count == 1
+    reserve = saved(folder)["calls"][0]["reserved"]
+    with pytest.raises(ValueError, match="limit"):
+        runner.main(args + ["--again", "--limit", str(reserve)])
+    assert send.call_count == 1
+    runner.main(args + ["--again", "--limit", "100"])
+    result = saved(folder)
+    assert result["done"] and result["includes_reserves"]
+    assert result["spent"] == round(reserve + 0.000225, 12)
+    assert send.call_count == 2
+
+
+def test_folder_lock_and_unknown_home(tmp_path):
+    questions = [QUESTION, (replace(QUESTION[0], id="second"), QUESTION[1])]
+    blocked = Mock()
+
+    def send(**req):
+        with pytest.raises(BlockingIOError):
+            runner.run(questions, [CHAT], tmp_path, blocked, 100)
+        raise TimeoutError()
+
+    first, second = runner.run(questions, [CHAT], tmp_path, send, 100)
+    blocked.assert_not_called()
+    assert first["failed"] == second["failed"] == "unknown"
+    assert first["calls"][0]["started"] <= second["calls"][0]["started"]
