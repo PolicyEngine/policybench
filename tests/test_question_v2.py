@@ -97,6 +97,13 @@ def test_text():
     assert "{" not in "".join(parts)
 
 
+@pytest.mark.parametrize("state,there", [("NJ", True), ("NY", False)])
+def test_refunds_left_out(state, there):
+    h = replace(home(34), state=state)
+    words = asked(h, {"a": "Maya"})["state_refundable_credits"][2]
+    assert ("Leave out ANCHOR" in words) == there
+
+
 def test_names():
     h = home(34, 9)
     assert text(h, NAMES_OF_TWO, ())

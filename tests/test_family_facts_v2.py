@@ -329,6 +329,15 @@ def test_baby():
     assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
 
 
+@pytest.mark.parametrize(
+    "schooling,there", [("public high school", True), ("none", False)]
+)
+def test_meals_at_school(schooling, there):
+    h = home(row(), row("child", 16, schooling=schooling), **LINKS)
+    settled = " ".join(rule.sentence for rule in family.ALWAYS if rule.about(h))
+    assert ("Every school serves" in settled) == there
+
+
 @pytest.mark.parametrize("state,count", [("WI", 1), ("MA", 1), ("MN", 0)])
 def test_babies_and_tanf(state, count):
     h = home(row(), row("child", 0), **LINKS)

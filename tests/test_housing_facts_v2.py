@@ -237,7 +237,11 @@ def simulation(h, wages=0):
 
 @pytest.mark.parametrize("aid", [0, 7000])
 def test_rent(aid):
-    sim = simulation(home(RENT | dict(housing_assistance=aid)))
+    h = home(RENT | dict(housing_assistance=aid))
+    assert inputs(h)["spm_unit", h.people, "wy_power_shelter_qualified"] is not bool(
+        aid
+    )
+    sim = simulation(h)
     assert sim.calculate("housing_assistance", 2026)[0] == aid
     assert sim.calculate("rent", 2026)[0] == 18000.0000 - aid
     assert bool(sim.calculate("receives_housing_assistance", 2026)[0]) == bool(aid)

@@ -120,6 +120,14 @@ ALWAYS = (
         about=lambda h: len(h.people) > 1,
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
+    Settled(
+        "Every school serves breakfast and lunch under the federal school meal "
+        "programs, and joins any program of its state for free meals. None has chosen "
+        "the federal option to serve free meals to all its pupils.",
+        about=lambda h: any(
+            "school" in f.get("schooling", "") for f in person_facts(h).values()
+        ),
+    ),
     # Six states' cash assistance asks this about a student of 18.
     Settled(
         "Anybody of 18 who attends high school is expected to finish it before turning "

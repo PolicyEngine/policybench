@@ -98,6 +98,11 @@ ALWAYS = (
         },
         some(*(loan[0] for loan in LOANS.values())),
     ),
+    # Michigan's credit for heating counts from November to October.
+    Settled(
+        "Bills for the home were the same in late 2025 as in 2026.",
+        about=some(*BILLS),
+    ),
     Settled(
         "The property tax is for the home that the household lives in, which is taxed "
         "as a main home.",
@@ -131,6 +136,7 @@ ALWAYS = (
 WITH = "wi_property_tax_credit_rent_with_heat"
 WITHOUT = "wi_property_tax_credit_rent_without_heat"
 SHARED = "rent_is_shared_with_another_tax_unit"
+POWER_SHELTER = "wy_power_shelter_qualified"
 DIRECT = {
     s.name: s for s in FACTS if s.entity != "household" and s.name != "phone_expense"
 }
@@ -142,6 +148,7 @@ INPUTS = (
     ("spm_unit", "phone_cost"),
     ("spm_unit", "heating_cooling_expense"),
     ("spm_unit", "receives_housing_assistance"),
+    ("spm_unit", "wy_power_shelter_qualified"),
     ("spm_unit", "takes_up_housing_assistance_if_eligible"),
     ("person", WITH),
     ("person", WITHOUT),
@@ -299,6 +306,8 @@ def engine_inputs(h) -> dict[Key, Value]:
         "heating_cooling_expense": float(sum(bills[k] for k in FUELS)),
         "receives_housing_assistance": assisted,
         "takes_up_housing_assistance_if_eligible": assisted,
+        # Wyoming pays less cash to a home with help from the housing authority.
+        POWER_SHELTER: not assisted,
     }.items():
         inputs["spm_unit", h.people, key] = value
     # Wisconsin replaces rent with the two categories. Match rent's allocation.

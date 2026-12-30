@@ -100,8 +100,8 @@ ALWAYS = (
         some("tax_exempt_interest_income"),
     ),
     Settled(
-        "Interest that didn't come from the United States government came from banks "
-        "in the home state.",
+        "Taxable interest that didn't come from the United States government came from "
+        "banks in the home state.",
         {("person", "us_bonds_for_higher_ed"): 0.0},
         some(INTEREST),
     ),
