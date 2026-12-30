@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from policybench import claims_facts_v2, household_facts_v2
-from policybench.answers_v2 import ANSWERS, asked, values
+from policybench.answers_v2 import ANSWERS, asked, key, values
 from policybench.engine_situation_v2 import situation
 from policybench.fact_spec_v2 import Settled, units
 from policybench.household_facts_v2 import Fact, Household
@@ -374,16 +374,11 @@ def test_the_text_has_whatever_the_engine_gets(make):
 
 @pytest.mark.parametrize("make", HOMES)
 def test_whole_home(make):
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
-
     h = make()
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    inputs = household_facts_v2.engine_inputs(h)
-    sim = Simulation(situation=situation(h, inputs, system.variables))
-    found = values(h, names, sim)
+    found = key(h, names)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))
@@ -410,10 +405,5 @@ def test_whole_home(make):
 def test_wic_after_a_birth(breastfeeding):
     """In December the baby is 11 months old. WIC then helps a mother who
     breastfeeds, and any other has six months."""
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
-
     h = mother_and_baby(breastfeeding)
-    inputs = household_facts_v2.engine_inputs(h)
-    sim = Simulation(situation=situation(h, inputs, system.variables))
-    assert values(h, NAMES_OF_TWO, sim)["maya_wic"] == breastfeeding
+    assert key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
