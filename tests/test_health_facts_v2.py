@@ -23,7 +23,6 @@ from policybench.health_facts_v2 import (
 )
 
 NAMES = {"a": "Rae", "b": "Leo", "c": "Kit"}
-PREGNANT = {"is_pregnant": True, "current_pregnancies": 1}
 
 
 def check(h):
@@ -33,11 +32,9 @@ def check(h):
 def row(**changes):
     return {
         **dict.fromkeys(health.FLAGS, False),
-        "is_pregnant": False,
-        "current_pregnancies": 0,
         MONTHS: 0,
         "other_coverage": "none",
-        PLAN: "none",
+        PLAN: False,
         PAYROLL: 0,
         DEPOSITS: 0,
         **changes,
@@ -55,39 +52,43 @@ def home(*rows, **links):
 
 
 def test_twins():
-    h = home(row(is_pregnant=True, current_pregnancies=2, is_blind=True))
+    links = (("a", "b"), ("a", "c"))
+    mother = row(is_female=True, is_blind=True)
+    h = home(mother, row(age=0), row(age=0), parent_of=links)
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Rae is legally blind.",
-        "Rae is pregnant and expects 2 babies.",
+        "Rae gave birth to Leo and Kit.",
+        "A health worker found too few nutrients in the diet of Rae, Leo, and Kit.",
     ]
 
 
 def test_baby():
     h = home(
         row(is_female=True, is_breastfeeding=True, is_tribal_member=True),
-        row(age=0, months_old=1, other_coverage="indian_health_service", **{SSI: True}),
+        row(age=0, other_coverage="indian_health_service", **{SSI: True}),
         parent_of=(("a", "b"),),
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Rae is breastfeeding.",
         "Rae is a member of a federally recognized tribe.",
-        "Rae gave birth to Leo one month ago.",
+        "Rae gave birth to Leo.",
         "Leo has a condition that severely limits everyday activities for at "
         "least a year.",
         "Leo has health coverage through the Indian Health Service.",
+        "A health worker found too few nutrients in the diet of Rae and Leo.",
     ]
 
 
 def test_savings():
     h = home(
-        row(**{PLAN: "self", PAYROLL: 1200, DEPOSITS: 500}),
+        row(**{PLAN: True, PAYROLL: 1200, DEPOSITS: 500}),
         row(is_disabled=True, other_coverage="va", **{MONTHS: 30}),
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "Rae has a high-deductible health plan for one person.",
+        "Rae's health plan is a high-deductible plan.",
         "Rae's employer put $1,200 from Rae's pay before tax into Rae's health "
         "savings account.",
         "Rae put $500 directly into Rae's health savings account.",
@@ -101,17 +102,12 @@ def test_savings():
 @pytest.mark.parametrize("spec", FACTS, ids=lambda spec: spec.name)
 def test_one_change(spec):
     key = spec.name
-    base = row(**{PLAN: "self"})
+    base = row(**{PLAN: key != PLAN})
     incomplete = base.copy()
     del incomplete[key]
     assert check(home(incomplete)) == [f"a is missing {key}."]
     change = {key: True if spec.kind == "bool" else 1}
-    if key == "is_pregnant":
-        change = PREGNANT
-    elif key == "current_pregnancies":
-        base.update(PREGNANT)
-        change[key] = 2
-    elif spec.kind == "enum":
+    if spec.kind == "enum":
         change[key] = spec.choices[-1]
 
     def pair(person):
@@ -126,39 +122,43 @@ def test_one_change(spec):
 
 @given(st.integers(0, 4000), st.integers(0, 4000))
 def test_amounts(pay, direct):
-    h = home(row(**{PLAN: "family", PAYROLL: pay, DEPOSITS: direct}))
+    h = home(row(**{PLAN: True, PAYROLL: pay, DEPOSITS: direct}))
     printed = re.findall(r"\$[\d,]+", " ".join(sentences(h, NAMES)))
     assert Counter(printed) == Counter(f"${n:,}" for n in (pay, direct) if n)
 
 
 @pytest.mark.parametrize("wrong", [{"is_female": False}, {"age": 11}, {"age": 56}])
-@pytest.mark.parametrize("change", [PREGNANT, {"is_breastfeeding": True}])
-def test_parent(wrong, change):
-    h = home(row(**wrong, **change), row(age=0), parent_of=(("a", "b"),))
-    assert any(e.startswith("a ") and next(iter(change)) in e for e in check(h))
+def test_parent(wrong):
+    parent = row(is_breastfeeding=True, **wrong)
+    h = home(parent, row(age=0), parent_of=(("a", "b"),))
+    assert any(e.startswith("a has is_breastfeeding") for e in check(h))
 
 
 @pytest.mark.parametrize(
     "change,key",
     [
-        ({"is_pregnant": True}, "current_pregnancies"),
-        ({"current_pregnancies": 2}, "is_pregnant"),
         ({MONTHS: 13}, MONTHS),
-        ({PLAN: "self", "coverage": "none"}, PLAN),
+        ({PLAN: True, "coverage": "none"}, PLAN),
+        ({PLAN: True, "coverage": "outside"}, PLAN),
         ({PERMANENT: True, "self_employment_income": 20281}, PERMANENT),
         ({"is_breastfeeding": True}, "is_breastfeeding"),
         ({"social_security_disability": 1}, MONTHS),
         ({"social_security_disability": 0, MONTHS: 1}, MONTHS),
         ({SSI: True, "employment_income": 1690 * 12 + 1}, SSI),
+        # A loss elsewhere doesn't make up for wages.
+        (
+            {SSI: True, "employment_income": 30000, "self_employment_income": -15000},
+            SSI,
+        ),
         ({SSI: True, "is_blind": True, "employment_income": 2830 * 12 + 1}, SSI),
         ({PERMANENT: True, "employment_income": 20281}, PERMANENT),
         ({"is_veteran": True, "other_coverage": "champva"}, "other_coverage"),
         ({PAYROLL: 1}, PLAN),
-        ({PLAN: "self", DEPOSITS: 1, "other_coverage": "tricare"}, "other_coverage"),
-        ({PLAN: "self", PAYROLL: 1, DEPOSITS: 4400, "age": 54}, PLAN),
-        ({PLAN: "family", DEPOSITS: 9751, "age": 55}, PLAN),
-        ({PLAN: "self", PAYROLL: 1, "age": 65}, "Medicare"),
-        ({PLAN: "self", DEPOSITS: 1, MONTHS: 24}, "Medicare"),
+        ({PLAN: True, DEPOSITS: 1, "other_coverage": "tricare"}, "other_coverage"),
+        ({PLAN: True, PAYROLL: 1, DEPOSITS: 4400, "age": 54}, PLAN),
+        ({PLAN: True, DEPOSITS: 5401, "age": 55}, PLAN),
+        ({PLAN: True, PAYROLL: 1, "age": 65}, "Medicare"),
+        ({PLAN: True, DEPOSITS: 1, MONTHS: 24}, "Medicare"),
     ],
 )
 def test_contradiction(change, key):
@@ -173,7 +173,7 @@ def test_breastfeeding_needs_a_small_child():
 
 
 def test_births():
-    baby = row(age=0, months_old=3)
+    baby = row(age=0)
     mother = row(is_female=True, age=30)
 
     def errors(*people, **links):
@@ -189,6 +189,8 @@ def test_births():
         values = record.engine_inputs(h, (health,))
         assert not check(h)
         assert not values["person", ("a",), "under_12_months_postpartum"]
+        assert not values["person", ("a",), health.RISK]
+        assert values["person", ("b",), health.RISK]
     both = (("a", "c"), ("b", "c"))
     assert "same baby" in errors(mother, mother, baby, parent_of=both)[0]
 
@@ -229,15 +231,9 @@ def test_medicare(age, months):
     assert sim.calculate("is_medicare_eligible", 2026)[0] == (age >= 65 or months >= 24)
 
 
-def test_pregnancy():
-    sim = simulation(home(row(**PREGNANT)), age=30, is_female=True)
-    assert sim.calculate("wic_category", "2026-01").decode_to_str()[0] == "PREGNANT"
-    assert sim.calculate("medicaid_household_size", 2026)[0] == 1 + 1
-
-
 @pytest.mark.parametrize("payer", [PAYROLL, DEPOSITS])
 def test_wages_and_income(payer):
-    h = home(row(**{PLAN: "self", payer: 2000}))
+    h = home(row(**{PLAN: True, payer: 2000}))
     sim = simulation(h, age=40, employment_income=15000)
     wages = 15000.0000 - (2000.0000 if payer == PAYROLL else 0)
     assert sim.calculate("taxable_earnings_for_social_security", 2026)[0] == wages
@@ -246,7 +242,7 @@ def test_wages_and_income(payer):
 
 def test_separate_returns():
     h = home(
-        *(row(**{PLAN: "self", DEPOSITS: n}) for n in (100, 200, 400)),
+        *(row(**{PLAN: True, DEPOSITS: n}) for n in (100, 200, 400)),
         married_to=(("a", "b"),),
     )
     values = record.engine_inputs(h, (health,))
@@ -280,13 +276,9 @@ def test_disability(key):
     assert dependent.calculate("is_cdcc_eligible", 2026)[0] == care
 
 
-@pytest.mark.parametrize("months", [0, 1, 2, 11])
-def test_postpartum(months):
-    baby = row(age=0, months_old=months)
-    h = home(row(is_female=True), baby, parent_of=(("a", "b"),))
-    assert not check(h)
+def test_postpartum():
+    h = home(row(is_female=True), row(age=0), parent_of=(("a", "b"),))
     values = record.engine_inputs(h, (health,))
-    assert values["person", ("a",), "under_60_days_postpartum"] == (months < 2)
     assert values["person", ("a",), "under_12_months_postpartum"] is True
     assert values["person", ("b",), "under_12_months_postpartum"] is False
 
@@ -305,8 +297,8 @@ def test_tribe():
 
 def test_limits():
     h = home(
-        row(age=55, **{PLAN: "family", DEPOSITS: 9750}),
-        row(age=54, **{PLAN: "self", DEPOSITS: 4400}),
-        row(employment_income=1690 * 12, **{SSI: True}),
+        row(age=55, **{PLAN: True, DEPOSITS: 9750}),
+        row(age=54, **{PLAN: True, DEPOSITS: 4400}),
+        row(employment_income=1690 * 12, plan_holder="a", **{SSI: True}),
     )
     assert not check(h)

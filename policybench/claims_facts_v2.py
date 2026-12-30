@@ -1,6 +1,6 @@
 """Who claims benefits and files returns. The same in every home."""
 
-from .fact_spec_v2 import FactSpec, Key, Value
+from .fact_spec_v2 import FactSpec, Key, Settled, Value
 
 
 def _all(entity, value, *names):
@@ -9,9 +9,9 @@ def _all(entity, value, *names):
 
 FACTS: tuple[FactSpec, ...] = ()
 ALWAYS = (
-    (
-        "Everybody applies for each benefit that they qualify for, and gets it for "
-        "every month of 2026 in which they qualify.",
+    Settled(
+        "Everybody applies for each benefit that is asked about below and that they "
+        "qualify for, and gets it for every month of 2026 in which they qualify.",
         _all(
             "person",
             True,
@@ -36,13 +36,12 @@ ALWAYS = (
         )
         | _all("tax_unit", True, "takes_up_aca_if_eligible"),
     ),
-    (
-        "Apart from Medicare, nobody got any of these benefits before 2026, and nobody "
-        "gets a child care subsidy.",
+    Settled(
+        "Apart from Medicare, nobody got any benefit that is asked about below before "
+        "2026.",
         _all(
             "person",
             False,
-            "is_enrolled_in_ccdf",
             "has_chip_health_coverage_at_interview",
             "has_medicaid_health_coverage_at_interview",
             "receives_medicaid",
@@ -58,14 +57,15 @@ ALWAYS = (
             "was_calworks_recipient",
         ),
     ),
-    (
-        "Nobody gets general assistance in cash from a state or a county.",
+    Settled(
+        "Nobody gets a benefit that is neither listed above nor asked about below.",
         {
             ("person", "general_assistance"): 0.0,
+            ("person", "is_enrolled_in_ccdf"): False,
             ("spm_unit", "ny_safety_net_assistance"): 0.0,
         },
     ),
-    (
+    Settled(
         "Nobody got the premium tax credit in advance, and nobody owes money for an "
         "earlier year's taxes.",
         {
@@ -74,12 +74,7 @@ ALWAYS = (
             ("tax_unit", "recapture_of_investment_credit"): 0.0,
         },
     ),
-    (
-        "A health worker found that everybody who is pregnant, gave birth in the past "
-        "year or is under five eats too little of what they need.",
-        _all("person", True, "is_wic_at_nutritional_risk"),
-    ),
-    (
+    Settled(
         "Everybody files each income tax return that the law asks for or that brings "
         "money back, and claims each deduction and credit that they can. Spouses file "
         "together.",

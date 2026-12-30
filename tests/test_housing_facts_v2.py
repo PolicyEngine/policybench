@@ -277,12 +277,17 @@ def test_head_start():
     assert sim.calculate("head_start_housing_cost", 2026)[0] == 800.0000
 
 
+BILLED = dict(utilities_in_rent=True, heating_type="WOOD")
+
+
 @pytest.mark.parametrize(
     "facts,base",
     [
         (OWN | dict(real_estate_taxes=1000), 1000),
         (RENT | dict(pre_subsidy_rent=4000), 4000 * 0.25),
-        (RENT | dict(utilities_in_rent=True, housing_assistance=13000), 5000 * 0.20),
+        (RENT | BILLED | dict(housing_assistance=13000), 5000 * 0.20),
+        # Rent that covers the bills of a home without heat.
+        (RENT | BILLED | dict(heating_type="NONE"), 18000 * 0.25),
     ],
 )
 def test_wisconsin(facts, base):
