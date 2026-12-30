@@ -14,7 +14,9 @@ def value_text(spec: FactSpec, value: Value) -> str:
     if error := value_error(spec, value):
         raise ValueError(f"{spec.name}: {error}")
     if spec.kind == "money":
-        return f"${Decimal(str(value)):,f}"
+        amount = Decimal(str(value))
+        sign = "-" if amount < 0 else ""
+        return f"{sign}${amount.copy_abs():,f}"
     if spec.kind == "bool":
         return "yes" if value else "no"
     if spec.kind == "rate":

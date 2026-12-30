@@ -116,8 +116,8 @@ def test_money_round_trip(amount, name):
         assert not check(h)
         value = h.facts[key].value
         text = value_text(SPECS[name], value)
-        assert text.startswith("$")
-        assert Decimal(text[1:].replace(",", "")) == value
+        assert text.startswith("-$" if value < 0 else "$")
+        assert Decimal(text.replace("$", "", 1).replace(",", "")) == value
         assert value.as_tuple().exponent == (-2 if SPECS[name].cents else 0)
 
 
@@ -267,3 +267,7 @@ import policybench.prompt_contract_v2
 assert not {"policyengine_us", "litellm"}.intersection(sys.modules)
 """
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_loss_text():
+    assert value_text(SPECS["profit"], -11) == "-$11"
