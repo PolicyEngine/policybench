@@ -120,6 +120,14 @@ ALWAYS = (
         about=lambda h: len(h.people) > 1,
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
+    Settled(
+        "Every school serves breakfast and lunch under the federal school meal "
+        "programs, and joins any program of its state for free meals. None has chosen "
+        "the federal option to serve free meals to all its pupils.",
+        about=lambda h: any(
+            "school" in f.get("schooling", "") for f in person_facts(h).values()
+        ),
+    ),
     # Six states' cash assistance asks this about a student of 18.
     Settled(
         "Anybody of 18 who attends high school is expected to finish it before turning "
@@ -282,6 +290,13 @@ def problems(h) -> list[str]:
         row.get("age") == 0 for row in person_facts(h).values()
     ):
         errors.append(f"The home has a baby of age 0 in {h.state}.")
+    # Massachusetts pays cash to whoever raises a child of no kin. The text rules out
+    # cash aid that isn't asked about, but for people who are old or disabled.
+    claimed = {child for child, _ in h.dependent_of}
+    for p, row in person_facts(h).items():
+        distant = row.get("relation") in ("unrelated", "partner", "cousin")
+        if h.state == "MA" and p in claimed and distant and row.get("age", 0) < 18:
+            errors.append(f"{p} is a child of no kin in MA.")
     head = h.people[0]
     ages = {p: row.get("age", 0) for p, row in person_facts(h).items()}
     for parent, child in h.parent_of:

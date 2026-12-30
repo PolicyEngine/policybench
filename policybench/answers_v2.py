@@ -22,6 +22,16 @@ class Answer:
     not_in: tuple[str, ...] = ()
 
 
+# What some states pay back on a separate form and the engine doesn't have.
+LEFT_OUT = {
+    "CT": "the rebate for older or disabled renters",
+    "IA": "the rent reimbursement for older or disabled renters",
+    "KS": "the homestead and property tax relief refunds",
+    "MD": "the tax credits for homeowners and renters with low incomes",
+    "NH": "the relief from property tax for homeowners with low incomes",
+    "NJ": "ANCHOR, Stay NJ and the Senior Freeze",
+    "SD": "the refund of sales tax and property tax for older or disabled people",
+}
 # Whom a question about a person is asked about. The others can't get the benefit in any
 # home, or depend on a state's school law (Head Start from age six).
 ASKED = {
@@ -135,7 +145,8 @@ ANSWERS = (
     ),
     Answer(
         "chip",
-        "Is {name} eligible for the Children's Health Insurance Program?",
+        "Is {name} eligible for the Children's Health Insurance Program? Coverage for "
+        "which the family pays the full price doesn't count.",
         ("is_chip_eligible",),
         "bool",
         "under 20",
@@ -171,7 +182,10 @@ def asked(h, names) -> dict[str, tuple[Answer, str, str]]:
         if h.state in answer.not_in:
             continue
         if not answer.people:
-            found[answer.name] = answer, "", answer.words
+            words = answer.words
+            if answer.name == "state_refundable_credits" and h.state in LEFT_OUT:
+                words += f" Leave out {LEFT_OUT[h.state]}."
+            found[answer.name] = answer, "", words
             continue
         for person, row in person_facts(h).items():
             if not ASKED[answer.people](row):
