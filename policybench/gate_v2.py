@@ -102,33 +102,6 @@ COVERED = {
 }
 
 
-# These costs or receipts can have a second tax meaning. Absence settles
-# the input only when the potential underlying transaction is absent too.
-RELATED = {
-    "foreign_tax_credit_potential": (
-        "qualified_dividend_income",
-        "non_qualified_dividend_income",
-        "partnership_income",
-        "s_corp_income",
-    ),
-    "itemized_only_educator_expense": ("unreimbursed_business_employee_expenses",),
-    "long_term_health_insurance_premiums": (
-        "partnership_income",
-        "s_corp_shareholder_medicare_wages",
-    ),
-    "ny_state_only_charitable_deduction": (
-        "charitable_cash_donations",
-        "charitable_non_cash_donations",
-    ),
-    "qualified_retirement_penalty": (
-        "taxable_ira_distributions",
-        "taxable_401k_distributions",
-        "taxable_403b_distributions",
-    ),
-    "unreported_payroll_tax": ("tip_income",),
-}
-
-
 UNTRIED = {
     "ia_fip_birth_date": "FIP falls back to annual age, fixed by the text.",
     "ia_fip_qualified_entry_date": "Citizens have no FIP immigration waiting period.",
@@ -159,6 +132,14 @@ LATE = {
     "aca_take_up_reference_coshare": "Only used with a simulated ACA take-up draw.",
     "aca_take_up_reference_net_premium_share": "Only prices simulated ACA take-up.",
     "aca_take_up_reference_probability": "The home specifies actual ACA take-up.",
+    **dict.fromkeys(
+        (
+            "takes_up_ca_premium_subsidy_if_eligible",
+            "takes_up_co_premium_assistance_if_eligible",
+        ),
+        "No question counts it. It can only make a child count as insured whose "
+        "family earns too much for a parent's Medicaid anyway.",
+    ),
     "ne_school_readiness_credit_child_care_worker_rating": (
         "Nobody works in child care so no worker qualifies for the credit."
     ),
@@ -422,21 +403,6 @@ def covered(h, name) -> bool:
     state = system.variables[name].defined_for
     if state in household_facts_v2.STATES and state != h.state:
         return True
-    if name in RELATED:
-        if name == "long_term_health_insurance_premiums":
-            # Marketplace payments are for the named health plan. A separate
-            # long-term care contract would have to be mentioned separately.
-            from .fact_spec_v2 import person_facts
-
-            if any(
-                row.get("health_insurance_premiums")
-                and row.get("coverage") != "marketplace"
-                for row in person_facts(h).values()
-            ):
-                return False
-        return not any(
-            fact.value for (_, _, key), fact in h.facts.items() if key in RELATED[name]
-        )
     county = h.facts.get(("household", (), "county_fips"))
     if state == "in_smc":
         return county is not None and county.value != "06081"

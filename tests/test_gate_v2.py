@@ -226,21 +226,16 @@ def nebraska(monkeypatch):
 
 def test_late_hours(monkeypatch):
     h = nebraska(monkeypatch)
+    home = gate_v2._home(h)
+    del home["people"]["a"][HOURS]
+    monkeypatch.setattr(gate_v2, "_home", lambda h: home)
     assert HOURS not in gate_v2.reads(h, {"a": "Maya"})
-    assert (HOURS, "", None) in findings(h)
+    assert findings(h) == {(HOURS, "", None): ()}
 
 
-def test_nebraska_findings(monkeypatch):
-    assert findings(nebraska(monkeypatch)) == {
-        (name, "", None): ()
-        for name in (
-            HOURS,
-            "medicaid_community_engagement_less_than_half_time_education_hours",
-            "medicaid_community_engagement_six_month_average_income",
-            "is_medicaid_community_engagement_seasonal_worker",
-            "is_medically_frail_or_has_special_medical_needs_for_medicaid_ce",
-        )
-    }
+def test_nebraska(monkeypatch):
+    """The text rules out what could count in place of work for Medicaid."""
+    assert not findings(nebraska(monkeypatch))
 
 
 def test_missing_month(monkeypatch):
