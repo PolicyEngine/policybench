@@ -977,9 +977,11 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
     best = None
 
     def finish(result):
-        # A later home can cover a gap that an earlier extra filled.
+        # A later home can cover a gap that an earlier extra filled, and so can one
+        # that takes an extra's place here. So go on until nothing changes.
         if not extra:
             return result
+        before = list(result)
         used = set(result)
         unused = [i for i in pool if i not in extra and i not in used]
         for j, i in enumerate(result):
@@ -994,7 +996,7 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
                     result[j] = k
                     unused.remove(k)
                     break
-        return result
+        return result if result == before else finish(result)
 
     # A large national pool usually meets every floor in one pass through
     # the shuffled homes. Only search for trade-offs if the size binds.

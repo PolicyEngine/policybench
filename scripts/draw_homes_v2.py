@@ -439,6 +439,12 @@ def draw(args, assumed):
             texts.add(pool[i]["nameless"])
         manifest = common | counts
         manifest["nonzero"] = {q: sum(q in flags[i] for i in selected) for q in floors}
+        # Homes of the search for rare benefits, and which of these they have.
+        added = [i for i in selected if i in extra]
+        manifest["extra_picked"] = len(added)
+        manifest["extra_nonzero"] = {
+            q: sum(q in flags[i] for i in added) for q in RARE if floors.get(q)
+        }
         if label == "secret":
             manifest["public_seed"] = args.public_seed
         homes = [pool[i] for i in selected]

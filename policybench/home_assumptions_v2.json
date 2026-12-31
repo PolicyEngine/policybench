@@ -505,6 +505,6 @@
   "pretax": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 0.9},
   "trash": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 300},
   "mortgage_years": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 30},
-  "floors": {"source": "homes out of 120 with an answer other than zero or no, a choice, not a measurement", "url": null, "date": null, "value": {"federal_income_tax":50,"federal_refundable_credits":35,"payroll_tax":70,"self_employment_tax":20,"state_income_tax":45,"state_refundable_credits":25,"local_income_tax":12,"snap":30,"ssi":15,"tanf":8,"premium_tax_credit":25,"free_school_meals":25,"reduced_price_school_meals":8,"wic":15,"medicaid":40,"chip":12,"medicare":20,"head_start":10,"early_head_start":8}},
+  "floors": {"source": "homes out of 120 with an answer other than zero or no, a choice, not a measurement", "url": null, "date": null, "value": {"federal_income_tax":50,"federal_refundable_credits":35,"payroll_tax":70,"self_employment_tax":20,"state_income_tax":45,"state_refundable_credits":25,"local_income_tax":12,"snap":30,"ssi":15,"tanf":10,"premium_tax_credit":25,"free_school_meals":25,"reduced_price_school_meals":10,"wic":15,"medicaid":40,"chip":12,"medicare":20,"head_start":10,"early_head_start":10}},
   "states": {"source": "states out of 120 homes, a choice, not a measurement", "url": null, "date": null, "value": 25}
 }

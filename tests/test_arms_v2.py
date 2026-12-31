@@ -9,10 +9,11 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from litellm.litellm_core_utils.core_helpers import map_finish_reason
 
 from policybench import arms_v2 as arms
 from policybench import eval_no_tools as v1
-from policybench import reply_v2
+from policybench import reply_v2, study_v2
 from policybench import run_v2 as runner
 from tests.test_run_v2 import ALL, CHAT, GPT, KEYS, QUESTION, chat, response
 
@@ -336,7 +337,7 @@ def test_repair_and_truncation(model, cut):
     row, b = conversation(model, [first, second, answer(model)])
     assert row["answers"] == ALL
     result = dict(n=1, calculations_left=7)
-    if model == CLAUDE and cut:
+    if cut:
         # Its call may lack facts, and it isn't one of the eight.
         error = ["The arguments aren't a JSON object."]
         result = dict(error=error, calculations_left=8)
@@ -638,6 +639,15 @@ def test_refusal_and_empty(model):
     assert row["done"] and row["missing"] == KEYS
 
 
+def test_no_candidates():
+    """Google may send the list of replies empty or leave it out."""
+    blocked = {"candidates": [], "promptFeedback": {"blockReason": "SAFETY"}}
+    row, _ = conversation(CHAT, [blocked])
+    assert row["done"] and row["missing"] == KEYS
+    row, _ = conversation(CHAT, [{"candidates": []}, answer(CHAT)])
+    assert row["answers"] == ALL
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_close_at_twenty(model):
     fn = replace(FN, calculate=Mock(return_value={"error": ["x"]}))
@@ -697,6 +707,73 @@ def test_numbers_in_a_last_reply_count(model, reason, arm):
     assert row["missing"] == KEYS[:1] and len(row["calls"]) == 1
     full = "context_window" in reason
     assert row.get("failed") == ("context window" if full else None)
+
+
+def test_a_draft_counts_if_nothing_follows(monkeypatch):
+    """Claude can pause with numbers. A later reply takes their place, even without
+    one of them."""
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    monkeypatch.setattr(arms, "REQUESTS", 2)
+    paused = reply(CLAUDE, search(CLAUDE) + text(CLAUDE, ALL), "pause_turn")
+    row, _ = conversation(CLAUDE, [paused, paused])
+    assert row["failed"] == "Request limit reached" and row["answers"] == ALL
+    open_search = reply(CLAUDE, text(CLAUDE, ALL) + search(CLAUDE)[:1], "pause_turn")
+    row, _ = conversation(CLAUDE, [paused, open_search])
+    assert row["answers"] == {}
+    send = Mock(side_effect=[paused, TimeoutError])
+    row = runner.ask(QUESTION, CLAUDE, send, "web")
+    assert row["failed"] == "unknown" and row["answers"] == ALL
+    row, _ = conversation(CLAUDE, [paused, reply(CLAUDE, [], "refusal")])
+    assert row["answers"] == {} and row["done"]
+
+
+@pytest.mark.parametrize("reason", arms.HELD_BACK)
+def test_google_holds_a_reply_back(reason):
+    row, _ = conversation(CHAT, [reply(CHAT, [], reason)])
+    assert row["done"] and row["missing"] == KEYS
+    if reason == "ESCALATION":
+        return  # litellm doesn't know this one.
+    # The condition without tools ends there too.
+    raw = chat({}) | dict(choices=[dict(finish_reason=map_finish_reason(reason))])
+    raw["choices"][0]["message"] = dict(role="assistant", content="")
+    row = runner.ask(QUESTION, CHAT, Mock(return_value=raw), "none")
+    assert row["done"] and row["missing"] == KEYS and len(row["calls"]) == 1
+
+
+def test_google_gives_no_reason():
+    row, sent = conversation(CHAT, [reply(CHAT, [], "OTHER"), answer(CHAT)])
+    assert sent[0] == sent[1] and row["answers"] == ALL
+
+
+def test_a_closed_account(tmp_path, monkeypatch):
+    """It would answer nothing in every home that is left."""
+    raw = reply(CHAT, [], arms.CLOSED)
+
+    def send(self, request, **kw):
+        return httpx.Response(200, json=raw, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, runner._send, 1000, arm="web")
+    assert row["failed"] == "HTTP 403" and len(row["calls"]) == 1
+    assert study_v2.outcome(row, 0, False) == ("stopped", None)
+    assert row["spent"] == 0 and row["calls"][0]["detail"] == arms.CLOSED
+
+
+@pytest.mark.parametrize(
+    "model, reason", [(CHAT, "CONTINUATION"), (GPT, "reasoning_deadline_exceeded")]
+)
+def test_other_ways_to_break_off(model, reason):
+    row, _ = conversation(
+        model, [reply(model, [call(model, 1)], reason), answer(model)]
+    )
+    assert row["calculations"][0]["result"]["calculations_left"] == 8
+
+
+def test_a_search_that_claude_doesnt_count():
+    raw = reply(CLAUDE, search(CLAUDE) + text(CLAUDE, ALL))
+    row, _ = conversation(CLAUDE, [raw])
+    del raw["usage"]["server_tool_use"]
+    assert conversation(CLAUDE, [raw])[0]["spent"] == row["spent"]
 
 
 def test_a_question_that_is_too_long(tmp_path, monkeypatch):
