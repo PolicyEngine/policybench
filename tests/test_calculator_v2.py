@@ -218,6 +218,12 @@ def extra_homes():
     yield whole(
         "TX",
         RENT | dict(utilities_in_rent=True),
+        dict(age=30, pre_subsidy_rent=12000, employment_income=50000, weeks_worked=52)
+        | dict(weekly_hours_worked=45, fsla_overtime_premium=2632),
+    )
+    yield whole(
+        "TX",
+        RENT | dict(utilities_in_rent=True),
         dict(
             age=36,
             is_female=True,

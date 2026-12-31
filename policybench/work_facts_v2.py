@@ -81,6 +81,14 @@ ALWAYS = (
         {("person", "ga_rla_hourly_component_overtime"): 0.0},
         some(EXTRA),
     ),
+    # Below $684 a week the law asks for overtime pay in most jobs (29 CFR 541.600).
+    Settled(
+        "Wages include extra pay for overtime only where an amount is given.",
+        about=lambda h: any(
+            row[PAY] and row[HOURS] > 40 and not row[EXTRA]
+            for row in person_facts(h).values()
+        ),
+    ),
     Settled(
         "Weeks of work were spread evenly over the year, with the same hours and pay "
         "in each.",
@@ -256,8 +264,8 @@ def problems(h) -> list[str]:
         pay = row.get(PAY, 0)
         hours, weeks = row.get(HOURS, 0), row.get(WEEKS, 0)
         looking = row.get(LOOKING, 0)
-        if row.get(TIPS, 0) + row.get(EXTRA, 0) > pay:
-            errors.append(f"{person} has {TIPS} and {EXTRA} above {PAY}.")
+        if row.get(TIPS, 0) > pay:
+            errors.append(f"{person} has {TIPS} above {PAY}.")
         for key in (TOOLS, SCHOOL, HOURLY):
             if row.get(key) and not pay:
                 errors.append(f"{person} has {key} without {PAY}.")
@@ -309,14 +317,32 @@ def problems(h) -> list[str]:
             errors.append(f"{person} can't be a teacher for {SCHOOL}.")
         if weeks + looking > 52:
             errors.append(f"{person} has more than 52 {WEEKS} and {LOOKING} combined.")
-        if row.get(EXTRA) and hours <= 40:
-            errors.append(f"{person} has {EXTRA} with {HOURS} at or below 40.")
+        extra, over = row.get(EXTRA, 0), hours > 40
         # 29 CFR 541.303 and 29 U.S.C. 213(b)(17): the law on overtime leaves both out.
-        if row.get(EXTRA) and (row.get(SCHOOL) or row.get(JOB) == "taxi driver"):
+        exempt = row.get(SCHOOL) or row.get(JOB) == "taxi driver"
+        own = business or shareholder
+        if extra and not over:
+            errors.append(f"{person} has {EXTRA} with {HOURS} at or below 40.")
+        elif extra and exempt:
             errors.append(f"{person} has {EXTRA} as a teacher or taxi driver.")
+        # The text doesn't say how much of the tips counts in the rate (29 CFR 531.60),
+        # and the hours count a business too.
+        elif extra and (own or row.get(TIPS)):
+            errors.append(f"{person} has {EXTRA} beside {TIPS} or a business.")
+        elif extra and abs(extra - half_pay(row)) > 1:
+            errors.append(f"{person} has {EXTRA} that {PAY} and {HOURS} don't bring.")
+        elif row.get(HOURLY) and over and not (extra or exempt or own):
+            errors.append(f"{person} needs {EXTRA} for {HOURS}.")
         if row.get(BENEFIT) and not looking:
             errors.append(f"{person} has {BENEFIT} without {LOOKING}.")
     return errors
+
+
+def half_pay(row):
+    """The extra half pay for overtime that a year's pay holds, by 29 CFR 778.107 and
+    778.109: half of the hourly rate for each hour above 40 in a week."""
+    hours = row[HOURS]
+    return row.get(PAY, 0) * (hours - 40) / (3 * hours - 40)
 
 
 def _span(n, unit):
