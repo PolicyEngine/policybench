@@ -75,9 +75,9 @@ ALWAYS = (
         "insurance for workers if it has any.",
         about=some(PAY),
     ),
-    # Railroads and airlines have an overtime law of their own.
+    # Some jobs are exempt, and railroads and airlines have a law of their own.
     Settled(
-        "Nobody works for a railroad or an airline.",
+        "Federal law required all of the extra half pay for overtime.",
         {("person", "ga_rla_hourly_component_overtime"): 0.0},
         some(EXTRA),
     ),
@@ -311,6 +311,9 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has more than 52 {WEEKS} and {LOOKING} combined.")
         if row.get(EXTRA) and hours <= 40:
             errors.append(f"{person} has {EXTRA} with {HOURS} at or below 40.")
+        # 29 CFR 541.303 and 29 U.S.C. 213(b)(17): the law on overtime leaves both out.
+        if row.get(EXTRA) and (row.get(SCHOOL) or row.get(JOB) == "taxi driver"):
+            errors.append(f"{person} has {EXTRA} as a teacher or taxi driver.")
         if row.get(BENEFIT) and not looking:
             errors.append(f"{person} has {BENEFIT} without {LOOKING}.")
     return errors
