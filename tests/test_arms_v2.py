@@ -426,15 +426,18 @@ def test_failed_requests_are_no_replies(monkeypatch):
 def test_another_calculator(tmp_path):
     """A saved run doesn't go on with a calculator that may answer otherwise."""
 
-    def run(send, version):
+    def run(send, version, question=QUESTION):
         fn = replace(FN, version=version)
         return runner.run(
-            [QUESTION], [GPT], tmp_path, send, 1000, arm=ARM, calculator=fn
+            [question], [GPT], tmp_path, send, 1000, arm=ARM, calculator=fn
         )
 
     run(Mock(side_effect=[ValueError()]), "engine 1")
     with pytest.raises(ValueError, match="saved settings differs"):
         run(pytest.fail, "engine 2")
+    other = replace(QUESTION[0], id="another"), *QUESTION[1:]
+    with pytest.raises(ValueError, match="saved calculator differs"):
+        run(pytest.fail, "engine 2", other)
     with pytest.raises(ValueError, match="needs a version"):
         run(pytest.fail, "")
 

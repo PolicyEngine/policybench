@@ -138,7 +138,7 @@ def outcome(record, waits, tested):
     if not record["calls"][-1]["retry"]:
         # Somebody has to look. A new start first tries a made-up home. If that goes
         # well and the same refusal comes right after it, it isn't the account.
-        own = tested and since.count(since[0]) > 1
+        own = tested and since[:2].count(since[0]) > 1
         return ("failed", "request") if own else ("stopped", None)
     return ("failed", "provider") if waits >= 3 else ("waiting", None)
 
