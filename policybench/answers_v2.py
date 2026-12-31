@@ -30,7 +30,8 @@ LEFT_OUT = {
     "KS": "the homestead and property tax relief refunds",
     "MD": "the tax credits for homeowners and renters with low incomes",
     "ME": "the one-time affordability payment",
-    # It rests on the property tax of the year before, which the question doesn't give.
+    # It compares with the tax due in 2027, which the question doesn't give, and the
+    # engine has no formula for it.
     "MN": "the special refund for a large rise in property tax",
     "MT": "the refund for homeowners who missed the homestead tax rate",
     "NH": "the relief from property tax for homeowners with low incomes",
@@ -38,7 +39,10 @@ LEFT_OUT = {
     "NY": "the STAR credit and the energy rebate check",
     "PA": "the supplement to the property tax rebate",
     "SD": "the refund of sales tax and property tax for older or disabled people",
-    "TN": "the property tax relief for older or disabled homeowners and for veterans",
+    "TN": (
+        "the property tax relief for older or disabled homeowners, for veterans and "
+        "for the widows and widowers of veterans"
+    ),
     "WA": "the grant for property tax to widows and widowers of veterans",
     "WV": "the credit for property tax on vehicles",
     "WY": "the property tax refund",
@@ -93,8 +97,9 @@ ANSWERS = (
         "state_refundable_credits",
         "Refundable state tax credits. Include what the state pays back on a separate "
         "form for property tax, rent, sales tax or heating, or to people with low "
-        "earnings. Leave out relief that only lowers a property tax bill, refunds "
-        "after a disaster, and what cities and counties pay.",
+        "earnings. Leave out relief that only lowers a property tax bill, even if it "
+        "is paid out later, refunds after a disaster, and what counties and cities "
+        "other than Washington, DC, pay.",
         ("state_refundable_credits", "state_property_tax_refunds"),
     ),
     Answer(

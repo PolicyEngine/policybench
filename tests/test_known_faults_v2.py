@@ -139,10 +139,11 @@ def test_private_school_meals():
     checked(renter("ME", 80000, PRIVATE), "private_school_meals")
 
 
-@pytest.mark.parametrize("state", ["GA", "NH", "OH"])
+@pytest.mark.parametrize("state", ["GA", "NH", "OH", "TX"])
 def test_private_schools_that_the_law_may_leave_out(state):
-    """Ohio's law names chartered schools only (R.C. 3313.819), and Georgia's budget
-    and New Hampshire's RSA 189:11-a don't say whether they mean private ones."""
+    """Ohio's law names chartered schools only (R.C. 3313.819). The budgets of Georgia
+    and Texas and New Hampshire's RSA 189:11-a don't say whether they mean private
+    ones."""
     # Reduced without the state's program, and too much for food benefits, which
     # would make the meals free.
     assert 27320 * 1.30 < 50000 <= 27320 * 1.85
