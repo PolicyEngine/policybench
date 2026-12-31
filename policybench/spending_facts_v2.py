@@ -49,16 +49,11 @@ ALWAYS = (
     Settled(
         "Gifts of money went straight to public charities, and none to a "
         "donor-advised fund.",
-        {("person", "charitable_cash_donations_non_50_pct_orgs"): 0.0},
-        some("charitable_cash_donations"),
-    ),
-    Settled(
-        "None of these charities is on Arizona's lists for its tax credits.",
         {
-            ("tax_unit", f"az_charitable_contributions_to_qualifying_{kind}"): 0.0
-            for kind in ("charitable_organizations", "foster_care_organizations")
+            ("person", "charitable_cash_donations_non_50_pct_orgs"): 0.0,
+            ("tax_unit", "ny_state_only_charitable_deduction"): 0.0,
         },
-        lambda h: h.state == "AZ" and some("charitable_cash_donations")(h),
+        some("charitable_cash_donations"),
     ),
     Settled(
         "Gifts of goods were used clothes and household goods in good condition, given "
@@ -69,6 +64,18 @@ ALWAYS = (
             ("person", "charitable_capital_gain_donations_non_50_pct_orgs"): 0.0,
         },
         some("charitable_non_cash_donations"),
+    ),
+    # Arizona and Colorado, for example, have such lists. Vermont's credit is for a gift
+    # to any charity, and stays.
+    Settled(
+        "None of the gifts went to a school, a college or an organization on a state's "
+        "list for tax credits.",
+        {
+            ("tax_unit", f"az_charitable_contributions_to_qualifying_{kind}"): 0.0
+            for kind in ("charitable_organizations", "foster_care_organizations")
+        }
+        | {("tax_unit", "co_non_refundable_credits"): 0.0},
+        some("charitable_cash_donations", "charitable_non_cash_donations"),
     ),
     Settled(
         "Nobody kept receipts for sales tax, and nobody bought a car, a boat, "
@@ -89,6 +96,13 @@ ALWAYS = (
         "Nobody owes a yearly tax on a car or on other belongings.",
         {("tax_unit", "personal_property_taxes"): 0.0},
         some(COUNT),
+    ),
+    Settled(
+        "",
+        {
+            ("person", "mn_k12_education_subtraction_qualifying_expenses_person"): 0.0,
+            ("tax_unit", "mn_subtractions_included_in_amt"): 0.0,
+        },
     ),
 )
 INPUTS = (

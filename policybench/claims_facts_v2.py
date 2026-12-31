@@ -100,6 +100,8 @@ ALWAYS = (
         "neither listed above nor asked about below.",
         {
             ("person", "general_assistance"): 0.0,
+            ("person", "ca_in_home_supportive_services"): 0.0,
+            ("person", "ca_state_disability_insurance"): 0.0,
             ("person", "is_enrolled_in_ccdf"): False,
         }
         | _all("spm_unit", 0.0, *RELIEF),
