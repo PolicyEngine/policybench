@@ -20,11 +20,18 @@ def instruction(request):
     return content if isinstance(content, str) else content[-1].get("text", "")
 
 
-def kind(error):
+CONNECTION = ("ConnectError", "ConnectionError", "ConnectTimeout", "PoolTimeout")
+BROKEN = ("ReadError", "WriteError", "CloseError", "RemoteProtocolError")
+
+
+def kind(call):
+    error, detail = call["error"], call.get("detail") or ""
     if error.startswith("HTTP 5"):
         return "server"
-    if error in ("ConnectError", "ConnectionError"):
+    if error in CONNECTION or (error == "unknown" and detail in BROKEN):
         return "connection"
+    if error == "unknown" and detail == "JSONDecodeError":
+        return "other"
     return {"unknown": "time", "HTTP 429": "rate"}.get(error, "other")
 
 
@@ -61,7 +68,7 @@ def repairs(calls, api, failed):
 def counts(record, order=None):
     calls, log, limits = record["calls"], record["calculations"], record["settings"]
     replies = [c for c in calls if "raw" in c]
-    errors = Counter(kind(c["error"]) for c in calls if "error" in c)
+    errors = Counter(kind(c) for c in calls if "error" in c)
     finishes = Counter(c.get("finish") for c in replies)
     prompts = [instruction(c["request"]) for c in calls]
     results = [entry["result"] for entry in log]
@@ -87,15 +94,12 @@ def counts(record, order=None):
         api = arms_v2.Google
     elif "messages" in first:
         api = arms_v2.Anthropic
-        uses = [c.get("usage", {}).get("searches") for c in replies]
-        if any(n is not None and n >= limits["searches"] for n in uses):
-            search_limit = True
-        elif None not in uses:
-            search_limit = False
     else:
         api = arms_v2.OpenAI
-        if searches is not None:
-            search_limit = searches >= limits["searches"]
+    # Google has no limit. OpenAI's holds for the conversation and Anthropic's for
+    # a turn, which goes on through pauses and results of the calculator.
+    if api is not arms_v2.Google and searches is not None:
+        search_limit = searches >= limits["searches"]
     last = calls[-1] if calls else {}
     ended = None
     if last.get("started") is not None and last.get("seconds") is not None:

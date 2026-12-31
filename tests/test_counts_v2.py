@@ -62,6 +62,20 @@ def test_errors_and_limits(tmp_path, monkeypatch):
     assert saved["mark"] == "none" and saved["requests"] == "6"
 
 
+def test_kinds_of_unknown_outcomes():
+    kinds = {
+        None: "time",
+        "ReadTimeout": "time",
+        "TimeoutError": "time",
+        "ReadError": "connection",
+        "RemoteProtocolError": "connection",
+        "JSONDecodeError": "other",
+    }
+    for detail, kind in kinds.items():
+        assert counts_v2.kind(dict(error="unknown", detail=detail)) == kind
+    assert counts_v2.kind(dict(error="ConnectTimeout")) == "connection"
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_repair_rounds(model):
     row, _ = conversation(model, [reply(model, []), answer(model)])
@@ -81,11 +95,10 @@ def test_repair_rounds(model):
 @pytest.mark.parametrize("model", [GPT, CLAUDE])
 def test_search_scope(model):
     row, _ = conversation(model, [reply(model, [call(model, 1)]), answer(model)])
-    for request in row["calls"]:
-        request["usage"]["searches"] = 25
-    assert counts_v2.counts(row)["searches_limit"] is (model == GPT)
-    row["calls"][0]["usage"]["searches"] = 50
-    assert counts_v2.counts(row)["searches_limit"] is True
+    for last, reached in ((24, False), (25, True), (None, None)):
+        for request, n in zip(row["calls"], (25, last)):
+            request["usage"]["searches"] = n
+        assert counts_v2.counts(row)["searches_limit"] is reached
 
 
 @pytest.mark.parametrize("order", ["", "first", "second"])
