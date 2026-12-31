@@ -147,8 +147,9 @@ ANSWERS = (
         "The federal premium tax credit if everybody who qualifies for it had the "
         "benchmark silver plan of the health insurance Marketplace all year, in place "
         # The form tests the limit of 400 percent with the exact income first.
-        "of any plan that they bought. For the share of income that people pay, drop the "
-        "decimals of income as a percentage of the poverty line, as Form 8962 does.",
+        "of any plan that they bought. For the share of income that people pay, drop "
+        "the decimals of income as a percentage of the poverty line, as Form 8962 "
+        "does.",
         ("assigned_aca_ptc",),
     ),
     Answer(
