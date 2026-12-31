@@ -200,7 +200,28 @@ def check_answers(record, allowed, key):
             )
 
 
-def run(schedule, homes, model, out, *args, **options):
+def approvals(approved, model, history, path, now):
+    entries = json.loads(approved.read_text()) if approved is not None else []
+    fields = ("model", "name", "date", "page")
+    if not isinstance(entries, list) or not all(
+        isinstance(e, dict)
+        and all(isinstance(e.get(k), str) and e[k].strip() for k in fields)
+        for e in entries
+    ):
+        raise ValueError("Expected a list of approvals with model, name, date and page")
+    current = [e for e in entries if e["model"] == model]
+    logged = [e["approval"] for e in history if "approval" in e]
+    for entry in logged:
+        if entry not in current:
+            raise ValueError(f"Missing logged approval for {model}: {entry['name']}")
+    for entry in current:
+        if entry not in logged:
+            append(path, dict(time=now(), approval=entry))
+            logged.append(entry)
+    return [e["name"] for e in current]
+
+
+def run(schedule, homes, model, out, *args, approved=None, **options):
     """Hold the model's conversations until the design is done or somebody is needed."""
     models = json.loads(schedule.read_bytes())["models"]
     if model not in models or ".." in Path(model).parts or model[:1] == "/":
@@ -210,7 +231,7 @@ def run(schedule, homes, model, out, *args, **options):
     directory = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        _run(schedule, homes, model, root, *args, **options)
+        _run(schedule, homes, model, root, *args, approved=approved, **options)
     except BlockingIOError as exc:
         raise ValueError(f"Another program runs {model}") from exc
     finally:
@@ -229,12 +250,12 @@ def _run(
     send=runner._send,
     now=time.time,
     sleep=time.sleep,
+    approved=None,
 ):
     data = schedule.read_bytes()
     study = json.loads(data)
     pool = questions(homes)
     rows = study["homes"]
-    allowed = study["answers"][model]
     if stop_after is not None and stop_after < 0:
         raise ValueError("The number of homes must be nonnegative")
     if {r["id"]: r["identity"] for r in rows} != {
@@ -256,6 +277,7 @@ def _run(
                 raise ValueError(f"Saved {key} differs")
     else:
         append(path, dict(header, time=now()))
+    allowed = study["answers"][model] + approvals(approved, model, history, path, now)
 
     jobs = [
         (r["id"], arm)
@@ -299,7 +321,8 @@ def _run(
             streak.clear()
 
     for event in history[1:]:
-        remember(event)
+        if "approval" not in event:
+            remember(event)
     spent = sum(e["spent"] for e in latest.values())
     charged = sum(cost for _, cost, _ in spending(records))
     probe_folder = root / "probe" / str(probes + 1)
@@ -308,6 +331,12 @@ def _run(
         raise ValueError("Dollar limit is below spending or invalid")
     tested = False  # Whether a good test came just before.
     while any(latest.get(job, {}).get("state") not in ENDED for job in jobs):
+        if (
+            not tested
+            and paused is None
+            and any(e["state"] == "stopped" for e in latest.values())
+        ):
+            paused, at_once = now(), True
         testing = paused is not None
         if testing:
             previous = last_probe if last_probe.get("state") == "again" else {}
@@ -340,11 +369,11 @@ def _run(
         if testing:
             if state == "done" and not record["answers"]:
                 state, reason = "failed", "no answer"
-            # The company says itself that it didn't answer the others.
             cost = sum(
                 runner._charge(c)
                 for c in record["calls"]
-                if not c.get("retry") and not c.get("error", "").startswith("HTTP")
+                if c.get("usage", {}).get("total_cost_usd") is not None
+                or (not c.get("retry") and not c.get("error", "").startswith("HTTP"))
             )
         # A test that an earlier start saved and didn't log is an old one.
         tested = testing and state == "done" and record["calls"][-1]["started"] >= begun
@@ -373,10 +402,11 @@ def status(schedule, out):
     study = json.loads(schedule.read_text())
     planned = len(study["homes"])
     print("model condition planned finished failed waiting dollars reserves", end=" ")
-    print("per_home remaining")
+    print("per_home_with_reserves remaining_with_reserves", end=" ")
+    print("per_home_without_reserves remaining_without_reserves")
     for model in study["models"]:
         root = out / model
-        log = events(root / "events.jsonl")[1:]
+        log = [e for e in events(root / "events.jsonl")[1:] if "approval" not in e]
         costs = list(spending(root / "records"))
         probes = [e for e in log if e["probe"]]
         if probes:
@@ -390,6 +420,7 @@ def status(schedule, out):
             held = sum(c for a, c, reserve in costs if a == arm and reserve)
             ended = states["done"] + states["failed"]
             rate = spent / ended if ended else None
+            paid = (spent - held) / ended if ended else None
             print(
                 model,
                 arm,
@@ -401,6 +432,8 @@ def status(schedule, out):
                 held,
                 rate,
                 rate * (planned - ended) if ended else None,
+                paid,
+                paid * (planned - ended) if ended else None,
             )
 
 
@@ -421,6 +454,7 @@ def main(argv=None):
             sub.add_argument("--seed", type=int, required=True)
         if action == run:
             sub.add_argument("--model", required=True)
+            sub.add_argument("--approved", type=Path)
             sub.add_argument("--limit", type=float, required=True)
             sub.add_argument("--probe", type=Path, required=True)
             sub.add_argument("--calculator", required=True)
