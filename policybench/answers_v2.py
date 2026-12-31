@@ -204,6 +204,10 @@ class KnownFault(ValueError):
     """The year's answers depend on a known fault in the engine."""
 
 
+class Projected(ValueError):
+    """An answer rests on an amount of 2026 that is only projected."""
+
+
 def values(h, names, simulation, kind=None) -> dict[str, float]:
     """Read one simulation, optionally restricted to one kind of answer."""
     variables = simulation.tax_benefit_system.variables
@@ -225,14 +229,28 @@ def values(h, names, simulation, kind=None) -> dict[str, float]:
     }
 
 
-def eligibility(h, names, data) -> dict[str, float]:
+def eligibility(h, names, data, *, projected=False) -> dict[str, float]:
     """Read just the yes or no answers from the December system."""
     from policyengine_us import Simulation
 
     from .engine_situation_v2 import december_system
 
-    december = Simulation(situation=data, tax_benefit_system=december_system())
+    system = december_system(projected=projected)
+    december = Simulation(situation=data, tax_benefit_system=system)
     return values(h, names, december, "bool")
+
+
+def projected(h, names, data, found) -> list[str]:
+    """The answers that move when the engine's own amounts for 2026 replace those that
+    are published, wherever `amounts_2026_v2.csv` doesn't say which one stands."""
+    from policyengine_us import Simulation
+
+    from .engine_situation_v2 import published_system
+
+    system = published_system(projected=True)
+    other = values(h, names, Simulation(situation=data, tax_benefit_system=system))
+    other |= eligibility(h, names, data, projected=True)
+    return [name for name in found if abs(found[name] - other[name]) > 0.5]
 
 
 def key(h, names, *, strict=True) -> dict[str, float]:
@@ -240,7 +258,8 @@ def key(h, names, *, strict=True) -> dict[str, float]:
 
     The engine has one Medicaid and one CHIP answer for the year, by January's rules,
     and the premium tax credit follows it. A home with another one in December is
-    refused, and with `strict` also a home whose answers rest on a known fault.
+    refused, and with `strict` also a home whose answers rest on a known fault or on
+    an amount that is only projected.
     """
     from policyengine_us import Simulation
 
@@ -258,4 +277,6 @@ def key(h, names, *, strict=True) -> dict[str, float]:
     for name, (answer, _, _) in asked(h, names).items():
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:
             raise Changes(name)
+    if strict and (moved := projected(h, names, data, found)):
+        raise Projected(", ".join(moved))
     return found

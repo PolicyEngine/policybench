@@ -1,0 +1,13 @@
+parameter,use,why,opened,address
+gov.states.ar.tax.income.rates.main.high_income.rate,engine,The file has the bounds of Act 1 of 2026 and the engine indexes them. The card's $81.60 above the last step is 1.7% of $4800.,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_TaxBrackets.pdf#page=2
+gov.states.ar.tax.income.rates.main.high_income.threshold,engine,The file has the bounds of Act 1 of 2026 and the engine indexes them. The card has the same.,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_TaxBrackets.pdf#page=1
+gov.states.ar.tax.income.rates.main.rate,engine,The file has the bounds of Act 1 of 2026 and the engine indexes them. The card has the same.,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_TaxBrackets.pdf#page=1
+gov.states.dc.tax.income.deductions.standard.amount,file,The amounts of 2025 stay.,2026-12-31,https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes
+gov.states.il.tax.income.exemption,engine,The state published the same amount.,2026-12-31,https://tax.illinois.gov/research/publications/bulletins/fy-2026-15.html
+gov.states.md.tax.income.deductions.standard.flat_deduction.amount,engine,The state published the same amounts.,2026-12-31,https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/instructions/2026/resident-booklet.pdf#page=21
+gov.states.me.tax.income.deductions.itemized.cap,engine,The state published the same amount.,2026-12-31,https://www1.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/26_1040es_fillable.pdf#page=2
+gov.states.or.tax.income.credits.ctc.reduction.start,engine,The state published the same amount.,2026-12-31,https://www.oregon.gov/dor/programs/gov-research/Documents/2027-29%20Tax%20Expenditure%20Report.pdf#page=154
+gov.states.sc.tax.income.deductions.dependent_exemption.amount,engine,The state published the same amount.,2026-12-31,https://dor.sc.gov/iit
+gov.states.sc.tax.income.deductions.young_child.amount,engine,The state published the same amount.,2026-12-31,https://dor.sc.gov/iit
+gov.usda.snap.income.deductions.utility.standard.main.FL,engine,The state published the same amount.,2026-12-31,https://ffic.myflfamilies.com/manual/essfiles/31176.pdf#page=1
+gov.usda.snap.income.deductions.utility.standard.main.NH,engine,The state published the same amount.,2026-12-31,https://gc.nh.gov/rules/state_agencies/he-w700.html
