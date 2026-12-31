@@ -94,35 +94,37 @@ def _object(properties, *required):
 
 
 def schema() -> dict:
-    """Arguments for a single call. Relationship pairs use names throughout."""
-    name = dict(type="string", pattern=r"\S")
+    """Arguments for a single call. Relationship pairs use names throughout.
+
+    Only keywords that OpenAI, Anthropic and Google all document, and no references:
+    each provider gets the same form. `read` checks what the form can't say."""
+    name = dict(type="string")
     person = {"name": name}
     home, tax = {}, {}
     for s in records.FACTS:
         if s.name not in family.LOCATION:
             group = {"person": person, "tax_unit": tax}.get(s.entity, home)
             group[s.name] = _field(s)
-    members = dict(type="array", items=name, minItems=1, uniqueItems=True)
-    returns = _object({"members": members, **tax}, "members")
-    home.update({k: {"$ref": f"#/$defs/return/properties/{k}"} for k in tax})
+    members = dict(type="array", items=name, minItems=1)
+    # Described once, in home.
+    bare = {
+        k: {a: b for a, b in v.items() if a != "description"} for k, v in tax.items()
+    }
+    home.update(tax)
     home["returns"] = dict(
         type="array",
-        items={"$ref": "#/$defs/return"},
+        items=_object({"members": members, **bare}, "members"),
         minItems=1,
-        description="List each return with members, including dependents. "
-        "For one, put its facts directly in home.",
+        description="With several returns, list each with its members, including "
+        "dependents, and put its facts here. With one, put them directly in home.",
     )
     fields = dict(
-        state=dict(
-            type="string",
-            pattern="^[A-Za-z]{2}$",
-            description="Two-letter US state abbreviation.",
-        ),
+        state=dict(type="string", description="Two-letter US state abbreviation."),
         county=dict(
             type="string", description="County name unless city is its own county."
         ),
         city=dict(type="string", description="Place name or none outside all places."),
-        zip_code=_field(records.SPECS["zip_code"]) | {"pattern": "^[0-9]{5}$"},
+        zip_code=_field(records.SPECS["zip_code"]),
         people=dict(
             type="array",
             minItems=1,
@@ -134,12 +136,10 @@ def schema() -> dict:
     for key, words in _LINKS.items():
         pair = dict(type="array", items=name, minItems=2, maxItems=2)
         fields[key] = dict(type="array", items=pair, description=words + ".")
-    return {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "2026. Omitted optional facts mean none, zero or false.",
-        **_object(fields, "state", "city", "zip_code", "people"),
-        "$defs": {"return": returns},
-    }
+    return dict(
+        _object(fields, "state", "city", "zip_code", "people"),
+        description="2026. Omitted optional facts mean none, zero or false.",
+    )
 
 
 class _Invalid(ValueError):

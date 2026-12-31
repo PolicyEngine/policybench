@@ -539,17 +539,23 @@ def test_schema():
     fields = spec["properties"]
     person = fields["people"]["items"]["properties"]
     home = fields["home"]["properties"]
-    tax = spec["$defs"]["return"]["properties"]
-    found = [
-        k
-        for group in (fields, person, home, tax)
-        for k, v in group.items()
-        if "description" in v
-    ]
+    found = [k for group in (fields, person, home) for k in group]
+    assert all("description" in v for k, v in {**person, **home}.items() if k != "name")
     for key in records.SPECS:
         public = {"county_fips": "county", "place_fips": "city"}.get(key, key)
         assert found.count(public) == 1
     assert "engine" not in json.dumps(spec).lower()
+    # OpenAI, Anthropic and Google each document these (read in December 2026).
+    known = "type description enum minimum maximum items minItems maxItems properties "
+    known += "required additionalProperties"
+
+    def keywords(node):
+        yield from node
+        yield from keywords(node.get("items", {}))
+        for child in node.get("properties", {}).values():
+            yield from keywords(child)
+
+    assert set(keywords(spec)) <= set(known.split())
 
 
 def test_light_import():
