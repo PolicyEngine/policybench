@@ -1,7 +1,9 @@
 """Compare the pinned engine with the v2 rules on invented, checked homes."""
 
+import re
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -503,6 +505,70 @@ def test_uncounted_property():
             sim = simulated(h)
             assert (sim.calculate("snap", 2026)[0] > 0) == (wages == 12000)
             assert (fault in found(h, sim)) == (wages == 12000)
+
+
+def test_one_vehicle(state_places):
+    """What one car is worth counts where a home's property is tested, and for cash aid
+    in some states."""
+    fault = "one_vehicle"
+    parent = dict(age=35, pre_subsidy_rent=7200)
+    links = dict(parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    for state, owned, hit in (
+        ("GA", cars(1), True),
+        ("GA", {}, False),
+        ("TX", cars(1), False),
+    ):
+        h = whole(state, RENT | POWER | owned, parent, PUPIL, **links)
+        sim = simulated(h)
+        assert sim.calculate("tanf", 2026)[0] > 0
+        assert (fault in found(h, sim)) == hit
+    # Idaho tests property again from July 2026.
+    worker = parent | dict(employment_income=12000) | JOB
+    for state, value, hit in (
+        ("ID", 4651, True),
+        ("ID", 4650, False),
+        ("OH", 9000, False),
+    ):
+        h = whole(state, RENT | POWER | cars(1, value), worker)
+        sim = simulated(h)
+        assert sim.calculate("snap", 2026)[0] > 0
+        assert (fault in found(h, sim)) == hit
+
+
+def test_one_vehicle_by_hand(state_places):
+    broad = dict(snap=9, meets_snap_categorical_eligibility=1)
+    for state, value, amounts, hit in (
+        ("PA", 40000, dict(tanf=9), True),
+        ("PA", 39999, dict(tanf=9), False),
+        ("OH", 4651, dict(snap=9), True),
+        ("OH", 4651, broad, False),
+        ("AR", 4651, dict(snap=9), False),
+    ):
+        h = whole(
+            state, RENT | POWER | cars(1, value), dict(age=35, pre_subsidy_rent=1)
+        )
+        assert known_faults_v2._one_vehicle(h, Amounts(amounts)) == hit
+
+
+def test_ny_property():
+    fault = "ny_property"
+    for age, savings, wages, hit in (
+        (61, 5000, 0, True),
+        (61, 4000, 0, False),
+        (61, 5000, 12000, False),
+    ):
+        h = renter("NY", wages, age=age, bank_account_assets=savings)
+        sim = simulated(h)
+        assert sim.calculate("snap", 2026)[0] > 0
+        assert (fault in found(h, sim)) == hit
+
+
+def test_names_in_the_engine():
+    """A misspelled name would only show for a home that comes to it."""
+    source = Path(known_faults_v2.__file__).read_text()
+    names = set(re.findall(r"calculate\(\s*\"(\w+)\"", source))
+    assert len(names) > 80
+    assert names <= set(simulated(renter("TX", 0)).tax_benefit_system.variables)
 
 
 def test_vehicles():
@@ -1296,6 +1362,15 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
         ("PA", "pa_pension", PENSION | dict(age=60), {}, False),
         ("PA", "pa_care", {}, DUE, True),
         ("PA", "pa_care", {}, DUE | dict(adjusted_gross_income=43001), False),
+        ("DC", "dc_disability", PERMANENT, {}, True),
+        ("DC", "dc_disability", PERMANENT, dict(ssi=9), False),
+        ("DC", "dc_disability", dict(is_disabled=True), {}, False),
+        ("MA", "ma_disabled_aid", dict(is_disabled=True), dict(ma_eaedc=9), True),
+        ("MA", "ma_disabled_aid", dict(is_disabled=True), {}, False),
+        ("MA", "ma_disabled_aid", PERMANENT, dict(ma_eaedc=9), False),
+        ("MO", "mo_property_credit", {}, dict(mo_property_tax_credit=9), True),
+        ("MO", "mo_property_credit", {}, {}, False),
+        ("OR", "or_disability", dict(is_blind=True), OREGON, True),
         ("WI", "wi_homestead", {}, dict(wi_homestead_eligible=True), True),
         ("WI", "wi_homestead", {}, {}, False),
         ("WA", "wa_gains", STOCK | dict(long_term_capital_gains=290001), {}, True),

@@ -740,11 +740,19 @@ def _maine(h, sim):
     )
 
 
-def _louisiana(h, sim):
+def _too_much_saved(h, sim):
     special = sim.calculate("has_usda_elderly_disabled", h.year).any()
     limit = 4500 if special else 3000
     saved = sim.calculate("snap_assets", h.year)[0]
     return saved > limit and bool(sim.calculate("snap", h.year).any())
+
+
+def _ny_property(h, sim):
+    rows = person_facts(h).values()
+    if any(r["weeks_worked"] or r["pre_subsidy_childcare_expenses"] for r in rows):
+        return False
+    car = unit_facts(h, "household")[()][VALUE] > CAR
+    return _too_much_saved(h, sim) or (car and _food(h, sim))
 
 
 # Groups of Medicaid that ask what somebody owns.
@@ -782,6 +790,37 @@ def _uncounted_property(h, sim):
     groups = sim.calculate("medicaid_category", h.year).decode_to_str()
     return bool(set(groups) & set(WITH_A_LIMIT)) or any(
         sim.calculate(name, h.year).any() for name in ("ssi", "snap", "tanf")
+    )
+
+
+# 7 CFR 273.8(f) counts what a car is worth above this, whatever is owed on it.
+CAR = 4650
+# Cash aid in these states can count a home's only car, and the engine doesn't. The
+# rules of AZ, NJ and NM, and Idaho's from July 2026, couldn't be found.
+CASH_AID_COUNTS_A_CAR = "AZ CT FL GA ID NE NJ NM NY OK".split()
+# In these the first car never counts for SNAP.
+SNAP_LEAVES_A_CAR_OUT = "AK AR CT FL IN KS LA MI MO MS NE NV SD UT WV WY".split()
+
+
+def _food(h, sim):
+    return bool(sim.calculate("snap", h.year).any())
+
+
+def _one_vehicle(h, sim):
+    """Whether a home's only car may count for cash aid, or for SNAP in a month in which
+    what the home owns is tested."""
+    home = unit_facts(h, "household")[()]
+    if not home[COUNT]:
+        return False
+    states = CASH_AID_COUNTS_A_CAR + ["PA"] * (home[VALUE] >= 40000)
+    if h.state in states and _cash_aid(h, sim):
+        return True
+    if home[VALUE] <= CAR or h.state in SNAP_LEAVES_A_CAR_OUT or not _food(h, sim):
+        return False
+    return any(
+        sim.calculate("snap", month).any()
+        and not sim.calculate("meets_snap_categorical_eligibility", month).all()
+        for month in _months(h)
     )
 
 
@@ -876,6 +915,31 @@ def _dc_savings(h, sim):
     # The higher limit is for people of 60 or with payments for a disability.
     saved = sim.calculate("snap_assets", h.year) > 3000
     return bool(saved.any()) and _cash_aid(h, sim)
+
+
+def _dc_disability(h, sim):
+    # The law asks for Social Security's finding or its payments, not for the condition.
+    alone = any(
+        row["is_permanently_and_totally_disabled"]
+        and not row["social_security_disability"]
+        for row in person_facts(h).values()
+    )
+    return alone and not sim.calculate("ssi", h.year).any()
+
+
+def _ma_disabled_aid(h, sim):
+    # The state's aid for disabled people asks for a condition that prevents work.
+    strong = "meets_ssi_disability_criteria", "is_permanently_and_totally_disabled"
+    weak = any(
+        row["is_disabled"] and not any(row[name] for name in strong)
+        for row in person_facts(h).values()
+    )
+    return weak and bool(sim.calculate("ma_eaedc", h.year).any())
+
+
+def _mo_property_credit(h, sim):
+    # RSMo 135.030 gives the credit by a table, and the question rules tables out.
+    return bool(sim.calculate("mo_property_tax_credit", h.year).any())
 
 
 def _wilmington_professionals(h, sim):
@@ -1141,10 +1205,8 @@ def _wv_owners(h, sim):
 
 def _wv_family_credit(h, sim):
     # Its table gives the higher share up to each limit, the engine only below it.
-    parts = "agi", "fpg"
-    name = "wv_low_income_family_tax_credit_{}"
-    income, limit = (sim.calculate(name.format(p), h.year) for p in parts)
-    over = income - limit
+    income = sim.calculate("wv_low_income_family_tax_credit_agi", h.year)
+    over = income - sim.calculate("wv_low_income_family_tax_credit_fpg", h.year)
     return bool(((over >= 0) & (over <= 2700) & (over % 150 < 0.01)).any())
 
 
@@ -1206,7 +1268,10 @@ def _or_retirement(h, sim):
 def _or_disability(h, sim):
     # ORS 316.099 and 316.752 ask about school services and a severe disability.
     has = any(
-        disabled(row) or row["social_security_disability"]
+        disabled(row)
+        or row["social_security_disability"]
+        or row["is_blind"]
+        or row["is_incapable_of_self_care"]
         for row in person_facts(h).values()
     )
     return has and bool(
@@ -1470,7 +1535,14 @@ FAULTS = (
         "The state has a limit on savings again: $3,000, or $4,750 if somebody is "
         "elderly or disabled.",
         "parameters/gov/hhs/tanf/non_cash/asset_limit.yaml",
-        _louisiana,
+        _too_much_saved,
+    ),
+    Fault(
+        "ny_property",
+        ("NY",),
+        "Only homes with earnings or care costs may own as much as they like.",
+        "parameters/gov/hhs/tanf/non_cash/asset_limit.yaml",
+        _ny_property,
     ),
     Fault(
         "working_disabled",
@@ -1492,6 +1564,13 @@ FAULTS = (
         "Cash aid counts several vehicles as one, or a vehicle without its loan.",
         "states/ca/cdss/tanf/cash/resources/ca_tanf_countable_vehicle_value.py",
         _vehicles,
+    ),
+    Fault(
+        "one_vehicle",
+        (),
+        "Cash aid or SNAP may count a car that the engine leaves out.",
+        "usda/snap/eligibility/meets_snap_asset_test.py",
+        _one_vehicle,
     ),
     Fault(
         "local_income_tax_deduction",
@@ -1525,6 +1604,7 @@ FAULTS = (
     _state_fault("CA", _ca_return, "Minimum tax, mortgage caps or care rates differ."),
     _state_fault("DC", _dc_federal_deductions, "Federal deductions are missing."),
     _state_fault("DC", _dc_savings, "Cash aid may have a lower limit on savings."),
+    _state_fault("DC", _dc_disability, "Social Security has to find the disability."),
     _state_fault("DE", _wilmington_professionals, "City tax misses business income."),
     _state_fault("GA", _ga_high_deductible_plan, "Plan premiums may be deductible."),
     _state_fault("IA", _ia_relief, "Deductions or retirement exclusions differ."),
@@ -1535,12 +1615,14 @@ FAULTS = (
     _state_fault("IN", _in_private_school, "Private school costs may be deductible."),
     _state_fault("IN", _in_lake_county, "Lake County has a property tax credit."),
     _state_fault("LA", _la_filing, "State tax shows despite no federal filing duty."),
+    _state_fault("MA", _ma_disabled_aid, "Aid asks for another kind of disability."),
     _state_fault("MA", _ma_water, "The credit leaves out water and sewer bills."),
     _state_fault("MA", _ma_circuit_breaker, "Aid and income limit the credit more."),
     _state_fault(
         "AR ME MI", _early_withdrawal, "Pension relief starts at another age."
     ),
     _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
+    _state_fault("MO", _mo_property_credit, "The credit comes from a printed table."),
     _state_fault("OK", _ok_claims, "Claims ask for more about income or disability."),
     _state_fault(
         "OK", _ok_shares, "The form and the statute share credits differently."
