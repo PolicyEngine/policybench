@@ -162,8 +162,18 @@ def sentences(h, names) -> list[str]:
     home = unit_facts(h, "household")[()]
     lines = []
     if count := home[COUNT]:
-        vehicles = "one car or truck" if count == 1 else f"{count} cars or trucks"
-        lines.append(f"The household owns {vehicles} worth ${home[VALUE]:,} in all.")
+        # New Mexico's cash aid counts what is only for recreation, and some states
+        # take off the value of one vehicle.
+        if count == 1:
+            lines.append(
+                f"The household owns one car or truck worth ${home[VALUE]:,}. It is "
+                "used for everyday trips."
+            )
+        else:
+            lines.append(
+                f"The household owns {count} cars or trucks of equal value, worth "
+                f"${home[VALUE]:,} in all. They are used for everyday trips."
+            )
     for key, tenants in PROPERTY.items():
         if amount := home[key]:
             lines.append(
