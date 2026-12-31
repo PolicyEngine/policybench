@@ -213,9 +213,10 @@ def test_a_finished_save_is_taken_over_first(args, monkeypatch):
 
 
 def test_nothing_left_to_do(args):
-    study.run(**args, send=Mock(side_effect=[TimeoutError] * 8))
-    assert [e["reason"] for e in log(args)[1::2]] == ["lost"] * 4
-    assert not any(e["probe"] for e in log(args))
+    study.run(**args, send=Mock(side_effect=[answer(GPT)] + [TimeoutError] * 6))
+    events = log(args)
+    assert [e["state"] for e in events] == ["done"] + ["again", "failed"] * 3
+    assert not any(e["probe"] for e in events)
 
 
 def test_a_test_reply_needs_an_answer(args):
