@@ -585,21 +585,28 @@ def test_v2_refused(status, spent):
     assert row["includes_reserves"] == bool(spent)
 
 
-def test_v2_a_broken_reply_with_the_words_of_a_rate_limit(monkeypatch):
-    """litellm goes by the text, and the error behind its own has status 200."""
+@pytest.mark.parametrize(
+    "behind, seen, owed",
+    [(200, "RateLimitError", True), (None, "RateLimitError", True)]
+    + [(429, "RateLimitError", False), (400, "AuthenticationError", False)],
+)
+def test_v2_the_status_behind_litellms(monkeypatch, behind, seen, owed):
+    """litellm goes by the text. A paid reply that it can't read can have the words of a
+    rate limit, and Google says 400 to a wrong key."""
     monkeypatch.setattr(v1, "MAX_ATTEMPTS", 1)
 
     def send(**req):
         try:
-            error = ValueError("cut")
-            error.status_code = 200
+            error = ValueError("behind")
+            if behind:
+                error.status_code = behind
             raise error
         except ValueError:
-            raise v1.litellm.RateLimitError("", llm_provider="xai", model=CHAT)
+            raise getattr(v1.litellm, seen)("", llm_provider="xai", model=CHAT)
 
     row = runner.ask(QUESTION, CHAT, send)
-    assert row["includes_reserves"]
-    assert row["spent"] == round(row["calls"][0]["reserved"], 12) > 0
+    assert row["includes_reserves"] == owed
+    assert row["spent"] == round(row["calls"][0]["reserved"] * owed, 12)
 
 
 def test_v2_rate_limit(monkeypatch):

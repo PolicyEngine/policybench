@@ -294,12 +294,11 @@ def _attempt(req, send, calls, remaining, save):
         call.update(error=type(exc).__name__, retry=retry)
         if isinstance(exc, (TimeoutError, v1.litellm.Timeout)):
             call.update(error="unknown", retry=False)
-        else:
-            # litellm also calls it a rate limit if the text of a broken reply has
-            # those words. The error behind it has the real status.
-            both = (getattr(e, "status_code", None) for e in (exc, exc.__context__))
-            codes = {code for code in both if code}
-            if codes and codes.issubset(REFUSED):
+        elif getattr(exc, "status_code", None) in REFUSED:
+            # litellm goes by the text, also by that of a reply that it can't read. The
+            # error behind its own has the real status. Google says 400 to a wrong key.
+            behind = getattr(exc.__context__ or exc, "status_code", None)
+            if behind in (400, *REFUSED):
                 call["refused"] = True
     else:
         try:
