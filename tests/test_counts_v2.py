@@ -105,7 +105,7 @@ def test_a_conversation_without_a_reply():
     c = counts_v2.counts(row)
     assert c["time"] == 1 and c["dollars"] == 0 < c["held"]
     unknown = "searches input_tokens output_tokens cached_tokens refused_searches"
-    unknown += " search_limit_errors search_service_errors"
+    unknown += " search_limit_errors search_service_errors search_errors"
     assert {c[name] for name in unknown.split()} == {None}
 
 
@@ -232,9 +232,49 @@ def test_failed_usage():
     c = counts_v2.counts(row)
     assert c["failed_replies"] == c["replies"] == 1
     assert c["searches"] == c["refused_searches"] == 1
+    assert c["search_errors"] == "failed:1"
     assert not c["searches_limit"] and not c["replies_limit"]
     assert c["input_tokens"] == 200 and c["output_tokens"] == 20
     assert c["cached_tokens"] == 40 and c["reasoning_tokens"] == 6
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_whether_it_searched(model):
+    """A lost request may have searched. One search that shows is enough."""
+
+    def found(*replies, **lost):
+        row, _ = conversation(model, list(replies))
+        request = row["calls"][0]["request"]
+        row["calls"] += [dict(request=request, reserved=1, **lost)] if lost else []
+        return counts_v2.counts(row)["searched"]
+
+    assert found(answer(model)) == "no"
+    assert found(answer(model), error="HTTP 429") == "no"
+    assert found(answer(model), error="unknown") == "unknown"
+    looked = reply(model, search(model) + text(model, {}))
+    assert found(looked, answer(model)) == "yes"
+    assert found(looked, answer(model), error="unknown") == "yes"
+
+
+def test_whether_it_searched_by_the_count_alone():
+    row, _ = conversation(CLAUDE, [answer(CLAUDE)])
+    row["calls"][0]["raw"]["usage"]["server_tool_use"] = dict(web_search_requests=1)
+    assert counts_v2.counts(row)["searched"] == "yes"
+    row["calls"][0]["raw"]["content"] = 123
+    assert counts_v2.counts(row)["searched"] == "unknown"
+    row["calls"] = []
+    assert counts_v2.counts(row)["searched"] == "unknown"
+
+
+def test_idle_time():
+    row, _ = conversation(GPT, [reply(GPT, [call(GPT, 1)]), answer(GPT)])
+    first, last = row["calls"]
+    first.update(started=100, seconds=10)
+    row["calculations"][0]["seconds"] = 5
+    last.update(started=4000, seconds=20)
+    assert counts_v2.counts(row)["idle_seconds"] == 4020 - 100 - 35
+    del last["seconds"]
+    assert counts_v2.counts(row)["idle_seconds"] is None
 
 
 def test_search_error_codes():
@@ -246,6 +286,8 @@ def test_search_error_codes():
     c = counts_v2.counts(row)
     assert c["refused_searches"] == 4
     assert c["search_limit_errors"] == 1 and c["search_service_errors"] == 2
+    named = "max_uses_exceeded:1 other:1 too_many_requests:1 unavailable:1"
+    assert c["search_errors"] == named
 
 
 @pytest.mark.parametrize("model", MODELS)

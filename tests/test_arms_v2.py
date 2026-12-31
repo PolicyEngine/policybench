@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from litellm.litellm_core_utils.core_helpers import map_finish_reason
 
 from policybench import arms_v2 as arms
 from policybench import eval_no_tools as v1
@@ -336,7 +337,7 @@ def test_repair_and_truncation(model, cut):
     row, b = conversation(model, [first, second, answer(model)])
     assert row["answers"] == ALL
     result = dict(n=1, calculations_left=7)
-    if model == CLAUDE and cut:
+    if cut:
         # Its call may lack facts, and it isn't one of the eight.
         error = ["The arguments aren't a JSON object."]
         result = dict(error=error, calculations_left=8)
@@ -697,6 +698,42 @@ def test_numbers_in_a_last_reply_count(model, reason, arm):
     assert row["missing"] == KEYS[:1] and len(row["calls"]) == 1
     full = "context_window" in reason
     assert row.get("failed") == ("context window" if full else None)
+
+
+def test_a_draft_counts_if_nothing_follows(monkeypatch):
+    """Claude can pause with numbers. A later reply takes their place, even without
+    one of them."""
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    monkeypatch.setattr(arms, "REQUESTS", 2)
+    paused = reply(CLAUDE, search(CLAUDE) + text(CLAUDE, ALL), "pause_turn")
+    row, _ = conversation(CLAUDE, [paused, paused])
+    assert row["failed"] == "Request limit reached" and row["answers"] == ALL
+    open_search = reply(CLAUDE, text(CLAUDE, ALL) + search(CLAUDE)[:1], "pause_turn")
+    row, _ = conversation(CLAUDE, [paused, open_search])
+    assert row["answers"] == {}
+    send = Mock(side_effect=[paused, TimeoutError])
+    row = runner.ask(QUESTION, CLAUDE, send, "web")
+    assert row["failed"] == "unknown" and row["answers"] == ALL
+    row, _ = conversation(CLAUDE, [paused, reply(CLAUDE, [], "refusal")])
+    assert row["answers"] == {} and row["done"]
+
+
+@pytest.mark.parametrize("reason", arms.HELD_BACK)
+def test_google_holds_a_reply_back(reason):
+    row, _ = conversation(CHAT, [reply(CHAT, [], reason)])
+    assert row["done"] and row["missing"] == KEYS
+    # The condition without tools ends there too.
+    raw = chat({}) | dict(choices=[dict(finish_reason=map_finish_reason(reason))])
+    raw["choices"][0]["message"] = dict(role="assistant", content="")
+    row = runner.ask(QUESTION, CHAT, Mock(return_value=raw), "none")
+    assert row["done"] and row["missing"] == KEYS and len(row["calls"]) == 1
+
+
+def test_a_search_that_claude_doesnt_count():
+    raw = reply(CLAUDE, search(CLAUDE) + text(CLAUDE, ALL))
+    row, _ = conversation(CLAUDE, [raw])
+    del raw["usage"]["server_tool_use"]
+    assert conversation(CLAUDE, [raw])[0]["spent"] == row["spent"]
 
 
 def test_a_question_that_is_too_long(tmp_path, monkeypatch):

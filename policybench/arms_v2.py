@@ -55,6 +55,19 @@ GOOGLE_SEARCH = {"googleSearch": {}}
 GOOGLE_CONFIG = {"includeServerSideToolInvocations": True}
 GOOGLE_MODE = "VALIDATED"
 EXHAUSTED = "No calculations are left."
+# How the three say that a reply reached its limit on length.
+CUTS = ("max_tokens", "max_output_tokens", "MAX_TOKENS")
+# How Google says that it held a reply back. litellm reads them the same way, so the
+# condition without tools goes by this list too.
+HELD_BACK = (
+    "SAFETY",
+    "RECITATION",
+    "LANGUAGE",
+    "OTHER",
+    "BLOCKLIST",
+    "PROHIBITED_CONTENT",
+    "SPII",
+)
 
 
 @dataclass
@@ -78,6 +91,12 @@ class Turn:
     # Of these, the ones that cost nothing.
     free: int = 0
     pending: bool = False
+
+    def cut(self, in_a_call):
+        """A reply that ends within a call may lack some of its facts. The interface can
+        close the call's brackets, so that nobody sees it."""
+        if in_a_call and self.calls and self.finish in (FULL, *CUTS):
+            self.calls[-1] = (*self.calls[-1][:2], None)
 
 
 class Anthropic:
@@ -132,14 +151,16 @@ class Anthropic:
             elif kind == "web_search_tool_result":
                 active.discard(b["tool_use_id"])
                 turn.text = ""
-        if blocks and blocks[-1]["type"] == "tool_use":
-            if full or reason == "max_tokens":
-                # The reply ends within the call, so some of its facts may be missing.
-                turn.calls[-1] = (*turn.calls[-1][:2], None)
+        turn.cut(blocks and blocks[-1]["type"] == "tool_use")
         turn.pending = bool(active) or reason == "pause_turn"
         usage = raw.get("usage") or {}
+        # Where the count is missing, the results that arrived were searches.
+        results = sum(
+            b["type"] == "web_search_tool_result" and isinstance(b.get("content"), list)
+            for b in blocks
+        )
         turn.searches = (usage.get("server_tool_use") or {}).get(
-            "web_search_requests", 0
+            "web_search_requests", results
         )
         return turn
 
@@ -227,6 +248,7 @@ class OpenAI:
                 except (RecursionError, ValueError, TypeError):
                     pass
                 turn.calls.append((item["call_id"], item["name"], args))
+        turn.cut(turn.items and turn.items[-1]["type"] == "function_call")
         if raw.get("status") == "failed" and not runner.passing_failure(raw):
             error = raw.get("error")
             code = error.get("code") if isinstance(error, dict) else None
@@ -296,16 +318,13 @@ class Google:
         candidate = (raw.get("candidates") or [{}])[0]
         content = candidate.get("content") or {}
         reason = candidate.get("finishReason")
-        if (raw.get("promptFeedback") or {}).get("blockReason") or reason in (
-            "SAFETY",
-            "RECITATION",
-            "PROHIBITED_CONTENT",
-            "BLOCKLIST",
-        ):
+        blocked = (raw.get("promptFeedback") or {}).get("blockReason")
+        if blocked or reason in HELD_BACK:
             reason = "refusal"
         turn = Turn([content], reason)
         visible = Counter()
-        for part in content.get("parts") or []:
+        parts = content.get("parts") or []
+        for part in parts:
             if "functionCall" in part:
                 f = part["functionCall"] or {}
                 if not f.get("id") and reason in (
@@ -328,6 +347,7 @@ class Google:
                         turn.searches += len(queries)
             elif not part.get("thought"):
                 turn.text += part.get("text", "")
+        turn.cut(parts and "functionCall" in parts[-1])
         meta = candidate.get("groundingMetadata") or {}
         grounded = Counter(
             q
@@ -592,8 +612,17 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
     left, searches = CALCULATIONS, SEARCHES
     index = streak = repairs = retries = replies = rounds = 0
     off = closing = False
+    # The text of a reply whose search isn't over. It counts if nothing follows.
+    draft = ""
     previous_failure = record.pop("failed", None)
     step = -1
+
+    def take(text):
+        nonlocal missing
+        found = runner.read(text)
+        answers.update({k: found[k] for k in missing if k in found})
+        missing = reply_v2.missing(answers, missing)
+
     # Failed requests have a limit of their own and don't count as replies.
     while replies < REQUESTS:
         step += 1
@@ -664,10 +693,12 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             save()
             raise ValueError(f"Requested {mid}, answered by {name}")
         ended = turn.finish in ("refusal", "content_filter", "incomplete", FULL)
-        if not turn.calls and (ended or not turn.pending):
-            found = runner.read(turn.text)
-            answers.update({k: found[k] for k in missing if k in found})
-            missing = reply_v2.missing(answers, missing)
+        draft = ""
+        if not turn.calls:
+            if ended or not turn.pending:
+                take(turn.text)
+            else:
+                draft = turn.text
         if ended:
             if turn.finish == FULL and missing:
                 record["failed"] = FULL
@@ -719,6 +750,7 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
         history = history + turn.items + api.user(results, text)
     else:
         record["failed"] = "Request limit reached"
+    take(draft)
     record.update(
         answers=answers,
         missing=missing,

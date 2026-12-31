@@ -104,10 +104,21 @@ def pages(raw, pending):
     yield from google(raw)
 
 
+def unshown(raw):
+    """Claude's searches in its own count, less those whose result is there. The count
+    leaves out the ones that failed."""
+    tools = (raw.get("usage") or {}).get("server_tool_use") or {}
+    return (tools.get("web_search_requests") or 0) - sum(
+        b.get("type") == "web_search_tool_result" and isinstance(b.get("content"), list)
+        for b in raw.get("content") or []
+    )
+
+
 def mark(record):
     found = {}
     pending = set()
     unknown = False
+    missing = 0
     for call in record["calls"]:
         if "raw" not in call:
             # Nobody knows what the model read before the connection broke.
@@ -121,7 +132,10 @@ def mark(record):
                 if match:
                     found[url] = None
                 unknown |= match is None
+            # A result can come one reply after its search.
+            missing += unshown(call["raw"])
         except (AttributeError, KeyError, TypeError):
             unknown = True
-    label = "ours" if found else "unknown" if unknown or pending else "none"
+    unknown |= bool(pending) or missing > 0
+    label = "ours" if found else "unknown" if unknown else "none"
     return dict(mark=label, pages=list(found))
