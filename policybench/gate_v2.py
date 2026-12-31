@@ -132,14 +132,6 @@ LATE = {
     "aca_take_up_reference_coshare": "Only used with a simulated ACA take-up draw.",
     "aca_take_up_reference_net_premium_share": "Only prices simulated ACA take-up.",
     "aca_take_up_reference_probability": "The home specifies actual ACA take-up.",
-    **dict.fromkeys(
-        (
-            "takes_up_ca_premium_subsidy_if_eligible",
-            "takes_up_co_premium_assistance_if_eligible",
-        ),
-        "No question counts it. It can only make a child count as insured whose "
-        "family earns too much for a parent's Medicaid anyway.",
-    ),
     "ne_school_readiness_credit_child_care_worker_rating": (
         "Nobody works in child care so no worker qualifies for the credit."
     ),
