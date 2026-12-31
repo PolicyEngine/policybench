@@ -72,15 +72,16 @@ def searched(call):
         asked = [
             (p["toolCall"] or {}).get("args") or {} for p in parts if "toolCall" in p
         ]
-        named = [sum(bool(q.strip()) for q in a.get("queries") or []) for a in asked]
-        listed = sum(bool(q.strip()) for q in meta.get("webSearchQueries") or [])
-        if 0 in named and listed <= sum(named):
+        named = [Counter(filter(str.strip, a.get("queries") or [])) for a in asked]
+        listed = Counter(filter(str.strip, meta.get("webSearchQueries") or []))
+        # The list has to have something more for each call that names nothing.
+        if (listed - sum(named, Counter())).total() < named.count(Counter()):
             return None
     blocks = [b for b in raw.get("content") or [] if isinstance(b, dict)]
-    used = any(b.get("type") == "web_search_tool_result" for b in blocks)
-    tools = (raw.get("usage") or {}).get("server_tool_use") or {}
-    if used and "web_search_requests" not in tools:
-        return None
+    if any(b.get("type") == "web_search_tool_result" for b in blocks):
+        tools = (raw.get("usage") or {}).get("server_tool_use") or {}
+        if "web_search_requests" not in tools:
+            return None
     return call.get("usage", {}).get("searches")
 
 

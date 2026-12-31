@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from policybench import counts_v2, study_v2
+from policybench import arms_v2, counts_v2, study_v2
 from tests.test_arms_v2 import (
     CHAT,
     CLAUDE,
@@ -269,13 +269,23 @@ def test_unknown_counts():
     parts[0]["toolCall"]["args"] = {}
     row, _ = conversation(CHAT, [reply(CHAT, parts), answer(CHAT)])
     assert counts_v2.counts(row)["searches"] is None
-    # The other search says what it looked for, and the list has nothing more.
-    raw = row["calls"][0]["raw"]
-    raw["candidates"][0]["content"]["parts"] += search(CHAT)
-    raw["candidates"][0]["groundingMetadata"] = dict(webSearchQueries=["2026 tax"])
-    assert counts_v2.counts(row)["searches"] is None
     row["calls"] = []
     assert counts_v2.counts(row)["tool_tokens"] is None
+
+
+@pytest.mark.parametrize(
+    "named, listed, found",
+    [("q-", "q", None), ("q-", "a", 2), ("--", "a", None), ("--", "ab", 2)],
+)
+def test_searches_that_name_nothing(named, listed, found):
+    """Google's list can say what a search without a query looked for."""
+    parts = [search(CHAT, i)[0] for i in range(2)]
+    for part, query in zip(parts, named):
+        part["toolCall"]["args"] = {} if query == "-" else dict(queries=[query])
+    raw = reply(CHAT, parts)
+    raw["candidates"][0]["groundingMetadata"] = dict(webSearchQueries=list(listed))
+    row, _ = conversation(CHAT, [raw, answer(CHAT)])
+    assert counts_v2.counts(row)["searches"] == found
 
 
 def test_what_google_leaves_out():
@@ -290,6 +300,8 @@ def test_what_google_leaves_out():
         usage.pop(name, None)
     c = counts_v2.counts(row)
     assert [c[name] for name in names] == [0, 0, 0]
+    del usage["candidatesTokenCount"]
+    assert arms_v2.Google.tokens(row["calls"][0]["raw"]) == (100, 0, 0, 0)
     del row["calls"][0]["raw"]["usageMetadata"]
     c = counts_v2.counts(row)
     assert [c[name] for name in names] == [None, None, None]

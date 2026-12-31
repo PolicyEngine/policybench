@@ -344,7 +344,8 @@ class Google:
         u = raw["usageMetadata"]
         return (
             u["promptTokenCount"],
-            u["candidatesTokenCount"] + u.get("thoughtsTokenCount", 0),
+            # Google leaves out a count of zero.
+            u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0),
             u.get("cachedContentTokenCount", 0),
             0,
         )
