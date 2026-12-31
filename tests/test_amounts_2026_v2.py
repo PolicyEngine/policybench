@@ -147,7 +147,7 @@ def test_a_sum_that_is_rounded(monkeypatch):
     monkeypatch.setattr(engine_situation_v2, "published_system", lambda steps=0: steps)
     monkeypatch.setattr(engine_situation_v2, "december_system", lambda steps=0: steps)
     monkeypatch.setattr("policyengine_us.Simulation", lambda **given: given)
-    found = answers_v2.projected(None, None, {}, base, base)
+    found = answers_v2.projected(None, None, {"spm_units": {}}, base, base)
     assert found == {"snap": (1104, 1107)}
     assert seen == [(-1, None), (-1, "bool"), (2, None), (2, "bool")]
 
@@ -165,7 +165,8 @@ def test_january_and_december_are_both_compared(monkeypatch):
     monkeypatch.setattr(engine_situation_v2, "published_system", lambda steps=0: steps)
     monkeypatch.setattr(engine_situation_v2, "december_system", lambda steps=0: steps)
     monkeypatch.setattr("policyengine_us.Simulation", lambda **given: given)
-    moving = answers_v2.projected(None, None, {}, january, january)
+    data = {"spm_units": {}}
+    moving = answers_v2.projected(None, None, data, january, january)
     assert moving == {"maya_medicaid": (1, 0)}
 
 
