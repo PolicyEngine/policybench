@@ -75,9 +75,9 @@ ALWAYS = (
         "insurance for workers if it has any.",
         about=some(PAY),
     ),
-    # Railroads and airlines have an overtime law of their own.
+    # Some jobs are exempt, and railroads and airlines have a law of their own.
     Settled(
-        "Nobody works for a railroad or an airline.",
+        "Federal law required all of the extra half pay for overtime.",
         {("person", "ga_rla_hourly_component_overtime"): 0.0},
         some(EXTRA),
     ),

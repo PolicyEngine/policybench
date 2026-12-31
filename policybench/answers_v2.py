@@ -22,8 +22,8 @@ class Answer:
     not_in: tuple[str, ...] = ()
 
 
-# What some states pay back and the engine doesn't have, or that hangs on a fact that the
-# question doesn't give.
+# What some states pay back and the engine doesn't have, or that hangs on a fact that
+# the question doesn't give.
 LEFT_OUT = {
     "CT": "the rebate for older or disabled renters",
     "GA": "the refund in 2026 of income tax for 2024",

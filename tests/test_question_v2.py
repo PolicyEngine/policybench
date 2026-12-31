@@ -329,11 +329,11 @@ def test_what_only_some_homes_need(monkeypatch):
 
     for state, age in (("IN", 8), ("IN", 0), ("TX", 8), ("TX", 0)):
         found = words(state, age)
-        assert "The home has a kitchen." in found
-        assert ("for all of 2025 too." in found) == (state == "IN" and age > 0)
+        assert "can cook and store food." in found
+        assert ("for all of 2025 too, and" in found) == (state == "IN" and age > 0)
         assert ("its mother had Medicaid if" in found) == (age == 0)
-        assert "airline" not in found
-    assert "Nobody works for a railroad or an airline." in words("TX", 8, **extra)
+        assert "Federal law required" not in found
+    assert "Federal law required all of the extra half" in words("TX", 8, **extra)
     assert "behind a pension" in words("TX", 8, taxable_401k_distributions=900)
 
 

@@ -122,7 +122,8 @@ ALWAYS = (
         about=lambda h: len(h.people) > 1,
     ),
     Settled(
-        "The home has a kitchen.",
+        "The home has a kitchen in which the people who live there can cook and store "
+        "food.",
         {("household", "living_arrangements_allow_for_food_preparation"): True},
     ),
     # Where that alone would give the baby Medicaid, `newborn` in known_faults_v2 leaves
@@ -134,7 +135,8 @@ ALWAYS = (
     ),
     # Indiana gives twice the amount for the first year that anybody can claim a child.
     Settled(
-        "Everybody born before 2026 lived in this home for all of 2025 too.",
+        "Everybody born before 2026 lived in this home for all of 2025 too, and was "
+        "already related to the others in the same way.",
         {("person", "in_is_first_year_child_other_reason"): False},
         lambda h: (
             h.state == "IN" and any(0 < f["age"] < 24 for f in person_facts(h).values())

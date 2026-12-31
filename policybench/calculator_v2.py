@@ -47,7 +47,7 @@ _LABEL = {
     "employer_sponsored_insurance_premiums": "employer's payment for the plan",
     "spm_unit_energy_subsidy": "government help with heat or electricity",
     "veterans_benefits_kind": "kind of veterans payment, none without benefits",
-    "fsla_overtime_premium": "extra half pay for overtime",
+    "fsla_overtime_premium": "extra half pay for overtime that federal law requires",
     "sstb_self_employment_income": "net earnings from independent service work",
     "salt_refund_income": "refund of state and local taxes",
     "coverage": "private plan source: former for a past employer, direct from an "

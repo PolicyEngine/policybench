@@ -74,7 +74,8 @@ LINES = {
     WAGES: "{n}'s share of the wages that this business paid to workers was {a}.",
     PROPERTY: "{n}'s share of the original cost of this business's equipment and "
     "buildings was {a}.",
-    MISC: "{n} received {a} from {miscellaneous_income_source}.",
+    MISC: "{n} received {a} from {miscellaneous_income_source}, which had nothing to "
+    "do with work.",
 }
 
 # How much a loss of a business or a rental lowers other income depends on what the
@@ -112,9 +113,11 @@ ALWAYS = (
         some(INTEREST),
     ),
     Settled(
-        # Oklahoma, for example, doesn't tax gains on its own companies.
+        # Oklahoma, for example, doesn't tax gains on its own companies. Vermont leaves
+        # out part of a gain, but not where an exchange trades the shares.
         "What was sold was shares of large companies with headquarters in other "
-        "states, bought through a broker after 2015 and not received from an employer.",
+        "states. They trade on a stock exchange, and were bought through a broker "
+        "after 2015 and not received from an employer.",
         {
             ("person", "ia_employee_owner_stock_capital_gain"): 0.0,
             ("person", "collectibles_gain_or_loss"): 0.0,
