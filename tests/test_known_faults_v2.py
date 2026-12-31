@@ -41,18 +41,22 @@ def places(monkeypatch):
         "IL": ("17031", "14000", "60601"),
         "ME": ("23005", "60545", "04101"),
         "MI": ("26163", "22000", "48201"),
+        "AL": ("01073", "07000", "35203"),
+        "IN": ("18097", "36003", "46204"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
 
-def renter(state, wages, *children, included=False, **facts):
+def renter(state, wages, *children, included=False, paid=0, **facts):
     adult = dict(age=35, pre_subsidy_rent=7200) | facts
     if wages:
         adult.update(employment_income=wages, **JOB)
     ids = "bc"[: len(children)]
     return whole(
         state,
-        RENT | (dict(utilities_in_rent=True) if included else POWER),
+        RENT
+        | (dict(utilities_in_rent=True) if included else POWER)
+        | dict(state_withheld_income_tax=paid),
         adult,
         *children,
         parent_of=tuple(("a", p) for p in ids),
@@ -165,11 +169,33 @@ def test_tn_tenncare_before_school(wages, faults):
     checked(renter("TN", wages, dict(age=3, relation="child")), *faults)
 
 
-def test_local_income_tax_deduction():
-    given = dict(charitable_cash_donations=30000)
-    checked(renter("CO", 90000, **given), "local_income_tax_deduction")
-    checked(renter("TX", 90000, **given))
-    checked(renter("CO", 90000))
+LOCAL, FUNDS = "local_income_tax_deduction", "state_fund_deduction"
+
+
+@pytest.mark.parametrize(
+    "state, wages, paid, gifts, faults",
+    [
+        ("CO", 90000, 3500, 30000, [LOCAL, FUNDS]),
+        ("CO", 90000, 3500, 0, []),
+        ("TX", 90000, 0, 30000, []),
+        # Detroit's tax makes this home itemize.
+        ("MI", 90000, 3600, 12500, [LOCAL]),
+        ("MI", 90000, 3600, 0, []),
+        # Oregon's own deductions count without a federal election, and so do Alabama's.
+        ("OR", 260000, 9000, 5000, [LOCAL, FUNDS]),
+        ("OR", 60000, 4000, 0, []),
+        ("AL", 60000, 2000, 0, [LOCAL]),
+        ("AL", 20000, 500, 0, []),
+        # The engine has the county's tax, but the text doesn't say what was paid.
+        ("IN", 90000, 2600, 14000, [LOCAL]),
+        ("IN", 90000, 2600, 0, []),
+        # Los Angeles has no income tax, and the state has its disability insurance.
+        ("CA", 150000, 9000, 9000, [FUNDS]),
+        ("CA", 150000, 9000, 0, []),
+    ],
+)
+def test_taxes_that_can_be_deducted(state, wages, paid, gifts, faults):
+    checked(renter(state, wages, paid=paid, charitable_cash_donations=gifts), *faults)
 
 
 def test_ny_tanf():

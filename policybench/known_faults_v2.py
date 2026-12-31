@@ -1,8 +1,9 @@
 """Homes for which policyengine-us 2.276.19 can't give right answers.
 
 Each fault is one that a reader found and that the engine's maintainers have on their
-list, or a point where the engine follows another rule than the question states. When
-a newer engine is pinned, run one home for each before you take it out.
+list, or a point where the engine follows another rule than the question states or
+takes an amount that the text doesn't give. When a newer engine is pinned, run one home
+for each before you take it out.
 """
 
 from collections.abc import Callable
@@ -313,8 +314,56 @@ def _childs_plan(h, sim):
     return (medicaid != other.calculate("is_medicaid_eligible", h.year)).any()
 
 
-def _itemizes(h, sim):
-    return bool(sim.calculate("tax_unit_itemizes", h.year).any())
+def _deduction_matters(h, sim, taxes):
+    """Whether an amount changes if each return deducts these local income taxes.
+
+    No deduction shrinks when the tax grows, so the ends of a range are enough.
+    """
+    other = _simulation(h, sim.tax_benefit_system)
+    other.set_input("local_income_tax", h.year, taxes)
+    if h.state == "AL":
+        # Alabama deducts city, county and occupational tax without a federal
+        # election (Form 40 booklet 2025, Schedule A, line 8), and the engine doesn't.
+        name = "al_itemized_deductions"
+        other.set_input(name, h.year, sim.calculate(name, h.year) + taxes)
+    return any(
+        (abs(sim.calculate(v, h.year) - other.calculate(v, h.year)) > 0.5).any()
+        for answer in ANSWERS
+        if answer.kind == "money"
+        for v in answer.variables
+    )
+
+
+def _local_tax(h, sim):
+    """Whether it matters how much local income tax was paid. The text doesn't say."""
+    import numpy as np
+
+    due = sim.calculate("local_income_tax_before_refundable_credits", h.year)
+    if h.state not in NO_LOCAL_TAX and not due.any():
+        return False
+    income = sim.calculate("market_income", h.year)
+    income = np.array(
+        [
+            sum(max(0, income[h.people.index(p)]) for p in group)
+            for group in units(h, "tax_unit")
+        ]
+    )
+    # A choice, meant to be more than any home pays: New York City's highest rate is
+    # 3.876%. Too much only costs homes.
+    most = 0.06 * income
+    if h.state == "OR":
+        # Portland's region and Multnomah County tax what is above $125,000, and
+        # Eugene takes less than half a percent of pay.
+        most = 0.005 * income + 0.06 * np.maximum(income - 125_000, 0)
+    known = sim.calculate("local_income_tax", h.year)
+    ends = [0 * known, most] if known.any() else [most]
+    return any(_deduction_matters(h, sim, taxes) for taxes in ends)
+
+
+def _state_funds(h, sim):
+    paid = sim.calculate("employee_state_payroll_tax", h.year)
+    known = sim.calculate("local_income_tax", h.year)
+    return bool(paid.any()) and _deduction_matters(h, sim, known + paid)
 
 
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
@@ -431,10 +480,20 @@ FAULTS = (
     ),
     Fault(
         "local_income_tax_deduction",
-        NO_LOCAL_TAX,
-        "An itemizer deducts local income taxes, which the engine lacks here.",
-        "irs/income/taxable_income/deductions/itemizing/salt_deduction.py",
-        _itemizes,
+        # The text gives Maryland's county tax together with the state's.
+        (*NO_LOCAL_TAX, "DE", "IN", "MO", "NY"),
+        "The local income tax paid could change a deduction, and the text lacks it.",
+        "local/tax/income/local_income_tax.py",
+        _local_tax,
+    ),
+    Fault(
+        "state_fund_deduction",
+        (),
+        # 2025 instructions for Schedule A, line 5a. The engine has Maryland's only.
+        "The deduction for state income tax lacks what workers pay into state funds.",
+        "irs/income/taxable_income/deductions/itemizing/"
+        "state_and_local_sales_or_income_tax.py",
+        _state_funds,
     ),
 )
 
