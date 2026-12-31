@@ -21,7 +21,7 @@ import secrets
 import time
 import traceback
 from collections import Counter
-from contextlib import redirect_stderr, redirect_stdout, suppress
+from contextlib import contextmanager, redirect_stderr, redirect_stdout, suppress
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
@@ -472,6 +472,33 @@ def draw(args, assumed):
     return sizes
 
 
+def outside_git(output, parser):
+    root = output.resolve()
+    for parent in (root, *root.parents):
+        if (parent / ".git").exists() or (
+            (parent / "HEAD").exists() and (parent / "objects").exists()
+        ):
+            parser.error("output inside git repository")
+    return root
+
+
+@contextmanager
+def private():
+    previous = logging.root.manager.disable
+    mask = os.umask(0o077)  # Nobody else may read any of it.
+    try:
+        logging.disable(logging.CRITICAL)
+        with (
+            open(os.devnull, "w") as sink,
+            redirect_stdout(sink),
+            redirect_stderr(sink),
+        ):
+            yield
+    finally:
+        os.umask(mask)
+        logging.disable(previous)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
@@ -490,12 +517,7 @@ def main(argv=None):
     for path in (args.file, args.zcta, args.exclude, args.assumptions):
         if not path.is_file():
             parser.error("missing input file")
-    root = args.output.resolve()
-    for parent in (root, *root.parents):
-        if (parent / ".git").exists() or (
-            (parent / "HEAD").exists() and (parent / "objects").exists()
-        ):
-            parser.error("output inside git repository")
+    root = outside_git(args.output, parser)
     try:
         assumed = load_assumptions(args.assumptions, production=True)
     except ValueError as error:
@@ -507,23 +529,13 @@ def main(argv=None):
         and not (root / WORK / "public.jsonl").exists()
     ):
         parser.error("output already exists")
-    previous = logging.root.manager.disable
-    mask = os.umask(0o077)  # Nobody else may read any of it.
-    try:
-        logging.disable(logging.CRITICAL)
-        root.mkdir(parents=True, exist_ok=True)
-        with (
-            open(os.devnull, "w") as sink,
-            redirect_stdout(sink),
-            redirect_stderr(sink),
-        ):
+    with private():
+        try:
+            root.mkdir(parents=True, exist_ok=True)
             counts = draw(args, assumed)
-    except Exception:
-        note_error(root)
-        raise SystemExit(f"The draw failed. See {WORK}/errors.txt there.") from None
-    finally:
-        os.umask(mask)
-        logging.disable(previous)
+        except Exception:
+            note_error(root)
+            raise SystemExit(f"The draw failed. See {WORK}/errors.txt there.") from None
     print(json.dumps(counts))
 
 

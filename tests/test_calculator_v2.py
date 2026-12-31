@@ -4,17 +4,16 @@ import json
 import subprocess
 import sys
 from copy import deepcopy
-from decimal import Decimal
 from functools import cache
 
 import pytest
 from jsonschema import Draft202012Validator
 
 from policybench import answers_v2 as answers
-from policybench import census_places_v2 as places
+from policybench import calculator_v2
 from policybench import household_facts_v2 as records
 from policybench.calculator_v2 import calculate, read, schema
-from policybench.fact_spec_v2 import unit_facts, units
+from policybench.fact_spec_v2 import unit_facts
 from tests.test_question_v2 import HOMES, JOB, PARENT, POWER, RENT, whole
 
 PRINTED = {
@@ -155,42 +154,7 @@ def names(h):
 
 
 def arguments(h):
-    labels = names(h)
-    location = unit_facts(h, "household")[()]
-    county, place = location["county_fips"], location["place_fips"]
-    people = {p: {"name": label} for p, label in labels.items()}
-    home = {}
-    groups = units(h, "tax_unit")
-    returns = {g: {"members": [labels[p] for p in g]} for g in groups}
-    if len(groups) > 1:
-        home["returns"] = list(returns.values())
-    for (entity, group, key), fact in h.facts.items():
-        if key in ("county_fips", "place_fips", "zip_code"):
-            continue
-        row = home
-        if entity == "person":
-            row = people[group[0]]
-        elif entity == "tax_unit" and len(groups) > 1:
-            row = returns[group]
-        value = fact.value
-        if key == "plan_holder":
-            value = labels[value]
-        row[key] = float(value) if isinstance(value, Decimal) else value
-
-    def pairs(links):
-        return [[labels[a], labels[b]] for a, b in links]
-
-    return dict(
-        state=h.state,
-        county=places.names()[county],
-        city=places.names().get(county[:2] + place, "none"),
-        zip_code=location["zip_code"],
-        people=list(people.values()),
-        married=pairs(h.married_to),
-        parents=pairs(h.parent_of),
-        claimed=pairs(h.dependent_of),
-        home=home,
-    )
+    return calculator_v2.arguments(h, names(h))
 
 
 def named(h, values):
