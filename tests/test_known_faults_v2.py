@@ -330,11 +330,11 @@ def test_a_plan_for_somebody_not_yet_on_medicare(age, faults):
 @pytest.mark.parametrize(
     "payer, member, wages, faults",
     [(62, 50, 22000, ["shared_plan"]), (50, 66, 22000, ["shared_plan"])]
-    + [(62, 61, 22000, []), (50, 49, 22000, []), (62, 50, 90000, [])],
+    + [(62, 61, 22000, ["shared_plan"]), (50, 49, 22000, []), (62, 50, 90000, [])],
 )
 def test_a_plan_for_old_and_young(payer, member, wages, faults):
     """SNAP takes off what people of 60 or older pay for insurance, if they get it.
-    A spouse of 62 without a job doesn't."""
+    A spouse of 61 without a job doesn't."""
     pay = dict(employment_income=wages, pre_subsidy_rent=7200, coverage="job") | JOB
     pay |= dict(employer_sponsored_insurance_premiums=6000)
     pay |= dict(pre_tax_health_insurance_premiums=4800, marital_history="married")
@@ -345,6 +345,32 @@ def test_a_plan_for_old_and_young(payer, member, wages, faults):
     links = dict(married_to=(("a", "b"),))
     h = whole("TX", RENT | POWER, dict(age=payer) | pay, spouse, **links)
     checked(h, *faults)
+
+
+def test_a_plan_paid_in_two_ways():
+    """Either half is enough for Texas's standard deduction of medical costs."""
+    payer = dict(age=62, employment_income=12000, pre_subsidy_rent=2400) | JOB
+    payer |= dict(coverage="job", employer_sponsored_insurance_premiums=6000)
+    payer |= dict(pre_tax_health_insurance_premiums=600, health_insurance_premiums=600)
+    spouse = dict(age=50, relation="spouse", coverage="member", plan_holder="a")
+    married = dict(marital_history="married")
+    links = dict(married_to=(("a", "b"),))
+    h = whole("TX", RENT | POWER, payer | married, spouse | married, **links)
+    checked(h, "shared_plan")
+
+
+def test_a_plan_for_two_people_with_bills_of_their_own(monkeypatch):
+    """New York's Medicaid tests a grown son by his own bills, also if his mother of 67
+    claims him."""
+    monkeypatch.setitem(PLACES, "NY", ("36083", "75484", "12180"))
+    part_b = dict(medicare_part_b_premium=2434.80)
+    mother = dict(age=67, taxable_private_pension_income=60000, pre_subsidy_rent=12000)
+    mother |= dict(coverage="direct", health_insurance_premiums=6000) | part_b
+    son = dict(age=35, relation="child", coverage="member", plan_holder="a") | part_b
+    son |= dict(meets_ssi_disability_criteria=True, social_security_disability=25500)
+    son |= dict(is_permanently_and_totally_disabled=True)
+    son |= dict(months_receiving_social_security_disability=60)
+    checked(whole("NY", RENT | POWER, mother, son, **PARENT), "shared_plan")
 
 
 def test_new_yorks_limit_that_the_citys_tax_decides(monkeypatch):
