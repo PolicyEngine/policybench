@@ -257,6 +257,46 @@ def test_new_yorks_limit_on_deductions(monkeypatch):
     checked(renter("NY", 600000, paid=40000, **gifts), LOCAL, FUNDS)
 
 
+def test_a_deduction_of_premiums_without_a_floor(monkeypatch):
+    """Idaho deducts them all, and here the credit pays them all."""
+    monkeypatch.setitem(PLACES, "ID", ("16001", "08830", "83702"))
+    sim = checked(renter("ID", 36000, **plan(2400)), PREMIUMS)
+    assert sim.calculate("assigned_aca_ptc", 2026)[0] > 2400
+    checked(renter("ID", 36000))
+    # Somebody on Medicare can pay for a spouse's plan.
+    part_b = dict(medicare_part_b_premium=2434.80, marital_history="married")
+    holder = dict(age=68, employment_income=60000, pre_subsidy_rent=12000) | JOB
+    spouse = dict(age=60, relation="spouse", marital_history="married")
+    spouse |= dict(coverage="member", plan_holder="a")
+    links = dict(married_to=(("a", "b"),))
+    holder |= part_b | plan(9000)
+    checked(whole("ID", RENT | POWER, holder, spouse, **links), PREMIUMS)
+
+
+def test_a_plan_for_two_returns():
+    mother = dict(age=50, employment_income=90000, pre_subsidy_rent=12000) | JOB
+    son = dict(age=24, relation="child", employment_income=30000) | JOB
+    son |= dict(coverage="member", plan_holder="a")
+    parents = dict(parent_of=(("a", "b"),))
+    h = whole("TX", RENT | POWER, mother | plan(9000), son, **parents)
+    checked(h, PREMIUMS)
+
+
+def test_new_yorks_limit_that_the_citys_tax_decides(monkeypatch):
+    """Without the city's tax, the standard deduction is a little larger."""
+    monkeypatch.setitem(PLACES, "NY", NEW_YORK)
+    h = renter("NY", 600000, paid=40000, charitable_cash_donations=21200)
+    sim = checked(h, LOCAL, FUNDS)
+    assert not sim.calculate("ny_itemizes", 2026)[0]
+
+
+def test_wisconsins_table_for_a_pension():
+    person = dict(age=70, pre_subsidy_rent=9600, taxable_private_pension_income=64000)
+    h = whole("WI", RENT | POWER, person | dict(medicare_part_b_premium=2434.80))
+    sim = checked(h, "wi_standard_deduction")
+    assert sim.calculate("wi_retirement_income_exclusion_tax", 2026)[0] > 0
+
+
 def test_wisconsins_table():
     """The table takes the middle of $500, and the law 12% of what is above $20,120."""
     sim = checked(renter("WI", 40000), "wi_standard_deduction")
@@ -341,6 +381,9 @@ def test_premiums_that_the_credit_pays():
 
     sim = checked(owner("TX", 40000, 3000), PREMIUMS)
     assert sim.calculate("assigned_aca_ptc", 2026)[0] > 0
+    # With the whole premium taken off, this income is too low for a credit.
+    sim = checked(owner("TX", 19500, 3000), PREMIUMS)
+    assert sim.calculate("assigned_aca_ptc", 2026)[0] == 0
     # Too much income for the credit.
     checked(owner("TX", 90000, 3000))
     # An employee who doesn't itemize deducts nothing, except in Missouri, whose
