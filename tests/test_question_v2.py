@@ -515,7 +515,10 @@ def test_hours_in_a_month():
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
         )
-        found = answers_v2.key(h, NAMES_OF_TWO)
+        # From February the state would count less of her pay, as a recipient's.
+        with pytest.raises(answers_v2.KnownFault, match="tanf_recipient"):
+            answers_v2.key(h, NAMES_OF_TWO)
+        found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
         return found["tanf"], found["snap"]
 
     (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
