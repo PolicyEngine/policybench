@@ -256,6 +256,18 @@ def _send(**req):
         v1.litellm.cache = cache
 
 
+# A wrong key or name, or too many requests. Nothing ran, so nothing is owed.
+REFUSED = (401, 403, 404, 429)
+
+
+def passing_failure(raw):
+    """Whether OpenAI says within a reply that it failed, for a reason that passes."""
+    error = raw.get("error") or {}
+    return raw.get("status") == "failed" and (
+        error.get("code") in ("server_error", "rate_limit_exceeded")
+    )
+
+
 def _attempt(req, send, calls, remaining, save):
     from . import eval_no_tools as v1
 
@@ -276,8 +288,8 @@ def _attempt(req, send, calls, remaining, save):
         call.update(error=type(exc).__name__, retry=retry)
         if isinstance(exc, (TimeoutError, v1.litellm.Timeout)):
             call.update(error="unknown", retry=False)
-        elif getattr(exc, "status_code", None) in (401, 403, 404):
-            call["refused"] = True  # A wrong key or name. Nothing ran.
+        elif getattr(exc, "status_code", None) in REFUSED:
+            call["refused"] = True
     else:
         try:
             call["cache_hit"] = v1._response_cache_hit(raw)
@@ -335,6 +347,8 @@ def _account(call):
             # litellm writes zeros where a reply has no usage.
             meta["total_cost_usd"] = usage.get("cost") or None
         call["finish"] = _finish(raw, req)
+        if passing_failure(raw):
+            call.update(finish="failed", retry=True)
         call["usage"] = meta
         call["answered_by"] = raw.get("model")
         if not isinstance(call["answered_by"], (str, type(None))):
@@ -386,7 +400,7 @@ def _drive(question, record, send, remaining, save, again=False, accept_name=())
             if "raw" in call:
                 if fresh:
                     _account(call)
-                if call["finish"] != "unreadable reply":
+                if call["finish"] not in ("failed", "unreadable reply"):
                     break
             remaining -= _charge(call)
             error = call.get("error", call.get("finish", "unknown"))

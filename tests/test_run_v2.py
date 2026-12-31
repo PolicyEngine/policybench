@@ -569,6 +569,28 @@ def test_v2_refused(status, spent):
     assert row["includes_reserves"] == bool(spent)
 
 
+def test_v2_rate_limit(monkeypatch):
+    """Nothing is owed for it, and the next request goes out at once."""
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    busy = v1.litellm.RateLimitError("busy", llm_provider="gemini", model=CHAT)
+    row = runner.ask(QUESTION, CHAT, Mock(side_effect=[busy, chat(ALL)]))
+    assert row["done"] and not row["includes_reserves"]
+    assert row["spent"] == row["calls"][1]["usage"]["total_cost_usd"]
+
+
+@pytest.mark.parametrize(
+    "code, finish", [("server_error", "failed"), ("invalid_prompt", "empty")]
+)
+def test_v2_a_reply_that_says_it_failed(monkeypatch, code, finish):
+    """A failure that passes goes again like HTTP 500. It isn't an empty answer."""
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    failed = dict(status="failed", error=dict(code=code, message="x"), output=[])
+    row = runner.ask(QUESTION, GPT, Mock(side_effect=[failed, response(ALL)]))
+    assert row["calls"][0]["finish"] == finish and row["answers"] == ALL
+    row = runner.ask(QUESTION, GPT, Mock(return_value=failed))
+    assert row.get("failed") == ("failed" if finish == "failed" else None)
+
+
 @pytest.mark.parametrize("version", ["gemini-somebody-else", None])
 def test_v2_name_from_google(version):
     from litellm import ModelResponse
