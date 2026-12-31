@@ -257,7 +257,7 @@ def test_dry_run(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     for name in (GPT, TEXT):
         assert f"{name}: 1 homes" in out
-    assert out.count("bytes, at most $") == 2
+    assert out.count("bytes, about $") == 2
 
 
 def test_load_retry_is_budgeted(tmp_path, monkeypatch):

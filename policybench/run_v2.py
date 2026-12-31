@@ -624,7 +624,7 @@ def main(argv=None):
         size = max((len(json.dumps(body)) for body in bodies), default=0)
         total = sum(_reserve(r) * r["attempts"] for r in rows)
         label = f"{model}: {len(rows)} homes, up to {size} bytes"
-        print(f"{label}, at most ${total:.6f} before repairs")
+        print(f"{label}, about ${total:.6f} for the first requests with retries")
 
 
 if __name__ == "__main__":

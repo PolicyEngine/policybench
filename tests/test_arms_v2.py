@@ -3,6 +3,7 @@
 import json
 import time
 from copy import deepcopy
+from dataclasses import replace
 from unittest.mock import Mock
 
 import httpx
@@ -18,7 +19,9 @@ CLAUDE = "claude-opus-5.6"
 MODELS = [CLAUDE, GPT, CHAT]
 ARM = "web+calculator"
 KEY = "fake-provider-key-123456789"
-FN = arms.Calculator("calculate", "Invented", {"type": "object"}, lambda a: {"n": 1})
+FN = arms.Calculator(
+    "calculate", "Invented", {"type": "object"}, lambda a: {"n": 1}, "engine 1"
+)
 DOMAINS = ["policybench.org", "github.com", "githubusercontent.com"]
 NO = {"error": ["No calculations are left."], "calculations_left": 0}
 
@@ -190,11 +193,8 @@ def check_next(model, prev, cur, raw, results, words=None, searches=0):
         if searches:
             expected["max_tool_calls"] -= searches
             if not expected["max_tool_calls"]:
-                del (
-                    expected["max_tool_calls"],
-                    expected["include"],
-                    expected["tools"][0],
-                )
+                del expected["max_tool_calls"], expected["tools"][0]
+                expected["include"] = ["reasoning.encrypted_content"]
         expected["input"] = items
     else:
         expected["contents"].append(raw["candidates"][0]["content"])
@@ -235,12 +235,12 @@ def test_wire(monkeypatch, model, arm):
     assert KEY not in str(native.url) and KEY not in json.dumps(row)
     expected = json.loads(base.content)
     notice = (
-        "You may search the web, or not, as you see fit."
+        "Web search is available. Use it or leave it unused, as you see fit."
         if arm == "web"
         else (
-            "You may search the web and call `calculate`, a calculator of US taxes and "
-            "benefits: either, both or neither, as you see fit. You can call "
-            "`calculate` up to 8 times in all."
+            "Web search and `calculate`, a US tax and benefit calculator, are "
+            "available. Use either, both or neither, as you see fit. Up to 8 "
+            "successful calculations are available in 24 attempts."
         )
     )
     extra = "\n\n" + notice
@@ -267,9 +267,9 @@ def test_wire(monkeypatch, model, arm):
         expected.update(
             tools=[dict(type="web_search", filters=dict(blocked_domains=DOMAINS))],
             max_tool_calls=50,
-            include=["web_search_call.action.sources"],
+            include=["reasoning.encrypted_content", "web_search_call.action.sources"],
         )
-        fn.update(type="function")
+        fn.update(type="function", strict=False)
     else:
         assert native.headers["x-goog-api-key"] == KEY
         assert native.url.path == f"/v1beta/models/{model}:generateContent"
@@ -280,6 +280,7 @@ def test_wire(monkeypatch, model, arm):
         )
         if arm == ARM:
             expected["toolConfig"]["functionCallingConfig"] = {"mode": "VALIDATED"}
+        fn["parametersJsonSchema"] = fn.pop("parameters")
         fn = dict(functionDeclarations=[fn])
     if arm == ARM:
         expected["tools"].append(fn)
@@ -306,7 +307,7 @@ def test_batches(model, groups):
     row, bodies = conversation(
         model,
         replies + [answer(model)],
-        arms.Calculator("calculate", "Invented", FN.schema, fn),
+        replace(FN, calculate=fn),
     )
     assert row["answers"] == ALL and fn.call_count == min(i, 8)
     for k, raw in enumerate(replies):
@@ -342,9 +343,7 @@ def test_errors(model):
             time.sleep(1)
         return {"n": 1} if a["i"] == 3 else {"error": ["Try again."]}
 
-    fn = arms.Calculator(
-        "calculate", "Invented", FN.schema, Mock(side_effect=calculate), 0.02
-    )
+    fn = replace(FN, calculate=Mock(side_effect=calculate), timeout=0.02)
     parts = [call(model, 0, [])] + [call(model, i, {"i": i}) for i in range(1, 25)]
     raw = reply(model, parts)
     row, b = conversation(model, [raw, answer(model)], fn)
@@ -377,18 +376,57 @@ def test_pauses_and_deferred_close():
             assert row["failed"] == "Request limit reached"
         else:
             assert row["answers"] == ALL
+    # Pauses aren't rounds with the calculator. After 20 rounds the closing request
+    # still waits for an open search.
     start, end = search(CLAUDE, 20)
-    replies = pauses + [
-        reply(CLAUDE, [start, call(CLAUDE, 0)]),
-        reply(CLAUDE, [end, call(CLAUDE, 1)]),
-    ]
-    row, b = conversation(CLAUDE, replies + [answer(CLAUDE)])
+    fn = replace(FN, calculate=Mock(return_value={"error": ["x"]}))
+    replies = pauses[:9] + [reply(CLAUDE, [call(CLAUDE, i)]) for i in range(19)]
+    replies.append(reply(CLAUDE, [start, call(CLAUDE, 19)]))
+    replies.append(reply(CLAUDE, [end, call(CLAUDE, 20)]))
+    row, b = conversation(CLAUDE, replies + [answer(CLAUDE)], fn)
+    result = dict(error=["x"], calculations_left=8)
     for i, raw in enumerate(replies):
-        results = [] if i < 19 else [(i - 19, dict(n=1, calculations_left=26 - i))]
+        results = [] if i < 9 else [(i - 9, result)]
         check_next(
-            CLAUDE, b[i], b[i + 1], raw, results, arms.CLOSE if i == 20 else None
+            CLAUDE, b[i], b[i + 1], raw, results, arms.CLOSE if i == 29 else None
         )
     assert row["answers"] == ALL
+
+
+def test_failed_requests_are_no_replies(monkeypatch):
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    monkeypatch.setattr(arms, "REQUESTS", 3)
+    calls = [reply(GPT, [call(GPT, i)]) for i in range(3)]
+    fault = ConnectionRefusedError()
+
+    def ask(*replies):
+        send = Mock(side_effect=replies)
+        row = runner.ask(QUESTION, GPT, send, ARM, FN)
+        assert send.call_count == len(row["calls"]) == len(replies)
+        return row
+
+    row = ask(fault, calls[0], fault, calls[1], fault, answer(GPT))
+    assert row["answers"] == ALL and row["done"]
+    assert ask(fault, *calls)["failed"] == "Request limit reached"
+    assert (
+        ask(calls[0], *[fault] * v1.MAX_ATTEMPTS)["failed"] == "ConnectionRefusedError"
+    )
+
+
+def test_another_calculator(tmp_path):
+    """A saved run doesn't go on with a calculator that may answer otherwise."""
+
+    def run(send, version):
+        fn = replace(FN, version=version)
+        return runner.run(
+            [QUESTION], [GPT], tmp_path, send, 1000, arm=ARM, calculator=fn
+        )
+
+    run(Mock(side_effect=[ValueError()]), "engine 1")
+    with pytest.raises(ValueError, match="saved settings differs"):
+        run(pytest.fail, "engine 2")
+    with pytest.raises(ValueError, match="needs a version"):
+        run(pytest.fail, "")
 
 
 def test_search_exhaustion():
@@ -469,9 +507,7 @@ def test_restart_every_save(model, tmp_path, monkeypatch):
         sent.append(json.dumps(body))
         return replies[len(sent) - 1]
 
-    fn = arms.Calculator(
-        "calculate", "Invented", FN.schema, Mock(return_value={"n": 1})
-    )
+    fn = replace(FN, calculate=Mock(return_value={"n": 1}))
 
     class Stop(BaseException):
         pass
@@ -572,9 +608,7 @@ def test_refusal_and_empty(model):
 
 @pytest.mark.parametrize("model", MODELS)
 def test_close_at_twenty(model):
-    fn = arms.Calculator(
-        "calculate", "Invented", FN.schema, Mock(return_value={"error": ["x"]})
-    )
+    fn = replace(FN, calculate=Mock(return_value={"error": ["x"]}))
     replies = [reply(model, [call(model, i)]) for i in range(21)]
     row, b = conversation(model, replies + [answer(model)], fn)
     for i, raw in enumerate(replies):

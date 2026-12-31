@@ -26,11 +26,11 @@ CLOSE_AFTER = 20
 REQUESTS = 40
 TIMEOUT = 1800
 NOTICES = {
-    "web": "You may search the web, or not, as you see fit.",
+    "web": "Web search is available. Use it or leave it unused, as you see fit.",
     "web+calculator": (
-        "You may search the web and call `calculate`, a calculator of US taxes and "
-        "benefits: either, both or neither, as you see fit. You can call `calculate` "
-        "up to {limit} times in all."
+        "Web search and `calculate`, a US tax and benefit calculator, are available. "
+        "Use either, both or neither, as you see fit. Up to {limit} successful "
+        "calculations are available in {calls} attempts."
     ),
 }
 CLOSE = "Give your answers now, in the form that was asked for."
@@ -42,7 +42,9 @@ CLAUDE_SEARCH = dict(
     blocked_domains=BLOCKED,
 )
 GPT_SEARCH = dict(type="web_search", filters=dict(blocked_domains=BLOCKED))
-INCLUDE = ["web_search_call.action.sources"]
+# Without storing, a model's earlier reasoning goes back in encrypted form.
+INCLUDE = ["reasoning.encrypted_content"]
+SOURCES = ["web_search_call.action.sources"]
 GOOGLE_SEARCH = {"googleSearch": {}}
 GOOGLE_CONFIG = {"includeServerSideToolInvocations": True}
 GOOGLE_MODE = "VALIDATED"
@@ -55,6 +57,8 @@ class Calculator:
     description: str
     schema: dict
     calculate: Callable[[dict], dict]
+    # What it calculates with, so that a saved run can't go on with another one.
+    version: str
     timeout: float = 60
 
 
@@ -136,8 +140,8 @@ class Anthropic:
 
 def openai_tools(left):
     if left <= 0:
-        return [], {}
-    return [GPT_SEARCH], dict(max_tool_calls=left, include=INCLUDE)
+        return [], dict(include=INCLUDE)
+    return [GPT_SEARCH], dict(max_tool_calls=left, include=INCLUDE + SOURCES)
 
 
 class OpenAI:
@@ -159,6 +163,8 @@ class OpenAI:
                     name=fn.name,
                     description=fn.description,
                     parameters=fn.schema,
+                    # Left out, the API may make every optional field required.
+                    strict=False,
                 )
             )
         if off:
@@ -222,8 +228,9 @@ def google_tools(fn, off):
     tools = [] if off else [GOOGLE_SEARCH]
     config = GOOGLE_CONFIG.copy()
     if fn:
+        # `parameters` takes only a part of OpenAPI, without `additionalProperties`.
         declaration = dict(
-            name=fn.name, description=fn.description, parameters=fn.schema
+            name=fn.name, description=fn.description, parametersJsonSchema=fn.schema
         )
         tools.append(dict(functionDeclarations=[declaration]))
     if off or fn:
@@ -345,8 +352,13 @@ def setup(req, arm, calculator):
         raise ValueError("Unknown arm")
     if arm == "web+calculator" and (not calculator or calculator.name != "calculate"):
         raise ValueError("A calculator named calculate is required")
-    notice = NOTICES[arm].format(limit=CALCULATIONS)
-    return api, api.user([], text + "\n\n" + notice), limit
+    if arm == "web+calculator" and not calculator.version:
+        raise ValueError("The calculator needs a version")
+    return api, api.user([], text + "\n\n" + notice(arm)), limit
+
+
+def notice(arm):
+    return NOTICES[arm].format(limit=CALCULATIONS, calls=CALLS)
 
 
 def prepare(record, arm, calculator):
@@ -364,7 +376,7 @@ def prepare(record, arm, calculator):
     first = api.body(mid, history, limit, fn, SEARCHES, False)
     settings = dict(
         first=first,
-        notice=NOTICES[arm].format(limit=CALCULATIONS),
+        notice=notice(arm),
         close=CLOSE,
         calculations=CALCULATIONS,
         calls=CALLS,
@@ -373,6 +385,7 @@ def prepare(record, arm, calculator):
         requests=REQUESTS,
         timeout=TIMEOUT,
         calculator_timeout=fn.timeout if fn else None,
+        calculator_version=fn.version if fn else None,
         window=window,
         search_price=api.price,
         reserve_queries=GOOGLE_RESERVE if api is Google else SEARCHES,
@@ -527,10 +540,13 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
     answers, missing = {}, list(runner.asked(*question))
     active = set()
     left, searches = CALCULATIONS, SEARCHES
-    index = streak = repairs = retries = 0
+    index = streak = repairs = retries = replies = rounds = 0
     off = closing = False
     previous_failure = record.pop("failed", None)
-    for step in range(REQUESTS):
+    step = -1
+    # Failed requests have a limit of their own and don't count as replies.
+    while replies < REQUESTS:
+        step += 1
         body = api.body(mid, history, limit, fn, searches, off)
         if step == len(calls):
             amount = reserve(record)
@@ -565,6 +581,7 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             time.sleep(v1.RETRY_BASE_DELAY * 2 ** (retries - 1))
             continue
         retries = 0
+        replies += 1
         raw = call["raw"]
         expected = runner._name(mid)
         try:
@@ -630,8 +647,10 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             index += 1
             results.append((ident, result))
         text = None
+        # A pause of Claude's search isn't a round with the calculator.
+        rounds += bool(turn.calls)
         if turn.calls or turn.pending:
-            closing |= step + 1 >= CLOSE_AFTER or streak >= 2
+            closing |= rounds >= CLOSE_AFTER or streak >= 2
             if closing and not turn.pending and not off:
                 text, off = CLOSE, True
         else:
