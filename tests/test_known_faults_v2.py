@@ -690,6 +690,7 @@ def test_ct_amt(monkeypatch):
 def state_places(monkeypatch):
     for state, place in {
         "AZ": ("04013", "55000", "85003"),
+        "DE": ("10001", "21200", "19901"),
         "ID": ("16001", "08830", "83702"),
         "IA": ("19153", "21000", "50309"),
         "MA": ("25025", "07000", "02108"),
@@ -715,6 +716,45 @@ def test_state_disability_kind(state_places):
     checked(renter("ID", 12000))
     checked(renter("AR", 50090, PUPIL | PERMANENT), "disability_kind")
     checked(renter("AR", 50090, PUPIL))
+
+
+@pytest.mark.parametrize("state", ["AR", "DE", "GA", "HI", "ID", "MD", "MI"])
+def test_which_disability(state_places, state):
+    """Nobody passes with one of the three. Idaho wants one from before age 22."""
+    from policybench.known_faults_v2 import _disability_kind
+
+    flags = "is_disabled", *PERMANENT
+    for n in range(8):
+        facts = {name: bool(n >> i & 1) for i, name in enumerate(flags)}
+        # Whoever is disabled for good meets the criteria of SSI.
+        if facts[flags[2]] and not facts[flags[1]]:
+            continue
+        left_out = _disability_kind(renter(state, 0, **facts), None)
+        assert left_out == (0 < n < (8 if state == "ID" else 7))
+
+
+def test_state_id_relatives(state_places):
+    from policybench.known_faults_v2 import _id_relatives
+
+    adult = dict(age=50, employment_income=70000, pre_subsidy_rent=7200) | JOB
+    for age in (64, 65):
+        other = dict(age=age, relation="unrelated")
+        other |= dict(medicare_part_b_premium=2434.80) if age == 65 else {}
+        h = whole("ID", RENT | POWER, adult, other, dependent_of=(("b", "a"),))
+        assert _id_relatives(h, None) == (age == 65)
+
+
+def test_state_id_filing_limit(state_places):
+    """The engine asks for more than the limit, and the law for as much."""
+    sim = checked(renter("ID", 16100), "id_filing_limit")
+    assert sim.calculate("standard_deduction", 2026)[0] == 16100
+    checked(renter("ID", 16101))
+
+
+def test_state_ar_owners_premium():
+    owner = dict(s_corp_shareholder_medicare_wages=50090, coverage="business")
+    h = renter("AR", 50090, **owner, health_insurance_premiums=1200)
+    assert "ar_adjustments" in found(h, simulated(h))
 
 
 def test_state_ar_adjustments(monkeypatch):
@@ -810,6 +850,27 @@ def test_state_ia_disability(state_places):
 
 
 @pytest.mark.parametrize(
+    "sign",
+    [
+        dict(is_disabled=True),
+        dict(meets_ssi_disability_criteria=True),
+        dict(disability_benefits=20000),
+        dict(is_veteran=True, veterans_benefits=9000)
+        | dict(veterans_benefits_kind="disability"),
+    ],
+)
+def test_state_ia_other_findings(state_places, sign):
+    from policybench.known_faults_v2 import _ia_relief
+
+    # Without a job most people face a work rule, which the facts can't settle.
+    wages = 0 if "meets_ssi_disability_criteria" in sign else 60000
+    for age, left_out in ((54, True), (55, False)):
+        h = renter("IA", wages, age=age, taxable_ira_distributions=5000, **sign)
+        assert _ia_relief(h, None) == left_out
+    assert not _ia_relief(renter("IA", wages, age=54, **sign), None)
+
+
+@pytest.mark.parametrize(
     "business",
     [
         dict(
@@ -860,10 +921,13 @@ def test_state_ma_water(state_places):
 
 
 @pytest.mark.parametrize("plan", ["ira", "401k", "403b"])
-def test_state_me_early_withdrawal(plan):
+def test_state_early_withdrawal(plan):
     money = {f"taxable_{plan}_distributions": 5000}
-    checked(renter("ME", 60000, age=59, **money), "me_early_withdrawal")
+    checked(renter("ME", 60000, age=59, **money), "early_withdrawal")
     checked(renter("ME", 60000, age=60, **money))
+    if plan == "ira":
+        checked(renter("MI", 60000, age=59, **money), "early_withdrawal")
+        checked(renter("MI", 60000, age=60, **money))
 
 
 def test_state_mi_cash_aid():
@@ -889,11 +953,20 @@ COLLEGE = dict(
         ("IL", "educator_expense", {}),
         ("AL", "disability_benefits", {}),
         ("CO", "social_security_disability", {}),
+        ("CO", "meets_ssi_disability_criteria", {}),
+        (
+            "CO",
+            "va_rated_totally_disabled",
+            dict(is_veteran=True, veterans_benefits=9000)
+            | dict(veterans_benefits_kind="disability"),
+        ),
+        ("CO", "workers_compensation", {}),
         ("ID", "workers_compensation", {}),
         ("AR", "non_sch_d_capital_gains", dict(stock_assets=5000)),
         ("AL", "fsla_overtime_premium", dict(weekly_hours_worked=45)),
         ("CA", "alimony_income", DIVORCED),
         ("CA", "alimony_expense", DIVORCED),
+        ("AR", "alimony_expense", DIVORCED),
         ("AR", "traditional_ira_contributions", {}),
         (
             "AR",
@@ -904,13 +977,15 @@ COLLEGE = dict(
         ("MA", "qualified_tuition_expenses", COLLEGE),
         ("MA", "charitable_non_cash_donations", {}),
         ("MI", "taxable_401k_distributions", {}),
+        ("MI", "taxable_403b_distributions", {}),
         ("LA", "pre_subsidy_childcare_expenses", {}),
     ],
 )
 def test_state_line(state_places, state, name, facts):
     from policybench.known_faults_v2 import _state_line
 
-    for amount in (100, 0):
+    flag = name.startswith(("meets", "va_rated"))
+    for amount in (True, False) if flag else (100, 0):
         adult = dict(age=35, employment_income=18000, pre_subsidy_rent=7200) | JOB
         if name == "pre_subsidy_childcare_expenses":
             home = renter(state, 18000, PUPIL | {name: amount})
@@ -920,3 +995,8 @@ def test_state_line(state_places, state, name, facts):
                 adult["months_receiving_social_security_disability"] = int(amount > 0)
             home = whole(state, RENT | POWER, adult)
         assert _state_line(home, None) == bool(amount)
+
+
+def test_state_line_is_in_the_list():
+    checked(renter("AR", 50090, **DIVORCED, alimony_expense=1000), "state_line")
+    checked(renter("AR", 50090, **DIVORCED))

@@ -14,7 +14,7 @@ from math import ceil
 from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
 from .health_facts_v2 import mothers
-from .retirement_facts_v2 import TAXABLE
+from .retirement_facts_v2 import KIND, TAXABLE
 
 BUSINESS = (
     "self_employment_income",
@@ -28,12 +28,16 @@ STATE_LINES = {
     # K-91 and 502SU tt.
     "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD"),
     "disability_benefits": ("AL", "CO"),  # Form 40 and CO pension subtraction
-    "social_security_disability": ("CO",),  # Disability Assistance Credit
-    "workers_compensation": ("ID",),  # Form 39R 20 takes off premiums.
+    # Colorado's Disability Assistance Credit goes to whoever can't work and gets the
+    # full benefit of any plan for it. ID Form 39R 20 takes off premiums.
+    "social_security_disability": ("CO",),
+    "meets_ssi_disability_criteria": ("CO",),
+    "va_rated_totally_disabled": ("CO",),
+    "workers_compensation": ("CO", "ID"),
     "non_sch_d_capital_gains": ("AL", "AR"),  # Form 40 and AR1000F capital gains
     "fsla_overtime_premium": ("AL",),  # Form 40 overtime exclusion
     "alimony_income": ("CA",),  # Schedule CA, agreements of 2019 to 2025
-    "alimony_expense": ("CA",),  # Schedule CA
+    "alimony_expense": ("AR", "CA"),  # AR1000ADJ 12 and Schedule CA
     "traditional_ira_contributions": ("AR",),  # AR1000ADJ 3
     "health_savings_account_deposits": ("AR",),  # AR1000ADJ 5
     "student_loan_interest": ("AR",),  # AR1000ADJ 6
@@ -41,6 +45,7 @@ STATE_LINES = {
     "qualified_tuition_expenses": ("AR", "KY", "MA"),
     "charitable_non_cash_donations": ("MA",),  # G.L. c. 62, s. 3(B)(a)(13)
     "taxable_401k_distributions": ("MI",),  # MCL 206.30(8)
+    "taxable_403b_distributions": ("MI",),
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B).
     "pre_subsidy_childcare_expenses": ("DC", "LA"),
 }
@@ -729,14 +734,15 @@ def _state_line(h, sim):
 def _disability_kind(h, sim):
     for person, row in person_facts(h).items():
         disabled = row["is_disabled"]
-        permanent = row["is_permanently_and_totally_disabled"]
-        if disabled and not permanent:
+        # Each state means one of these, and the engine reads another.
+        others = "meets_ssi_disability_criteria", "is_permanently_and_totally_disabled"
+        if any(row[name] != disabled for name in others):
             return True
         if h.state == "HI" and row["is_blind"] and not disabled:
             return True
         # Idaho and Arkansas ask about developmental disabilities.
         dependent = h.state == "AR" and person in dict(h.dependent_of)
-        if permanent and (h.state == "ID" or dependent):
+        if disabled and (h.state == "ID" or dependent):
             return True
     return False
 
@@ -745,7 +751,8 @@ def _ar_adjustments(h, sim):
     if unit_facts(h, "household")[()].get("place_fips") == "68810":
         return True
     premiums = sim.calculate("health_insurance_premiums", h.year) > 0
-    return any(((sim.calculate(n, h.year) > 0) & premiums).any() for n in BUSINESS)
+    names = (*BUSINESS, "s_corp_shareholder_medicare_wages")
+    return any(((sim.calculate(n, h.year) > 0) & premiums).any() for n in names)
 
 
 def _az_household_credits(h, sim):
@@ -800,6 +807,19 @@ def _ga_high_deductible_plan(h, sim):
     )
 
 
+def _id_relatives(h, sim):
+    # Idaho Code 63-3025D: only for the claimant's immediate family.
+    people = person_facts(h)
+    return any(people[p]["age"] >= 65 for p, _ in h.dependent_of)
+
+
+def _id_filing_limit(h, sim):
+    # Idaho Code 63-3082: $10 with every return, also at the limit itself.
+    income = sim.calculate("irs_gross_income", h.year, map_to="tax_unit")
+    limit = sim.calculate("standard_deduction", h.year)
+    return (abs(income - limit) < 0.01).any()
+
+
 def _ia_relief(h, sim):
     people = person_facts(h)
     names = (
@@ -811,9 +831,12 @@ def _ia_relief(h, sim):
         if any(people[p]["age"] >= 65 for p in group):
             if any(sim.calculate(name, h.year)[i] > 0 for name in names):
                 return True
+    # Rule 701-302.47(3) takes what any agency or a retirement plan found.
+    signs = "social_security_disability disability_benefits".split()
+    signs += "meets_ssi_disability_criteria is_disabled".split()
     return any(
         row["age"] < 55
-        and row["social_security_disability"]
+        and (any(row[n] for n in signs) or row.get(KIND) == "disability")
         and not row["is_permanently_and_totally_disabled"]
         and any(row[n] for n in (*TAXABLE, "taxable_private_pension_income"))
         for row in people.values()
@@ -849,7 +872,7 @@ def _ma_water(h, sim):
     return (abs(change) > 0.5).any()
 
 
-def _me_early_withdrawal(h, sim):
+def _early_withdrawal(h, sim):
     return any(
         r["age"] < 60 and any(r[n] for n in TAXABLE) for r in person_facts(h).values()
     )
@@ -1091,11 +1114,15 @@ FAULTS = (
     _state_fault("DE", _wilmington_professionals, "City tax misses business income."),
     _state_fault("GA", _ga_high_deductible_plan, "Plan premiums may be deductible."),
     _state_fault("IA", _ia_relief, "Deductions or retirement exclusions differ."),
+    _state_fault(
+        "ID", _id_relatives, "The credit may go to somebody outside a family."
+    ),
+    _state_fault("ID", _id_filing_limit, "The $10 tax is missing at the limit itself."),
     _state_fault("IN", _in_private_school, "Private school costs may be deductible."),
     _state_fault("IN", _in_lake_county, "Lake County has a property tax credit."),
     _state_fault("LA", _la_filing, "State tax shows despite no federal filing duty."),
     _state_fault("MA", _ma_water, "The credit leaves out water and sewer bills."),
-    _state_fault("ME", _me_early_withdrawal, "Pension relief may start too soon."),
+    _state_fault("ME MI", _early_withdrawal, "Pension relief may start too soon."),
     _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
 )
 
