@@ -104,8 +104,9 @@ def test_a_conversation_without_a_reply():
     del row["calls"][0]["raw"], row["calls"][0]["usage"]
     c = counts_v2.counts(row)
     assert c["time"] == 1 and c["dollars"] == 0 < c["held"]
-    for name in ("searches", "input_tokens", "output_tokens", "cached_tokens"):
-        assert c[name] is None
+    unknown = "searches input_tokens output_tokens cached_tokens refused_searches"
+    unknown += " search_limit_errors search_service_errors"
+    assert {c[name] for name in unknown.split()} == {None}
 
 
 def test_claude_reports():
@@ -121,6 +122,8 @@ def test_claude_reports():
     row["settings"]["searches"] = 2
     c = counts_v2.counts(row)
     assert c["refused_searches"] == c["searches"] == 1 and c["searches_limit"]
+    first["usage"]["server_tool_use"] = dict(web_fetch_requests=0)
+    assert counts_v2.counts(row)["searches"] is None
     del first["usage"]["server_tool_use"]
     assert counts_v2.counts(row)["searches"] is None
 
@@ -266,8 +269,30 @@ def test_unknown_counts():
     parts[0]["toolCall"]["args"] = {}
     row, _ = conversation(CHAT, [reply(CHAT, parts), answer(CHAT)])
     assert counts_v2.counts(row)["searches"] is None
+    # The other search says what it looked for, and the list has nothing more.
+    raw = row["calls"][0]["raw"]
+    raw["candidates"][0]["content"]["parts"] += search(CHAT)
+    raw["candidates"][0]["groundingMetadata"] = dict(webSearchQueries=["2026 tax"])
+    assert counts_v2.counts(row)["searches"] is None
     row["calls"] = []
     assert counts_v2.counts(row)["tool_tokens"] is None
+
+
+def test_what_google_leaves_out():
+    row, _ = conversation(CHAT, [answer(CHAT)])
+    usage = row["calls"][0]["raw"]["usageMetadata"]
+    names = dict(
+        cached_tokens="cachedContentTokenCount",
+        reasoning_tokens="thoughtsTokenCount",
+        tool_tokens="toolUsePromptTokenCount",
+    )
+    for name in names.values():
+        usage.pop(name, None)
+    c = counts_v2.counts(row)
+    assert [c[name] for name in names] == [0, 0, 0]
+    del row["calls"][0]["raw"]["usageMetadata"]
+    c = counts_v2.counts(row)
+    assert [c[name] for name in names] == [None, None, None]
 
 
 @pytest.mark.parametrize("complete", [True, False])

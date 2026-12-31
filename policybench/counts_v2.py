@@ -35,10 +35,15 @@ def total(values):
     return None if None in values else sum(values)
 
 
+def google(raw, name):
+    """Google leaves a count out when it's zero."""
+    return raw["usageMetadata"].get(name, 0)
+
+
 def reasoning(raw):
-    if "usageMetadata" in raw:
-        return (raw["usageMetadata"] or {}).get("thoughtsTokenCount")
-    details = (raw.get("usage") or {}).get("output_tokens_details") or {}
+    if "usage" not in raw:
+        return google(raw, "thoughtsTokenCount")
+    details = (raw["usage"] or {}).get("output_tokens_details") or {}
     return details.get("reasoning_tokens", details.get("thinking_tokens"))
 
 
@@ -63,15 +68,18 @@ def searched(call):
     raw = call["raw"]
     for candidate in raw.get("candidates") or []:
         meta = candidate.get("groundingMetadata") or {}
-        for part in (candidate.get("content") or {}).get("parts") or []:
-            if "toolCall" in part:
-                args = (part["toolCall"] or {}).get("args") or {}
-                queries = args.get("queries") or meta.get("webSearchQueries") or []
-                if not any(q.strip() for q in queries):
-                    return None
+        parts = (candidate.get("content") or {}).get("parts") or []
+        asked = [
+            (p["toolCall"] or {}).get("args") or {} for p in parts if "toolCall" in p
+        ]
+        named = [sum(bool(q.strip()) for q in a.get("queries") or []) for a in asked]
+        listed = sum(bool(q.strip()) for q in meta.get("webSearchQueries") or [])
+        if 0 in named and listed <= sum(named):
+            return None
     blocks = [b for b in raw.get("content") or [] if isinstance(b, dict)]
     used = any(b.get("type") == "web_search_tool_result" for b in blocks)
-    if used and not (raw.get("usage") or {}).get("server_tool_use"):
+    tools = (raw.get("usage") or {}).get("server_tool_use") or {}
+    if used and "web_search_requests" not in tools:
         return None
     return call.get("usage", {}).get("searches")
 
@@ -99,9 +107,9 @@ def most_in_a_turn(replies):
 
 
 def cached(raw):
-    if "usageMetadata" in raw:
-        return (raw["usageMetadata"] or {}).get("cachedContentTokenCount")
-    usage = raw.get("usage") or {}
+    if "usage" not in raw:
+        return google(raw, "cachedContentTokenCount")
+    usage = raw["usage"] or {}
     if "content" in raw:
         return usage.get("cache_read_input_tokens")
     return (usage.get("input_tokens_details") or {}).get("cached_tokens")
@@ -130,10 +138,6 @@ def search_limit(api, calls, limit):
     return sum(map(searched, used)) >= limit
 
 
-def tool_tokens(raw):
-    return (raw.get("usageMetadata") or {}).get("toolUsePromptTokenCount") or 0
-
-
 def charges(calls):
     return round(sum(map(run_v2._charge, calls)), 12)
 
@@ -158,7 +162,8 @@ def counts(record, order=None):
         return read(c.get("usage", {}).get(name) for c in billed)
 
     searches = read(map(searched, billed))
-    errors = known(Counter, (code for r in raw for code in search_errors(r)))
+    codes = (code for r in raw for code in search_errors(r))
+    errors = known(Counter, codes) if billed else None
     paid, held = [], []
     for c in calls:
         usage_data = c.get("usage")
@@ -197,7 +202,7 @@ def counts(record, order=None):
         **{k: causes[k] for k in CAUSES},
         pauses=finishes["pause_turn"],
         searches=searches,
-        refused_searches=known(total, map(refused_searches, raw)),
+        refused_searches=read(map(refused_searches, raw)),
         search_limit_errors=errors["max_uses_exceeded"] if errors is not None else None,
         search_service_errors=(
             errors["too_many_requests"] + errors["unavailable"]
@@ -219,7 +224,10 @@ def counts(record, order=None):
         input_tokens=usage("prompt_tokens"),
         cached_tokens=read(map(cached, raw)),
         # Google's count of what its search read, which isn't in the input.
-        tool_tokens=read(map(tool_tokens, raw)),
+        tool_tokens=read(
+            google(r, "toolUsePromptTokenCount") if api is arms_v2.Google else 0
+            for r in raw
+        ),
         output_tokens=usage("completion_tokens"),
         reasoning_tokens=read(map(reasoning, raw)),
         dollars=known(charges, paid),
