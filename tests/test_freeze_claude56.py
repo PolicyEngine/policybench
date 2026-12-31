@@ -142,8 +142,11 @@ def test_every_mode_needs_the_built_upgrade(mode, real_release, monkeypatch):
 
 
 def git(repo: Path, *args: str) -> str:
+    # Newer versions of git tidy up in the background after a commit.
+    quiet = "-c", "maintenance.auto=false", "-c", "gc.auto=0"
+    who = "-c", "user.name=MOCK", "-c", "user.email=mock@example.test"
     done = subprocess.run(
-        ["git", "-c", "user.name=MOCK", "-c", "user.email=mock@example.test", *args],
+        ["git", *quiet, *who, *args],
         cwd=repo,
         check=True,
         capture_output=True,
