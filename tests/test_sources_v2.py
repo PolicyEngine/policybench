@@ -94,6 +94,24 @@ def test_anthropic():
     assert check(dict(content=[block]))["mark"] == "ours"
 
 
+def test_a_search_whose_pages_dont_show():
+    def reply(told, *results):
+        blocks = [dict(type="web_search_tool_result", content=r) for r in results]
+        usage = dict(server_tool_use=dict(web_search_requests=told))
+        return dict(content=blocks, usage=usage)
+
+    page, error = [dict(url=OTHER)], dict(error_code="unavailable")
+    assert check(reply(1))["mark"] == "unknown"
+    assert check(reply(1, page))["mark"] == "none"
+    assert check(reply(1, []))["mark"] == "none"
+    assert check(reply(1, error))["mark"] == "unknown"
+    assert check(reply(0, error))["mark"] == "none"
+    # The result can come one reply later, and not before.
+    assert check(reply(1), reply(0, page))["mark"] == "none"
+    assert check(reply(0, page), reply(1))["mark"] == "unknown"
+    assert check(reply(1, [dict(url=OUR)]), reply(1))["mark"] == "ours"
+
+
 def test_google():
     for part in (dict(toolCall={}), dict(toolResponse={})):
         candidate = dict(content=dict(parts=[part]))
