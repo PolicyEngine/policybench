@@ -1189,13 +1189,15 @@ def test_amounts_that_other_facts_rule_out():
     assert people["1"]["educator_expense"] == 50
     assert people["1"]["unreimbursed_business_employee_expenses"] == 0
     # Federal law on overtime covers most other jobs, but no taxi company's drivers.
-    long = WAGES | dict(weekly_hours_worked_before_lsr=45, fsla_overtime_premium=300)
+    long = WAGES | dict(weekly_hours_worked_before_lsr=45, fsla_overtime_premium=2158)
     _, people = complete(rows(person(**long)))
-    assert people["1"]["fsla_overtime_premium"] == 300
-    for code, extra in ((work.TIPPED["taxi driver"], 0), (work.TIPPED["barista"], 300)):
-        driver = {work.TIPS: 700, work.CODE: code}
-        _, people = complete(rows(person(**long, **driver)))
-        assert people["1"]["fsla_overtime_premium"] == extra
+    assert people["1"]["fsla_overtime_premium"] == 2158
+    # Tips aren't in the rate for overtime, and the hours count a business too.
+    driver = {work.TIPS: 700, work.CODE: work.TIPPED["taxi driver"]}
+    barista = {work.TIPS: 700, work.CODE: work.TIPPED["barista"]}
+    for other in (driver, barista, dict(self_employment_income_before_lsr=3000)):
+        _, people = complete(rows(person(**long, **other)))
+        assert people["1"]["fsla_overtime_premium"] == 0
     # The text gives a person one employer, and one business its wages and property.
     _, people = complete(rows(person(**WAGES, **imputed, tip_income=700)))
     assert people["1"]["educator_expense"] == 0

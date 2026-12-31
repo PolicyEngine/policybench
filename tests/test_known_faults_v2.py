@@ -1008,7 +1008,7 @@ def test_state_federal_deductions(state_places, state, fault):
     older = SENIOR if state == "IA" else dict(age=35)
     for facts in (
         dict(tip_income=3000, tipped_occupation="barista"),
-        dict(fsla_overtime_premium=2000, weekly_hours_worked=45, is_paid_hourly=True),
+        dict(fsla_overtime_premium=2632, weekly_hours_worked=45, is_paid_hourly=True),
         dict(car_loan="new", auto_loan_balance=12000, auto_loan_interest=700),
     ):
         checked(whole(state, RENT | POWER | car, worker | older | facts), fault)
@@ -1211,7 +1211,9 @@ def test_state_line(state_places, state, name, facts):
     from policybench.known_faults_v2 import _state_line
 
     flag = name.startswith(("meets", "va_rated"))
-    for amount in (True, False) if flag else (100, 0):
+    # What 45 hours a week bring for overtime.
+    some = 947 if name == "fsla_overtime_premium" else 100
+    for amount in (True, False) if flag else (some, 0):
         adult = dict(age=35, employment_income=18000, pre_subsidy_rent=7200) | JOB
         if name == "pre_subsidy_childcare_expenses":
             home = renter(state, 18000, PUPIL | {name: amount})

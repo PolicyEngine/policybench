@@ -319,7 +319,9 @@ def carpenter():
 def test_what_only_some_homes_need(monkeypatch):
     monkeypatch.setitem(PLACES, "IN", ("18097", "36003", "46204"))
     parent = dict(age=32, pre_subsidy_rent=12000, employment_income=40000) | JOB
-    extra = dict(fsla_overtime_premium=900, is_paid_hourly=True, weekly_hours_worked=45)
+    extra = dict(
+        is_paid_hourly=True, weekly_hours_worked=45, fsla_overtime_premium=2105
+    )
 
     def words(state, age, **more):
         school = SCHOOL if age else "none"
@@ -335,7 +337,7 @@ def test_what_only_some_homes_need(monkeypatch):
         assert "Federal law required" not in found
     assert "Federal law required all of the extra half" in words("TX", 8, **extra)
     # Printed tables go by steps, and this form's too.
-    assert "to the cent, and not from a printed table." in words("TX", 8)
+    assert "a printed table. Round on the way only where the rules" in words("TX", 8)
     assert "of the poverty line, as Form 8962 does." in words("TX", 8)
     assert "behind a pension" in words("TX", 8, taxable_401k_distributions=900)
 
@@ -357,7 +359,7 @@ def owners_and_student():
         | dict(employment_income=90000, weekly_hours_worked=45, weeks_worked=40)
         | dict(weeks_unemployed=10, unemployment_compensation=4000)
         | dict(tip_income=5000, tipped_occupation="barista", is_paid_hourly=True)
-        | dict(fsla_overtime_premium=900, primary_residence_value=400000)
+        | dict(primary_residence_value=400000)
         | dict(real_estate_taxes=6000, home_mortgage_interest=9000)
         | dict(second_residence_mortgage_interest=2000, rental_income=8000)
         | dict(partnership_income=9000, partnership_activity="printing")

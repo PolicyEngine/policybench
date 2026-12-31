@@ -18,7 +18,7 @@ NAMES = {"a": "Iris", "b": "Ben"}
 JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
 TIPS = dict(tip_income=6000, tipped_occupation="bartender")
 PAID = dict(unemployment_compensation=5200)
-LONG = JOB | dict(weekly_hours_worked=45, fsla_overtime_premium=1)
+LONG = JOB | dict(weekly_hours_worked=45, fsla_overtime_premium=2632)
 
 
 def check(h):
@@ -49,23 +49,31 @@ def test_bartender():
         dict(
             JOB,
             **TIPS,
-            weekly_hours_worked=45,
             is_paid_hourly=True,
-            fsla_overtime_premium=2100,
             state_withheld_income_tax=1300,
         )
     )
     assert not check(h)
     assert work.sentences(h, NAMES) == [
-        "Iris worked 45 hours a week for 52 weeks, including any self-employment.",
+        "Iris worked 40 hours a week for 52 weeks, including any self-employment.",
         "Iris earned $50,000 in wages before deductions.",
         "Iris was paid by the hour.",
         "Iris's wages included $6,000 in tips that customers gave freely to Iris as a "
         "bartender.",
-        "Iris's wages included $2,100 in extra half pay for overtime.",
         "The state income tax paid during the year through withholding or estimated "
         "payments for Iris totaled $1,300.",
     ]
+
+
+@pytest.mark.parametrize("hours, extra", [(41, 602), (45, 2632), (60, 7143)])
+def test_overtime(hours, extra):
+    """At 60 hours, 40 plain ones and 20 at one and a half make 70 of the rate, and the
+    extra half is 10 of these 70."""
+    row = JOB | dict(weekly_hours_worked=hours, fsla_overtime_premium=extra)
+    h = home(row | dict(is_paid_hourly=True))
+    assert not check(h)
+    line = f"Iris's wages included ${extra:,} in extra half pay for overtime."
+    assert line in work.sentences(h, NAMES)
 
 
 def test_out_of_work():
@@ -180,10 +188,7 @@ def test_missing(spec):
 @pytest.mark.parametrize(
     "row,key",
     [
-        (
-            dict(JOB, **TIPS, weekly_hours_worked=45, fsla_overtime_premium=44001),
-            work.TIPS,
-        ),
+        (dict(JOB, tip_income=50001, tipped_occupation="bartender"), work.TIPS),
         ({work.JOB: "barista"}, work.JOB),
         ({work.PAY: 1, work.WEEKS: 1}, work.HOURS),
         ({work.PAY: 1, work.HOURS: 1}, work.WEEKS),
@@ -193,7 +198,12 @@ def test_missing(spec):
         (PAID, work.LOOKING),
         (dict(JOB, fsla_overtime_premium=1), work.EXTRA),
         (dict(LONG, educator_expense=1), work.EXTRA),
-        (LONG | TIPS | {work.JOB: "taxi driver"}, work.EXTRA),
+        (LONG | TIPS | {work.JOB: "taxi driver"}, "taxi driver"),
+        (LONG | TIPS, "beside"),
+        (LONG | dict(self_employment_income=9), "beside"),
+        (LONG | dict(s_corp_shareholder_medicare_wages=9), "beside"),
+        (LONG | dict(fsla_overtime_premium=2634), "don't bring"),
+        (LONG | dict(fsla_overtime_premium=0, is_paid_hourly=True), "needs"),
         ({work.SCHOOL: 1}, work.SCHOOL),
         ({work.TOOLS: 1}, work.TOOLS),
         ({work.HOURLY: True}, work.HOURLY),
