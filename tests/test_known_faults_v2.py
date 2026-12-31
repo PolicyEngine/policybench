@@ -542,6 +542,9 @@ def test_one_vehicle_by_hand(state_places):
         ("PA", 39999, dict(tanf=9), False),
         ("OH", 4651, dict(snap=9), True),
         ("OH", 4651, broad, False),
+        ("ID", 4651, broad, True),
+        ("WV", 1500, dict(tanf=9, ssi=9), True),
+        ("WV", 1500, dict(tanf=9), False),
         ("AR", 4651, dict(snap=9), False),
     ):
         h = whole(
@@ -552,12 +555,12 @@ def test_one_vehicle_by_hand(state_places):
 
 def test_ny_property():
     fault = "ny_property"
-    for age, savings, wages, hit in (
-        (61, 5000, 0, True),
-        (61, 4000, 0, False),
-        (61, 5000, 12000, False),
+    for savings, wages, hit in (
+        (5000, 0, True),
+        (4000, 0, False),
+        (5000, 12000, False),
     ):
-        h = renter("NY", wages, age=age, bank_account_assets=savings)
+        h = renter("NY", wages, **SENIOR, bank_account_assets=savings)
         sim = simulated(h)
         assert sim.calculate("snap", 2026)[0] > 0
         assert (fault in found(h, sim)) == hit
@@ -891,6 +894,20 @@ def test_working_disabled():
         assert known_faults_v2._working_disabled(h, Groups()) == hit
 
 
+def test_dc_disability_of_one():
+    """What somebody else gets doesn't say who found this person's disability."""
+
+    class Ssi:
+        def calculate(self, name, period):
+            return np.array([0, 9])
+
+    other = dict(age=45, relation="sibling")
+    h = whole(
+        "DC", RENT | POWER, PERMANENT | dict(age=40, pre_subsidy_rent=9600), other
+    )
+    assert known_faults_v2._dc_disability(h, Ssi())
+
+
 def test_dc_savings():
     for saved, hit in ((3001, True), (3000, False)):
         h = renter("DC", 0, PUPIL, bank_account_assets=saved)
@@ -1220,7 +1237,11 @@ class Amounts:
         self.amounts = amounts
 
     def calculate(self, name, period, map_to=None):
-        return np.array([self.amounts.get(name, 0)])
+        # The engine's own kinds. Its amounts can't be added to a fact's exact number.
+        value = self.amounts.get(name, False)
+        return np.array(
+            [value], dtype=bool if value is True or value is False else np.float32
+        )
 
 
 PENSION = dict(taxable_private_pension_income=20000)

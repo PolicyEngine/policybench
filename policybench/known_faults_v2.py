@@ -748,8 +748,8 @@ def _too_much_saved(h, sim):
 
 
 def _ny_property(h, sim):
-    rows = person_facts(h).values()
-    if any(r["weeks_worked"] or r["pre_subsidy_childcare_expenses"] for r in rows):
+    care = any(r["pre_subsidy_childcare_expenses"] for r in person_facts(h).values())
+    if care or sim.calculate("snap_earned_income", h.year).any():
         return False
     car = unit_facts(h, "household")[()][VALUE] > CAR
     return _too_much_saved(h, sim) or (car and _food(h, sim))
@@ -813,11 +813,14 @@ def _one_vehicle(h, sim):
     if not home[COUNT]:
         return False
     states = CASH_AID_COUNTS_A_CAR + ["PA"] * (home[VALUE] >= 40000)
+    # West Virginia leaves out one car for each adult who gets cash aid, not SSI.
+    states += ["WV"] * bool(sim.calculate("ssi", h.year).any())
     if h.state in states and _cash_aid(h, sim):
         return True
     if home[VALUE] <= CAR or h.state in SNAP_LEAVES_A_CAR_OUT or not _food(h, sim):
         return False
-    return any(
+    # Until July 2026 Idaho had a limit of $5,000 for homes with broad eligibility too.
+    return h.state == "ID" or any(
         sim.calculate("snap", month).any()
         and not sim.calculate("meets_snap_categorical_eligibility", month).all()
         for month in _months(h)
@@ -919,12 +922,12 @@ def _dc_savings(h, sim):
 
 def _dc_disability(h, sim):
     # The law asks for Social Security's finding or its payments, not for the condition.
-    alone = any(
+    rows = person_facts(h).values()
+    return any(
         row["is_permanently_and_totally_disabled"]
-        and not row["social_security_disability"]
-        for row in person_facts(h).values()
+        and not (row["social_security_disability"] or ssi)
+        for row, ssi in zip(rows, sim.calculate("ssi", h.year), strict=True)
     )
-    return alone and not sim.calculate("ssi", h.year).any()
 
 
 def _ma_disabled_aid(h, sim):
@@ -1299,7 +1302,7 @@ def _pa_rebate(h, sim):
     # of income, disability and widowed people, and no month with cash aid.
     rows = person_facts(h).values()
     income = sim.calculate("pa_property_tax_or_rent_rebate_income", h.year)
-    income = income - sum(row["salt_refund_income"] for row in rows)
+    income = income - float(sum(row["salt_refund_income"] for row in rows))
     return bool((income <= 50080).any()) and any(
         row["age"] >= 65
         or (row["age"] >= 50 and row["marital_history"] == "widowed")
