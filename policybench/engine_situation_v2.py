@@ -65,25 +65,68 @@ def looked_up():
         }
 
 
-# Amounts that change in 2026 and that nobody has confirmed, although the engine leaves
-# them as they were: the first day and one step. For utilities the step is the
-# engine's for the other states. It has Michigan's limit at $1,949.99 and rounds it
-# to $1,900.
-UNPROJECTED = {
-    "gov.states.mi.tax.income.credits.homestead_property_tax.cap": (
-        "2026-01-01",
-        2000 / 1900,
-    ),
-} | {
-    f"gov.usda.snap.income.deductions.utility.{name}.{size}": ("2026-10-01", 1.0353)
-    for name in (
-        "limited.by_household_size.amount.TN",
-        "single.by_household_size.electricity.HI",
-        "single.by_household_size.gas_and_fuel.HI",
-        "single.by_household_size.water.HI",
-    )
-    for size in range(1, 11)
-}
+# Amounts for 2026 that nobody has confirmed, although the engine leaves them as they
+# were: the first day and one step.
+# - Michigan's limit: the engine has $1,949.99 and rounds it to $1,900.
+# - Medicaid's limits for the medically needy. New Hampshire's rise every year.
+#   Michigan's differ by county, and the engine has one for all.
+# - Utilities: the engine's step for the other states.
+# - The standard deduction for medical costs: these two states raise it now and then.
+# - Colorado's rebate and the bounds of Utah's credit for renters: by law they follow
+#   prices each year. The steps are Colorado's last and half of Utah's since 2023.
+_COLORADO = "gov.states.co.tax.property.ptc_rebate"
+_NEEDY = "gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income"
+_SNAP = "gov.usda.snap.income.deductions"
+_UTAH = "gov.states.ut.tax.property.homeowner_renter_relief"
+UNPROJECTED = (
+    {
+        "gov.states.mi.tax.income.credits.homestead_property_tax.cap": (
+            "2026-01-01",
+            2000 / 1900,
+        ),
+        f"{_UTAH}.income_limit": ("2026-01-01", 1.04),
+    }
+    | {
+        f"{_NEEDY}.{size}.{state}": ("2026-01-01", step)
+        for size in ("individual", "couple")
+        for state, step in (("MI", 1.05), ("NH", 1.03))
+    }
+    | {
+        f"{_SNAP}.utility.{name}.{size}": ("2026-10-01", 1.0353)
+        for name in (
+            "limited.by_household_size.amount.TN",
+            "single.by_household_size.electricity.HI",
+            "single.by_household_size.gas_and_fuel.HI",
+            "single.by_household_size.water.HI",
+        )
+        for size in range(1, 11)
+    }
+    | {
+        f"{_SNAP}.excess_medical_expense.standard.{state}": ("2026-10-01", 1.1)
+        for state in ("AR", "IA")
+    }
+    | {
+        f"{_COLORADO}.{name}": ("2026-01-01", 19094 / 18704)
+        for name in (
+            "heat.flat_amount",
+            "heat.maximum",
+            "income_limit.individual",
+            "income_limit.spouses",
+            "phase_out.threshold.individual",
+            "phase_out.threshold.spouses",
+            "property_tax.flat_amount",
+            "property_tax.maximum",
+        )
+    }
+    | {
+        f"{_UTAH}.{name}": ("2026-01-01", 1.04)
+        for name in (
+            *(f"maximum[{i}].amount" for i in range(7)),
+            *(f"maximum[{i}].threshold" for i in range(1, 8)),
+            *(f"renter.rate[{i}].threshold" for i in range(1, 8)),
+        )
+    }
+)
 
 
 def moved(file, engine, steps):

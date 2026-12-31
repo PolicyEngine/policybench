@@ -27,9 +27,11 @@ def places(monkeypatch):
     for state, place in {
         "AR": ("05119", "41000", "72201"),
         "CA": ("06037", "44000", "90012"),
+        "CO": ("08031", "20000", "80202"),
         "DC": ("11001", "50000", "20001"),
         "ID": ("16001", "08830", "83702"),
         "IL": ("17031", "14000", "60601"),
+        "UT": ("49035", "67000", "84101"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -234,10 +236,27 @@ def test_californias_credits_have_a_later_end():
         key(h, NAMES)
 
 
+def test_illinois_cash_aid():
+    """The state's aid for old people is $816.90 less what they have, and SNAP counts
+    it. By the $788.90 of 2025, SNAP came to $300 more."""
+    person = dict(age=70, marital_history="married", medicare_part_b_premium=0)
+    couple = person | dict(pre_subsidy_rent=9000), person | dict(relation="spouse")
+    h = whole("IL", RENT | POWER, *couple, married_to=(("a", "b"),))
+    assert key(h, NAMES, strict=False)["snap"] == pytest.approx(2151, abs=1)
+
+
+@pytest.mark.parametrize(("state", "wages"), [("CO", 19200), ("UT", 15100)])
+def test_a_rebate_that_follows_prices(state, wages):
+    """Colorado's limit for 2025 is $19,094. Utah pays more below $15,034."""
+    with pytest.raises(Projected, match="state_refundable_credits"):
+        key(renter(state, wages, 0, age=70, medicare_part_b_premium=2434.80), NAMES)
+
+
 # Programs that no question asks about, and what employers pay.
 NOT_ASKED = (
     "calibration",
-    "gov.aca",
+    "gov.aca.enrollment",
+    "gov.aca.spending",
     "gov.bls",
     "gov.contrib",
     "gov.ed",
@@ -249,22 +268,23 @@ NOT_ASKED = (
     "gov.local.ca",
     "gov.local.ny.mctd",
     "gov.ssa.cola_history",
+    "gov.states.ut.dwf.heat",
     "gov.territories",
     "gov.usda.csfp",
     "gov.usda.wic",
 )
 NOT_ASKED_WORDS = set(
-    "aabd aeo c4k caps cca ccap ccdf ccfa ccfap ccpp ccs ccsp ccw ceap "
-    "child_care_subsidy eaedc eap eceap erdc fcc fera fpp general_relief heap "
-    "homestead_exemption iccp liheap lifeline meap oss paa pi premium "
-    "default_rate employer_rate school_district_homestead_exemption shares "
-    "ssi_state_supplement ssp state_supplement unemployment_insurance use_tax wccc "
-    "wheap".split()
+    "aeo c4k caps cca ccap ccdf ccdp ccfa ccfap ccpp ccs ccsp ccw ceap "
+    "child_care_subsidy csfp dart default_rate dot eap eceap employer_rate erdc fap "
+    "fcc fera fpp general_relief heap hic homestead_exemption iccp iqd leap lieap "
+    "lifeline liheap meap pfa pfae pi poc premium rides "
+    "school_district_homestead_exemption shares sr sra unemployment_insurance use_tax "
+    "wccc wheap".split()
 )
 
 
 def test_amounts_that_nobody_projects():
-    """An amount that changed in 2024 or 2025 and has no entry for 2026 may be an old
+    """An amount that is from 2024 or 2025 and has no entry for 2026 may be an old
     one. Each is looked up, open, or named in the file with the reason."""
     from policyengine_us.system import system
 
@@ -281,17 +301,21 @@ def test_amounts_that_nobody_projects():
         if last >= "2026" or isinstance(value, bool | str | list | dict | None):
             continue
         changed = {b[0][:4] for a, b in pairwise(history) if a[1] != b[1]}
+        changed.add(history[0][0][:4])
         if not changed & {"2024", "2025"} or p.name in known:
             continue
         if any(found[p.name] != value for found in engine.values()):
             continue
         if p.name.startswith(NOT_ASKED) or NOT_ASKED_WORDS & set(p.name.split(".")):
             continue
-        # A row covers the whole of a scale or of a table.
+        # A row covers the whole of a scale, a table or a program. One with an address
+        # is for one state, so it covers no table by state.
         parts = re.split(r"(?=[.\[])", p.name)
         names = ("".join(parts[:n]) for n in range(len(parts), 0, -1))
         row = next((name for name in names if name in reasons), None)
-        if row is None:
+        rest = p.name[len(row or "") :]
+        by_state = re.match(r"\.[A-Z]{2}\b", rest) and "https://" in reasons[row]
+        if row is None or by_state:
             unknown.append(f"{p.name} {value} since {last}")
         seen.add(row)
     assert not unknown

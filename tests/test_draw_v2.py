@@ -264,6 +264,7 @@ def test_reasons():
     later = {
         "changes",
         "known fault",
+        "open amount",
         "same survey home",
         "duplicate text",
         "engine error",
@@ -872,6 +873,7 @@ def test_simulation_budget(monkeypatch):
     for error, reason in [
         (script.Changes("1_medicaid"), "changes"),
         (script.KnownFault("tn_tenncare"), "known fault"),
+        (script.Projected("state_income_tax"), "open amount"),
     ]:
         monkeypatch.setattr(script, "key", Mock(side_effect=error))
         with pytest.raises(LeftOut) as caught:

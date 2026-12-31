@@ -41,6 +41,7 @@ gov.states.dc.tax.income.deductions.standard.amount.SEPARATE,2026-01-01,15000,20
 gov.states.dc.tax.income.deductions.standard.amount.SINGLE,2026-01-01,15000,2026-12-31,https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes
 gov.states.dc.tax.income.deductions.standard.amount.SURVIVING_SPOUSE,2026-01-01,30000,2026-12-31,https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes
 gov.states.hi.tax.income.subtractions.military_pay.cap,2026-01-01,9030,2026-12-31,https://files.hawaii.gov/tax/forms/2026/n11ins.pdf#page=15
+gov.states.il.dhs.aabd.payment.grant_amount,2026-01-01,816.90,2026-12-31,https://www.dhs.state.il.us/page.aspx?item=19812
 gov.states.il.tax.income.exemption.dependent,2026-01-01,2925,2026-12-31,https://tax.illinois.gov/research/publications/bulletins/fy-2026-15.html
 gov.states.il.tax.income.exemption.personal,2026-01-01,2925,2026-12-31,https://tax.illinois.gov/research/publications/bulletins/fy-2026-15.html
 gov.states.ks.tax.income.rates.agi_zero_tax_threshold.SURVIVING_SPOUSE,2026-01-01,17660,2026-12-31,https://www.ksrevenue.gov/pdf/ip26.pdf#page=3
