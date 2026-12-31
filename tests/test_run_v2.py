@@ -426,8 +426,9 @@ def test_v2_disk_full(stage, tmp_path, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(owner, method, fault)
-        # A second write at once can find room.
-        with nullcontext() if stage == "write_text" else pytest.raises(OSError):
+        # A second write at once can find room. "open" is the first part of a write.
+        again = stage in ("write_text", "open")
+        with nullcontext() if again else pytest.raises(OSError, match="disk full"):
             runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     assert row["answers"] == ALL and send.call_count == 1
