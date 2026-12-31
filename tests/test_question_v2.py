@@ -215,6 +215,7 @@ PLACES = {
     "NY": ("36083", "75484", "12180"),
     "TX": ("48453", "05000", "78701"),
     "MN": ("27053", "43000", "55401"),
+    "MD": ("24510", "04000", "21201"),
 }
 
 
@@ -446,3 +447,30 @@ def test_wic_after_a_birth(breastfeeding):
     inputs = household_facts_v2.engine_inputs(h)
     sim = Simulation(situation=situation(h, inputs, system.variables))
     assert values(h, NAMES_OF_TWO, sim)["maya_wic"] == breastfeeding
+
+
+def test_hours_in_a_month():
+    """Work is spread over the year. In Maryland, 32 hours for 24 weeks are 64 hours
+    a month, and below 100 hours cash aid takes off half as much for child care."""
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    def answers(weeks):
+        h = whole(
+            "MD",
+            {},  # Without costs of the home, SNAP stays below its maximum.
+            dict(age=25, employment_income=8400)
+            | dict(weekly_hours_worked=32, weeks_worked=weeks),
+            dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
+            **PARENT,
+        )
+        inputs = household_facts_v2.engine_inputs(h)
+        sim = Simulation(situation=situation(h, inputs, system.variables))
+        found = values(h, NAMES_OF_TWO, sim)
+        return found["tanf"], found["snap"]
+
+    (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
+    # Child care of 200.00 a month counts in full or up to 100.00.
+    assert more_tanf - tanf == pytest.approx(12 * 100)
+    # SNAP falls by 30 percent of the cash aid.
+    assert snap - less_snap == pytest.approx(12 * 30, abs=12)

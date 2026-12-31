@@ -257,6 +257,9 @@ def test_rent(aid):
         (RENT, dict(age=33, is_blind=True), 7, 1),
         ({}, dict(age=33), 7, 1),
         ({}, dict(age=33), 19, 0),
+        (OWN, dict(age=33), 7, 1),
+        (OWN | dict(real_estate_taxes=600), dict(age=33), 7, 0),
+        (OWN | dict(homeowners_insurance=900), dict(age=33), 7, 0),
     ],
 )
 def test_wyoming(facts, first, child, count):
