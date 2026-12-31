@@ -479,11 +479,12 @@ def _fit(f):
     ]
     owned = sum(owned) == 1 and not f(investment.OWN)
     own = any(f(k) for k in work.SELF_EMPLOYED) or f(investment.WORKS)
+    own = own or f(investment.SHAREHOLDER)
     teacher = f("age") >= 21 and hours >= 35 and weeks >= 36 and not f(work.TIPS)
     driver = work.JOB in f and f(work.JOB) == "taxi driver"
     exempt = driver or (teacher and f(work.SCHOOL))
     for key, fits in {
-        work.EXTRA: pay and hours > 40 and not exempt,
+        work.EXTRA: pay and hours > 40 and not (exempt or own or f(work.TIPS)),
         work.TOOLS: pay and not (teacher and f(work.SCHOOL)),
         work.SCHOOL: pay and teacher,
         investment.WAGES: owned,

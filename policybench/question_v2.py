@@ -28,7 +28,8 @@ CONVENTIONS = (
     "published by then, use the newest one that was.",
     # Printed tables go by steps of income, for the federal earned income credit too.
     "Work out income tax and credits from the rates, brackets and formulas, to the "
-    "cent, and not from a printed table.",
+    "cent, and not from a printed table. Round on the way only where the rules of a "
+    "tax or credit do.",
     "Give amounts of money for the whole year, in dollars.",
     "Taxes and credits are the total of every return that the people in this home "
     "file. Leave out a return of somebody's dependent. Payroll tax and self-employment "
