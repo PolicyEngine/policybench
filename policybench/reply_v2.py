@@ -6,6 +6,7 @@ told to make one.
 """
 
 import json
+import math
 
 EXAMPLE = {"name_of_an_answer": {"explanation": "3 visits at $12 each.", "value": 36}}
 INSTRUCTIONS = (
@@ -14,7 +15,8 @@ INSTRUCTIONS = (
     "key holds an `explanation` and then a `value`. The explanation says how you got "
     "to the value, with the amounts that it rests on: one sentence, or a few where it "
     "takes several steps. The value is the number that the explanation comes to, "
-    f"without a dollar sign, commas or words. The form is {json.dumps(EXAMPLE)}."
+    "without quotation marks, a dollar sign, commas or words. "
+    f"The form is {json.dumps(EXAMPLE)}."
 )
 
 
@@ -22,8 +24,10 @@ def _has_number(answer) -> bool:
     value = answer.get("value") if isinstance(answer, dict) else None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
-    # An integer can be too long for a float.
-    return abs(value) < 10**15
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # An integer that is too long for a float.
+        return False
 
 
 def missing(reply, keys) -> list[str]:
@@ -34,14 +38,15 @@ def missing(reply, keys) -> list[str]:
 
 
 def unexplained(reply, keys) -> list[str]:
-    """The keys with a number and no explanation. They count, and they're reported."""
+    """The keys with a number and no word or digit beside it. They count, and they're
+    reported. Whether a text such as "N/A" explains anything isn't looked at."""
 
-    def explained(answer):
+    def has_text(answer):
         words = answer.get("explanation")
         return isinstance(words, str) and any(map(str.isalnum, words))
 
     gone = missing(reply, keys)
-    return [key for key in keys if key not in gone and not explained(reply[key])]
+    return [key for key in keys if key not in gone and not has_text(reply[key])]
 
 
 def again(keys) -> str:
