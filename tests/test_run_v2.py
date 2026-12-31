@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from contextlib import nullcontext
 from dataclasses import replace
 from unittest.mock import Mock
 
@@ -425,31 +426,42 @@ def test_v2_disk_full(stage, tmp_path, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(owner, method, fault)
-        with pytest.raises(OSError, match="disk full"):
+        # A second write at once can find room.
+        with nullcontext() if stage == "write_text" else pytest.raises(OSError):
             runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     assert row["answers"] == ALL and send.call_count == 1
 
 
-def test_v2_disk_stays_full(tmp_path, monkeypatch):
-    """The reply is written when there is room again, and nobody pays twice."""
+@pytest.mark.parametrize("sent", [False, True])
+def test_v2_disk_stays_full(tmp_path, monkeypatch, sent):
+    """The run waits for room, before a request and with a reply, and goes on. The log
+    may be on the full disk too."""
     original = runner.Path.write_text
     send = Mock(return_value=chat(ALL))
     waits = []
 
     def fault(self, *args, **kwargs):
-        if send.called and len(waits) < 3:
+        if send.called == sent and len(waits) < 3:
             raise OSError(28, "disk full")
         return original(self, *args, **kwargs)
 
     with monkeypatch.context() as patch:
         patch.setattr(runner.Path, "write_text", fault)
         patch.setattr(runner.time, "sleep", waits.append)
-        with pytest.raises(OSError, match="disk full"):
-            runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+        patch.setattr("builtins.print", Mock(side_effect=OSError(28, "disk full")))
+        (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     assert waits == [60] * 3
-    (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
     assert row["done"] and row["answers"] == ALL and send.call_count == 1
+    assert saved(tmp_path)["done"]
+
+
+def test_v2_disk_breaks(tmp_path, monkeypatch):
+    fault = Mock(side_effect=OSError(5, "broken disk"))
+    monkeypatch.setattr(runner.Path, "write_text", fault)
+    with pytest.raises(OSError, match="broken disk"):
+        runner.run([QUESTION], [CHAT], tmp_path, Mock(), 100)
+    assert fault.call_count == 2
 
 
 def test_v2_finder(tmp_path):
@@ -548,6 +560,7 @@ def test_v2_thinking_in_a_filtered_reply():
 @pytest.mark.parametrize(
     "model, rate",
     [("gemini-4-carbon", 20), ("gemini-4-argon", 20), ("gemini-3.8-flash", 7.5)]
+    + [("gemini-3.7-flash", 7.5)]
     + [("gemini-4-neon", 15)],
 )
 def test_v2_gemini_prices(model, rate):
@@ -555,6 +568,8 @@ def test_v2_gemini_prices(model, rate):
     usage = dict(prompt_tokens=9000, completion_tokens=20_000, total_tokens=29_000)
     row = runner.ask(QUESTION, model, Mock(return_value=chat(ALL) | {"usage": usage}))
     assert row["spent"] == pytest.approx((9000 * rate / 5 + 20_000 * rate) / 1e6)
+    meta = row["calls"][0]["usage"]
+    assert meta["estimated_cost_usd"] == meta["total_cost_usd"] == row["spent"]
     budget = completion_budget_from_kwargs(row["request"])
     assert row["calls"][0]["reserved"] > budget * rate / 1e6
 
@@ -567,6 +582,23 @@ def test_v2_refused(status, spent):
     assert row["failed"] and not row["done"]
     assert row["spent"] == round(row["calls"][0]["reserved"] * spent, 12)
     assert row["includes_reserves"] == bool(spent)
+
+
+def test_v2_a_broken_reply_with_the_words_of_a_rate_limit(monkeypatch):
+    """litellm goes by the text, and the error behind its own has status 200."""
+    monkeypatch.setattr(v1, "MAX_ATTEMPTS", 1)
+
+    def send(**req):
+        try:
+            error = ValueError("cut")
+            error.status_code = 200
+            raise error
+        except ValueError:
+            raise v1.litellm.RateLimitError("", llm_provider="xai", model=CHAT)
+
+    row = runner.ask(QUESTION, CHAT, send)
+    assert row["includes_reserves"]
+    assert row["spent"] == round(row["calls"][0]["reserved"], 12) > 0
 
 
 def test_v2_rate_limit(monkeypatch):
@@ -585,11 +617,20 @@ def test_v2_rate_limit(monkeypatch):
 def test_v2_a_reply_that_says_it_failed(monkeypatch, code, finish):
     """A failure that passes goes again like HTTP 500. It isn't an empty answer."""
     monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
-    failed = dict(status="failed", error=dict(code=code, message="x"), output=[])
+    cause = dict(status="failed", error=dict(code=code, message="x"))
+    failed = cause | dict(output=[])
     row = runner.ask(QUESTION, GPT, Mock(side_effect=[failed, response(ALL)]))
     assert row["calls"][0]["finish"] == finish and row["answers"] == ALL
     row = runner.ask(QUESTION, GPT, Mock(return_value=failed))
     assert row.get("failed") == ("failed" if finish == "failed" else None)
+    if finish == "empty":
+        # What it says counts, and nobody buys it again.
+        row = runner.ask(QUESTION, GPT, Mock(return_value=response(ALL) | cause))
+        assert row["done"] and row["answers"] == ALL and len(row["calls"]) == 1
+
+
+def test_v2_an_error_that_is_no_object():
+    assert not runner.passing_failure(dict(status="failed", error="server_error"))
 
 
 @pytest.mark.parametrize("version", ["gemini-somebody-else", None])
@@ -629,6 +670,16 @@ def test_v2_grok(tokens, factor):
     raw = chat(ALL) | {"usage": USAGE | {"prompt_tokens": tokens}}
     row = runner.ask(QUESTION, model, Mock(return_value=raw))
     assert row["spent"] == factor * (2 * tokens + 60) / 1e6
+
+
+@pytest.mark.parametrize("tokens, factor", [(100_000, 1), (100_001, 5)])
+def test_v2_haiku(tokens, factor):
+    """https://platform.claude.com/docs/en/about-claude/pricing: $0.50 and $2.50 a
+    million where the prompt has more than 100,000 tokens."""
+    usage = dict(prompt_tokens=tokens, completion_tokens=1000)
+    raw = chat(ALL) | {"usage": usage, "model": "claude-haiku-5-5"}
+    row = runner.ask(QUESTION, "claude-haiku-5.5", Mock(return_value=raw))
+    assert row["spent"] == pytest.approx(factor * (0.1 * tokens + 500) / 1e6)
 
 
 def test_v2_accept_name(tmp_path, monkeypatch):
