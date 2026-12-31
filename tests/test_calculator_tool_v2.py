@@ -28,14 +28,14 @@ def test_fingerprint(monkeypatch, tmp_path):
             if isinstance(node, ast.ImportFrom) and node.level == 1:
                 todo += [node.module] if node.module else [a.name for a in node.names]
     assert {f"{module}.py" for module in seen} <= names
+    before = tool.identity()
+    assert before == tool.CALCULATOR.version
+    assert before.startswith("policyengine-us ")
     changed = tmp_path / "answers_v2.py"
     changed.write_text("# another rule")
-    before = tool.identity()
     files = [changed if p.name == changed.name else p for p in tool.FILES]
     monkeypatch.setattr(tool, "FILES", files)
     assert tool.identity() != before
-    assert before == tool.CALCULATOR.version
-    assert before.startswith("policyengine-us ")
 
 
 def test_a_calculator_that_does_not_answer(monkeypatch, tmp_path):
