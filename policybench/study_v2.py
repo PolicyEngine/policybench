@@ -332,6 +332,9 @@ def _run(
         except ValueError as exc:
             raise ValueError(f"{model} {key['home']} {arm}: {exc}") from exc
         check_answers(record, allowed, key)
+        # Only what was refused before goes out right after the test. Whoever waited
+        # may have slept for an hour in between.
+        tested = tested and previous.get("state") == "stopped"
         state, reason = outcome(record, 0 if testing else waits[job], tested)
         cost = record["spent"]
         if testing:
@@ -343,7 +346,8 @@ def _run(
                 for c in record["calls"]
                 if not c.get("retry") and not c.get("error", "").startswith("HTTP")
             )
-        tested = testing and state == "done"
+        # A test that an earlier start saved and didn't log is an old one.
+        tested = testing and state == "done" and record["calls"][-1]["started"] >= begun
         stamp = now()
         event = dict(
             key,
