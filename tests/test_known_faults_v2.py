@@ -410,6 +410,19 @@ def test_hi_snap_heating_cooling():
     checked(renter("HI", 150000, PUPIL))
 
 
+def test_tanf_after_the_first_month():
+    """Texas leaves out 90% of a recipient's pay above $120, and a third of an
+    applicant's."""
+    sim = checked(renter("TX", 3000, PUPIL), "tanf_recipient")
+    january, december = (
+        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    )
+    assert january == december > 0
+    # Without pay the two rules are one, and without the aid nobody is a recipient.
+    checked(renter("TX", 0, PUPIL))
+    checked(renter("TX", 90000, PUPIL))
+
+
 def test_mn_mfip_food_part():
     names = "mn_mfip_food_part", "snap_uneven_cash_aid"
     sim = checked(renter("MN", 0, PUPIL), *names)
