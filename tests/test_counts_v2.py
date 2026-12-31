@@ -109,7 +109,8 @@ def test_a_conversation_without_a_reply():
 
 
 def test_claude_reports():
-    row, _ = conversation(CLAUDE, [reply(CLAUDE, search(CLAUDE)), answer(CLAUDE)])
+    paused = reply(CLAUDE, search(CLAUDE), "pause_turn")
+    row, _ = conversation(CLAUDE, [paused, answer(CLAUDE)])
     first = row["calls"][0]["raw"]
     for one in row["calls"]:
         one["raw"]["usage"]["output_tokens_details"] = dict(thinking_tokens=7)
