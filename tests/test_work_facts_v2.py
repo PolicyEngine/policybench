@@ -100,7 +100,6 @@ def test_teacher():
             JOB,
             educator_expense=410,
             salt_refund_income=120,
-            unreimbursed_business_employee_expenses=70,
         )
     )
     assert not check(h)
@@ -110,11 +109,18 @@ def test_teacher():
         "In 2026 Iris received a $120 refund of 2025 income tax from the state "
         "where the home is.",
         "Iris listed deductions one by one for 2025 and deducted that tax in full.",
-        "Iris spent $70 on tools and supplies required by Iris's employer, with no "
-        "repayment from the employer.",
         "Iris teaches full time in a public elementary school and spent $410 on "
         "classroom supplies without reimbursement.",
     ]
+
+
+def test_tools():
+    h = home(dict(JOB, unreimbursed_business_employee_expenses=70))
+    assert not check(h)
+    assert work.sentences(h, NAMES)[-1] == (
+        "Iris spent $70 on tools and supplies required by Iris's employer, with no "
+        "repayment from the employer."
+    )
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
@@ -140,6 +146,8 @@ def test_amounts(amounts):
     row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
     if row[work.TIPS]:
         row.update({work.JOB: "bartender", work.SCHOOL: 0})
+    if row[work.SCHOOL]:
+        row[work.TOOLS] = 0
     if not row[work.PAY]:
         row[work.TOOLS] = row[work.SCHOOL] = 0
     h = home(row)
@@ -204,6 +212,7 @@ def test_missing(spec):
         (dict(JOB, age=14), "too young"),
         (dict(JOB, age=15), work.HOURS),
         (dict(JOB, **TIPS, educator_expense=1), "teaches"),
+        (dict(JOB, educator_expense=1) | {work.TOOLS: 1}, work.TOOLS),
         (dict(JOB, traditional_401k_contributions=50001), work.PAY),
         *(
             (dict(JOB, educator_expense=1) | change, work.SCHOOL)

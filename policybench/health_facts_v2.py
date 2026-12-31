@@ -101,8 +101,19 @@ ALWAYS = (
             "is_in_medicaid_community_engagement_treatment_program",
             "is_incarcerated",
             "was_recently_incarcerated_for_medicaid_ce",
+            "is_medically_frail_or_has_special_medical_needs_for_medicaid_ce",
+            "is_medicaid_community_engagement_seasonal_worker",
         )
-        | {("person", "current_pregnancies"): 0},
+        | {
+            ("person", "current_pregnancies"): 0,
+            ("person", "medicaid_community_engagement_six_month_average_income"): 0.0,
+            ("person", "medicaid_community_engagement_community_service_hours"): 0.0,
+            # `_waits` leaves out whoever's hours at college could decide.
+            (
+                "person",
+                "medicaid_community_engagement_less_than_half_time_education_hours",
+            ): 0.0,
+        },
     ),
 )
 # They ask new applicants for Medicaid to work from 2026, a year before the country. The

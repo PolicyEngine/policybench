@@ -4,6 +4,7 @@ from .fact_spec_v2 import (
     SELF_EMPLOYED,
     FactSpec,
     Key,
+    Settled,
     Value,
     listed,
     missing,
@@ -66,7 +67,8 @@ FACTS: tuple[FactSpec, ...] = (
     # Only for somebody on Medicare, after any help from the state.
     FactSpec(MEDICARE, "person", "money", "USD", "year", 0, cents=True),
 )
-ALWAYS = ()
+# A plan is health insurance. Nobody has any for long-term care.
+ALWAYS = (Settled("", {("person", "long_term_health_insurance_premiums"): 0.0}),)
 RESIDUAL = "other_health_insurance_premiums"
 COMPONENT = "health_insurance_premiums_without_medicare_part_b"
 INPUTS = tuple(
