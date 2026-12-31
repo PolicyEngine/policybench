@@ -80,7 +80,8 @@ def checked(h, *faults):
 
 def test_ok_stc():
     h = renter("OK", 0, PUPIL)
-    sim = checked(h, "ok_stc")
+    # A family with cash aid doesn't get the credit.
+    sim = checked(h, "ok_stc", "tanf_recipient")
     assert sim.calculate("tanf", 2026)[0] == 2700.0000
     assert sim.calculate("ok_stc", 2026)[0] == 2 * 40.0000
     assert 40.0000 * 2 * (sim.calculate("tanf", 2026)[0] == 0) == 0.0000
@@ -408,6 +409,20 @@ def test_hi_snap_heating_cooling():
     sim = checked(renter("HI", 36000, PUPIL), "hi_snap_heating_cooling")
     assert sim.calculate("snap_utility_allowance", "2026-12")[0] == 0
     checked(renter("HI", 150000, PUPIL))
+
+
+def test_tanf_after_the_first_month():
+    """Texas leaves out 90% of a recipient's pay above $120, and a third of an
+    applicant's."""
+    faults = "tanf_recipient", "snap_uneven_cash_aid"
+    sim = checked(renter("TX", 3000, PUPIL), *faults)
+    january, december = (
+        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    )
+    assert january == december > 0
+    # Without pay the two rules are one, and without the aid nobody is a recipient.
+    checked(renter("TX", 0, PUPIL), "snap_uneven_cash_aid")
+    checked(renter("TX", 90000, PUPIL))
 
 
 def test_mn_mfip_food_part():
