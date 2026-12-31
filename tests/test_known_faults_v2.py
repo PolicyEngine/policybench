@@ -77,7 +77,7 @@ def test_ok_stc():
     assert sim.calculate("ok_stc", 2026)[0] == 2 * 40.0000
     assert 40.0000 * 2 * (sim.calculate("tanf", 2026)[0] == 0) == 0.0000
     with pytest.raises(KnownFault, match="ok_stc"):
-        key(h, NAMES, sim)
+        key(h, NAMES)
     checked(renter("OK", 40000, PUPIL))
 
 
@@ -165,14 +165,11 @@ def test_tn_tenncare_before_school(wages, faults):
     checked(renter("TN", wages, dict(age=3, relation="child")), *faults)
 
 
-def test_known_amounts_only():
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
-
-    h = renter("CO", 50000)
-    sim = Simulation(situation=situation(h, engine_inputs(h), system.variables))
-    with pytest.raises(ValueError, match="published amounts"):
-        key(h, NAMES, sim)
+def test_local_income_tax_deduction():
+    given = dict(charitable_cash_donations=30000)
+    checked(renter("CO", 90000, **given), "local_income_tax_deduction")
+    checked(renter("TX", 90000, **given))
+    checked(renter("CO", 90000))
 
 
 def test_ny_tanf():

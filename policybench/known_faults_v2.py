@@ -9,7 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from math import ceil
 
+from .answers_v2 import ANSWERS
 from .fact_spec_v2 import person_facts, unit_facts, units
+
+NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
 
 
 @dataclass(frozen=True)
@@ -291,6 +294,10 @@ def _uneven_cash_aid(h, sim):
     return max(grants) - min(grants) > 0.005
 
 
+def _itemizes(h, sim):
+    return bool(sim.calculate("tax_unit_itemizes", h.year).any())
+
+
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
 FAULTS = (
     Fault(
@@ -394,6 +401,13 @@ FAULTS = (
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
         "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
         _uneven_cash_aid,
+    ),
+    Fault(
+        "local_income_tax_deduction",
+        NO_LOCAL_TAX,
+        "An itemizer deducts local income taxes, which the engine lacks here.",
+        "irs/income/taxable_income/deductions/itemizing/salt_deduction.py",
+        _itemizes,
     ),
 )
 
