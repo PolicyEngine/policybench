@@ -124,7 +124,7 @@ def errors(calls):
     return found
 
 
-def outcome(record, waits):
+def outcome(record, waits, tested):
     if record.get("done"):
         return "done", None
     since = errors(record["calls"])
@@ -136,9 +136,10 @@ def outcome(record, waits):
     if since[0] == arms_v2.FULL:
         return "failed", since[0]
     if not record["calls"][-1]["retry"]:
-        # Somebody has to look. A new start first tries a made-up home, so the second
-        # time it isn't the account.
-        return ("failed", "request") if since.count(since[0]) > 1 else ("stopped", None)
+        # Somebody has to look. A new start first tries a made-up home. If that goes
+        # well and the same refusal comes right after it, it isn't the account.
+        own = tested and since.count(since[0]) > 1
+        return ("failed", "request") if own else ("stopped", None)
     return ("failed", "provider") if waits >= 3 else ("waiting", None)
 
 
@@ -305,6 +306,7 @@ def _run(
     charged += sum(cost for _, cost, _ in spending(probe_folder))
     if not math.isfinite(limit) or limit < charged + probe_cost:
         raise ValueError("Dollar limit is below spending or invalid")
+    tested = False  # Whether a good test came just before.
     while any(latest.get(job, {}).get("state") not in ENDED for job in jobs):
         testing = paused is not None
         if testing:
@@ -330,13 +332,18 @@ def _run(
         except ValueError as exc:
             raise ValueError(f"{model} {key['home']} {arm}: {exc}") from exc
         check_answers(record, allowed, key)
-        state, reason = outcome(record, 0 if testing else waits[job])
+        state, reason = outcome(record, 0 if testing else waits[job], tested)
         cost = record["spent"]
         if testing:
             if state == "done" and not record["answers"]:
                 state, reason = "failed", "no answer"
-            # The company says itself that it didn't answer these.
-            cost = sum(runner._charge(c) for c in record["calls"] if not c.get("retry"))
+            # The company says itself that it didn't answer the others.
+            cost = sum(
+                runner._charge(c)
+                for c in record["calls"]
+                if not c.get("retry") and not c.get("error", "").startswith("HTTP")
+            )
+        tested = testing and state == "done"
         stamp = now()
         event = dict(
             key,

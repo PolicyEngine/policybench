@@ -152,6 +152,8 @@ def test_a_new_start_sends_again(args, model, code):
     events = log(args)
     assert [e["state"] for e in events] == ["stopped"] * 5 + ["done"] * 3
     assert [e["probe"] for e in events] == [False] + [True] * 5 + [False] * 2
+    # A refused test bought nothing, however often somebody starts.
+    assert not any(e["spent"] for e in events[1:5])
     assert args["now"]() == 0
 
 
@@ -169,6 +171,20 @@ def test_a_request_that_a_company_refuses_twice(args, code):
         ("done", None),
     ]
     assert send.call_count == 4
+
+
+def test_an_account_that_goes_out_twice(args):
+    """A refusal that doesn't come right after a good test can be the account again."""
+    good = answer(GPT)
+    replies = [http(401), good, http(503), good, http(401), good, good]
+    send = Mock(side_effect=replies)
+    for _ in range(2):
+        with pytest.raises(ValueError, match="HTTP 401"):
+            study.run(**args, send=send, stop_after=1)
+    study.run(**args, send=send, stop_after=1)
+    states = "stopped done waiting done stopped done done".split()
+    assert [e["state"] for e in log(args)] == states
+    assert send.call_count == len(replies)
 
 
 def test_a_question_that_is_too_long(args):

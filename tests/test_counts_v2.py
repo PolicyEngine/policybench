@@ -143,6 +143,16 @@ def test_searches_of_an_empty_reply_dont_count(model):
         assert counts_v2.counts(row)["searches_limit"] is reached
 
 
+def test_a_request_that_is_lost_after_an_empty_reply():
+    """The same request went out again, although no reply came."""
+    row, _ = conversation(GPT, [reply(GPT, []), answer(GPT)])
+    empty, last = row["calls"]
+    empty["usage"]["searches"] = 50
+    lost = dict(request=last["request"], error="unknown", detail="ReadTimeout")
+    row["calls"] = [empty, dict(lost, reserved=1)]
+    assert counts_v2.counts(row)["searches_limit"] is False
+
+
 def test_state(tmp_path, monkeypatch):
     row, _ = conversation(GPT, [answer(GPT)])
     folder = tmp_path / GPT / "records"

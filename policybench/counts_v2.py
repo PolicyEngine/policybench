@@ -56,10 +56,14 @@ def searched(call):
     return call.get("usage", {}).get("searches")
 
 
-def kept(replies):
-    """Without an empty reply, after which the same request went out again."""
-    after = [c["request"] for c in replies[1:]] + [None]
-    return [c for c, following in zip(replies, after) if c["request"] != following]
+def kept(calls):
+    """The replies without an empty one, after which the same request went out again."""
+    after = [c["request"] for c in calls[1:]] + [None]
+    return [
+        c
+        for c, following in zip(calls, after)
+        if "raw" in c and "error" not in c and c["request"] != following
+    ]
 
 
 def most_in_a_turn(replies):
@@ -131,7 +135,7 @@ def counts(record, order=None):
         api = arms_v2.OpenAI
     # Google has no limit, and OpenAI's holds for the conversation.
     if api is not arms_v2.Google and searches is not None:
-        used = kept(replies)
+        used = kept(calls)
         if api is arms_v2.Anthropic:
             used = most_in_a_turn(used)
         else:
