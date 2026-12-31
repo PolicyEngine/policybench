@@ -737,6 +737,16 @@ def test_crumbs_that_no_column_has():
     assert people["2"]["pre_subsidy_childcare_expenses"] == 0
 
 
+def test_two_cars_worth_less_than_a_loan():
+    """Each is worth half, so neither is a new car that somebody owes $5,000 on."""
+    data = rows()
+    data["household"].update(household_vehicles_owned=2, household_vehicles_value=9000)
+    data["household"].update(auto_loan_balance=5000, auto_loan_interest=300)
+    for seed in range(20):
+        people = person_facts(record(data, A, random.Random(seed)))
+        assert people["1"]["car_loan"] == "used"
+
+
 def test_a_car_worth_less_than_its_loan():
     data = rows()
     data["household"].update(household_vehicles_owned=1, household_vehicles_value=1500)
@@ -1175,9 +1185,17 @@ def test_amounts_that_other_facts_rule_out():
     _, people = complete(
         rows(person(**WAGES | dict(weekly_hours_worked_before_lsr=45), **imputed))
     )
-    assert people["1"]["fsla_overtime_premium"] == 300
+    assert people["1"]["fsla_overtime_premium"] == 0
     assert people["1"]["educator_expense"] == 50
     assert people["1"]["unreimbursed_business_employee_expenses"] == 0
+    # Federal law on overtime covers most other jobs, but no taxi company's drivers.
+    long = WAGES | dict(weekly_hours_worked_before_lsr=45, fsla_overtime_premium=300)
+    _, people = complete(rows(person(**long)))
+    assert people["1"]["fsla_overtime_premium"] == 300
+    for code, extra in ((work.TIPPED["taxi driver"], 0), (work.TIPPED["barista"], 300)):
+        driver = {work.TIPS: 700, work.CODE: code}
+        _, people = complete(rows(person(**long, **driver)))
+        assert people["1"]["fsla_overtime_premium"] == extra
     # The text gives a person one employer, and one business its wages and property.
     _, people = complete(rows(person(**WAGES, **imputed, tip_income=700)))
     assert people["1"]["educator_expense"] == 0

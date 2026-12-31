@@ -65,7 +65,8 @@ def test_new_car():
     h = home({**LOAN, STUDENT: 750, "charitable_cash_donations": 30}, **CAR)
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "The household owns one car or truck worth $21,000 in all.",
+        "The household owns one car or truck worth $21,000. It is used for everyday "
+        "trips.",
         "Iris gave $30 in money to charity.",
         "Iris paid $750 in student loan interest.",
         "Iris bought a new car in 2025 for personal use.",
@@ -85,7 +86,8 @@ def test_property():
     )
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "The household owns 2 cars or trucks worth $30,200 in all.",
+        "The household owns 2 cars or trucks of equal value, worth $30,200 in all. "
+        "They are used for everyday trips.",
         "The household's other real estate without tenants is worth $48,000 "
         "after debts.",
         "The household's other real estate with tenants is worth $65,000 after debts.",

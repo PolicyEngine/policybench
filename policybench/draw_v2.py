@@ -17,7 +17,7 @@ from . import retirement_facts_v2 as retirement
 from . import work_facts_v2 as work
 from .fact_spec_v2 import units
 from .household_facts_v2 import FACTS, STATES, Fact, Household, check
-from .spending_facts_v2 import PAYS, VALUE
+from .spending_facts_v2 import COUNT, PAYS, VALUE
 
 ASSUMPTIONS = Path(__file__).with_name("home_assumptions_v2.json")
 STATE = {getattr(states, state).fips: state for state in STATES}
@@ -480,8 +480,10 @@ def _fit(f):
     owned = sum(owned) == 1 and not f(investment.OWN)
     own = any(f(k) for k in work.SELF_EMPLOYED) or f(investment.WORKS)
     teacher = f("age") >= 21 and hours >= 35 and weeks >= 36 and not f(work.TIPS)
+    driver = work.JOB in f and f(work.JOB) == "taxi driver"
+    exempt = driver or (teacher and f(work.SCHOOL))
     for key, fits in {
-        work.EXTRA: pay and hours > 40,
+        work.EXTRA: pay and hours > 40 and not exempt,
         work.TOOLS: pay and not (teacher and f(work.SCHOOL)),
         work.SCHOOL: pay and teacher,
         investment.WAGES: owned,
@@ -847,8 +849,9 @@ def _record(rows, a, rng):
                 amount, "split SPM childcare among claimed children under 13"
             )
         if owed := f("auto_loan_balance"):
-            # A new car is worth what somebody owes on it.
-            new = rng.random() < a["new_car"] and home(VALUE) >= owed
+            # A new car is worth what somebody owes on it, and all have the same value.
+            each = home(VALUE) / max(home(COUNT), 1)
+            new = rng.random() < a["new_car"] and each >= owed
             f["car_loan"] = _assume("new" if new else "used", "car age draw")
     deposits = {
         p: _worth(returns[m].get("health_savings_account_ald", 0))

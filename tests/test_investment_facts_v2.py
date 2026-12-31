@@ -98,7 +98,8 @@ def test_sentences_that_close_a_gap():
     assert "paid or withheld state or city" in settled(
         partnership_income=9, partnership_activity="printing"
     )
-    assert "bought through a broker" in settled(long_term_capital_gains=9)
+    sold = settled(long_term_capital_gains=9)
+    assert "bought through a broker" in sold and "trade on a stock exchange" in sold
     assert "borrowed money to invest" in settled(qualified_dividend_income=9)
     assert "tax to another country" in settled(qualified_dividend_income=9)
     assert "bonus depreciation" in settled(rental_income=9)
@@ -109,7 +110,8 @@ def test_prize():
     prize = "a prize in a cooking contest"
     h = home(row(miscellaneous_income=20, miscellaneous_income_source=prize))
     assert not check(h)
-    assert sentences(h, NAMES) == [f"Ada received $20 from {prize}."]
+    line = f"Ada received $20 from {prize}, which had nothing to do with work."
+    assert sentences(h, NAMES) == [line]
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in topic.FACTS])

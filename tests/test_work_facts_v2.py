@@ -18,6 +18,7 @@ NAMES = {"a": "Iris", "b": "Ben"}
 JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
 TIPS = dict(tip_income=6000, tipped_occupation="bartender")
 PAID = dict(unemployment_compensation=5200)
+LONG = JOB | dict(weekly_hours_worked=45, fsla_overtime_premium=1)
 
 
 def check(h):
@@ -147,7 +148,7 @@ def test_amounts(amounts):
     if row[work.TIPS]:
         row.update({work.JOB: "bartender", work.SCHOOL: 0})
     if row[work.SCHOOL]:
-        row[work.TOOLS] = 0
+        row[work.TOOLS] = row[work.EXTRA] = 0
     if not row[work.PAY]:
         row[work.TOOLS] = row[work.SCHOOL] = 0
     h = home(row)
@@ -191,6 +192,8 @@ def test_missing(spec):
         (dict(JOB, weeks_unemployed=1), work.LOOKING),
         (PAID, work.LOOKING),
         (dict(JOB, fsla_overtime_premium=1), work.EXTRA),
+        (dict(LONG, educator_expense=1), work.EXTRA),
+        (LONG | TIPS | {work.JOB: "taxi driver"}, work.EXTRA),
         ({work.SCHOOL: 1}, work.SCHOOL),
         ({work.TOOLS: 1}, work.TOOLS),
         ({work.HOURLY: True}, work.HOURLY),

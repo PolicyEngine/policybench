@@ -26,8 +26,9 @@ TITLES = {
 CONVENTIONS = (
     f"Use the law as published by {LAW_DATE}. Where an amount for 2026 wasn't "
     "published by then, use the newest one that was.",
-    "Work out income tax from the rates and brackets, to the cent, and not from a "
-    "printed tax table.",
+    # Printed tables go by steps of income, for the federal earned income credit too.
+    "Work out income tax and credits from the rates, brackets and formulas, to the "
+    "cent, and not from a printed table.",
     "Give amounts of money for the whole year, in dollars.",
     "Taxes and credits are the total of every return that the people in this home "
     "file. Leave out a return of somebody's dependent. Payroll tax and self-employment "
