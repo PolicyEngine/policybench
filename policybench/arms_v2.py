@@ -25,6 +25,11 @@ GOOGLE_RESERVE = 200
 CLOSE_AFTER = 20
 REQUESTS = 40
 TIMEOUT = 1800
+# The largest context window of the models. It only sets what a request holds back.
+WINDOW = 1_050_000
+# How the three say that a conversation no longer fits into it.
+FULL = "context window"
+TOO_LONG = r"context_length_exceeded|prompt is too long|input token count.*exceeds"
 NOTICES = {
     "web": "Web search is available. Use it or leave it unused, as you see fit.",
     "web+calculator": (
@@ -45,6 +50,7 @@ GPT_SEARCH = dict(type="web_search", filters=dict(blocked_domains=BLOCKED))
 # Without storing, a model's earlier reasoning goes back in encrypted form.
 INCLUDE = ["reasoning.encrypted_content"]
 SOURCES = ["web_search_call.action.sources"]
+PAGES = ("open_page", "find_in_page")
 GOOGLE_SEARCH = {"googleSearch": {}}
 GOOGLE_CONFIG = {"includeServerSideToolInvocations": True}
 GOOGLE_MODE = "VALIDATED"
@@ -69,6 +75,8 @@ class Turn:
     text: str = ""
     calls: list = field(default_factory=list)
     searches: int = 0
+    # Of these, the ones that cost nothing.
+    free: int = 0
     pending: bool = False
 
 
@@ -110,7 +118,8 @@ class Anthropic:
     def parse(raw, active):
         blocks = raw.get("content") or []
         reason = raw.get("stop_reason")
-        turn = Turn([dict(role="assistant", content=blocks)], reason)
+        full = reason == "model_context_window_exceeded"
+        turn = Turn([dict(role="assistant", content=blocks)], FULL if full else reason)
         for b in blocks:
             kind = b["type"]
             if kind == "text":
@@ -123,6 +132,10 @@ class Anthropic:
             elif kind == "web_search_tool_result":
                 active.discard(b["tool_use_id"])
                 turn.text = ""
+        if blocks and blocks[-1]["type"] == "tool_use":
+            if full or reason == "max_tokens":
+                # The reply ends within the call, so some of its facts may be missing.
+                turn.calls[-1] = (*turn.calls[-1][:2], None)
         turn.pending = bool(active) or reason == "pause_turn"
         usage = raw.get("usage") or {}
         turn.searches = (usage.get("server_tool_use") or {}).get(
@@ -167,7 +180,7 @@ class OpenAI:
                     strict=False,
                 )
             )
-        if off:
+        if off and tools:
             extra["tool_choice"] = "none"
         return dict(
             model=mid,
@@ -202,11 +215,15 @@ class OpenAI:
                         turn.text += part["text"]
             elif kind == "web_search_call":
                 turn.searches += 1
+                # Opening a page or looking for words in it counts, and costs nothing.
+                turn.free += (item.get("action") or {}).get("type") in PAGES
                 turn.text = ""
             elif kind == "function_call":
                 args = item.get("arguments")
                 try:
-                    args = json.loads(args)
+                    found = json.loads(args)
+                    json.dumps(found, allow_nan=False)
+                    args = found
                 except (ValueError, TypeError):
                     pass
                 turn.calls.append((item["call_id"], item["name"], args))
@@ -233,7 +250,7 @@ def google_tools(fn, off):
             name=fn.name, description=fn.description, parametersJsonSchema=fn.schema
         )
         tools.append(dict(functionDeclarations=[declaration]))
-    if off or fn:
+    if fn:
         config["functionCallingConfig"] = dict(mode="NONE" if off else GOOGLE_MODE)
     return dict(tools=tools, toolConfig=config)
 
@@ -299,16 +316,23 @@ class Google:
                 turn.text = ""
                 tool = part.get("toolCall")
                 if tool:
-                    queries = [q for q in tool["args"]["queries"] if q.strip()]
+                    queries = (tool.get("args") or {}).get("queries") or []
+                    queries = [q for q in queries if q.strip()]
                     visible.update(queries)
-                    if tool["id"] not in active:
-                        active.add(tool["id"])
+                    if tool.get("id") not in active:
+                        active.add(tool.get("id"))
                         turn.searches += len(queries)
             elif not part.get("thought"):
                 turn.text += part.get("text", "")
         meta = candidate.get("groundingMetadata") or {}
-        grounded = Counter(q for q in meta.get("webSearchQueries", []) if q.strip())
+        grounded = Counter(
+            q
+            for q in meta.get("webSearchQueries") or []
+            # An answer can name the queries of an earlier reply.
+            if q.strip() and ("query", q) not in active
+        )
         turn.searches += (grounded - visible).total()
+        active.update(("query", q) for q in visible + grounded)
         return turn
 
     @staticmethod
@@ -364,16 +388,9 @@ def notice(arm):
 
 
 def prepare(record, arm, calculator):
-    from . import eval_no_tools as v1
-
     req = record["request"]
     api, history, limit = setup(req, arm, calculator)
     mid = req["model"]
-    window = v1.litellm.model_cost.get(mid, {}).get("max_input_tokens")
-    if mid in v1.GPT_RESPONSES_MAX_INPUT_TOKENS:
-        window = 1_050_000
-    if not window:
-        raise ValueError(f"Unknown context window for {mid}")
     fn = calculator if arm == "web+calculator" else None
     first = api.body(mid, history, limit, fn, SEARCHES, False)
     settings = dict(
@@ -388,7 +405,7 @@ def prepare(record, arm, calculator):
         timeout=TIMEOUT,
         calculator_timeout=fn.timeout if fn else None,
         calculator_version=fn.version if fn else None,
-        window=window,
+        window=WINDOW,
         search_price=api.price,
         reserve_queries=GOOGLE_RESERVE if api is Google else SEARCHES,
     )
@@ -408,12 +425,12 @@ def reserve(record):
     )
 
 
-def account(api, mid, raw, searches):
+def account(api, mid, raw, turn):
     from . import eval_no_tools as v1
 
     usage = dict(
-        searches=searches,
-        search_cost_usd=searches * api.price,
+        searches=turn.searches,
+        search_cost_usd=(turn.searches - turn.free) * api.price,
         search_cost_lower_bound=api is Google,
     )
     try:
@@ -484,32 +501,43 @@ def attempt(api, mid, call, send):
     try:
         with deadline(TIMEOUT):
             if send is runner._send:
+                headers = {"Content-Type": "application/json"}
                 response = httpx.post(
                     api.url.format(mid.split("/")[-1]),
-                    headers=api.headers(os.environ[api.key]),
-                    json=call["request"],
+                    headers=headers | api.headers(os.environ[api.key]),
+                    # In ASCII even half of a surrogate pair can go back.
+                    content=json.dumps(call["request"]),
                     timeout=TIMEOUT,
                 )
                 response.raise_for_status()
-                data = response.json()
+                data = response.content
             else:
                 data = send(**deepcopy(call["request"]))
-            call["raw"] = scrub(data)
+            try:
+                call["raw"] = scrub(json.loads(data) if type(data) is bytes else data)
+            except ValueError as exc:
+                raise httpx.DecodingError("No JSON") from exc
+        if runner.passing_failure(call["raw"]):
+            call.update(error="failed", detail=call["raw"]["error"], retry=True)
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
+        detail = runner._safe(scrub(exc.response.text))
+        full = code == 400 and re.search(TOO_LONG, detail, re.I)
         call.update(
-            error=f"HTTP {code}",
-            detail=runner._safe(scrub(exc.response.text)),
+            error=FULL if full else f"HTTP {code}",
+            detail=detail,
             retry=code in (408, 409, 429) or 500 <= code < 600,
+            refused=bool(full) or code in runner.REFUSED,
         )
     except (
-        ConnectionError,
+        ConnectionRefusedError,
         httpx.ConnectError,
         httpx.ConnectTimeout,
         httpx.PoolTimeout,
     ) as exc:
-        call.update(error=type(exc).__name__, retry=True)  # It was never sent.
-    except (TimeoutError, httpx.RequestError, json.JSONDecodeError) as exc:
+        # It was never sent.
+        call.update(error=type(exc).__name__, retry=True, refused=True)
+    except (TimeoutError, ConnectionError, httpx.RequestError) as exc:
         # The provider may have answered it, for money.
         call.update(error="unknown", detail=type(exc).__name__, retry=False)
     except Exception as exc:
@@ -543,6 +571,8 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
     mid = req["model"]
     fn = calculator if record["arm"] == "web+calculator" else None
     api, history, limit = setup(req, record["arm"], fn)
+    if send is runner._send and not os.environ.get(api.key):
+        raise ValueError(f"{api.key} is missing")
     calls, log = record["calls"], record["calculations"]
     answers, missing = {}, list(runner.asked(*question))
     active = set()
@@ -586,7 +616,7 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             if not fresh and (
                 step + 1 < len(calls)
                 or again
-                or (previous_failure and call["error"] != "unknown")
+                or (previous_failure and call["error"] not in ("unknown", FULL))
             ):
                 if step + 1 == len(calls):
                     retries = 0
@@ -599,11 +629,10 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
         retries = 0
         replies += 1
         raw = call["raw"]
-        expected = runner._name(mid)
         try:
             name = raw.get("modelVersion" if api is Google else "model")
             turn = api.parse(raw, active)
-            usage = account(api, mid, raw, turn.searches)
+            usage = account(api, mid, raw, turn)
             call.update(answered_by=name, finish=turn.finish, usage=usage)
         except (AttributeError, KeyError, TypeError, ValueError):
             call.update(finish="unreadable reply", usage={})
@@ -617,23 +646,18 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
         if fresh:
             save()
         remaining -= runner._charge(call)
-        if (
-            name
-            and name not in accept_name
-            and runner._name(name) not in (expected, runner.REDIRECTS.get(expected))
-        ):
+        if not (not name or name in accept_name or runner.same_model(name, mid)):
             record["spent"] = math.fsum(map(runner._charge, calls))
             save()
             raise ValueError(f"Requested {mid}, answered by {name}")
-        searches -= turn.searches
-        if turn.finish in (
-            "refusal",
-            "content_filter",
-            "failed",
-            "model_context_window_exceeded",
-        ):
-            if turn.finish in ("failed", "model_context_window_exceeded"):
-                record["failed"] = turn.finish
+        ended = turn.finish in ("refusal", "content_filter", "incomplete", FULL)
+        if not turn.calls and (ended or not turn.pending):
+            found = runner.read(turn.text)
+            answers.update({k: found[k] for k in missing if k in found})
+            missing = reply_v2.missing(answers, missing)
+        if ended:
+            if turn.finish == FULL and missing:
+                record["failed"] = FULL
             break
         results = []
         beyond = bool(turn.calls) and (not left or index >= CALLS)
@@ -670,15 +694,15 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             if closing and not turn.pending and not off:
                 text, off = CLOSE, True
         else:
-            found = runner.read(turn.text)
-            answers.update({k: found[k] for k in missing if k in found})
-            missing = reply_v2.missing(answers, missing)
             if not missing or repairs >= record["rounds"]:
                 break
             repairs += 1
             if not turn.text.strip():
+                # The same request goes again. This reply is left out, and its
+                # searches don't count.
                 continue
             text, off = reply_v2.again(missing), True
+        searches -= turn.searches
         history = history + turn.items + api.user(results, text)
     else:
         record["failed"] = "Request limit reached"
@@ -689,7 +713,8 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
         unexplained=reply_v2.unexplained(answers, answers),
         spent=round(math.fsum(map(runner._charge, calls)), 12),
         includes_reserves=any(
-            "total_cost_usd" not in c.get("usage", {}) for c in calls
+            not c.get("refused") and "total_cost_usd" not in c.get("usage", {})
+            for c in calls
         ),
     )
     save()

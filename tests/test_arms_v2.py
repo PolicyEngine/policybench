@@ -1,5 +1,6 @@
 """Invented native transcripts. Never let an HTTP request leave the process."""
 
+import builtins
 import json
 import time
 from copy import deepcopy
@@ -76,7 +77,7 @@ def call(model, i, args=None):
 def search(model, i=0):
     k = f"s{i}"
     if model == GPT:
-        return [dict(type="web_search_call", id=k, action=dict(type="open_page"))]
+        return [dict(type="web_search_call", id=k, action=dict(type="search"))]
     if model == CHAT:
         return [
             dict(
@@ -334,7 +335,12 @@ def test_repair_and_truncation(model, cut):
     )
     row, b = conversation(model, [first, second, answer(model)])
     assert row["answers"] == ALL
-    check_next(model, b[0], b[1], first, [(1, dict(n=1, calculations_left=7))])
+    result = dict(n=1, calculations_left=7)
+    if model == CLAUDE and cut:
+        # Its call may lack facts, and it isn't one of the eight.
+        error = ["The arguments aren't a JSON object."]
+        result = dict(error=error, calculations_left=8)
+    check_next(model, b[0], b[1], first, [(1, result)])
     check_next(model, b[1], b[2], second, [], reply_v2.again(KEYS[:2]), 1)
 
 
@@ -632,6 +638,159 @@ def test_close_at_twenty(model):
     assert row["answers"] == ALL
 
 
+@pytest.mark.parametrize("model", MODELS)
+def test_repair_without_the_calculator(model):
+    """A mode for functions would be about none here."""
+    part = reply(model, text(model, {k: ALL[k] for k in KEYS[1:]}))
+    sent = []
+
+    def send(**body):
+        sent.append(deepcopy(body))
+        return [part, answer(model)][len(sent) - 1]
+
+    row = runner.ask(QUESTION, model, send, "web")
+    assert row["answers"] == ALL and len(sent) == 2
+    assert reply_v2.again(KEYS[:1]) in json.dumps(sent[1], ensure_ascii=False).replace(
+        "\\n", "\n"
+    ).replace('\\"', '"')
+    if model == CHAT:
+        assert sent[1]["tools"] == []
+        assert sent[1]["toolConfig"] == {"includeServerSideToolInvocations": True}
+    else:
+        off = "none" if model == GPT else {"type": "none"}
+        assert sent[1]["tool_choice"] == off
+        assert sent[1]["tools"] == sent[0]["tools"]
+
+
+@pytest.mark.parametrize("arm", ["web", ARM])
+@pytest.mark.parametrize(
+    "model, reason",
+    [(CLAUDE, "refusal"), (CLAUDE, "model_context_window_exceeded")]
+    + [(GPT, "content_filter"), (CHAT, "SAFETY")],
+)
+def test_numbers_in_a_last_reply_count(model, reason, arm):
+    """They do without tools too."""
+    row = runner.ask(
+        QUESTION,
+        model,
+        Mock(return_value=reply(model, text(model, ALL), reason)),
+        arm,
+        FN,
+    )
+    assert row["done"] and row["answers"] == ALL
+    part = reply(model, text(model, {k: ALL[k] for k in KEYS[1:]}), reason)
+    row = runner.ask(QUESTION, model, Mock(return_value=part), arm, FN)
+    assert row["missing"] == KEYS[:1] and len(row["calls"]) == 1
+    full = "context_window" in reason
+    assert row.get("failed") == ("context window" if full else None)
+
+
+def test_a_question_that_is_too_long(tmp_path, monkeypatch):
+    body = {"error": {"code": "context_length_exceeded", "message": "x"}}
+
+    def error(self, request, **kw):
+        return httpx.Response(400, json=body, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", error)
+    for _ in range(2):
+        (row,) = runner.run([QUESTION], [GPT], tmp_path, runner._send, 1000, arm="web")
+        assert row["failed"] == "context window" and len(row["calls"]) == 1
+        assert row["spent"] == 0 and not row["includes_reserves"]
+
+
+@pytest.mark.parametrize("code, sent", [("server_error", 2), ("invalid_prompt", 3)])
+def test_a_reply_that_says_it_failed(monkeypatch, code, sent):
+    """A failure that passes goes again like HTTP 500. Any other is an empty answer."""
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    failed = dict(status="failed", error=dict(code=code, message="x"), output=[])
+    failed |= dict(model=GPT, usage=None)
+    row = runner.ask(QUESTION, GPT, Mock(side_effect=[failed, answer(GPT)]), "web")
+    assert row["answers"] == ALL and row["done"]
+    send = Mock(return_value=failed)
+    row = runner.ask(QUESTION, GPT, send, "web")
+    assert send.call_count == sent
+    assert row.get("failed") == ("failed" if code == "server_error" else None)
+
+
+def test_an_empty_replys_searches_dont_count():
+    """Each provider gives the request that goes again the same allowance."""
+    first = reply(GPT, [search(GPT, i)[0] for i in range(30)] + [call(GPT, 0)])
+    empty = reply(GPT, [search(GPT, i)[0] for i in range(30, 45)])
+    _, sent = conversation(GPT, [first, empty, answer(GPT)])
+    assert [b["max_tool_calls"] for b in sent] == [50, 20, 20]
+
+
+def test_opening_a_page_is_free():
+    pages = [
+        dict(type="web_search_call", id=k, action=dict(type=k))
+        for k in ("open_page", "find_in_page")
+    ]
+    parts = search(GPT) + pages
+    row, sent = conversation(GPT, [reply(GPT, parts + [call(GPT, 0)]), answer(GPT)])
+    usage = row["calls"][0]["usage"]
+    assert usage["searches"] == 3 and usage["search_cost_usd"] == 0.01
+    assert sent[1]["max_tool_calls"] == 47
+
+
+@pytest.mark.parametrize("body", [b"<html>", b'{"a": NaN}', b'{"a": "\xff"}'])
+def test_a_reply_that_nobody_can_read(tmp_path, monkeypatch, body):
+    """It may have cost money, so it goes again only when somebody says so."""
+    sent = []
+
+    def broken(self, request, **kw):
+        sent.append(request)
+        return httpx.Response(200, content=body, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", broken)
+    for _ in range(2):
+        (row,) = runner.run([QUESTION], [GPT], tmp_path, runner._send, 1000, arm="web")
+        assert row["failed"] == "unknown"
+    assert len(sent) == 1 and row["includes_reserves"]
+
+
+def test_half_a_surrogate_pair(monkeypatch):
+    seen = []
+    replies = [reply(GPT, text(GPT, {"x": {"value": 1}})), answer(GPT)]
+    replies[0]["output"][0]["note"] = "\ud83d"
+
+    def send(self, request, **kw):
+        seen.append(json.loads(request.content))
+        content = json.dumps(replies[len(seen) - 1])
+        return httpx.Response(200, content=content, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    row = runner.ask(QUESTION, GPT, runner._send, "web")
+    assert row["answers"] == ALL
+    assert seen[1]["input"][1]["note"] == "\ud83d"
+
+
+def test_a_missing_key(monkeypatch):
+    monkeypatch.delenv(arms.OpenAI.key)
+    with pytest.raises(ValueError, match="OPENAI_API_KEY is missing"):
+        runner.ask(QUESTION, GPT, runner._send, "web")
+
+
+def test_infinite_facts():
+    broken = dict(call(GPT, 1), arguments='{"a": 1e999}')
+    row, _ = conversation(GPT, [reply(GPT, [broken]), answer(GPT)])
+    assert row["calculations"][0]["arguments"] == '{"a": 1e999}'
+    assert row["calculations"][0]["result"]["calculations_left"] == 8
+
+
+def test_google_search_without_its_optional_fields():
+    parts = [dict(toolCall=dict(toolType="GOOGLE_SEARCH_WEB"))] + text(CHAT, ALL)
+    row, _ = conversation(CHAT, [reply(CHAT, parts)])
+    assert row["answers"] == ALL
+
+
+def test_google_names_an_earlier_query():
+    first = reply(CHAT, search(CHAT) + [call(CHAT, 0)])
+    second = answer(CHAT)
+    second["candidates"][0]["groundingMetadata"] = {"webSearchQueries": ["q", "new"]}
+    row, _ = conversation(CHAT, [first, second])
+    assert [c["usage"]["searches"] for c in row["calls"]] == [1, 1]
+
+
 def test_invalid_json():
     broken = dict(call(GPT, 1), arguments="{")
     row, _ = conversation(GPT, [reply(GPT, [broken], "max_output_tokens"), answer(GPT)])
@@ -695,13 +854,18 @@ def test_unsent_requests_go_again(tmp_path, monkeypatch, error):
     (row,) = runner.run([QUESTION], [GPT], tmp_path, send, 1000, arm="web")
     assert row["answers"] == ALL
     assert row["calls"][0]["error"] == error
+    assert not row["includes_reserves"]
+    assert row["spent"] == pytest.approx(runner._charge(row["calls"][1]))
 
 
 @pytest.mark.parametrize(
-    "error", ["ReadError", "WriteError", "RemoteProtocolError", "ReadTimeout"]
+    "error",
+    ["ReadError", "WriteError", "RemoteProtocolError", "ReadTimeout"]
+    + ["ConnectionResetError", "BrokenPipeError"],
 )
 def test_a_lost_reply_may_have_cost_money(tmp_path, error):
-    send = Mock(side_effect=[getattr(httpx, error)("x"), answer(GPT)])
+    fault = getattr(httpx, error, None) or getattr(builtins, error)
+    send = Mock(side_effect=[fault("x"), answer(GPT)])
 
     def run(again=False):
         return runner.run([QUESTION], [GPT], tmp_path, send, 1000, again, arm="web")[0]
