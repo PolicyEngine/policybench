@@ -511,7 +511,13 @@ def test_hours_in_a_month():
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
         )
-        found = answers_v2.key(h, NAMES_OF_TWO)
+        # With more weeks, she gains from itemizing, because it raises Maryland's
+        # credit. What she can deduct rests on a table of sales taxes for 2026 that
+        # the IRS hasn't published.
+        if weeks > 30:
+            with pytest.raises(answers_v2.Projected, match="^state_refundable_credits"):
+                answers_v2.key(h, NAMES_OF_TWO)
+        found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
         return found["tanf"], found["snap"]
 
     (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
