@@ -69,7 +69,6 @@ def request(question, model):
     else:
         controls = with_completion_budget(v1._completion_controls(mid), budget)
         req.update(messages=[{"role": "user", "content": prompt}], **controls)
-    # Future tools would be attached here.
     v1._apply_thinking_configuration(req, mid)
     v1._apply_openrouter_routing(req, mid)
     return req
@@ -159,12 +158,13 @@ def _repair(req, raw, missing):
     req[field] = history
 
 
-def maximum(req):
+def maximum(req, tokens=None):
     """Allow one token per JSON byte plus provider framing."""
     from . import eval_no_tools as v1
 
     mid = req["model"]
-    tokens = len(json.dumps(req).encode()) + 2_000
+    if tokens is None:
+        tokens = len(json.dumps(req).encode()) + 2_000
     prices = []
     for cached, written in ((0, 0), (tokens, 0), (0, tokens)):
         cost = v1._reconstruct_token_cost(
@@ -393,7 +393,7 @@ def _drive(question, record, send, remaining, save, again=False, accept_name=())
     return record
 
 
-def _record(question, model):
+def _record(question, model, arm="none", calculator=None):
     from . import eval_no_tools as v1
 
     req = request(question, model)
@@ -402,7 +402,7 @@ def _record(question, model):
     if _safe([question[0].id, model, req]) != [question[0].id, model, req]:
         raise ValueError("Unsafe request")
     packages = ("policybench", "policyengine-us", "litellm", "numpy", "openai")
-    return dict(
+    record = dict(
         home=question[0].id,
         model=model,
         identity=question_v2.identity(*question, reply_v2.INSTRUCTIONS),
@@ -414,11 +414,41 @@ def _record(question, model):
         calls=[],
         unexplained=[],
     )
+    if arm != "none":
+        from . import arms_v2
+
+        arms_v2.prepare(record, arm, calculator)
+    return record
 
 
-def ask(question, model, send):
+def ask(question, model, send, arm="none", calculator=None):
     """In-memory conversation for an injected transport. Live runs use run()."""
-    return _drive(question, _record(question, model), send, math.inf, lambda: None)
+    record = _record(question, model, arm, calculator)
+    return _dispatch(
+        question, record, send, math.inf, lambda: None, False, (), calculator
+    )
+
+
+def _dispatch(question, record, send, remaining, save, again, accept_name, calculator):
+    args = question, record, send, remaining, save, again, accept_name
+    if "arm" in record:
+        from . import arms_v2
+
+        return arms_v2.drive(*args, calculator)
+    return _drive(*args)
+
+
+def _reserve(record):
+    if "arm" in record:
+        from . import arms_v2
+
+        return arms_v2.reserve(record)
+    return maximum(record["request"])
+
+
+def _stem(record):
+    prefix = "v2-" + (record["arm"] + "-" if "arm" in record else "")
+    return prefix + _digest([record["model"], record["home"]])
 
 
 def _digest(value):
@@ -441,11 +471,15 @@ def _save(path, record, directory):
 
 def _recover(pending):
     path = pending.with_suffix(".json")
-    old = json.loads(path.read_text())["calls"] if path.exists() else []
+    previous = json.loads(path.read_text()) if path.exists() else {}
+    old = previous.get("calls", [])
     try:
         new = json.loads(pending.read_text())
         calls = new["calls"]
-        valid = path.stem == "v2-" + _digest([new["model"], new["home"]])
+        valid = path.stem == _stem(new)
+        if "arm" in previous:
+            log = previous["calculations"]
+            valid &= new["calculations"][: len(log)] == log
         if old and not {"raw", "error"}.intersection(old[-1]):
             valid &= old[-1].items() <= calls[len(old) - 1].items()
             old = old[:-1]
@@ -460,7 +494,17 @@ def _recover(pending):
     pending.rename(broken)
 
 
-def run(questions, models, folder, send, limit, again=False, accept_name=()):
+def run(
+    questions,
+    models,
+    folder,
+    send,
+    limit,
+    again=False,
+    accept_name=(),
+    arm="none",
+    calculator=None,
+):
     """A folder is one cumulative dollar budget, including previous invocations."""
     if limit is None or not math.isfinite(limit) or limit < 0:
         raise ValueError("A finite dollar limit is required")
@@ -471,7 +515,9 @@ def run(questions, models, folder, send, limit, again=False, accept_name=()):
         fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         records = {}
         for path in folder.iterdir():
-            pattern = r"v2-[a-f0-9]{64}\.(json|pending(\.broken\d+)?)"
+            pattern = (
+                r"v2-(web(\+calculator)?-)?[a-f0-9]{64}\.(json|pending(\.broken\d+)?)"
+            )
             valid = re.fullmatch(pattern, path.name)
             if path.is_symlink() or not path.is_file() or not valid:
                 raise ValueError("Expected a v2-only folder")
@@ -479,30 +525,30 @@ def run(questions, models, folder, send, limit, again=False, accept_name=()):
             _recover(path)
         for path in folder.glob("*.json"):
             saved = json.loads(path.read_text())
-            if path.stem != "v2-" + _digest([saved["model"], saved["home"]]):
+            if path.stem != _stem(saved):
                 raise ValueError("Misplaced v2 record")
             records[path] = saved
         plan = {}
         questions = list(questions)
         for model in models:
             for question in questions:
-                new = _record(question, model)
-                maximum(new["request"])
-                path = folder / ("v2-" + _digest([model, new["home"]]) + ".json")
+                new = _record(question, model, arm, calculator)
+                _reserve(new)
+                path = folder / (_stem(new) + ".json")
                 record = records.setdefault(path, new)
                 fields = ("identity", "request", "rounds", "attempts", "output_limit")
-                for key in fields:
-                    if record.get(key) != new[key]:
+                for key in fields + ("settings",):
+                    if record.get(key) != new.get(key):
                         raise ValueError(f"saved {key} differs from requested {key}")
                 plan[path] = question
         seen = set()
         for row in records.values():
-            key = row["home"], _digest(row["request"])
+            key = row["home"], row.get("arm"), _digest(row["request"])
             if key in seen:
                 raise ValueError("Duplicate request for one home")
             seen.add(key)
             for call in row["calls"]:
-                if "raw" in call:
+                if "raw" in call and "arm" not in row:
                     _account(call)
         spent = sum(_charge(c) for r in records.values() for c in r["calls"])
         for path, question in plan.items():
@@ -511,7 +557,16 @@ def run(questions, models, folder, send, limit, again=False, accept_name=()):
                 continue
             spent -= sum(map(_charge, record["calls"]))
             save = partial(_save, path, record, directory)
-            _drive(question, record, send, limit - spent, save, again, accept_name)
+            _dispatch(
+                question,
+                record,
+                send,
+                limit - spent,
+                save,
+                again,
+                accept_name,
+                calculator,
+            )
             spent += math.fsum(map(_charge, record["calls"]))
         return [records[path] for path in plan]
     finally:
@@ -522,19 +577,41 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--homes", type=Path, required=True)
     parser.add_argument("--models", nargs="+", required=True)
+    parser.add_argument(
+        "--arm", choices=("none", "web", "web+calculator"), default="none"
+    )
+    parser.add_argument(
+        "--calculator", help="module:attribute exporting an arms_v2.Calculator"
+    )
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--limit", type=float)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--again", action="store_true")
     parser.add_argument("--accept-name", action="append", default=[])
     args = parser.parse_args(argv)
+    calculator = None
+    if args.arm == "web+calculator":
+        from importlib import import_module
+
+        if not args.calculator or ":" not in args.calculator:
+            parser.error("--calculator module:attribute is required")
+        module, name = args.calculator.split(":", 1)
+        calculator = getattr(import_module(module), name)
     if not args.dry_run and (args.folder is None or args.limit is None):
         parser.error("--folder and --limit are required")
     questions = [from_entry(row) for row in json.loads(args.homes.read_text())]
     if not args.dry_run:
         models, folder = args.models, args.folder
         rows = run(
-            questions, models, folder, _send, args.limit, args.again, args.accept_name
+            questions,
+            models,
+            folder,
+            _send,
+            args.limit,
+            args.again,
+            args.accept_name,
+            args.arm,
+            calculator,
         )
         failed = [f"{r['model']} {r['home']}" for r in rows if r.get("failed")]
         if failed:
@@ -542,9 +619,10 @@ def main(argv=None):
             raise SystemExit(1)
         return
     for model in args.models:
-        rows = [_record(q, model) for q in questions]
-        size = max((len(json.dumps(r["request"])) for r in rows), default=0)
-        total = sum(maximum(r["request"]) * r["attempts"] for r in rows)
+        rows = [_record(q, model, args.arm, calculator) for q in questions]
+        bodies = (r.get("settings", {}).get("first", r["request"]) for r in rows)
+        size = max((len(json.dumps(body)) for body in bodies), default=0)
+        total = sum(_reserve(r) * r["attempts"] for r in rows)
         label = f"{model}: {len(rows)} homes, up to {size} bytes"
         print(f"{label}, at most ${total:.6f} before repairs")
 
