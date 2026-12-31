@@ -575,7 +575,8 @@ def test_v2_rate_limit(monkeypatch):
     busy = v1.litellm.RateLimitError("busy", llm_provider="gemini", model=CHAT)
     row = runner.ask(QUESTION, CHAT, Mock(side_effect=[busy, chat(ALL)]))
     assert row["done"] and not row["includes_reserves"]
-    assert row["spent"] == row["calls"][1]["usage"]["total_cost_usd"]
+    paid = row["calls"][1]["usage"]["total_cost_usd"]
+    assert row["spent"] == pytest.approx(paid)
 
 
 @pytest.mark.parametrize(
