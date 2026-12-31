@@ -34,7 +34,7 @@ LISTED = (
     "gift, an investment, a certificate or a status that the text doesn't mention."
 )
 STATUS = "The text gives nobody this status, and what isn't written isn't the case."
-AT_HOME = "Everybody lives in the home all year, and meals are cooked there."
+AT_HOME = "Everybody lives in the home all year, and no home is a facility."
 COVERED = {
     "aca_take_up_draw": "Engine sampling instead of takes_up_aca_if_eligible.",
     "county": "The question gives the county and sets county_fips.",
@@ -61,35 +61,19 @@ COVERED = {
     "or_federal_pension_subtraction": (
         "Every workplace pension is private (taxable_private_pension_income)."
     ),
-    "mother_had_medicaid_at_birth": "Nobody got such benefits before 2026.",
-    "retirement_benefits_from_ss_exempt_employment": (
-        "Every job is covered by Social Security."
-    ),
     "taxable_federal_pension_income": "Every workplace pension is private.",
     "ct_amt": (
-        "Only beside a federal alternative minimum tax, where known_faults_v2 leaves "
-        "the home out."
+        "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
+        "where known_faults_v2 leaves the home out."
     ),
     **dict.fromkeys(("is_deaf", "is_migratory_child", "is_runaway_child"), STATUS),
-    **dict.fromkeys(
-        ("adopted_this_year", "in_is_first_year_child_other_reason"),
-        "The text says that nothing else happened, such as an adoption.",
-    ),
-    **dict.fromkeys(
-        (
-            "ct_section_179_expense_add_back",
-            "in_bonus_depreciation_add_back",
-            "in_section_179_expense_add_back",
-            "oh_bonus_depreciation_add_back",
-            "oh_section_179_expense_add_back",
-        ),
-        "No business used bonus depreciation or deducted the whole cost of property.",
+    "adopted_this_year": (
+        "The text says that nothing else happened, such as an adoption."
     ),
     **dict.fromkeys(
         (
             "ca_in_medical_care_facility",
             "in_out_of_home_care_facility",
-            "living_arrangements_allow_for_food_preparation",
             "mi_ssp_living_arrangement",
         ),
         AT_HOME,
@@ -116,21 +100,17 @@ COVERED = {
             "ct_funeral_honor_guard_compensation",
             "ct_licensed_family_child_care_homes",
             "fdpir",
-            "ga_rla_hourly_component_overtime",
             "in_healthcare_sharing_deduction",
             "in_nol",
             "in_nol_add_back",
             "in_tax_add_back",
             "ks_personal_property_taxes",
-            "life_insurance_benefits",
             "mi_qualifying_moving_expense_adjustment",
             "military_basic_pay",
             "mn_personal_property_taxes",
             "non_public_school_tuition",
             "savers_credit_relevant_able_distributions",
             "va_529_plan_carryforward",
-            "va_business_interest_deduction_recovery",
-            "va_disallowed_business_interest",
             "va_national_guard_pay",
             "va_utility_interconnect_upgrade_expenses",
         ),
@@ -188,22 +168,25 @@ COVERED = {
 
 
 # Settled as none, unless one of these facts has a value that starts so. Then the input
-# means something that the text doesn't say, and the home can't be used.
+# could mean something that the text doesn't say, and it's tried like the others.
 BUSINESS = (
     "self_employment_income",
     "sstb_self_employment_income",
     "partnership_income",
 )
+# The text doesn't say whether what a worker buys for the job is for a school.
+SUPPLIES = ("educator_expense", "unreimbursed_business_employee_expenses")
 UNLESS = {
     "cost_of_attending_college": (("schooling",), "college"),
     "net_premium_tax_credit": (("coverage",), "marketplace"),
+    # Renting out property of one's own is no business there (Adm. Code 11-502(d)).
     "nyc_unincorporated_business_credit": (BUSINESS, ""),
-    "oh_educator_expense_deduction_person": (("educator_expense",), ""),
+    "oh_educator_expense_deduction_person": (SUPPLIES, ""),
     "spm_unit_pre_subsidy_childcare_expenses": (
         ("pre_subsidy_childcare_expenses",),
         "",
     ),
-    "va_educator_expenses": (("educator_expense",), ""),
+    "va_educator_expenses": (SUPPLIES, ""),
 }
 
 
@@ -383,8 +366,6 @@ def others(v):
     if v.value_type is int:
         return (1, 3)
     if v.value_type is float:
-        if v.name == "combined_sales_tax_rate":
-            return (0.05, 0.10)
         if v.unit == "/1":
             return (0, 0.25, 0.75, 1)
         if v.name == "head_start_compulsory_school_age":
@@ -467,7 +448,7 @@ def moves(h, names):
         # tax has no rate for the other 3,000 counties.
         if covered(h, name):
             continue
-        choices = others(v)
+        choices = outside_rate(h) if name == "combined_sales_tax_rate" else others(v)
         if not choices:
             untried.append(name)
         for member in missing[name]:
@@ -498,6 +479,19 @@ def moves(h, names):
     return [Move(trials[i], changes[i]) for i in sorted(changes)], untried
 
 
+def outside_rate(h):
+    """The sales tax rate outside every place, where these homes are.
+
+    With the county alone the engine takes the county's average rate. Without local
+    rates of its own it takes the state's, and two others show whether it matters.
+    """
+    from policyengine_us.tools.local_sales_tax_rates import locality_sales_tax_rates
+
+    outside = locality_sales_tax_rates(h.year).outside_places
+    county = h.facts["household", (), "county_fips"].value
+    return (float(outside[county]),) if county in outside.index else (0.05, 0.10)
+
+
 def covered(h, name) -> bool:
     """Whether the text settles an input, or it's another state's."""
     from policyengine_us.system import system
@@ -521,6 +515,14 @@ def covered(h, name) -> bool:
         return h.state in ONE_RATE or (
             h.state in official and place is not None and place.value != "none"
         )
+    if name == "in_out_of_home_care_facility" and h.state == "CA":
+        # The state adds more to the SSI of a child whom another relative takes in.
+        minors = {
+            who[0]
+            for (_, who, key), fact in h.facts.items()
+            if key == "age" and fact.value < 18
+        }
+        return minors <= {child for _, child in h.parent_of}
     if name in UNLESS:
         facts, start = UNLESS[name]
         return not any(

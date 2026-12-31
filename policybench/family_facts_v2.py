@@ -119,6 +119,23 @@ ALWAYS = (
         "Everybody in the home shares its food, and meals are cooked for all.",
         about=lambda h: len(h.people) > 1,
     ),
+    Settled(
+        "The home has a kitchen.",
+        {("household", "living_arrangements_allow_for_food_preparation"): True},
+    ),
+    Settled(
+        "When a baby here was born, its mother had neither Medicaid nor CHIP.",
+        {("person", "mother_had_medicaid_at_birth"): False},
+        lambda h: any(f["age"] == 0 for f in person_facts(h).values()),
+    ),
+    # Indiana gives twice the amount for the first year that anybody can claim a child.
+    Settled(
+        "Everybody born before 2026 lived in this home for all of 2025 too.",
+        {("person", "in_is_first_year_child_other_reason"): False},
+        lambda h: (
+            h.state == "IN" and any(0 < f["age"] < 24 for f in person_facts(h).values())
+        ),
+    ),
     Settled("Nobody's age, health or schooling changes during 2026."),
     Settled(
         "Every school serves breakfast and lunch under the federal school meal "

@@ -209,6 +209,15 @@ def test_limits(age, ira, plan):
                 assert len(errors) == 1 and key in errors[0]
 
 
+@pytest.mark.parametrize("state, amount", [("PA", 3600), ("OH", 0)])
+def test_life_insurance(state, amount):
+    """Pennsylvania's poverty income reads it by its own name."""
+    h = replace(home(row(survivor_benefits=3600)), state=state)
+    values = engine_inputs(h)
+    assert values["person", ("a",), "survivor_benefits"] == 3600
+    assert values["person", ("a",), "life_insurance_benefits"] == amount
+
+
 def test_input_types():
     from policyengine_us.system import system
 
