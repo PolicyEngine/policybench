@@ -58,7 +58,7 @@ def test_savings():
 def test_gifts_without_a_state_credit(kind, gift, count):
     h = home({f"charitable_{kind}_donations": gift})
     settled = [r.sentence for r in spending_facts_v2.ALWAYS if r.about(h)]
-    assert sum("state tax credit" in line for line in settled) == count
+    assert sum("list for tax credits" in line for line in settled) == count
 
 
 def test_new_car():

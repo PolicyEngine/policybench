@@ -70,6 +70,11 @@ FACTS = (
     *(FactSpec(k, "person", "bool", "yes or no", "year") for k in FLAGS),
     FactSpec(KIND, "person", "enum", "payment", "year", choices=tuple(PAYMENTS)),
 )
+TAXABLE = (
+    "taxable_ira_distributions",
+    "taxable_401k_distributions",
+    "taxable_403b_distributions",
+)
 OUT = (
     "taxable_ira_distributions",
     "tax_exempt_ira_distributions",
@@ -99,6 +104,16 @@ ALWAYS = (
         "account.",
         about=some(*OUT),
     ),
+    # The tax would also lower what Oregon takes, for one, and California has its own.
+    Settled(
+        "Whoever took money out before age 59 and a half did so for a reason that "
+        "frees it from the additional tax on early withdrawals.",
+        {("tax_unit", "qualified_retirement_penalty"): 0.0},
+        lambda h: any(
+            row.get("age", 0) < 60 and any(row.get(key) for key in TAXABLE)
+            for row in person_facts(h).values()
+        ),
+    ),
     Settled(
         "",
         {
@@ -109,8 +124,6 @@ ALWAYS = (
             ("person", "wa_pte_retired_due_to_disability"): False,
             ("person", "railroad_benefits"): 0.0,
             ("person", "gi_cash_assistance"): 0.0,
-            # The answers leave it out.
-            ("tax_unit", "qualified_retirement_penalty"): 0.0,
             ("tax_unit", WISCONSIN + "spouse_claim_status"): "NOT_CLAIMED",
             ("tax_unit", WISCONSIN + "retirement_income_exclusion_claimed"): False,
         },

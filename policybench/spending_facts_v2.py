@@ -65,9 +65,11 @@ ALWAYS = (
         },
         some("charitable_non_cash_donations"),
     ),
-    # Arizona and Colorado, for example, have lists of charities.
+    # Arizona and Colorado, for example, have such lists. Vermont's credit is for a gift
+    # to any charity, and stays.
     Settled(
-        "None of the gifts was of a kind that earns a state tax credit.",
+        "None of the gifts went to a school, a college or an organization on a state's "
+        "list for tax credits.",
         {
             ("tax_unit", f"az_charitable_contributions_to_qualifying_{kind}"): 0.0
             for kind in ("charitable_organizations", "foster_care_organizations")
