@@ -16,14 +16,25 @@ def make(path, n):
     return path
 
 
-def test_plan(tmp_path):
+@pytest.fixture
+def answers(tmp_path):
+    path = tmp_path / "answers"
+    names = {}
+    for model in MODELS:
+        raw = answer(model)
+        names[model] = [raw.get("model") or raw["modelVersion"]]
+    path.write_text(json.dumps(names))
+    return path
+
+
+def test_plan(tmp_path, answers):
     homes = make(tmp_path / "homes", 27)
     a, b, c = [tmp_path / k for k in "abc"]
     for path, seed in [(a, 1), (b, 1), (c, 2)]:
-        study.plan(homes, MODELS, seed, path)
+        study.plan(homes, MODELS, seed, path, answers)
     assert a.read_bytes() == b.read_bytes() != c.read_bytes()
     with pytest.raises(FileExistsError):
-        study.plan(homes, MODELS, 2, a)
+        study.plan(homes, MODELS, 2, a, answers)
     rows = json.loads(a.read_text())["homes"]
     for model in MODELS:
         for i in range(0, len(rows), 10):
@@ -33,10 +44,10 @@ def test_plan(tmp_path):
 
 
 @pytest.fixture
-def args(tmp_path, monkeypatch):
+def args(tmp_path, monkeypatch, answers):
     homes = make(tmp_path / "homes", 2)
     schedule = tmp_path / "schedule"
-    study.plan(homes, MODELS, 1, schedule)
+    study.plan(homes, MODELS, 1, schedule, answers)
     clock = [0]
 
     def sleep(seconds):
@@ -225,3 +236,33 @@ def test_separated_timeouts(args):
     study.run(**args, send=send, stop_after=1)
     assert log(args)[-1]["reason"] == "time"
     assert send.call_count == 4
+
+
+@pytest.mark.parametrize("names", [{}, {GPT: []}, {GPT: [GPT], "extra": ["x"]}])
+def test_invalid_answers(tmp_path, answers, names):
+    answers.write_text(json.dumps(names))
+    with pytest.raises(ValueError, match="answers"):
+        study.plan(make(tmp_path / "homes", 1), [GPT], 1, tmp_path / "plan", answers)
+
+
+@pytest.mark.parametrize("name", [None, GPT + "-latest", GPT.upper()])
+def test_frozen_names(args, name):
+    schedule = json.loads(args["schedule"].read_text())
+    assert schedule["answers"][GPT] == [GPT]
+    first = schedule["homes"][0]
+    send = Mock(side_effect=[dict(reply(GPT, [], None), model=name), answer(GPT)])
+    for _ in range(2):
+        with pytest.raises(ValueError) as exc:
+            study.run(**args, send=send)
+        for value in (GPT, first["id"], first["first"][GPT], str(name)):
+            assert value in str(exc.value)
+        assert not log(args)
+    assert send.call_count == 2
+
+
+def test_probe_name(args):
+    wrong = dict(answer(GPT), model=GPT + "-latest")
+    send = Mock(side_effect=[ConnectionError] * 3 + [wrong])
+    with pytest.raises(ValueError, match="probe0"):
+        study.run(**args, send=send)
+    assert len(log(args)) == 3

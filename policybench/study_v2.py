@@ -29,7 +29,17 @@ def identity(question):
     return question_v2.identity(*question, reply_v2.INSTRUCTIONS)
 
 
-def plan(homes, models, seed, out):
+def plan(homes, models, seed, out, answers):
+    names = json.loads(answers.read_text())
+    if not isinstance(names, dict) or set(names) != set(models):
+        raise ValueError("Expected answers for exactly the planned models")
+    for model, allowed in names.items():
+        if (
+            not isinstance(allowed, list)
+            or not allowed
+            or not all(isinstance(name, str) and name.strip() for name in allowed)
+        ):
+            raise ValueError(f"Expected a nonempty list of answers for {model}")
     rng = random.Random(seed)
     rows = [
         dict(id=k, identity=identity(q), first={}) for k, q in questions(homes).items()
@@ -45,7 +55,7 @@ def plan(homes, models, seed, out):
             for row, arm in zip(block, order):
                 row["first"][model] = arm
     with out.open("x") as stream:
-        json.dump(dict(seed=seed, models=models, homes=rows), stream)
+        json.dump(dict(seed=seed, models=models, homes=rows, answers=names), stream)
 
 
 def events(path):
@@ -138,6 +148,15 @@ def conversation(question, key, folder, send, budget, calculator, previous):
     )[0]
 
 
+def check_answers(record, allowed, key):
+    for call in record["calls"]:
+        name = call.get("answered_by")
+        if "raw" in call and name not in allowed:
+            raise ValueError(
+                f"{key['model']} {key['home']} {key['arm']} answered by {name!r}"
+            )
+
+
 def run(
     schedule,
     homes,
@@ -157,6 +176,7 @@ def run(
     rows = study["homes"]
     if model not in study["models"] or ".." in Path(model).parts or model[:1] == "/":
         raise ValueError("Model does not match the schedule")
+    allowed = study["answers"][model]
     if stop_after is not None and stop_after < 0:
         raise ValueError("The number of homes must be nonnegative")
     if {r["id"]: r["identity"] for r in rows} != {
@@ -240,7 +260,13 @@ def run(
             question, folder, budget = pool[home], records, limit - probe_cost
             previous = latest.get(job, {})
         key = dict(model=model, home=question[0].id, arm=arm)
-        record = conversation(question, key, folder, send, budget, calculator, previous)
+        try:
+            record = conversation(
+                question, key, folder, send, budget, calculator, previous
+            )
+        except ValueError as exc:
+            raise ValueError(f"{model} {key['home']} {arm}: {exc}") from exc
+        check_answers(record, allowed, key)
         state, reason = outcome(record, 0 if testing else waits[job])
         stamp = now()
         event = dict(
@@ -304,6 +330,7 @@ def main(argv=None):
         if action != status:
             sub.add_argument("--homes", type=Path, required=True)
         if action == plan:
+            sub.add_argument("--answers", type=Path, required=True)
             sub.add_argument("--models", nargs="+", required=True)
             sub.add_argument("--seed", type=int, required=True)
         if action == run:
