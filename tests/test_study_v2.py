@@ -231,10 +231,9 @@ def test_a_test_reply_needs_an_answer(args):
 
 def test_an_outage_costs_nothing(args):
     args["limit"] = 100
-    study.run(**args, send=Mock(return_value=answer(GPT)), stop_after=1)
     with pytest.raises(ValueError, match="24 hours"):
         study.run(**args, send=Mock(side_effect=http(429)))
-    assert not sum(e["spent"] for e in log(args)[2:])
+    assert len(log(args)) > 90 and not sum(e["spent"] for e in log(args))
 
 
 def test_two_programs(args):
@@ -283,7 +282,7 @@ def test_timeout_refusal_and_failure(args):
             TimeoutError,
             TimeoutError,
             reply(GPT, [], "content_filter"),
-            reply(GPT, [], "failed"),
+            dict(answer(GPT), output=[{}]),
             answer(GPT),
         ]
     )
@@ -295,7 +294,7 @@ def test_timeout_refusal_and_failure(args):
         "failed",
         "done",
     ]
-    assert [e["reason"] for e in log(args)][1:4] == ["lost", None, "failed"]
+    assert [e["reason"] for e in log(args)][1:4] == ["lost", None, "unreadable reply"]
     assert args["now"]() == 0
 
 

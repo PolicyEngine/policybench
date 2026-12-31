@@ -298,7 +298,7 @@ def _run(
         if state == "waiting":
             waits[job] += 1
         if state == "waiting" or (
-            state == "failed" and event["reason"] in ("time", "provider")
+            state == "failed" and event["reason"] in ("lost", "provider")
         ):
             streak.add(job)
             if len(streak) == 3:
