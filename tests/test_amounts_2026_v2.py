@@ -226,22 +226,36 @@ def test_arkansas_additional_credit():
     assert found["state_income_tax"] == round(tax) - 29 - 55
 
 
+def published(h):
+    from policyengine_us import Simulation
+
+    system = published_system()
+    data = situation(h, engine_inputs(h), system.variables)
+    return Simulation(situation=data, tax_benefit_system=system)
+
+
 def test_californias_credits_have_a_later_end():
-    """At $33,000 there is something left of both, and the amounts are projected. By
-    the limit of 2025, $32,901, there was nothing in any system."""
+    """At $33,000 the published amounts give $24.34 of earned income credit and no
+    young child credit. With the 2025 limit of $32,901 neither credit was due."""
     mother = dict(age=35, pre_subsidy_rent=9600, employment_income=33000) | JOB
     child = dict(age=3, relation="child")
     h = whole("CA", RENT | POWER, mother, child, **PARENT)
+    sim = published(h)
+    # The last $505 phases out from 2 * 6998 - 505 / (0.34 * 0.85) to 34051.
+    assert sim.calculate("ca_eitc", 2026)[0] == pytest.approx(24.3439, abs=0.001)
+    assert sim.calculate("ca_yctc", 2026)[0] == 0.0000
     with pytest.raises(Projected, match="state_refundable_credits"):
         key(h, NAMES)
 
 
 def test_illinois_cash_aid():
-    """The state's aid for old people is $816.90 less what they have, and SNAP counts
-    it. By the $788.90 of 2025, SNAP came to $300 more."""
+    """The $816.90 grant plus $2.90 for utilities, $57.25 for personal needs and
+    $48.50 for shelter gives $925.55 each. Less $720.50, each gets $205.05 a month."""
     person = dict(age=70, marital_history="married", medicare_part_b_premium=0)
     couple = person | dict(pre_subsidy_rent=9000), person | dict(relation="spouse")
     h = whole("IL", RENT | POWER, *couple, married_to=(("a", "b"),))
+    aid = published(h).calculate("il_aabd_person", "2026-01")
+    assert aid == pytest.approx([205.0500, 205.0500], abs=0.001)
     assert key(h, NAMES, strict=False)["snap"] == pytest.approx(2151, abs=1)
 
 

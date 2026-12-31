@@ -68,8 +68,7 @@ def looked_up():
 # Amounts for 2026 that nobody has confirmed, although the engine leaves them as they
 # were: the first day and one step.
 # - Michigan's limit: the engine has $1,949.99 and rounds it to $1,900.
-# - Medicaid's limits for the medically needy. New Hampshire's rise every year.
-#   Michigan's differ by county, and the engine has one for all.
+# - New Hampshire's Medicaid limits for the medically needy rise every year.
 # - Utilities: the engine's step for the other states.
 # - Iowa's standard deduction for medical costs, which the state raises now and then.
 # - Colorado's rebate and the bounds of Utah's credit for renters: by law they follow
@@ -84,13 +83,10 @@ UNPROJECTED = (
             "2026-01-01",
             2000 / 1900,
         ),
+        f"{_NEEDY}.individual.NH": ("2026-01-01", 1.03),
+        f"{_NEEDY}.couple.NH": ("2026-01-01", 1.03),
         f"{_SNAP}.excess_medical_expense.standard.IA": ("2026-10-01", 1.1),
         f"{_UTAH}.income_limit": ("2026-01-01", 1.04),
-    }
-    | {
-        f"{_NEEDY}.{size}.{state}": ("2026-01-01", step)
-        for size in ("individual", "couple")
-        for state, step in (("MI", 1.05), ("NH", 1.03))
     }
     | {
         f"{_SNAP}.utility.{name}.{size}": ("2026-10-01", 1.0353)
