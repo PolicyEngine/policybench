@@ -54,7 +54,8 @@ LINES = {
     BDC: "Business development companies paid {a} of those nonqualified dividends.",
     LONG: "{n} {result} selling investments held for more than a year.",
     SHORT: "{n} {result} selling investments held for a year or less.",
-    "non_sch_d_capital_gains": "A fund paid {n} {a} in capital gains.",
+    "non_sch_d_capital_gains": "A fund paid {n} {a} in capital gains, none of it from "
+    "real estate, small businesses or collectibles.",
     OWN: "{n} {result} working independently as {self_employment_activity}.",
     SERVICE: "{n} {result} working independently as {sstb_self_employment_activity}.",
     PARTNER: "{n} {result} from a partnership in {partnership_activity}.",
@@ -106,10 +107,30 @@ ALWAYS = (
         some(INTEREST),
     ),
     Settled(
-        "What was sold was shares or fund units, bought through a broker after 2015 "
-        "and not received from an employer.",
-        {("person", "ia_employee_owner_stock_capital_gain"): 0.0},
+        "What was sold was shares of large companies, bought through a broker after "
+        "2015 and not received from an employer.",
+        {
+            ("person", "ia_employee_owner_stock_capital_gain"): 0.0,
+            ("person", "collectibles_gain_or_loss"): 0.0,
+            ("person", "long_term_capital_gains_on_collectibles"): 0.0,
+            ("person", "long_term_capital_gains_on_small_business_stock"): 0.0,
+            ("person", "section_1202_gain"): 0.0,
+            ("tax_unit", "unrecaptured_section_1250_gain"): 0.0,
+            ("tax_unit", "unrecaptured_section_1250_gain_before_losses"): 0.0,
+        },
         some(LONG, SHORT),
+    ),
+    Settled(
+        "Nobody paid income tax to another country, directly or through a fund or a "
+        "business.",
+        {("tax_unit", "foreign_tax_credit_potential"): 0.0},
+        some(
+            "qualified_dividend_income",
+            OTHER,
+            "non_sch_d_capital_gains",
+            PARTNER,
+            COMPANY,
+        ),
     ),
     Settled(
         "Nobody borrowed money to invest.",
@@ -132,8 +153,10 @@ ALWAYS = (
     ),
     Settled(
         "What a partnership, a corporation or a rental brought in is given after its "
-        "costs.",
-        about=some(PARTNER, COMPANY, RENT),
+        "costs. None of them used bonus depreciation or deducted the whole cost of "
+        "equipment at once.",
+        {("tax_unit", "mn_additions_included_in_amt"): 0.0},
+        some(PARTNER, COMPANY, RENT),
     ),
     Settled(
         "No partnership or corporation paid or withheld state or city income tax for "

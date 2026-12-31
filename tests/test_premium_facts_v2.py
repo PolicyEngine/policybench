@@ -461,3 +461,11 @@ def test_premium_deduction(reader, months):
     # the premium of somebody on Medicare there. A repaired engine changes the zero.
     expected = 0 if reader.startswith(DIRECT_TOTAL_ONLY) else 3000 * months / 12
     assert income(0, 70) - income(3000, 70) == pytest.approx(expected)
+
+
+def test_every_state_that_helps_with_premiums():
+    from policyengine_us.variables.gov.aca import enrolls_in_aca_marketplace as engine
+
+    assert set(premium_facts_v2.STATE_HELP) == set(
+        engine.STATE_MARKETPLACE_PREMIUM_SUBSIDIES
+    )

@@ -96,6 +96,11 @@ ALWAYS = (
         some(PAY),
     ),
     Settled(
+        "All tips were reported to the employer.",
+        {("tax_unit", "unreported_payroll_tax"): 0.0},
+        some(TIPS),
+    ),
+    Settled(
         "No employer offers health insurance to anybody who isn't on its plan.",
         {
             ("person", "offered_esi"): False,
@@ -117,6 +122,10 @@ ALWAYS = (
             ("person", "is_military"): False,
             ("person", "strike_benefits"): 0.0,
             ("person", "qualified_medicaid_waiver_payments"): 0.0,
+            ("person", "has_applied_for_unemployment_compensation"): False,
+            ("person", "is_snap_work_registration_noncompliant"): False,
+            ("person", "is_snap_abawd_discretionary_exempt"): False,
+            ("person", "itemized_only_educator_expense"): 0.0,
         },
     ),
 )
@@ -281,6 +290,9 @@ def problems(h) -> list[str]:
         # The text gives each person one employer.
         if row.get(SCHOOL) and row.get(TIPS):
             errors.append(f"{person} teaches and has {TIPS}.")
+        # A teacher's tools could count for either deduction.
+        if row.get(SCHOOL) and row.get(TOOLS):
+            errors.append(f"{person} has both {SCHOOL} and {TOOLS}.")
         if sum(row.get(key, 0) for key in TAKEN) > pay:
             errors.append(f"{person} has more taken out of pay than {PAY}.")
         if (
