@@ -60,7 +60,8 @@ LEFT_OUT = {
         "the credits for property tax on vehicles and for the property tax of disabled "
         "veterans"
     ),
-    "WY": "the property tax refund",
+    # The second is in the law, W.S. 39-11-109(c), and we found no money for it.
+    "WY": "the property tax refund and the refund for older or disabled people",
 }
 # Whom a question about a person is asked about. The others can't get the benefit in any
 # home, or depend on a state's school law (Head Start from age six).
