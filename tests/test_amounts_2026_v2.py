@@ -1,6 +1,8 @@
 """Which amount of 2026 the key uses where policyengine-us works one out."""
 
 import csv
+import re
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -8,20 +10,23 @@ import pytest
 from policybench import answers_v2, engine_situation_v2
 from policybench.answers_v2 import STEPS, Projected, key
 from policybench.engine_situation_v2 import (
+    UNPROJECTED,
     december_system,
+    in_files,
     looked_up,
     moved,
     published_system,
     situation,
 )
 from policybench.household_facts_v2 import engine_inputs
-from tests.test_question_v2 import JOB, NAMES, PLACES, POWER, RENT, whole
+from tests.test_question_v2 import JOB, NAMES, PARENT, PLACES, POWER, RENT, whole
 
 
 @pytest.fixture(autouse=True)
 def places(monkeypatch):
     for state, place in {
         "AR": ("05119", "41000", "72201"),
+        "CA": ("06037", "44000", "90012"),
         "DC": ("11001", "50000", "20001"),
         "ID": ("16001", "08830", "83702"),
         "IL": ("17031", "14000", "60601"),
@@ -106,14 +111,27 @@ def test_the_other_amounts_move():
             *(published_system(steps=n) for n in STEPS),
         )
     )
-    assert STEPS == (-1, 2)
+    assert STEPS == (-2, 3)
     # Idaho's rate starts higher each year, and there is no table for 2026 yet.
     idaho = "gov.states.id.tax.income.main.single[1].threshold"
     assert file[idaho] == 4811 < engine[idaho]
-    assert high[idaho] == pytest.approx(2 * engine[idaho] - 4811)
-    assert low[idaho] == pytest.approx(2 * 4811 - engine[idaho])
+    assert high[idaho] == pytest.approx(3 * engine[idaho] - 2 * 4811)
+    assert low[idaho] == pytest.approx(3 * 4811 - 2 * engine[idaho])
+    # Hawaii's allowances for each size of household move like those for one.
+    utility = "gov.usda.snap.income.deductions.utility.single."
+    size, one = (
+        utility + n for n in ("by_household_size.electricity.HI.1", "phone.HI")
+    )
+    steps = [each[size] / file[size] - 1 for each in (low, high)]
+    assert steps == pytest.approx([-2 * 0.0353, 3 * 0.0353])
+    assert steps == pytest.approx(
+        [e[one] / file[one] - 1 for e in (low, high)], abs=4e-4
+    )
+    cap = "gov.states.mi.tax.income.credits.homestead_property_tax.cap"
+    assert engine[cap] == file[cap] == 1900
+    assert (low[cap], high[cap]) == pytest.approx((1700, 2200))
     # What the engine doesn't project is the same everywhere.
-    known = looked_up()
+    known = looked_up() | UNPROJECTED
     same = [n for n in engine if n not in known and engine[n] == file[n]]
     assert len(same) > len(engine) / 2
     assert all(low[n] == high[n] == file[n] for n in same)
@@ -141,7 +159,7 @@ def test_a_sum_that_is_rounded(monkeypatch):
     def answers(h, names, simulation, kind=None):
         steps = simulation["tax_benefit_system"]
         seen.append((steps, kind))
-        return {"snap": {-1: 1104.0, 2: 1107.0}[steps]} if kind is None else {}
+        return {"snap": {-2: 1104.0, 3: 1107.0}[steps]} if kind is None else {}
 
     monkeypatch.setattr(answers_v2, "values", answers)
     monkeypatch.setattr(engine_situation_v2, "published_system", lambda steps=0: steps)
@@ -149,7 +167,7 @@ def test_a_sum_that_is_rounded(monkeypatch):
     monkeypatch.setattr("policyengine_us.Simulation", lambda **given: given)
     found = answers_v2.projected(None, None, {"spm_units": {}}, base, base)
     assert found == {"snap": (1104, 1107)}
-    assert seen == [(-1, None), (-1, "bool"), (2, None), (2, "bool")]
+    assert seen == [(-2, None), (-2, "bool"), (3, None), (3, "bool")]
 
 
 def test_january_and_december_are_both_compared(monkeypatch):
@@ -158,7 +176,7 @@ def test_january_and_december_are_both_compared(monkeypatch):
 
     def answers(h, names, simulation, kind=None):
         steps = simulation["tax_benefit_system"]
-        gone = steps == 2 and kind is None
+        gone = steps == 3 and kind is None
         return {"maya_medicaid": 0.0 if gone else 1.0}
 
     monkeypatch.setattr(answers_v2, "values", answers)
@@ -193,10 +211,91 @@ def test_only_a_strict_key_refuses():
 
 def test_arkansas_deduction():
     """The state's instructions have $2,540, and the engine projects $2,520."""
-    # Both $47,530 and $47,550 are in one row of the tax table, but not $47,480.
+    # Both $47,500 and $47,550 are in one row of the tax table, but not $47,480.
     found = key(renter("AR", 50020, 1400), NAMES, strict=False)
     tax = 5700 * 0.02 + 5000 * 0.03 + 10700 * 0.034 + (47450 - 27200) * 0.037
     assert found["state_income_tax"] == round(tax) - 29
+
+
+def test_arkansas_additional_credit():
+    """$5 less than $60 above $27,300 of net income. It began to fall at $26,500."""
+    found = key(renter("AR", 29890, 700), NAMES, strict=False)
+    tax = 5700 * 0.02 + 5000 * 0.03 + 10700 * 0.034 + (27350 - 27200) * 0.037
+    assert found["state_income_tax"] == round(tax) - 29 - 55
+
+
+def test_californias_credits_have_a_later_end():
+    """At $33,000 there is something left of both, and the amounts are projected. By
+    the limit of 2025, $32,901, there was nothing in any system."""
+    mother = dict(age=35, pre_subsidy_rent=9600, employment_income=33000) | JOB
+    child = dict(age=3, relation="child")
+    h = whole("CA", RENT | POWER, mother, child, **PARENT)
+    with pytest.raises(Projected, match="state_refundable_credits"):
+        key(h, NAMES)
+
+
+# Programs that no question asks about, and what employers pay.
+NOT_ASKED = (
+    "calibration",
+    "gov.aca",
+    "gov.bls",
+    "gov.contrib",
+    "gov.ed",
+    "gov.fcc",
+    "gov.hhs.medicaid.cost_share",
+    "gov.hhs.medicaid.eligibility.long_term_care",
+    "gov.hud",
+    "gov.irs.payroll.federal_unemployment",
+    "gov.local.ca",
+    "gov.local.ny.mctd",
+    "gov.ssa.cola_history",
+    "gov.territories",
+    "gov.usda.csfp",
+    "gov.usda.wic",
+)
+NOT_ASKED_WORDS = set(
+    "aabd aeo c4k caps cca ccap ccdf ccfa ccfap ccpp ccs ccsp ccw ceap "
+    "child_care_subsidy eaedc eap eceap erdc fcc fera fpp general_relief heap "
+    "homestead_exemption iccp liheap lifeline meap oss paa pi premium "
+    "default_rate employer_rate school_district_homestead_exemption shares "
+    "ssi_state_supplement ssp state_supplement unemployment_insurance use_tax wccc "
+    "wheap".split()
+)
+
+
+def test_amounts_that_nobody_projects():
+    """An amount that changed in 2024 or 2025 and has no entry for 2026 may be an old
+    one. Each is looked up, open, or named in the file with the reason."""
+    from policyengine_us.system import system
+
+    engine = {day: amounts(system, day) for day in ("2026-01-01", "2026-12-31")}
+    known = looked_up() | UNPROJECTED
+    path = Path(__file__).with_name("fixtures") / "amounts_without_index_v2.csv"
+    with path.open(encoding="utf-8", newline="") as file:
+        reasons = {row["parameter"]: row["reason"] for row in csv.DictReader(file)}
+    assert all(reasons.values()) and list(reasons) == sorted(reasons)
+    unknown, seen = [], set()
+    for p in in_files():
+        history = sorted((v.instant_str, v.value) for v in p.values_list)
+        last, value = history[-1]
+        if last >= "2026" or isinstance(value, bool | str | list | dict | None):
+            continue
+        changed = {b[0][:4] for a, b in pairwise(history) if a[1] != b[1]}
+        if not changed & {"2024", "2025"} or p.name in known:
+            continue
+        if any(found[p.name] != value for found in engine.values()):
+            continue
+        if p.name.startswith(NOT_ASKED) or NOT_ASKED_WORDS & set(p.name.split(".")):
+            continue
+        # A row covers the whole of a scale or of a table.
+        parts = re.split(r"(?=[.\[])", p.name)
+        names = ("".join(parts[:n]) for n in range(len(parts), 0, -1))
+        row = next((name for name in names if name in reasons), None)
+        if row is None:
+            unknown.append(f"{p.name} {value} since {last}")
+        seen.add(row)
+    assert not unknown
+    assert set(reasons) <= seen
 
 
 def test_maryland_care_credit():

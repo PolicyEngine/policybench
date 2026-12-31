@@ -428,6 +428,39 @@ def test_ar_regular_income_tax():
     checked(renter("AR", 50090))
 
 
+@pytest.mark.parametrize(
+    "income, faults", [(78000, ["mn_homeowner_refund"]), (150000, [])]
+)
+def test_minnesotas_homeowners(income, faults):
+    """The table for 2026 gives (5,000 - 1,560) x 0.68 = $2,339 at an income of $78,000
+    and the engine's $2,167."""
+    own = dict(tenure="OWNED_OUTRIGHT", heating_type="ELECTRICITY")
+    row = dict(age=50, primary_residence_value=310000, real_estate_taxes=5000) | JOB
+    h = whole("MN", POWER | own, row | dict(employment_income=income))
+    checked(h, *faults)
+
+
+def test_maines_cash_aid():
+    names = found(renter("ME", 0, PUPIL), simulated(renter("ME", 0, PUPIL)))
+    assert "me_tanf" in names
+    checked(renter("ME", 60000, PUPIL))
+
+
+def test_two_shared_plans():
+    """Two together can move what neither moves alone, so nobody looks further."""
+    links = dict(married_to=(("a", "b"),), parent_of=(("a", "c"), ("b", "d")))
+    links |= dict(dependent_of=(("c", "a"), ("d", "a")))
+    married = dict(marital_history="married")
+    job = dict(coverage="job", employer_sponsored_insurance_premiums=6000) | JOB
+    job |= dict(pre_tax_health_insurance_premiums=600) | married
+    payers = [
+        dict(age=62, employment_income=90000, pre_subsidy_rent=7200) | job,
+        dict(age=61, employment_income=90000, relation="spouse") | job,
+    ]
+    children = [PUPIL | dict(coverage="member", plan_holder=p) for p in "ab"]
+    checked(whole("TX", RENT | POWER, *payers, *children, **links), "shared_plan")
+
+
 def test_vermont_renters():
     checked(renter("VT", 30000), "vt_renter_credit")
     checked(renter("VT", 90000), "vt_renter_credit")
@@ -436,7 +469,7 @@ def test_vermont_renters():
 @pytest.mark.parametrize(
     "age, savings, faults",
     [(35, 3000, []), (35, 3001, ["la_snap_savings"])]
-    + [(61, 4750, []), (61, 4751, ["la_snap_savings"])],
+    + [(61, 4500, []), (61, 4501, ["la_snap_savings"])],
 )
 def test_louisiana_savings(age, savings, faults):
     h = renter("LA", 12000, age=age, bank_account_assets=savings)

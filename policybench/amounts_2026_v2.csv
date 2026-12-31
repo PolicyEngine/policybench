@@ -1,4 +1,8 @@
 parameter,start,amount,opened,address
+gov.states.ar.tax.income.credits.additional_tax_credit_for_qualified_individuals.reduction.start,2026-01-01,27300,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1000F_and_AR1000NR_Instructions.pdf#page=27
+gov.states.ar.tax.income.deductions.itemized.tuition.weighted_average_tuition.four_year_college,2026-01-01,5375,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1075.pdf
+gov.states.ar.tax.income.deductions.itemized.tuition.weighted_average_tuition.technical_institutes,2026-01-01,1740,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1075.pdf
+gov.states.ar.tax.income.deductions.itemized.tuition.weighted_average_tuition.two_year_college,2026-01-01,2765,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1075.pdf
 gov.states.ar.tax.income.deductions.standard.HEAD_OF_HOUSEHOLD,2026-01-01,2540,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1000F_and_AR1000NR_Instructions.pdf#page=16
 gov.states.ar.tax.income.deductions.standard.JOINT,2026-01-01,5080,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1000F_and_AR1000NR_Instructions.pdf#page=16
 gov.states.ar.tax.income.deductions.standard.SEPARATE,2026-01-01,2540,2026-12-31,https://www.dfa.arkansas.gov/wp-content/uploads/2026_AR1000F_and_AR1000NR_Instructions.pdf#page=16
@@ -27,7 +31,10 @@ gov.states.ca.tax.income.amt.exemption.amti.threshold.upper.SINGLE,2026-01-01,74
 gov.states.ca.tax.income.amt.exemption.amti.threshold.upper.SURVIVING_SPOUSE,2026-01-01,991000,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-540-p-instructions.html
 gov.states.ca.tax.income.amt.exemption.child.amount,2026-01-01,10000,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-540-p-instructions.html
 gov.states.ca.tax.income.credits.earned_income.eligibility.max_investment_income,2026-01-01,4978,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-3514-booklet.html
+gov.states.ca.tax.income.credits.earned_income.phase_out.final.end,2026-01-01,34051,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-3514-booklet.html
+gov.states.ca.tax.income.credits.foster_youth.phase_out.amount,2026-01-01,21.58,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-3514-booklet.html
 gov.states.ca.tax.income.credits.young_child.loss_threshold,2026-01-01,36852,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-3514-booklet.html
+gov.states.ca.tax.income.credits.young_child.phase_out.amount,2026-01-01,21.58,2026-12-31,https://www.ftb.ca.gov/forms/2026/2026-3514-booklet.html
 gov.states.dc.tax.income.deductions.standard.amount.HEAD_OF_HOUSEHOLD,2026-01-01,22500,2026-12-31,https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes
 gov.states.dc.tax.income.deductions.standard.amount.JOINT,2026-01-01,30000,2026-12-31,https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes
 gov.states.dc.tax.income.deductions.standard.amount.SEPARATE,2026-01-01,15000,2026-12-31,https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes
@@ -36,7 +43,7 @@ gov.states.dc.tax.income.deductions.standard.amount.SURVIVING_SPOUSE,2026-01-01,
 gov.states.hi.tax.income.subtractions.military_pay.cap,2026-01-01,9030,2026-12-31,https://files.hawaii.gov/tax/forms/2026/n11ins.pdf#page=15
 gov.states.il.tax.income.exemption.dependent,2026-01-01,2925,2026-12-31,https://tax.illinois.gov/research/publications/bulletins/fy-2026-15.html
 gov.states.il.tax.income.exemption.personal,2026-01-01,2925,2026-12-31,https://tax.illinois.gov/research/publications/bulletins/fy-2026-15.html
-gov.states.ks.tax.income.rates.agi_zero_tax_threshold.SURVIVING_SPOUSE,2026-01-01,17660,2026-12-31,https://www.ksrevenue.gov/pdf/ip26.pdf#page=6
+gov.states.ks.tax.income.rates.agi_zero_tax_threshold.SURVIVING_SPOUSE,2026-01-01,17660,2026-12-31,https://www.ksrevenue.gov/pdf/ip26.pdf#page=3
 gov.states.md.tax.income.credits.cdcc.eligibility.agi_cap.HEAD_OF_HOUSEHOLD,2026-01-01,115700,2026-12-31,https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/2026/502cr.pdf#page=6
 gov.states.md.tax.income.credits.cdcc.eligibility.agi_cap.JOINT,2026-01-01,179850,2026-12-31,https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/2026/502cr.pdf#page=6
 gov.states.md.tax.income.credits.cdcc.eligibility.agi_cap.SEPARATE,2026-01-01,115700,2026-12-31,https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/2026/502cr.pdf#page=6

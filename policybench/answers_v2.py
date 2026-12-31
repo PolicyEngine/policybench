@@ -242,8 +242,10 @@ def eligibility(h, names, data, *, steps=0) -> dict[str, float]:
 
 
 # How far an amount may turn out from the last published one, in steps of the engine's
-# projection. Amounts can also fall: New Jersey's for utilities did in October 2026.
-STEPS = (-1, 2)
+# projection. Amounts can also fall: New Jersey's for utilities did in October 2026,
+# by 1.2 steps. A jump goes beyond any range: Wisconsin's rose from $553 to $930 that
+# year. So whoever finds an amount puts it on the list.
+STEPS = (-2, 3)
 
 
 def projected(h, names, data, january, found) -> dict[str, tuple[float, float]]:

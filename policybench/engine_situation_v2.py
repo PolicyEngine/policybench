@@ -65,6 +65,27 @@ def looked_up():
         }
 
 
+# Amounts that change in 2026 and that nobody has confirmed, although the engine leaves
+# them as they were: the first day and one step. For utilities the step is the
+# engine's for the other states. It has Michigan's limit at $1,949.99 and rounds it
+# to $1,900.
+UNPROJECTED = {
+    "gov.states.mi.tax.income.credits.homestead_property_tax.cap": (
+        "2026-01-01",
+        2000 / 1900,
+    ),
+} | {
+    f"gov.usda.snap.income.deductions.utility.{name}.{size}": ("2026-10-01", 1.0353)
+    for name in (
+        "limited.by_household_size.amount.TN",
+        "single.by_household_size.electricity.HI",
+        "single.by_household_size.gas_and_fuel.HI",
+        "single.by_household_size.water.HI",
+    )
+    for size in range(1, 11)
+}
+
+
 def moved(file, engine, steps):
     """The file's amount, moved by the engine's rise since then, `steps` times.
 
@@ -80,11 +101,23 @@ def moved(file, engine, steps):
     return max(value, 0) if file >= 0 else value
 
 
+@cache
+def in_files():
+    """The engine's amounts as its files have them, before any projection."""
+    from policyengine_core.parameters import Parameter, ParameterNode
+    from policyengine_us.system import COUNTRY_DIR
+
+    source = ParameterNode("", directory_path=COUNTRY_DIR / "parameters")
+    found = source.get_descendants()
+    return [p for p in found if isinstance(p, Parameter) and p.values_list]
+
+
 def published_system(*, steps=0):
     """Use file values on their effective dates, before US and Core uprating.
 
     Amounts that somebody has looked up replace both. With `steps`, every other amount
-    that the engine projects for 2026 moves away from the file's. Nobody knows what
+    that the engine projects for 2026, and those in `UNPROJECTED`, move away from the
+    file's. Nobody knows what
     will be published, so an answer that differs between such systems isn't settled.
     """
     return _published(steps)
@@ -92,9 +125,9 @@ def published_system(*, steps=0):
 
 @cache
 def _published(steps):
-    from policyengine_core.parameters import Parameter, ParameterNode
+    from policyengine_core.parameters import Parameter
     from policyengine_core.periods import instant
-    from policyengine_us.system import COUNTRY_DIR, system
+    from policyengine_us.system import system
 
     published = system.clone()
     # Both trees include the individual thresholds, rates and amounts of scales.
@@ -103,10 +136,7 @@ def _published(steps):
         for p in published.parameters.get_descendants()
         if isinstance(p, Parameter)
     }
-    source = ParameterNode("", directory_path=COUNTRY_DIR / "parameters")
-    for p in source.get_descendants():
-        if not isinstance(p, Parameter) or not p.values_list:
-            continue
+    for p in in_files():
         # National totals, which are no law. The engine builds more series on them.
         if p.name.startswith("calibration."):
             continue
@@ -130,6 +160,13 @@ def _published(steps):
                     stop=instant(end).offset(-1, "day"),
                     value=moved(value, projection, steps),
                 )
+    for name, (start, step) in UNPROJECTED.items():
+        file = targets[name](start)
+        targets[name].update(
+            start=instant(start),
+            stop=instant("2026-12-31"),
+            value=moved(file, file * step, steps),
+        )
     for name, (start, amount) in looked_up().items():
         targets[name].update(
             start=instant(start), stop=instant("2026-12-31"), value=amount
