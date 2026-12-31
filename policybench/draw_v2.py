@@ -30,7 +30,6 @@ EXCLUDED = (
 )
 REASONS = (
     *EXCLUDED,
-    "itemizes",
     "changes",
     "known fault",
     "same survey home",

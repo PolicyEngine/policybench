@@ -49,7 +49,6 @@ from policybench.question_v2 import text
 
 PART_B = "medicare_part_b_premium"
 STATE_TAX = "state_income_tax_before_refundable_credits"
-LOCAL = next(q for q in ANSWERS if q.name == "local_income_tax")
 SETS = "public", "secret"
 WORK = Path("secret", "work")
 DONE = "finished.json"
@@ -185,11 +184,8 @@ def candidate(rows, assumed, seed):
     rng = random.Random(f"{seed}/{_id(rows['household']['household_id'])}")
     h = record(rows, assumed | estimates(), rng)
     first = names(h, rng)
-    final = simulation(h)
-    if h.state in LOCAL.not_in and any(final.calculate("tax_unit_itemizes", h.year)):
-        raise LeftOut("itemizes")
     try:
-        answers = key(h, first, final)
+        answers = key(h, first)
     except Changes as error:
         raise LeftOut("changes", str(error)) from error
     except KnownFault as error:

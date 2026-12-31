@@ -253,7 +253,6 @@ def test_reasons():
     for key in UNSUPPORTED:
         cases[key] = rows(person(**{key: 1}))
     later = {
-        "itemizes",
         "changes",
         "known fault",
         "same survey home",
@@ -438,15 +437,12 @@ def test_store(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(script.secrets, "randbits", lambda bits: bits)
     originals = {}
 
-    def simulate(h):
+    def answers(h, first):
         print("private", h.id)
         originals[h.id] = h
-        return SimpleNamespace(calculate=lambda k, y: [False])
+        return dict.fromkeys(script.asked(h, first), 1)
 
-    monkeypatch.setattr(script, "simulation", simulate)
-    monkeypatch.setattr(
-        script, "key", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
-    )
+    monkeypatch.setattr(script, "key", answers)
     script.main(args)
     captured = capsys.readouterr()
     assert not captured.err
@@ -635,7 +631,7 @@ def test_before_simulation(monkeypatch):
     assert facts["2"][work.PAY] == 500
 
 
-def test_simulation_budget_and_itemizing(monkeypatch):
+def test_simulation_budget(monkeypatch):
     calls = []
 
     def simulate(h, estimate=False):
@@ -643,8 +639,6 @@ def test_simulation_budget_and_itemizing(monkeypatch):
 
         def calculate(key, year):
             assert year == 2026
-            if key == "tax_unit_itemizes":
-                return [False, True]
             return [100, 100]
 
         return SimpleNamespace(calculate=calculate)
@@ -652,14 +646,13 @@ def test_simulation_budget_and_itemizing(monkeypatch):
     monkeypatch.setattr(script, "simulation", simulate)
     monkeypatch.setattr(script, "key", lambda *args: {"state_income_tax": 0})
     data = rows(person(age=71), person(2, 72, 12, tax=2))
-    with pytest.raises(LeftOut, match="itemizes"):
-        script.candidate(data, A, 4)
-    assert len(calls) == 3
+    script.candidate(data, A, 4)
+    assert len(calls) == 2
     data["household"].update(
         state_fips=48, county_fips="48453", place_fips="", zip_code="78701"
     )
     script.candidate(data, A, 4)
-    assert len(calls) == 6
+    assert len(calls) == 4
 
     for error, reason in [
         (script.Changes("1_medicaid"), "changes"),
@@ -671,8 +664,8 @@ def test_simulation_budget_and_itemizing(monkeypatch):
         assert caught.value.reason == reason
 
 
-def test_published_amounts():
-    """One whole home with the engine. The key takes only published amounts."""
+def test_whole_home():
+    """One whole home with the engine."""
     data = rows(person(age=71))
     data["household"].update(
         state_fips=48, county_fips="48453", place_fips="", zip_code="78701"
@@ -712,10 +705,7 @@ def plant(monkeypatch, homes):
     monkeypatch.setattr(script, "households", stream)
     monkeypatch.setattr(script, "estimates", lambda: {})
     monkeypatch.setattr(
-        script, "simulation", lambda h: SimpleNamespace(calculate=lambda *a: [False])
-    )
-    monkeypatch.setattr(
-        script, "key", lambda h, n, s: dict.fromkeys(script.asked(h, n), 1)
+        script, "key", lambda h, first: dict.fromkeys(script.asked(h, first), 1)
     )
 
 
@@ -798,23 +788,20 @@ def test_goes_on_after_a_stop(tmp_path, monkeypatch):
 def test_engine_error(tmp_path, monkeypatch):
     homes = [rows(person(age=30 + i), i=i) for i in range(1, 30)]
     plant(monkeypatch, homes)
-    works = script.simulation
+    works = script.key
 
-    def broken(h):
+    def broken(h, first):
         if int(h.id) == 2:
             raise RuntimeError("private")
-        return works(h)
+        return works(h, first)
 
-    monkeypatch.setattr(script, "simulation", broken)
+    monkeypatch.setattr(script, "key", broken)
     script.draw(arguments(tmp_path / "one"), ANY)
     public, _ = keys(tmp_path / "one")
     assert public["manifest"]["left_out"]["engine error"] == 1
     assert "private" in (tmp_path / "one/secret/work/errors.txt").read_text()
 
-    def always(h):
-        raise RuntimeError("private")
-
-    monkeypatch.setattr(script, "simulation", always)
+    monkeypatch.setattr(script, "key", Mock(side_effect=RuntimeError("private")))
     with pytest.raises(RuntimeError):
         script.draw(arguments(tmp_path / "all"), ANY)
     log = (tmp_path / "all/secret/work/public.jsonl").read_text()
