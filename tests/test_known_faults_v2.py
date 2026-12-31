@@ -479,6 +479,48 @@ def test_louisiana_savings(age, savings, faults):
     checked(renter("LA", 60000, age=age, bank_account_assets=savings))
 
 
+def cars(number, each=1500):
+    return dict(household_vehicles_owned=number, household_vehicles_value=number * each)
+
+
+def test_uncounted_property():
+    """SSI counts a second car and other land, and SNAP can."""
+    fault = "uncounted_property"
+    old = SENIOR | dict(pre_subsidy_rent=7200)
+    land = dict(household_other_real_estate_equity=50000)
+    for owned, hit in ((cars(2), True), (land, True), (cars(1), False)):
+        h = whole("TX", RENT | POWER | owned, old)
+        sim = simulated(h)
+        assert sim.calculate("ssi", 2026)[0] > 0
+        assert (fault in found(h, sim)) == hit
+    for owned in (cars(2), land):
+        for wages in (12000, 60000):
+            worker = dict(age=35, employment_income=wages, pre_subsidy_rent=7200) | JOB
+            h = whole("TX", RENT | POWER | owned, worker)
+            sim = simulated(h)
+            assert (sim.calculate("snap", 2026)[0] > 0) == (wages == 12000)
+            assert (fault in found(h, sim)) == (wages == 12000)
+
+
+def test_vehicles():
+    parent = dict(age=35, pre_subsidy_rent=7200)
+    loan = dict(car_loan="used", auto_loan_balance=12000, auto_loan_interest=700)
+
+    def left_out(owned, more, *children):
+        h = whole("TX", RENT | POWER | owned, parent | more, *children, **links)
+        return "vehicles" in found(h, simulated(h))
+
+    links = dict(parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    assert left_out(cars(2), {}, PUPIL)
+    assert not left_out(cars(1), {}, PUPIL)
+    # Cash aid in Texas leaves out $4,650 of a car and allows $1,000 of savings.
+    assert left_out(cars(1, 14000), loan, PUPIL)
+    assert not left_out(cars(1, 4000), loan, PUPIL)
+    assert not left_out(cars(2), dict(employment_income=90000) | JOB, PUPIL)
+    links = {}
+    assert not left_out(cars(2), {})
+
+
 def test_light_import():
     subprocess.run(
         [
@@ -951,6 +993,7 @@ def test_state_ma_circuit_breaker(state_places):
         if name == "veterans_benefits":
             facts |= dict(is_veteran=True, veterans_benefits_kind="disability")
         checked(whole("MA", OWN, owner | facts), fault)
+    checked(whole("MA", OWN, owner | dict(child_support_received=2000)), fault)
     checked(whole("MA", OWN, owner))
 
 

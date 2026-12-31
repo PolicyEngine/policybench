@@ -15,6 +15,7 @@ from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
 from .health_facts_v2 import disabled, mothers
 from .retirement_facts_v2 import KIND, TAXABLE
+from .spending_facts_v2 import COUNT, PROPERTY, VALUE
 
 BUSINESS = (
     "self_employment_income",
@@ -725,6 +726,44 @@ def _louisiana(h, sim):
     return saved > limit and bool(sim.calculate("snap", h.year).any())
 
 
+# Groups of Medicaid that ask what somebody owns.
+WITH_A_LIMIT = (
+    "SSI_RECIPIENT",
+    "SENIOR_OR_DISABLED",
+    "MEDICALLY_NEEDY",
+    "WORKING_DISABLED_BUY_IN",
+    "HEALTHIER_MISSISSIPPI_WAIVER",
+)
+
+
+def _uncounted_property(h, sim):
+    """SSI counts other real estate and every vehicle but one (20 CFR 416.1201 and
+    416.1218), and so can SNAP (7 CFR 273.8). The engine counts neither, and the text
+    doesn't say whose they are."""
+    home = unit_facts(h, "household")[()]
+    if home[COUNT] < 2 and not any(home[name] for name in PROPERTY):
+        return False
+    groups = sim.calculate("medicaid_category", h.year).decode_to_str()
+    return bool(set(groups) & set(WITH_A_LIMIT)) or any(
+        sim.calculate(name, h.year).any() for name in ("ssi", "snap", "tanf")
+    )
+
+
+def _vehicles(h, sim):
+    """A state's limit for cash aid is for one vehicle or for what is left after a loan.
+    The engine has it for all vehicles together or before the loan."""
+    people = person_facts(h).values()
+    several = unit_facts(h, "household")[()][COUNT] > 1
+    loan = any(row.get("car_loan", "none") != "none" for row in people)
+    if not (several or loan) or min(row["age"] for row in people) > 18:
+        return False
+    without = _simulation(h, sim.tax_benefit_system)
+    for name in (VALUE, "household_vehicles_equity"):
+        without.set_input(name, h.year, sim.calculate(name, h.year) * 0)
+    most = without.calculate("tanf", h.year)
+    return bool((most > 0 if several else most != sim.calculate("tanf", h.year)).any())
+
+
 def _state_line(h, sim):
     return any(
         row.get(name, 0) > 0
@@ -884,9 +923,12 @@ def _ma_water(h, sim):
 def _ma_circuit_breaker(h, sim):
     # G.L. c. 62, s. 6(k): no credit with help for the rent, and income "from any
     # other source" counts. Both only lower the credit.
-    more = "veterans_benefits", "financial_assistance", "survivor_benefits"
+    more = "veterans_benefits financial_assistance survivor_benefits "
+    more += "child_support_received alimony_income educational_assistance"
     other = unit_facts(h, "spm_unit")[h.people]["housing_assistance"] > 0 or any(
-        row[name] > 0 for row in person_facts(h).values() for name in more
+        row.get(name, 0) > 0
+        for row in person_facts(h).values()
+        for name in more.split()
     )
     return other and sim.calculate("ma_senior_circuit_breaker", h.year).any()
 
@@ -1098,6 +1140,20 @@ FAULTS = (
         "elderly or disabled.",
         "parameters/gov/hhs/tanf/non_cash/asset_limit.yaml",
         _louisiana,
+    ),
+    Fault(
+        "uncounted_property",
+        (),
+        "Aid may count a second vehicle or other real estate, and the engine doesn't.",
+        "ssa/ssi/eligibility/resources/ssi_countable_resources.py",
+        _uncounted_property,
+    ),
+    Fault(
+        "vehicles",
+        (),
+        "Cash aid counts several vehicles as one, or a vehicle without its loan.",
+        "states/ca/cdss/tanf/cash/resources/ca_tanf_countable_vehicle_value.py",
+        _vehicles,
     ),
     Fault(
         "local_income_tax_deduction",
