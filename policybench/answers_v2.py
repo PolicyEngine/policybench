@@ -45,7 +45,10 @@ LEFT_OUT = {
     "NE": "the credit for community college property tax",
     "NH": "the relief from property tax for homeowners with low incomes",
     "NJ": "ANCHOR, Stay NJ and the Senior Freeze",
-    "NY": "the STAR credit and the energy rebate check",
+    # A fuel bill in dollars doesn't give the gallons and the share of biodiesel.
+    "NY": (
+        "the STAR credit, the energy rebate check and the credit for clean heating fuel"
+    ),
     "PA": "the supplement to the property tax rebate",
     "SD": "the refund of sales tax and property tax for older or disabled people",
     "TN": (
