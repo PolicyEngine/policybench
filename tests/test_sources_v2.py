@@ -79,7 +79,7 @@ def test_calls_without_a_reply():
 
 def test_a_note_without_a_kind():
     part = dict(annotations=[dict(url=OUR)])
-    assert check(dict(output=[dict(type="message", content=[part])]))["mark"] == "none"
+    assert check(dict(output=[dict(type="message", content=[part])]))["mark"] == "ours"
 
 
 def test_anthropic():
@@ -132,3 +132,17 @@ def test_google_destination():
     assert result("policyengine.org", redirect)["pages"] == ["policyengine.org"]
     assert result("policyengine.org", OTHER)["mark"] == "unknown"
     assert result("Calculator", OUR)["pages"] == [OUR]
+
+
+def test_only_bare_domains():
+    uri = "https://vertexaisearch.cloud.google.com/link"
+    for title in ("another.org/policyengine", "policyengine", "policyengine.org:80"):
+        chunk = dict(web=dict(title=title, uri=uri))
+        meta = dict(groundingChunks=[chunk])
+        raw = dict(candidates=[dict(groundingMetadata=meta)])
+        assert check(raw)["mark"] == "unknown"
+    note = dict(type="file_citation", url=OUR)
+    message = dict(type="message", content=[dict(annotations=[note])])
+    assert check(dict(output=[message]))["mark"] == "none"
+    del note["type"]
+    assert check(dict(output=[message]))["mark"] == "ours"
