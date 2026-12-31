@@ -429,8 +429,9 @@ def _shared_plan(h, sim):
 
     A deduction is only for people of the same return (26 U.S.C. 213(a)). SNAP,
     Medicaid and some states look at who is 60 or 65, has a disability or can get
-    Medicare. So this gives the whole premium to one covered person of each other
-    kind.
+    Medicare, and sometimes at each person's own costs. So this gives the whole
+    premium to one covered person after the other, and leaves out only pairs of one
+    return in which neither is on such a list.
     """
     pairs = [
         (h.people.index(row["plan_holder"]), h.people.index(person))
@@ -444,16 +445,15 @@ def _shared_plan(h, sim):
     returns = {
         h.people.index(p): i for i, g in enumerate(units(h, "tax_unit")) for p in g
     }
-    old, disabled, medicaid = (
+    lists = [
         sim.calculate(name, h.year)
         for name in (
             "is_usda_elderly",
             "is_usda_disabled",
             "is_ssi_aged_blind_disabled",
+            "is_medicare_eligible",
         )
-    )
-    medicare = sim.calculate("is_medicare_eligible", h.year)
-    kinds = list(zip(old | disabled, medicaid, medicare, strict=True))
+    ]
 
     def moved(payer, member, names):
         other = _simulation(h, sim.tax_benefit_system)
@@ -468,25 +468,24 @@ def _shared_plan(h, sim):
             other.set_input(name, h.year, amount)
         return other
 
-    done = set()
     for payer, member in pairs:
-        kind = payer, returns[member], kinds[member]
-        same = kinds[payer] == kinds[member]
-        if kind in done or (same and returns[payer] == returns[member]):
+        apart = returns[payer] != returns[member]
+        listed = any(names[payer] or names[member] for names in lists)
+        if not apart and not listed:
             continue
-        done.add(kind)
         if now[PREMIUMS[1]][payer]:
             other = moved(payer, member, PREMIUMS)
             if _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other):
                 return True
         if not now[taken][payer]:
             continue
-        if returns[payer] != returns[member] and h.state == "NJ":
+        if apart and h.state == "NJ":
             # The only state that taxes this pay and deducts the premium.
             if sim.calculate("nj_medical_expense_deduction", h.year)[returns[payer]]:
                 return True
-        if not same:
-            other = moved(payer, member, [taken])
+        if listed:
+            # Together with what was paid after tax, since SNAP adds them up.
+            other = moved(payer, member, now)
             snap = (s.calculate("snap", h.year) for s in (sim, other))
             if (
                 _medicaid_changes(h, sim, other)
