@@ -441,8 +441,10 @@ def test_wic_after_a_birth(breastfeeding):
     assert found["maya_wic"] == breastfeeding
 
 
+# At $55,000 Maryland would help the child to pay for a plan.
+@pytest.mark.parametrize("wages", [55000, 85000])
 @pytest.mark.parametrize("plan", [None, "marketplace"])
-def test_a_childs_plan(plan):
+def test_a_childs_plan(plan, wages):
     """Medicaid takes a parent only if the child has insurance, which in Maryland goes
     for children below 21. Nobody has a plan that the text doesn't name."""
     from policyengine_us import Simulation
@@ -453,7 +455,7 @@ def test_a_childs_plan(plan):
         "MD",
         {},
         dict(age=44, employment_income=18000, **JOB),
-        dict(age=20, relation="child", employment_income=85000, **JOB) | bought,
+        dict(age=20, relation="child", employment_income=wages, **JOB) | bought,
         parent_of=(("a", "b"),),
     )
     inputs = household_facts_v2.engine_inputs(h)
