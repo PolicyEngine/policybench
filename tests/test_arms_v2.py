@@ -555,7 +555,7 @@ def test_restart_every_save(model, tmp_path, monkeypatch):
     assert ARM in path.name and KEY not in path.read_text()
 
 
-@pytest.mark.parametrize("code", [400, 408, 409, 429, 503])
+@pytest.mark.parametrize("code", [400, 409, 429, 503])
 def test_http_errors(tmp_path, monkeypatch, code):
     monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
 
@@ -568,6 +568,17 @@ def test_http_errors(tmp_path, monkeypatch, code):
     assert row["failed"] == f"HTTP {code}"
     assert row["calls"][0]["detail"] == "bad [REDACTED]"
     assert all(KEY not in p.read_text() for p in tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("code", [408, 504])
+def test_a_gateway_that_gives_up(tmp_path, monkeypatch, code):
+    """As without tools, nobody knows whether the model went on."""
+    send = Mock(side_effect=lambda r, **kw: httpx.Response(code, request=r))
+    monkeypatch.setattr(httpx.Client, "send", send)
+    for _ in range(2):
+        (row,) = runner.run([QUESTION], [GPT], tmp_path, runner._send, 1000, arm="web")
+        assert row["failed"] == "unknown" and str(code) in row["calls"][0]["detail"]
+    assert send.call_count == 1 and row["includes_reserves"]
 
 
 def test_timeout_name_and_unsupported(tmp_path, monkeypatch):
@@ -712,6 +723,32 @@ def test_a_reply_that_says_it_failed(monkeypatch, code, sent):
     assert row.get("failed") == ("failed" if code == "server_error" else None)
 
 
+def test_what_a_failed_reply_used(monkeypatch):
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    failed = dict(answer(GPT), status="failed", error=dict(code="server_error"))
+    send = Mock(side_effect=[failed, answer(GPT)])
+    row = runner.ask(QUESTION, GPT, send, "web")
+    first, second = (c["usage"]["total_cost_usd"] for c in row["calls"])
+    assert first == second > 0 and row["spent"] == pytest.approx(2 * first)
+    assert not row["includes_reserves"]
+
+
+@pytest.mark.parametrize("arm", ["none", "web"])
+def test_a_price_that_doubled(arm):
+    """https://ai.google.dev/gemini-api/docs/pricing: $4 and $20 a million."""
+    model, raw = "gemini/gemini-4-carbon", answer(CHAT)
+    raw["modelVersion"] = "gemini-4-carbon"
+    raw["usageMetadata"] = dict(promptTokenCount=100_000, candidatesTokenCount=50_000)
+    if arm == "none":
+        usage = dict(prompt_tokens=100_000, completion_tokens=50_000)
+        raw = chat(ALL) | dict(usage=usage, model=model)
+    row = runner.ask(QUESTION, model, Mock(return_value=raw), arm)
+    assert row["spent"] == pytest.approx(0.4 + 1.0)
+    if arm == "web":
+        tokens = row["settings"]["window"]
+        assert row["calls"][0]["reserved"] > tokens * 4 / 1e6
+
+
 def test_an_empty_replys_searches_dont_count():
     """Each provider gives the request that goes again the same allowance."""
     first = reply(GPT, [search(GPT, i)[0] for i in range(30)] + [call(GPT, 0)])
@@ -732,7 +769,11 @@ def test_opening_a_page_is_free():
     assert sent[1]["max_tool_calls"] == 47
 
 
-@pytest.mark.parametrize("body", [b"<html>", b'{"a": NaN}', b'{"a": "\xff"}'])
+@pytest.mark.parametrize(
+    "body",
+    [b"<html>", b'{"a": NaN}', b'{"a": "\xff"}', b"[" * 200_000 + b"]" * 200_000],
+    ids=["html", "nan", "bytes", "nested"],
+)
 def test_a_reply_that_nobody_can_read(tmp_path, monkeypatch, body):
     """It may have cost money, so it goes again only when somebody says so."""
     sent = []
@@ -781,6 +822,9 @@ def test_google_search_without_its_optional_fields():
     parts = [dict(toolCall=dict(toolType="GOOGLE_SEARCH_WEB"))] + text(CHAT, ALL)
     row, _ = conversation(CHAT, [reply(CHAT, parts)])
     assert row["answers"] == ALL
+    parts = [dict(toolCall=dict(args=dict(queries=q))) for q in (["a"], ["b", "c"])]
+    row, _ = conversation(CHAT, [reply(CHAT, parts + text(CHAT, ALL))])
+    assert row["calls"][0]["usage"]["searches"] == 3
 
 
 def test_google_names_an_earlier_query():

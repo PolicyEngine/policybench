@@ -319,7 +319,7 @@ class Google:
                     queries = (tool.get("args") or {}).get("queries") or []
                     queries = [q for q in queries if q.strip()]
                     visible.update(queries)
-                    if tool.get("id") not in active:
+                    if tool.get("id") is None or tool["id"] not in active:
                         active.add(tool.get("id"))
                         turn.searches += len(queries)
             elif not part.get("thought"):
@@ -446,6 +446,7 @@ def account(api, mid, raw, turn):
             cache_write_prompt_tokens=write,
         ).usd
         if cost is not None and math.isfinite(cost) and cost >= 0:
+            cost *= runner._tier(mid, prompt)
             usage.update(
                 prompt_tokens=prompt,
                 completion_tokens=output,
@@ -515,10 +516,12 @@ def attempt(api, mid, call, send):
                 data = send(**deepcopy(call["request"]))
             try:
                 call["raw"] = scrub(json.loads(data) if type(data) is bytes else data)
-            except ValueError as exc:
+            except (RecursionError, ValueError) as exc:
                 raise httpx.DecodingError("No JSON") from exc
         if runner.passing_failure(call["raw"]):
             call.update(error="failed", detail=call["raw"]["error"], retry=True)
+            # What it says it used, if it does.
+            call["usage"] = account(api, mid, call["raw"], Turn([], "failed"))
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         detail = runner._safe(scrub(exc.response.text))
@@ -526,9 +529,12 @@ def attempt(api, mid, call, send):
         call.update(
             error=FULL if full else f"HTTP {code}",
             detail=detail,
-            retry=code in (408, 409, 429) or 500 <= code < 600,
+            retry=code in (409, 429) or 500 <= code < 600,
             refused=bool(full) or code in runner.REFUSED,
         )
+        if code in (408, 504):
+            # Somebody on the way gave up. The model may have finished, for money.
+            call.update(error="unknown", detail=f"Timeout: HTTP {code}", retry=False)
     except (
         ConnectionRefusedError,
         httpx.ConnectError,
