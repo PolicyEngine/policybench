@@ -27,12 +27,15 @@ STATE_LINES = {
     # AR1000ADJ 17, N-11 A-6, 1299-C 5740, IN Sch 6 861, IA Sch 1 19ee,
     # K-91 and 502SU tt.
     "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD"),
-    "disability_benefits": ("AL", "CO"),  # Form 40 and CO pension subtraction
+    # Form 40, Colorado's pension subtraction, and R.S. 47:44.1(B), where the engine
+    # takes a blind person's exemption for granted.
+    "disability_benefits": ("AL", "CO", "LA"),
     # Colorado's Disability Assistance Credit goes to whoever can't work and gets the
     # full benefit of any plan for it. ID Form 39R 20 takes off premiums.
     "social_security_disability": ("CO",),
     "meets_ssi_disability_criteria": ("CO",),
     "va_rated_totally_disabled": ("CO",),
+    "veterans_benefits": ("CO",),  # Some of it doesn't count for the rebate.
     "workers_compensation": ("CO", "ID"),
     "non_sch_d_capital_gains": ("AL", "AR"),  # Form 40 and AR1000F capital gains
     "fsla_overtime_premium": ("AL",),  # Form 40 overtime exclusion
@@ -738,7 +741,7 @@ def _disability_kind(h, sim):
         others = "meets_ssi_disability_criteria", "is_permanently_and_totally_disabled"
         if any(row[name] != disabled for name in others):
             return True
-        if h.state == "HI" and row["is_blind"] and not disabled:
+        if h.state in ("HI", "MI") and row["is_blind"] and not disabled:
             return True
         # Idaho and Arkansas ask about developmental disabilities.
         dependent = h.state == "AR" and person in dict(h.dependent_of)
@@ -831,12 +834,17 @@ def _ia_relief(h, sim):
         if any(people[p]["age"] >= 65 for p in group):
             if any(sim.calculate(name, h.year)[i] > 0 for name in names):
                 return True
-    # Rule 701-302.47(3) takes what any agency or a retirement plan found.
-    signs = "social_security_disability disability_benefits".split()
-    signs += "meets_ssi_disability_criteria is_disabled".split()
+    # Rule 701-302.47(3) takes what any agency or a retirement plan found, and a
+    # widowed person can have the late spouse's exclusion.
+    signs = "social_security_disability disability_benefits is_disabled is_blind"
+    signs += " meets_ssi_disability_criteria va_rated_totally_disabled"
     return any(
         row["age"] < 55
-        and (any(row[n] for n in signs) or row.get(KIND) == "disability")
+        and (
+            any(row.get(n) for n in signs.split())
+            or row.get(KIND) == "disability"
+            or row.get("marital_history") == "widowed"
+        )
         and not row["is_permanently_and_totally_disabled"]
         and any(row[n] for n in (*TAXABLE, "taxable_private_pension_income"))
         for row in people.values()
@@ -870,6 +878,16 @@ def _ma_water(h, sim):
     name = "ma_senior_circuit_breaker"
     change = other.calculate(name, h.year) - sim.calculate(name, h.year)
     return (abs(change) > 0.5).any()
+
+
+def _ma_circuit_breaker(h, sim):
+    # G.L. c. 62, s. 6(k): no credit with help for the rent, and income "from any
+    # other source" counts. Both only lower the credit.
+    more = "veterans_benefits", "financial_assistance", "survivor_benefits"
+    other = unit_facts(h, "spm_unit")[h.people]["housing_assistance"] > 0 or any(
+        row[name] > 0 for row in person_facts(h).values() for name in more
+    )
+    return other and sim.calculate("ma_senior_circuit_breaker", h.year).any()
 
 
 def _early_withdrawal(h, sim):
@@ -1122,7 +1140,10 @@ FAULTS = (
     _state_fault("IN", _in_lake_county, "Lake County has a property tax credit."),
     _state_fault("LA", _la_filing, "State tax shows despite no federal filing duty."),
     _state_fault("MA", _ma_water, "The credit leaves out water and sewer bills."),
-    _state_fault("ME MI", _early_withdrawal, "Pension relief may start too soon."),
+    _state_fault("MA", _ma_circuit_breaker, "Aid and income limit the credit more."),
+    _state_fault(
+        "AR ME MI", _early_withdrawal, "Pension relief starts at another age."
+    ),
     _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
 )
 

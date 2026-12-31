@@ -8,7 +8,7 @@ import pytest
 from policybench.answers_v2 import KnownFault, key
 from policybench.engine_situation_v2 import published_system, situation
 from policybench.household_facts_v2 import engine_inputs
-from policybench.known_faults_v2 import found
+from policybench.known_faults_v2 import FAULTS, found
 from tests.test_question_v2 import (
     JOB,
     NAMES,
@@ -731,6 +731,19 @@ def test_which_disability(state_places, state):
             continue
         left_out = _disability_kind(renter(state, 0, **facts), None)
         assert left_out == (0 < n < (8 if state == "ID" else 7))
+    blind = _disability_kind(renter(state, 0, is_blind=True), None)
+    assert blind == (state in ("HI", "MI"))
+    # Arkansas's credit for a dependent asks for a developmental one too.
+    child = PUPIL | dict.fromkeys(flags, True)
+    assert _disability_kind(renter(state, 0, child), None) == (state in ("AR", "ID"))
+
+
+def test_states_of_the_rules():
+    """Nothing else would notice a state or a rule that got lost."""
+    states = {f.name: " ".join(f.states) for f in FAULTS}
+    assert states["disability_kind"] == "AR DE GA HI ID MD MI"
+    assert states["early_withdrawal"] == "AR ME MI"
+    assert states["id_relatives"] == "ID"
 
 
 def test_state_id_relatives(state_places):
@@ -857,6 +870,9 @@ def test_state_ia_disability(state_places):
         dict(disability_benefits=20000),
         dict(is_veteran=True, veterans_benefits=9000)
         | dict(veterans_benefits_kind="disability"),
+        dict(is_veteran=True, va_rated_totally_disabled=True),
+        dict(is_blind=True),
+        dict(marital_history="widowed", spouse_death_year=2020),
     ],
 )
 def test_state_ia_other_findings(state_places, sign):
@@ -920,6 +936,21 @@ def test_state_ma_water(state_places):
         checked(whole("MA", OWN | bills, owner), *faults)
 
 
+def test_state_ma_circuit_breaker(state_places):
+    fault = "ma_circuit_breaker"
+    person = SENIOR | dict(taxable_private_pension_income=20000, pre_subsidy_rent=18000)
+    h = whole("MA", RENT | POWER | dict(housing_assistance=6000), person)
+    assert fault in found(h, simulated(h))
+    owner = SENIOR | dict(taxable_private_pension_income=20000)
+    owner |= dict(primary_residence_value=300000, real_estate_taxes=4000)
+    for name in ("veterans_benefits", "financial_assistance", "survivor_benefits"):
+        facts = {name: 12000}
+        if name == "veterans_benefits":
+            facts |= dict(is_veteran=True, veterans_benefits_kind="disability")
+        checked(whole("MA", OWN, owner | facts), fault)
+    checked(whole("MA", OWN, owner))
+
+
 @pytest.mark.parametrize("plan", ["ira", "401k", "403b"])
 def test_state_early_withdrawal(plan):
     money = {f"taxable_{plan}_distributions": 5000}
@@ -952,15 +983,12 @@ COLLEGE = dict(
     [
         ("IL", "educator_expense", {}),
         ("AL", "disability_benefits", {}),
+        ("LA", "disability_benefits", {}),
         ("CO", "social_security_disability", {}),
         ("CO", "meets_ssi_disability_criteria", {}),
-        (
-            "CO",
-            "va_rated_totally_disabled",
-            dict(is_veteran=True, veterans_benefits=9000)
-            | dict(veterans_benefits_kind="disability"),
-        ),
+        ("CO", "va_rated_totally_disabled", dict(is_veteran=True)),
         ("CO", "workers_compensation", {}),
+        ("CO", "veterans_benefits", dict(is_veteran=True)),
         ("ID", "workers_compensation", {}),
         ("AR", "non_sch_d_capital_gains", dict(stock_assets=5000)),
         ("AL", "fsla_overtime_premium", dict(weekly_hours_worked=45)),
@@ -993,6 +1021,8 @@ def test_state_line(state_places, state, name, facts):
             adult |= facts | {name: amount}
             if name == "social_security_disability":
                 adult["months_receiving_social_security_disability"] = int(amount > 0)
+            if name == "veterans_benefits" and amount:
+                adult["veterans_benefits_kind"] = "disability"
             home = whole(state, RENT | POWER, adult)
         assert _state_line(home, None) == bool(amount)
 
