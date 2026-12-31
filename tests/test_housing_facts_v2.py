@@ -250,6 +250,31 @@ def test_rent(aid):
 
 
 @pytest.mark.parametrize(
+    "facts,first,child,count",
+    [
+        (RENT, dict(age=33), 7, 0),
+        (RENT, dict(age=65), 7, 1),
+        (RENT, dict(age=33, is_blind=True), 7, 1),
+        ({}, dict(age=33), 7, 1),
+        ({}, dict(age=33), 19, 0),
+        (OWN, dict(age=33), 7, 1),
+        (OWN | dict(real_estate_taxes=600), dict(age=33), 7, 0),
+        (OWN | dict(homeowners_insurance=900), dict(age=33), 7, 0),
+    ],
+)
+def test_wyoming(facts, first, child, count):
+    h = home(facts, {}, "WY")
+    ages = {("a",): first, ("b",): dict(age=child)}
+    more = {
+        ("person", p, key): Fact(value, "assumed")
+        for p, row in ages.items()
+        for key, value in row.items()
+    }
+    h = replace(h, facts=h.facts | more)
+    assert sum("WY's TANF" in error for error in housing.problems(h)) == count
+
+
+@pytest.mark.parametrize(
     "state,first,second,count",
     [
         ("KS", dict(age=33), dict(age=2, relation="child"), 0),

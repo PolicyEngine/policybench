@@ -169,7 +169,11 @@ WORKER = dict(age=35, weekly_hours_worked=20, weeks_worked=50)
     "state,facts,count",
     [
         ("NE", dict(age=35), 1),
-        ("MT", dict(WORKER, weeks_worked=49), 1),
+        ("MT", dict(WORKER, weeks_worked=47), 1),
+        ("MT", dict(WORKER, weeks_worked=48), 0),
+        # Pay that would do, though deductions could take the return below it.
+        ("MT", dict(age=35, employment_income=6960), 1),
+        ("NE", dict(WORKER, weekly_hours_worked=12, employment_income=60000), 1),
         ("IA", dict(WORKER, weekly_hours_worked=19), 1),
         ("IA", WORKER, 0),
         ("NE", dict(age=35, schooling="college at least half time"), 0),
@@ -328,6 +332,17 @@ def test_tribe():
     ):
         assert values["person", ("a",), key] is True
         assert values["person", ("b",), key] is False
+
+
+@pytest.mark.parametrize("second,count", [(0, 0), (1, 1)])
+def test_spouses_share_a_familys_limit(second, count):
+    h = home(
+        row(age=54, **{PLAN: True, DEPOSITS: 8750}),
+        row(age=55, **{PLAN: True, PAYROLL: 1000 + second}),
+        row(age=9, plan_holder="a"),
+        married_to=(("a", "b"),),
+    )
+    assert sum("limit of a family" in error for error in health.problems(h)) == count
 
 
 def test_limits():

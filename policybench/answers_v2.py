@@ -237,22 +237,22 @@ def eligibility(h, names, data) -> dict[str, float]:
 
 
 def key(h, names, simulation=None) -> dict[str, float]:
-    """Annual amounts under ordinary rules and eligibility under December rules.
+    """Annual amounts under published rules and eligibility under December rules.
 
     The engine has one Medicaid and one CHIP answer for the year, by January's rules,
     and the premium tax credit follows it. A home with another one in December is
     refused.
     """
     from policyengine_us import Simulation
-    from policyengine_us.system import system
 
-    from .engine_situation_v2 import situation
+    from .engine_situation_v2 import published_system, situation
     from .household_facts_v2 import engine_inputs
     from .known_faults_v2 import found as faults
 
+    system = published_system()
     data = situation(h, engine_inputs(h), system.variables)
     if simulation is None:
-        simulation = Simulation(situation=data)
+        simulation = Simulation(situation=data, tax_benefit_system=system)
     if problems := faults(h, simulation):
         raise KnownFault(", ".join(problems))
     january = values(h, names, simulation)

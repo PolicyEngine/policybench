@@ -163,7 +163,9 @@ class Household:
                 if rank(a) > rank(b) and relation == "married_to":
                     a, b = b, a
                 pairs.append((a, b))
-            object.__setattr__(self, relation, tuple(sorted(pairs)))
+            # By the people's order, so that no answer hangs on how an ID is spelled.
+            pairs.sort(key=lambda pair: tuple(map(rank, pair)))
+            object.__setattr__(self, relation, tuple(pairs))
 
         order = {spec.name: i for i, spec in enumerate(FACTS)}
 

@@ -104,6 +104,13 @@ def test_registry_order(keys):
     assert identity(h) == identity(home())
 
 
+def test_order_of_parents():
+    """Parents come in the order of the people, not of the letters in their IDs."""
+    both = tuple((parent, "amy") for parent in PEOPLE if parent != "amy")
+    for pairs in (both, both[::-1]):
+        assert replace(home(), parent_of=pairs).parent_of == both
+
+
 @given(
     st.integers(0, 125).filter(lambda n: n != 36),
     st.sampled_from(tuple(FACTS)),
