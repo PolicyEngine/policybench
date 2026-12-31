@@ -419,8 +419,9 @@ FAULTS = (
         # Not where the law takes in private schools that join, since the question says
         # that every school joins: Michigan (MCL 388.1630d) and the District of
         # Columbia (D.C. Code 38-822.03(a)(1)), for example. Maine and Vermont cover
-        # some private schools or pupils only.
-        tuple("AR AZ CA CO DE HI ME NC OR RI SC SD UT VT WA".split()),
+        # some private schools or pupils only, Ohio only chartered schools, and the
+        # law of Georgia and New Hampshire doesn't say.
+        tuple("AR AZ CA CO DE GA HI ME NC NH OH OR RI SC SD UT VT WA".split()),
         "A private pupil gets free meals that the state's law may not give them.",
         "usda/school_meals/school_meal_tier.py",
         _meals,

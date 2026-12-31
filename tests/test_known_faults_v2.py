@@ -43,6 +43,8 @@ def places(monkeypatch):
         "MI": ("26163", "22000", "48201"),
         "AL": ("01073", "07000", "35203"),
         "IN": ("18097", "36003", "46204"),
+        "NH": ("33013", "14200", "03301"),
+        "OH": ("39049", "18000", "43215"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -135,6 +137,16 @@ def test_private_school_meals():
     # So does Michigan's law, and Maine's only some.
     checked(renter("MI", 80000, PRIVATE))
     checked(renter("ME", 80000, PRIVATE), "private_school_meals")
+
+
+@pytest.mark.parametrize("state", ["GA", "NH", "OH"])
+def test_private_schools_that_the_law_may_leave_out(state):
+    """Ohio's law names chartered schools only (R.C. 3313.819), and Georgia's budget
+    and New Hampshire's RSA 189:11-a don't say whether they mean private ones."""
+    assert 21640 * 1.30 < 35000 <= 21640 * 1.85  # Reduced without the state's program.
+    sim = checked(renter(state, 35000, PRIVATE), "private_school_meals")
+    assert sim.calculate("free_school_meals", 2026)[0] > 0
+    checked(renter(state, 35000, PUPIL))
 
 
 def test_december_copay():

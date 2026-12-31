@@ -25,12 +25,23 @@ class Answer:
 # What some states pay back on a separate form and the engine doesn't have.
 LEFT_OUT = {
     "CT": "the rebate for older or disabled renters",
+    "GA": "the refund in 2026 of income tax for 2024",
     "IA": "the rent reimbursement for older or disabled renters",
     "KS": "the homestead and property tax relief refunds",
     "MD": "the tax credits for homeowners and renters with low incomes",
+    "ME": "the one-time affordability payment",
+    # It rests on the property tax of the year before, which the question doesn't give.
+    "MN": "the special refund for a large rise in property tax",
+    "MT": "the refund for homeowners who missed the homestead tax rate",
     "NH": "the relief from property tax for homeowners with low incomes",
     "NJ": "ANCHOR, Stay NJ and the Senior Freeze",
+    "NY": "the STAR credit and the energy rebate check",
+    "PA": "the supplement to the property tax rebate",
     "SD": "the refund of sales tax and property tax for older or disabled people",
+    "TN": "the property tax relief for older or disabled homeowners and for veterans",
+    "WA": "the grant for property tax to widows and widowers of veterans",
+    "WV": "the credit for property tax on vehicles",
+    "WY": "the property tax refund",
 }
 # Whom a question about a person is asked about. The others can't get the benefit in any
 # home, or depend on a state's school law (Head Start from age six).
@@ -82,7 +93,8 @@ ANSWERS = (
         "state_refundable_credits",
         "Refundable state tax credits. Include what the state pays back on a separate "
         "form for property tax, rent, sales tax or heating, or to people with low "
-        "earnings.",
+        "earnings. Leave out relief that only lowers a property tax bill, refunds "
+        "after a disaster, and what cities and counties pay.",
         ("state_refundable_credits", "state_property_tax_refunds"),
     ),
     Answer(
