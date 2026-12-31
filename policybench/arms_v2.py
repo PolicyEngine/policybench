@@ -548,7 +548,8 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
     while replies < REQUESTS:
         step += 1
         body = api.body(mid, history, limit, fn, searches, off)
-        if step == len(calls):
+        fresh = step == len(calls)
+        if fresh:
             amount = reserve(record)
             if amount > remaining:
                 raise ValueError("Dollar limit would be exceeded")
@@ -557,11 +558,11 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
         call = calls[step]
         if call["request"] != body:
             raise ValueError("Saved and current requests differ")
-        fresh = not {"raw", "error"}.intersection(call)
         if fresh:
-            if call["reserved"] > remaining:
-                raise ValueError("Dollar limit would be exceeded")
             attempt(api, mid, call, send)
+        elif "raw" not in call and "error" not in call:
+            call.update(error="unknown", retry=False)
+            save()
         if "error" in call:
             if fresh:
                 save()
