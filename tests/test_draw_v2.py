@@ -18,6 +18,7 @@ import pytest
 from policybench import work_facts_v2 as work
 from policybench.draw_v2 import (
     ASSUMPTIONS,
+    INCOME,
     REASONS,
     LeftOut,
     choose,
@@ -26,7 +27,7 @@ from policybench.draw_v2 import (
     record,
 )
 from policybench.fact_spec_v2 import person_facts, unit_facts
-from policybench.household_facts_v2 import Fact, Household, check, engine_inputs
+from policybench.household_facts_v2 import FACTS, Fact, Household, check, engine_inputs
 from policybench.question_v2 import text
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/draw_homes_v2.py"
@@ -1386,6 +1387,8 @@ def test_rare_bounds(benefit, young, old, low, high):
 
 
 def test_rare_income():
+    amounts = {f.name for f in FACTS if f.entity == "person" and f.kind == "money"}
+    assert amounts.issuperset(INCOME)
     adult = person(employment_income=28000, rental_income=-500, NOW_DIR=1)
     child = person(2, age=5, child_support_received=132)
     assert script.possible(rows(adult, child)) == {"chip", "reduced_price_school_meals"}
@@ -1449,6 +1452,11 @@ def test_rare_real_floors():
     assert len({pool[i]["state"] for i in picked}) >= 25
     for q, n in floors.items():
         assert sum(q in pool[i] for i in picked) >= n
+    # With enough plain homes for each floor, nobody needs an extra one.
+    for q in script.RARE:
+        for i in rng.sample(range(600), floors[q]):
+            pool[i][q] = True
+    assert extra.isdisjoint(choose(pool, floors, 120, real["states"], rng, extra))
 
 
 def test_rare_phases(tmp_path, monkeypatch):
@@ -1531,3 +1539,14 @@ def test_rare_overlapping_extras():
     for seed in range(10):
         picked = choose(pool, {"chip": 1, "tanf": 1}, 3, 1, random.Random(seed), {4, 5})
         assert set(picked) & {4, 5} == {5}
+
+
+def test_rare_extras_that_only_a_swap_spares():
+    """Q covers b and c once it stands for E. Only then can P stand for D. One pass
+    left D in at three of these orders."""
+    hits = {"D": "gab", "E": "hc", "X": "ghz", "Y": "z", "Z": "z", "P": "a", "Q": "bc"}
+    pool = {i: {"state": "CO"} | dict.fromkeys(q, True) for i, q in hits.items()}
+    floors = dict.fromkeys("ghabcz", 1)
+    for seed in range(200):
+        picked = choose(pool, floors, 3, 0, random.Random(seed), set("DEXYZ"))
+        assert set(picked) != {"D", "Q", "X"}
