@@ -132,6 +132,16 @@ def test_claudes_limit_holds_for_a_turn():
     assert counts_v2.counts(row)["searches_limit"] is False
 
 
+@pytest.mark.parametrize("model", [GPT, CLAUDE])
+def test_searches_of_an_empty_reply_dont_count(model):
+    replies = [reply(model, [call(model, 1)]), reply(model, []), answer(model)]
+    row, _ = conversation(model, replies)
+    for last, reached in ((10, False), (20, True)):
+        for request, n in zip(row["calls"], (30, 15, last)):
+            request["usage"]["searches"] = n
+        assert counts_v2.counts(row)["searches_limit"] is reached
+
+
 def test_state(tmp_path, monkeypatch):
     row, _ = conversation(GPT, [answer(GPT)])
     folder = tmp_path / GPT / "records"
