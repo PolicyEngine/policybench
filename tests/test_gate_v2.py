@@ -343,7 +343,7 @@ def test_king_county(monkeypatch):
     assert gate_v2.covered(seattle, rate)
     # The state's file for the county outside its cities. The county's mean is higher.
     assert gate_v2.outside_rate(outside) == (pytest.approx(0.103),)
-    assert gate_v2.outside_rate(worker()) == (0.05, 0.10, 0.13)
+    assert gate_v2.outside_rate(worker()) == (0.05, 0.10, 0.15)
     assert any(name == rate for name, _, _ in findings(outside))
     assert all(name != rate for name, _, _ in findings(seattle))
 

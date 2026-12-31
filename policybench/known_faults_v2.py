@@ -432,8 +432,10 @@ def _shared_plan(h, sim):
     """Whether it matters whose part of a plan's premium is whose. The text gives one
     amount, and the engine counts all of it as its payer's.
 
-    A deduction is only for people of the same return (26 U.S.C. 213(a)). SNAP and
-    Medicaid take off what people of 60 or older or with a disability pay.
+    A deduction is only for people of the same return (26 U.S.C. 213(a)). SNAP,
+    Medicaid and some states look at who is 60 or 65, has a disability or can get
+    Medicare. So this gives the whole premium to one covered person of each other
+    kind.
     """
     pairs = [
         (h.people.index(row["plan_holder"]), h.people.index(person))
@@ -442,45 +444,61 @@ def _shared_plan(h, sim):
     ]
     if not pairs:
         return False
-    before = "pre_tax_health_insurance_premiums"
-    now = {name: sim.calculate(name, h.year) for name in (*PREMIUMS, before)}
+    taken = "pre_tax_health_insurance_premiums"  # Out of pay before tax.
+    now = {name: sim.calculate(name, h.year) for name in (*PREMIUMS, taken)}
+    returns = {
+        h.people.index(p): i for i, g in enumerate(units(h, "tax_unit")) for p in g
+    }
+    old, disabled, medicaid = (
+        sim.calculate(name, h.year)
+        for name in (
+            "is_usda_elderly",
+            "is_usda_disabled",
+            "is_ssi_aged_blind_disabled",
+        )
+    )
+    medicare = sim.calculate("is_medicare_eligible", h.year)
+    kinds = list(zip(old | disabled, medicaid, medicare, strict=True))
 
-    def without(amounts):
+    def moved(payer, member, names):
         other = _simulation(h, sim.tax_benefit_system)
-        for name, amount in amounts.items():
+        for name in names:
+            amount = now[name].copy()
+            if name == PREMIUMS[0]:
+                # The other two have it as well, and it would hide Medicare's own.
+                amount[[payer, member]] = 0
+            else:
+                amount[member] += amount[payer]
+                amount[payer] = 0
             other.set_input(name, h.year, amount)
         return other
 
-    group = {
-        h.people.index(p): i for i, g in enumerate(units(h, "tax_unit")) for p in g
-    }
-    away = [payer for payer, member in pairs if group[payer] != group[member]]
-    if now[PREMIUMS[1]][away].any():
-        amounts = {name: now[name].copy() for name in PREMIUMS}
-        for amount in amounts.values():
-            amount[away] = 0
-        other = without(amounts)
-        if _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other):
-            return True
-    old, disabled = (
-        sim.calculate(name, h.year) for name in ("is_usda_elderly", "is_usda_disabled")
-    )
-    counted = old | disabled
-    pairs = [pair for pair in pairs if counted[pair[0]] != counted[pair[1]]]
-    amounts = {name: amount.copy() for name, amount in now.items()}
+    done = set()
     for payer, member in pairs:
-        # The other two have it as well, and before them it would hide Medicare's own.
-        amounts[PREMIUMS[0]][[payer, member]] = 0
-        for name in (*PREMIUMS[1:], before):
-            amounts[name][member] += amounts[name][payer]
-            amounts[name][payer] = 0
-    if all((amounts[name] == now[name]).all() for name in now):
-        return False
-    other = without(amounts)
-    snap = (s.calculate("snap", h.year) for s in (sim, other))
-    return _medicaid_changes(h, sim, other) or bool(
-        (abs(next(snap) - next(snap)) > 0.5).any()
-    )
+        kind = payer, returns[member], kinds[member]
+        same = kinds[payer] == kinds[member]
+        if kind in done or (same and returns[payer] == returns[member]):
+            continue
+        done.add(kind)
+        if now[PREMIUMS[1]][payer]:
+            other = moved(payer, member, PREMIUMS)
+            if _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other):
+                return True
+        if not now[taken][payer]:
+            continue
+        if returns[payer] != returns[member] and h.state == "NJ":
+            # The only state that taxes this pay and deducts the premium.
+            if sim.calculate("nj_medical_expense_deduction", h.year)[returns[payer]]:
+                return True
+        if not same:
+            other = moved(payer, member, [taken])
+            snap = (s.calculate("snap", h.year) for s in (sim, other))
+            if (
+                _medicaid_changes(h, sim, other)
+                or (abs(next(snap) - next(snap)) > 0.5).any()
+            ):
+                return True
+    return False
 
 
 def _medicaid_changes(h, sim, other):
@@ -512,11 +530,19 @@ def _dollars_change(h, sim, other):
 
 
 def _newborn(h, sim):
+    """Whether a baby could have Medicaid only because its mother had it at the birth.
+
+    The engine's year ends the mother's own time as pregnant after 60 days in some
+    states, so her income alone decides too. Nobody knows about a mother elsewhere.
+    """
     eligible = sim.calculate("is_medicaid_eligible", h.year)
+    had = eligible | sim.calculate("is_pregnant_for_medicaid_fc", h.year)
+    mother = {baby: who for who, babies in mothers(h).items() for baby in babies}
     return any(
-        eligible[h.people.index(mother)] and not eligible[h.people.index(baby)]
-        for mother, babies in mothers(h).items()
-        for baby in babies
+        row["age"] == 0
+        and not eligible[h.people.index(p)]
+        and (p not in mother or had[h.people.index(mother[p])])
+        for p, row in person_facts(h).items()
     )
 
 
