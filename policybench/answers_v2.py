@@ -18,7 +18,7 @@ class Answer:
     words: str
     variables: tuple[str, ...]
     kind: Literal["money", "bool"] = "money"
-    people: Literal["", "everybody", "under 6", "under 20", "mothers and children"] = ""
+    people: Literal["", "everybody", "under 6", "youth and mothers", "WIC"] = ""
     not_in: tuple[str, ...] = ()
 
 
@@ -37,10 +37,11 @@ LEFT_OUT = {
 ASKED = {
     "everybody": lambda row: True,
     "under 6": lambda row: row["age"] < 6,
-    "under 20": lambda row: row["age"] < 20,
-    "mothers and children": lambda row: (
-        row["age"] < 6 or (row["is_female"] and 12 <= row["age"] <= 55)
+    # Seven states' CHIP takes in mothers for a year after a birth.
+    "youth and mothers": lambda row: (
+        row["age"] < 20 or (row["is_female"] and row["age"] <= 55)
     ),
+    "WIC": lambda row: row["age"] < 6 or (row["is_female"] and 12 <= row["age"] <= 55),
 }
 
 
@@ -133,7 +134,7 @@ ANSWERS = (
         "Is {name} eligible for WIC?",
         ("is_wic_eligible",),
         "bool",
-        "mothers and children",
+        "WIC",
     ),
     Answer(
         "medicaid",
@@ -149,7 +150,7 @@ ANSWERS = (
         "which the family pays the full price doesn't count.",
         ("is_chip_eligible",),
         "bool",
-        "under 20",
+        "youth and mothers",
     ),
     Answer(
         "medicare",
@@ -226,13 +227,14 @@ def eligibility(h, names, data) -> dict[str, float]:
     """Read just the yes or no answers from the December system."""
     from policyengine_us import Simulation
 
-    from .engine_situation_v2 import december_system
+    from .engine_situation_v2 import december_data, december_system
 
-    december = Simulation(situation=data, tax_benefit_system=december_system())
+    system = december_system()
+    december = Simulation(situation=december_data(data), tax_benefit_system=system)
     return values(h, names, december, "bool")
 
 
-def key(h, names, simulation=None) -> dict[str, float]:
+def key(h, names) -> dict[str, float]:
     """Annual amounts under published rules and eligibility under December rules.
 
     The engine has one Medicaid and one CHIP answer for the year, by January's rules,
@@ -246,9 +248,8 @@ def key(h, names, simulation=None) -> dict[str, float]:
 
     system = published_system()
     data = situation(h, engine_inputs(h), system.variables)
-    january = values(
-        h, names, simulation or Simulation(situation=data, tax_benefit_system=system)
-    )
+    simulation = Simulation(situation=data, tax_benefit_system=system)
+    january = values(h, names, simulation)
     found = january | eligibility(h, names, data)
     for name, (answer, _, _) in asked(h, names).items():
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:

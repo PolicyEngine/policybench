@@ -57,7 +57,7 @@ def test_keys():
     assert keys[13:] == [
         "maya_wic",
         *("maya_medicaid", "june_medicaid", "ruth_medicaid"),
-        "june_chip",
+        *("maya_chip", "june_chip"),
         *("maya_medicare", "june_medicare", "ruth_medicare"),
     ]
     assert "local_income_tax" in keys
@@ -69,8 +69,8 @@ def test_keys():
         (5, "wic", True),
         (11, "wic", False),
         (12, "wic", True),
-        (19, "chip", True),
-        (20, "chip", False),
+        (55, "chip", True),
+        (56, "chip", False),
     ):
         assert (f"june_{name}" in asked(home(34, age), names)) == there
     with pytest.raises(ValueError, match="have the name June"):
