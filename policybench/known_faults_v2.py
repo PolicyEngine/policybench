@@ -314,18 +314,14 @@ def _childs_plan(h, sim):
     return (medicaid != other.calculate("is_medicaid_eligible", h.year)).any()
 
 
-def _deduction_matters(h, sim, taxes):
-    """Whether an amount changes if each return deducts these local income taxes.
+def _moves(h, sim, taxes):
+    """Whether an answer in dollars changes with these taxes of each return.
 
-    No deduction shrinks when the tax grows, so the ends of a range are enough.
+    No deduction shrinks when a tax grows, so the ends of a range are enough.
     """
     other = _simulation(h, sim.tax_benefit_system)
-    other.set_input("local_income_tax", h.year, taxes)
-    if h.state == "AL":
-        # Alabama deducts city, county and occupational tax without a federal
-        # election (Form 40 booklet 2025, Schedule A, line 8), and the engine doesn't.
-        name = "al_itemized_deductions"
-        other.set_input(name, h.year, sim.calculate(name, h.year) + taxes)
+    for name, amounts in taxes.items():
+        other.set_input(name, h.year, amounts)
     return any(
         (abs(sim.calculate(v, h.year) - other.calculate(v, h.year)) > 0.5).any()
         for answer in ANSWERS
@@ -352,18 +348,36 @@ def _local_tax(h, sim):
     # 3.876%. Too much only costs homes.
     most = 0.06 * income
     if h.state == "OR":
-        # Portland's region and Multnomah County tax what is above $125,000, and
-        # Eugene takes less than half a percent of pay.
-        most = 0.005 * income + 0.06 * np.maximum(income - 125_000, 0)
+        # Portland's region and Multnomah County tax what is above $125,000. Below it
+        # there are Portland's arts tax of $50 a person and Eugene's tax on pay.
+        place = unit_facts(h, "household")[()].get("place_fips")
+        small = 0.005 if place in ("59000", "23850") else 0
+        most = small * income + 0.06 * np.maximum(income - 125_000, 0)
     known = sim.calculate("local_income_tax", h.year)
-    ends = [0 * known, most] if known.any() else [most]
-    return any(_deduction_matters(h, sim, taxes) for taxes in ends)
+    for tax in [0 * known, most] if known.any() else [most]:
+        taxes = {"local_income_tax": tax}
+        if h.state == "AL":
+            # The engine lacks Alabama's own deduction for city, county and
+            # occupational tax (Form 40 booklet 2025, Schedule A, line 8).
+            name = "al_itemized_deductions"
+            taxes[name] = sim.calculate(name, h.year) + tax
+        if _moves(h, sim, taxes):
+            return True
+    return False
 
 
 def _state_funds(h, sim):
-    paid = sim.calculate("employee_state_payroll_tax", h.year)
-    known = sim.calculate("local_income_tax", h.year)
-    return bool(paid.any()) and _deduction_matters(h, sim, known + paid)
+    import numpy as np
+
+    tax = sim.calculate("employee_state_payroll_tax", h.year)
+    if not tax.any():
+        return False
+    for name in ("state_withheld_income_tax", "local_income_tax"):
+        tax = tax + sim.calculate(name, h.year)
+    # Oregon's own form excludes these payments, and the engine reads another
+    # variable for it.
+    name = "state_and_local_sales_or_income_tax"
+    return _moves(h, sim, {name: np.maximum(sim.calculate(name, h.year), tax)})
 
 
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.

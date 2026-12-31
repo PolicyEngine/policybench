@@ -182,7 +182,7 @@ LOCAL, FUNDS = "local_income_tax_deduction", "state_fund_deduction"
         ("MI", 90000, 3600, 12500, [LOCAL]),
         ("MI", 90000, 3600, 0, []),
         # Oregon's own deductions count without a federal election, and so do Alabama's.
-        ("OR", 260000, 9000, 5000, [LOCAL, FUNDS]),
+        ("OR", 260000, 9000, 5000, [LOCAL]),
         ("OR", 60000, 4000, 0, []),
         ("AL", 60000, 2000, 0, [LOCAL]),
         ("AL", 20000, 500, 0, []),
@@ -238,9 +238,13 @@ def test_light_import():
     )
 
 
-def test_actual_marketplace_coverage():
+def test_actual_marketplace_coverage(monkeypatch):
     plan = dict(coverage="marketplace", health_insurance_premiums=6000)
-    checked(renter("OR", 40000, **plan))
+    # The premium is deducted in Oregon, and so is Portland's arts tax.
+    checked(renter("OR", 40000, **plan), LOCAL)
+    with monkeypatch.context() as patch:
+        patch.setitem(PLACES, "OR", ("41047", "64900", "97301"))
+        checked(renter("OR", 40000, **plan))
     # Only one of two returns has a plan.
     h = whole(
         "OR",
