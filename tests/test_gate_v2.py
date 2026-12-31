@@ -128,7 +128,7 @@ def test_a_carpenter():
     [
         # Local sales taxes that the engine doesn't have, official ones, and none.
         ("TX", "combined_sales_tax_rate", False),
-        ("WA", "combined_sales_tax_rate", True),
+        ("WA", "combined_sales_tax_rate", False),
         ("MA", "combined_sales_tax_rate", True),
         ("CO", "ca_refundable_credits", True),
         ("CO", "co_other_additions", True),
@@ -139,3 +139,121 @@ def test_a_carpenter():
 def test_covered(state, name, expected):
     h = household_facts_v2.Household("x", state, 2026, ("a",))
     assert gate_v2.covered(h, name) is expected
+
+
+def king_county(monkeypatch, place):
+    from tests.test_question_v2 import JOB, PLACES
+
+    zip_code = "98027" if place == "none" else "98101"
+    monkeypatch.setitem(PLACES, "WA", ("53033", place, zip_code))
+    return whole(
+        "WA",
+        POWER | dict(tenure="OWNED_OUTRIGHT", heating_type="ELECTRICITY"),
+        dict(age=41, primary_residence_value=800000, real_estate_taxes=22000)
+        | dict(employment_income=130000, **JOB),
+    )
+
+
+def test_king_county(monkeypatch):
+    rate = "combined_sales_tax_rate"
+    outside = king_county(monkeypatch, "none")
+    seattle = king_county(monkeypatch, "63000")
+    assert gate_v2.covered(seattle, rate)
+    assert any(name == rate for name, _, _ in findings(outside))
+    assert all(name != rate for name, _, _ in findings(seattle))
+
+
+def test_missing_adult_wages(monkeypatch):
+    h = parent_and_child()
+    home = gate_v2._home(h)
+    del home["people"]["a"]["employment_income"]
+    monkeypatch.setattr(gate_v2, "_home", lambda h: home)
+    assert "employment_income" in gate_v2.reads(h, NAMES_OF_TWO)
+    assert {p for name, p, _ in findings(h) if name == "employment_income"} == {"a"}
+
+
+def test_holder_checks(monkeypatch):
+    from policyengine_us.tools.general import has_input_for_period
+
+    h = worker()
+    home = gate_v2._home(h)
+    del home["people"]["a"]["gambling_winnings"]
+    monkeypatch.setattr(gate_v2, "_home", lambda h: home)
+
+    def formula(h, names, sim):
+        for branch, name in (
+            (sim, "gambling_winnings"),
+            (sim.get_branch("alternative"), "casualty_loss"),
+        ):
+            if has_input_for_period(branch, name, h.year):
+                branch.calculate(name, h.year)
+        sim.get_holder("income_tax")
+        return {}
+
+    monkeypatch.setattr(answers_v2, "values", formula)
+    assert set(gate_v2.reads(h, {"a": "Maya"})) == {
+        "gambling_winnings",
+        "casualty_loss",
+    }
+
+
+HOURS = "medicaid_community_engagement_community_service_hours"
+
+
+def test_monthly_hours():
+    from policyengine_us.system import system
+
+    choices = gate_v2.others(system.variables[HOURS])
+    assert min(choices) < 80 < max(choices)
+
+
+def test_untried_input(monkeypatch):
+    monkeypatch.setattr(gate_v2, "moves", lambda h, names: ([], ["gambling_winnings"]))
+    assert findings(worker()) == {("gambling_winnings", "", None): ()}
+
+
+def nebraska(monkeypatch):
+    from tests.test_question_v2 import PLACES
+
+    monkeypatch.setitem(PLACES, "NE", ("31055", "37000", "68102"))
+    return whole(
+        "NE",
+        RENT | POWER,
+        dict(age=32, pre_subsidy_rent=12000, employment_income=15600)
+        | dict(weekly_hours_worked=20, weeks_worked=52),
+    )
+
+
+def test_late_hours(monkeypatch):
+    h = nebraska(monkeypatch)
+    assert HOURS not in gate_v2.reads(h, {"a": "Maya"})
+    assert (HOURS, "", None) in findings(h)
+
+
+def test_nebraska_findings(monkeypatch):
+    assert findings(nebraska(monkeypatch)) == {
+        (name, "", None): ()
+        for name in (
+            HOURS,
+            "medicaid_community_engagement_less_than_half_time_education_hours",
+            "medicaid_community_engagement_six_month_average_income",
+            "is_medicaid_community_engagement_seasonal_worker",
+            "is_medically_frail_or_has_special_medical_needs_for_medicaid_ce",
+        )
+    }
+
+
+def test_missing_month(monkeypatch):
+    name = "is_snap_work_registration_noncompliant"
+    h = worker()
+    home = gate_v2._home(h)
+    home["people"]["a"][name] = {"2026-02": False}
+
+    def answers(h, names, sim):
+        sim.calculate(name, "2026-02")
+        sim.get_branch("spring").calculate(name, "2026-03")
+        return {}
+
+    monkeypatch.setattr(answers_v2, "values", answers)
+    monkeypatch.setattr(gate_v2, "_home", lambda h: home)
+    assert name in gate_v2.reads(h, {"a": "Maya"})

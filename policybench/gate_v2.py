@@ -56,7 +56,6 @@ COVERED = {
             "az_530a_distribution",
             "casualty_loss",
             "claim_of_right_repayment",
-            "co_non_refundable_credits",
             "early_withdrawal_penalty",
             "estate_income_net_investment_income_adjustment",
             "estate_royalty_income",
@@ -64,17 +63,14 @@ COVERED = {
             "foreign_earned_income_exclusion_amount",
             "foreign_earned_income_exclusion_disallowed_deductions",
             "foreign_housing_deduction",
-            "foreign_tax_credit_potential",
             "form_4972_lumpsum_distributions",
             "home_mortgage_points",
             "homeowners_association_fees",
             "ia_farm_capital_gain",
             "illicit_income",
             "is_barred_from_american_opportunity_credit_due_to_improper_claims",
-            "itemized_only_educator_expense",
             "k12_tuition_and_fees",
             "keogh_distributions",
-            "long_term_health_insurance_premiums",
             "military_retirement_pay",
             "military_retirement_pay_survivors",
             "military_service_income",
@@ -82,11 +78,9 @@ COVERED = {
             "ny_geothermal_energy_system_credit_carryover",
             "ny_qualified_geothermal_energy_system_expenditures",
             "ny_qualified_solar_energy_systems_equipment_expenditures",
-            "ny_state_only_charitable_deduction",
             "other_limited_miscellaneous_deductions",
             "other_net_gain",
             "pension_survivors",
-            "qualified_retirement_penalty",
             "refundable_payroll_tax_credit",
             "roth_403b_contributions_desired",
             "second_residence_mortgage_insurance_premiums",
@@ -102,9 +96,71 @@ COVERED = {
             "taxable_roth_conversions",
             "taxable_sep_distributions",
             "traditional_403b_contributions_desired",
-            "unreported_payroll_tax",
         ),
         ABSENT,
+    ),
+}
+
+
+# These costs or receipts can have a second tax meaning. Absence settles
+# the input only when the potential underlying transaction is absent too.
+RELATED = {
+    "foreign_tax_credit_potential": (
+        "qualified_dividend_income",
+        "non_qualified_dividend_income",
+        "partnership_income",
+        "s_corp_income",
+    ),
+    "itemized_only_educator_expense": ("unreimbursed_business_employee_expenses",),
+    "long_term_health_insurance_premiums": (
+        "partnership_income",
+        "s_corp_shareholder_medicare_wages",
+    ),
+    "ny_state_only_charitable_deduction": (
+        "charitable_cash_donations",
+        "charitable_non_cash_donations",
+    ),
+    "qualified_retirement_penalty": (
+        "taxable_ira_distributions",
+        "taxable_401k_distributions",
+        "taxable_403b_distributions",
+    ),
+    "unreported_payroll_tax": ("tip_income",),
+}
+
+
+UNTRIED = {
+    "ia_fip_birth_date": "FIP falls back to annual age, fixed by the text.",
+    "ia_fip_qualified_entry_date": "Citizens have no FIP immigration waiting period.",
+    "tax_unit_id": "A label for the tax unit already specified by its members.",
+    "medicaid_claiming_tax_unit_id": "The dependent's claimant is already specified.",
+    "state_fips": "The state is fixed by state_code and the county FIPS prefix.",
+    "orr_eligibility_date": "WA refugee assistance excludes US citizens.",
+    "social_security_retirement_source": "The text gives reported retirement benefits.",
+    "social_security_disability_source": "The text gives reported disability benefits.",
+    "social_security_survivors_source": "The text gives reported survivor benefits.",
+    "social_security_dependents_source": "The text gives reported dependent benefits.",
+    "social_security_retirement_data_year": "No earlier survey year is projected.",
+    "social_security_retirement_data_year_age": "No survey age is carried forward.",
+    "social_security_retirement_data_year_reported": "Benefits are for 2026 itself.",
+}
+
+
+SNAPSHOT = "medicaid_ltss_couple_countable_resources_at_first_institutionalization"
+LATE = {
+    "has_long_distance_medical_travel_for_medicaid_ce": (
+        "No grant of a medical travel hardship exception is described."
+    ),
+    "ny_geothermal_energy_system_service_date": "No geothermal system was installed.",
+    "ny_geothermal_lease_years_elapsed": "There is no geothermal lease to date.",
+    "ny_qualified_geothermal_lease_total_payments": "No geothermal lease was paid.",
+    SNAPSHOT + "_explicit_marker": "Set by the engine when a snapshot is supplied.",
+    SNAPSHOT + "_precision_residual": "Rounding remainder of that same snapshot.",
+    "aca_take_up_reference_coshare": "Only used with a simulated ACA take-up draw.",
+    "aca_take_up_reference_net_premium_share": "Only prices simulated ACA take-up.",
+    "aca_take_up_reference_probability": "The home specifies actual ACA take-up.",
+    "ne_school_readiness_credit_child_care_worker_rating": (
+        "Nobody works in child care so no worker qualifies for the credit."
     ),
 }
 
@@ -134,13 +190,25 @@ def _home(h):
     return situation(h, household_facts_v2.engine_inputs(h), system.variables)
 
 
-def _trace(h, names, home):
+def _traced_simulation():
     from policyengine_us import Simulation
 
-    sim = Simulation(situation=home)
-    sim.trace = True
-    before = answers_v2.values(h, names, sim)
-    seen = {node.name for node in sim.tracer.browse_trace()}
+    # Each search has its own set, shared with clones and nested branches.
+    class Traced(Simulation):
+        requested = set()
+
+        def get_holder(self, variable_name):
+            if self.trace:
+                self.requested.add(variable_name)
+            return super().get_holder(variable_name)
+
+    return Traced
+
+
+def _inputs(sim, home, year):
+    seen = defaultdict(set)
+    for node in sim.tracer.browse_trace():
+        seen[node.name].add(str(node.period))
     supplied = {k for group in home.values() for row in group.values() for k in row}
     # Some intended inputs (including immigration status) fall back to a
     # formula when omitted. The topics declare these even if the writer slips.
@@ -149,12 +217,45 @@ def _trace(h, names, home):
         expected.update(name for _, name in topic.INPUTS)
         for rule in topic.ALWAYS:
             expected.update(name for _, name in rule.inputs)
-    variables = {}
-    for name in sorted(seen - supplied - set(sim.input_variables)):
+    missing = {}
+    for name in sorted(seen.keys() | sim.requested):
         v = sim.tax_benefit_system.variables[name]
-        if name in expected or not (v.formulas or v.adds or v.subtracts):
-            variables[name] = v
-    return before, variables
+        # A holder check alone counts for raw inputs. For computed values
+        # supplying an input would only replace the engine's own result.
+        if (v.formulas or v.adds or v.subtracts) and (
+            name not in seen or name not in expected
+        ):
+            continue
+        if name in sim.input_variables and name not in supplied:
+            continue  # Engine-generated inputs, e.g. employment_income_before_lsr.
+        periods = seen.get(name) or {str(year)}
+        if v.definition_period == "eternity":
+            periods = {"ETERNITY"}
+        elif v.definition_period == "year":
+            periods = {p[:4] for p in periods}
+        elif v.definition_period == "month":
+            for p in tuple(periods):
+                if len(p) == 4:
+                    periods.remove(p)
+                    periods.update(f"{p}-{i:02}" for i in range(1, 13))
+        for member, row in home[v.entity.plural].items():
+            given = set(map(str, row.get(name, {})))
+            gaps = periods - given
+            if gaps:
+                # One trial covers the whole year, preserving supplied months.
+                if v.definition_period == "month":
+                    years = {p[:4] for p in gaps}
+                    gaps = {f"{y}-{i:02}" for y in years for i in range(1, 13)} - given
+                missing.setdefault(name, {})[member] = gaps
+    return missing
+
+
+def _trace(h, names, home):
+    sim = _traced_simulation()(situation=home)
+    sim.trace = True
+    before = answers_v2.values(h, names, sim)
+    missing = _inputs(sim, home, h.year)
+    return before, {k: sim.tax_benefit_system.variables[k] for k in missing}, missing
 
 
 def reads(h, names):
@@ -164,8 +265,10 @@ def reads(h, names):
 
 def others(v):
     # Other Social Security calculation routes require separate earnings records.
-    if v.name.endswith("_id") or (
-        v.name.startswith("social_security_") and v.name.endswith("_source")
+    if (
+        v.name in UNTRIED
+        or v.name.endswith("_id")
+        or (v.name.startswith("social_security_") and v.name.endswith("_source"))
     ):
         return ()
     if v.value_type is bool:
@@ -177,15 +280,35 @@ def others(v):
         return tuple(
             x.name for x in v.possible_values if v.formulas or x != v.default_value
         )
+    if v.name in ("snap_alien_qualifying_quarters", "ssi_qualifying_quarters_earnings"):
+        return (1, 41)
+    if v.name == "social_security_birth_month":
+        return (1, 12)
+    if v.name == "current_pregnancy_month":
+        return (1, 7, 9)
+    if v.name == "ne_school_readiness_credit_child_care_worker_rating":
+        return (0, 1, 2, 3, 4, 5)
+    if v.name == "co_quality_rating_of_child_care_facility":
+        return (1, 3, 5)
+    if v.unit == "hour":
+        return (1, 6, 13, 18) if v.name == "childcare_hours_per_day" else (1, 100)
+    if v.unit == "day":
+        return (1, 7)
+    if v.unit == "days":
+        return (1, 28)
+    if v.unit == "year":
+        return (0, 1, 10, 16)
+    if v.unit == "kW":
+        return (0.25, 2)
     if v.value_type is int:
         return (1, 3)
     if v.value_type is float:
         if v.name == "combined_sales_tax_rate":
             return (0.05, 0.10)
         if v.unit == "/1":
-            return (0.25, 0.75)
+            return (0, 0.25, 0.75, 1)
         if v.name == "head_start_compulsory_school_age":
-            return (5, 7)
+            return (4, 5, 7)
         if v.unit not in (None, "currency-USD"):
             return (1, 3)
         return (100,) if v.definition_period == "month" else (1200, 30000)
@@ -210,9 +333,7 @@ def _axes(people, count):
     ]
 
 
-def _simulation(home, trials, variables, year):
-    from policyengine_us import Simulation
-
+def _simulation(home, trials, variables, missing):
     edits = defaultdict(list)
     for i, trial in enumerate(trials):
         if trial:
@@ -221,59 +342,58 @@ def _simulation(home, trials, variables, year):
             value = trial.value
             if isinstance(value, str):
                 value = variables[trial.name].possible_values[value].index
-            edits[trial.name].append((index, value))
+            for period in missing[trial.name][trial.member]:
+                edits[trial.name, period].append((index, value))
     estimates = {}
-    for name, rows in edits.items():
+    for (name, period), rows in edits.items():
         v = variables[name]
         if v.formulas or v.adds or v.subtracts:
             indices, values = zip(*rows, strict=True)
-            estimates[name] = np.array(indices), np.array(values)
+            estimates[name, period] = np.array(indices), np.array(values)
 
-    class Copies(Simulation):
+    class Copies(_traced_simulation()):
         # A situation input replaces a formula for every row. Keep the formula
         # live everywhere except the rows testing that estimate.
         def _run_formula(self, variable, population, period):
             result = super()._run_formula(variable, population, period)
-            if variable.name in estimates:
+            key = variable.name, str(period)
+            if key in estimates:
                 result = result.copy()
-                indices, values = estimates[variable.name]
+                indices, values = estimates[key]
                 result[indices] = values
             return result
 
     sim = Copies(situation=home | {"axes": [_axes(home["people"], len(trials))]})
-    for name, rows in edits.items():
-        if name in estimates:
+    for (name, period), rows in edits.items():
+        existing = sim.get_array(name, period)
+        if existing is None and (name, period) in estimates:
             continue
-        v = variables[name]
-        data = sim.get_holder(name).default_array()
+        holder = sim.get_holder(name)
+        data = holder.default_array() if existing is None else existing.copy()
         for index, value in rows:
             data[index] = value
-        if v.definition_period == "month":
-            for m in range(1, 13):
-                sim.set_input(name, f"{year}-{m:02}", data)
-        else:
-            p = "ETERNITY" if v.definition_period == "eternity" else year
-            sim.set_input(name, p, data)
-    ids = sim.calculate("person_id", year)
-    if len(set(ids)) != len(ids):
-        raise ValueError("Repeated person identifiers")
+        sim.set_input(name, period, data)
     return sim
 
 
 def moves(h, names):
     """Return the moves and the names for which there was no sensible trial."""
     home = _home(h)
-    before, variables = _trace(h, names, home)
+    before, variables, missing = _trace(h, names, home)
     trials = [None]
     untried = []
     for name, v in variables.items():
         choices = others(v)
         if not choices:
             untried.append(name)
-        for member in home[v.entity.plural]:
+        for member in missing[name]:
             trials.extend(Trial(name, member, value) for value in choices)
     trials.append(None)
-    sim = _simulation(home, trials, variables, h.year)
+    sim = _simulation(home, trials, variables, missing)
+    ids = sim.calculate("person_id", h.year)
+    if len(set(ids)) != len(ids):
+        raise ValueError("Repeated person identifiers")
+    sim.trace = True
     changes = defaultdict(dict)
     for key, (answer, person, _) in answers_v2.asked(h, names).items():
         total = 0
@@ -289,6 +409,8 @@ def moves(h, names):
             raise ValueError(f"Unchanged copies disagree on {key}")
         for i in np.flatnonzero(abs(total - before[key]) > 0.005):
             changes[i][key] = before[key], float(total[i])
+    late = _inputs(sim, home, h.year).keys() - variables.keys()
+    untried.extend(sorted(late))
     return [Move(trials[i], changes[i]) for i in sorted(changes)], untried
 
 
@@ -300,13 +422,49 @@ def covered(h, name) -> bool:
     state = system.variables[name].defined_for
     if state in household_facts_v2.STATES and state != h.state:
         return True
-    if name == "combined_sales_tax_rate":
+    if name in RELATED:
+        if name == "long_term_health_insurance_premiums":
+            # Marketplace payments are for the named health plan. A separate
+            # long-term care contract would have to be mentioned separately.
+            from .fact_spec_v2 import person_facts
+
+            if any(
+                row.get("health_insurance_premiums")
+                and row.get("coverage") != "marketplace"
+                for row in person_facts(h).values()
+            ):
+                return False
+        return not any(
+            fact.value for (_, _, key), fact in h.facts.items() if key in RELATED[name]
+        )
+    county = h.facts.get(("household", (), "county_fips"))
+    if state == "in_smc":
+        return county is not None and county.value != "06081"
+    if state == "in_nyc":
+        boroughs = {"36005", "36047", "36061", "36081", "36085"}
+        return county is not None and county.value not in boroughs
+    if name in ("combined_sales_tax_rate", "block_geoid"):
+        # A known block can select the outside-place rate without a place.
         # Elsewhere the engine has no local rates and takes the state's rate alone.
         official = locality_sales_tax_rates(h.year).state.index
-        return h.state in ONE_RATE or h.state in official
+        if name == "block_geoid" and h.state not in official:
+            return True  # The heading rate does not use blocks.
+        place = h.facts.get(("household", (), "place_fips"))
+        return h.state in ONE_RATE or (
+            h.state in official and place is not None and place.value != "none"
+        )
     return name in COVERED or name.endswith(ADJUSTMENTS)
 
 
 def unsaid(h, names):
     """The moves by inputs that the text leaves open. A home with any can't be used."""
-    return [m for m in moves(h, names)[0] if not covered(h, m.trial.name)]
+    found, untried = moves(h, names)
+    for name in untried:
+        if name in UNTRIED or name in LATE:
+            continue
+        # Texas only prices care for eligible children in the family.
+        schedules = ("childcare_attending_days_per_month", "tx_ccs_care_schedule")
+        if h.state == "TX" and not h.dependent_of and name in schedules:
+            continue
+        found.append(Move(Trial(name, "", None), {}))
+    return [m for m in found if not covered(h, m.trial.name)]
