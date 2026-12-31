@@ -229,28 +229,43 @@ def values(h, names, simulation, kind=None) -> dict[str, float]:
     }
 
 
-def eligibility(h, names, data, *, projected=False) -> dict[str, float]:
+def eligibility(h, names, data, *, steps=0) -> dict[str, float]:
     """Read just the yes or no answers from the December system."""
     from policyengine_us import Simulation
 
     from .engine_situation_v2 import december_system
 
-    system = december_system(projected=projected)
-    december = Simulation(situation=data, tax_benefit_system=system)
+    december = Simulation(
+        situation=data, tax_benefit_system=december_system(steps=steps)
+    )
     return values(h, names, december, "bool")
 
 
-def projected(h, names, data, found) -> list[str]:
-    """The answers that move when the engine's own amounts for 2026 replace those that
-    are published, wherever `amounts_2026_v2.csv` doesn't say which one stands."""
+# How far an amount may turn out from the last published one, in steps of the engine's
+# projection. Amounts can also fall: New Jersey's for utilities did in October 2026.
+STEPS = (-1, 2)
+
+
+def projected(h, names, data, january, found) -> list[str]:
+    """The answers that move with amounts of 2026 that nobody has published.
+
+    An answer can rest on a sum that is rounded, so the engine's own projection isn't
+    enough: the two sums can round to one number and the published one to another.
+    """
     from policyengine_us import Simulation
 
     from .engine_situation_v2 import published_system
 
-    system = published_system(projected=True)
-    other = values(h, names, Simulation(situation=data, tax_benefit_system=system))
-    other |= eligibility(h, names, data, projected=True)
-    return [name for name in found if abs(found[name] - other[name]) > 0.5]
+    names_moved = set()
+    for steps in STEPS:
+        system = published_system(steps=steps)
+        simulation = Simulation(situation=data, tax_benefit_system=system)
+        for base, other in (
+            (january, values(h, names, simulation)),
+            (found, eligibility(h, names, data, steps=steps)),
+        ):
+            names_moved |= {n for n in other if abs(base[n] - other[n]) > 0.5}
+    return [name for name in found if name in names_moved]
 
 
 def key(h, names, *, strict=True) -> dict[str, float]:
@@ -277,6 +292,6 @@ def key(h, names, *, strict=True) -> dict[str, float]:
     for name, (answer, _, _) in asked(h, names).items():
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:
             raise Changes(name)
-    if strict and (moved := projected(h, names, data, found)):
+    if strict and (moved := projected(h, names, data, january, found)):
         raise Projected(", ".join(moved))
     return found

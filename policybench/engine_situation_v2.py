@@ -3,6 +3,7 @@
 import csv
 from functools import cache
 from itertools import pairwise
+from math import isfinite
 from pathlib import Path
 
 from .fact_spec_v2 import units
@@ -53,29 +54,39 @@ def situation(h, inputs, variables) -> dict:
 
 
 @cache
-def _settled():
-    """Amounts of 2026 that the engine works out and somebody has looked up.
-
-    `use` says which one stands: the engine's, because the published amount is the
-    same, or the file's, because the older amount still holds.
-    """
+def looked_up():
+    """Amounts for 2026 that a state or an agency has published and that this engine's
+    files lack: {parameter: (first day, amount)}. Each holds to the end of 2026."""
     path = Path(__file__).with_name("amounts_2026_v2.csv")
     with path.open(encoding="utf-8", newline="") as file:
-        return {row["parameter"]: row["use"] for row in csv.DictReader(file)}
+        return {
+            row["parameter"]: (row["start"], float(row["amount"]))
+            for row in csv.DictReader(file)
+        }
 
 
-def settled(name):
-    for parameter, use in _settled().items():
-        if name == parameter or name.startswith((parameter + ".", parameter + "[")):
-            return use
+def moved(file, engine, steps):
+    """The file's amount, moved by the engine's rise since then, `steps` times.
+
+    One step is what the engine projects. A yes or no, and a bound that is infinite in
+    one of the two, can't move. It is the file's or the engine's.
+    """
+    numbers = all(
+        isinstance(v, int | float) and not isinstance(v, bool) for v in (file, engine)
+    )
+    if not numbers or not isfinite(engine - file):
+        return engine if steps > 0 else file
+    value = file + steps * (engine - file)
+    return max(value, 0) if file >= 0 else value
 
 
 @cache
-def published_system(*, projected=False):
+def published_system(*, steps=0):
     """Use file values on their effective dates, before US and Core uprating.
 
-    With `projected`, the engine keeps what it works out for 2026 wherever nobody has
-    settled the amount. An answer that differs between the two isn't settled either.
+    Amounts that somebody has looked up replace both. With `steps`, every other amount
+    that the engine projects for 2026 moves away from the file's. Nobody knows what
+    will be published, so an answer that differs between such systems isn't settled.
     """
     from policyengine_core.parameters import Parameter, ParameterNode
     from policyengine_core.periods import instant
@@ -92,9 +103,6 @@ def published_system(*, projected=False):
     for p in source.get_descendants():
         if not isinstance(p, Parameter) or not p.values_list:
             continue
-        use = settled(p.name)
-        if use == "engine" or (projected and use is None):
-            continue
         target = targets[p.name]
         # Leave generated series and dates before the first file entry alone.
         # Split at changes in either history, including midyear projections.
@@ -108,22 +116,26 @@ def published_system(*, projected=False):
         for start, end in pairwise(sorted(dates)):
             if start < p.values_list[-1].instant_str:
                 continue
-            value = p(start)
-            if value != target(start):
+            value, projection = p(start), target(start)
+            if value != projection:
                 target.update(
                     start=instant(start),
                     stop=instant(end).offset(-1, "day"),
-                    value=value,
+                    value=moved(value, projection, steps),
                 )
+    for name, (start, amount) in looked_up().items():
+        targets[name].update(
+            start=instant(start), stop=instant("2026-12-31"), value=amount
+        )
     return published
 
 
 @cache
-def december_system(*, projected=False):
+def december_system(*, steps=0):
     """Give annual and monthly eligibility formulas the same December rules."""
     from policyengine_core.parameters import Parameter
 
-    december = published_system(projected=projected).clone()
+    december = published_system(steps=steps).clone()
     for p in december.parameters.get_descendants():
         if not isinstance(p, Parameter):
             continue

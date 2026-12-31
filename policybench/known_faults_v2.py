@@ -384,6 +384,17 @@ def _state_funds(h, sim):
     return _moves(h, sim, {name: np.maximum(sim.calculate(name, h.year), tax)})
 
 
+def _vermont(h, sim):
+    return h.facts["household", (), "tenure"].value == "RENTED"
+
+
+def _louisiana(h, sim):
+    special = sim.calculate("has_usda_elderly_disabled", h.year).any()
+    limit = 4750 if special else 3000
+    saved = sim.calculate("snap_assets", h.year)[0]
+    return saved > limit and bool(sim.calculate("snap", h.year).any())
+
+
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
 FAULTS = (
     Fault(
@@ -502,6 +513,23 @@ FAULTS = (
         "hhs/medicaid/eligibility/categories/adult/"
         "has_child_coverage_for_medicaid_adult_group.py",
         _childs_plan,
+    ),
+    Fault(
+        "vt_renter_credit",
+        ("VT",),
+        # 32 V.S.A. 6061 and Act 169 of 2026, section 16(b): 12.5% and $3,250.
+        "The rate, maximum and income limits are those for rent paid in 2025.",
+        "states/vt/tax/income/credits/renter/vt_renter_credit.py",
+        _vermont,
+    ),
+    Fault(
+        "la_snap_savings",
+        ("LA",),
+        # The federal chart of November 18, 2026 has it, without a first day.
+        "The state has a limit on savings again: $3,000, or $4,750 if somebody is "
+        "elderly or disabled.",
+        "parameters/gov/hhs/tanf/non_cash/asset_limit.yaml",
+        _louisiana,
     ),
     Fault(
         "local_income_tax_deduction",

@@ -312,6 +312,27 @@ def carpenter():
     )
 
 
+def test_what_only_some_homes_need(monkeypatch):
+    monkeypatch.setitem(PLACES, "IN", ("18097", "36003", "46204"))
+    parent = dict(age=32, pre_subsidy_rent=12000, employment_income=40000) | JOB
+    extra = dict(fsla_overtime_premium=900, is_paid_hourly=True, weekly_hours_worked=45)
+
+    def words(state, age, **more):
+        school = SCHOOL if age else "none"
+        child = dict(relation="child", age=age, schooling=school)
+        h = whole(state, RENT | POWER, parent | more, child, **PARENT)
+        return text(h, NAMES_OF_TWO)
+
+    for state, age in (("IN", 8), ("IN", 0), ("TX", 8), ("TX", 0)):
+        found = words(state, age)
+        assert "The home has a kitchen." in found
+        assert ("for all of 2025 too." in found) == (state == "IN" and age > 0)
+        assert ("its mother had neither Medicaid" in found) == (age == 0)
+        assert "airline" not in found
+    assert "Nobody works for a railroad or an airline." in words("TX", 8, **extra)
+    assert "behind a pension" in words("TX", 8, taxable_401k_distributions=900)
+
+
 def owners_and_student():
     """Something of most kinds."""
     plan = dict(coverage="member", plan_holder="a")
@@ -341,7 +362,10 @@ def owners_and_student():
         | dict(student_loan_interest=400, coverage="job", high_deductible_plan=True)
         | dict(health_insurance_premiums=2000, health_savings_account_deposits=1000)
         | dict(employer_sponsored_insurance_premiums=9000)
-        | dict(miscellaneous_income=40, miscellaneous_income_source="a prize"),
+        | dict(
+            miscellaneous_income=40,
+            miscellaneous_income_source="an award for a short story",
+        ),
         dict(relation="spouse", age=50, marital_history="married", weeks_worked=50)
         | dict(self_employment_income=20000, self_employment_activity="a baker")
         | dict(weekly_hours_worked=20, is_veteran=True, veterans_benefits=3000)

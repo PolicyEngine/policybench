@@ -121,6 +121,14 @@ ALWAYS = (
         },
     ),
     Settled(
+        "Apart from what is written here, nothing from an earlier year changes the "
+        "taxes for 2026.",
+        {
+            ("person", "oh_section_179_expense_add_back"): 0.0,
+            ("tax_unit", "va_business_interest_deduction_recovery"): 0.0,
+        },
+    ),
+    Settled(
         "Everybody files an income tax return if the law asks for it or if it brings "
         "money back, and not otherwise. They claim each deduction and credit that they "
         "can. Where they have a choice, they take what leaves the lowest tax after "

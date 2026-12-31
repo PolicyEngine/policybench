@@ -43,6 +43,8 @@ def places(monkeypatch):
         "MI": ("26163", "22000", "48201"),
         "AL": ("01073", "07000", "35203"),
         "IN": ("18097", "36003", "46204"),
+        "LA": ("22071", "55000", "70112"),
+        "VT": ("50007", "10675", "05401"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -215,16 +217,32 @@ def test_ny_tanf_that_the_city_schedule_denies():
 
 
 def test_ar_regular_income_tax():
-    sim = checked(renter("AR", 50000), "ar_regular_income_tax")
+    sim = checked(renter("AR", 50070), "ar_regular_income_tax")
     tax = sim.calculate("ar_income_tax_before_refundable_credits", 2026)[0]
     assert tax == 1352
     # The state's bounds for 2026 are $5,800, $11,500, $16,500 and $27,200.
     lower = 5700 * 0.02 + 5000 * 0.03 + 10700 * 0.034
-    assert lower + (50000 - 2470 - 27200) * 0.037 - 29 == pytest.approx(
+    assert lower + (50070 - 2540 - 27200) * 0.037 - 29 == pytest.approx(
         1351.01, abs=0.001
     )
     # The middle of the table's row.
-    checked(renter("AR", 50020))
+    checked(renter("AR", 50090))
+
+
+def test_vermont_renters():
+    checked(renter("VT", 30000), "vt_renter_credit")
+    checked(renter("VT", 90000), "vt_renter_credit")
+
+
+@pytest.mark.parametrize(
+    "age, savings, faults",
+    [(35, 3000, []), (35, 3001, ["la_snap_savings"])]
+    + [(61, 4750, []), (61, 4751, ["la_snap_savings"])],
+)
+def test_louisiana_savings(age, savings, faults):
+    h = renter("LA", 12000, age=age, bank_account_assets=savings)
+    assert checked(h, *faults).calculate("snap", 2026)[0] > 0
+    checked(renter("LA", 60000, age=age, bank_account_assets=savings))
 
 
 def test_light_import():
