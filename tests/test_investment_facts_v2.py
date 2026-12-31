@@ -100,6 +100,8 @@ def test_sentences_that_close_a_gap():
     )
     assert "bought through a broker" in settled(long_term_capital_gains=9)
     assert "borrowed money to invest" in settled(qualified_dividend_income=9)
+    assert "tax to another country" in settled(qualified_dividend_income=9)
+    assert "bonus depreciation" in settled(rental_income=9)
     assert not settled()
 
 

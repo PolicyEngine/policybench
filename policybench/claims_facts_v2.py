@@ -59,7 +59,12 @@ ALWAYS = (
             "takes_up_snap_if_eligible",
             "takes_up_tanf_if_eligible",
         )
-        | _all("tax_unit", True, "takes_up_aca_if_eligible"),
+        | _all(
+            "tax_unit",
+            True,
+            "takes_up_aca_if_eligible",
+            "takes_up_unsubsidized_aca_marketplace",
+        ),
     ),
     Settled(
         "Whoever gets cash under Temporary Assistance for Needy Families does the work "
@@ -100,6 +105,8 @@ ALWAYS = (
         "neither listed above nor asked about below.",
         {
             ("person", "general_assistance"): 0.0,
+            ("person", "ca_in_home_supportive_services"): 0.0,
+            ("person", "ca_state_disability_insurance"): 0.0,
             ("person", "is_enrolled_in_ccdf"): False,
         }
         | _all("spm_unit", 0.0, *RELIEF),

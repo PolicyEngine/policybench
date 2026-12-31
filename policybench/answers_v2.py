@@ -76,7 +76,8 @@ ANSWERS = (
         "State income tax after nonrefundable credits and before refundable credits. "
         "Include surtaxes, minimum taxes, state taxes on capital gains and any other "
         "tax due with the return. Leave out local taxes, payroll taxes, tax on "
-        "purchases and penalties.",
+        "purchases, the additional tax on early withdrawals from retirement accounts "
+        "and penalties.",
         ("state_income_tax_before_refundable_credits",),
     ),
     Answer(
