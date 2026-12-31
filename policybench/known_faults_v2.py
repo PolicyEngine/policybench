@@ -512,11 +512,19 @@ def _dollars_change(h, sim, other):
 
 
 def _newborn(h, sim):
+    """Whether a baby could have Medicaid only because its mother had it at the birth.
+
+    The engine's year ends the mother's own time as pregnant after 60 days in some
+    states, so her income alone decides too. Nobody knows about a mother elsewhere.
+    """
     eligible = sim.calculate("is_medicaid_eligible", h.year)
+    had = eligible | sim.calculate("is_pregnant_for_medicaid_fc", h.year)
+    mother = {baby: who for who, babies in mothers(h).items() for baby in babies}
     return any(
-        eligible[h.people.index(mother)] and not eligible[h.people.index(baby)]
-        for mother, babies in mothers(h).items()
-        for baby in babies
+        row["age"] == 0
+        and not eligible[h.people.index(p)]
+        and (p not in mother or had[h.people.index(mother[p])])
+        for p, row in person_facts(h).items()
     )
 
 
