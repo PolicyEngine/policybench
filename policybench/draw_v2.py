@@ -219,6 +219,55 @@ EARNED = (
 )
 
 
+INCOME = (
+    *EARNED,
+    work.BENEFIT,
+    work.INJURY,
+    retirement.RETIRE,
+    retirement.DISABILITY,
+    retirement.SURVIVOR,
+    retirement.DEPENDENT,
+    "taxable_private_pension_income",
+    "tax_exempt_private_pension_income",
+    *retirement.OUT,
+    "disability_benefits",
+    "survivor_benefits",
+    retirement.VA,
+    "child_support_received",
+    "alimony_income",
+    investment.INTEREST,
+    "tax_exempt_interest_income",
+    "qualified_dividend_income",
+    investment.OTHER,
+    investment.RENT,
+)
+RARE = {
+    "tanf": (range(18), 0, 0.6),
+    "chip": (range(19), 1.3, 4),
+    "head_start": (range(3, 6), 0, 1.3),
+    "reduced_price_school_meals": (range(5, 19), 1.3, 1.85),
+}
+
+
+def possible(rows):
+    people = rows["person"]
+    income = sum(
+        max(0, r.get(ALIASES.get(k, k), r.get(k, 0))) for r in people for k in INCOME
+    )
+    # HHS, January 2026. One guideline for all states for this first look.
+    ratio = income / (15_960 + 5_680 * (len(people) - 1))
+    plans = ("NOW_GRP", "NOW_OWNGRP", *BOUGHT)
+    return {
+        q
+        for q, (ages, low, high) in RARE.items()
+        if low <= ratio < high
+        and any(
+            r.get("age") in ages and (q != "chip" or all(r.get(k) != 1 for k in plans))
+            for r in people
+        )
+    }
+
+
 def _worth(value):
     """An imputed amount in dollars. The file's imputation leaves crumbs, such as $1
     put into an IRA, and below $50 they count as none."""
@@ -911,7 +960,7 @@ def names(h, rng):
     return result
 
 
-def choose(answers, floors, size, states, rng):
+def choose(answers, floors, size, states, rng, extra=frozenset()):
     """Map home ID to state and question values. Return selected IDs.
 
     Branch on the tightest unmet requirement. Homes with the same remaining
@@ -920,11 +969,32 @@ def choose(answers, floors, size, states, rng):
     """
     pool = sorted(answers)
     rng.shuffle(pool)
+    pool.sort(key=extra.__contains__)
     if size < 0 or len(pool) < size:
         raise ValueError(f"size short by {abs(len(pool) - size)}")
     hits = {i: frozenset(q for q in floors if answers[i].get(q)) for i in pool}
     state = {i: answers[i]["state"] for i in pool}
     best = None
+
+    def finish(result):
+        # A later home can cover a gap that an earlier extra filled.
+        if not extra:
+            return result
+        used = set(result)
+        unused = [i for i in pool if i not in extra and i not in used]
+        for j, i in enumerate(result):
+            if i not in extra or not unused:
+                continue
+            rest = result[:j] + result[j + 1 :]
+            counts = Counter(q for k in rest for q in hits[k])
+            gaps = {q for q in hits[i] if counts[q] < floors[q]}
+            seen = {state[k] for k in rest}
+            for k in unused:
+                if gaps <= hits[k] and len(seen | {state[k]}) >= states:
+                    result[j] = k
+                    unused.remove(k)
+                    break
+        return result
 
     # A large national pool usually meets every floor in one pass through
     # the shuffled homes. Only search for trade-offs if the size binds.
@@ -943,7 +1013,7 @@ def choose(answers, floors, size, states, rng):
                 del need[q]
     if not need and len(seen) >= states:
         used = set(picked)
-        return picked + [i for i in pool if i not in used][: size - len(picked)]
+        return finish(picked + [i for i in pool if i not in used][: size - len(picked)])
 
     steps = 0
 
@@ -972,7 +1042,8 @@ def choose(answers, floors, size, states, rng):
         ]
         candidates.sort(
             key=lambda i: (
-                len(hits[i] & need.keys()) + int(missing > 0 and state[i] not in seen)
+                i not in extra,
+                len(hits[i] & need.keys()) + int(missing > 0 and state[i] not in seen),
             ),
             reverse=True,
         )
@@ -995,4 +1066,4 @@ def choose(answers, floors, size, states, rng):
     result = search(pool, {q: v for q, v in floors.items() if v > 0}, set(), size)
     if result is None:
         raise ValueError(f"{best[0]} short by {best[1]}")
-    return result
+    return finish(result)
