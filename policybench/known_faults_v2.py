@@ -25,15 +25,15 @@ NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
 
 STATE_LINES = {
     # AR1000ADJ 17, N-11 A-6, 1299-C 5740, IN Sch 6 861, IA Sch 1 19ee,
-    # K-91 and 502SU tt.
-    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD"),
+    # K-91, 502SU tt and NM 7-2-41.
+    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD", "NM"),
     "disability_benefits": ("AL", "CO"),  # Form 40 and CO pension subtraction
     "social_security_disability": ("CO",),  # Disability Assistance Credit
     "workers_compensation": ("ID",),  # Form 39R 20 takes off premiums.
-    "non_sch_d_capital_gains": ("AL", "AR"),  # Form 40 and AR1000F capital gains
+    "non_sch_d_capital_gains": ("AL", "AR", "MT", "ND", "NJ"),
     "fsla_overtime_premium": ("AL",),  # Form 40 overtime exclusion
-    "alimony_income": ("CA",),  # Schedule CA, agreements of 2019 to 2025
-    "alimony_expense": ("CA",),  # Schedule CA
+    "alimony_income": ("CA", "NY"),  # Schedule CA and NY Tax Law 612(w)
+    "alimony_expense": ("CA", "NY"),
     "traditional_ira_contributions": ("AR",),  # AR1000ADJ 3
     "health_savings_account_deposits": ("AR",),  # AR1000ADJ 5
     "student_loan_interest": ("AR",),  # AR1000ADJ 6
@@ -42,7 +42,21 @@ STATE_LINES = {
     "charitable_non_cash_donations": ("MA",),  # G.L. c. 62, s. 3(B)(a)(13)
     "taxable_401k_distributions": ("MI",),  # MCL 206.30(8)
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B).
-    "pre_subsidy_childcare_expenses": ("DC", "LA"),
+    "pre_subsidy_childcare_expenses": ("DC", "LA", "NE", "NM"),
+    "housing_assistance": ("NM",),  # The rebate counts the full rent.
+    "tip_income": ("NY",),  # Tax Law 612(c)(48)
+    "w2_wages_from_qualified_business": ("NY",),  # Tax Law 612(c)(39)
+    # Missouri's business deduction and New York's separate S election.
+    "s_corp_income": ("MO", "NY"),
+    "self_employment_income": ("MO",),
+    "sstb_self_employment_income": ("MO",),
+    "partnership_income": ("MO",),
+    "is_veteran": ("NJ",),
+    "is_disabled": ("NJ",),
+    "meets_ssi_disability_criteria": ("NJ",),
+    "is_permanently_and_totally_disabled": ("NJ",),
+    "tax_exempt_interest_income": ("MS",),
+    "non_qualified_dividend_income": ("MS",),
 }
 
 
@@ -199,11 +213,8 @@ def _tax_changes(h, sim, other, state):
     return False
 
 
-def _nd(h, sim):
-    # The question gives no split between rent and the landlord's utility bill.
-    return unit_facts(h, "household")[()]["utilities_in_rent"] and bool(
-        sim.calculate("nd_renters_refund", h.year).any()
-    )
+def _nd_renters_refund(h, sim):
+    return (sim.calculate("nd_renters_refund", h.year) > 0).any()
 
 
 def _ne(h, sim):
@@ -361,11 +372,6 @@ def _hi(h, sim):
         )
         for month in _months(h)
     )
-
-
-def _mn(h, sim):
-    # Some get the food part alone, which the engine leaves out.
-    return any(sim.calculate("mn_mfip_eligible", month).any() for month in _months(h))
 
 
 def _ar(h, sim):
@@ -687,13 +693,6 @@ def _vermont(h, sim):
     return h.facts["household", (), "tenure"].value == "RENTED"
 
 
-def _minnesota(h, sim):
-    """Whether an owner could get the refund, which ends at an income of $147,110."""
-    income = sim.calculate("mn_homestead_credit_refund_household_income", h.year)
-    paid = sim.calculate("real_estate_taxes", h.year, map_to="tax_unit")
-    return bool(((income < 147110) & (paid > 0)).any())
-
-
 def _maine(h, sim):
     """Whether a home could get cash aid by the chart of October 2026, which is less
     than a tenth above the engine's."""
@@ -719,10 +718,9 @@ def _louisiana(h, sim):
 
 def _state_line(h, sim):
     return any(
-        row.get(name, 0) > 0
-        for row in person_facts(h).values()
-        for name, states in STATE_LINES.items()
-        if h.state in states
+        fact.value > 0
+        for (_, _, name), fact in h.facts.items()
+        if h.state in STATE_LINES.get(name, ())
     )
 
 
@@ -860,6 +858,89 @@ def _mi_cash_aid(h, sim):
     return _cash_aid(h, sim) and (credit > 0).any()
 
 
+def _minnesota(h, sim):
+    return True
+
+
+def _ny_care(h, sim):
+    people = person_facts(h).values()
+    business = (*BUSINESS[:2], "partnership_income", "s_corp_income")
+    return any(p["pre_subsidy_childcare_expenses"] for p in people) and any(
+        p[name] for p in people for name in business
+    )
+
+
+def _ny_district_tax(h, sim):
+    earnings = (*BUSINESS[:2], "partnership_self_employment_net_earnings")
+    return any(sum(p[n] for n in earnings) > 150000 for p in person_facts(h).values())
+
+
+def _ny_property_credit(h, sim):
+    home = unit_facts(h, "household")[()]
+    return (
+        home["utilities_in_rent"]
+        or home["household_other_real_estate_equity"] > 0
+        or home["household_rental_property_equity"] > 0
+        or len(units(h, "tax_unit")) > 1
+    ) and (sim.calculate("adjusted_gross_income", h.year) <= 18000).any()
+
+
+def _ny_tuition(h, sim):
+    return any(
+        p.get("qualified_tuition_expenses", 0) > 0
+        and (p["educational_assistance"] > 0 or p["finished_four_years_of_college"])
+        for p in person_facts(h).values()
+    )
+
+
+def _nj_college(h, sim):
+    people = person_facts(h)
+    return any(
+        people[p]["age"] < 22 and people[p]["schooling"] == "college full time"
+        for p, _ in h.dependent_of
+    )
+
+
+def _mo_investment_income(h, sim):
+    income = sim.calculate("eitc_relevant_investment_income", h.year)
+    return ((sim.calculate("eitc", h.year) > 0) & (income > 4400)).any()
+
+
+GAINS = ("long_term_capital_gains", "short_term_capital_gains")
+
+
+def _nd_losses(h, sim):
+    return any(p[n] < 0 for p in person_facts(h).values() for n in GAINS)
+
+
+def _dependents_gains(h, sim):
+    people = person_facts(h)
+    income = (*GAINS, "qualified_dividend_income", "non_sch_d_capital_gains")
+    return any(people[p][n] for p, _ in h.dependent_of for n in income)
+
+
+def _nd_relative(h, sim):
+    return len(h.people) > 1 and any(
+        p["other_medical_expenses"] > 0
+        and (p["age"] >= 65 or p["is_disabled"] or p["meets_ssi_disability_criteria"])
+        for p in person_facts(h).values()
+    )
+
+
+def _ut_rent_with_utilities(h, sim):
+    return (
+        unit_facts(h, "household")[()]["utilities_in_rent"]
+        and (sim.calculate("ut_renters_credit", h.year) > 0).any()
+    )
+
+
+def _young_widows(h, sim):
+    return any(
+        p["marital_history"] == "widowed" and p["age"] < 67
+        for p in person_facts(h).values()
+    )
+
+
 def _state_fault(states, hits, reason):
     where = f"states/{states.lower()}/tax/" if len(states) == 2 else "states/"
     return Fault(hits.__name__[1:], tuple(states.split()), reason, where, hits)
@@ -895,13 +976,7 @@ FAULTS = (
         "states/wi/tax/income/wi_standard_deduction.py",
         _wisconsin,
     ),
-    Fault(
-        "nd_renters_refund",
-        ("ND",),
-        "The refund counts utilities paid through rent.",
-        "states/nd/tax/property/renters_refund/nd_renters_refund.py",
-        _nd,
-    ),
+    _state_fault("ND", _nd_renters_refund, "The refund counts utilities in rent."),
     Fault(
         "ne_refundable_ctc",
         ("NE",),
@@ -978,13 +1053,6 @@ FAULTS = (
         _hi_utilities,
     ),
     Fault(
-        "mn_mfip_food_part",
-        ("MN",),
-        "Families with cash aid get its food part in place of SNAP.",
-        "states/mn/dcyf/mfip/mn_mfip.py",
-        _mn,
-    ),
-    Fault(
         "newborn",
         (),
         "The text says that a mother had Medicaid at a birth if she qualified, and "
@@ -1031,15 +1099,6 @@ FAULTS = (
         _vermont,
     ),
     Fault(
-        "mn_homeowner_refund",
-        ("MN",),
-        # The state's booklet M1PR for 2026, page 23, and Minnesota Statutes 290A.04,
-        # subdivision 5: refunds go by the state's table.
-        "The refund for homeowners goes by the table of 2025.",
-        "states/mn/tax/property/homestead_credit_refund/mn_homestead_credit_refund.py",
-        _minnesota,
-    ),
-    Fault(
         "me_tanf",
         ("ME",),
         # 10-144 C.M.R. chapter 331 as amended for October 2025 and for October 2026.
@@ -1080,7 +1139,7 @@ FAULTS = (
         "The state return handles this income or expense differently.",
     ),
     _state_fault(
-        "AR DE GA HI ID MD MI",
+        "AR DE GA HI ID MD MI MO",
         _disability_kind,
         "The state asks about a different kind of disability.",
     ),
@@ -1097,6 +1156,22 @@ FAULTS = (
     _state_fault("MA", _ma_water, "The credit leaves out water and sewer bills."),
     _state_fault("ME", _me_early_withdrawal, "Pension relief may start too soon."),
     _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
+    _state_fault(
+        "MN",
+        _minnesota,
+        "Refunds and credits for rent, marriage, loans and college savings differ.",
+    ),
+    _state_fault("NY", _ny_care, "Business earnings for the care credit differ."),
+    _state_fault("NY", _ny_district_tax, "The commuter district may tax earnings."),
+    _state_fault("NY", _ny_property_credit, "Rent or property may limit the credit."),
+    _state_fault("NY", _ny_tuition, "Grants or past study may limit tuition relief."),
+    _state_fault("NJ", _nj_college, "A college student may bring another exemption."),
+    _state_fault("MO", _mo_investment_income, "The investment income cap is lower."),
+    _state_fault("ND", _nd_losses, "Losses affect the capital gain exclusion."),
+    _state_fault("MT ND", _dependents_gains, "A child's gains lower the parents' tax."),
+    _state_fault("ND", _nd_relative, "Care of a relative may earn a credit."),
+    _state_fault("UT", _ut_rent_with_utilities, "The credit counts less of the rent."),
+    _state_fault("CO PA UT", _young_widows, "A widow may qualify after two years."),
 )
 
 
