@@ -253,6 +253,7 @@ def test_reasons():
     cases["too young for a mortgage"]["household"]["H_TENURE"] = 1
     # A plan has one price for a family there, and the estimate is one for a person.
     cases["plan without a price"] = rows(person(NOW_MRK=1))
+    cases["plan that can't be"] = rows(person(age=70, NOW_MRK=1))
     cases["plan without a price"]["household"].update(
         state_fips=36, county_fips="36083", place_fips="75484", zip_code="12180"
     )
