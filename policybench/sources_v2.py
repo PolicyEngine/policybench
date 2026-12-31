@@ -132,8 +132,8 @@ def mark(record):
                 if match:
                     found[url] = None
                 unknown |= match is None
-            # A result can come one reply after its search.
-            missing += unshown(call["raw"])
+            # A result can come one reply after its search, but not before it.
+            missing = max(missing, 0) + unshown(call["raw"])
         except (AttributeError, KeyError, TypeError):
             unknown = True
     unknown |= bool(pending) or missing > 0

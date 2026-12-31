@@ -243,7 +243,7 @@ def counts(record, order=None):
         refused_searches=read(map(refused_searches, raw)),
         # By the company's own words, such as "unavailable:2".
         search_errors=(
-            " ".join(f"{k}:{n}" for k, n in sorted(errors.items()))
+            " ".join(sorted(f"{k}:{n}" for k, n in errors.items()))
             if errors is not None
             else None
         ),

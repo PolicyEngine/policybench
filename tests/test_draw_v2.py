@@ -1502,6 +1502,9 @@ def test_rare_phases(tmp_path, monkeypatch):
         }
         assert counts.items() <= key["manifest"].items()
         assert key["manifest"]["left_out"]["check"] == 1
+        picked = {"tanf": 0, "chip": 1} if label == "public" else {"tanf": 1, "chip": 1}
+        assert key["manifest"]["extra_nonzero"] == picked
+        assert key["manifest"]["extra_picked"] == sum(picked.values())
         log = (whole / script.WORK / f"{label}.jsonl").read_text().splitlines()
         assert len(log) == 1 + counts["tried"] + counts["extra_tried"]
 

@@ -56,18 +56,20 @@ GOOGLE_CONFIG = {"includeServerSideToolInvocations": True}
 GOOGLE_MODE = "VALIDATED"
 EXHAUSTED = "No calculations are left."
 # How the three say that a reply reached its limit on length.
-CUTS = ("max_tokens", "max_output_tokens", "MAX_TOKENS")
-# How Google says that it held a reply back. litellm reads them the same way, so the
-# condition without tools goes by this list too.
+CUTS = ("max_tokens", "max_output_tokens", "MAX_TOKENS", "CONTINUATION")
+# How Google says that it held a reply back. OTHER isn't here: it stands for an unknown
+# reason, which can be a fault of Google's.
 HELD_BACK = (
     "SAFETY",
     "RECITATION",
     "LANGUAGE",
-    "OTHER",
     "BLOCKLIST",
     "PROHIBITED_CONTENT",
     "SPII",
+    "ESCALATION",
 )
+# And that the account is limited or closed.
+CLOSED = "PUP_LIMITED_DISABLED"
 
 
 @dataclass
@@ -93,9 +95,9 @@ class Turn:
     pending: bool = False
 
     def cut(self, in_a_call):
-        """A reply that ends within a call may lack some of its facts. The interface can
-        close the call's brackets, so that nobody sees it."""
-        if in_a_call and self.calls and self.finish in (FULL, *CUTS):
+        """A cut-off reply that ends within a call may lack some of its facts. The
+        interface can close the call's brackets, so that nobody sees it."""
+        if in_a_call and self.calls:
             self.calls[-1] = (*self.calls[-1][:2], None)
 
 
@@ -151,7 +153,8 @@ class Anthropic:
             elif kind == "web_search_tool_result":
                 active.discard(b["tool_use_id"])
                 turn.text = ""
-        turn.cut(blocks and blocks[-1]["type"] == "tool_use")
+        if turn.finish in (FULL, *CUTS):
+            turn.cut(blocks and blocks[-1]["type"] == "tool_use")
         turn.pending = bool(active) or reason == "pause_turn"
         usage = raw.get("usage") or {}
         # Where the count is missing, the results that arrived were searches.
@@ -248,7 +251,8 @@ class OpenAI:
                 except (RecursionError, ValueError, TypeError):
                     pass
                 turn.calls.append((item["call_id"], item["name"], args))
-        turn.cut(turn.items and turn.items[-1]["type"] == "function_call")
+        if raw.get("status") == "incomplete":
+            turn.cut(turn.items and turn.items[-1]["type"] == "function_call")
         if raw.get("status") == "failed" and not runner.passing_failure(raw):
             error = raw.get("error")
             code = error.get("code") if isinstance(error, dict) else None
@@ -314,6 +318,11 @@ class Google:
         return [dict(role="user", parts=parts)] if parts else []
 
     @staticmethod
+    def ending(raw):
+        with suppress(AttributeError, KeyError, TypeError):
+            return raw["candidates"][0].get("finishReason")
+
+    @staticmethod
     def parse(raw, active):
         candidate = (raw.get("candidates") or [{}])[0]
         content = candidate.get("content") or {}
@@ -347,7 +356,8 @@ class Google:
                         turn.searches += len(queries)
             elif not part.get("thought"):
                 turn.text += part.get("text", "")
-        turn.cut(parts and "functionCall" in parts[-1])
+        if reason in CUTS:
+            turn.cut(parts and "functionCall" in parts[-1])
         meta = candidate.get("groundingMetadata") or {}
         grounded = Counter(
             q
@@ -543,7 +553,11 @@ def attempt(api, mid, call, send):
                 call["raw"] = scrub(json.loads(data) if type(data) is bytes else data)
             except (RecursionError, ValueError) as exc:
                 raise httpx.DecodingError("No JSON") from exc
-        if runner.passing_failure(call["raw"]):
+        if api is Google and api.ending(call["raw"]) == CLOSED:
+            # As if it had refused the request, so that the model stops.
+            del call["raw"]
+            call.update(error="HTTP 403", detail=CLOSED, retry=False, refused=True)
+        elif runner.passing_failure(call["raw"]):
             call.update(error="failed", detail=call["raw"]["error"], retry=True)
             # What it says it used, if it does, with the searches that it made.
             with suppress(AttributeError, KeyError, TypeError, ValueError):

@@ -106,8 +106,9 @@ def test_a_search_whose_pages_dont_show():
     assert check(reply(1, []))["mark"] == "none"
     assert check(reply(1, error))["mark"] == "unknown"
     assert check(reply(0, error))["mark"] == "none"
-    # The result can come one reply later.
+    # The result can come one reply later, and not before.
     assert check(reply(1), reply(0, page))["mark"] == "none"
+    assert check(reply(0, page), reply(1))["mark"] == "unknown"
     assert check(reply(1, [dict(url=OUR)]), reply(1))["mark"] == "ours"
 
 

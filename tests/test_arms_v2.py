@@ -13,7 +13,7 @@ from litellm.litellm_core_utils.core_helpers import map_finish_reason
 
 from policybench import arms_v2 as arms
 from policybench import eval_no_tools as v1
-from policybench import reply_v2
+from policybench import reply_v2, study_v2
 from policybench import run_v2 as runner
 from tests.test_run_v2 import ALL, CHAT, GPT, KEYS, QUESTION, chat, response
 
@@ -722,11 +722,42 @@ def test_a_draft_counts_if_nothing_follows(monkeypatch):
 def test_google_holds_a_reply_back(reason):
     row, _ = conversation(CHAT, [reply(CHAT, [], reason)])
     assert row["done"] and row["missing"] == KEYS
+    if reason == "ESCALATION":
+        return  # litellm doesn't know this one.
     # The condition without tools ends there too.
     raw = chat({}) | dict(choices=[dict(finish_reason=map_finish_reason(reason))])
     raw["choices"][0]["message"] = dict(role="assistant", content="")
     row = runner.ask(QUESTION, CHAT, Mock(return_value=raw), "none")
     assert row["done"] and row["missing"] == KEYS and len(row["calls"]) == 1
+
+
+def test_google_gives_no_reason():
+    row, sent = conversation(CHAT, [reply(CHAT, [], "OTHER"), answer(CHAT)])
+    assert sent[0] == sent[1] and row["answers"] == ALL
+
+
+def test_a_closed_account(tmp_path, monkeypatch):
+    """It would answer nothing in every home that is left."""
+    raw = reply(CHAT, [], arms.CLOSED)
+
+    def send(self, request, **kw):
+        return httpx.Response(200, json=raw, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, runner._send, 1000, arm="web")
+    assert row["failed"] == "HTTP 403" and len(row["calls"]) == 1
+    assert study_v2.outcome(row, 0, False) == ("stopped", None)
+    assert row["spent"] == 0 and row["calls"][0]["detail"] == arms.CLOSED
+
+
+@pytest.mark.parametrize(
+    "model, reason", [(CHAT, "CONTINUATION"), (GPT, "reasoning_deadline_exceeded")]
+)
+def test_other_ways_to_break_off(model, reason):
+    row, _ = conversation(
+        model, [reply(model, [call(model, 1)], reason), answer(model)]
+    )
+    assert row["calculations"][0]["result"]["calculations_left"] == 8
 
 
 def test_a_search_that_claude_doesnt_count():
