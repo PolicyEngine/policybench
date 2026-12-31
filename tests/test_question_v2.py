@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from policybench import claims_facts_v2, household_facts_v2
+from policybench import answers_v2, claims_facts_v2, household_facts_v2
 from policybench.answers_v2 import ANSWERS, asked, values
 from policybench.engine_situation_v2 import situation
 from policybench.fact_spec_v2 import Settled, units
@@ -57,7 +57,7 @@ def test_keys():
     assert keys[13:] == [
         "maya_wic",
         *("maya_medicaid", "june_medicaid", "ruth_medicaid"),
-        "june_chip",
+        *("maya_chip", "june_chip"),
         *("maya_medicare", "june_medicare", "ruth_medicare"),
     ]
     assert "local_income_tax" in keys
@@ -69,8 +69,8 @@ def test_keys():
         (5, "wic", True),
         (11, "wic", False),
         (12, "wic", True),
-        (19, "chip", True),
-        (20, "chip", False),
+        (55, "chip", True),
+        (56, "chip", False),
     ):
         assert (f"june_{name}" in asked(home(34, age), names)) == there
     with pytest.raises(ValueError, match="have the name June"):
@@ -404,16 +404,11 @@ def test_a_business_moved_with_its_work():
 
 @pytest.mark.parametrize("make", HOMES)
 def test_whole_home(make):
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
-
     h = make()
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    inputs = household_facts_v2.engine_inputs(h)
-    sim = Simulation(situation=situation(h, inputs, system.variables))
-    found = values(h, names, sim)
+    found = answers_v2.key(h, names)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))
@@ -440,20 +435,37 @@ def test_whole_home(make):
 def test_wic_after_a_birth(breastfeeding):
     """In December the baby is 11 months old. WIC then helps a mother who
     breastfeeds, and any other has six months."""
+    h = mother_and_baby(breastfeeding)
+    assert answers_v2.key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
+
+
+# At $55,000 Maryland would help the child to pay for a plan.
+@pytest.mark.parametrize("wages", [55000, 85000])
+@pytest.mark.parametrize("plan", [None, "marketplace"])
+def test_a_childs_plan(plan, wages):
+    """Medicaid takes a parent only if the child has insurance, which in Maryland goes
+    for children below 21. Nobody has a plan that the text doesn't name."""
     from policyengine_us import Simulation
     from policyengine_us.system import system
 
-    h = mother_and_baby(breastfeeding)
+    bought = dict(coverage=plan, health_insurance_premiums=4800) if plan else {}
+    h = whole(
+        "MD",
+        {},
+        dict(age=44, employment_income=18000, **JOB),
+        dict(age=20, relation="child", employment_income=wages, **JOB) | bought,
+        parent_of=(("a", "b"),),
+    )
     inputs = household_facts_v2.engine_inputs(h)
     sim = Simulation(situation=situation(h, inputs, system.variables))
-    assert values(h, NAMES_OF_TWO, sim)["maya_wic"] == breastfeeding
+    found = values(h, NAMES_OF_TWO, sim)
+    assert found["maya_medicaid"] == bool(plan)
+    assert (found["premium_tax_credit"] == 0) == bool(plan)
 
 
 def test_hours_in_a_month():
     """Work is spread over the year. In Maryland, 32 hours for 24 weeks are 64 hours
     a month, and below 100 hours cash aid takes off half as much for child care."""
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
 
     def answers(weeks):
         h = whole(
@@ -464,9 +476,7 @@ def test_hours_in_a_month():
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
         )
-        inputs = household_facts_v2.engine_inputs(h)
-        sim = Simulation(situation=situation(h, inputs, system.variables))
-        found = values(h, NAMES_OF_TWO, sim)
+        found = answers_v2.key(h, NAMES_OF_TWO)
         return found["tanf"], found["snap"]
 
     (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
