@@ -201,6 +201,10 @@ class Changes(ValueError):
     """An answer for the year rests on a yes or no that is another in December."""
 
 
+class KnownFault(ValueError):
+    """The year's answers depend on a known fault in the engine."""
+
+
 def values(h, names, simulation, kind=None) -> dict[str, float]:
     """Read one simulation, optionally restricted to one kind of answer."""
     variables = simulation.tax_benefit_system.variables
@@ -244,9 +248,14 @@ def key(h, names, simulation=None) -> dict[str, float]:
 
     from .engine_situation_v2 import situation
     from .household_facts_v2 import engine_inputs
+    from .known_faults_v2 import found as faults
 
     data = situation(h, engine_inputs(h), system.variables)
-    january = values(h, names, simulation or Simulation(situation=data))
+    if simulation is None:
+        simulation = Simulation(situation=data)
+    if problems := faults(h, simulation):
+        raise KnownFault(", ".join(problems))
+    january = values(h, names, simulation)
     found = january | eligibility(h, names, data)
     for name, (answer, _, _) in asked(h, names).items():
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:
