@@ -1,0 +1,259 @@
+parameter,reason
+gov.hhs.chip.child.income_limit.AZ,"looked up on December 30, 2026: https://epm.azahcccs.gov/EligibilityPolicyManual/Policy/Chapter_600_Income_Eligibility/MA0615.htm"
+gov.hhs.chip.child.income_limit.OR,the state ended the separate program for children in 2024
+gov.hhs.chip.fcep.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.head_start.housing_cost_adjustment.income_share_threshold,"set by a federal rule, without an index"
+gov.hhs.medicaid.eligibility.categories.infant.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income.fpg_rate.ND,"looked up on December 30, 2026: https://www.nd.gov/dhs/policymanuals/51005/Archived%20Documents/2026/26.6/510_05_85_40.htm"
+gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income.ssi_rate.KS,"looked up on December 30, 2026: https://www.medicaid.gov/medicaid/spa/downloads/KS-25-0019.pdf"
+gov.hhs.medicaid.eligibility.categories.older_child.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.medicaid.eligibility.categories.parent.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.medicaid.eligibility.categories.pregnant.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.medicaid.eligibility.categories.pregnant.postpartum_coverage,days that the state sets
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DC,"looked up on December 31, 2026: https://dhcf.dc.gov/service/aged-blind-and-disabled-abd-individuals"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DE,"a limit that the state sets, without an index"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.IL,"looked up on December 31, 2026: https://ilaging.illinois.gov/content/dam/soi/en/web/aging/ship/documents/medicaidincomeassetlimits.pdf"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.DC,"looked up on December 31, 2026: https://dhcf.dc.gov/service/aged-blind-and-disabled-abd-individuals"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.DE,"a limit that the state sets, without an index"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.IL,"looked up on December 31, 2026: https://ilaging.illinois.gov/content/dam/soi/en/web/aging/ship/documents/medicaidincomeassetlimits.pdf"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.income.limit.couple.CT,"looked up on December 30, 2026. Connecticut's dollars are within $1 of it"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.income.limit.individual.CT,"looked up on December 30, 2026. Connecticut's dollars are within $1 of it"
+gov.hhs.medicaid.eligibility.categories.young_child.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.medicaid.eligibility.regardless_of_immigration_status.child_age_limit,an age that the state sets
+gov.hhs.tanf.non_cash.asset_limit,"none newer in the federal chart of November 18, 2026"
+gov.hhs.tanf.non_cash.income_limit.gross,"none newer in the federal chart of November 18, 2026"
+gov.hhs.tanf.non_cash.income_limit.gross_hheod,"none newer in the federal chart of November 18, 2026"
+gov.irs.deductions.auto_loan_interest,set by law for 2025 to 2028
+gov.irs.deductions.itemized.salt_and_real_estate.phase_out,"set by law, without an index"
+gov.irs.deductions.itemized.salt_and_real_estate.state_sales_tax_table.rate,the state's rate of sales tax
+gov.irs.deductions.overtime_income,set by law for 2025 to 2028
+gov.irs.deductions.senior_deduction.amount,set by law for 2025 to 2028
+gov.irs.deductions.senior_deduction.phase_out_rate,set by law for 2025 to 2028
+gov.irs.deductions.tip_income,set by law for 2025 to 2028
+gov.irs.income.exemption.overtime.rate_multiplier,"set by law, without an index"
+gov.local.md.anne_arundel_county.tax.income,"looked up on December 30, 2026: https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/instructions/2026/resident-booklet.pdf#page=25"
+gov.local.md.flat_rate,"looked up on December 30, 2026: https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/instructions/2026/resident-booklet.pdf#page=25"
+gov.local.md.frederick_county.tax.income,"looked up on December 30, 2026: https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/instructions/2026/resident-booklet.pdf#page=25"
+gov.local.ny.nyc.tax.income.credits.income_tax_elimination,the parts that the law doesn't index
+gov.local.wa.seattle.tax.payroll.social_housing.rate,what employers pay
+gov.states.ak.tax.payroll.unemployment.employee_rate,0.5% in 2026 too: https://labor.alaska.gov/estax/faq/w1.htm
+gov.states.al.tax.property.senior_homestead_exemption,"set by law, without an index"
+gov.states.ar.tax.income.credits.inflationary_relief.max_amount,the credit ended
+gov.states.ar.tax.income.rates.main.reduction,not used from 2026: each rate then applies to the income in its bracket
+gov.states.ca.cdss.state_supplement.payment_standard,"looked up on December 31, 2026: https://cdss.ca.gov/Portals/13/SHD/ParaRegIndex/SSI%20Monthly%20Payment%20Amounts%202026.pdf"
+gov.states.ca.tax.payroll.disability.taxable_wage_base,no limit since 2024
+gov.states.co.cdhs.tanf.grant_standard.additional_child,"looked up on December 30, 2026: https://leg.colorado.gov/bills/sb26-181"
+gov.states.co.cdhs.tanf.grant_standard.main,"looked up on December 30, 2026: https://leg.colorado.gov/bills/sb26-181"
+gov.states.co.tax.income.credits.care_worker,"set by law, without an index"
+gov.states.co.tax.income.credits.ctc.amount,"set by law, without an index"
+gov.states.co.tax.income.credits.family_affordability.age_multiplier,"set by law, without an index"
+gov.states.co.tax.income.credits.family_affordability.reduction,"set by law, without an index"
+gov.states.co.tax.income.credits.income_qualified_senior_housing.income_threshold,no credit for 2026
+gov.states.co.tax.income.credits.income_qualified_senior_housing.reduction.amount,no credit for 2026
+gov.states.co.tax.income.credits.income_qualified_senior_housing.reduction.max_amount,no credit for 2026
+gov.states.co.tax.income.rate,"looked up on December 30, 2026: https://tax.colorado.gov/individual-income-tax-guide"
+gov.states.co.tax.income.subtractions.pension.ss_cap_increase_agi_limit,"set by law, without an index"
+gov.states.ct.dss.ssp,"looked up on December 31, 2026: https://portal.ct.gov/dss/-/media/departments-and-agencies/dss/fact-sheets-and-issue-briefs/fact-sheets/dss-program-standards-chart-effective-100126.pdf"
+gov.states.ct.dss.tfa.income.recipient.income_limit_rate,"looked up on December 30, 2026: https://portal.ct.gov/dss/-/media/departments-and-agencies/dss/fact-sheets-and-issue-briefs/fact-sheets/dss-program-standards-chart-effective-100126.pdf"
+gov.states.ct.dss.tfa.payment.high_earnings,"set by law, without an index"
+gov.states.ct.tax.income.add_back.amount,"set by law, without an index"
+gov.states.ct.tax.income.add_back.max_amount,"set by law, without an index"
+gov.states.ct.tax.income.credits.eitc.qualifying_child_bonus.amount,"set by law, without an index"
+gov.states.ct.tax.income.rates,"set by law, without an index"
+gov.states.ct.tax.income.recapture.low,"set by law, without an index"
+gov.states.ct.tax.income.subtractions.able.cap,"set by law, without an index"
+gov.states.ct.tax.income.subtractions.pensions_or_annuity,"set by law, without an index"
+gov.states.dc.dhs.snap.min_allotment.amount,"set by law, without an index"
+gov.states.dc.dhs.tanf.income.deductions.child_support,"looked up on December 30, 2026: https://dhs.dc.gov/sites/default/files/2026-09/DC%20TANF%20State%20Plan_October%202026_Final.pdf"
+gov.states.dc.dhs.tanf.standard_payment.amount,"looked up on December 30, 2026: https://code.dccouncil.gov/us/dc/council/code/sections/4-205.52"
+gov.states.dc.tax.income.snap.temporary_local_benefit.rate,the benefit ended
+gov.states.dc.tax.property.senior_disabled_property_tax_relief,"set by law, without an index"
+gov.states.de.tax.payroll.paid_leave.employee_share,"set by law, without an index"
+gov.states.de.tax.payroll.paid_leave.family_caregiver_rate,"set by law, without an index"
+gov.states.de.tax.payroll.paid_leave.full_coverage_threshold,"set by law, without an index"
+gov.states.de.tax.payroll.paid_leave.medical_rate,"set by law, without an index"
+gov.states.de.tax.payroll.paid_leave.parental_rate,"set by law, without an index"
+gov.states.de.tax.payroll.paid_leave.small_employer_threshold,"set by law, without an index"
+gov.states.fl.dcf.oss,paid only in care homes and institutions
+gov.states.ga.tax.income.agi.exclusions.retirement.cap.earned_income,"set by law, without an index"
+gov.states.ga.tax.income.credits.cdcc.rate,"set by law, without an index"
+gov.states.ga.tax.income.credits.itemizer.amount,"set by law, without an index"
+gov.states.hi.dhs.oss,paid only in care homes and institutions
+gov.states.hi.dhs.tanf.standard_of_assistance.rate,"looked up on December 30, 2026: https://humanservices.hawaii.gov/wp-content/uploads/2025/02/17-678_Financial-Assistance-Standards-Adopted-01-26-25.pdf"
+gov.states.ia.tax.income.alternate_tax.rate,"set by law, without an index"
+gov.states.ia.tax.income.rates.by_filing_status,"set by law, without an index"
+gov.states.ia.tax.income.subtractions.capital_gains.employee_owner_stock_rate,"set by law, without an index"
+gov.states.id.tax.income.credits.grocery.base.amount,"looked up on December 30, 2026: https://legislature.idaho.gov/statutesrules/idstat/Title63/T63CH30/SECT63-3024A/"
+gov.states.id.tax.income.main,"the rate, 5.3% by law. The bounds are projected"
+gov.states.il.tax.income.credits.ctc.age_limit,"set by law, without an index"
+gov.states.il.tax.income.credits.ctc.rate,"set by law, without an index"
+gov.states.in.fssa.tanf.amount_of_assistance.additional_member_amount,"looked up on December 30, 2026: https://www.in.gov/fssa/dfr/tanf-cash-assistance/about-tanf/"
+gov.states.in.fssa.tanf.amount_of_assistance.amount,"looked up on December 30, 2026: https://www.in.gov/fssa/dfr/files/3000.pdf"
+gov.states.in.fssa.tanf.eligibility.initial.net_income.maximum_grant_rate,"looked up on December 30, 2026: https://www.in.gov/fssa/dfr/files/3000.pdf"
+gov.states.in.tax.income.county_rates,"looked up on December 30, 2026: https://forms.in.gov/Download.aspx?id=17279#page=2"
+gov.states.in.tax.income.deductions.military_service.max,"set by law, without an index"
+gov.states.ks.dcf.tanf.resource_limit.amount,"looked up on December 30, 2026: https://content.dcf.ks.gov/ees/keesm/current/keesm5000.htm"
+gov.states.ks.tax.income.agi.subtractions.oasdi.agi_limit,"set by law, without an index"
+gov.states.ks.tax.income.credits.cdcc_fraction,"set by law, without an index"
+gov.states.ks.tax.income.credits.food_sales_tax.amount,"set by law, without an index"
+gov.states.ks.tax.income.deductions.standard.base_amount,"looked up on December 30, 2026: https://www.ksrevenue.gov/pdf/ip26.pdf#page=2"
+gov.states.ks.tax.income.exemptions.by_filing_status.amount,"looked up on December 30, 2026: https://www.ksrevenue.gov/pdf/ip26.pdf#page=2"
+gov.states.ks.tax.income.exemptions.by_filing_status.hoh_additional_amount,"set by law, without an index"
+gov.states.ks.tax.income.exemptions.disabled_veteran.base,"looked up on December 30, 2026: https://www.ksrevenue.gov/pdf/ip26.pdf#page=2"
+gov.states.ks.tax.income.exemptions.unborn_child.amount,"set by law, without an index"
+gov.states.ks.tax.income.rates,"looked up on December 30, 2026: https://www.ksrevenue.gov/pdf/ip26.pdf"
+gov.states.ks.tax.income.rates.agi_zero_tax_threshold,"looked up on December 30, 2026: https://www.ksrevenue.gov/pdf/ip26.pdf#page=3"
+gov.states.ks.tax.income.rates.zero_tax_threshold,"looked up on December 30, 2026: https://www.ksrevenue.gov/pdf/ip26.pdf#page=34"
+gov.states.ky.dcbs.ktap.benefit.payment_maximum,"looked up on December 30, 2026: https://apps.legislature.ky.gov/AgencyReports/IJC/AR/CHFS/2026%20State%20Plan%20for%20Temporary%20Assistance%20for%20Needy%20Families.pdf"
+gov.states.la.hhs.oss,paid only in care homes and institutions
+gov.states.la.tax.income.main.flat.rate,"set by law, without an index"
+gov.states.ma.dta.tcap.eaedc.standard_assistance.amount,"looked up on December 31, 2026. The state's table is lower by 10 to 60 cents: https://www.mass.gov/doc/eaedc-table-of-standards-of-assistance-as-referenced-at-106-cmr-704440-0/download"
+gov.states.ma.dta.tcap.tafdc.clothing_allowance,"$500 in September 2026 too, by the state's table of need and payment standards"
+gov.states.ma.dta.tcap.tafdc.eligibility.income_limit.additional_person,"looked up on December 30, 2026: https://www.mass.gov/doc/table-of-need-payment-standards/download"
+gov.states.ma.dta.tcap.tafdc.eligibility.income_limit.base.private_housing,"looked up on December 30, 2026. Only for nine people or more is the state's lower, by $8 to $14"
+gov.states.ma.dta.tcap.tafdc.eligibility.income_limit.base.public_housing,"looked up on December 30, 2026. Only for nine people or more is the state's lower, by $8 to $14"
+gov.states.ma.tax.income.credits.child_and_family.amount,"looked up on December 30, 2026: https://www.mass.gov/doc/draft-2026-form-1-instructions/download#page=17"
+gov.states.ma.tax.payroll.paid_leave.employer_headcount_threshold,"set by law, without an index"
+gov.states.md.dhs.fia.paa,paid only in care homes and institutions
+gov.states.md.tax.income.capital_gains,"set by law, without an index"
+gov.states.md.tax.income.credits.ctc.phase_out,"set by law, without an index"
+gov.states.md.tax.income.credits.ctc.phase_out.max_agi,"looked up on December 30, 2026: https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/instructions/2026/resident-booklet.pdf#page=28"
+gov.states.md.tax.income.deductions.itemized.phase_out,"set by law, without an index"
+gov.states.md.tax.income.rates,"set by law, without an index"
+gov.states.md.tca.maximum_benefit.additional,"only beyond 21 people, where the state's notice for October 2026 ends"
+gov.states.md.usda.snap.min_allotment.age_threshold,"looked up on December 30, 2026: https://dhs.maryland.gov/documents/FIA/Action%20Transmittals-AT%20-%20Information%20Memo-IM/AT-IM2027/27-%2006%20AT%20SNAP%20Mass%20Changes%20for%20October%202026.pdf"
+gov.states.md.usda.snap.min_allotment.amount,"looked up on December 30, 2026: https://dhs.maryland.gov/documents/FIA/Action%20Transmittals-AT%20-%20Information%20Memo-IM/AT-IM2027/27-%2006%20AT%20SNAP%20Mass%20Changes%20for%20October%202026.pdf"
+gov.states.me.dhhs.tanf.maximum_benefit.additional_person,"a known fault, me_tanf"
+gov.states.me.dhhs.tanf.maximum_benefit.amount,"a known fault, me_tanf"
+gov.states.me.dhhs.tanf.standard_of_need.additional_person,"a known fault, me_tanf"
+gov.states.me.dhhs.tanf.standard_of_need.amount,"a known fault, me_tanf"
+gov.states.me.tax.income.credits.affordability_payment.income_limit,"set by law, without an index"
+gov.states.me.tax.income.credits.dependent_exemption.multiplier,"set by law, without an index"
+gov.states.me.tax.income.credits.dependent_exemption.phase_out.increment,"set by law, without an index"
+gov.states.me.tax.income.credits.dependent_exemption.phase_out.step,"set by law, without an index"
+gov.states.me.tax.income.credits.fairness.property_tax.cap,"looked up on December 30, 2026: https://www.mainelegislature.org/legis/statutes/36/title36sec5219-KK.html"
+gov.states.me.tax.payroll.paid_leave.employee_rate,"set by law, without an index"
+gov.states.me.tax.payroll.paid_leave.employer_headcount_threshold,"set by law, without an index"
+gov.states.mi.hhs.chip.premium,"set by law, without an index"
+gov.states.mi.mdhhs.fip.payment_standard.additional,"looked up on December 30, 2026: https://mdhhs-pres-prod.michigan.gov/olmweb/ex/RF/Public/RFT/210.pdf"
+gov.states.mi.mdhhs.fip.payment_standard.base,"looked up on December 30, 2026: https://mdhhs-pres-prod.michigan.gov/olmweb/ex/RF/Public/RFT/210.pdf"
+gov.states.mi.mdhhs.fip.payment_standard.ineligible_grantee,"looked up on December 30, 2026: https://mdhhs-pres-prod.michigan.gov/olmweb/ex/RF/Public/RFT/210.pdf"
+gov.states.mi.tax.income.credits.home_heating.credit_percentage,"looked up on December 30, 2026: https://www.legislature.mi.gov/Publications/TaxpayerGuide.pdf#page=47"
+gov.states.mi.tax.income.exemptions.disabled.amount.veteran,"looked up on December 30, 2026: https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-206-30"
+gov.states.mi.tax.payroll.unemployment.taxable_wage_base,what employers pay
+gov.states.mn.tax.income.credits.renters,the parts that the law doesn't index
+gov.states.mn.tax.income.niit.rate,"set by law, without an index"
+gov.states.mn.tax.property.homestead_credit_refund.max_refund,"a known fault, mn_homeowner_refund"
+gov.states.mn.tax.property.homestead_credit_refund.percent_of_income,"a known fault, mn_homeowner_refund"
+gov.states.mn.tax.property.homestead_credit_refund.refund_rate,"a known fault, mn_homeowner_refund"
+gov.states.mo.tax.income.credits.wftc.match,"looked up on December 30, 2026: https://dor.mo.gov/forms/MO-1040%20Instructions_2026.pdf#page=43"
+gov.states.mo.tax.income.rates,"looked up on December 30, 2026: https://dor.mo.gov/forms/MO-1040%20Instructions_2026.pdf#page=21"
+gov.states.mo.tax.income.subtractions.net_capital_gain.rate,"looked up on December 30, 2026: https://dor.mo.gov/forms/MO-1040%20Instructions_2026.pdf#page=16"
+gov.states.ms.dhs.tanf.need_standard.additional_person,"looked up on December 30, 2026: https://www.sos.ms.gov/adminsearch/ACCode/00000330c.pdf"
+gov.states.ms.dhs.tanf.need_standard.amount,"looked up on December 30, 2026: https://www.sos.ms.gov/adminsearch/ACCode/00000330c.pdf"
+gov.states.ms.tax.property.age_disability_homestead_exemption,"set by law, without an index"
+gov.states.mt.tax.income.credits.rebate.property.amount,the rebate ended
+gov.states.mt.tax.income.main,"set by law, without an index"
+gov.states.mt.tax.income.subtractions.old_age.amount,the parts that the law doesn't index
+gov.states.nd.dhs.tanf.benefit.standard_of_need,"looked up on December 30, 2026: https://www.nd.gov/dhs/policymanuals/40019/400_19_110_05.htm"
+gov.states.nd.tax.property.primary_residence_credit.amount,"looked up on December 30, 2026: https://ndlegis.gov/cencode/t57c02.pdf#page=21"
+gov.states.nd.tax.property.renters_refund,"set by law, without an index"
+gov.states.nd.tax.property.renters_refund.cap,"looked up on December 30, 2026: https://ndlegis.gov/cencode/t57c02.pdf#page=16"
+gov.states.ne.dhhs.adc.benefit.standard_of_need.additional_person,"looked up on December 30, 2026: https://dhhs.ne.gov/Guidance%20Docs/Title%20468%20-%20Aid%20to%20Dependent%20Children.pdf"
+gov.states.ne.dhhs.adc.benefit.standard_of_need.amount,"looked up on December 30, 2026: https://dhhs.ne.gov/Guidance%20Docs/Title%20468%20-%20Aid%20to%20Dependent%20Children.pdf"
+gov.states.ne.tax.income.agi.subtractions.social_security.fraction,"looked up on December 30, 2026: https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2026/f_Individual_Income_Tax_Booklet.pdf#page=25"
+gov.states.ne.tax.income.agi.subtractions.social_security.threshold,"looked up on December 30, 2026: https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2026/f_Individual_Income_Tax_Booklet.pdf#page=25"
+gov.states.ne.tax.income.credits.ctc.refundable,"set by law, without an index"
+gov.states.ne.tax.income.credits.school_readiness.max_unit_size,"set by law, without an index"
+gov.states.nh.tax.income.rate,"set by law, without an index"
+gov.states.nj.tax.income.credits.anchor.homeowner.senior.amount.lower_income,the question leaves ANCHOR out
+gov.states.nj.tax.income.credits.anchor.homeowner.senior.amount.upper_income,the question leaves ANCHOR out
+gov.states.nj.tax.income.credits.staynj.age_threshold,the question leaves Stay NJ out
+gov.states.nj.tax.income.credits.staynj.max_benefit,the question leaves Stay NJ out
+gov.states.nj.tax.income.credits.staynj.payment_share,the question leaves Stay NJ out
+gov.states.nj.tax.income.credits.staynj.rate,the question leaves Stay NJ out
+gov.states.nm.tax.income.deductions.medical_care_expense,"set by law, without an index"
+gov.states.nm.tax.income.deductions.net_capital_gains.business_sale_element,"set by law, without an index"
+gov.states.nm.tax.income.deductions.net_capital_gains.capped_element,"set by law, without an index"
+gov.states.nm.tax.income.deductions.net_capital_gains.uncapped_element_percent,"set by law, without an index"
+gov.states.nm.tax.income.exemptions.armed_forces_retirement_pay.cap,"set by law, without an index"
+gov.states.nm.tax.income.main,"looked up on December 30, 2026: https://www.nmlegis.gov/Sessions/24%20Regular/final/HB0252.pdf#page=16"
+gov.states.nv.dwss.tanf.need_standard.additional_person,"above every payment, so it decides nothing"
+gov.states.nv.dwss.tanf.need_standard.amount,"above every payment, so it decides nothing"
+gov.states.ny.tax.income.credits.geothermal_energy_system.cap,"set by law, without an index"
+gov.states.ny.tax.income.credits.real_property_tax.amount,"set by law, without an index"
+gov.states.oh.tax.income.rates,"looked up on December 30, 2026: https://codes.ohio.gov/ohio-revised-code/section-5747.02"
+gov.states.or.oha.medicaid.expansion_chip,a share of the poverty guideline that the state sets
+gov.states.or.tax.income.credits.ctc.amount,"looked up on December 30, 2026: https://www.oregon.gov/dor/programs/gov-research/Documents/2027-29%20Tax%20Expenditure%20Report.pdf#page=154"
+gov.states.or.tax.income.deductions.standard.claimable_as_dependent.earned_income_addition,"looked up on December 30, 2026: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf#page=18"
+gov.states.or.tax.income.deductions.standard.claimable_as_dependent.min,"looked up on December 30, 2026: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf#page=18"
+gov.states.pa.tax.income.credits.eitc.match,"set by law, without an index"
+gov.states.pa.tax.income.deductions.plan_529.cap,"the federal exclusion for gifts, $19,000 in 2026 too: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+gov.states.pa.tax.property.property_tax_or_rent_rebate,"set by law, without an index"
+gov.states.pa.tax.property.property_tax_or_rent_rebate.csrs_income_exclusion,nobody here has a pension from the federal civil service
+gov.states.ri.dhs.works.income.earned_income_disregard.amount,"looked up on December 30, 2026: https://rules.sos.ri.gov/Regulations/part/218-20-00-2"
+gov.states.ri.dhs.works.payment_standard.additional_person,"looked up on December 30, 2026: https://rules.sos.ri.gov/Regulations/part/218-20-00-2"
+gov.states.ri.dhs.works.payment_standard.amount,"looked up on December 30, 2026: https://rules.sos.ri.gov/Regulations/part/218-20-00-2"
+gov.states.ri.tax.income.agi.subtractions.taxable_retirement_income.cap,"looked up on December 30, 2026: https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-12/2026%201040R%20Instructions_FINAL.pdf#page=10"
+gov.states.ri.tax.income.credits.eitc.match,"looked up on December 30, 2026: https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-12/2026%201040R%20Instructions_FINAL.pdf#page=7"
+gov.states.sc.tanf.payment.rate,"looked up on December 30, 2026: https://dss.sc.gov/media/bxwc1jdj/tanf-policy-manual-volume-67-final.pdf"
+gov.states.sc.tax.income.rates,"looked up on December 30, 2026: https://www.scstatehouse.gov/sess126_2025-2026/bills/4216.htm"
+gov.states.tn.tax.property.elderly_property_tax_relief,"set by law, without an index"
+gov.states.tx.hhsc.ssi_state_supplement.personal_needs_allowance,paid only in care homes and institutions
+gov.states.ut.tax.income.credits.ctc,"set by law, without an index"
+gov.states.ut.tax.income.credits.ctc.child_age_threshold,"looked up on December 30, 2026: https://le.utah.gov/xcode/Title59/Chapter10/C59-10_1800010118000101.pdf#page=91"
+gov.states.ut.tax.income.credits.ss_benefits.phase_out.threshold,"looked up on December 30, 2026: https://le.utah.gov/xcode/Title59/Chapter10/C59-10-S1042_2026010120250507.pdf"
+gov.states.ut.tax.property.homeowner_renter_relief,the parts that the law doesn't index
+gov.states.va.dars.ag,paid only in care homes and institutions
+gov.states.va.tax.income.deductions.business_interest.rate,"set by law, without an index"
+gov.states.va.tax.income.rebate.amount,the rebate ended
+gov.states.va.tax.income.subtractions.military_benefit.amount,"set by law, without an index"
+gov.states.vt.dcf.aabd,"looked up on December 31, 2026: https://outside.vermont.gov/dept/DCF/Shared%20Documents/ESD/Rules/B25-26.pdf"
+gov.states.vt.dcf.reach_up.income.deductions.child_support,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/section/33/011/01103"
+gov.states.vt.dcf.reach_up.income.earned_disregard.flat,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/section/33/011/01103"
+gov.states.vt.tax.income.agi.retirement_income_exemption.csrs.reduction.end,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.agi.retirement_income_exemption.csrs.reduction.start,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.agi.retirement_income_exemption.military_retirement.full_exemption_threshold,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.agi.retirement_income_exemption.military_retirement.partial_exemption_threshold,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.agi.retirement_income_exemption.social_security.reduction.end,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.agi.retirement_income_exemption.social_security.reduction.start,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.child_care_contributions.rate.contributions,"set by law, without an index"
+gov.states.vt.tax.income.child_care_contributions.rate.income,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/246"
+gov.states.vt.tax.income.credits.ctc.age_limit,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.credits.eitc.enhanced_structure.rate,"set by law, without an index"
+gov.states.vt.tax.income.credits.renter.fair_market_rent,"a known fault, vt_renter_credit"
+gov.states.vt.tax.income.credits.renter.income_limit_ami.fifty_percent,"a known fault, vt_renter_credit"
+gov.states.vt.tax.income.credits.renter.income_limit_ami.thirty_percent,"a known fault, vt_renter_credit"
+gov.states.vt.tax.income.credits.renter.reported_rental_period.chittenden_fair_market_rent,a known fault: vt_renter_credit
+gov.states.vt.tax.income.credits.veteran.amount,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.credits.veteran.full_credit_threshold,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.credits.veteran.income_increment,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.credits.veteran.partial_credit_threshold,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.income.credits.veteran.reduction_per_increment,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/151"
+gov.states.vt.tax.payroll.child_care.employee_rate,"looked up on December 30, 2026: https://legislature.vermont.gov/statutes/fullchapter/32/246"
+gov.states.wa.dshs.tanf.income.deductions.earned_income_disregard.amount,"set by law, without an index"
+gov.states.wa.dshs.tanf.income.limit,"looked up on December 30, 2026: https://app.leg.wa.gov/wac/default.aspx?cite=388-478-0035"
+gov.states.wa.dshs.tanf.payment_standard.amount,"looked up on December 30, 2026: https://app.leg.wa.gov/wac/default.aspx?cite=388-478-0020"
+gov.states.wa.dshs.tanf.resource_limit,"looked up on December 30, 2026: https://app.leg.wa.gov/wac/default.aspx?cite=388-470-0005"
+gov.states.wa.hca.apple_health.expansion.eligibility,a share of the poverty guideline that the state sets
+gov.states.wa.tax.income.capital_gains.rate.incremental,"set by law, without an index"
+gov.states.wa.tax.income.credits.working_families_tax_credit.maximum_qualifying_income.cash_assistance_need_standard,not used before 2028
+gov.states.wi.tax.income.credits.blind_worker_transportation,"set by law, without an index"
+gov.states.wi.tax.income.credits.childcare_expense.fraction,"set by law, without an index"
+gov.states.wi.tax.income.credits.childcare_expense.max_expense,"set by law, without an index"
+gov.states.wi.tax.income.credits.veterans_property_tax_credit,"set by law, without an index"
+gov.states.wi.tax.income.deductions.standard.table.band_width,the width of a row in the state's table
+gov.states.wi.tax.income.subtractions.retirement_income.exclusion,"set by law, without an index"
+gov.states.wv.dhhr.works.minimum_payment,"looked up on December 30, 2026: https://bfa.wv.gov/media/40020/download?inline"
+gov.states.wv.dhhr.works.payment_standard.amount,"looked up on December 30, 2026: https://bfa.wv.gov/media/40020/download?inline"
+gov.states.wv.tax.income.credits.cdcc.match,"set by law, without an index"
+gov.states.wv.tax.payroll.unemployment.taxable_wage_base,what employers pay
+gov.usda.snap.income.deductions.excess_medical_expense.standard.AR,"looked up on December 31, 2026: https://humanservices.arkansas.gov/wp-content/uploads/SNAP-Appendices-10.01.2026.pdf#page=42"
+gov.usda.snap.income.deductions.excess_medical_expense.standard.CA,"looked up on December 31, 2026: https://my.dpss.lacounty.gov/public/en/home/epolicy/program/calfresh/calfresh-cola.html"
+gov.usda.snap.income.deductions.utility.single.by_household_size.electricity,"looked up on December 30, 2026: https://www.fns.usda.gov/sites/default/files/resource-files/2026-05-21-SUA-Table-FY26.xlsx"
+gov.usda.snap.income.deductions.utility.single.by_household_size.gas_and_fuel,"looked up on December 30, 2026: https://www.fns.usda.gov/sites/default/files/resource-files/2026-05-21-SUA-Table-FY26.xlsx"
+gov.usda.snap.income.deductions.utility.single.by_household_size.water,"looked up on December 30, 2026: https://www.fns.usda.gov/sites/default/files/resource-files/2026-05-21-SUA-Table-FY26.xlsx"
+gov.usda.snap.min_allotment.published_adjustment,$1 of rounding in one year
+gov.usda.snap.work_requirements.abawd.age_threshold.dependent,"set by law, without an index"
+gov.usda.snap.work_requirements.abawd.age_threshold.exempted,"set by law, without an index"
+gov.usda.snap.work_requirements.abawd.good_faith_exemption.retained_age_minimum,"set by law, without an index"
