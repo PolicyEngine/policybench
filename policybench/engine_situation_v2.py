@@ -71,7 +71,7 @@ def looked_up():
 # - Medicaid's limits for the medically needy. New Hampshire's rise every year.
 #   Michigan's differ by county, and the engine has one for all.
 # - Utilities: the engine's step for the other states.
-# - The standard deduction for medical costs: these two states raise it now and then.
+# - Iowa's standard deduction for medical costs, which the state raises now and then.
 # - Colorado's rebate and the bounds of Utah's credit for renters: by law they follow
 #   prices each year. The steps are Colorado's last and half of Utah's since 2023.
 _COLORADO = "gov.states.co.tax.property.ptc_rebate"
@@ -84,6 +84,7 @@ UNPROJECTED = (
             "2026-01-01",
             2000 / 1900,
         ),
+        f"{_SNAP}.excess_medical_expense.standard.IA": ("2026-10-01", 1.1),
         f"{_UTAH}.income_limit": ("2026-01-01", 1.04),
     }
     | {
@@ -100,10 +101,6 @@ UNPROJECTED = (
             "single.by_household_size.water.HI",
         )
         for size in range(1, 11)
-    }
-    | {
-        f"{_SNAP}.excess_medical_expense.standard.{state}": ("2026-10-01", 1.1)
-        for state in ("AR", "IA")
     }
     | {
         f"{_COLORADO}.{name}": ("2026-01-01", 19094 / 18704)

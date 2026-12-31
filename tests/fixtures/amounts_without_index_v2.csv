@@ -10,10 +10,10 @@ gov.hhs.medicaid.eligibility.categories.older_child.income_limit,a share of the 
 gov.hhs.medicaid.eligibility.categories.parent.income_limit,a share of the poverty guideline that the state sets
 gov.hhs.medicaid.eligibility.categories.pregnant.income_limit,a share of the poverty guideline that the state sets
 gov.hhs.medicaid.eligibility.categories.pregnant.postpartum_coverage,days that the state sets
-gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DC,"a limit that the state sets, without an index"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DC,"looked up on December 31, 2026: https://dhcf.dc.gov/service/aged-blind-and-disabled-abd-individuals"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DE,"a limit that the state sets, without an index"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.IL,"looked up on December 31, 2026: https://ilaging.illinois.gov/content/dam/soi/en/web/aging/ship/documents/medicaidincomeassetlimits.pdf"
-gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.DC,"a limit that the state sets, without an index"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.DC,"looked up on December 31, 2026: https://dhcf.dc.gov/service/aged-blind-and-disabled-abd-individuals"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.DE,"a limit that the state sets, without an index"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.IL,"looked up on December 31, 2026: https://ilaging.illinois.gov/content/dam/soi/en/web/aging/ship/documents/medicaidincomeassetlimits.pdf"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.income.limit.couple.CT,"looked up on December 30, 2026. Connecticut's dollars are within $1 of it"
@@ -248,6 +248,7 @@ gov.states.wv.dhhr.works.minimum_payment,"looked up on December 30, 2026: https:
 gov.states.wv.dhhr.works.payment_standard.amount,"looked up on December 30, 2026: https://bfa.wv.gov/media/40020/download?inline"
 gov.states.wv.tax.income.credits.cdcc.match,"set by law, without an index"
 gov.states.wv.tax.payroll.unemployment.taxable_wage_base,what employers pay
+gov.usda.snap.income.deductions.excess_medical_expense.standard.AR,"looked up on December 31, 2026: https://humanservices.arkansas.gov/wp-content/uploads/SNAP-Appendices-10.01.2026.pdf#page=42"
 gov.usda.snap.income.deductions.excess_medical_expense.standard.CA,"looked up on December 31, 2026: https://my.dpss.lacounty.gov/public/en/home/epolicy/program/calfresh/calfresh-cola.html"
 gov.usda.snap.income.deductions.utility.single.by_household_size.electricity,"looked up on December 30, 2026: https://www.fns.usda.gov/sites/default/files/resource-files/2026-05-21-SUA-Table-FY26.xlsx"
 gov.usda.snap.income.deductions.utility.single.by_household_size.gas_and_fuel,"looked up on December 30, 2026: https://www.fns.usda.gov/sites/default/files/resource-files/2026-05-21-SUA-Table-FY26.xlsx"
