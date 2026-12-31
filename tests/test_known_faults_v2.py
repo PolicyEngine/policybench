@@ -41,18 +41,26 @@ def places(monkeypatch):
         "IL": ("17031", "14000", "60601"),
         "ME": ("23005", "60545", "04101"),
         "MI": ("26163", "22000", "48201"),
+        "AL": ("01073", "07000", "35203"),
+        "IN": ("18097", "36003", "46204"),
+        "NH": ("33013", "14200", "03301"),
+        "OH": ("39049", "18000", "43215"),
+        "WI": ("55025", "48000", "53703"),
+        "MO": ("29019", "15670", "65201"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
 
-def renter(state, wages, *children, included=False, **facts):
+def renter(state, wages, *children, included=False, paid=0, **facts):
     adult = dict(age=35, pre_subsidy_rent=7200) | facts
     if wages:
         adult.update(employment_income=wages, **JOB)
     ids = "bc"[: len(children)]
     return whole(
         state,
-        RENT | (dict(utilities_in_rent=True) if included else POWER),
+        RENT
+        | (dict(utilities_in_rent=True) if included else POWER)
+        | dict(state_withheld_income_tax=paid),
         adult,
         *children,
         parent_of=tuple(("a", p) for p in ids),
@@ -133,6 +141,20 @@ def test_private_school_meals():
     checked(renter("ME", 80000, PRIVATE), "private_school_meals")
 
 
+@pytest.mark.parametrize("state", ["GA", "NH", "OH", "TX"])
+def test_private_schools_that_the_law_may_leave_out(state):
+    """Ohio's law names chartered schools only (R.C. 3313.819). The budgets of Georgia
+    and Texas and New Hampshire's RSA 189:11-a don't say whether they mean private
+    ones."""
+    # Reduced without the state's program, and too much for food benefits, which
+    # would make the meals free.
+    assert 27320 * 1.30 < 50000 <= 27320 * 1.85
+    sim = checked(renter(state, 50000, PRIVATE, PRIVATE), "private_school_meals")
+    assert sim.calculate("free_school_meals", 2026)[0] > 0
+    assert sim.calculate("snap", 2026)[0] == 0
+    checked(renter(state, 50000, PUPIL, PUPIL))
+
+
 def test_december_copay():
     from tests.test_december_v2 import december_answers
 
@@ -165,11 +187,82 @@ def test_tn_tenncare_before_school(wages, faults):
     checked(renter("TN", wages, dict(age=3, relation="child")), *faults)
 
 
-def test_local_income_tax_deduction():
-    given = dict(charitable_cash_donations=30000)
-    checked(renter("CO", 90000, **given), "local_income_tax_deduction")
-    checked(renter("TX", 90000, **given))
-    checked(renter("CO", 90000))
+LOCAL, FUNDS = "local_income_tax_deduction", "state_fund_deduction"
+OREGON, PREMIUMS = "or_federal_tax_liability_subtraction", "marketplace_premiums"
+NEW_YORK = ("36061", "51000", "10025")
+
+
+@pytest.mark.parametrize(
+    "state, wages, paid, gifts, faults",
+    [
+        ("CO", 90000, 3500, 30000, [LOCAL, FUNDS]),
+        ("CO", 90000, 3500, 0, []),
+        ("TX", 90000, 0, 30000, []),
+        # Detroit's tax makes this home itemize.
+        ("MI", 90000, 3600, 12500, [LOCAL]),
+        ("MI", 90000, 3600, 0, []),
+        # Oregon's own deductions count without a federal election, and so do Alabama's.
+        ("OR", 260000, 9000, 5000, [LOCAL]),
+        ("OR", 60000, 4000, 0, []),
+        # Both ends of the range give $3,910 there, and between them it is less.
+        ("OR", 131000, 9000, 3550, [LOCAL]),
+        ("AL", 60000, 2000, 0, [LOCAL]),
+        ("AL", 20000, 500, 0, []),
+        # The engine has the county's tax, but the text doesn't say what was paid.
+        ("IN", 90000, 2600, 14000, [LOCAL]),
+        ("IN", 90000, 2600, 0, []),
+        # Los Angeles has no income tax, and the state has its disability insurance.
+        ("CA", 150000, 9000, 9000, [FUNDS]),
+        ("CA", 150000, 9000, 0, []),
+    ],
+)
+def test_taxes_that_can_be_deducted(state, wages, paid, gifts, faults):
+    checked(renter(state, wages, paid=paid, charitable_cash_donations=gifts), *faults)
+
+
+def test_a_loss_leaves_the_citys_tax():
+    """Detroit taxes the pay of somebody who also lost money on investments."""
+    lost = dict(long_term_capital_gains=-90000, charitable_cash_donations=12500)
+    checked(renter("MI", 90000, paid=3600, **lost), LOCAL)
+
+
+def test_new_york_citys_refundable_credit(monkeypatch):
+    """No city tax is due, and its credit for school taxes still lowers the federal
+    deduction."""
+    monkeypatch.setitem(PLACES, "NY", NEW_YORK)
+    own = dict(tenure="OWNED_WITH_MORTGAGE", heating_type="ELECTRICITY")
+    loan = dict(mortgage_payments=36000, first_home_mortgage_balance=500000)
+    loan |= dict(first_home_mortgage_origination_year=2020)
+    person = dict(age=70, marital_history="married", social_security_retirement=40000)
+    person |= dict(taxable_private_pension_income=20000)
+    person |= dict(medicare_part_b_premium=2434.80)
+    h = whole(
+        "NY",
+        own | loan | POWER | dict(state_withheld_income_tax=4000),
+        person
+        | dict(primary_residence_value=900000, real_estate_taxes=9000)
+        | dict(home_mortgage_interest=28000),
+        person | dict(relation="spouse"),
+        married_to=(("a", "b"),),
+    )
+    sim = checked(h, LOCAL)
+    due = sim.calculate("local_income_tax_before_refundable_credits", 2026)[0]
+    assert due == 0 > sim.calculate("local_income_tax", 2026)[0]
+
+
+def test_new_yorks_limit_on_deductions(monkeypatch):
+    monkeypatch.setitem(PLACES, "NY", NEW_YORK)
+    gifts = dict(charitable_cash_donations=30000)
+    checked(renter("NY", 600000, paid=40000, **gifts), LOCAL, FUNDS)
+
+
+def test_wisconsins_table():
+    """The table takes the middle of $500, and the law 12% of what is above $20,120."""
+    sim = checked(renter("WI", 40000), "wi_standard_deduction")
+    printed = sim.calculate("wi_standard_deduction", 2026)[0]
+    assert printed == 11544
+    # Above the last step there is no deduction in either.
+    checked(renter("WI", 160000))
 
 
 def test_ny_tanf():
@@ -212,17 +305,47 @@ def test_light_import():
     )
 
 
-def test_actual_marketplace_coverage():
-    plan = dict(coverage="marketplace", health_insurance_premiums=6000)
-    checked(renter("OR", 40000, **plan))
+def plan(premium):
+    return dict(coverage="marketplace", health_insurance_premiums=premium)
+
+
+def test_actual_marketplace_coverage(monkeypatch):
+    # The premium is deducted in Oregon, and so is Portland's arts tax.
+    checked(renter("OR", 40000, **plan(6000)), PREMIUMS, LOCAL)
+    with monkeypatch.context() as patch:
+        patch.setitem(PLACES, "OR", ("41047", "64900", "97301"))
+        sim = checked(renter("OR", 40000, **plan(6000)), PREMIUMS)
+        assert 1200 < sim.calculate("assigned_aca_ptc", 2026)[0] < 5000
+        # Too little to deduct, and more than the whole credit.
+        checked(renter("OR", 40000, **plan(5000)))
+        # The credit is never more than the plan costs.
+        checked(renter("OR", 40000, **plan(1200)), OREGON)
     # Only one of two returns has a plan.
     h = whole(
         "OR",
         RENT | POWER,
         dict(age=45, employment_income=36000, pre_subsidy_rent=10800) | JOB,
-        dict(age=38, relation="sibling", employment_income=79000) | JOB | plan,
+        dict(age=38, relation="sibling", employment_income=79000) | JOB | plan(6000),
     )
-    checked(h, "or_federal_tax_liability_subtraction")
+    checked(h, OREGON)
+
+
+def test_premiums_that_the_credit_pays():
+    """A business deducts only what its owner pays (26 U.S.C. 280C(g))."""
+
+    def owner(state, profit, premium):
+        work = dict(self_employment_income=profit)
+        work |= dict(self_employment_activity="a carpenter")
+        return renter(state, 0, **work, **JOB, **plan(premium))
+
+    sim = checked(owner("TX", 40000, 3000), PREMIUMS)
+    assert sim.calculate("assigned_aca_ptc", 2026)[0] > 0
+    # Too much income for the credit.
+    checked(owner("TX", 90000, 3000))
+    # An employee who doesn't itemize deducts nothing, except in Missouri, whose
+    # deduction for federal tax falls with the credit.
+    checked(renter("TX", 40000, **plan(3000)))
+    checked(renter("MO", 40000, **plan(3000)), PREMIUMS)
 
 
 def test_public_sibling_keeps_free_but_private_pupil_gets_reduced():
