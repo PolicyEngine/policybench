@@ -172,12 +172,13 @@ def test_ny_tanf():
 def test_ar_regular_income_tax():
     sim = checked(renter("AR", 50000), "ar_regular_income_tax")
     tax = sim.calculate("ar_income_tax_before_refundable_credits", 2026)[0]
-    assert tax == 1348.0000
-    lower = 5700 * 0.02 + 5000 * 0.03 + 10700 * 0.034
-    assert lower + (50000 - 2520 - 27200) * 0.037 - 29 == pytest.approx(
-        1349.1600, abs=0.001
+    assert tax == 1363
+    lower = 5600 * 0.02 + 4800 * 0.03 + 10400 * 0.034
+    assert lower + (50000 - 2470 - 26400) * 0.037 - 29 == pytest.approx(
+        1362.41, abs=0.001
     )
-    checked(renter("AR", 49970))
+    # The middle of the table's row.
+    checked(renter("AR", 50020))
 
 
 def test_light_import():
@@ -209,7 +210,7 @@ def test_ca_tanf_october():
     sim = checked(h, "ca_tanf_october")
     payment = published_system().parameters.gov.states.ca.cdss.tanf.cash.monthly_payment
     before, after = (
-        payment(f"2026-{month}-01").region1["non_exempt"][2] for month in ("09", "10")
+        payment(f"2026-{month}-01").region1.non_exempt["2"] for month in ("09", "10")
     )
     assert (before, after) == (930, 947)
     assert sim.calculate("tanf", 2026)[0] == 12 * before != 9 * before + 3 * after
