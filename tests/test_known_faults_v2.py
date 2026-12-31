@@ -446,10 +446,12 @@ def test_maines_cash_aid():
     checked(renter("ME", 60000, PUPIL))
 
 
-def test_two_shared_plans():
+def test_two_shared_plans(monkeypatch):
     """Two together can move what neither moves alone, so nobody looks further."""
-    links = dict(married_to=(("a", "b"),), parent_of=(("a", "c"), ("b", "d")))
+    monkeypatch.setitem(NAMES, "d", "Noor")
+    links = dict(married_to=(("a", "b"),))
     links |= dict(dependent_of=(("c", "a"), ("d", "a")))
+    links |= dict(parent_of=tuple((p, child) for p in "ab" for child in "cd"))
     married = dict(marital_history="married")
     job = dict(coverage="job", employer_sponsored_insurance_premiums=6000) | JOB
     job |= dict(pre_tax_health_insurance_premiums=600) | married
