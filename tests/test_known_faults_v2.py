@@ -1523,9 +1523,6 @@ LAWYER = dict(sstb_self_employment_activity="a lawyer")
         ("ND", STOCK | dict(non_sch_d_capital_gains=100)),
         ("MT", STOCK | dict(non_sch_d_capital_gains=100)),
         ("NJ", dict(is_veteran=True)),
-        ("NJ", dict(is_disabled=True)),
-        ("NJ", dict(meets_ssi_disability_criteria=True)),
-        ("NJ", PERMANENT),
         ("MO", CARPENTER),
         ("MO", LAWYER | dict(sstb_self_employment_income=100)),
         ("MO", PARTNER | dict(partnership_income=100)),
@@ -1536,6 +1533,9 @@ LAWYER = dict(sstb_self_employment_activity="a lawyer")
         ("NJ", dict(taxable_ira_distributions=100)),
         ("NJ", dict(taxable_403b_distributions=100)),
         ("NJ", dict(tax_exempt_ira_distributions=100)),
+        ("NJ", dict(tax_exempt_private_pension_income=100)),
+        ("MO", dict(tax_exempt_private_pension_income=100)),
+        ("MT", dict(tax_exempt_private_pension_income=100)),
         ("MS", dict(bond_assets=5000, tax_exempt_interest_income=100)),
         ("MS", STOCK | dict(non_qualified_dividend_income=100)),
     ],
@@ -1544,11 +1544,6 @@ def test_more_lines(more_places, state, facts):
     wages = 12000 if facts.get("meets_ssi_disability_criteria") else 30000
     assert hits("state_line", renter(state, wages, **facts))
     assert not hits("state_line", renter(state, wages))
-
-
-def test_more_care(more_places):
-    assert hits("state_line", renter("NM", 30000, CARE))
-    assert not hits("state_line", renter("NM", 30000, PUPIL))
 
 
 def test_a_loss():
@@ -1641,30 +1636,22 @@ def test_more_losses(name):
     assert not hits("nd_losses", renter("ND", 30000, **{name: 100}))
 
 
-@pytest.mark.parametrize("state", ["ND", "MT"])
-@pytest.mark.parametrize(
-    "name, amount",
-    [
-        ("long_term_capital_gains", -100),
-        ("short_term_capital_gains", 100),
-        ("qualified_dividend_income", 100),
-        ("non_sch_d_capital_gains", 100),
-    ],
-)
-def test_more_gains(more_places, state, name, amount):
-    income = STOCK | {name: amount}
-    h = renter(state, 30000, PUPIL | STOCK)
-    assert hits("dependents_gains", with_income(h, "b", name, amount))
-    assert not hits("dependents_gains", renter(state, 30000, PUPIL, **income))
-
-
-@pytest.mark.parametrize("facts", [SENIOR, dict(is_disabled=True), PERMANENT])
-def test_more_relative(facts):
-    costs = dict(other_medical_expenses=600)
-    assert hits("nd_relative", renter("ND", 12000, PUPIL, **facts, **costs))
-    assert not hits("nd_relative", renter("ND", 12000, **facts, **costs))
-    assert not hits("nd_relative", renter("ND", 12000, PUPIL, **facts))
-    assert not hits("nd_relative", renter("ND", 12000, PUPIL, **costs))
+@pytest.mark.parametrize("cost", ["other_medical_expenses", "medical_supplies"])
+def test_nd_relative(cost):
+    payment = dict(social_security_disability=12000)
+    payment |= dict(months_receiving_social_security_disability=12)
+    links = dict(dependent_of=(("b", "a"),))
+    filer = dict(age=45, employment_income=60000, pre_subsidy_rent=7200) | JOB
+    for facts, hit in (
+        (SENIOR | dict(age=70), True),
+        (dict(age=50, is_disabled=True), True),
+        (payment | dict(age=50), True),
+        (dict(age=50), False),
+    ):
+        other = facts | {cost: 1000, "relation": "cousin"}
+        h = whole("ND", RENT | POWER, filer, other, **links)
+        assert hits("nd_relative", h) == hit
+        assert not hits("nd_relative", whole("ND", RENT | POWER, filer, other))
 
 
 def test_more_widows():
@@ -1695,17 +1682,6 @@ def test_more_property_credit(shared):
         assert hits("ny_property_credit", h, simulated(h)) == (wages == 18000)
 
 
-@pytest.mark.parametrize(
-    "wages, interest, fault",
-    [(18000, 4401, True), (18000, 4400, False), (90000, 4401, False)],
-)
-def test_more_investment_income(wages, interest, fault):
-    h = renter(
-        "MO", wages, PUPIL, bank_account_assets=90000, taxable_interest_income=interest
-    )
-    assert hits("mo_investment_income", h, simulated(h)) == fault
-
-
 def test_more_refunds(more_places):
     for included, income in ((True, 12000), (False, 12000), (True, 90000)):
         pension = dict(taxable_private_pension_income=income)
@@ -1715,10 +1691,25 @@ def test_more_refunds(more_places):
 
 
 def test_nd_renters():
-    for facts, hit in ((SENIOR, True), (dict(is_disabled=True), True), ({}, False)):
-        assert hits("nd_renters_refund", renter("ND", 30000, **facts)) == hit
+    payment = dict(social_security_disability=12000)
+    payment |= dict(months_receiving_social_security_disability=12)
+    for facts in (SENIOR, dict(is_disabled=True), payment):
+        assert hits("nd_renters_refund", renter("ND", 0, **facts))
+    assert not hits("nd_renters_refund", renter("ND", 30000))
     owner = SENIOR | dict(primary_residence_value=200000, real_estate_taxes=2000)
     assert not hits("nd_renters_refund", whole("ND", OWN, owner))
+
+
+def test_mo_city_tax(monkeypatch):
+    saving = dict(traditional_401k_contributions=3000, ira_active_participant=True)
+    for place, city in (
+        (("29510", "65000", "63103"), True),
+        (("29095", "38000", "64106"), True),
+        (("29019", "15670", "65201"), False),
+    ):
+        monkeypatch.setitem(PLACES, "MO", place)
+        assert hits("mo_city_tax", renter("MO", 60000, **saving)) == city
+        assert not hits("mo_city_tax", renter("MO", 60000))
 
 
 def test_nyc_business(monkeypatch):
@@ -1733,7 +1724,8 @@ def test_nyc_business(monkeypatch):
     [
         ("NY", "ny_yonkers", dict(ny_yonkers_income_tax=-9)),
         ("MT", "mt_elderly_credit", dict(mt_elderly_homeowner_or_renter_credit=9)),
-        ("MO", "mo_minimum_tax", dict(alternative_minimum_tax=9)),
+        ("MO", "mo_investment_tax", dict(net_investment_income_tax=9)),
+        ("NM", "nm_care", dict(nm_cdcc=9)),
     ],
 )
 def test_one_amount(more_places, state, name, amounts):
@@ -1747,6 +1739,36 @@ def test_ny_property_credit_with_help():
     for help_paid in (100, 0):
         h = whole("NY", RENT | POWER | dict(housing_assistance=help_paid), adult)
         assert hits("ny_property_credit", h, Amounts({})) == bool(help_paid)
+
+
+def test_nj_disability(more_places):
+    payment = dict(social_security_disability=12000)
+    payment |= dict(months_receiving_social_security_disability=12)
+    for facts, hit in (
+        (dict(is_disabled=True), True),
+        (dict(is_incapable_of_self_care=True), True),
+        (dict(meets_ssi_disability_criteria=True), True),
+        (payment, True),
+        (PERMANENT, False),
+        (PERMANENT | payment, False),
+        ({}, False),
+    ):
+        assert hits("nj_disability", renter("NJ", 0, **facts)) == hit
+
+
+def test_ny_pension_age():
+    for age, hit in ((58, False), (59, True), (60, False)):
+        h = renter("NY", 0, age=age, taxable_401k_distributions=60000)
+        assert hits("ny_pension_age", h) == hit
+    assert hits("ny_pension_age", renter("NY", 0, age=59, **PENSION))
+    assert not hits("ny_pension_age", renter("NY", 60000, age=59))
+
+
+def test_ny_property_credit_rounds():
+    h = renter("NY", 18000, included=True)
+    for income, hit in ((18000.35, True), (18000.5, False)):
+        amounts = Amounts(dict(adjusted_gross_income=income))
+        assert hits("ny_property_credit", h, amounts) == hit
 
 
 def test_ms_early_withdrawal(more_places):
