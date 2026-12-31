@@ -132,15 +132,23 @@ def test_identity(monkeypatch):
 
 
 def test_claims_agree_with_the_engine():
-    """Each is what the engine takes when nobody says anything."""
+    """Each is what the engine takes when nobody says anything, but for one."""
     from policyengine_us.system import system
 
+    other = "takes_up_ak_permanent_fund_dividend_if_eligible"
     for rule in claims_facts_v2.ALWAYS:
         for (entity, name), value in rule.inputs.items():
             variable = system.variables[name]
             assert variable.entity.key == entity, name
             assert type(value) is variable.value_type, name
-            assert variable.default_value == value, name
+            assert (variable.default_value == value) is (name != other), name
+
+
+def test_alaska(monkeypatch):
+    monkeypatch.setitem(PLACES, "AK", ("02020", "03000", "99501"))
+    for state, says in ("AK", True), ("TX", False):
+        h = whole(state, RENT | POWER, dict(age=34, employment_income=40000) | JOB)
+        assert ("Permanent Fund" in text(h, NAMES_OF_TWO)) is says
 
 
 def test_relief():
