@@ -3,8 +3,10 @@
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
+from policybench import known_faults_v2
 from policybench.answers_v2 import KnownFault, key
 from policybench.engine_situation_v2 import published_system, situation
 from policybench.household_facts_v2 import engine_inputs
@@ -736,6 +738,10 @@ def state_places(monkeypatch):
         "ID": ("16001", "08830", "83702"),
         "IA": ("19153", "21000", "50309"),
         "MA": ("25025", "07000", "02108"),
+        "RI": ("44007", "59000", "02903"),
+        "SC": ("45079", "16000", "29201"),
+        "UT": ("49035", "67000", "84101"),
+        "VA": ("51760", "67000", "23219"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -1053,6 +1059,16 @@ COLLEGE = dict(
         ("MI", "taxable_401k_distributions", {}),
         ("MI", "taxable_403b_distributions", {}),
         ("LA", "pre_subsidy_childcare_expenses", {}),
+        ("SC", "non_sch_d_capital_gains", dict(stock_assets=5000)),
+        ("SC", "disability_benefits", {}),
+        ("VA", "disability_benefits", {}),
+        ("VA", "educator_expense", {}),
+        ("VT", "disability_benefits", {}),
+        ("VT", "charitable_cash_donations", {}),
+        ("VT", "charitable_non_cash_donations", {}),
+        ("VT", "us_govt_interest_person", dict(bond_assets=5000)),
+        ("UT", "us_govt_interest_person", dict(bond_assets=5000)),
+        ("UT", "salt_refund_income", {}),
     ],
 )
 def test_state_line(state_places, state, name, facts):
@@ -1076,3 +1092,132 @@ def test_state_line(state_places, state, name, facts):
 def test_state_line_is_in_the_list():
     checked(renter("AR", 50090, **DIVORCED, alimony_expense=1000), "state_line")
     checked(renter("AR", 50090, **DIVORCED))
+
+
+class Amounts:
+    """A simulation of one return that gives the amounts it was made with, or zero."""
+
+    def __init__(self, amounts):
+        self.amounts = amounts
+
+    def calculate(self, name, period, map_to=None):
+        return np.array([self.amounts.get(name, 0)])
+
+
+PENSION = dict(taxable_private_pension_income=20000)
+CARE = PUPIL | dict(pre_subsidy_childcare_expenses=3000)
+OWNER = CARPENTER | JOB
+TAXED = dict(ut_income_tax_before_refundable_credits=500)
+LOW = dict(adjusted_gross_income=30000, earned_income=20000, va_taxable_income=1)
+ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
+
+
+@pytest.mark.parametrize(
+    "state, rule, facts, amounts, hit",
+    [
+        ("RI", "ri_property_credit", SENIOR, {}, True),
+        ("RI", "ri_property_credit", dict(is_disabled=True), {}, True),
+        ("RI", "ri_property_credit", {}, {}, False),
+        (
+            "RI",
+            "ri_property_credit",
+            SENIOR,
+            dict(ri_property_tax_household_income=41426),
+            False,
+        ),
+        ("RI", "ri_pension_age", SENIOR | PENSION | dict(age=66), {}, True),
+        ("RI", "ri_pension_age", SENIOR | PENSION | dict(age=67), {}, False),
+        ("SC", "sc_business_rate", OWNER, dict(sc_taxable_income=30001), True),
+        ("SC", "sc_business_rate", OWNER, dict(sc_taxable_income=30000), False),
+        ("SC", "sc_business_rate", {}, dict(sc_taxable_income=30001), False),
+        ("SC", "sc_tuition", {}, dict(sc_tuition_credit=9), True),
+        ("SC", "sc_tuition", {}, {}, False),
+        ("SC", "sc_two_earners", {}, dict(sc_two_wage_earner_credit=9), False),
+        ("UT", "ut_health_credit", SENIOR, TAXED, True),
+        ("UT", "ut_health_credit", SENIOR, {}, False),
+        ("UT", "ut_health_credit", {}, TAXED, False),
+        ("UT", "ut_at_home_parent", {}, dict(ut_at_home_parent_credit=100), True),
+        ("UT", "ut_at_home_parent", {}, {}, False),
+        (
+            "UT",
+            "ut_renters",
+            dict(survivor_benefits=9),
+            dict(ut_renters_credit=9),
+            True,
+        ),
+        ("UT", "ut_renters", {}, dict(ut_renters_credit=9), False),
+        ("VA", "va_premiums", SENIOR | dict(age=66), LOW, True),
+        ("VA", "va_premiums", SENIOR, LOW, False),
+        (
+            "VA",
+            "va_premiums",
+            SENIOR | dict(age=66),
+            LOW | dict(adjusted_gross_income=30001),
+            False,
+        ),
+        ("VA", "va_itemizers", {}, ITEMIZED | dict(medical_expense_deduction=9), True),
+        (
+            "VA",
+            "va_itemizers",
+            {},
+            ITEMIZED | dict(state_and_local_sales_tax=901),
+            True,
+        ),
+        (
+            "VA",
+            "va_itemizers",
+            {},
+            ITEMIZED | dict(state_and_local_sales_tax=900),
+            False,
+        ),
+        ("VT", "vt_care", {}, dict(capped_cdcc=600), True),
+        ("VT", "vt_care", {}, {}, False),
+    ],
+)
+def test_state_rules_by_hand(state_places, state, rule, facts, amounts, hit):
+    home = renter(state, 0, **facts)
+    assert getattr(known_faults_v2, f"_{rule}")(home, Amounts(amounts)) == hit
+
+
+def test_state_rules_of_several_people(state_places):
+    veteran = dict(age=40, is_veteran=True, pre_subsidy_rent=7200)
+    for other, links, hit in (
+        (dict(age=40, relation="unrelated"), {}, False),
+        (dict(age=40, relation="unrelated", is_veteran=True), {}, True),
+    ):
+        h = whole("VT", RENT | POWER, veteran, other, **links)
+        assert known_faults_v2._vt_veterans(h, None) == hit
+    owner = dict(age=40, primary_residence_value=200000, real_estate_taxes=900)
+    due = dict(adjusted_gross_income=40000, sc_income_tax_before_refundable_credits=9)
+    for cost, amounts, hit in (
+        (2001, due, True),
+        (2000, due, False),
+        (2001, {}, False),
+    ):
+        h = whole("SC", OWN | dict(homeowners_insurance=cost), owner)
+        assert known_faults_v2._sc_home_insurance(h, Amounts(amounts)) == hit
+    saver = dict(traditional_401k_contributions=3000, ira_active_participant=True)
+    credit = Amounts(dict(sc_two_wage_earner_credit=9))
+    assert known_faults_v2._sc_two_earners(renter("SC", 30000, **saver), credit)
+    utilities = renter("UT", 0, included=True)
+    assert known_faults_v2._ut_renters(utilities, Amounts(dict(ut_renters_credit=9)))
+
+
+@pytest.mark.parametrize(
+    "state, wages, facts, faults",
+    [
+        ("RI", 0, SENIOR | PENSION | dict(age=66), "ri_property_credit ri_pension_age"),
+        ("SC", 0, OWNER | dict(self_employment_income=100000), "sc_business_rate"),
+        ("UT", 60000, SENIOR, "ut_health_credit"),
+        ("VA", 30000, SENIOR | dict(age=66), "va_premiums"),
+        ("VT", 60000, {}, "vt_care"),
+    ],
+)
+def test_state_rules_with_the_engine(state_places, state, wages, facts, faults):
+    child = [CARE] if state == "VT" else []
+    h = renter(state, wages, *child, **facts)
+    named = set(found(h, simulated(h)))
+    assert set(faults.split()) <= named
+    plain = renter(state, 60000)
+    new = {f.name for f in FAULTS if f.name.startswith(f"{state.lower()}_")}
+    assert not new & set(found(plain, simulated(plain))) - {"vt_renter_credit"}

@@ -26,11 +26,12 @@ NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
 
 STATE_LINES = {
     # AR1000ADJ 17, N-11 A-6, 1299-C 5740, IN Sch 6 861, IA Sch 1 19ee,
-    # K-91 and 502SU tt.
-    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD"),
+    # K-91, 502SU tt and Virginia's code 118.
+    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD", "VA"),
     # Form 40, Colorado's pension subtraction, and R.S. 47:44.1(B), where the engine
-    # takes a blind person's exemption for granted.
-    "disability_benefits": ("AL", "CO", "LA"),
+    # takes a blind person's exemption for granted. South Carolina, Vermont and
+    # Virginia ask for a retirement plan or a total disability.
+    "disability_benefits": ("AL", "CO", "LA", "SC", "VA", "VT"),
     # Colorado's Disability Assistance Credit goes to whoever can't work and gets the
     # full benefit of any plan for it. ID Form 39R 20 takes off premiums.
     "social_security_disability": ("CO",),
@@ -38,7 +39,8 @@ STATE_LINES = {
     "va_rated_totally_disabled": ("CO",),
     "veterans_benefits": ("CO",),  # Some of it doesn't count for the rebate.
     "workers_compensation": ("CO", "ID"),
-    "non_sch_d_capital_gains": ("AL", "AR"),  # Form 40 and AR1000F capital gains
+    # Form 40, AR1000F and SC1040 capital gains
+    "non_sch_d_capital_gains": ("AL", "AR", "SC"),
     "fsla_overtime_premium": ("AL",),  # Form 40 overtime exclusion
     "alimony_income": ("CA",),  # Schedule CA, agreements of 2019 to 2025
     "alimony_expense": ("AR", "CA"),  # AR1000ADJ 12 and Schedule CA
@@ -47,7 +49,12 @@ STATE_LINES = {
     "student_loan_interest": ("AR",),  # AR1000ADJ 6
     # AR1075, Kentucky education credit and G.L. c. 62, s. 3(B)(a)(11).
     "qualified_tuition_expenses": ("AR", "KY", "MA"),
-    "charitable_non_cash_donations": ("MA",),  # G.L. c. 62, s. 3(B)(a)(13)
+    # G.L. c. 62, s. 3(B)(a)(13). Vermont's credit follows a federal floor of 2026.
+    "charitable_non_cash_donations": ("MA", "VT"),
+    "charitable_cash_donations": ("VT",),
+    # Utah's exemption from tax and Vermont's minimum tax, 32 V.S.A. 5822(a)(6).
+    "us_govt_interest_person": ("UT", "VT"),
+    "salt_refund_income": ("UT",),
     "taxable_401k_distributions": ("MI",),  # MCL 206.30(8)
     "taxable_403b_distributions": ("MI",),
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B).
@@ -944,6 +951,105 @@ def _mi_cash_aid(h, sim):
     return _cash_aid(h, sim) and (credit > 0).any()
 
 
+def _ri_property_credit(h, sim):
+    # RI-1040H for 2026 has other limits and shares of income, wants Social Security for
+    # a disability, takes one claim from a home and leaves utilities out of the rent.
+    income = sim.calculate("ri_property_tax_household_income", h.year)
+    return bool((income <= 41425).any()) and any(
+        row["age"] >= 65 or disabled(row) or row["social_security_disability"]
+        for row in person_facts(h).values()
+    )
+
+
+def _ri_pension_age(h, sim):
+    # Only whoever was born by January 1, 1960, and the text gives no birthday.
+    names = *TAXABLE, "taxable_private_pension_income", "social_security_retirement"
+    names += "social_security_survivors", "social_security_disability"
+    return any(
+        row["age"] == 66 and any(row[name] for name in names)
+        for row in person_facts(h).values()
+    )
+
+
+def _sc_business_rate(h, sim):
+    # I-335: an owner may choose 3% for a part of the profit.
+    names = *BUSINESS[:2], "partnership_income", "s_corp_income", "rental_income"
+    profit = any(row[n] > 0 for row in person_facts(h).values() for n in names)
+    return profit and bool((sim.calculate("sc_taxable_income", h.year) > 30000).any())
+
+
+def _sc_tuition(h, sim):
+    return bool(sim.calculate("sc_tuition_credit", h.year).any())
+
+
+def _sc_home_insurance(h, sim):
+    # TC-44: what the premium exceeds 5% of the income.
+    cost = float(unit_facts(h, "spm_unit")[h.people]["homeowners_insurance"])
+    high = cost > 0.05 * sim.calculate("adjusted_gross_income", h.year)
+    due = sim.calculate("sc_income_tax_before_refundable_credits", h.year) > 0
+    return cost > 0 and bool((high & due).any())
+
+
+def _sc_two_earners(h, sim):
+    names = "traditional_401k_contributions pre_tax_health_insurance_premiums"
+    names += " health_savings_account_payroll_contributions"
+    names += " partnership_self_employment_net_earnings"
+    other = any(row[n] for row in person_facts(h).values() for n in names.split())
+    return other and bool(sim.calculate("sc_two_wage_earner_credit", h.year).any())
+
+
+def _ut_health_credit(h, sim):
+    # TC-40A code AN: Medicare's Part B counts too.
+    names = "health_insurance_premiums", "medicare_part_b_premium"
+    paid = any(row.get(n, 0) > 0 for row in person_facts(h).values() for n in names)
+    tax = sim.calculate("ut_income_tax_before_refundable_credits", h.year)
+    return paid and bool((tax > 0).any())
+
+
+def _ut_at_home_parent(h, sim):
+    return bool(sim.calculate("ut_at_home_parent_credit", h.year).any())
+
+
+def _ut_renters(h, sim):
+    # Sections 59-2a-101 and 59-2a-205 count less of a rent with utilities, and income
+    # that the engine doesn't.
+    other = unit_facts(h, "household")[()]["utilities_in_rent"] or any(
+        row["survivor_benefits"] for row in person_facts(h).values()
+    )
+    return bool(other) and bool(sim.calculate("ut_renters_credit", h.year).any())
+
+
+def _va_premiums(h, sim):
+    # Section 58.1-322.03(14): premiums come off from age 66 for low earners.
+    if max(row["age"] for row in person_facts(h).values()) < 66:
+        return False
+    low = sim.calculate("adjusted_gross_income", h.year) <= 30000
+    earns = sim.calculate("earned_income", h.year, map_to="tax_unit") >= 20000
+    due = sim.calculate("va_taxable_income", h.year) > 0
+    return bool((low & earns & due).any())
+
+
+def _va_itemizers(h, sim):
+    # Section 58.1-301(B)(6): medical costs above 10% of the income. Sales tax stays.
+    medical = sim.calculate("medical_expense_deduction", h.year) > 0
+    withheld = sim.calculate("state_withheld_income_tax", h.year)
+    sales = sim.calculate("state_and_local_sales_tax", h.year) > withheld
+    itemizes = sim.calculate("tax_unit_itemizes", h.year)
+    return bool((itemizes & (medical | sales)).any())
+
+
+def _vt_care(h, sim):
+    # Section 5824 has followed the federal law of December 31, 2025 since 2026.
+    now = sim.calculate("capped_cdcc", h.year)
+    return bool((now != sim.calculate("pre_obbba_capped_cdcc", h.year)).any())
+
+
+def _vt_veterans(h, sim):
+    # The credit is the filer's own, and the law doesn't say what a couple gets.
+    veterans = [p for p, row in person_facts(h).items() if row["is_veteran"]]
+    return len(veterans) > 1 or bool(set(veterans) & set(dict(h.dependent_of)))
+
+
 def _state_fault(states, hits, reason):
     where = f"states/{states.lower()}/tax/" if len(states) == 2 else "states/"
     return Fault(hits.__name__[1:], tuple(states.split()), reason, where, hits)
@@ -1202,6 +1308,19 @@ FAULTS = (
         "AR ME MI", _early_withdrawal, "Pension relief starts at another age."
     ),
     _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
+    _state_fault("RI", _ri_property_credit, "The credit has other limits for 2026."),
+    _state_fault("RI", _ri_pension_age, "Relief depends on a birthday."),
+    _state_fault("SC", _sc_business_rate, "Business profit may be taxed at 3%."),
+    _state_fault("SC", _sc_tuition, "The credit depends on a diploma and hours."),
+    _state_fault("SC", _sc_home_insurance, "A credit for the premium is missing."),
+    _state_fault("SC", _sc_two_earners, "The credit goes by other wages."),
+    _state_fault("UT", _ut_health_credit, "A credit for premiums is missing."),
+    _state_fault("UT", _ut_at_home_parent, "The credit asks for care at home."),
+    _state_fault("UT", _ut_renters, "The refund counts utilities or lacks income."),
+    _state_fault("VA", _va_premiums, "A deduction for premiums is missing."),
+    _state_fault("VA", _va_itemizers, "The state's own itemized deductions differ."),
+    _state_fault("VT", _vt_care, "The credit follows an older federal law."),
+    _state_fault("VT", _vt_veterans, "Whose credit it is isn't clear."),
 )
 
 
