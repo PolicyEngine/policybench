@@ -242,6 +242,7 @@ def key(h, names, simulation=None, *, strict=True) -> dict[str, float]:
     The engine has one Medicaid and one CHIP answer for the year, by January's rules,
     and the premium tax credit follows it. A home with another one in December is
     refused, and with `strict` also a home whose answers rest on a known fault.
+    A `simulation` must stand on `published_system()`.
     """
     from policyengine_us import Simulation
 
@@ -253,6 +254,8 @@ def key(h, names, simulation=None, *, strict=True) -> dict[str, float]:
     data = situation(h, engine_inputs(h), system.variables)
     if simulation is None:
         simulation = Simulation(situation=data, tax_benefit_system=system)
+    elif simulation.tax_benefit_system is not system:
+        raise ValueError("The simulation doesn't stand on the published amounts")
     if strict and (problems := faults(h, simulation)):
         raise KnownFault(", ".join(problems))
     january = values(h, names, simulation)
