@@ -7,6 +7,7 @@ import numpy as np
 
 from . import answers_v2, household_facts_v2
 from .engine_situation_v2 import situation
+from .family_facts_v2 import CARE
 
 ESTIMATES = {
     "county": "County of residence from FIPS or the first county in the state.",
@@ -71,6 +72,20 @@ COVERED = {
     ),
     **dict.fromkeys(("is_deaf", "is_migratory_child", "is_runaway_child"), STATUS),
     **dict.fromkeys(
+        ("adopted_this_year", "in_is_first_year_child_other_reason"),
+        "The text says that nothing else happened, such as an adoption.",
+    ),
+    **dict.fromkeys(
+        (
+            "ct_section_179_expense_add_back",
+            "in_bonus_depreciation_add_back",
+            "in_section_179_expense_add_back",
+            "oh_bonus_depreciation_add_back",
+            "oh_section_179_expense_add_back",
+        ),
+        "No business used bonus depreciation or deducted the whole cost of property.",
+    ),
+    **dict.fromkeys(
         (
             "ca_in_medical_care_facility",
             "in_out_of_home_care_facility",
@@ -100,17 +115,18 @@ COVERED = {
             "ct_chet_eligible_carryforward",
             "ct_funeral_honor_guard_compensation",
             "ct_licensed_family_child_care_homes",
-            "ct_section_179_expense_add_back",
             "fdpir",
             "ga_rla_hourly_component_overtime",
+            "in_healthcare_sharing_deduction",
+            "in_nol",
+            "in_nol_add_back",
+            "in_tax_add_back",
             "ks_personal_property_taxes",
             "life_insurance_benefits",
             "mi_qualifying_moving_expense_adjustment",
             "military_basic_pay",
             "mn_personal_property_taxes",
             "non_public_school_tuition",
-            "oh_bonus_depreciation_add_back",
-            "oh_section_179_expense_add_back",
             "savers_credit_relevant_able_distributions",
             "va_529_plan_carryforward",
             "va_business_interest_deduction_recovery",
@@ -194,6 +210,8 @@ UNLESS = {
 UNTRIED = {
     "ia_fip_birth_date": "FIP falls back to annual age, fixed by the text.",
     "ia_fip_qualified_entry_date": "Citizens have no FIP immigration waiting period.",
+    "il_tanf_lpr_admission_date": "Everybody is a citizen.",
+    "block_geoid": "Only picks the rate that combined_sales_tax_rate tries.",
     "tax_unit_id": "A label for the tax unit already specified by its members.",
     "medicaid_claiming_tax_unit_id": "The dependent's claimant is already specified.",
     "state_fips": "The state is fixed by state_code and the county FIPS prefix.",
@@ -495,12 +513,10 @@ def covered(h, name) -> bool:
     }.get(state)
     if counties and county is not None and county.value not in counties:
         return True
-    if name in ("combined_sales_tax_rate", "block_geoid"):
-        # A known block can select the outside-place rate without a place.
+    if name == "combined_sales_tax_rate":
+        # Outside every place the rate can go by the census block, which the text lacks.
         # Elsewhere the engine has no local rates and takes the state's rate alone.
         official = locality_sales_tax_rates(h.year).state.index
-        if name == "block_geoid" and h.state not in official:
-            return True  # The heading rate does not use blocks.
         place = h.facts.get(("household", (), "place_fips"))
         return h.state in ONE_RATE or (
             h.state in official and place is not None and place.value != "none"
@@ -520,9 +536,10 @@ def unsaid(h, names):
     for name in untried:
         if name in UNTRIED or name in LATE:
             continue
-        # Texas only prices care for eligible children in the family.
+        # Texas pays no more than the care costs.
         schedules = ("childcare_attending_days_per_month", "tx_ccs_care_schedule")
-        if h.state == "TX" and not h.dependent_of and name in schedules:
+        care = any(f.value for (_, _, key), f in h.facts.items() if key == CARE)
+        if h.state == "TX" and not care and name in schedules:
             continue
         found.append(Move(Trial(name, "", None), {}))
     return [m for m in found if not covered(h, m.trial.name)]

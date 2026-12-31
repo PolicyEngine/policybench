@@ -11,9 +11,11 @@ from policybench.household_facts_v2 import Fact
 from tests.test_question_v2 import (
     JOB,
     NAMES_OF_TWO,
+    PARENT,
     PLACES,
     POWER,
     RENT,
+    SCHOOL,
     carpenter,
     couple_on_medicare,
     parent_and_child,
@@ -133,6 +135,7 @@ def test_nothing_unsaid():
         ("AK", ("02020", "03000", "99501")),
         ("AL", ("01073", "07000", "35203")),
         ("CT", ("09003", "37000", "06103")),
+        ("GA", ("13117", "none", "30040")),
         ("OH", ("39049", "18000", "43215")),
         ("VA", ("51760", "67000", "23219")),
     ],
@@ -141,6 +144,22 @@ def test_nothing_unsaid_elsewhere(monkeypatch, state, place):
     monkeypatch.setitem(PLACES, state, place)
     wages = dict(employment_income=40000) | JOB
     h = whole(state, RENT | POWER, dict(age=32, pre_subsidy_rent=12000) | wages)
+    assert findings(h) == {}
+
+
+@pytest.mark.parametrize(
+    "state, place",
+    [
+        ("IL", ("17031", "14000", "60601")),
+        ("IN", ("18097", "36003", "46204")),
+        ("TX", PLACES["TX"]),
+    ],
+)
+def test_nothing_unsaid_about_a_family(monkeypatch, state, place):
+    monkeypatch.setitem(PLACES, state, place)
+    parent = dict(age=32, pre_subsidy_rent=12000, employment_income=16000) | JOB
+    child = dict(age=8, relation="child", schooling=SCHOOL)
+    h = whole(state, RENT | POWER, parent, child, **PARENT)
     assert findings(h) == {}
 
 
