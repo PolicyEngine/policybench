@@ -483,10 +483,10 @@ def test_tanf_after_the_first_month():
     applicant's."""
     faults = "tanf_recipient", "snap_uneven_cash_aid"
     sim = checked(renter("TX", 3000, PUPIL), *faults)
-    january, december = (
-        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    january, september = (
+        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "09")
     )
-    assert january == december > 0
+    assert january == september > 0
     # Without pay the two rules are one, and without the aid nobody is a recipient.
     checked(renter("TX", 0, PUPIL), "snap_uneven_cash_aid")
     checked(renter("TX", 90000, PUPIL))
