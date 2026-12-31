@@ -2,7 +2,7 @@
 
 from urllib.parse import unquote, urlsplit
 
-DOMAINS = ("policybench.org", "policyengine.org", "policyengine.github.io", "axiom.org")
+LABELS = ("policyengine", "policy-engine", "policybench")
 OWNERS = {"policyengine", "theaxiomfoundation"}
 SITES = {"github.com", "raw.githubusercontent.com", "huggingface.co"}
 
@@ -17,7 +17,9 @@ def ours(url):
             return None
     except ValueError:
         return None
-    if any(host == d or host.endswith("." + d) for d in DOMAINS):
+    if host == "axiom.org" or host.endswith(".axiom.org"):
+        return True
+    if any(word in host for word in LABELS):
         return True
     parts = unquote(page.path).lower().split("/")[1:] + ["", ""]
     if host == "api.github.com":
@@ -33,6 +35,10 @@ def ours(url):
         or parts[1] == "policybench"
         or parts[1].startswith("policyengine")
     )
+
+
+class RedirectTitle(str):
+    """A domain disclosed in place of the destination URL."""
 
 
 def pages(raw, pending):
@@ -77,7 +83,16 @@ def pages(raw, pending):
         for chunk in meta.get("groundingChunks") or []:
             if web := chunk.get("web"):
                 yield None  # Google only lists pages that supported the reply.
-                yield web.get("title"), web.get("uri")
+                uri = web.get("uri")
+                try:
+                    host = urlsplit(uri).hostname if isinstance(uri, str) else None
+                except ValueError:
+                    host = None
+                if host == "vertexaisearch.cloud.google.com":
+                    title = web.get("title")
+                    yield RedirectTitle(title) if isinstance(title, str) else None
+                else:
+                    yield uri
 
 
 def mark(record):
@@ -90,12 +105,7 @@ def mark(record):
             unknown = True
             continue
         for url in pages(raw, pending):
-            if isinstance(url, tuple):
-                title, uri = url
-                match = ours("https://" + (title or ""))
-                url = uri or title
-            else:
-                match = ours(url)
+            match = ours("https://" + url if isinstance(url, RedirectTitle) else url)
             if match:
                 found[url] = None
             unknown |= match is None

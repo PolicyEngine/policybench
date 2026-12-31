@@ -3,7 +3,7 @@ import pytest
 from policybench.sources_v2 import mark
 
 OUR = "https://policybench.org"
-OTHER = "https://notpolicyengine.org"
+OTHER = "https://example.org"
 
 
 def check(*raw):
@@ -39,7 +39,7 @@ def test_openai():
         OTHER,
         "https://github.com/policyengine2/policybench2",
         "https://api.github.com/x/policyengine/a",
-        "https://policyengine.org.example.com",
+        "https://axiom.org.example.com",
     ):
         sources = [dict(type="url", url=url)]
         assert check(search(type="search", sources=sources))["mark"] == "none"
@@ -67,7 +67,35 @@ def test_google():
     assert check(dict(candidates=[candidate]))["mark"] == "unknown"
     assert check(dict(candidates=[{}]))["mark"] == "none"
     for title, expected in [("axiom.org", "ours"), ("uefa.com", "unknown")]:
-        chunk = dict(web=dict(title=title, uri="https://redirect.example"))
+        uri = "https://vertexaisearch.cloud.google.com/redirect"
+        chunk = dict(web=dict(title=title, uri=uri))
         meta = dict(webSearchQueries=["q"], groundingChunks=[chunk])
         raw = dict(candidates=[dict(groundingMetadata=meta)])
         assert check(raw)["mark"] == expected
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "policyengine.uk",
+        "preview-policy-engine.vercel.app",
+        "my-policybench.github.io",
+        "policyengine-test.hf.space",
+        "app-policyengine.modal.run",
+        "notpolicyengine.org",
+        "policyengine.org.example.com",
+    ],
+)
+def test_host_labels(host):
+    assert check(search(type="open_page", url="https://" + host))["mark"] == "ours"
+
+
+def test_google_destination():
+    def result(title, uri):
+        meta = dict(groundingChunks=[dict(web=dict(title=title, uri=uri))])
+        return check(dict(candidates=[dict(groundingMetadata=meta)]))
+
+    redirect = "https://vertexaisearch.cloud.google.com/link"
+    assert result("policyengine.org", redirect)["pages"] == ["policyengine.org"]
+    assert result("policyengine.org", OTHER)["mark"] == "unknown"
+    assert result("Calculator", OUR)["pages"] == [OUR]
