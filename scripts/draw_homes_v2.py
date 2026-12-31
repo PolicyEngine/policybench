@@ -41,12 +41,14 @@ from policybench.answers_v2 import (
 from policybench.draw_v2 import (
     ALIASES,
     ASSUMPTIONS,
+    RARE,
     REASONS,
     LeftOut,
     _id,
     choose,
     load_assumptions,
     names,
+    possible,
     record,
 )
 from policybench.engine_situation_v2 import published_system, situation
@@ -59,6 +61,7 @@ PART_B = "medicare_part_b_premium"
 PLAN = "slcsp_age_curve_amount_person_uncapped"
 STATE_TAX = "state_income_tax_before_refundable_credits"
 SETS = "public", "secret"
+SPARE = 1.5
 WORK = Path("secret", "work")
 DONE = "finished.json"
 # Amounts that grow with another variable of the engine.
@@ -265,7 +268,7 @@ def attempt(rows, assumed, seed):
         "nameless": text(h, dict(zip(h.people, "ABCDEFGH", strict=False))),
         "answers": answers,
         "nonzero": sorted(
-            {q.name for k, (q, _, _) in asked(h, first).items() if answers[k]}
+            {q.name for k, (q, _, _) in asked(h, first).items() if answers[k] > 0}
         ),
     }
     return json.loads(json.dumps(result, default=scalar, allow_nan=False))
@@ -316,7 +319,7 @@ def earlier(path, common, seed):
     return seed, {row["id"]: row for row in outcomes}
 
 
-def collect(args, assumed, label, excluded, met, texts, common):
+def collect(args, assumed, label, excluded, met, texts, common, floors):
     """Fill one pool. `met` and `texts` are the people and texts already used."""
     work = args.output / WORK
     path = work / f"{label}.jsonl"
@@ -327,8 +330,15 @@ def collect(args, assumed, label, excluded, met, texts, common):
     pool, met, texts = {}, set(met), set(texts)
     zips = zip_codes(args.zcta)
     tried, last = 0, -math.inf
+    extra, extra_tried = set(), 0
+    short = Counter({q: math.ceil(SPARE * floors[q]) for q in RARE if floors.get(q)})
     with path.open("a") as log:
         for rows in households(args.file, args.year, excluded, rng, zips):
+            targeting = len(pool) >= args.pool
+            if targeting:
+                if possible(rows).isdisjoint(short):
+                    continue
+                extra_tried += 1
             tried += 1
             key = _id(rows["household"]["household_id"])
             # The national file holds many homes more than once, in other places.
@@ -358,15 +368,23 @@ def collect(args, assumed, label, excluded, met, texts, common):
                 met |= people
                 texts.add(row["nameless"])
                 pool[key] = row | {"people": people}
+                if targeting:
+                    extra.add(key)
+                short -= Counter(row["nonzero"])
             now = time.monotonic()
             if now - last >= 60:
                 line = f"{label} tried {tried} kept {len(pool)}\n"
                 (work / "progress.txt").write_text(line)
                 last = now
-            if len(pool) == args.pool:
+            if len(pool) >= args.pool and not short:
                 break
-    counts = {"tried": tried, "pool": len(pool), "left_out": rejected}
-    return pool, rng, {"seed": seed} | counts
+    counts = {
+        "tried": tried - extra_tried,
+        "pool": len(pool) - len(extra),
+        "extra_tried": extra_tried,
+        "extra_pool": len(extra),
+    }
+    return pool, rng, extra, counts | {"seed": seed, "left_out": rejected}
 
 
 def scaled(floors, size):
@@ -405,13 +423,16 @@ def draw(args, assumed):
     excluded = set(args.exclude.read_text().split())
     met, texts, result = survey_people(args.file, excluded), set(), {}
     for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
-        pool, rng, counts = collect(args, assumed, label, excluded, met, texts, common)
+        required = scaled(floors, size)
+        pool, rng, extra, counts = collect(
+            args, assumed, label, excluded, met, texts, common, required
+        )
         flags = {
             i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
             for i, row in pool.items()
         }
         spread = min(size, assumed["states"])
-        selected = choose(flags, scaled(floors, size), size, spread, rng)
+        selected = choose(flags, required, size, spread, rng, extra)
         for i in selected:
             excluded.add(i)
             met |= pool[i]["people"]
@@ -436,7 +457,12 @@ def draw(args, assumed):
         for name, data in files.items():
             write(args.output / label / name, json.dumps(data, allow_nan=False))
     sizes = {label: len(files["homes.json"]) for label, files in result.items()}
-    write(args.output / WORK / DONE, json.dumps(sizes))
+    phase_counts = ("tried", "pool", "extra_tried", "extra_pool")
+    phases = {
+        label: {k: files["key.json"]["manifest"][k] for k in phase_counts}
+        for label, files in result.items()
+    }
+    write(args.output / WORK / DONE, json.dumps(sizes | {"phases": phases}))
     return sizes
 
 
