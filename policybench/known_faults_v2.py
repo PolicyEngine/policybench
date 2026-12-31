@@ -13,6 +13,7 @@ from math import ceil
 
 from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
+from .health_facts_v2 import mothers
 
 BUSINESS = (
     "self_employment_income",
@@ -402,6 +403,10 @@ def _uneven_cash_aid(h, sim):
     return max(grants) - min(grants) > 0.005
 
 
+def _amt(h, sim):
+    return bool(sim.calculate("alternative_minimum_tax", h.year).any())
+
+
 def _childs_plan(h, sim):
     """Whether Medicaid rests on insurance that a child could have and doesn't."""
     medicaid = sim.calculate("is_medicaid_eligible", h.year)
@@ -520,6 +525,23 @@ def _dollars_change(h, sim, other):
         for answer in ANSWERS
         if answer.kind == "money"
         for v in answer.variables
+    )
+
+
+def _newborn(h, sim):
+    """Whether a baby could have Medicaid only because its mother had it at the birth.
+
+    The engine's year ends the mother's own time as pregnant after 60 days in some
+    states, so her income alone decides too. Nobody knows about a mother elsewhere.
+    """
+    eligible = sim.calculate("is_medicaid_eligible", h.year)
+    had = eligible | sim.calculate("is_pregnant_for_medicaid_fc", h.year)
+    mother = {baby: who for who, babies in mothers(h).items() for baby in babies}
+    return any(
+        row["age"] == 0
+        and not eligible[h.people.index(p)]
+        and (p not in mother or had[h.people.index(mother[p])])
+        for p, row in person_facts(h).items()
     )
 
 
@@ -716,6 +738,13 @@ FAULTS = (
         _ar,
     ),
     Fault(
+        "ct_amt",
+        ("CT",),
+        "The state's own minimum tax beside a federal one isn't worked out.",
+        "states/ct/tax/income/amt/ct_amt.py",
+        _amt,
+    ),
+    Fault(
         "ca_tanf_october",
         ("CA",),
         "The increase of cash aid in October 2026 doesn't count.",
@@ -742,6 +771,14 @@ FAULTS = (
         "Families with cash aid get its food part in place of SNAP.",
         "states/mn/dcyf/mfip/mn_mfip.py",
         _mn,
+    ),
+    Fault(
+        "newborn",
+        (),
+        "The text says that a mother had Medicaid at a birth if she qualified, and "
+        "that gives her baby Medicaid whatever the income.",
+        "variables/gov/hhs/medicaid/eligibility/categories/deemed_newborn/",
+        _newborn,
     ),
     Fault(
         "tanf_recipient",

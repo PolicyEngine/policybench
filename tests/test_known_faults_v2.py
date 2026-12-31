@@ -69,12 +69,16 @@ def renter(state, wages, *children, included=False, paid=0, **facts):
     )
 
 
-def checked(h, *faults):
+def simulated(h):
     from policyengine_us import Simulation
 
     system = published_system()
     data = situation(h, engine_inputs(h), system.variables)
-    sim = Simulation(situation=data, tax_benefit_system=system)
+    return Simulation(situation=data, tax_benefit_system=system)
+
+
+def checked(h, *faults):
+    sim = simulated(h)
     assert found(h, sim) == list(faults)
     return sim
 
@@ -541,6 +545,31 @@ def test_hi_snap_heating_cooling():
     checked(renter("HI", 150000, PUPIL))
 
 
+@pytest.mark.parametrize("wages,faults", [(28000, []), (38000, ["newborn"])])
+def test_a_baby_of_a_mother_with_medicaid(wages, faults):
+    """Colorado takes a mother for a year after a birth up to 200% of the poverty line
+    and a baby up to 147%, unless the mother had Medicaid at the birth."""
+    mother = dict(age=29, is_female=True, employment_income=wages, **JOB)
+    baby = dict(relation="child", age=0)
+    h = whole("CO", RENT | POWER, mother | dict(pre_subsidy_rent=15000), baby, **PARENT)
+    sim = checked(h, *faults)
+    assert list(sim.calculate("is_medicaid_eligible", 2026)) == [True, not faults]
+
+
+@pytest.mark.parametrize(
+    "state, parent, wages, missed",
+    [("AR", "mother", 38000, True), ("AR", "mother", 60000, False)]
+    + [("TX", "father", 50000, True), ("TX", "father", 20000, False)],
+)
+def test_a_baby_whose_mother_may_have_had_medicaid(state, parent, wages, missed):
+    """For the engine a mother in Arkansas stops being one after 60 days, and it knows
+    nothing about a mother who lives elsewhere."""
+    adult = dict(age=29, is_female=parent == "mother", employment_income=wages, **JOB)
+    baby = dict(relation="child", age=0)
+    h = whole(state, RENT | POWER, adult | dict(pre_subsidy_rent=15000), baby, **PARENT)
+    assert ("newborn" in found(h, simulated(h))) == missed
+
+
 def test_tanf_after_the_first_month():
     """Texas leaves out 90% of a recipient's pay above $120, and a third of an
     applicant's."""
@@ -592,3 +621,12 @@ def test_medicaid_by_a_plan_that_a_child_lacks(state, wages, plan):
     )
     sim = checked(h, *([] if plan else ["medicaid_uninsured_child"]))
     assert sim.calculate("is_medicaid_eligible", 2026)[0]
+
+
+def test_ct_amt(monkeypatch):
+    """The federal minimum tax leaves less out than the ordinary tax. With a large gain
+    its exemption is gone, and wages of $100,000 owe more by it."""
+    monkeypatch.setitem(PLACES, "CT", ("09003", "37000", "06103"))
+    checked(renter("CT", 100000))
+    sim = checked(renter("CT", 100000, long_term_capital_gains=1000000), "ct_amt")
+    assert sim.calculate("ct_amt", 2026)[0] == 0

@@ -9,6 +9,7 @@ from .fact_spec_v2 import (
     listed,
     missing,
     person_facts,
+    some,
     units,
 )
 
@@ -81,6 +82,10 @@ ALWAYS = (
         )
         | {("person", "ssi_shelter_support_value"): 0.0},
     ),
+    Settled(
+        "Members of a tribe live and work outside its reservation and other lands.",
+        about=some("is_tribal_member"),
+    ),
     # Nobody is pregnant for a whole year, so homes with a pregnancy are left out.
     Settled(
         "",
@@ -142,7 +147,7 @@ INPUTS = (
 )
 
 
-def _births(h):
+def mothers(h):
     """Each mother of a baby and whom she gave birth to, by the family's facts."""
     people = person_facts(h)
     found = {}
@@ -156,7 +161,7 @@ def _births(h):
 
 def _at_risk(h):
     """Whoever a clinic would look at for WIC."""
-    births = _births(h)
+    births = mothers(h)
     return [
         person
         for person, row in person_facts(h).items()
@@ -187,7 +192,7 @@ def _faces_work_rule(h, person) -> bool:
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     people = person_facts(h)
-    births = _births(h)
+    births = mothers(h)
     babies = [child for children in births.values() for child in children]
     if len(set(babies)) != len(babies):
         errors.append("Two women are parents of the same baby.")
@@ -216,9 +221,11 @@ def problems(h) -> list[str]:
                 )
         # policyengine_us/parameters/gov/ssa/sga/{blind,non_blind}.yaml, 2026.
         limit = 2830 if row.get("is_blind") else 1690
-        for key in (SSI, PERMANENT):
-            if row.get(key) and sum(row.get(k, 0) for k in EARNED) > 12 * limit:
-                errors.append(f"{person} earns too much for {key}.")
+        if row.get(SSI) and sum(row.get(k, 0) for k in EARNED) > 12 * limit:
+            errors.append(f"{person} earns too much for {SSI}.")
+        # What lasts for life also lasts the year that SSI asks for.
+        if row.get(PERMANENT) and not row.get(SSI):
+            errors.append(f"{person} has {PERMANENT} without {SSI}.")
         other = row.get("other_coverage")
         if other == "champva" and row.get("is_veteran"):
             errors.append(f"{person} has veteran status and CHAMPVA other_coverage.")
@@ -254,7 +261,7 @@ def problems(h) -> list[str]:
 
 def sentences(h, names) -> list[str]:
     lines = []
-    births = _births(h)
+    births = mothers(h)
     for person, row in person_facts(h).items():
         name = names[person]
         for key, words in FLAGS.items():
@@ -293,7 +300,7 @@ def sentences(h, names) -> list[str]:
 
 def engine_inputs(h) -> dict[Key, Value]:
     people = person_facts(h)
-    births, risk = _births(h), _at_risk(h)
+    births, risk = mothers(h), _at_risk(h)
     inputs = {}
     for person, row in people.items():
         values = {key: row[key] for key in DIRECT}

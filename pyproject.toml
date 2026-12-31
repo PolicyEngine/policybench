@@ -46,7 +46,13 @@ policybench = "policybench.cli:main"
 include = ["policybench*"]
 
 [tool.setuptools.package-data]
-policybench = ["benchmark_specs.json", "census_places_v2.csv", "population_weights.json", "uk_audit_councils.csv"]
+policybench = [
+    "benchmark_specs.json",
+    "census_places_v2.csv",
+    "home_assumptions_v2.json",
+    "population_weights.json",
+    "uk_audit_councils.csv",
+]
 
 [tool.ruff]
 line-length = 88

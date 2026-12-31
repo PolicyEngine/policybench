@@ -35,14 +35,19 @@ KINDS = {
         *("a house painter", "a plumber", "a tailor"),
     ),
     "sstb_self_employment_activity": (
-        *("a dentist", "a financial adviser", "a lawyer", "a veterinarian"),
-        *("an accountant", "an actor"),
+        # Some states have credits for health workers in the country.
+        *("a financial adviser", "a lawyer", "a musician", "an accountant"),
+        "an actor",
     ),
     "partnership_activity": (
         *("car repair", "construction", "furniture making", "landscaping"),
         "printing",
     ),
-    "miscellaneous_income_source": ("a prize", "an award"),
+    # Oklahoma leaves out an award from a livestock show.
+    "miscellaneous_income_source": (
+        "a prize in a cooking contest",
+        "an award for a short story",
+    ),
 }
 LINES = {
     INTEREST: "{n} received {a} in interest apart from state and local bonds.",
@@ -107,8 +112,9 @@ ALWAYS = (
         some(INTEREST),
     ),
     Settled(
-        "What was sold was shares of large companies, bought through a broker after "
-        "2015 and not received from an employer.",
+        # Oklahoma, for example, doesn't tax gains on its own companies.
+        "What was sold was shares of large companies with headquarters in other "
+        "states, bought through a broker after 2015 and not received from an employer.",
         {
             ("person", "ia_employee_owner_stock_capital_gain"): 0.0,
             ("person", "collectibles_gain_or_loss"): 0.0,
@@ -153,9 +159,16 @@ ALWAYS = (
     ),
     Settled(
         "What a partnership, a corporation or a rental brought in is given after its "
-        "costs. None of them used bonus depreciation or deducted the whole cost of "
-        "equipment at once.",
-        {("tax_unit", "mn_additions_included_in_amt"): 0.0},
+        "costs. In 2026 and before, none of them used bonus depreciation, took a "
+        "Section 179 deduction or paid interest that it couldn't deduct in full.",
+        {
+            ("tax_unit", "mn_additions_included_in_amt"): 0.0,
+            ("tax_unit", "ct_section_179_expense_add_back"): 0.0,
+            ("tax_unit", "in_bonus_depreciation_add_back"): 0.0,
+            ("tax_unit", "in_section_179_expense_add_back"): 0.0,
+            ("person", "oh_bonus_depreciation_add_back"): 0.0,
+            ("tax_unit", "va_disallowed_business_interest"): 0.0,
+        },
         some(PARTNER, COMPANY, RENT),
     ),
     Settled(
