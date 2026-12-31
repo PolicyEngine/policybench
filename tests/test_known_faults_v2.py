@@ -217,10 +217,11 @@ def test_ny_tanf_that_the_city_schedule_denies():
 def test_ar_regular_income_tax():
     sim = checked(renter("AR", 50000), "ar_regular_income_tax")
     tax = sim.calculate("ar_income_tax_before_refundable_credits", 2026)[0]
-    assert tax == 1363
-    lower = 5600 * 0.02 + 4800 * 0.03 + 10400 * 0.034
-    assert lower + (50000 - 2470 - 26400) * 0.037 - 29 == pytest.approx(
-        1362.41, abs=0.001
+    assert tax == 1352
+    # The state's bounds for 2026 are $5,800, $11,500, $16,500 and $27,200.
+    lower = 5700 * 0.02 + 5000 * 0.03 + 10700 * 0.034
+    assert lower + (50000 - 2470 - 27200) * 0.037 - 29 == pytest.approx(
+        1351.01, abs=0.001
     )
     # The middle of the table's row.
     checked(renter("AR", 50020))
