@@ -68,6 +68,7 @@ def places(monkeypatch):
         "SC": ("45079", "16000", "29201"),
         "HI": ("15003", "71550", "96813"),
         "MO": ("29095", "38000", "64106"),
+        "IL": ("17031", "14000", "60601"),
     }.items():
         monkeypatch.setitem(PLACES, state, location)
 
@@ -92,6 +93,39 @@ def test_school_meals(state, wages):
     found = december_answers(h)
     assert found["free_school_meals"] == 1
     assert found["reduced_price_school_meals"] == 0
+
+
+def test_school_meals_of_a_family_whose_snap_starts_in_october():
+    """Illinois's limit is 165% of the guideline: $2,908 a month for two people
+    until September, $2,976 from October. Without SNAP, the meals are reduced."""
+    assert 21150 * 1.65 < 35280 < 21640 * 1.65 < 21640 * 1.85
+    h = whole(
+        "IL",
+        RENT | POWER,
+        dict(age=34, is_female=True, employment_income=35280, pre_subsidy_rent=14400)
+        | JOB,
+        dict(relation="child", age=8, schooling=SCHOOL),
+        **PARENT,
+    )
+    found = december_answers(h)
+    assert found["free_school_meals"] == 1
+    assert found["reduced_price_school_meals"] == 0
+
+
+def test_a_mother_with_chip():
+    """In Colorado, up to 265% of the guideline for a year after a birth."""
+    assert 21640 * 2 < 50000 < 21640 * 2.65
+    h = whole(
+        "CO",
+        RENT | POWER,
+        dict(age=29, is_female=True, employment_income=50000, pre_subsidy_rent=14400)
+        | JOB,
+        dict(relation="child", age=0),
+        **PARENT,
+    )
+    found = key(h, NAMES)
+    assert found["maya_chip"] == found["june_chip"] == 1
+    assert found["maya_medicaid"] == 0
 
 
 @pytest.mark.parametrize(

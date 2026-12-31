@@ -13,6 +13,11 @@ from math import ceil
 from .answers_v2 import ANSWERS
 from .fact_spec_v2 import person_facts, unit_facts, units
 
+BUSINESS = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "partnership_s_corp_income",
+)
 NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
 
 
@@ -25,13 +30,14 @@ class Fault:
     hits: Callable
 
 
-def _simulation(h, system):
+def _simulation(h, system, change=None):
     from policyengine_us import Simulation
 
     from .engine_situation_v2 import situation
     from .household_facts_v2 import engine_inputs
 
     data = situation(h, engine_inputs(h), system.variables)
+    data = change(data) if change else data
     return Simulation(situation=data, tax_benefit_system=system)
 
 
@@ -52,21 +58,90 @@ def _ok(h, sim):
     return False
 
 
-def _oregon(h, sim):
-    ptc = sim.calculate("assigned_aca_ptc", h.year)
+def _bought(h, sim):
+    """The most and the least that each return can get of the premium tax credit.
+
+    The engine gives what a benchmark plan would bring, whether or not somebody bought
+    one. The real credit is never more than the plans cost (26 CFR 1.36B-3(d)(1)). If
+    only some of those who could bought a plan, it is for them alone.
+    """
+    import numpy as np
+
+    credit = sim.calculate("assigned_aca_ptc", h.year)
     could = sim.calculate("is_aca_ptc_eligible", h.year)
     bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
-    # A return has the credit only if everybody on it who could bought a plan.
-    real = [
-        all(bought[i] or not could[i] for i in map(h.people.index, group))
-        for group in units(h, "tax_unit")
-    ]
-    if not (ptc * [not kept for kept in real]).any():
+    premiums = sim.calculate("health_insurance_premiums", h.year) * bought
+    most, least = np.zeros_like(credit), np.zeros_like(credit)
+    for unit, group in enumerate(units(h, "tax_unit")):
+        people = [h.people.index(p) for p in group]
+        if any(bought[i] and could[i] for i in people):
+            most[unit] = min(credit[unit], sum(premiums[i] for i in people))
+            if all(bought[i] or not could[i] for i in people):
+                least[unit] = most[unit]
+    return most, least
+
+
+def _oregon(h, sim):
+    credit = sim.calculate("assigned_aca_ptc", h.year)
+    for real in _bought(h, sim):
+        if (real == credit).all():
+            continue
+        # Reapply the subtraction's cap and credit floors with the real credit.
+        actual = _simulation(h, sim.tax_benefit_system)
+        actual.set_input("assigned_aca_ptc", h.year, real)
+        if _tax_changes(h, sim, actual, "or"):
+            return True
+    return False
+
+
+def _premiums(h, sim):
+    """Whether it matters that the credit pays part of the premium of a bought plan.
+
+    That part can't be deducted (26 U.S.C. 280C(g)). How much it is depends on the
+    deduction, so this tries the most that it can be.
+    """
+    credit, _ = _bought(h, sim)
+    if not credit.any():
         return False
-    # Reapply the subtraction's cap and credit floors without the hypothetical PTC.
-    actual = _simulation(h, sim.tax_benefit_system)
-    actual.set_input("assigned_aca_ptc", h.year, ptc * real)
-    return _tax_changes(h, sim, actual, "or")
+    if h.state in ("AL", "MO"):
+        # They also take the credit off the federal tax that can be deducted.
+        return True
+    bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
+    premiums = sim.calculate("health_insurance_premiums", h.year).copy()
+    for paid, group in zip(credit, units(h, "tax_unit"), strict=True):
+        for i in map(h.people.index, group):
+            part = min(paid, premiums[i]) if bought[i] else 0
+            premiums[i] -= part
+            paid -= part
+    return _moves(h, sim, {"health_insurance_premiums": premiums})
+
+
+def _wisconsin(h, sim):
+    """Whether the printed table of standard deductions gives another tax than the
+    formula in the law (Wis. Stat. 71.05(22))."""
+    import numpy as np
+    from policyengine_us.variables.gov.states.wi.tax.income import (
+        wi_standard_deduction as engine,
+    )
+
+    system, day = sim.tax_benefit_system, f"{h.year}-01-01"
+    status = sim.calculate("filing_status", h.year)
+    income = sim.calculate("wi_agi", h.year)
+    subtractions = sim.calculate("wi_income_subtractions", h.year)
+    printed = engine.wi_standard_deduction_for_income(
+        income + subtractions, subtractions, status, system.parameters, day
+    )
+    exact = engine._wi_standard_deduction_at_income(
+        income,
+        status,
+        system.parameters(day).gov.states.wi.tax.income.deductions.standard,
+    )
+    used = sim.calculate("wi_standard_deduction", h.year)
+    other = _simulation(h, system)
+    # A person whom somebody claims has a limit of their own.
+    changed = np.where(np.isclose(used, printed), exact, used)
+    other.set_input("wi_standard_deduction", h.year, changed)
+    return _tax_changes(h, sim, other, "wi")
 
 
 def _tax_changes(h, sim, other, state):
@@ -104,11 +179,11 @@ def _meals(h, sim):
     schools = [people[p]["schooling"] for p in h.people]
     if not any(s.startswith("private ") for s in schools):
         return False
-    from .engine_situation_v2 import december_system
+    from .engine_situation_v2 import december_data, december_system
 
     # SD, SC and HI change during 2026. Compare the two December answers
     # after keeping public pupils' actual tiers and restoring private pupils'.
-    dec = _simulation(h, december_system())
+    dec = _simulation(h, december_system(), december_data)
     year = h.year
     income = dec.calculate("school_meal_countable_income", year)[0]
     fpg = float(dec.calculate("school_meal_fpg", year)[0])
@@ -146,6 +221,11 @@ def _ga(h, sim):
         row = people[p]
         if covered[i] or income[i] > 1 or not 19 <= row["age"] <= 64:
             continue
+        # Since October 2025, whoever cares for a child under six qualifies too.
+        if any(
+            people[child]["age"] < 6 for parent, child in h.parent_of if parent == p
+        ):
+            return True
         hours = row["weekly_hours_worked"] * row["weeks_worked"]
         school = row["schooling"]
         # School attendance is full time. College facts give enrollment
@@ -319,13 +399,23 @@ def _childs_plan(h, sim):
 
 
 def _moves(h, sim, taxes):
-    """Whether an answer in dollars changes with these taxes of each return.
+    """Whether an answer in dollars changes with these amounts.
 
-    No deduction shrinks when a tax grows, so the ends of a range are enough.
+    The ends of a range are enough, because the answers move one way as a tax grows.
+    Oregon is the exception. There, up to $1,000 of gifts goes with the standard
+    deduction only, so where the other one overtakes it the total can fall.
     """
     other = _simulation(h, sim.tax_benefit_system)
     for name, amounts in taxes.items():
         other.set_input(name, h.year, amounts)
+    if h.state == "OR":
+        before, after = (
+            s.calculate("or_itemized_deductions", h.year)
+            > s.calculate("or_standard_deduction", h.year)
+            for s in (sim, other)
+        )
+        if (before != after).any():
+            return True
     return any(
         (abs(sim.calculate(v, h.year) - other.calculate(v, h.year)) > 0.5).any()
         for answer in ANSWERS
@@ -334,14 +424,31 @@ def _moves(h, sim, taxes):
     )
 
 
+def _new_yorks_limit(h, sim):
+    """Whether New York cuts a high earner's itemized deductions. The amount rests on
+    the city's tax too, and the engine leaves that out."""
+    return h.state == "NY" and bool(
+        (
+            sim.calculate("ny_itemizes", h.year)
+            * sim.calculate("ny_itemized_deductions_phase_out_applies", h.year)
+        ).any()
+    )
+
+
 def _local_tax(h, sim):
     """Whether it matters how much local income tax was paid. The text doesn't say."""
     import numpy as np
 
     due = sim.calculate("local_income_tax_before_refundable_credits", h.year)
-    if h.state not in NO_LOCAL_TAX and not due.any():
+    # A refundable credit can make this negative where no tax is due.
+    known = sim.calculate("local_income_tax", h.year)
+    if h.state not in NO_LOCAL_TAX and not due.any() and not known.any():
         return False
+    if _new_yorks_limit(h, sim):
+        return True
     income = sim.calculate("market_income", h.year)
+    # Cities tax pay without looking at what was lost on investments.
+    income = income + np.maximum(-sim.calculate("capital_gains", h.year), 0)
     income = np.array(
         [
             sum(max(0, income[h.people.index(p)]) for p in group)
@@ -357,7 +464,17 @@ def _local_tax(h, sim):
         place = unit_facts(h, "household")[()].get("place_fips")
         small = 0.005 if place in ("59000", "23850") else 0
         most = small * income + 0.06 * np.maximum(income - 125_000, 0)
-    known = sim.calculate("local_income_tax", h.year)
+        # The transit districts around Portland and Eugene tax what the self-employed
+        # earn, at less than 1%.
+        earned = sum(sim.calculate(name, h.year) for name in BUSINESS)
+        most = most + [
+            (50 * len(group) if place == "59000" else 0)
+            + 0.01 * sum(max(0, earned[h.people.index(p)]) for p in group)
+            for group in units(h, "tax_unit")
+        ]
+        # They are deducted together with what workers pay into the state's funds.
+        if most.any():
+            most = most + sim.calculate("employee_state_payroll_tax", h.year)
     for tax in [0 * known, most] if known.any() else [most]:
         taxes = {"local_income_tax": tax}
         if h.state == "AL":
@@ -376,6 +493,8 @@ def _state_funds(h, sim):
     tax = sim.calculate("employee_state_payroll_tax", h.year)
     if not tax.any():
         return False
+    if _new_yorks_limit(h, sim):
+        return True
     for name in ("state_withheld_income_tax", "local_income_tax"):
         tax = tax + sim.calculate(name, h.year)
     # Oregon's own form excludes these payments, and the engine reads another
@@ -412,6 +531,20 @@ FAULTS = (
         _oregon,
     ),
     Fault(
+        "marketplace_premiums",
+        (),
+        "Premiums count in full where the premium tax credit pays part of them.",
+        "variables/household/expense/health/self_employed_health_insurance_premiums.py",
+        _premiums,
+    ),
+    Fault(
+        "wi_standard_deduction",
+        ("WI",),
+        "The engine follows the printed table, and the question the formula.",
+        "states/wi/tax/income/wi_standard_deduction.py",
+        _wisconsin,
+    ),
+    Fault(
         "nd_renters_refund",
         ("ND",),
         "The refund counts utilities paid through rent.",
@@ -430,8 +563,9 @@ FAULTS = (
         # Not where the law takes in private schools that join, since the question says
         # that every school joins: Michigan (MCL 388.1630d) and the District of
         # Columbia (D.C. Code 38-822.03(a)(1)), for example. Maine and Vermont cover
-        # some private schools or pupils only.
-        tuple("AR AZ CA CO DE HI ME NC OR RI SC SD UT VT WA".split()),
+        # some private schools or pupils only, Ohio only chartered schools, and the
+        # law of Georgia, New Hampshire and Texas doesn't say.
+        tuple("AR AZ CA CO DE GA HI ME NC NH OH OR RI SC SD TX UT VT WA".split()),
         "A private pupil gets free meals that the state's law may not give them.",
         "usda/school_meals/school_meal_tier.py",
         _meals,

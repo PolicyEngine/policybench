@@ -107,6 +107,9 @@ def _published(steps):
     for p in source.get_descendants():
         if not isinstance(p, Parameter) or not p.values_list:
             continue
+        # National totals, which are no law. The engine builds more series on them.
+        if p.name.startswith("calibration."):
+            continue
         target = targets[p.name]
         # Leave generated series and dates before the first file entry alone.
         # Split at changes in either history, including midyear projections.
@@ -132,6 +135,18 @@ def _published(steps):
             start=instant(start), stop=instant("2026-12-31"), value=amount
         )
     return published
+
+
+def december_data(data) -> dict:
+    """The home for the December system.
+
+    A program that makes school meals free in December does so for the whole year here.
+    SNAP's limits before October come from the poverty guideline of 2025, which is
+    lower, so without this a home that gets SNAP from October has other meals before.
+    """
+    months = {"school_meal_categorical_eligibility_months": {"2026": 12}}
+    units = {name: unit | months for name, unit in data["spm_units"].items()}
+    return data | {"spm_units": units}
 
 
 def december_system(*, steps=0):
