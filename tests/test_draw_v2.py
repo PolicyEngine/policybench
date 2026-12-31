@@ -246,7 +246,8 @@ def test_reasons():
         "Philadelphia": rows(),
         "excluded place": rows(),
         "invalid rows": rows() | {"person": []},
-        "check": rows(person(employment_income_before_lsr=12)),
+        "check": rows(person(employment_income_before_lsr=1200)),
+        "tiny earnings": rows(person(**WAGES, self_employment_income_before_lsr=1)),
     }
     cases["Philadelphia"]["household"]["county_fips"] = "42101"
     cases["excluded place"]["household"]["place_fips"] = "06970"
@@ -555,6 +556,14 @@ def test_names_and_savings():
     assert 0 < f["health_savings_account_payroll_contributions"] <= 8000
     assert f["pre_tax_health_insurance_premiums"] == 700
     assert f["health_insurance_premiums"] == 0
+
+
+def test_crumbs_of_the_imputation():
+    crumbs = dict(traditional_ira_contributions_desired=1, qualified_dividend_income=49)
+    _, people = complete(rows(person(**WAGES, **crumbs, taxable_interest_income=50)))
+    assert people["1"]["traditional_ira_contributions"] == 0
+    assert people["1"]["qualified_dividend_income"] == 0
+    assert people["1"]["taxable_interest_income"] == 50
 
 
 def test_estimates_and_assets():
@@ -905,7 +914,7 @@ def test_the_home_has_the_car_loan(cars):
 def test_amounts_that_other_facts_rule_out():
     imputed = dict(
         fsla_overtime_premium=300,
-        unreimbursed_business_employee_expenses=40,
+        unreimbursed_business_employee_expenses=80,
         educator_expense=50,
         unadjusted_basis_qualified_property=60,
         w2_wages_from_qualified_business=70,
@@ -923,9 +932,9 @@ def test_amounts_that_other_facts_rule_out():
     # The text gives a person one employer, and one business its wages and property.
     _, people = complete(rows(person(**WAGES, **imputed, tip_income=700)))
     assert people["1"]["educator_expense"] == 0
-    assert people["1"]["unreimbursed_business_employee_expenses"] == 40
+    assert people["1"]["unreimbursed_business_employee_expenses"] == 80
     amounts = list(imputed)[-2:]
-    for other, kept in ({}, True), ({"rental_income": 9}, False):
+    for other, kept in ({}, True), ({"rental_income": 900}, False):
         owner = person(partnership_income=9000, **imputed, **other)
         h, people = complete(rows(owner))
         for key in amounts:

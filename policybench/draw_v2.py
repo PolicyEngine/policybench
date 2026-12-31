@@ -43,6 +43,7 @@ REASONS = (
     "multiple claimants",
     "too large",
     "tax units",
+    "tiny earnings",
     "Philadelphia",
     "excluded place",
     "invalid rows",
@@ -199,6 +200,16 @@ ALIASES = (
 )
 
 
+# What comes with hours of work, so it can't become zero alone.
+EARNED = (
+    work.PAY,
+    investment.OWN,
+    investment.SERVICE,
+    investment.PARTNER,
+    investment.COMPANY,
+)
+
+
 class _Facts(dict):
     """One unit's facts, with convenient access to the underlying values."""
 
@@ -218,8 +229,14 @@ class _Facts(dict):
                 continue
             value = row[col]
             if spec.kind == "money":
+                amount = _money(value)
+                if 0 < abs(amount) < 50:
+                    # The file's imputation leaves crumbs, such as $1 put into an IRA.
+                    if k in EARNED:
+                        raise LeftOut("tiny earnings", k)
+                    amount = 0
                 rule = f"{col}, in dollars of 2026 and rounded"
-                self[k] = Fact(_money(value), "imputed", rule)
+                self[k] = Fact(amount, "imputed", rule)
                 continue
             elif spec.kind in ("year", "count"):
                 value = int(value)
