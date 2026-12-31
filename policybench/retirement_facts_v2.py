@@ -151,7 +151,7 @@ SERVICE = "is_service_connected_disabled_veteran"
 PENSION = "receives_veterans_pension"
 LIFE = "life_insurance_benefits"
 # Colorado's rebate and Pennsylvania's poverty income read life insurance under its own
-# name. Where others do, they read survivor_benefits too.
+# name. Other programs behind our answers that count it read survivor_benefits too.
 INSURED = ("CO", "PA")
 INPUTS = tuple(
     ("person", k)

@@ -97,11 +97,14 @@ def test_text():
     assert "{" not in "".join(parts)
 
 
-@pytest.mark.parametrize("state,there", [("NJ", True), ("NY", False)])
-def test_refunds_left_out(state, there):
+@pytest.mark.parametrize(
+    "state,left_out", [("NJ", "ANCHOR"), ("NY", "the STAR credit"), ("CO", "")]
+)
+def test_refunds_left_out(state, left_out):
     h = replace(home(34), state=state)
     words = asked(h, {"a": "Maya"})["state_refundable_credits"][2]
-    assert ("Leave out ANCHOR" in words) == there
+    assert words.count("Leave out") == 1 + bool(left_out)
+    assert f"pays it out. Leave out {left_out}" in words or not left_out
 
 
 def test_names():
@@ -326,11 +329,14 @@ def test_what_only_some_homes_need(monkeypatch):
 
     for state, age in (("IN", 8), ("IN", 0), ("TX", 8), ("TX", 0)):
         found = words(state, age)
-        assert "The home has a kitchen." in found
-        assert ("for all of 2025 too." in found) == (state == "IN" and age > 0)
+        assert "can cook and store food." in found
+        assert ("for all of 2025 too, and" in found) == (state == "IN" and age > 0)
         assert ("its mother had Medicaid if" in found) == (age == 0)
-        assert "airline" not in found
-    assert "Nobody works for a railroad or an airline." in words("TX", 8, **extra)
+        assert "Federal law required" not in found
+    assert "Federal law required all of the extra half" in words("TX", 8, **extra)
+    # Printed tables go by steps, and this form's too.
+    assert "to the cent, and not from a printed table." in words("TX", 8)
+    assert "of the poverty line, as Form 8962 does." in words("TX", 8)
     assert "behind a pension" in words("TX", 8, taxable_401k_distributions=900)
 
 

@@ -22,15 +22,46 @@ class Answer:
     not_in: tuple[str, ...] = ()
 
 
-# What some states pay back on a separate form and the engine doesn't have.
+# What some states pay back and the engine doesn't have, or that hangs on a fact that
+# the question doesn't give.
 LEFT_OUT = {
     "CT": "the rebate for older or disabled renters",
+    "GA": "the refund in 2026 of income tax for 2024",
     "IA": "the rent reimbursement for older or disabled renters",
     "KS": "the homestead and property tax relief refunds",
-    "MD": "the tax credits for homeowners and renters with low incomes",
+    # Its amount goes by the stars of the child care center.
+    "LA": "the school readiness credit",
+    "MD": "the property tax credits for homeowners and renters with low incomes",
+    "ME": "the one-time affordability payment and the credit for student loan payments",
+    # It goes by the home's taxable value and by a veteran's rating.
+    "MI": (
+        "the special way to work out the homestead credit for veterans and blind people"
+    ),
+    # It compares with the tax due in 2027, which the question doesn't give, and the
+    # engine has no formula for it.
+    "MN": "the special refund for a large rise in property tax",
+    "MT": "the refund for homeowners who missed the homestead tax rate",
+    # The question doesn't give the college's share of a bill.
+    "NE": "the credit for community college property tax",
     "NH": "the relief from property tax for homeowners with low incomes",
     "NJ": "ANCHOR, Stay NJ and the Senior Freeze",
+    # A fuel bill in dollars doesn't give the gallons and the share of biodiesel.
+    "NY": (
+        "the STAR credit, the energy rebate check and the credit for clean heating fuel"
+    ),
+    "PA": "the supplement to the property tax rebate",
     "SD": "the refund of sales tax and property tax for older or disabled people",
+    "TN": (
+        "the property tax relief for older or disabled homeowners, for veterans and "
+        "for the widows and widowers of veterans"
+    ),
+    "WA": "the grant for property tax to widows and widowers of veterans",
+    "WV": (
+        "the credits for property tax on vehicles and for the property tax of disabled "
+        "veterans"
+    ),
+    # The second is in the law, W.S. 39-11-109(c), and we found no money for it.
+    "WY": "the property tax refund and the refund for older or disabled people",
 }
 # Whom a question about a person is asked about. The others can't get the benefit in any
 # home, or depend on a state's school law (Head Start from age six).
@@ -83,7 +114,10 @@ ANSWERS = (
         "state_refundable_credits",
         "Refundable state tax credits. Include what the state pays back on a separate "
         "form for property tax, rent, sales tax or heating, or to people with low "
-        "earnings.",
+        "earnings. Leave out three things: relief that is meant to come off a property "
+        "tax bill, even if the home got it as a refund because the bill was already "
+        "paid; refunds after a disaster; and any credit, rebate or other payment of a "
+        "county or city other than Washington, DC, even if the state pays it out.",
         ("state_refundable_credits", "state_property_tax_refunds"),
     ),
     Answer(
@@ -112,7 +146,10 @@ ANSWERS = (
         "premium_tax_credit",
         "The federal premium tax credit if everybody who qualifies for it had the "
         "benchmark silver plan of the health insurance Marketplace all year, in place "
-        "of any plan that they bought.",
+        # The form tests the limit of 400 percent with the exact income first.
+        "of any plan that they bought. For the share of income that people pay, drop "
+        "the decimals of income as a percentage of the poverty line, as Form 8962 "
+        "does.",
         ("assigned_aca_ptc",),
     ),
     Answer(
