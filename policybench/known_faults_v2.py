@@ -14,6 +14,7 @@ from math import ceil
 from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
 from .health_facts_v2 import mothers
+from .retirement_facts_v2 import TAXABLE
 
 BUSINESS = (
     "self_employment_income",
@@ -21,6 +22,28 @@ BUSINESS = (
     "partnership_s_corp_income",
 )
 NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
+
+STATE_LINES = {
+    # AR1000ADJ 17, N-11 A-6, 1299-C 5740, IN Sch 6 861, IA Sch 1 19ee,
+    # K-91 and 502SU tt.
+    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD"),
+    "disability_benefits": ("AL", "CO"),  # Form 40 and CO pension subtraction
+    "social_security_disability": ("CO",),  # Disability Assistance Credit
+    "workers_compensation": ("ID",),  # Form 39R 20 takes off premiums.
+    "non_sch_d_capital_gains": ("AL", "AR"),  # Form 40 and AR1000F capital gains
+    "fsla_overtime_premium": ("AL",),  # Form 40 overtime exclusion
+    "alimony_income": ("CA",),  # Schedule CA, agreements of 2019 to 2025
+    "alimony_expense": ("CA",),  # Schedule CA
+    "traditional_ira_contributions": ("AR",),  # AR1000ADJ 3
+    "health_savings_account_deposits": ("AR",),  # AR1000ADJ 5
+    "student_loan_interest": ("AR",),  # AR1000ADJ 6
+    # AR1075, Kentucky education credit and G.L. c. 62, s. 3(B)(a)(11).
+    "qualified_tuition_expenses": ("AR", "KY", "MA"),
+    "charitable_non_cash_donations": ("MA",),  # G.L. c. 62, s. 3(B)(a)(13)
+    "taxable_401k_distributions": ("MI",),  # MCL 206.30(8)
+    # DC child care credits and Louisiana's credit order, R.S. 47:1675(B).
+    "pre_subsidy_childcare_expenses": ("DC", "LA"),
+}
 
 
 @dataclass(frozen=True)
@@ -694,6 +717,154 @@ def _louisiana(h, sim):
     return saved > limit and bool(sim.calculate("snap", h.year).any())
 
 
+def _state_line(h, sim):
+    return any(
+        row.get(name, 0) > 0
+        for row in person_facts(h).values()
+        for name, states in STATE_LINES.items()
+        if h.state in states
+    )
+
+
+def _disability_kind(h, sim):
+    for person, row in person_facts(h).items():
+        disabled = row["is_disabled"]
+        permanent = row["is_permanently_and_totally_disabled"]
+        if disabled and not permanent:
+            return True
+        if h.state == "HI" and row["is_blind"] and not disabled:
+            return True
+        # Idaho and Arkansas ask about developmental disabilities.
+        dependent = h.state == "AR" and person in dict(h.dependent_of)
+        if permanent and (h.state == "ID" or dependent):
+            return True
+    return False
+
+
+def _ar_adjustments(h, sim):
+    if unit_facts(h, "household")[()].get("place_fips") == "68810":
+        return True
+    premiums = sim.calculate("health_insurance_premiums", h.year) > 0
+    return any(((sim.calculate(n, h.year) > 0) & premiums).any() for n in BUSINESS)
+
+
+def _az_household_credits(h, sim):
+    people = person_facts(h)
+    return (
+        any(people[p]["age"] >= 65 for p, _ in h.dependent_of)
+        or h.facts["household", (), "tenure"].value == "RENTED"
+        and sim.calculate("az_property_tax_credit", h.year).any()
+        or sim.calculate("az_increased_excise_tax_credit", h.year).sum() > 100
+    )
+
+
+def _ca_return(h, sim):
+    amt = sim.calculate("ca_amt", h.year)
+    medical = sim.calculate("medical_expense_deduction", h.year)
+    if ((amt > 0) & (medical > 0)).any():
+        return True
+    debt = sum(
+        sim.calculate(f"{n}_home_mortgage_balance", h.year) for n in ("first", "second")
+    )
+    agi = sim.calculate("adjusted_gross_income", h.year)
+    care = sim.calculate("pre_subsidy_childcare_expenses", h.year, map_to="tax_unit")
+    return (debt > 750_000).any() or any(
+        ((agi == limit) & (care > 0)).any() for limit in (40_000, 70_000, 100_000)
+    )
+
+
+DEDUCTIONS = (
+    "tip_income_deduction",
+    "overtime_income_deduction",
+    "auto_loan_interest_deduction",
+)
+
+
+def _dc_federal_deductions(h, sim):
+    # D.C. Law 26-189 allows these from 2026.
+    names = (*DEDUCTIONS, "additional_senior_deduction")
+    return any((sim.calculate(name, h.year) > 0).any() for name in names)
+
+
+def _wilmington_professionals(h, sim):
+    return unit_facts(h, "household")[()].get("place_fips") == "77580" and any(
+        row["sstb_self_employment_income"] > 0 or row["partnership_income"] > 0
+        for row in person_facts(h).values()
+    )
+
+
+def _ga_high_deductible_plan(h, sim):
+    return any(
+        row["high_deductible_plan"] and row["health_insurance_premiums"] > 0
+        for row in person_facts(h).values()
+    )
+
+
+def _ia_relief(h, sim):
+    people = person_facts(h)
+    names = (
+        *DEDUCTIONS,
+        "qualified_business_income_deduction",
+        "charitable_deduction_for_non_itemizers",
+    )
+    for i, group in enumerate(units(h, "tax_unit")):
+        if any(people[p]["age"] >= 65 for p in group):
+            if any(sim.calculate(name, h.year)[i] > 0 for name in names):
+                return True
+    return any(
+        row["age"] < 55
+        and row["social_security_disability"]
+        and not row["is_permanently_and_totally_disabled"]
+        and any(row[n] for n in (*TAXABLE, "taxable_private_pension_income"))
+        for row in people.values()
+    )
+
+
+def _in_private_school(h, sim):
+    return any(r["schooling"].startswith("private ") for r in person_facts(h).values())
+
+
+def _in_lake_county(h, sim):
+    county = unit_facts(h, "household")[()]["county_fips"]
+    return county == "18089" and sim.calculate("real_estate_taxes", h.year).any()
+
+
+def _la_filing(h, sim):
+    tax = sim.calculate("la_income_tax_before_non_refundable_credits", h.year)
+    return ((tax > 0) & ~sim.calculate("tax_unit_is_required_to_file", h.year)).any()
+
+
+def _ma_water(h, sim):
+    bills = unit_facts(h, "spm_unit")[h.people]
+    half = float(bills["water_expense"] + bills["sewage_expense"]) / 2
+    if not half or not h.facts["household", (), "tenure"].value.startswith("OWNED"):
+        return False
+    other = _simulation(h, sim.tax_benefit_system)
+    # The bill is shared. Try the full allowance on each return.
+    tax = sim.calculate("real_estate_taxes", h.year)
+    tax = tax + half * sim.calculate("is_tax_unit_head", h.year)
+    other.set_input("real_estate_taxes", h.year, tax)
+    name = "ma_senior_circuit_breaker"
+    change = other.calculate(name, h.year) - sim.calculate(name, h.year)
+    return (abs(change) > 0.5).any()
+
+
+def _me_early_withdrawal(h, sim):
+    return any(
+        r["age"] < 60 and any(r[n] for n in TAXABLE) for r in person_facts(h).values()
+    )
+
+
+def _mi_cash_aid(h, sim):
+    credit = sim.calculate("mi_homestead_property_tax_credit", h.year)
+    return _cash_aid(h, sim) and (credit > 0).any()
+
+
+def _state_fault(states, hits, reason):
+    where = f"states/{states.lower()}/tax/" if len(states) == 2 else "states/"
+    return Fault(hits.__name__[1:], tuple(states.split()), reason, where, hits)
+
+
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
 FAULTS = (
     Fault(
@@ -903,6 +1074,29 @@ FAULTS = (
         "state_and_local_sales_or_income_tax.py",
         _state_funds,
     ),
+    _state_fault(
+        " ".join(sorted({s for states in STATE_LINES.values() for s in states})),
+        _state_line,
+        "The state return handles this income or expense differently.",
+    ),
+    _state_fault(
+        "AR DE GA HI ID MD MI",
+        _disability_kind,
+        "The state asks about a different kind of disability.",
+    ),
+    _state_fault("AR", _ar_adjustments, "Texarkana pay or premiums may be exempt."),
+    _state_fault("AZ", _az_household_credits, "Household credit limits differ."),
+    _state_fault("CA", _ca_return, "Minimum tax, mortgage caps or care rates differ."),
+    _state_fault("DC", _dc_federal_deductions, "Federal deductions are missing."),
+    _state_fault("DE", _wilmington_professionals, "City tax misses business income."),
+    _state_fault("GA", _ga_high_deductible_plan, "Plan premiums may be deductible."),
+    _state_fault("IA", _ia_relief, "Deductions or retirement exclusions differ."),
+    _state_fault("IN", _in_private_school, "Private school costs may be deductible."),
+    _state_fault("IN", _in_lake_county, "Lake County has a property tax credit."),
+    _state_fault("LA", _la_filing, "State tax shows despite no federal filing duty."),
+    _state_fault("MA", _ma_water, "The credit leaves out water and sewer bills."),
+    _state_fault("ME", _me_early_withdrawal, "Pension relief may start too soon."),
+    _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
 )
 
 
