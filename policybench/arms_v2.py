@@ -227,6 +227,10 @@ class OpenAI:
                 except (RecursionError, ValueError, TypeError):
                     pass
                 turn.calls.append((item["call_id"], item["name"], args))
+        if raw.get("status") == "failed" and not runner.passing_failure(raw):
+            error = raw.get("error")
+            code = error.get("code") if isinstance(error, dict) else None
+            turn.finish = FULL if code == "context_length_exceeded" else "refusal"
         return turn
 
     @staticmethod
