@@ -932,9 +932,11 @@ def test_amounts_that_other_facts_rule_out():
     )
     assert people["1"]["fsla_overtime_premium"] == 300
     assert people["1"]["educator_expense"] == 50
+    assert people["1"]["unreimbursed_business_employee_expenses"] == 0
     # The text gives a person one employer, and one business its wages and property.
     _, people = complete(rows(person(**WAGES, **imputed, tip_income=700)))
     assert people["1"]["educator_expense"] == 0
+    assert people["1"]["unreimbursed_business_employee_expenses"] == 40
     amounts = list(imputed)[-2:]
     for other, kept in ({}, True), ({"rental_income": 9}, False):
         owner = person(partnership_income=9000, **imputed, **other)

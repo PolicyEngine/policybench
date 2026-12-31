@@ -394,8 +394,8 @@ def _earnings(f, r, a, rng):
 def _fit(f):
     """What the national file has and the record can't hold becomes zero, and the fact
     says so. Some of it is possible, but the text has no words for it: it gives a week
-    the same hours all year, a sole trader no employees or equipment, and one amount of
-    wages and property to one business."""
+    the same hours all year, a sole trader no employees or equipment, one amount of
+    wages and property to one business, and a teacher one kind of costs."""
     pay, hours, weeks = f(work.PAY), f(work.HOURS), f(work.WEEKS)
     owned = [
         bool(f(k)) for k in (investment.PARTNER, investment.COMPANY, investment.RENT)
@@ -405,7 +405,7 @@ def _fit(f):
     teacher = f("age") >= 21 and hours >= 35 and weeks >= 36 and not f(work.TIPS)
     for key, fits in {
         work.EXTRA: pay and hours > 40,
-        work.TOOLS: pay,
+        work.TOOLS: pay and not (teacher and f(work.SCHOOL)),
         work.SCHOOL: pay and teacher,
         investment.WAGES: owned,
         investment.PROPERTY: owned,
