@@ -85,15 +85,15 @@ def _bought(h, sim, other):
     The engine gives what a benchmark plan would bring, whether or not somebody bought
     one. The real credit is never more than the plans cost (26 CFR 1.36B-3(d)(1)). If
     only some of those who could bought a plan, it is for them alone. For people who
-    work for themselves the credit grows as the premium that they deduct falls.
+    work for themselves it rests on the premium that they deduct, so both ends count.
     """
     import numpy as np
 
     credit = np.maximum(
         *(s.calculate("assigned_aca_ptc", h.year) for s in (sim, other))
     )
-    could = sim.calculate("is_aca_ptc_eligible", h.year)
-    could |= other.calculate("is_aca_ptc_eligible", h.year)
+    could, too = (s.calculate("is_aca_ptc_eligible", h.year) for s in (sim, other))
+    could = could | too  # Not in place, because the engine keeps its arrays.
     bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
     premiums = sim.calculate(PREMIUMS[1], h.year) * bought
     most, least = np.zeros_like(credit), np.zeros_like(credit)
@@ -146,8 +146,7 @@ def _premiums(h, sim):
     if h.state in ("AL", "MO"):
         # They also take the credit off the federal tax that can be deducted.
         return True
-    old, new = (s.calculate("is_medicaid_eligible", h.year) for s in sims)
-    return bool((old != new).any()) or _dollars_change(h, sim, other)
+    return _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other)
 
 
 @cache
@@ -424,6 +423,84 @@ def _moves(h, sim, taxes):
     return _dollars_change(h, sim, other)
 
 
+def _shared_plan(h, sim):
+    """Whether it matters whose part of a plan's premium is whose. The text gives one
+    amount, and the engine counts all of it as its payer's.
+
+    A deduction is only for people of the same return (26 U.S.C. 213(a)). SNAP,
+    Medicaid and some states look at who is 60 or 65, has a disability or can get
+    Medicare. So this gives the whole premium to one covered person of each other
+    kind.
+    """
+    pairs = [
+        (h.people.index(row["plan_holder"]), h.people.index(person))
+        for person, row in person_facts(h).items()
+        if "plan_holder" in row
+    ]
+    if not pairs:
+        return False
+    taken = "pre_tax_health_insurance_premiums"  # Out of pay before tax.
+    now = {name: sim.calculate(name, h.year) for name in (*PREMIUMS, taken)}
+    returns = {
+        h.people.index(p): i for i, g in enumerate(units(h, "tax_unit")) for p in g
+    }
+    old, disabled, medicaid = (
+        sim.calculate(name, h.year)
+        for name in (
+            "is_usda_elderly",
+            "is_usda_disabled",
+            "is_ssi_aged_blind_disabled",
+        )
+    )
+    medicare = sim.calculate("is_medicare_eligible", h.year)
+    kinds = list(zip(old | disabled, medicaid, medicare, strict=True))
+
+    def moved(payer, member, names):
+        other = _simulation(h, sim.tax_benefit_system)
+        for name in names:
+            amount = now[name].copy()
+            if name == PREMIUMS[0]:
+                # The other two have it as well, and it would hide Medicare's own.
+                amount[[payer, member]] = 0
+            else:
+                amount[member] += amount[payer]
+                amount[payer] = 0
+            other.set_input(name, h.year, amount)
+        return other
+
+    done = set()
+    for payer, member in pairs:
+        kind = payer, returns[member], kinds[member]
+        same = kinds[payer] == kinds[member]
+        if kind in done or (same and returns[payer] == returns[member]):
+            continue
+        done.add(kind)
+        if now[PREMIUMS[1]][payer]:
+            other = moved(payer, member, PREMIUMS)
+            if _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other):
+                return True
+        if not now[taken][payer]:
+            continue
+        if returns[payer] != returns[member] and h.state == "NJ":
+            # The only state that taxes this pay and deducts the premium.
+            if sim.calculate("nj_medical_expense_deduction", h.year)[returns[payer]]:
+                return True
+        if not same:
+            other = moved(payer, member, [taken])
+            snap = (s.calculate("snap", h.year) for s in (sim, other))
+            if (
+                _medicaid_changes(h, sim, other)
+                or (abs(next(snap) - next(snap)) > 0.5).any()
+            ):
+                return True
+    return False
+
+
+def _medicaid_changes(h, sim, other):
+    old, new = (s.calculate("is_medicaid_eligible", h.year) for s in (sim, other))
+    return bool((old != new).any())
+
+
 def _dollars_change(h, sim, other):
     """Whether an answer in dollars changes from one end of a range to the other.
 
@@ -680,6 +757,14 @@ FAULTS = (
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
         "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
         _uneven_cash_aid,
+    ),
+    Fault(
+        "shared_plan",
+        (),
+        "A premium counts as its payer's, also what it costs to cover somebody else.",
+        "variables/household/expense/health/"
+        "medical_expense_health_insurance_premiums.py",
+        _shared_plan,
     ),
     Fault(
         "medicaid_uninsured_child",
