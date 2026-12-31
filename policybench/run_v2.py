@@ -613,8 +613,10 @@ def run(
                     if record.get(key) != new.get(key):
                         raise ValueError(f"saved {key} differs from requested {key}")
                 plan[path] = question
-        seen = set()
+        seen, versions = set(), set()
         for row in records.values():
+            if row.get("arm") == arm == "web+calculator":
+                versions.add(row["settings"]["calculator_version"])
             key = row["home"], row.get("arm"), _digest(row["request"])
             if key in seen:
                 raise ValueError("Duplicate request for one home")
@@ -622,6 +624,8 @@ def run(
             for call in row["calls"]:
                 if "raw" in call and "arm" not in row:
                     _account(call)
+        if len(versions) > 1:
+            raise ValueError("saved calculator differs from requested calculator")
         spent = sum(_charge(c) for r in records.values() for c in r["calls"])
         for path, question in plan.items():
             record = records[path]

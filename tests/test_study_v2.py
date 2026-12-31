@@ -187,6 +187,19 @@ def test_an_account_that_goes_out_twice(args):
     assert send.call_count == len(replies)
 
 
+def test_an_outage_between_the_test_and_the_refusal(args, monkeypatch):
+    """With two attempts, half an hour can pass between them."""
+    monkeypatch.setattr(v1, "MAX_ATTEMPTS", 2)
+    good = answer(GPT)
+    send = Mock(side_effect=[http(401), good, http(503), http(401), good, good, good])
+    for _ in range(2):
+        with pytest.raises(ValueError, match="HTTP 401"):
+            study.run(**args, send=send, stop_after=1)
+    study.run(**args, send=send, stop_after=1)
+    states = "stopped done stopped done done done".split()
+    assert [e["state"] for e in log(args)] == states
+
+
 def test_a_good_test_an_hour_ago(args):
     """The driver sleeps until a conversation is due. The account can fail again."""
     good, down = answer(GPT), http(503)
