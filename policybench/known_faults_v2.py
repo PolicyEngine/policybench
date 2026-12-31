@@ -7,12 +7,12 @@ for each before you take it out.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from math import ceil
 
 from .answers_v2 import ANSWERS, values
-from .fact_spec_v2 import person_facts, unit_facts, units
+from .fact_spec_v2 import EARNED, person_facts, unit_facts, units
 from .family_facts_v2 import YOUNGER
 from .health_facts_v2 import disabled, mothers
 from .retirement_facts_v2 import KIND, OUT, TAXABLE
@@ -76,8 +76,8 @@ STATE_LINES = {
     # Ohio's lower rate for business income asks who runs or owns 20% of it.
     "rental_income": ("OH",),
     "s_corp_shareholder_medicare_wages": ("OH",),
-    # Delaware's and West Virginia's lines for earned income leave a partner's out.
-    "partnership_self_employment_net_earnings": ("DE", "OH", "WV"),
+    # So do lines for earned income in the engine, and North Dakota's marriage credit.
+    "partnership_self_employment_net_earnings": ("DE", "ND", "OH", "WV"),
     # NY Tax Law 612(c)(39). Oregon's lower rate asks for the hours of employees.
     "w2_wages_from_qualified_business": ("NY", "OR"),
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B). New Mexico's
@@ -448,34 +448,143 @@ def _hi_utilities(h, sim):
     return False
 
 
+OWNED = ("partnership_income", "s_corp_income")
+GAINS = "short_term_capital_gains", "long_term_capital_gains", "non_sch_d_capital_gains"
+PARTNERS = "partnership_self_employment_net_earnings"
+# Kinds of income that some list for cash aid lacks, or counts although the state leaves
+# them out, such as bank interest in Florida. A family with cash aid has to hand child
+# support over to the state, and the text doesn't say what became of it.
+CASH_AID_INCOME = (
+    *OWNED,
+    "workers_compensation",
+    "disability_benefits",
+    *OUT,
+    "child_support_received",
+    "alimony_income",
+    "taxable_interest_income",
+    "tax_exempt_interest_income",
+    "qualified_dividend_income",
+    "non_qualified_dividend_income",
+    "rental_income",
+    "miscellaneous_income",
+    *GAINS,
+)
+# Pay of which more is left out in the first months (CO, LA, NV), 40 percent off every
+# business (AL), unemployment benefits that come off the grant (TN), and payments for a
+# disability.
+CASH_AID_IN_A_STATE = {
+    "AL": EARNED[1:3],
+    "CO": EARNED[:3],
+    "IL": ("social_security_disability", "veterans_benefits"),
+    "LA": EARNED[:3],
+    "NV": EARNED[:3],
+    "RI": ("veterans_benefits",),
+    "TN": ("unemployment_compensation",),
+    "WY": ("veterans_benefits",),
+}
+# SSI's list lacks profit and prizes. Child support is the child's income (POMS SI
+# 00830.420), and money from an account that SSI counts as property is none.
+SSI_INCOME = (*OWNED, *OUT, "child_support_received", "miscellaneous_income")
+
+
+def _has(h, *names):
+    return any(row[name] > 0 for row in person_facts(h).values() for name in names)
+
+
+def _without(h, sim, names, pupils=()):
+    """The home without these kinds of income and without these people's wages."""
+    facts = {
+        key: replace(fact, value=0)
+        if key[2] in names or (key[2] == EARNED[0] and key[1][0] in pupils)
+        else fact
+        for key, fact in h.facts.items()
+    }
+    return _simulation(replace(h, facts=facts), sim.tax_benefit_system)
+
+
+def _cash_aid_income(h, sim):
+    """The engine's zero can be wrong too, so it's asked for the home without the income
+    that is in doubt."""
+    people = person_facts(h)
+    if min(row["age"] for row in people.values()) > 18:
+        return False
+    names = *CASH_AID_INCOME, *CASH_AID_IN_A_STATE.get(h.state, ())
+    # Most states leave out what a pupil earns.
+    pupils = [
+        person
+        for person, row in people.items()
+        if row["age"] < 20 and row["schooling"] != "none" and row[EARNED[0]] > 0
+    ]
+    if not (pupils or _has(h, *names)):
+        return False
+    return bool(_without(h, sim, names, pupils).calculate("tanf", h.year).any())
+
+
+def _ssi_or_like_it(sim, year):
+    groups = sim.calculate("medicaid_category", year).decode_to_str()
+    return bool(sim.calculate("ssi", year).any() or set(groups) & set(WITH_A_LIMIT))
+
+
+def _ssi_income(h, sim):
+    """Medicaid for people who are old, blind or disabled follows SSI."""
+    rows = [
+        row
+        for row in person_facts(h).values()
+        if row["age"] >= 65 or row["is_blind"] or disabled(row)
+    ]
+    if not rows or not _has(h, *SSI_INCOME):
+        return False
+    # California and Illinois ask whether a disabled person works.
+    return (
+        any(row[PARTNERS] > 0 for row in rows)
+        or _ssi_or_like_it(sim, h.year)
+        or _ssi_or_like_it(_without(h, sim, SSI_INCOME), h.year)
+    )
+
+
 def _uncounted_income(h, sim):
-    """The lists of income for these benefits lack some kinds. More income could only
-    lower a benefit, so a zero stays right."""
-    rows = person_facts(h).values()
-
-    def has(*names):
-        return any(row[name] > 0 for row in rows for name in names)
-
-    def gets(*names):
-        return any(sim.calculate(name, h.year).any() for name in names)
-
-    owner = has("partnership_income", "s_corp_income")
-    if owner and gets("snap", "ssi", "tanf"):
+    """More of the income that these lists lack could only end a benefit, so a zero is
+    right."""
+    owner = _has(h, *OWNED)
+    fund = _has(h, GAINS[2])
+    if (owner or fund) and sim.calculate("snap", h.year).any():
         return True
-    # Most states share one list for cash aid, and Massachusetts has a shorter one.
-    other = ["workers_compensation", "disability_benefits", "survivor_benefits", *OUT]
-    if h.state == "MA":
-        other += ["child_support_received", "rental_income", "alimony_income"]
-    if has(*other) and gets("tanf"):
-        return True
-    # 45 CFR 1305.2 counts business income and pensions, 7 CFR 246.7(d) every profit.
-    business = owner or has("sstb_self_employment_income")
-    if (business or has("rental_income", *OUT)) and gets(
-        "is_head_start_eligible", "is_early_head_start_eligible"
+    # But SNAP doesn't see that a partner works enough (7 CFR 273.7(b)(1)(vii)).
+    if any(
+        row[PARTNERS] > 0 and row["weekly_hours_worked"] * row["weeks_worked"] < 960
+        for row in person_facts(h).values()
     ):
         return True
-    return business and any(
-        sim.calculate("is_wic_eligible", month).any() for month in _months(h)
+    # 45 CFR 1305.2 counts business income and pensions, 7 CFR 246.7(d) every profit.
+    # Whoever gets another benefit qualifies without a look at the income.
+    business = owner or _has(h, "sstb_self_employment_income")
+    if business or _has(h, "rental_income", *OUT):
+        other = sim.calculate("is_head_start_categorically_eligible", h.year)
+        for name in ("is_head_start_eligible", "is_early_head_start_eligible"):
+            if (sim.calculate(name, h.year) & ~other).any():
+                return True
+    if business or fund:
+        for month in _months(h):
+            other = sim.calculate("meets_wic_categorical_eligibility", month)
+            if (sim.calculate("is_wic_eligible", month) & ~other).any():
+                return True
+    if not _has(h, *GAINS):
+        return False
+    meals = "free_school_meals", "reduced_price_school_meals"
+    free = (
+        "meets_school_meal_categorical_eligibility",
+        "state_has_universal_free_school_meals",
+    )
+    return any(sim.calculate(name, h.year).any() for name in meals) and not any(
+        sim.calculate(name, h.year).any() for name in free
+    )
+
+
+def _scholarship(h, sim):
+    # 26 U.S.C. 117: what goes beyond tuition is income.
+    return any(
+        row.get("educational_assistance", 0) > row.get("qualified_tuition_expenses", 0)
+        for row in person_facts(h).values()
     )
 
 
@@ -1656,11 +1765,32 @@ FAULTS = (
         _recipient,
     ),
     Fault(
+        "cash_aid_income",
+        (),
+        "Cash aid lacks an income of this home, or counts one that the state doesn't.",
+        "parameters/gov/hhs/tanf/cash/income/sources/unearned.yaml",
+        _cash_aid_income,
+    ),
+    Fault(
+        "ssi_income",
+        (),
+        "SSI lacks an income of this home, or counts one that it leaves out.",
+        "parameters/gov/ssa/ssi/income/sources/unearned.yaml",
+        _ssi_income,
+    ),
+    Fault(
         "uncounted_income",
         (),
         "The benefit's list of income leaves out a kind that this home has.",
-        "parameters/gov/hhs/tanf/cash/income/sources/unearned.yaml",
+        "parameters/gov/usda/wic/income/sources.yaml",
         _uncounted_income,
+    ),
+    Fault(
+        "taxable_scholarship",
+        (),
+        "A scholarship beyond tuition is income, and the engine has no place for it.",
+        "parameters/gov/irs/gross_income/sources.yaml",
+        _scholarship,
     ),
     Fault(
         "partners_care_credit",

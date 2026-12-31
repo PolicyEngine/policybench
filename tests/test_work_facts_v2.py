@@ -18,7 +18,7 @@ NAMES = {"a": "Iris", "b": "Ben"}
 JOB = dict(employment_income=50000, weekly_hours_worked=40, weeks_worked=52)
 TIPS = dict(tip_income=6000, tipped_occupation="bartender")
 PAID = dict(unemployment_compensation=5200)
-LONG = JOB | dict(weekly_hours_worked=45, fsla_overtime_premium=1)
+LONG = JOB | dict(weekly_hours_worked=45, fsla_overtime_premium=2632)
 
 
 def check(h):
@@ -49,23 +49,51 @@ def test_bartender():
         dict(
             JOB,
             **TIPS,
-            weekly_hours_worked=45,
             is_paid_hourly=True,
-            fsla_overtime_premium=2100,
             state_withheld_income_tax=1300,
         )
     )
     assert not check(h)
     assert work.sentences(h, NAMES) == [
-        "Iris worked 45 hours a week for 52 weeks, including any self-employment.",
+        "Iris worked 40 hours a week for 52 weeks, including any self-employment.",
         "Iris earned $50,000 in wages before deductions.",
         "Iris was paid by the hour.",
         "Iris's wages included $6,000 in tips that customers gave freely to Iris as a "
         "bartender.",
-        "Iris's wages included $2,100 in extra half pay for overtime.",
         "The state income tax paid during the year through withholding or estimated "
         "payments for Iris totaled $1,300.",
     ]
+
+
+@pytest.mark.parametrize("hours, extra", [(41, 602), (45, 2632), (60, 7143)])
+def test_overtime(hours, extra):
+    """At 60 hours, 40 plain ones and 20 at one and a half make 70 of the rate, and the
+    extra half is 10 of these 70."""
+    row = JOB | dict(weekly_hours_worked=hours, fsla_overtime_premium=extra)
+    h = home(row | dict(is_paid_hourly=True))
+    assert not check(h)
+    line = f"Iris's wages included ${extra:,} in extra half pay for overtime."
+    assert line in work.sentences(h, NAMES)
+
+
+def test_long_weeks_without_overtime():
+    """The text says so, or a reader could work an amount out."""
+    line = "Wages include extra pay for overtime only where an amount is given."
+
+    def said(**facts):
+        h = home(JOB | facts)
+        assert not check(h)
+        return line in [rule.sentence for rule in work.ALWAYS if rule.about(h)]
+
+    assert said(weekly_hours_worked=41)
+    assert not said(weekly_hours_worked=40)
+    assert not said(weekly_hours_worked=45, fsla_overtime_premium=2632)
+
+
+def test_overtime_without_pay():
+    h = home(LONG)
+    facts = {k: v for k, v in h.facts.items() if k[2] != work.PAY}
+    assert f"a is missing {work.PAY}." in check(replace(h, facts=facts))
 
 
 def test_out_of_work():
@@ -127,7 +155,9 @@ def test_tools():
 @pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
 def test_change(key):
     row = dict(JOB, **PAID) if key == work.SCHOOL else dict(JOB, **TIPS, **PAID)
-    row.update(weeks_worked=36, weekly_hours_worked=45, weeks_unemployed=15)
+    if key == work.EXTRA:
+        row = LONG | PAID | {work.EXTRA: 2631}
+    row.update(weeks_worked=36, weeks_unemployed=15)
     changes = {
         work.HOURLY: True,
         work.JOB: "barista",
@@ -144,7 +174,8 @@ def test_change(key):
 )
 def test_amounts(amounts):
     row = dict(amounts, weekly_hours_worked=45, weeks_worked=36, weeks_unemployed=16)
-    row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
+    row[work.PAY] += row[work.TIPS]
+    row[work.EXTRA] = 0 if row[work.TIPS] else round(work.half_pay(row))
     if row[work.TIPS]:
         row.update({work.JOB: "bartender", work.SCHOOL: 0})
     if row[work.SCHOOL]:
@@ -180,10 +211,7 @@ def test_missing(spec):
 @pytest.mark.parametrize(
     "row,key",
     [
-        (
-            dict(JOB, **TIPS, weekly_hours_worked=45, fsla_overtime_premium=44001),
-            work.TIPS,
-        ),
+        (dict(JOB, tip_income=50001, tipped_occupation="bartender"), work.TIPS),
         ({work.JOB: "barista"}, work.JOB),
         ({work.PAY: 1, work.WEEKS: 1}, work.HOURS),
         ({work.PAY: 1, work.HOURS: 1}, work.WEEKS),
@@ -193,7 +221,12 @@ def test_missing(spec):
         (PAID, work.LOOKING),
         (dict(JOB, fsla_overtime_premium=1), work.EXTRA),
         (dict(LONG, educator_expense=1), work.EXTRA),
-        (LONG | TIPS | {work.JOB: "taxi driver"}, work.EXTRA),
+        (LONG | TIPS | {work.JOB: "taxi driver"}, "taxi driver"),
+        (LONG | TIPS, "beside"),
+        (LONG | dict(self_employment_income=9), "beside"),
+        (LONG | dict(s_corp_shareholder_medicare_wages=9), "beside"),
+        (LONG | dict(fsla_overtime_premium=2634), "don't bring"),
+        (LONG | dict(fsla_overtime_premium=0, is_paid_hourly=True), "needs"),
         ({work.SCHOOL: 1}, work.SCHOOL),
         ({work.TOOLS: 1}, work.TOOLS),
         ({work.HOURLY: True}, work.HOURLY),
