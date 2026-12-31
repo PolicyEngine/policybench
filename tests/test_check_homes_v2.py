@@ -1,21 +1,22 @@
 import json
 import sys
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 
-from policybench import answers_v2, calculator_v2
+from policybench import answers_v2, calculator_tool_v2, calculator_v2
 from policybench.run_v2 import to_entry
 from scripts import check_homes_v2 as check
 from tests.test_calculator_v2 import two_returns
 from tests.test_question_v2 import mother_and_baby, parent_and_child
 
 NAMES = {"b": "Leila", "a": "Rosa"}
-LOG = "check/homes.jsonl"
+LOG = "secret/check/homes.jsonl"
 
 
 def draw(root, real=False):
-    replies = []
+    replies, sizes = [], {}
     for label, make in zip(check.draw.SETS, (two_returns, mother_and_baby)):
         folder = root / label
         folder.mkdir()
@@ -37,8 +38,11 @@ def draw(root, real=False):
             replies.append({"answers": reply})
         if homes:
             rows.append(dict(id=h.id, answers=key))
+        sizes[label] = len(homes)
         (folder / "homes.json").write_text(json.dumps(homes))
         (folder / "key.json").write_text(json.dumps(dict(homes=rows)))
+    (root / check.draw.WORK).mkdir()
+    (root / check.draw.WORK / check.draw.DONE).write_text(json.dumps(sizes))
     return replies
 
 
@@ -52,17 +56,24 @@ def test_engine(tmp_path):
     (row,) = results(tmp_path)
     assert row["compared"] == len(answers_v2.asked(mother_and_baby(), NAMES))
     assert row["differences"] == []
-    for path in [tmp_path / "check", *(tmp_path / "check").iterdir()]:
+    folder = (tmp_path / LOG).parent
+    for path in [folder, *folder.iterdir()]:
         assert not path.stat().st_mode & 0o077
 
 
 @pytest.mark.parametrize("make", [two_returns, mother_and_baby, parent_and_child])
 def test_form(make):
-    form = calculator_v2.arguments(make(), NAMES)
+    h = make()
+    if make == two_returns:
+        own = "tax_unit", ("b",), "state_withheld_income_tax"
+        h = replace(h, facts=h.facts | {own: replace(h.facts[own], value=700)})
+    form = calculator_v2.arguments(h, NAMES)
     first, second = form["people"]
     assert [first["name"], second["name"]] == ["Rosa", "Leila"]
     if make == two_returns:
-        assert [r["members"] for r in form["home"]["returns"]] == [["Rosa"], ["Leila"]]
+        returns = form["home"]["returns"]
+        assert [r["members"] for r in returns] == [["Rosa"], ["Leila"]]
+        assert [r["state_withheld_income_tax"] for r in returns] == [0, 700]
     elif make == mother_and_baby:
         assert second["age"] == 0
     else:
@@ -109,7 +120,7 @@ def test_resume(tmp_path, monkeypatch, partial):
     calculate = Mock(side_effect=[first, KeyboardInterrupt, second])
     monkeypatch.setattr(calculator_v2, "calculate", calculate)
     args = [str(tmp_path)]
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(SystemExit, match="Could not check"):
         check.main(args)
     assert len(results(tmp_path)) == 1
     if partial:
@@ -120,6 +131,17 @@ def test_resume(tmp_path, monkeypatch, partial):
     assert [r["set"] for r in results(tmp_path)] == ["public", "secret"]
 
 
+def test_unfinished(tmp_path, monkeypatch):
+    monkeypatch.setattr(calculator_v2, "calculate", Mock(side_effect=draw(tmp_path)))
+    sizes = tmp_path / check.draw.WORK / check.draw.DONE
+    sizes.write_text(json.dumps(dict(public=1, secret=2)))
+    with pytest.raises(SystemExit, match="different homes"):
+        check.main([str(tmp_path)])
+    sizes.unlink()
+    with pytest.raises(SystemExit, match="Could not check"):
+        check.main([str(tmp_path)])
+
+
 @pytest.mark.parametrize("change", ["homes.json", "key.json", "engine", "program"])
 def test_changed(tmp_path, monkeypatch, change):
     calculate = Mock(side_effect=draw(tmp_path))
@@ -127,7 +149,7 @@ def test_changed(tmp_path, monkeypatch, change):
     args = [str(tmp_path)]
     assert check.main(args) == 0
     if change == "engine":
-        monkeypatch.setattr(check, "version", lambda name: "new")
+        monkeypatch.setattr(calculator_tool_v2, "identity", lambda: "new")
     elif change == "program":
         monkeypatch.setattr(check.draw, "code_digest", lambda: "new")
     else:
@@ -151,16 +173,26 @@ def test_error(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(calculator_v2, "calculate", calculate)
     assert check.main([str(tmp_path)]) == 1
     public, secret = results(tmp_path)
-    assert public["error"] == "Leila"
+    assert "ValueError: Leila" in public["error"]
     assert secret["differences"] == []
     out, err = capsys.readouterr()
     assert not err
-    assert json.loads(out)["public"]["errors"] == 1
+    printed = json.loads(out)
+    assert printed["public"]["errors"] == 1
+    assert printed["calculator"] == calculator_tool_v2.identity()
     for word in ("Rosa", "Leila", "19000", "123.45", "whole"):
         assert word not in out
+    # A home that brought an error is tried again.
+    monkeypatch.setattr(calculator_v2, "calculate", Mock(side_effect=replies[:1]))
+    assert check.main([str(tmp_path)]) == 0
 
 
 def test_inside_git(tmp_path):
     (tmp_path / ".git").mkdir()
-    with pytest.raises(SystemExit):
-        check.main([str(tmp_path / "draw")])
+    folder = tmp_path / "draw"
+    folder.mkdir()
+    draw(folder)
+    with pytest.raises(SystemExit) as stopped:
+        check.main([str(folder)])
+    assert stopped.value.code == 2
+    assert not (folder / LOG).parent.exists()

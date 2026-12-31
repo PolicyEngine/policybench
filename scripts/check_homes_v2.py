@@ -1,13 +1,15 @@
-"""Check both sets of a finished draw against the calculator, outside git."""
+"""Check both sets of a finished draw against the calculator, outside git.
+
+What it saves names the secret homes, so it goes to secret/check."""
 
 import argparse
 import json
 import os
+import traceback
 from decimal import Decimal
-from importlib.metadata import version
 from pathlib import Path
 
-from policybench import answers_v2, calculator_v2, study_v2
+from policybench import answers_v2, calculator_tool_v2, calculator_v2, study_v2
 
 if __package__:
     from . import draw_homes_v2 as draw
@@ -49,7 +51,7 @@ def resume(root, path):
             for file in ("homes.json", "key.json")
         ],
         "program": [draw.digest(Path(__file__)), draw.code_digest()],
-        "engine": [version(p) for p in ("policyengine-us", "policyengine-core")],
+        "calculator": calculator_tool_v2.identity(),
     }
     stamp = path.with_name("settings.json")
     if not stamp.exists() and not path.exists():
@@ -68,29 +70,34 @@ def resume(root, path):
 
 
 def check(root):
-    folder = root / "check"
+    folder = root / "secret" / "check"
     folder.mkdir(exist_ok=True)
     if folder.is_symlink() or folder.stat().st_mode & 0o077:
         raise SystemExit("Expected a private check directory.")
     path = folder / "homes.jsonl"
     done = resume(root, path)
-    counts = {}
+    sizes = json.loads((root / draw.WORK / draw.DONE).read_text())
+    # The study's header has the same words for its calculator.
+    counts = {"calculator": calculator_tool_v2.identity()}
     with path.open("a") as log:
         for label in draw.SETS:
             homes = study_v2.questions(root / label / "homes.json")
             rows = json.loads((root / label / "key.json").read_text())["homes"]
             keys = {row["id"]: row["answers"] for row in rows}
-            if keys.keys() != homes.keys() or len(keys) != len(rows):
+            if (
+                keys.keys() != homes.keys()
+                or not len(keys) == len(rows) == sizes[label]
+            ):
                 raise SystemExit("The key and draw list different homes.")
             compared = differences = failed = errors = 0
             for i, question in homes.items():
                 row = done.get((label, i))
-                if row is None:
+                if row is None or "error" in row:
                     row = dict(set=label, id=i)
                     try:
                         row.update(compare(*question, keys[i]))
-                    except Exception as error:
-                        row["error"] = str(error) or type(error).__name__
+                    except Exception:
+                        row["error"] = traceback.format_exc()
                     log.write(json.dumps(row) + "\n")
                     log.flush()
                 if "error" in row:
@@ -116,10 +123,12 @@ def main(argv=None):
     try:
         with draw.private():
             counts = check(root)
-    except Exception:
+    except (Exception, KeyboardInterrupt):
         raise SystemExit("Could not check the draw.") from None
     print(json.dumps(counts))
-    return int(any(c["errors"] or c["differing_homes"] for c in counts.values()))
+    return int(
+        any(counts[s]["errors"] or counts[s]["differing_homes"] for s in draw.SETS)
+    )
 
 
 if __name__ == "__main__":
