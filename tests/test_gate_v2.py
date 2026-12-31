@@ -6,8 +6,9 @@ import sys
 import pytest
 
 from policybench import answers_v2, gate_v2, household_facts_v2
-from policybench.family_facts_v2 import CARE
+from policybench.family_facts_v2 import CARE, OHIO_CARE
 from policybench.household_facts_v2 import Fact
+from policybench.spending_facts_v2 import PROPERTY
 from policybench.work_facts_v2 import TOOLS
 from tests.test_question_v2 import (
     JOB,
@@ -22,6 +23,8 @@ from tests.test_question_v2 import (
     parent_and_child,
     whole,
 )
+
+LAND, RENTED = PROPERTY
 
 
 def worker():
@@ -51,7 +54,7 @@ def test_light_import():
 
 
 def test_one_month_in_a_branch(monkeypatch):
-    def answers(h, names, sim):
+    def answers(h, names, sim, kind):
         branch = sim.get_branch("one_month")
         branch.calculate("ssi_resource_deeming_waiver", "2026-03")
         branch.calculate("employment_income_before_lsr", h.year)
@@ -174,6 +177,9 @@ def test_nothing_unsaid_about_a_family(monkeypatch, state, place):
         ("OH", "oh_educator_expense_deduction_person", TOOLS, 9),
         ("VA", "va_educator_expenses", TOOLS, 9),
         ("TX", "spm_unit_pre_subsidy_childcare_expenses", CARE, 9),
+        ("ND", "nd_tanf_work_child_care_expenses", CARE, 9),
+        ("ND", "nd_tanf_reported_real_estate_equity", LAND, 9),
+        ("NM", "nm_works_countable_non_liquid_resources", RENTED, 9),
     ],
 )
 def test_settled_unless_a_fact_says_more(state, name, fact, value):
@@ -187,6 +193,84 @@ def test_settled_unless_a_fact_says_more(state, name, fact, value):
     none = "none" if isinstance(value, str) else 0
     assert gate_v2.covered(home(none), name)
     assert not gate_v2.covered(home(value), name)
+
+
+def poor_family(monkeypatch, state, place, wages=0, care=0, **facts):
+    monkeypatch.setitem(PLACES, state, place)
+    parent = dict(age=30, pre_subsidy_rent=7200, bank_account_assets=500)
+    pay = dict(employment_income=wages) | JOB if wages else {}
+    child = dict(age=4, relation="child") | {CARE: care}
+    return whole(state, RENT | POWER | facts, parent | pay, child, **PARENT)
+
+
+def test_a_formula_that_gives_nothing():
+    from policyengine_us.system import system
+
+    blank = {k for k, v in system.variables.items() if gate_v2._blank(v, 2026)}
+    assert blank >= {
+        "ia_fip_available_real_estate_equity",
+        "nd_tanf_work_child_care_expenses",
+        "nm_works_countable_non_liquid_resources",
+        "oh_owf_verified_private_child_care",
+    }
+    # Minus one stands for no entry, and the others are worked out.
+    assert not blank & {
+        "household_size",
+        "income_tax",
+        "is_tanf_enrolled",
+        "ri_works_verified_dependent_care_expenses",
+        "vt_renter_credit_months_rented",
+    }
+
+
+def test_ohio_counts_what_care_costs(monkeypatch):
+    from policyengine_us import Simulation
+
+    h = poor_family(monkeypatch, "OH", ("39049", "18000", "43215"), 9600, 3600)
+    system = gate_v2.published_system()
+
+    def income(home):
+        sim = Simulation(situation=home, tax_benefit_system=system)
+        return sim.calculate("oh_owf_countable_income", "2026-06")[0]
+
+    home = gate_v2._home(h)
+    assert income(home) == 0
+    for unit in home["spm_units"].values():
+        del unit[OHIO_CARE]
+    assert income(home) == (800 - 250) / 2
+    monkeypatch.setattr(gate_v2, "_home", lambda h: home)
+    assert any(name == OHIO_CARE for name, _, _ in findings(h))
+
+
+@pytest.mark.parametrize(
+    "state, place, name",
+    [
+        ("IA", ("19153", "21000", "50309"), "ia_fip_available_real_estate_equity"),
+        ("MS", ("28049", "36000", "39201"), "ms_tanf_reported_real_estate_equity"),
+    ],
+)
+def test_property_that_a_state_asks_for_by_another_name(
+    monkeypatch, state, place, name
+):
+    def tried(**facts):
+        h = poor_family(monkeypatch, state, place, **facts)
+        return {found for found, _, _ in findings(h)}
+
+    assert name in tried(**{LAND: 60000})
+    assert name not in tried()
+
+
+def test_money_by_the_published_rules_and_yes_or_no_by_december(monkeypatch):
+    read = []
+
+    def answers(h, names, sim, kind):
+        read.append((kind, sim.tax_benefit_system))
+        return {}
+
+    monkeypatch.setattr(answers_v2, "values", answers)
+    gate_v2.reads(parent_and_child(), NAMES_OF_TWO)
+    systems = gate_v2.published_system(), gate_v2.december_system()
+    assert read == list(zip(("money", "bool"), systems, strict=True))
 
 
 def test_a_carpenter():
@@ -216,8 +300,14 @@ def test_covered(state, name, expected):
     assert gate_v2.covered(h, name) is expected
 
 
-def test_a_child_with_another_relative():
-    name = "in_out_of_home_care_facility"
+@pytest.mark.parametrize(
+    "state, name",
+    [
+        ("CA", "in_out_of_home_care_facility"),
+        ("MI", "mi_ssp_living_arrangement"),
+    ],
+)
+def test_a_child_with_another_relative(state, name):
     ages = {
         ("person", (p,), "age"): Fact(n, "assumed") for p, n in (("a", 62), ("b", 9))
     }
@@ -226,8 +316,8 @@ def test_a_child_with_another_relative():
         people = ("a", "b")
         return household_facts_v2.Household("x", state, 2026, people, ages, pairs)
 
-    assert not gate_v2.covered(home("CA"), name)
-    assert gate_v2.covered(home("CA", ("a", "b")), name)
+    assert not gate_v2.covered(home(state), name)
+    assert gate_v2.covered(home(state, ("a", "b")), name)
     assert gate_v2.covered(home("TX"), name)
 
 
@@ -273,7 +363,7 @@ def test_holder_checks(monkeypatch):
     del home["people"]["a"]["gambling_winnings"]
     monkeypatch.setattr(gate_v2, "_home", lambda h: home)
 
-    def formula(h, names, sim):
+    def formula(h, names, sim, kind):
         for branch, name in (
             (sim, "gambling_winnings"),
             (sim.get_branch("alternative"), "casualty_loss"),
@@ -337,7 +427,7 @@ def test_missing_month(monkeypatch):
     home = gate_v2._home(h)
     home["people"]["a"][name] = {"2026-02": False}
 
-    def answers(h, names, sim):
+    def answers(h, names, sim, kind):
         sim.calculate(name, "2026-02")
         sim.get_branch("spring").calculate(name, "2026-03")
         return {}

@@ -150,6 +150,9 @@ SPOUSE = "is_surviving_spouse_of_disabled_veteran"
 SERVICE = "is_service_connected_disabled_veteran"
 PENSION = "receives_veterans_pension"
 LIFE = "life_insurance_benefits"
+# Colorado's rebate and Pennsylvania's poverty income read life insurance under its own
+# name. Where others do, they read survivor_benefits too.
+INSURED = ("CO", "PA")
 INPUTS = tuple(
     ("person", k)
     for k in (
@@ -289,9 +292,7 @@ def engine_inputs(h) -> dict[Key, Value]:
             PENSION: False,
             CHILD: survivor and child,
             SPOUSE: survivor and not child,
-            # Pennsylvania's poverty income reads life insurance under its own name.
-            # Where others do, they read survivor_benefits too.
-            LIFE: float(row["survivor_benefits"]) if h.state == "PA" else 0.0,
+            LIFE: float(row["survivor_benefits"]) if h.state in INSURED else 0.0,
         }
         for key, value in values.items():
             inputs["person", (person,), key] = value

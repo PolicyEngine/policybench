@@ -12,6 +12,7 @@ from policybench.known_faults_v2 import found
 from tests.test_question_v2 import (
     JOB,
     NAMES,
+    PARENT,
     PLACES,
     POWER,
     RENT,
@@ -408,6 +409,30 @@ def test_hi_snap_heating_cooling():
     sim = checked(renter("HI", 36000, PUPIL), "hi_snap_heating_cooling")
     assert sim.calculate("snap_utility_allowance", "2026-12")[0] == 0
     checked(renter("HI", 150000, PUPIL))
+
+
+@pytest.mark.parametrize("wages,faults", [(28000, []), (38000, ["newborn"])])
+def test_a_baby_of_a_mother_with_medicaid(wages, faults):
+    """Colorado takes a mother for a year after a birth up to 200% of the poverty line
+    and a baby up to 147%, unless the mother had Medicaid at the birth."""
+    mother = dict(age=29, is_female=True, employment_income=wages, **JOB)
+    baby = dict(relation="child", age=0)
+    h = whole("CO", RENT | POWER, mother | dict(pre_subsidy_rent=15000), baby, **PARENT)
+    sim = checked(h, *faults)
+    assert list(sim.calculate("is_medicaid_eligible", 2026)) == [True, not faults]
+
+
+def test_tanf_after_the_first_month():
+    """Texas leaves out 90% of a recipient's pay above $120, and a third of an
+    applicant's."""
+    sim = checked(renter("TX", 3000, PUPIL), "tanf_recipient")
+    january, december = (
+        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    )
+    assert january == december > 0
+    # Without pay the two rules are one, and without the aid nobody is a recipient.
+    checked(renter("TX", 0, PUPIL))
+    checked(renter("TX", 90000, PUPIL))
 
 
 def test_mn_mfip_food_part():
