@@ -2,7 +2,7 @@
 
 import pytest
 
-from policybench.answers_v2 import Changes, eligibility, key, values
+from policybench.answers_v2 import Changes, Projected, eligibility, key, values
 from policybench.engine_situation_v2 import december_system, published_system, situation
 from policybench.household_facts_v2 import engine_inputs
 from tests.test_question_v2 import (
@@ -231,8 +231,11 @@ def test_published_snap(monkeypatch):
         )
         data = situation(h, engine_inputs(h), system.variables)
         ordinary = values(h, NAMES, Simulation(situation=data))
-        found = key(h, NAMES)
+        found = key(h, NAMES, strict=False)
         if wages == 18_000:
+            # Georgia's utility amount from October is only projected.
+            with pytest.raises(Projected, match="^snap [0-9.]+ or [0-9.]+$"):
+                key(h, NAMES)
             # After the earnings and standard deductions, subtract shelter
             # above half of income. Round 30% of net income up to a dollar.
             # October net is 983 - (700 + utility - 491.50).
