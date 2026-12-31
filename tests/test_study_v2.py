@@ -535,6 +535,15 @@ def test_restart_after_logged_probe(args, monkeypatch):
     assert args["now"]() == 0
 
 
+def test_a_stop_beyond_the_first_homes(args):
+    """With fewer homes, the start tests once and not before each conversation."""
+    send = Mock(side_effect=[http(503)] * 2 + [http(401)] + [answer(GPT)] * 3)
+    with pytest.raises(ValueError, match="401"):
+        study.run(**args, send=send)
+    study.run(**args, send=send, stop_after=1)
+    assert [e["probe"] for e in log(args)[3:]] == [True, False, False]
+
+
 def test_paid_probe_failure(args):
     failed = dict(reply(GPT, []), status="failed", error=dict(code="server_error"))
     send = Mock(side_effect=[http(401), failed] + [answer(GPT)] * 3)

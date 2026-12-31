@@ -334,7 +334,7 @@ def _run(
         if (
             not tested
             and paused is None
-            and any(e["state"] == "stopped" for e in latest.values())
+            and any(latest.get(job, {}).get("state") == "stopped" for job in jobs)
         ):
             paused, at_once = now(), True
         testing = paused is not None

@@ -50,6 +50,8 @@ def search_errors(raw):
 
 
 def refused_searches(raw):
+    """Searches that failed or went beyond a limit. They cost nothing, and Claude's
+    count toward its limit."""
     return sum(1 for _ in search_errors(raw)) + sum(
         i.get("type") == "web_search_call" and i.get("status") == "failed"
         for i in raw.get("output") or []
