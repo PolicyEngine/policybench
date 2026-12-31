@@ -1249,7 +1249,7 @@ CARE = PUPIL | dict(pre_subsidy_childcare_expenses=3000)
 OWNER = CARPENTER | JOB
 STOCK = dict(stock_assets=900000)
 OKLAHOMA = dict(ok_gross_income=50001, ok_stc_gross_income=50001)
-OREGON = dict(or_income_tax_before_credits=9)
+OREGON_TAX = dict(or_income_tax_before_credits=9)
 OVER = dict(tax_unit_itemizes=True, real_estate_taxes=1, salt_cap=40400)
 OVER |= dict(state_and_local_sales_or_income_tax=40400)
 WIDOWED = dict(marital_history="widowed", spouse_death_year=2020)
@@ -1337,14 +1337,14 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
         ("OK", "ok_shares", {}, dict(ok_eitc=9), False),
         ("OK", "ok_tax_limit", {}, OVER, True),
         ("OK", "ok_tax_limit", {}, OVER | dict(salt_cap=40401), False),
-        ("OR", "or_medical", SENIOR | dict(age=66), OREGON, True),
+        ("OR", "or_medical", SENIOR | dict(age=66), OREGON_TAX, True),
         ("OR", "or_medical", SENIOR | dict(age=66), {}, False),
-        ("OR", "or_medical", SENIOR, OREGON, False),
+        ("OR", "or_medical", SENIOR, OREGON_TAX, False),
         ("OR", "or_retirement", SENIOR, dict(or_retirement_credit=9), True),
         ("OR", "or_retirement", dict(age=61), dict(or_retirement_credit=9), False),
         ("OR", "or_retirement", dict(age=62, taxable_ira_distributions=9), {}, True),
-        ("OR", "or_disability", dict(is_disabled=True), OREGON, True),
-        ("OR", "or_disability", {}, OREGON, False),
+        ("OR", "or_disability", dict(is_disabled=True), OREGON_TAX, True),
+        ("OR", "or_disability", {}, OREGON_TAX, False),
         (
             "OR",
             "or_young_child",
@@ -1391,7 +1391,7 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
         ("MA", "ma_disabled_aid", PERMANENT, dict(ma_eaedc=9), False),
         ("MO", "mo_property_credit", {}, dict(mo_property_tax_credit=9), True),
         ("MO", "mo_property_credit", {}, {}, False),
-        ("OR", "or_disability", dict(is_blind=True), OREGON, True),
+        ("OR", "or_disability", dict(is_blind=True), OREGON_TAX, True),
         ("WI", "wi_homestead", {}, dict(wi_homestead_eligible=True), True),
         ("WI", "wi_homestead", {}, {}, False),
         ("WA", "wa_gains", STOCK | dict(long_term_capital_gains=290001), {}, True),
