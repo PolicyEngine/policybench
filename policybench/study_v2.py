@@ -124,43 +124,31 @@ def errors(calls):
     return found
 
 
-def stops(record):
-    """Whether somebody has to look at the account or the request first.
-
-    A new start sends it again. If HTTP 400 comes back, the request is at fault and
-    not the account, so the conversation has failed and the model goes on.
-    """
-    calls = record["calls"]
-    if not calls or "error" not in calls[-1] or calls[-1]["retry"]:
-        return False
-    since = errors(calls)
-    if since[0] in ("unknown", arms_v2.FULL):
-        return False
-    return since[0] != "HTTP 400" or since.count("HTTP 400") < 2
-
-
 def outcome(record, waits):
     if record.get("done"):
         return "done", None
     since = errors(record["calls"])
-    if stops(record):
-        raise ValueError(f"Check the account or request, then start again: {since[0]}")
     if not since:
         return "failed", record["failed"]
     if since[0] == "unknown":
         # Nobody knows whether these were answered, so there is one more and no third.
         return ("failed", "lost") if since.count("unknown") > 1 else ("again", None)
+    if since[0] == arms_v2.FULL:
+        return "failed", since[0]
     if not record["calls"][-1]["retry"]:
-        return "failed", "request" if since[0] == "HTTP 400" else since[0]
+        # Somebody has to look. A new start first tries a made-up home, so the second
+        # time it isn't the account.
+        return ("failed", "request") if since.count(since[0]) > 1 else ("stopped", None)
     return ("failed", "provider") if waits >= 3 else ("waiting", None)
 
 
 def next_job(jobs, latest, now, sleep):
-    """A lost request first, then the second conversation of a pair, then whoever has
-    waited long enough, then somebody new."""
+    """A lost or refused request first, then the second conversation of a pair, then
+    whoever has waited long enough, then somebody new."""
     states = [latest.get(job, {}).get("state") for job in jobs]
-    if "again" in states:
-        return jobs[states.index("again")]
+    for state in ("again", "stopped"):
+        if state in states:
+            return jobs[states.index(state)]
     for i in range(0, len(jobs), 2):
         if states[i] in ENDED and not states[i + 1]:
             return jobs[i + 1]
@@ -184,8 +172,7 @@ def conversation(question, key, folder, send, budget, calculator, previous, allo
         record = json.loads(saved.read_text())
         fresh = len(record["calls"]) > previous.get("calls", 0)
         again = again and not fresh
-        failed = fresh and record.get("failed") and not stops(record)
-        if record.get("done") or failed:
+        if record.get("done") or (fresh and record.get("failed")):
             return record
     return runner.run(
         [question],
@@ -280,10 +267,12 @@ def _run(
     last_probe = {}
     probe_cost = 0
     begun = now()
+    at_once = False
 
     def remember(event):
-        nonlocal paused, probes, probe_cost, last_probe
+        nonlocal paused, probes, probe_cost, last_probe, at_once
         state = event["state"]
+        at_once = state in ("again", "stopped")
         if event.get("probe"):
             last_probe = event
             if state != "again":
@@ -303,6 +292,8 @@ def _run(
             streak.add(job)
             if len(streak) == 3:
                 paused = event["time"]
+        elif state == "stopped":
+            paused = event["time"]
         elif state != "again":
             streak.clear()
 
@@ -318,7 +309,7 @@ def _run(
         testing = paused is not None
         if testing:
             previous = last_probe if last_probe.get("state") == "again" else {}
-            due = max(paused, last_probe.get("time", 0)) + (0 if previous else 900)
+            due = max(paused, last_probe.get("time", 0)) + (0 if at_once else 900)
             folder = root / "probe" / str(probes + 1)
             # With search and the calculator, so that both kinds of request are tried.
             question, arm, budget = sample, ARMS[1], limit - spent - probe_cost
@@ -361,6 +352,10 @@ def _run(
         if not testing:
             spent += record["spent"] - previous.get("spent", 0)
         remember(event)
+        if state == "stopped":
+            call = record["calls"][-1]
+            words = f"{call['error']} {call.get('detail') or ''}"[:300]
+            raise ValueError(f"Check the account, then start again: {words}")
 
 
 def status(schedule, out):
@@ -390,7 +385,7 @@ def status(schedule, out):
                 planned,
                 states["done"],
                 json.dumps(failures),
-                states["waiting"] + states["again"],
+                states["waiting"] + states["again"] + states["stopped"],
                 spent,
                 held,
                 rate,

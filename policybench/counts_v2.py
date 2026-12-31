@@ -47,13 +47,19 @@ def refused_searches(raw):
 
 
 def searched(call):
-    """The searches of a reply, or None where Claude searched and gives no number."""
+    """The searches of a reply, or None where Claude got results and gives no number."""
     raw = call["raw"] if isinstance(call["raw"], dict) else {}
     blocks = [b for b in raw.get("content") or [] if isinstance(b, dict)]
-    used = any(b.get("type") == "server_tool_use" for b in blocks)
+    used = any(b.get("type") == "web_search_tool_result" for b in blocks)
     if used and not (raw.get("usage") or {}).get("server_tool_use"):
         return None
     return call.get("usage", {}).get("searches")
+
+
+def kept(replies):
+    """Without an empty reply, after which the same request went out again."""
+    after = [c["request"] for c in replies[1:]] + [None]
+    return [c for c, following in zip(replies, after) if c["request"] != following]
 
 
 def most_in_a_turn(replies):
@@ -125,8 +131,12 @@ def counts(record, order=None):
         api = arms_v2.OpenAI
     # Google has no limit, and OpenAI's holds for the conversation.
     if api is not arms_v2.Google and searches is not None:
-        turn = most_in_a_turn(replies) if api is arms_v2.Anthropic else searches
-        search_limit = turn >= limits["searches"]
+        used = kept(replies)
+        if api is arms_v2.Anthropic:
+            used = most_in_a_turn(used)
+        else:
+            used = sum(map(searched, used))
+        search_limit = used >= limits["searches"]
     last = calls[-1] if calls else {}
     ended = None
     if last.get("started") is not None and last.get("seconds") is not None:

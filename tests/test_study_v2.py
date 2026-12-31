@@ -142,27 +142,33 @@ def test_pause(args):
 @pytest.mark.parametrize("model", MODELS)
 @pytest.mark.parametrize("code", [400, 401, 403])
 def test_a_new_start_sends_again(args, model, code):
-    """Once somebody has repaired the account."""
+    """Once somebody has repaired the account. Until then only a made-up home goes."""
     args["model"] = model
-    send = Mock(side_effect=[http(code), http(401)] + [answer(model)] * 2)
-    for _ in range(2):
-        with pytest.raises(ValueError, match="start again"):
+    send = Mock(side_effect=[http(code)] * 5 + [answer(model)] * 3)
+    for _ in range(5):
+        with pytest.raises(ValueError, match=f"start again: HTTP {code}"):
             study.run(**args, send=send, stop_after=1)
-    assert not log(args)
     study.run(**args, send=send, stop_after=1)
-    assert [e["state"] for e in log(args)] == ["done"] * 2
+    events = log(args)
+    assert [e["state"] for e in events] == ["stopped"] * 5 + ["done"] * 3
+    assert [e["probe"] for e in events] == [False] + [True] * 5 + [False] * 2
+    assert args["now"]() == 0
 
 
-def test_a_request_that_a_company_refuses_twice(args):
-    send = Mock(side_effect=[http(400)] * 2 + [answer(GPT)])
-    with pytest.raises(ValueError, match="HTTP 400"):
+@pytest.mark.parametrize("code", [400, 413])
+def test_a_request_that_a_company_refuses_twice(args, code):
+    good = answer(GPT)
+    send = Mock(side_effect=[http(code), good, http(code), good])
+    with pytest.raises(ValueError, match=f"HTTP {code}"):
         study.run(**args, send=send, stop_after=1)
     study.run(**args, send=send, stop_after=1)
     assert [(e["state"], e["reason"]) for e in log(args)] == [
+        ("stopped", None),
+        ("done", None),
         ("failed", "request"),
         ("done", None),
     ]
-    assert send.call_count == 3
+    assert send.call_count == 4
 
 
 def test_a_question_that_is_too_long(args):
@@ -230,11 +236,13 @@ def test_a_test_reply_needs_an_answer(args):
     assert {e["arm"] for e in tests} == {"web+calculator"}
 
 
-def test_an_outage_costs_nothing(args):
-    args["limit"] = 100
+@pytest.mark.parametrize("code, limit", [(429, 50), (500, 110)])
+def test_tests_in_an_outage_cost_nothing(args, code, limit):
+    args["limit"] = limit
     with pytest.raises(ValueError, match="24 hours"):
-        study.run(**args, send=Mock(side_effect=http(429)))
-    assert len(log(args)) > 90 and not sum(e["spent"] for e in log(args))
+        study.run(**args, send=Mock(side_effect=http(code)))
+    tests = [e for e in log(args) if e["probe"]]
+    assert len(tests) > 90 and not sum(e["spent"] for e in tests)
 
 
 def test_two_programs(args):
@@ -315,7 +323,7 @@ def test_stop(args, error):
             args["limit"] = 0
     with pytest.raises(ValueError, match=error):
         study.run(**args, send=send)
-    assert not log(args)
+    assert [e["state"] for e in log(args)] == ["stopped"] * (error == "HTTP 403")
 
 
 def test_resume_checks_and_status(args, capsys):
