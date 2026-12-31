@@ -35,7 +35,7 @@ WORDS = {
     "self_employment_activity": "a baker",
     "sstb_self_employment_activity": "a lawyer",
     "partnership_activity": "construction",
-    "miscellaneous_income_source": "a prize",
+    "miscellaneous_income_source": "a prize in a cooking contest",
 }
 
 
@@ -106,9 +106,10 @@ def test_sentences_that_close_a_gap():
 
 
 def test_prize():
-    h = home(row(miscellaneous_income=20, miscellaneous_income_source="a prize"))
+    prize = "a prize in a cooking contest"
+    h = home(row(miscellaneous_income=20, miscellaneous_income_source=prize))
     assert not check(h)
-    assert sentences(h, NAMES) == ["Ada received $20 from a prize."]
+    assert sentences(h, NAMES) == [f"Ada received $20 from {prize}."]
 
 
 @pytest.mark.parametrize("key", [spec.name for spec in topic.FACTS])
@@ -124,7 +125,7 @@ def test_one_change(key):
         "self_employment_activity": "a tailor",
         "sstb_self_employment_activity": "a dentist",
         "partnership_activity": "printing",
-        "miscellaneous_income_source": "an award",
+        "miscellaneous_income_source": "an award for a short story",
     }
     first = home(row(**base))
     base[key] = change[key] if key in change else base[key] + 1

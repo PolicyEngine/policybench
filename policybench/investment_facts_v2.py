@@ -42,7 +42,11 @@ KINDS = {
         *("car repair", "construction", "furniture making", "landscaping"),
         "printing",
     ),
-    "miscellaneous_income_source": ("a prize", "an award"),
+    # Oklahoma leaves out an award from a livestock show.
+    "miscellaneous_income_source": (
+        "a prize in a cooking contest",
+        "an award for a short story",
+    ),
 }
 LINES = {
     INTEREST: "{n} received {a} in interest apart from state and local bonds.",
@@ -153,9 +157,16 @@ ALWAYS = (
     ),
     Settled(
         "What a partnership, a corporation or a rental brought in is given after its "
-        "costs. None of them used bonus depreciation or deducted the whole cost of "
-        "equipment at once.",
-        {("tax_unit", "mn_additions_included_in_amt"): 0.0},
+        "costs. In 2026 and before, none of them used bonus depreciation, took a "
+        "Section 179 deduction or paid interest that it couldn't deduct in full.",
+        {
+            ("tax_unit", "mn_additions_included_in_amt"): 0.0,
+            ("tax_unit", "ct_section_179_expense_add_back"): 0.0,
+            ("tax_unit", "in_bonus_depreciation_add_back"): 0.0,
+            ("tax_unit", "in_section_179_expense_add_back"): 0.0,
+            ("person", "oh_bonus_depreciation_add_back"): 0.0,
+            ("tax_unit", "va_disallowed_business_interest"): 0.0,
+        },
         some(PARTNER, COMPANY, RENT),
     ),
     Settled(

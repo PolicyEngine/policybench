@@ -91,6 +91,17 @@ ALWAYS = (
         ),
     ),
     Settled(
+        "Every job behind a pension, a 401(k) or a 403(b) was covered by Social "
+        "Security.",
+        {("person", "retirement_benefits_from_ss_exempt_employment"): 0.0},
+        some(
+            "taxable_private_pension_income",
+            "tax_exempt_private_pension_income",
+            "taxable_401k_distributions",
+            "taxable_403b_distributions",
+        ),
+    ),
+    Settled(
         "Employers alone paid for their disability insurance.",
         {("person", "tax_exempt_disability_benefits"): 0.0},
         some("disability_benefits"),
@@ -138,9 +149,20 @@ CHILD = "is_surviving_child_of_disabled_veteran"
 SPOUSE = "is_surviving_spouse_of_disabled_veteran"
 SERVICE = "is_service_connected_disabled_veteran"
 PENSION = "receives_veterans_pension"
+LIFE = "life_insurance_benefits"
 INPUTS = tuple(
     ("person", k)
-    for k in (*AMOUNTS, VETERAN, ACTIVE, *RATINGS, SERVICE, PENSION, CHILD, SPOUSE)
+    for k in (
+        *AMOUNTS,
+        VETERAN,
+        ACTIVE,
+        *RATINGS,
+        SERVICE,
+        PENSION,
+        CHILD,
+        SPOUSE,
+        LIFE,
+    )
 )
 
 
@@ -267,6 +289,9 @@ def engine_inputs(h) -> dict[Key, Value]:
             PENSION: False,
             CHILD: survivor and child,
             SPOUSE: survivor and not child,
+            # Pennsylvania's poverty income reads life insurance under its own name.
+            # Where others do, they read survivor_benefits too.
+            LIFE: float(row["survivor_benefits"]) if h.state == "PA" else 0.0,
         }
         for key, value in values.items():
             inputs["person", (person,), key] = value

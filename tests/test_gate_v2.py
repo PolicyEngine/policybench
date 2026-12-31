@@ -8,6 +8,7 @@ import pytest
 from policybench import answers_v2, gate_v2, household_facts_v2
 from policybench.family_facts_v2 import CARE
 from policybench.household_facts_v2 import Fact
+from policybench.work_facts_v2 import TOOLS
 from tests.test_question_v2 import (
     JOB,
     NAMES_OF_TWO,
@@ -170,6 +171,8 @@ def test_nothing_unsaid_about_a_family(monkeypatch, state, place):
         ("NY", "nyc_unincorporated_business_credit", "partnership_income", 9),
         ("OH", "cost_of_attending_college", "schooling", "college full time"),
         ("OH", "oh_educator_expense_deduction_person", "educator_expense", 9),
+        ("OH", "oh_educator_expense_deduction_person", TOOLS, 9),
+        ("VA", "va_educator_expenses", TOOLS, 9),
         ("TX", "spm_unit_pre_subsidy_childcare_expenses", CARE, 9),
     ],
 )
@@ -213,6 +216,21 @@ def test_covered(state, name, expected):
     assert gate_v2.covered(h, name) is expected
 
 
+def test_a_child_with_another_relative():
+    name = "in_out_of_home_care_facility"
+    ages = {
+        ("person", (p,), "age"): Fact(n, "assumed") for p, n in (("a", 62), ("b", 9))
+    }
+
+    def home(state, *pairs):
+        people = ("a", "b")
+        return household_facts_v2.Household("x", state, 2026, people, ages, pairs)
+
+    assert not gate_v2.covered(home("CA"), name)
+    assert gate_v2.covered(home("CA", ("a", "b")), name)
+    assert gate_v2.covered(home("TX"), name)
+
+
 def king_county(monkeypatch, place):
     from tests.test_question_v2 import JOB, PLACES
 
@@ -231,6 +249,9 @@ def test_king_county(monkeypatch):
     outside = king_county(monkeypatch, "none")
     seattle = king_county(monkeypatch, "63000")
     assert gate_v2.covered(seattle, rate)
+    # The state's file for the county outside its cities. The county's mean is higher.
+    assert gate_v2.outside_rate(outside) == (pytest.approx(0.103),)
+    assert gate_v2.outside_rate(worker()) == (0.05, 0.10)
     assert any(name == rate for name, _, _ in findings(outside))
     assert all(name != rate for name, _, _ in findings(seattle))
 
