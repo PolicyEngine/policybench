@@ -6,7 +6,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from . import arms_v2, reply_v2, run_v2, sources_v2, study_v2
+from . import arms_v2, run_v2, sources_v2, study_v2
 
 
 def instruction(request):
@@ -42,13 +42,28 @@ def cached(raw):
     return (usage.get("input_tokens_details") or {}).get("cached_tokens")
 
 
-def counts(record):
+def repairs(calls, api, failed):
+    active = set()
+    count = 0
+    pending = False
+    for call in calls:
+        if "raw" not in call:
+            continue
+        count += pending
+        pending = False
+        if call.get("finish") == "unreadable reply":
+            continue
+        turn = api.parse(call["raw"], active)
+        pending = not turn.calls and not turn.pending
+    return count + int(bool(pending and failed and "error" in calls[-1]))
+
+
+def counts(record, order=None):
     calls, log, limits = record["calls"], record["calculations"], record["settings"]
     replies = [c for c in calls if "raw" in c]
     errors = Counter(kind(c["error"]) for c in calls if "error" in c)
     finishes = Counter(c.get("finish") for c in replies)
     prompts = [instruction(c["request"]) for c in calls]
-    repair = reply_v2.again([""]).split("`")[0]
     results = [entry["result"] for entry in log]
     success = sum("error" not in r for r in results)
     beyond = sum(r.get("error") == [arms_v2.EXHAUSTED] for r in results)
@@ -66,12 +81,33 @@ def counts(record):
         return total(c.get("usage", {}).get(name) for c in replies)
 
     searches = usage("searches")
-    capped = "contents" not in limits["first"] and searches is not None
+    first = limits["first"]
+    search_limit = None
+    if "contents" in first:
+        api = arms_v2.Google
+    elif "messages" in first:
+        api = arms_v2.Anthropic
+        uses = [c.get("usage", {}).get("searches") for c in replies]
+        if any(n is not None and n >= limits["searches"] for n in uses):
+            search_limit = True
+        elif None not in uses:
+            search_limit = False
+    else:
+        api = arms_v2.OpenAI
+        if searches is not None:
+            search_limit = searches >= limits["searches"]
+    last = calls[-1] if calls else {}
+    ended = None
+    if last.get("started") is not None and last.get("seconds") is not None:
+        ended = last["started"] + last["seconds"]
     cuts = ("max_tokens", "max_output_tokens", "MAX_TOKENS")
     return dict(
         model=record["model"],
         home=record["home"],
         condition=record["arm"],
+        started=calls[0].get("started") if calls else None,
+        ended=ended,
+        order=order,
         requests=len(calls),
         replies=len(replies),
         **{k: errors[k] for k in ("time", "rate", "server", "connection", "other")},
@@ -81,7 +117,7 @@ def counts(record):
         calculations=success,
         errors=len(log) - success - beyond,
         beyond=beyond,
-        repairs=sum(p.startswith(repair) for p in prompts),
+        repairs=repairs(calls, api, record.get("failed")),
         closing=limits["close"] in prompts,
         cut_off=sum(finishes[k] for k in cuts),
         refusals=finishes["refusal"] + finishes["content_filter"],
@@ -97,7 +133,7 @@ def counts(record):
         calculations_limit=success >= limits["calculations"],
         calls_limit=len(log) >= limits["calls"],
         replies_limit=len(replies) >= limits["requests"],
-        searches_limit=searches >= limits["searches"] if capped else None,
+        searches_limit=search_limit,
     )
 
 
@@ -105,7 +141,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--schedule", type=Path)
     args = parser.parse_args()
+    first = {}
+    if args.schedule:
+        study = json.loads(args.schedule.read_text())
+        first = {r["id"]: r["first"] for r in study["homes"]}
     writer = None
     outcomes = {}
     with args.out.open("w", newline="") as stream:
@@ -113,7 +154,10 @@ def main():
             if path.parent.parent.name == "probe":
                 continue
             record = json.loads(path.read_text())
-            row = counts(record) | {"mark": sources_v2.mark(record)["mark"]}
+            order = None
+            if args.schedule:
+                arm = first[record["home"]][record["model"]]
+                order = "first" if record["arm"] == arm else "second"
             folder = path.parent
             if folder.name == "records":
                 if folder not in outcomes:
@@ -125,7 +169,8 @@ def main():
                     }
                 key = record["home"], record["arm"]
                 if key in outcomes[folder]:
-                    row["failed"] = outcomes[folder][key]
+                    record["failed"] = outcomes[folder][key]
+            row = counts(record, order) | {"mark": sources_v2.mark(record)["mark"]}
             if writer is None:
                 writer = csv.DictWriter(stream, fieldnames=list(row))
                 writer.writeheader()

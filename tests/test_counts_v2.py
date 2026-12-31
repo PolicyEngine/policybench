@@ -7,6 +7,7 @@ import pytest
 from policybench import counts_v2
 from tests.test_arms_v2 import (
     CHAT,
+    CLAUDE,
     GPT,
     MODELS,
     answer,
@@ -59,3 +60,51 @@ def test_errors_and_limits(tmp_path, monkeypatch):
     with out.open() as stream:
         (saved,) = csv.DictReader(stream)
     assert saved["mark"] == "none" and saved["requests"] == "6"
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_repair_rounds(model):
+    row, _ = conversation(model, [reply(model, []), answer(model)])
+    assert counts_v2.counts(row)["repairs"] == 1
+    row, _ = conversation(model, [reply(model, text(model, {})), answer(model)])
+    calls = row["calls"]
+    error = dict(request=calls[-1]["request"], error="HTTP 429", reserved=1)
+    calls.insert(1, error)
+    assert counts_v2.counts(row)["repairs"] == 1
+    calls.pop()
+    row.update(done=False, failed="provider")
+    assert counts_v2.counts(row)["repairs"] == 1
+    row["failed"] = None
+    assert counts_v2.counts(row)["repairs"] == 0
+
+
+@pytest.mark.parametrize("model", [GPT, CLAUDE])
+def test_search_scope(model):
+    row, _ = conversation(model, [reply(model, [call(model, 1)]), answer(model)])
+    for request in row["calls"]:
+        request["usage"]["searches"] = 25
+    assert counts_v2.counts(row)["searches_limit"] is (model == GPT)
+    row["calls"][0]["usage"]["searches"] = 50
+    assert counts_v2.counts(row)["searches_limit"] is True
+
+
+@pytest.mark.parametrize("order", ["", "first", "second"])
+def test_pair_export(tmp_path, monkeypatch, order):
+    row, _ = conversation(GPT, [reply(GPT, []), answer(GPT)])
+    row["calls"][0]["started"] = 10
+    row["calls"][1].update(started=18, seconds=0.5)
+    (tmp_path / "v2-web-test.json").write_text(json.dumps(row))
+    out = tmp_path / "counts.csv"
+    argv = ["counts", str(tmp_path), "--out", str(out)]
+    if order:
+        schedule = tmp_path / "schedule"
+        first = row["arm"] if order == "first" else "web"
+        home = dict(id=row["home"], first={GPT: first})
+        schedule.write_text(json.dumps(dict(homes=[home])))
+        argv.extend(["--schedule", str(schedule)])
+    monkeypatch.setattr(sys, "argv", argv)
+    counts_v2.main()
+    with out.open() as stream:
+        (saved,) = csv.DictReader(stream)
+    assert saved["started"] == "10" and saved["ended"] == "18.5"
+    assert saved["order"] == order
