@@ -1,4 +1,9 @@
-"""Homes for which policyengine-us 2.276.19 cannot supply a reliable key."""
+"""Homes for which policyengine-us 2.276.19 can't give right answers.
+
+Each fault is one that a reader found and that the engine's maintainers have on their
+list, or a point where the engine follows another rule than the question states. When
+a newer engine is pinned, run one home for each before you take it out.
+"""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -143,11 +148,17 @@ def _ga(h, sim):
 
 
 def _tn(h, sim):
-    # Ordinary child standard of 133% plus the five-point MAGI disregard.
-    child = sim.calculate("is_older_child_for_medicaid", h.year)
+    # The ordinary limits, 142% for ages 1 to 5 and 133% for ages 6 to 18, with the
+    # five points that the income test disregards.
     income = sim.calculate("medicaid_income_level", h.year)
     covered = sim.calculate("is_medicaid_eligible", h.year)
-    return bool((covered & child & (income > 1.38)).any())
+    return any(
+        bool((covered & sim.calculate(name, h.year) & (income > limit)).any())
+        for name, limit in (
+            ("is_young_child_for_medicaid", 1.47),
+            ("is_older_child_for_medicaid", 1.38),
+        )
+    )
 
 
 def _ny(h, sim):
@@ -178,6 +189,45 @@ def _ar(h, sim):
         name = f"ar_income_tax_before_non_refundable_credits_{method}"
         exact.set_input(name, h.year, tax)
     return _tax_changes(h, sim, exact, "ar")
+
+
+def _cash_aid(h, sim):
+    return bool(sim.calculate("tanf", h.year).any())
+
+
+def _hi_utilities(h, sim):
+    for month in range(1, 13):
+        period = f"{h.year}-{month:02}"
+        kind = sim.calculate("snap_utility_allowance_type", period).decode_to_str()
+        passes = [
+            sim.calculate(name, period).any()
+            for name in (
+                "meets_snap_gross_income_test",
+                "meets_snap_categorical_eligibility",
+            )
+        ]
+        if (kind == "SUA").any() and any(passes):
+            return True
+    return False
+
+
+def _uneven_cash_aid(h, sim):
+    from policyengine_us.variables.gov.hhs.tanf.cash import tanf_if_takes_up
+
+    variables = sim.tax_benefit_system.variables
+    (name,) = (
+        name
+        for name in tanf_if_takes_up.STATE_TANF_VARIABLES
+        if name.startswith(f"{h.state.lower()}_")
+    )
+    if variables[name].definition_period != "month" or not _cash_aid(h, sim):
+        return False
+    grants = [
+        float(sim.calculate(name, f"{h.year}-{month:02}").sum())
+        for month in range(1, 13)
+    ]
+    uneven = max(grants) - min(grants) > 0.005
+    return uneven and bool(sim.calculate("snap", h.year).any())
 
 
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
@@ -212,7 +262,7 @@ FAULTS = (
     ),
     Fault(
         "private_school_meals",
-        tuple("AR AZ CA CO DE HI MI NC OR RI SC SD UT WA".split()),
+        tuple("AR AZ CA CO DC DE HI MI NC OR RI SC SD UT WA".split()),
         "A private pupil gets a meal benefit reserved for public schools.",
         "usda/school_meals/school_meal_tier.py",
         _meals,
@@ -227,8 +277,8 @@ FAULTS = (
     Fault(
         "tn_tenncare",
         ("TN",),
-        "The higher limit assumes a child had Medicaid before.",
-        "parameters/gov/hhs/medicaid/eligibility/categories/older_child/income_limit.yaml",
+        "The higher limit is only for a child who loses Medicaid.",
+        "parameters/gov/hhs/medicaid/eligibility/categories/*_child/income_limit.yaml",
         _tn,
     ),
     Fault(
@@ -241,9 +291,44 @@ FAULTS = (
     Fault(
         "ar_regular_income_tax",
         ("AR",),
-        "Tax on the middle of an income band differs from tax on actual income.",
+        "The engine follows the printed tax table, and the question the brackets.",
         "states/ar/tax/income/ar_income_tax_helpers.py",
         _ar,
+    ),
+    Fault(
+        "ca_tanf_october",
+        ("CA",),
+        "The increase of cash aid in October 2026 doesn't count.",
+        "states/ca/cdss/tanf/cash/eligibility/ca_tanf_maximum_payment.py",
+        _cash_aid,
+    ),
+    Fault(
+        "hi_tanf_first_months",
+        ("HI",),
+        "Cash aid is cut from the first month, not after two.",
+        "states/hi/dhs/tanf/hi_tanf_maximum_benefit.py",
+        _cash_aid,
+    ),
+    Fault(
+        "hi_snap_heating_cooling",
+        ("HI",),
+        "Heat or cooling selects an allowance of $0 and drops the one for power.",
+        "usda/snap/income/deductions/shelter/snap_utility_allowance_type.py",
+        _hi_utilities,
+    ),
+    Fault(
+        "mn_mfip_food_part",
+        ("MN",),
+        "Families with cash aid get its food part in place of SNAP.",
+        "states/mn/dcyf/mfip/mn_mfip.py",
+        _cash_aid,
+    ),
+    Fault(
+        "snap_uneven_cash_aid",
+        (),
+        "SNAP takes a twelfth of the year's cash aid and not each month's.",
+        "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
+        _uneven_cash_aid,
     ),
 )
 

@@ -6,7 +6,7 @@ import sys
 import pytest
 
 from policybench.answers_v2 import KnownFault, key
-from policybench.engine_situation_v2 import situation
+from policybench.engine_situation_v2 import published_system, situation
 from policybench.household_facts_v2 import engine_inputs
 from policybench.known_faults_v2 import found
 from tests.test_question_v2 import (
@@ -35,6 +35,10 @@ def places(monkeypatch):
         "TN": ("47157", "48000", "38103"),
         "AR": ("05119", "41000", "72201"),
         "SD": ("46099", "59020", "57104"),
+        "CA": ("06037", "44000", "90012"),
+        "DC": ("11001", "50000", "20001"),
+        "HI": ("15003", "71550", "96813"),
+        "IL": ("17031", "14000", "60601"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -56,9 +60,10 @@ def renter(state, wages, *children, included=False, **facts):
 
 def checked(h, *faults):
     from policyengine_us import Simulation
-    from policyengine_us.system import system
 
-    sim = Simulation(situation=situation(h, engine_inputs(h), system.variables))
+    system = published_system()
+    data = situation(h, engine_inputs(h), system.variables)
+    sim = Simulation(situation=data, tax_benefit_system=system)
     assert found(h, sim) == list(faults)
     return sim
 
@@ -118,6 +123,9 @@ def test_private_school_meals():
     checked(renter("CO", 80000, PRIVATE, PUPIL))
     checked(renter("CO", 20000, PRIVATE))
     checked(parent_and_child())
+    # Free breakfast in the District is for its public and charter schools.
+    checked(renter("DC", 80000, PRIVATE), "private_school_meals")
+    checked(renter("DC", 80000, PUPIL))
 
 
 def test_december_copay():
@@ -143,6 +151,13 @@ def test_tn_tenncare():
     assert sim.calculate("is_medicaid_eligible", 2026)[1]
     assert 21640 * (1.33 + 0.05) < 38000 <= 21640 * 2.16
     checked(renter("TN", 24000, PUPIL))
+
+
+@pytest.mark.parametrize("wages,faults", [(31000, []), (33000, ["tn_tenncare"])])
+def test_tn_tenncare_before_school(wages, faults):
+    # Medicaid.gov has 142% for ages 1 to 5.
+    assert 31000 < 21640 * (1.42 + 0.05) < 33000
+    checked(renter("TN", wages, dict(age=3, relation="child")), *faults)
 
 
 def test_ny_tanf():
@@ -187,3 +202,47 @@ def test_public_sibling_keeps_free_but_private_pupil_gets_reduced():
     assert sim.calculate("free_school_meals", 2026)[0] > 0
     assert sim.calculate("reduced_price_school_meals", 2026)[0] == 0
     assert 27320 * 1.30 < 49000 <= 27320 * 1.85
+
+
+def test_ca_tanf_october():
+    h = renter("CA", 0, PUPIL)
+    sim = checked(h, "ca_tanf_october")
+    payment = published_system().parameters.gov.states.ca.cdss.tanf.cash.monthly_payment
+    before, after = (
+        payment(f"2026-{month}-01").region1["non_exempt"][2] for month in ("09", "10")
+    )
+    assert (before, after) == (930, 947)
+    assert sim.calculate("tanf", 2026)[0] == 12 * before != 9 * before + 3 * after
+    checked(renter("CA", 90000, PUPIL))
+
+
+def test_hi_tanf_first_months():
+    sim = checked(
+        renter("HI", 0, PUPIL), "hi_tanf_first_months", "hi_snap_heating_cooling"
+    )
+    january, december = (
+        sim.calculate("hi_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    )
+    assert january == december > 0
+
+
+def test_hi_snap_heating_cooling():
+    sim = checked(renter("HI", 36000, PUPIL), "hi_snap_heating_cooling")
+    assert sim.calculate("snap_utility_allowance", "2026-12")[0] == 0
+    checked(renter("HI", 150000, PUPIL))
+
+
+def test_mn_mfip_food_part():
+    names = "mn_mfip_food_part", "snap_uneven_cash_aid"
+    sim = checked(renter("MN", 0, PUPIL), *names)
+    assert sim.calculate("tanf", 2026)[0] > 0 < sim.calculate("snap", 2026)[0]
+    checked(renter("MN", 90000, PUPIL))
+
+
+def test_snap_uneven_cash_aid():
+    sim = checked(renter("IL", 0, PUPIL), "snap_uneven_cash_aid")
+    months = "2026-09", "2026-10"
+    grants = [sim.calculate("il_tanf", month)[0] for month in months]
+    counted = [sim.calculate("snap_unearned_income", month)[0] for month in months]
+    assert grants[0] < counted[0] == counted[1] < grants[1]
+    checked(renter("IL", 90000, PUPIL))
