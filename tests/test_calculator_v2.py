@@ -425,6 +425,7 @@ def test_places_that_are_hard_to_name():
         h, _, _ = read(data | alaska | dict(city=city))
         assert unit_facts(h, "household")[()]["place_fips"] == "81920"
     assert "mean austin?" in " ".join(errors(city="Austinn"))
+    assert errors(city=None) == ["Give the city, or none if the question names none."]
     del data["county"]
     west = dict(state="CA", city="San Francisco", zip_code="94102")
     assert errors(**west) == ["Give the county."]
@@ -454,10 +455,17 @@ def test_words_of_the_form():
         assert words in person[key]["description"]
     data = deepcopy(PRINTED["parent_and_child"])
     data["people"][1]["relation"] = "spouse"
-    message = " ".join(calculate(data)["error"])
-    assert "married" in message
+    parent, child = (person["name"] for person in data["people"])
+    wrong = deepcopy(PRINTED["parent_and_child"])
+    # The form wants the claimed person first.
+    wrong["claimed"] = [[parent, child], [parent, child]]
+    wrong["parents"] = [[parent, parent]]
+    messages = [" ".join(calculate(d)["error"]) for d in (data, wrong)]
+    assert "married" in messages[0]
+    assert f"{parent} claimed by {child} repeats" in messages[1]
+    assert f"{parent} parents {parent}" in messages[1]
     for word in ("married_to", "dependent_of", "parent_of", "_fips"):
-        assert word not in message
+        assert word not in " ".join(messages)
 
 
 def test_a_result_that_is_no_number(monkeypatch):

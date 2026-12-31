@@ -185,6 +185,8 @@ _WORDS = {
     "county_fips": "county",
     "place_fips": "city",
     "married_to": "married",
+    # Between two names, the claimed person comes first.
+    " dependent_of p": " claimed by p",
     "dependent_of": "claimed",
     "parent_of": "parents",
     " conflicts with being on Medicare": " is needed at 65 or after 24 months of "
@@ -223,7 +225,9 @@ def _location(data, errors):
                 city[_key(label)] = code[2:]
     town = data.get("city")
     place = city.get(_key(town)) if isinstance(town, str) else None
-    if not place:
+    if town is None:
+        errors.append("Give the city, or none if the question names none.")
+    elif not place:
         near = _key(town) if isinstance(town, str) else town
         errors.append(_unknown("city", near, city))
     area = data.get("county")
@@ -237,7 +241,9 @@ def _location(data, errors):
         if not code:
             code = county.get(region.name.casefold())
     if not code and area is None:
-        errors.append("Give the county.")
+        # A wrong name can be that of a city that is no part of a county.
+        if place:
+            errors.append("Give the county.")
     elif not code:
         options = set(county) | {k.removesuffix(" county") for k in county}
         near = _key(area) if isinstance(area, str) else area
