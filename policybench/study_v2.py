@@ -228,6 +228,9 @@ def run(
         latest[job] = event
         if state == "waiting":
             waits[job] += 1
+        if state == "waiting" or (
+            state == "failed" and event["reason"] in ("time", "provider")
+        ):
             streak.add(job)
             if len(streak) == 3:
                 paused = event["time"]

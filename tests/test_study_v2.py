@@ -266,3 +266,22 @@ def test_probe_name(args):
     with pytest.raises(ValueError, match="probe0"):
         study.run(**args, send=send)
     assert len(log(args)) == 3
+
+
+def test_failed_conversations_pause(args):
+    send = Mock(side_effect=[TimeoutError] * 6 + [answer(GPT)] * 2)
+    study.run(**args, send=send)
+    events = log(args)
+    assert [e["reason"] for e in events[1:6:2]] == ["time"] * 3
+    assert events[6]["probe"] and events[6]["time"] == 900
+
+
+def test_provider_failure_pause(args):
+    study.run(**args, send=Mock(), stop_after=0)
+    path = args["out"] / GPT / "events.jsonl"
+    home = json.loads(args["schedule"].read_text())["homes"][0]["id"]
+    for arm in study.ARMS:
+        event = dict(home=home, arm=arm, state="failed", spent=0, time=0)
+        study.append(path, dict(event, reason="provider"))
+    study.run(**args, send=Mock(side_effect=[ConnectionError] + [answer(GPT)] * 3))
+    assert log(args)[3]["probe"]
