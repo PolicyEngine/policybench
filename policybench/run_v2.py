@@ -1,6 +1,7 @@
 """Give each model a process, folder and limit. One lock serializes its homes."""
 
 import argparse
+import errno
 import fcntl
 import hashlib
 import json
@@ -12,7 +13,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
-from functools import partial
+from functools import cache, partial, wraps
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
@@ -91,7 +92,8 @@ def _message(raw):
 
 
 def _cells(text):
-    decoder = json.JSONDecoder(object_pairs_hook=tuple)
+    # Models put line breaks inside an explanation.
+    decoder = json.JSONDecoder(object_pairs_hook=tuple, strict=False)
     pos = 0
     while (start := text.find("{", pos)) >= 0:
         pos = start + 1
@@ -99,7 +101,7 @@ def _cells(text):
             try:
                 key = json.loads(match[1])
                 cell, pos = decoder.raw_decode(text, match.end())
-            except ValueError:
+            except (ValueError, RecursionError):
                 return  # Never restart inside an unfinished cell.
             if isinstance(cell, tuple):
                 words = dict(cell).get("explanation")
@@ -183,8 +185,15 @@ def maximum(req):
     return max(prices) * _tier(mid, tokens)
 
 
+# config.MODEL_PRICES keeps the rates of the days when the first version ran. Google
+# has doubled these since, or does on 1 January 2027
+# (https://ai.google.dev/gemini-api/docs/pricing, read on 31 December 2026).
+DOUBLED = ("gemini-4-argon", "gemini-4-carbon", "gemini-3.7-flash", "gemini-3.8-flash")
+
+
 def _tier(mid, tokens):
-    return 2 if mid.split("/")[-1] == "grok-4.7" and tokens > 200_000 else 1
+    name = mid.split("/")[-1]
+    return 2 if name in DOUBLED or (name == "grok-4.7" and tokens > 200_000) else 1
 
 
 def _safe(value):
@@ -214,9 +223,30 @@ def _safe(value):
     return redact(clean(value))
 
 
+@cache
+def _keep_gemini_names():
+    """litellm puts the requested name on a reply. Keep the one that Google gives, or
+    another model could answer without anybody noticing."""
+    from litellm.llms.vertex_ai.gemini.vertex_and_google_ai_studio_gemini import (
+        VertexGeminiConfig,
+    )
+
+    name = "_transform_google_generate_content_to_openai_model_response"
+    inner = getattr(VertexGeminiConfig, name)
+
+    @wraps(inner)
+    def transform(self, completion_response, *args, **kwargs):
+        reply = inner(self, completion_response, *args, **kwargs)
+        reply.model = completion_response.get("modelVersion") or reply.model
+        return reply
+
+    setattr(VertexGeminiConfig, name, transform)
+
+
 def _send(**req):
     from . import eval_no_tools as v1
 
+    _keep_gemini_names()
     fn = v1.responses if "input" in req else v1.completion
     cache = v1.litellm.cache
     try:
@@ -246,6 +276,8 @@ def _attempt(req, send, calls, remaining, save):
         call.update(error=type(exc).__name__, retry=retry)
         if isinstance(exc, (TimeoutError, v1.litellm.Timeout)):
             call.update(error="unknown", retry=False)
+        elif getattr(exc, "status_code", None) in (401, 403, 404):
+            call["refused"] = True  # A wrong key or name. Nothing ran.
     else:
         try:
             call["cache_hit"] = v1._response_cache_hit(raw)
@@ -280,8 +312,13 @@ def _account(call):
 
     raw, req = call["raw"], call["request"]
     try:
-        usage = raw.get("usage", {}).copy()
+        usage = (raw.get("usage") or {}).copy()
         _validate(usage)
+        prompt, written = usage.get("prompt_tokens"), usage.get("completion_tokens")
+        if "gemini" in req["model"] and prompt and written is not None:
+            # In a filtered reply only the total has the thinking tokens.
+            written = max(written, (usage.get("total_tokens") or 0) - prompt)
+            usage["completion_tokens"] = written
         for chat, native in (("prompt", "input"), ("completion", "output")):
             if usage.get(chat + "_tokens") == 0:
                 usage.setdefault(native + "_tokens", 0)
@@ -294,6 +331,9 @@ def _account(call):
             _validate({"cost": cost})
             meta["reconstructed_cost_usd"] = cost
             meta["total_cost_usd"] = max(cost, usage.get("cost") or 0)
+        if not meta["prompt_tokens"]:
+            # litellm writes zeros where a reply has no usage.
+            meta["total_cost_usd"] = usage.get("cost") or None
         call["finish"] = _finish(raw, req)
         call["usage"] = meta
         call["answered_by"] = raw.get("model")
@@ -304,20 +344,18 @@ def _account(call):
 
 
 def _charge(call):
+    if call.get("refused"):
+        return 0
     cost = call.get("usage", {}).get("total_cost_usd")
     return call["reserved"] if cost is None else cost
 
 
-def _name(name):
-    return re.sub(r"(-latest|-\d{4}-?\d\d-?\d\d)+$", "", name.lower().split("/")[-1])
-
-
-# Retired IDs whose documented redirects actually answered (config.MODELS).
-REDIRECTS = {
-    "gemini-3.5-flash": "gemini-3.6-flash",
-    "gemini-3.7-flash": "gemini-3.8-flash",
-    "deepseek-v4-flash": "deepseek-flash",
-}
+def same_model(answered, requested):
+    """Whether a reply names the model that was asked. It may add a date or "latest"
+    to a name without one."""
+    name, mid = (n.lower().split("/")[-1] for n in (answered, requested))
+    mid = mid.removesuffix("-latest")
+    return mid in (name, re.sub(r"(-latest|-\d{4}-?\d\d-?\d\d)+$", "", name))
 
 
 def _drive(question, record, send, remaining, save, again=False, accept_name=()):
@@ -365,9 +403,8 @@ def _drive(question, record, send, remaining, save, again=False, accept_name=())
         raw = call["raw"]
         if call.get("cache_hit") or v1._response_cache_hit(raw):
             raise RuntimeError("Unexpected cached reply")
-        name, mid = call["answered_by"], _name(req["model"])
-        allowed = (mid, REDIRECTS.get(mid))
-        if name and name not in accept_name and _name(name) not in allowed:
+        name = call["answered_by"]
+        if not (not name or name in accept_name or same_model(name, req["model"])):
             record["spent"] = round(math.fsum(map(_charge, calls)), 12)
             save()
             raise ValueError(f"Requested {req['model']}, answered by {name}")
@@ -386,7 +423,8 @@ def _drive(question, record, send, remaining, save, again=False, accept_name=())
         done="failed" not in record,
         spent=round(math.fsum(map(_charge, calls)), 12),
         includes_reserves=any(
-            c.get("usage", {}).get("total_cost_usd") is None for c in calls
+            not c.get("refused") and c.get("usage", {}).get("total_cost_usd") is None
+            for c in calls
         ),
     )
     save()
@@ -430,9 +468,17 @@ def _save(path, record, directory):
     data = json.dumps(record, allow_nan=False)
     try:
         temporary.write_text(data)
-    except OSError:
-        temporary.write_text(data)  # One last chance after a short write.
-        raise
+    except OSError as error:
+        # A paid reply exists only here until there is room for it.
+        while True:
+            try:
+                temporary.write_text(data)
+                raise error
+            except OSError as again:
+                if again is error or again.errno not in (errno.ENOSPC, errno.EDQUOT):
+                    raise
+            print("No room to save a reply. Free some disk space.", flush=True)
+            time.sleep(60)
     with temporary.open() as stream:
         os.fsync(stream.fileno())
     temporary.replace(path)
@@ -471,6 +517,8 @@ def run(questions, models, folder, send, limit, again=False, accept_name=()):
         fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         records = {}
         for path in folder.iterdir():
+            if path.name == ".DS_Store":
+                continue  # macOS writes one when somebody opens the folder.
             pattern = r"v2-[a-f0-9]{64}\.(json|pending(\.broken\d+)?)"
             valid = re.fullmatch(pattern, path.name)
             if path.is_symlink() or not path.is_file() or not valid:

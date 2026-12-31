@@ -431,6 +431,33 @@ def test_v2_disk_full(stage, tmp_path, monkeypatch):
     assert row["answers"] == ALL and send.call_count == 1
 
 
+def test_v2_disk_stays_full(tmp_path, monkeypatch):
+    """The reply is written when there is room again, and nobody pays twice."""
+    original = runner.Path.write_text
+    send = Mock(return_value=chat(ALL))
+    waits = []
+
+    def fault(self, *args, **kwargs):
+        if send.called and len(waits) < 3:
+            raise OSError(28, "disk full")
+        return original(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner.Path, "write_text", fault)
+        patch.setattr(runner.time, "sleep", waits.append)
+        with pytest.raises(OSError, match="disk full"):
+            runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert waits == [60] * 3
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, send, 100)
+    assert row["done"] and row["answers"] == ALL and send.call_count == 1
+
+
+def test_v2_finder(tmp_path):
+    (tmp_path / ".DS_Store").write_text("")
+    (row,) = runner.run([QUESTION], [CHAT], tmp_path, Mock(return_value=chat(ALL)), 100)
+    assert row["done"]
+
+
 def test_v2_broken(tmp_path):
     send = Mock(return_value=chat(ALL))
     runner.run([QUESTION], [CHAT], tmp_path, send, 100)
@@ -466,6 +493,18 @@ def test_v2_boundaries():
     assert runner.read("{oops " + json.dumps(data)[:-1] + ', "third": {') == data
 
 
+def test_v2_line_break():
+    text = '{"snap": {"explanation": "one\ntwo", "value": 12}, "ssi": {"value": 4}}'
+    found = runner.read(text)
+    assert found["snap"] == {"value": 12, "explanation": "one\ntwo"}
+    assert found["ssi"]["value"] == 4
+
+
+def test_v2_nested():
+    deep = '{"snap": {"value": 1}, "ssi": ' + '{"a":' * 20_000
+    assert set(runner.read(deep)) == {"snap"}
+
+
 def test_v2_alias(tmp_path):
     alias = "gemini/" + CHAT
     send = Mock(return_value=chat(ALL))
@@ -482,6 +521,76 @@ def test_v2_alias(tmp_path):
 def test_v2_higher(cost, expected):
     raw = chat(ALL) | {"usage": USAGE | {"cost": cost}}
     assert runner.ask(QUESTION, CHAT, Mock(return_value=raw))["spent"] == expected
+
+
+@pytest.mark.parametrize("model", ["kimi-k3", "grok-4.7", "deepseek-v4.1-flash"])
+def test_v2_zeros_for_no_usage(model):
+    """litellm writes zeros there, and a prompt never has none."""
+    usage = dict(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+    row = runner.ask(QUESTION, model, Mock(return_value=chat(ALL) | {"usage": usage}))
+    assert row["done"] and row["includes_reserves"]
+    assert row["spent"] == round(row["calls"][0]["reserved"], 12) > 0
+
+
+def test_v2_null_usage():
+    row = runner.ask(QUESTION, CHAT, Mock(return_value=chat(ALL) | {"usage": None}))
+    assert row["done"] and row["answers"] == ALL and row["includes_reserves"]
+
+
+def test_v2_thinking_in_a_filtered_reply():
+    usage = dict(prompt_tokens=1000, completion_tokens=0, total_tokens=66_000)
+    raw = chat({}) | {"usage": usage}
+    row = runner.ask(QUESTION, "gemini-4-neon", Mock(return_value=raw))
+    first = row["calls"][0]["usage"]["total_cost_usd"]
+    assert first == pytest.approx((1000 * 3 + 65_000 * 15) / 1e6)
+
+
+@pytest.mark.parametrize(
+    "model, rate",
+    [("gemini-4-carbon", 20), ("gemini-4-argon", 20), ("gemini-3.8-flash", 7.5)]
+    + [("gemini-4-neon", 15)],
+)
+def test_v2_gemini_prices(model, rate):
+    """https://ai.google.dev/gemini-api/docs/pricing, for January 2027."""
+    usage = dict(prompt_tokens=9000, completion_tokens=20_000, total_tokens=29_000)
+    row = runner.ask(QUESTION, model, Mock(return_value=chat(ALL) | {"usage": usage}))
+    assert row["spent"] == pytest.approx((9000 * rate / 5 + 20_000 * rate) / 1e6)
+    budget = completion_budget_from_kwargs(row["request"])
+    assert row["calls"][0]["reserved"] > budget * rate / 1e6
+
+
+@pytest.mark.parametrize("status, spent", [(401, 0), (403, 0), (404, 0), (400, 1)])
+def test_v2_refused(status, spent):
+    error = ValueError()
+    error.status_code = status
+    row = runner.ask(QUESTION, CHAT, Mock(side_effect=error))
+    assert row["failed"] and not row["done"]
+    assert row["spent"] == round(row["calls"][0]["reserved"] * spent, 12)
+    assert row["includes_reserves"] == bool(spent)
+
+
+@pytest.mark.parametrize("version", ["gemini-somebody-else", None])
+def test_v2_name_from_google(version):
+    from litellm import ModelResponse
+    from litellm.llms.vertex_ai.gemini.vertex_and_google_ai_studio_gemini import (
+        VertexGeminiConfig,
+    )
+
+    runner._keep_gemini_names()
+    runner._keep_gemini_names()
+    answer = {"content": {"role": "model", "parts": [{"text": "{}"}]}}
+    counts = dict(promptTokenCount=9, candidatesTokenCount=1, totalTokenCount=10)
+    raw = dict(candidates=[answer | {"finishReason": "STOP"}], usageMetadata=counts)
+    raw |= {"modelVersion": version} if version else {}
+    config = VertexGeminiConfig()
+    reply = config._transform_google_generate_content_to_openai_model_response(
+        completion_response=raw,
+        model_response=ModelResponse(),
+        model=CHAT,
+        logging_obj=Mock(optional_params={}),
+        raw_response=Mock(headers={}),
+    )
+    assert reply.model == (version or CHAT)
 
 
 @pytest.mark.parametrize("tokens,factor", [(200_000, 1), (200_001, 2)])
@@ -590,10 +699,19 @@ def test_v2_repr(tmp_path):
     assert row["calls"][0]["raw"] == repr(raw)
 
 
-def test_v2_known_redirect():
-    raw = chat(ALL) | {"model": CHAT}
-    row = runner.ask(QUESTION, "gemini-3.5-flash", Mock(return_value=raw))
-    assert row["calls"][0]["answered_by"] == CHAT
+@pytest.mark.parametrize(
+    "answered, requested, same",
+    [
+        ("gpt-6.3-astra-2026-12-01", "openai/gpt-6.3-astra", True),
+        ("claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001", True),
+        ("claude-haiku-4-5-20260901", "claude-haiku-4-5-20251001", False),
+        ("grok-4.7", "xai/grok-4.7-latest", True),
+        ("gemini-3.6-flash", "gemini-3.5-flash", False),
+        ("deepseek-flash", "deepseek-v4-flash", False),
+    ],
+)
+def test_v2_same_model(answered, requested, same):
+    assert runner.same_model(answered, requested) == same
 
 
 def test_v2_stale_pending(tmp_path):
