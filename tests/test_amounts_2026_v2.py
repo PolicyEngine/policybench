@@ -245,11 +245,13 @@ def test_illinois_cash_aid():
     assert key(h, NAMES, strict=False)["snap"] == pytest.approx(2151, abs=1)
 
 
-@pytest.mark.parametrize(("state", "wages"), [("CO", 19200), ("UT", 15100)])
-def test_a_rebate_that_follows_prices(state, wages):
+@pytest.mark.parametrize(("state", "pension"), [("CO", 19200), ("UT", 15100)])
+def test_a_rebate_that_follows_prices(state, pension):
     """Colorado's limit for 2025 is $19,094. Utah pays more below $15,034."""
+    person = dict(age=70, pre_subsidy_rent=9600, medicare_part_b_premium=2434.80)
+    person["taxable_private_pension_income"] = pension
     with pytest.raises(Projected, match="state_refundable_credits"):
-        key(renter(state, wages, 0, age=70, medicare_part_b_premium=2434.80), NAMES)
+        key(whole(state, RENT | POWER, person), NAMES)
 
 
 # Programs that no question asks about, and what employers pay.
@@ -308,14 +310,14 @@ def test_amounts_that_nobody_projects():
             continue
         if p.name.startswith(NOT_ASKED) or NOT_ASKED_WORDS & set(p.name.split(".")):
             continue
-        # A row covers the whole of a scale, a table or a program. One with an address
-        # is for one state, so it covers no table by state.
+        # A row covers the whole of a scale, a table or a program. One with a state's
+        # page covers no table by state.
         parts = re.split(r"(?=[.\[])", p.name)
         names = ("".join(parts[:n]) for n in range(len(parts), 0, -1))
         row = next((name for name in names if name in reasons), None)
-        rest = p.name[len(row or "") :]
-        by_state = re.match(r"\.[A-Z]{2}\b", rest) and "https://" in reasons[row]
-        if row is None or by_state:
+        rest, reason = p.name[len(row or "") :], reasons.get(row, "")
+        page = "https://" in reason and "usda.gov" not in reason
+        if row is None or (page and re.match(r"\.[A-Z]{2}\b", rest)):
             unknown.append(f"{p.name} {value} since {last}")
         seen.add(row)
     assert not unknown
