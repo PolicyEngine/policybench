@@ -71,12 +71,16 @@ def renter(state, wages, *children, included=False, paid=0, **facts):
     )
 
 
-def checked(h, *faults):
+def simulated(h):
     from policyengine_us import Simulation
 
     system = published_system()
     data = situation(h, engine_inputs(h), system.variables)
-    sim = Simulation(situation=data, tax_benefit_system=system)
+    return Simulation(situation=data, tax_benefit_system=system)
+
+
+def checked(h, *faults):
+    sim = simulated(h)
     assert found(h, sim) == list(faults)
     return sim
 
@@ -507,6 +511,20 @@ def test_a_baby_of_a_mother_with_medicaid(wages, faults):
     h = whole("CO", RENT | POWER, mother | dict(pre_subsidy_rent=15000), baby, **PARENT)
     sim = checked(h, *faults)
     assert list(sim.calculate("is_medicaid_eligible", 2026)) == [True, not faults]
+
+
+@pytest.mark.parametrize(
+    "state, parent, wages, missed",
+    [("AR", "mother", 38000, True), ("AR", "mother", 60000, False)]
+    + [("TX", "father", 50000, True), ("TX", "father", 20000, False)],
+)
+def test_a_baby_whose_mother_may_have_had_medicaid(state, parent, wages, missed):
+    """For the engine a mother in Arkansas stops being one after 60 days, and it knows
+    nothing about a mother who lives elsewhere."""
+    adult = dict(age=29, is_female=parent == "mother", employment_income=wages, **JOB)
+    baby = dict(relation="child", age=0)
+    h = whole(state, RENT | POWER, adult | dict(pre_subsidy_rent=15000), baby, **PARENT)
+    assert ("newborn" in found(h, simulated(h))) == missed
 
 
 def test_tanf_after_the_first_month():

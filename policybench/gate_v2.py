@@ -34,7 +34,8 @@ TABLE = (
 )
 # From the states' own lists for 2025 or 2026: Alabama's Schedule OC, Ohio's Schedule of
 # Credits, New Mexico's PIT-CR, Oklahoma's Schedule 511-C, Michigan's MI-1040 lines 18
-# and 19, Kentucky's Form 740 line 31. North Dakota and New Hampshire have none.
+# and 19, Kentucky's Form 740 line 31. North Dakota and New Hampshire have none. The
+# real homes are drawn only after a second look at every state's list.
 LISTED = (
     "The engine doesn't work these out. Each one on the state's list needs a cost, a "
     "gift, an investment, a certificate or a status that the text doesn't mention."
@@ -293,7 +294,8 @@ LATE = {
 }
 
 
-# A state's own adjustments of income, for transactions that no home has.
+# A state's own adjustments of income, for transactions that no home should have. The
+# real homes are drawn only after every state's own list was compared with the text.
 ADJUSTMENTS = ("_other_additions", "_other_subtractions")
 # Without local sales taxes, so that the state's rate is the whole rate.
 ONE_RATE = "CT DC DE IN KY MA MD ME MI MT NH NJ OR RI".split()
@@ -598,14 +600,14 @@ def outside_rate(h):
     """The sales tax rate outside every place, where these homes are.
 
     With the county alone the engine takes the county's average rate. Without local
-    rates of its own it takes the state's, and others show whether it matters. No place
-    in the country has more than 13%.
+    rates of its own it takes the state's, and others show whether it matters. The
+    highest one is meant to be more than any place has.
     """
     from policyengine_us.tools.local_sales_tax_rates import locality_sales_tax_rates
 
     outside = locality_sales_tax_rates(h.year).outside_places
     county = h.facts["household", (), "county_fips"].value
-    return (float(outside[county]),) if county in outside.index else (0.05, 0.10, 0.13)
+    return (float(outside[county]),) if county in outside.index else (0.05, 0.10, 0.15)
 
 
 def covered(h, name) -> bool:
