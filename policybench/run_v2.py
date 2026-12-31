@@ -9,12 +9,14 @@ import math
 import os
 import re
 import time
+from contextlib import suppress
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
 from functools import cache, partial, wraps
 from importlib.metadata import version
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -192,7 +194,10 @@ DOUBLED = ("gemini-4-argon", "gemini-4-carbon", "gemini-3.7-flash", "gemini-3.8-
 
 
 def _tier(mid, tokens):
+    """How many times the listed price a request costs."""
     name = mid.split("/")[-1]
+    if name == "claude-haiku-5-5" and tokens > 100_000:
+        return 5
     return 2 if name in DOUBLED or (name == "grok-4.7" and tokens > 200_000) else 1
 
 
@@ -262,10 +267,11 @@ REFUSED = (401, 403, 404, 429)
 
 def passing_failure(raw):
     """Whether OpenAI says within a reply that it failed, for a reason that passes."""
-    if not isinstance(raw, dict) or raw.get("status") != "failed":
-        return False
-    code = (raw.get("error") or {}).get("code")
-    return code in ("server_error", "rate_limit_exceeded")
+    error = raw.get("error") if isinstance(raw, dict) else None
+    return isinstance(error, dict) and (
+        raw.get("status") == "failed"
+        and error.get("code") in ("server_error", "rate_limit_exceeded")
+    )
 
 
 def _attempt(req, send, calls, remaining, save):
@@ -288,8 +294,13 @@ def _attempt(req, send, calls, remaining, save):
         call.update(error=type(exc).__name__, retry=retry)
         if isinstance(exc, (TimeoutError, v1.litellm.Timeout)):
             call.update(error="unknown", retry=False)
-        elif getattr(exc, "status_code", None) in REFUSED:
-            call["refused"] = True
+        else:
+            # litellm also calls it a rate limit if the text of a broken reply has
+            # those words. The error behind it has the real status.
+            both = (getattr(e, "status_code", None) for e in (exc, exc.__context__))
+            codes = {code for code in both if code}
+            if codes and codes.issubset(REFUSED):
+                call["refused"] = True
     else:
         try:
             call["cache_hit"] = v1._response_cache_hit(raw)
@@ -346,6 +357,7 @@ def _account(call):
         if not meta["prompt_tokens"]:
             # litellm writes zeros where a reply has no usage.
             meta["total_cost_usd"] = usage.get("cost") or None
+        meta["estimated_cost_usd"] = meta["total_cost_usd"]
         call["finish"] = _finish(raw, req)
         if passing_failure(raw):
             call.update(finish="failed", retry=True)
@@ -400,7 +412,7 @@ def _drive(question, record, send, remaining, save, again=False, accept_name=())
             if "raw" in call:
                 if fresh:
                     _account(call)
-                if call["finish"] not in ("failed", "unreadable reply"):
+                if call["finish"] != "unreadable reply" and not call.get("retry"):
                     break
             remaining -= _charge(call)
             error = call.get("error", call.get("finish", "unknown"))
@@ -510,18 +522,17 @@ def _digest(value):
 def _save(path, record, directory):
     temporary = path.with_suffix(".pending")
     data = json.dumps(record, allow_nan=False)
-    try:
-        temporary.write_text(data)
-    except OSError as error:
-        # A paid reply exists only here until there is room for it.
-        while True:
-            try:
-                temporary.write_text(data)
-                raise error
-            except OSError as again:
-                if again is error or again.errno not in (errno.ENOSPC, errno.EDQUOT):
-                    raise
-            print("No room to save a reply. Free some disk space.", flush=True)
+    for failures in count():
+        try:
+            temporary.write_text(data)
+            break
+        except OSError as error:
+            if failures and error.errno not in (errno.ENOSPC, errno.EDQUOT):
+                raise
+        if failures:
+            # A paid reply exists only here until there is room for it.
+            with suppress(OSError):  # The log may be on the full disk too.
+                print("No room to save a reply. Free some disk space.", flush=True)
             time.sleep(60)
     with temporary.open() as stream:
         os.fsync(stream.fileno())
