@@ -6,8 +6,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import answers_v2, household_facts_v2
-from .engine_situation_v2 import situation
+from .engine_situation_v2 import (
+    december_data,
+    december_system,
+    published_system,
+    situation,
+)
 from .family_facts_v2 import CARE
+from .spending_facts_v2 import PROPERTY
 
 ESTIMATES = {
     "county": "County of residence from FIPS or the first county in the state.",
@@ -35,6 +41,10 @@ LISTED = (
 )
 STATUS = "The text gives nobody this status, and what isn't written isn't the case."
 AT_HOME = "Everybody lives in the home all year, and no home is a facility."
+RECIPIENT = (
+    "known_faults_v2 leaves out homes where a recipient of cash aid has other rules."
+)
+YEARLY = "Without an entry for a month the engine takes the fact for the year."
 COVERED = {
     "aca_take_up_draw": "Engine sampling instead of takes_up_aca_if_eligible.",
     "county": "The question gives the county and sets county_fips.",
@@ -66,15 +76,51 @@ COVERED = {
         "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
         "where known_faults_v2 leaves the home out."
     ),
-    **dict.fromkeys(("is_deaf", "is_migratory_child", "is_runaway_child"), STATUS),
+    **dict.fromkeys(
+        (
+            "fl_tca_has_verified_pregnancy_work_restriction",
+            "is_deaf",
+            "is_migratory_child",
+            "is_runaway_child",
+        ),
+        STATUS,
+    ),
+    **dict.fromkeys(
+        ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
+    ),
+    "ia_fip_months_since_application": "Nobody got cash aid before 2026.",
+    **dict.fromkeys(
+        (
+            "mt_tanf_has_verified_child_support",
+            "mt_tanf_verified_child_support",
+            "wv_works_in_secondary_school",
+        ),
+        YEARLY,
+    ),
+    "ri_works_secondary_school_exit_month": "Nobody's schooling changes in 2026.",
+    "az_charitable_credit_exclusion_non_50_pct": "All gifts went to public charities.",
+    "ny_inflation_refund_credit": "New York paid it in 2025.",
     "adopted_this_year": (
         "The text says that nothing else happened, such as an adoption."
     ),
     **dict.fromkeys(
         (
             "ca_in_medical_care_facility",
+            "ia_ssa_care_additional_deductions",
+            "ia_ssa_care_initial_partial_month",
+            "ia_ssa_care_partial_month_days",
             "in_out_of_home_care_facility",
             "mi_ssp_living_arrangement",
+            "nc_sa_partial_month_days",
+            "oh_rss_partial_month_days",
+            "or_ssp_partial_month_days",
+            "sd_ssp_care_died_or_transferred",
+            "sd_ssp_care_joint_entry",
+            "sd_ssp_care_partial_month_days",
+            "sd_ssp_care_single_entry",
+            "va_ag_allowable_income_exclusions",
+            "va_ag_is_joint_initial_month",
+            "va_ag_partial_month_days",
         ),
         AT_HOME,
     ),
@@ -86,6 +132,7 @@ COVERED = {
             "mi_non_refundable_credits",
             "nd_refundable_credits",
             "nh_refundable_credits",
+            "nj_non_refundable_credits",
             "nm_non_refundable_credits",
             "oh_refundable_credits",
             "ok_other_adjustments",
@@ -95,6 +142,8 @@ COVERED = {
     **dict.fromkeys(
         (
             "al_other_federal_payment_credits",
+            "az_charitable_credit_contributions_paid_after_year_end",
+            "az_families_tax_rebate_subtraction_reported",
             "ct_chet_contributions",
             "ct_chet_eligible_carryforward",
             "ct_funeral_honor_guard_compensation",
@@ -109,10 +158,14 @@ COVERED = {
             "military_basic_pay",
             "mn_personal_property_taxes",
             "non_public_school_tuition",
+            "oh_owf_verified_private_adult_care",
             "savers_credit_relevant_able_distributions",
             "va_529_plan_carryforward",
             "va_national_guard_pay",
             "va_utility_interconnect_upgrade_expenses",
+            "vt_2017_itemized_deduction_addback",
+            "wy_ssp_gambling_winnings_deductions",
+            "wy_ssp_monthly_gambling_winnings",
         ),
         ABSENT,
     ),
@@ -176,7 +229,19 @@ BUSINESS = (
 )
 # The text doesn't say whether what a worker buys for the job is for a school.
 SUPPLIES = ("educator_expense", "unreimbursed_business_employee_expenses")
+# These states count property only as somebody reports it, and don't say here what of it
+# is exempt.
+REPORTED = (
+    "ia_fip_available_real_estate_equity",
+    "ia_fip_exempt_real_estate_equity",
+    "ms_tanf_reported_real_estate_equity",
+    "nd_tanf_reported_real_estate_equity",
+    "nm_works_countable_non_liquid_resources",
+)
 UNLESS = {
+    **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
+    # Only from April, and only for a month without the state's help for child care.
+    "nd_tanf_work_child_care_expenses": ((CARE,), ""),
     "cost_of_attending_college": (("schooling",), "college"),
     "net_premium_tax_credit": (("coverage",), "marketplace"),
     # Renting out property of one's own is no business there (Adm. Code 11-502(d)).
@@ -248,9 +313,35 @@ class Move:
 
 
 def _home(h):
-    from policyengine_us.system import system
+    inputs = household_facts_v2.engine_inputs(h)
+    return situation(h, inputs, published_system().variables)
 
-    return situation(h, household_facts_v2.engine_inputs(h), system.variables)
+
+def _sides():
+    """The two kinds of answer, with the system and the data that the key takes them
+    from."""
+    return (
+        ("money", published_system(), lambda home: home),
+        ("bool", december_system(), december_data),
+    )
+
+
+BLANK = {"count", "empty_array", "filled_array", "full", "np", "zeros"}
+BLANK |= {"bool", "float32", "float64", "int32"}
+
+
+def _blank(v, year) -> bool:
+    """Whether a formula reads nothing and gives only zero or no.
+
+    The engine gives such a formula to some monthly inputs, so that an entry for one
+    month isn't carried on to the next. They are inputs all the same.
+    """
+    formula = v.get_formula(str(year))
+    if formula is None:
+        return False
+    code = formula.__code__
+    said = {c for c in code.co_consts if not isinstance(c, tuple)}
+    return set(code.co_names) <= BLANK and said - {formula.__doc__, None} <= {0}
 
 
 def _traced_simulation():
@@ -286,7 +377,7 @@ def _inputs(sim, home, year):
         # A holder check alone counts for raw inputs. For computed values
         # supplying an input would only replace the engine's own result.
         if (v.formulas or v.adds or v.subtracts) and (
-            name not in seen or name not in expected
+            name not in seen or not (name in expected or _blank(v, year))
         ):
             continue
         if name in sim.input_variables and name not in supplied:
@@ -313,17 +404,20 @@ def _inputs(sim, home, year):
     return missing
 
 
-def _trace(h, names, home):
-    sim = _traced_simulation()(situation=home)
+def _trace(h, names, home, kind, system):
+    sim = _traced_simulation()(situation=home, tax_benefit_system=system)
     sim.trace = True
-    before = answers_v2.values(h, names, sim)
+    before = answers_v2.values(h, names, sim, kind)
     missing = _inputs(sim, home, h.year)
     return before, {k: sim.tax_benefit_system.variables[k] for k in missing}, missing
 
 
 def reads(h, names):
     """Unset names and their engine definitions, including side calculations."""
-    return _trace(h, names, _home(h))[1]
+    home, found = _home(h), {}
+    for kind, system, data in _sides():
+        found |= _trace(h, names, data(home), kind, system)[1]
+    return found
 
 
 def others(v):
@@ -364,7 +458,8 @@ def others(v):
     if v.unit == "kW":
         return (0.25, 2)
     if v.value_type is int:
-        return (1, 3)
+        # Some rules end after four months, and others after a year.
+        return (1, 4, 12) if "months" in v.name else (1, 3)
     if v.value_type is float:
         if v.unit == "/1":
             return (0, 0.25, 0.75, 1)
@@ -372,7 +467,8 @@ def others(v):
             return (4, 5, 7)
         if v.unit not in (None, "currency-USD"):
             return (1, 3)
-        return (100,) if v.definition_period == "month" else (1200, 30000)
+        # What somebody owns is one amount, also where it's asked by the month.
+        return (100, 30000) if v.definition_period == "month" else (1200, 30000)
     return ()
 
 
@@ -394,7 +490,7 @@ def _axes(people, count):
     ]
 
 
-def _simulation(home, trials, variables, missing):
+def _simulation(home, trials, variables, missing, system):
     edits = defaultdict(list)
     for i, trial in enumerate(trials):
         if trial:
@@ -424,7 +520,8 @@ def _simulation(home, trials, variables, missing):
                 result[indices] = values
             return result
 
-    sim = Copies(situation=home | {"axes": [_axes(home["people"], len(trials))]})
+    axes = {"axes": [_axes(home["people"], len(trials))]}
+    sim = Copies(situation=home | axes, tax_benefit_system=system)
     for (name, period), rows in edits.items():
         existing = sim.get_array(name, period)
         if existing is None and (name, period) in estimates:
@@ -438,9 +535,22 @@ def _simulation(home, trials, variables, missing):
 
 
 def moves(h, names):
-    """Return the moves and the names for which there was no sensible trial."""
-    home = _home(h)
-    before, variables, missing = _trace(h, names, home)
+    """Return the moves and the names for which there was no sensible trial.
+
+    Money moves under the published rules and a yes or no under December's, as in the
+    key.
+    """
+    home, found, untried = _home(h), {}, {}
+    for kind, system, data in _sides():
+        new, left = _search(h, names, data(home), kind, system)
+        untried |= dict.fromkeys(left)
+        for trial, changes in new.items():
+            found.setdefault(trial, {}).update(changes)
+    return [Move(trial, changes) for trial, changes in found.items()], list(untried)
+
+
+def _search(h, names, home, kind, system):
+    before, variables, missing = _trace(h, names, home, kind, system)
     trials = [None]
     untried = []
     for name, v in variables.items():
@@ -454,13 +564,15 @@ def moves(h, names):
         for member in missing[name]:
             trials.extend(Trial(name, member, value) for value in choices)
     trials.append(None)
-    sim = _simulation(home, trials, variables, missing)
+    sim = _simulation(home, trials, variables, missing, system)
     ids = sim.calculate("person_id", h.year)
     if len(set(ids)) != len(ids):
         raise ValueError("Repeated person identifiers")
     sim.trace = True
     changes = defaultdict(dict)
     for key, (answer, person, _) in answers_v2.asked(h, names).items():
+        if answer.kind != kind:
+            continue
         total = 0
         for name in answer.variables:
             v = sim.tax_benefit_system.variables[name]
@@ -476,20 +588,21 @@ def moves(h, names):
             changes[i][key] = before[key], float(total[i])
     late = _inputs(sim, home, h.year).keys() - variables.keys()
     untried.extend(sorted(late))
-    return [Move(trials[i], changes[i]) for i in sorted(changes)], untried
+    return {trials[i]: changes[i] for i in sorted(changes)}, untried
 
 
 def outside_rate(h):
     """The sales tax rate outside every place, where these homes are.
 
     With the county alone the engine takes the county's average rate. Without local
-    rates of its own it takes the state's, and two others show whether it matters.
+    rates of its own it takes the state's, and others show whether it matters. No place
+    in the country has more than 13%.
     """
     from policyengine_us.tools.local_sales_tax_rates import locality_sales_tax_rates
 
     outside = locality_sales_tax_rates(h.year).outside_places
     county = h.facts["household", (), "county_fips"].value
-    return (float(outside[county]),) if county in outside.index else (0.05, 0.10)
+    return (float(outside[county]),) if county in outside.index else (0.05, 0.10, 0.13)
 
 
 def covered(h, name) -> bool:
@@ -515,8 +628,11 @@ def covered(h, name) -> bool:
         return h.state in ONE_RATE or (
             h.state in official and place is not None and place.value != "none"
         )
-    if name == "in_out_of_home_care_facility" and h.state == "CA":
-        # The state adds more to the SSI of a child whom another relative takes in.
+    if (name, h.state) in (
+        ("in_out_of_home_care_facility", "CA"),
+        ("mi_ssp_living_arrangement", "MI"),
+    ):
+        # The state adds more, or less, to the SSI of a child whom another takes in.
         minors = {
             who[0]
             for (_, who, key), fact in h.facts.items()

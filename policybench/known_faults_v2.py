@@ -12,6 +12,7 @@ from math import ceil
 
 from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
+from .health_facts_v2 import mothers
 
 BUSINESS = (
     "self_employment_income",
@@ -428,6 +429,15 @@ def _dollars_change(h, sim, other):
     )
 
 
+def _newborn(h, sim):
+    eligible = sim.calculate("is_medicaid_eligible", h.year)
+    return any(
+        eligible[h.people.index(mother)] and not eligible[h.people.index(baby)]
+        for mother, babies in mothers(h).items()
+        for baby in babies
+    )
+
+
 def _recipient(h, sim):
     """Whether it matters that cash aid in one month makes a family a recipient in the
     next. Many states then count less of its pay or allow more savings.
@@ -653,6 +663,14 @@ FAULTS = (
         "Families with cash aid get its food part in place of SNAP.",
         "states/mn/dcyf/mfip/mn_mfip.py",
         _mn,
+    ),
+    Fault(
+        "newborn",
+        (),
+        "The text says that a mother had Medicaid at a birth if she qualified, and "
+        "that gives her baby Medicaid whatever the income.",
+        "variables/gov/hhs/medicaid/eligibility/categories/deemed_newborn/",
+        _newborn,
     ),
     Fault(
         "tanf_recipient",
