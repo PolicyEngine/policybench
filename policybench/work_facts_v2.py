@@ -311,6 +311,9 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has more than 52 {WEEKS} and {LOOKING} combined.")
         if row.get(EXTRA) and hours <= 40:
             errors.append(f"{person} has {EXTRA} with {HOURS} at or below 40.")
+        # 29 CFR 541.303 and 29 U.S.C. 213(b)(17): the law on overtime leaves both out.
+        if row.get(EXTRA) and (row.get(SCHOOL) or row.get(JOB) == "taxi driver"):
+            errors.append(f"{person} has {EXTRA} as a teacher or taxi driver.")
         if row.get(BENEFIT) and not looking:
             errors.append(f"{person} has {BENEFIT} without {LOOKING}.")
     return errors

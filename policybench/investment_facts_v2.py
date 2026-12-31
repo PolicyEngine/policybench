@@ -114,7 +114,7 @@ ALWAYS = (
     ),
     Settled(
         # Oklahoma, for example, doesn't tax gains on its own companies. Vermont leaves
-        # out part of a gain, but not where an exchange trades the shares.
+        # out 40 percent of some gains, but not where an exchange trades the shares.
         "What was sold was shares of large companies with headquarters in other "
         "states. They trade on a stock exchange, and were bought through a broker "
         "after 2015 and not received from an employer.",

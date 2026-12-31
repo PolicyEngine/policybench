@@ -334,6 +334,9 @@ def test_what_only_some_homes_need(monkeypatch):
         assert ("its mother had Medicaid if" in found) == (age == 0)
         assert "Federal law required" not in found
     assert "Federal law required all of the extra half" in words("TX", 8, **extra)
+    # Printed tables go by steps, and this form's too.
+    assert "to the cent, and not from a printed table." in words("TX", 8)
+    assert "drop the decimals, as Form 8962 does." in words("TX", 8)
     assert "behind a pension" in words("TX", 8, taxable_401k_distributions=900)
 
 

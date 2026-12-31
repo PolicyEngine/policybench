@@ -146,7 +146,8 @@ ANSWERS = (
         "premium_tax_credit",
         "The federal premium tax credit if everybody who qualifies for it had the "
         "benchmark silver plan of the health insurance Marketplace all year, in place "
-        "of any plan that they bought.",
+        "of any plan that they bought. Take income as a whole percentage of the "
+        "poverty line and drop the decimals, as Form 8962 does.",
         ("assigned_aca_ptc",),
     ),
     Answer(
