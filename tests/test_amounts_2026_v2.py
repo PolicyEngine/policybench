@@ -129,7 +129,7 @@ def test_arkansas_brackets_are_the_published_ones():
 
 def test_a_home_with_a_projected_amount_is_refused():
     # Idaho takes 5.3% of what is above $4,811 in 2025 and above more in 2026.
-    with pytest.raises(Projected, match="^state_income_tax$"):
+    with pytest.raises(Projected, match="^state_income_tax [0-9.]+ or [0-9.]+$"):
         key(renter("ID", 40000, 1100), NAMES)
 
 
@@ -148,7 +148,7 @@ def test_a_sum_that_is_rounded(monkeypatch):
     monkeypatch.setattr(engine_situation_v2, "december_system", lambda steps=0: steps)
     monkeypatch.setattr("policyengine_us.Simulation", lambda **given: given)
     found = answers_v2.projected(None, None, {}, base, base)
-    assert found == ["snap"]
+    assert found == {"snap": (1104, 1107)}
     assert seen == [(-1, None), (-1, "bool"), (2, None), (2, "bool")]
 
 
@@ -166,7 +166,7 @@ def test_january_and_december_are_both_compared(monkeypatch):
     monkeypatch.setattr(engine_situation_v2, "december_system", lambda steps=0: steps)
     monkeypatch.setattr("policyengine_us.Simulation", lambda **given: given)
     moving = answers_v2.projected(None, None, {}, january, january)
-    assert moving == ["maya_medicaid"]
+    assert moving == {"maya_medicaid": (1, 0)}
 
 
 def test_a_home_with_published_amounts_stays():
@@ -187,7 +187,7 @@ def test_only_a_strict_key_refuses():
     found = key(h, NAMES, strict=False)
     data = situation(h, engine_inputs(h), published_system().variables)
     moving = answers_v2.projected(h, NAMES, data, found, found)
-    assert moving == ["state_income_tax"]
+    assert list(moving) == ["state_income_tax"]
 
 
 def test_arkansas_deduction():

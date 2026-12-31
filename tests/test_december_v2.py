@@ -200,7 +200,7 @@ def test_published_snap(monkeypatch):
         found = key(h, NAMES, strict=False)
         if wages == 18_000:
             # Georgia's utility amount from October is only projected.
-            with pytest.raises(Projected, match="^snap$"):
+            with pytest.raises(Projected, match="^snap [0-9.]+ or [0-9.]+$"):
                 key(h, NAMES)
             # After the earnings and standard deductions, subtract shelter
             # above half of income. Round 30% of net income up to a dollar.

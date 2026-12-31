@@ -80,7 +80,6 @@ def moved(file, engine, steps):
     return max(value, 0) if file >= 0 else value
 
 
-@cache
 def published_system(*, steps=0):
     """Use file values on their effective dates, before US and Core uprating.
 
@@ -88,6 +87,11 @@ def published_system(*, steps=0):
     that the engine projects for 2026 moves away from the file's. Nobody knows what
     will be published, so an answer that differs between such systems isn't settled.
     """
+    return _published(steps)
+
+
+@cache
+def _published(steps):
     from policyengine_core.parameters import Parameter, ParameterNode
     from policyengine_core.periods import instant
     from policyengine_us.system import COUNTRY_DIR, system
@@ -130,9 +134,13 @@ def published_system(*, steps=0):
     return published
 
 
-@cache
 def december_system(*, steps=0):
     """Give annual and monthly eligibility formulas the same December rules."""
+    return _december(steps)
+
+
+@cache
+def _december(steps):
     from policyengine_core.parameters import Parameter
 
     december = published_system(steps=steps).clone()

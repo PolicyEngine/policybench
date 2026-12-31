@@ -246,8 +246,9 @@ def eligibility(h, names, data, *, steps=0) -> dict[str, float]:
 STEPS = (-1, 2)
 
 
-def projected(h, names, data, january, found) -> list[str]:
-    """The answers that move with amounts of 2026 that nobody has published.
+def projected(h, names, data, january, found) -> dict[str, tuple[float, float]]:
+    """The answers that move with amounts of 2026 that nobody has published, each with
+    the key's value and another one.
 
     An answer can rest on a sum that is rounded, so the engine's own projection isn't
     enough: the two sums can round to one number and the published one to another.
@@ -256,7 +257,7 @@ def projected(h, names, data, january, found) -> list[str]:
 
     from .engine_situation_v2 import published_system
 
-    names_moved = set()
+    moves = {}
     for steps in STEPS:
         system = published_system(steps=steps)
         simulation = Simulation(situation=data, tax_benefit_system=system)
@@ -264,8 +265,10 @@ def projected(h, names, data, january, found) -> list[str]:
             (january, values(h, names, simulation)),
             (found, eligibility(h, names, data, steps=steps)),
         ):
-            names_moved |= {n for n in other if abs(base[n] - other[n]) > 0.5}
-    return [name for name in found if name in names_moved]
+            for name, value in other.items():
+                if abs(base[name] - value) > 0.5:
+                    moves.setdefault(name, (base[name], value))
+    return moves
 
 
 def key(h, names, *, strict=True) -> dict[str, float]:
@@ -293,5 +296,7 @@ def key(h, names, *, strict=True) -> dict[str, float]:
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:
             raise Changes(name)
     if strict and (moved := projected(h, names, data, january, found)):
-        raise Projected(", ".join(moved))
+        raise Projected(
+            ", ".join(f"{name} {a:.2f} or {b:.2f}" for name, (a, b) in moved.items())
+        )
     return found
