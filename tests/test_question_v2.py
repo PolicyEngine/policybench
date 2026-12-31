@@ -147,7 +147,8 @@ def test_claims_agree_with_the_engine():
 def test_alaska(monkeypatch):
     monkeypatch.setitem(PLACES, "AK", ("02020", "03000", "99501"))
     for state, says in ("AK", True), ("TX", False):
-        h = whole(state, RENT | POWER, dict(age=34, employment_income=40000) | JOB)
+        adult = dict(age=34, employment_income=40000, pre_subsidy_rent=12000) | JOB
+        h = whole(state, RENT | POWER, adult)
         assert ("Permanent Fund" in text(h, NAMES_OF_TWO)) is says
 
 
