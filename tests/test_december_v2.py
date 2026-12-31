@@ -127,11 +127,9 @@ def test_medicaid_that_changes():
 
 
 @pytest.mark.parametrize("make", HOMES)
-def test_annual_amounts(make, monkeypatch):
+def test_annual_amounts(make):
     from policyengine_us import Simulation
 
-    # The mother gets Minnesota's cash aid, which the engine has wrong.
-    monkeypatch.setattr("policybench.known_faults_v2.found", lambda h, sim: [])
     h = make()
     system = published_system()
     ordinary = Simulation(
@@ -139,7 +137,7 @@ def test_annual_amounts(make, monkeypatch):
         tax_benefit_system=system,
     )
     expected = values(h, NAMES, ordinary, "money")
-    found = key(h, NAMES)
+    found = key(h, NAMES, strict=False)
     assert {name: found[name] for name in expected} == expected
 
 
