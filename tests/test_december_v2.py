@@ -171,7 +171,7 @@ def test_annual_amounts(make):
         tax_benefit_system=system,
     )
     expected = values(h, NAMES, ordinary, "money")
-    found = key(h, NAMES)
+    found = key(h, NAMES, strict=False)
     assert {name: found[name] for name in expected} == expected
 
 
