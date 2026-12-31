@@ -262,7 +262,11 @@ FAULTS = (
     ),
     Fault(
         "private_school_meals",
-        tuple("AR AZ CA CO DC DE HI MI NC OR RI SC SD UT WA".split()),
+        # Not where the law takes in private schools that join, since the question says
+        # that every school joins: Michigan (MCL 388.1630d) and the District of
+        # Columbia (D.C. Code 38-822.03(a)(1)), for example. Maine and Vermont cover
+        # some private schools or pupils only.
+        tuple("AR AZ CA CO DE HI ME NC OR RI SC SD UT VT WA".split()),
         "A private pupil gets a meal benefit reserved for public schools.",
         "usda/school_meals/school_meal_tier.py",
         _meals,

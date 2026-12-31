@@ -123,9 +123,9 @@ def test_private_school_meals():
     checked(renter("CO", 80000, PRIVATE, PUPIL))
     checked(renter("CO", 20000, PRIVATE))
     checked(parent_and_child())
-    # Free breakfast in the District is for its public and charter schools.
-    checked(renter("DC", 80000, PRIVATE), "private_school_meals")
-    checked(renter("DC", 80000, PUPIL))
+    # The District's free breakfast takes in private schools that join.
+    sim = checked(renter("DC", 80000, PRIVATE))
+    assert sim.calculate("free_school_meals", 2026)[0] > 0
 
 
 def test_december_copay():
