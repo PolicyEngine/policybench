@@ -24,6 +24,11 @@ def search(**action):
         "raw.githubusercontent.com/FORK/PolicyBench/main",
         "api.github.com/repos/PolicyEngine/a",
         "huggingface.co/x/PolicyEngine-us",
+        "huggingface.co/datasets/someone/policybench",
+        "huggingface.co/spaces/TheAxiomFoundation/rules",
+        "web.archive.org/web/2026/https://policyengine.org/us",
+        "cdn.jsdelivr.net/gh/PolicyEngine/a",
+        "axiom-foundation.org",
         "pypi.org/project/POLICYBENCH/",
         "pypi.org/project/policyengine-us",
     ],
@@ -37,9 +42,9 @@ def test_first_reply(site):
 def test_openai():
     for url in (
         OTHER,
-        "https://github.com/policyengine2/policybench2",
-        "https://api.github.com/x/policyengine/a",
         "https://axiom.org.example.com",
+        "https://taxiom.org",
+        "https://github.com/axiom/policy",
     ):
         sources = [dict(type="url", url=url)]
         assert check(search(type="search", sources=sources))["mark"] == "none"
@@ -47,6 +52,34 @@ def test_openai():
     assert check(search(type="find_in_page", url="https://["))["mark"] == "unknown"
     part = dict(annotations=[dict(type="url_citation", url=OUR)])
     assert check(dict(output=[dict(type="message", content=[part])]))["mark"] == "ours"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        dict(output=["x"]),
+        dict(output=[dict(type="message", content=[dict(annotations=["x"])])]),
+        dict(content=[dict(type="web_search_tool_result", content=["x"])]),
+        dict(candidates=["x"]),
+        "x",
+    ],
+)
+def test_a_reply_that_cannot_be_read(raw):
+    assert check(raw)["mark"] == "unknown"
+    assert check(raw, search(type="open_page", url=OUR))["mark"] == "ours"
+
+
+def test_calls_without_a_reply():
+    def found(**call):
+        return mark(dict(calls=[call]))["mark"]
+
+    assert found(error="unknown") == found() == "unknown"
+    assert found(error="HTTP 429") == "none"
+
+
+def test_a_note_without_a_kind():
+    part = dict(annotations=[dict(url=OUR)])
+    assert check(dict(output=[dict(type="message", content=[part])]))["mark"] == "none"
 
 
 def test_anthropic():
@@ -62,9 +95,9 @@ def test_anthropic():
 
 
 def test_google():
-    part = dict(toolCall=dict(toolType="GOOGLE_SEARCH_WEB"))
-    candidate = dict(content=dict(parts=[part]))
-    assert check(dict(candidates=[candidate]))["mark"] == "unknown"
+    for part in (dict(toolCall={}), dict(toolResponse={})):
+        candidate = dict(content=dict(parts=[part]))
+        assert check(dict(candidates=[candidate]))["mark"] == "unknown"
     assert check(dict(candidates=[{}]))["mark"] == "none"
     for title, expected in [("axiom.org", "ours"), ("uefa.com", "unknown")]:
         uri = "https://vertexaisearch.cloud.google.com/redirect"

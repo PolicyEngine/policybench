@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from policybench import counts_v2
+from policybench import counts_v2, study_v2
 from tests.test_arms_v2 import (
     CHAT,
     CLAUDE,
@@ -29,7 +29,8 @@ def test_transcript(model):
     c = counts_v2.counts(row)
     assert c["requests"] == c["replies"] == 3
     assert c["calculations"] == c["calls"] == c["repairs"] == c["searches"] == 1
-    assert not c["closing"] and not c["reserves"]
+    assert not c["closing"] and not c["held"] and not c["refused_searches"]
+    assert c["tool_tokens"] == (1500 if model == CHAT else 0)
     assert c["input_tokens"] == 300 and c["cached_tokens"] == 60
     assert c["output_tokens"] == 30
     assert c["reasoning_tokens"] == (9 if model == CHAT else None)
@@ -49,31 +50,104 @@ def test_errors_and_limits(tmp_path, monkeypatch):
     del row["calls"][0]["usage"]["prompt_tokens"]
     c = counts_v2.counts(row)
     assert c["input_tokens"] is None
-    assert c["closing"] and c["reserves"] and c["calculation_seconds"] == 3
-    assert c["calculations_limit"] and c["calls_limit"] and c["replies_limit"]
+    assert c["closing"] and c["calculation_seconds"] == 3
+    assert c["dollars"] == row["calls"][0]["usage"]["total_cost_usd"]
+    assert c["held"] == 10
+    assert c["calculations_limit"] and not c["calls_limit"] and c["replies_limit"]
+    limits["calls"] = c["calls"]
+    assert c["calls"] == 2 and counts_v2.counts(row)["calls_limit"]
     assert c["errors"] == c["beyond"] == c["calculations"] == 1
-    assert c["time"] == c["rate"] == c["server"] == c["connection"] == c["other"] == 1
+    assert all(c[k] == 1 for k in ("stopped", "rate", "server", "connection", "other"))
     (tmp_path / "v2-web-test.json").write_text(json.dumps(row))
     out = tmp_path / "counts.csv"
     monkeypatch.setattr(sys, "argv", ["counts", str(tmp_path), "--out", str(out)])
     counts_v2.main()
     with out.open() as stream:
         (saved,) = csv.DictReader(stream)
-    assert saved["mark"] == "none" and saved["requests"] == "6"
+    assert saved["mark"] == "unknown" and saved["requests"] == "6"
+    assert not saved["state"]
 
 
-def test_kinds_of_unknown_outcomes():
-    kinds = {
-        None: "time",
+def test_causes():
+    causes = {
+        None: "stopped",
         "ReadTimeout": "time",
         "TimeoutError": "time",
         "ReadError": "connection",
         "RemoteProtocolError": "connection",
-        "JSONDecodeError": "other",
+        "ConnectionResetError": "connection",
+        "DecodingError": "unreadable",
     }
-    for detail, kind in kinds.items():
-        assert counts_v2.kind(dict(error="unknown", detail=detail)) == kind
-    assert counts_v2.kind(dict(error="ConnectTimeout")) == "connection"
+    for detail, cause in causes.items():
+        assert study_v2.cause(dict(error="unknown", detail=detail)) == cause
+    for error, cause in {
+        "ConnectTimeout": "connection",
+        "ConnectionRefusedError": "connection",
+        "HTTP 408": "server",
+        "HTTP 529": "server",
+        "HTTP 429": "rate",
+        "HTTP 400": "other",
+        arms.FULL: "window",
+    }.items():
+        assert study_v2.cause(dict(error=error)) == cause
+    for code, cause in (("server_error", "server"), ("rate_limit_exceeded", "rate")):
+        assert study_v2.cause(dict(error="failed", detail=dict(code=code))) == cause
+    assert study_v2.cause(dict(finish="unreadable reply")) == "unreadable"
+    assert study_v2.cause(dict(finish="completed")) is None
+    assert set(causes.values()) < set(counts_v2.CAUSES)
+
+
+def test_a_conversation_without_a_reply():
+    row, _ = conversation(GPT, [answer(GPT)])
+    row["calls"] = [dict(row["calls"][0], error="unknown", detail="ReadTimeout")]
+    del row["calls"][0]["raw"], row["calls"][0]["usage"]
+    c = counts_v2.counts(row)
+    assert c["time"] == 1 and c["dollars"] == 0 < c["held"]
+    for name in ("searches", "input_tokens", "output_tokens", "cached_tokens"):
+        assert c[name] is None
+
+
+def test_claude_reports():
+    row, _ = conversation(CLAUDE, [reply(CLAUDE, search(CLAUDE)), answer(CLAUDE)])
+    first = row["calls"][0]["raw"]
+    for one in row["calls"]:
+        one["raw"]["usage"]["output_tokens_details"] = dict(thinking_tokens=7)
+    assert counts_v2.counts(row)["reasoning_tokens"] == 14
+    error = dict(type="web_search_tool_result_error", error_code="max_uses_exceeded")
+    failed = dict(type="web_search_tool_result", tool_use_id="s1", content=error)
+    first["content"].append(failed)
+    row["settings"]["searches"] = 2
+    c = counts_v2.counts(row)
+    assert c["refused_searches"] == c["searches"] == 1 and c["searches_limit"]
+    del first["usage"]["server_tool_use"]
+    assert counts_v2.counts(row)["searches"] is None
+
+
+def test_claudes_limit_holds_for_a_turn():
+    """An empty reply is left out, and the same request may search again."""
+    row, _ = conversation(CLAUDE, [reply(CLAUDE, []), answer(CLAUDE)])
+    for request, n in zip(row["calls"], (30, 20)):
+        request["usage"]["searches"] = n
+    assert counts_v2.counts(row)["searches_limit"] is False
+
+
+def test_state(tmp_path, monkeypatch):
+    row, _ = conversation(GPT, [answer(GPT)])
+    folder = tmp_path / GPT / "records"
+    folder.mkdir(parents=True)
+    (folder / "v2-web-test.json").write_text(json.dumps(row))
+    out = tmp_path / "counts.csv"
+    monkeypatch.setattr(sys, "argv", ["counts", str(tmp_path), "--out", str(out)])
+    log = folder.parent / "events.jsonl"
+    study_v2.append(log, {})
+    event = dict(home=row["home"], arm=row["arm"], reason=None, probe=False)
+    for state in (None, "waiting", "done"):
+        if state:
+            study_v2.append(log, dict(event, state=state))
+        counts_v2.main()
+        with out.open() as stream:
+            (saved,) = csv.DictReader(stream)
+        assert saved["state"] == (state or "")
 
 
 @pytest.mark.parametrize("model", MODELS)

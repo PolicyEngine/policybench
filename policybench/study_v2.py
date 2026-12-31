@@ -1,6 +1,7 @@
 """Schedule paired conversations and track their cost and progress."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import math
@@ -11,10 +12,12 @@ from collections import Counter
 from importlib import import_module
 from pathlib import Path
 
-from . import question_v2, reply_v2
+from . import arms_v2, question_v2, reply_v2
 from . import run_v2 as runner
 
 ARMS = ("web", "web+calculator")
+ENDED = ("done", "failed")
+DAY = 86400
 
 
 def questions(path):
@@ -88,53 +91,101 @@ def spending(folder):
             yield record["arm"], runner._charge(call), reserve
 
 
+def cause(call):
+    """Why a call brought no reply that can be read, or None."""
+    error, detail = call.get("error"), call.get("detail") or ""
+    if not error:
+        return "unreadable" if call.get("finish") == "unreadable reply" else None
+    if error == "failed":
+        rate = detail and detail.get("code") == "rate_limit_exceeded"
+        return "rate" if rate else "server"
+    if error == "unknown":
+        if not detail:
+            return "stopped"  # Our own program broke off.
+        if "Timeout" in detail:
+            return "time"
+        return "unreadable" if detail.endswith("DecodingError") else "connection"
+    if error == "HTTP 429":
+        return "rate"
+    if error in ("HTTP 408", "HTTP 409") or error.startswith("HTTP 5"):
+        return "server"
+    if error.endswith(("ConnectError", "ConnectionRefusedError", "Timeout")):
+        return "connection"
+    return "window" if error == arms_v2.FULL else "other"
+
+
+def errors(calls):
+    """The errors since the last reply. All of them are of one request."""
+    found = []
+    for call in reversed(calls):
+        if "error" not in call:
+            break
+        found.append(call["error"])
+    return found
+
+
+def stops(record):
+    """Whether somebody has to look at the account or the request first.
+
+    A new start sends it again. If HTTP 400 comes back, the request is at fault and
+    not the account, so the conversation has failed and the model goes on.
+    """
+    calls = record["calls"]
+    if not calls or "error" not in calls[-1] or calls[-1]["retry"]:
+        return False
+    since = errors(calls)
+    if since[0] in ("unknown", arms_v2.FULL):
+        return False
+    return since[0] != "HTTP 400" or since.count("HTTP 400") < 2
+
+
 def outcome(record, waits):
     if record.get("done"):
         return "done", None
-    calls = record["calls"]
-    last = calls[-1]
-    error = last.get("error")
-    if not error:
+    since = errors(record["calls"])
+    if stops(record):
+        raise ValueError(f"Check the account or request, then start again: {since[0]}")
+    if not since:
         return "failed", record["failed"]
-    if error == "unknown":
-        if any(
-            c.get("error") == error and c["request"] == last["request"]
-            for c in calls[:-1]
-        ):
-            return "failed", "time"
-        return "again", None
-    if not last["retry"]:
-        raise ValueError(f"Check the account or request before restarting: {error}")
+    if since[0] == "unknown":
+        # Nobody knows whether these were answered, so there is one more and no third.
+        return ("failed", "lost") if since.count("unknown") > 1 else ("again", None)
+    if not record["calls"][-1]["retry"]:
+        return "failed", "request" if since[0] == "HTTP 400" else since[0]
     return ("failed", "provider") if waits >= 3 else ("waiting", None)
 
 
 def next_job(jobs, latest, now, sleep):
-    new = None
-    due = math.inf
-    for job in jobs:
-        event = latest.get(job)
-        if not event:
-            new = new or job
-        elif event["state"] == "again":
-            return job
-        elif event["state"] == "waiting" and event["due"] < due:
-            due, waiting = event["due"], job
-    if due == math.inf or (new and due > now()):
+    """A lost request first, then the second conversation of a pair, then whoever has
+    waited long enough, then somebody new."""
+    states = [latest.get(job, {}).get("state") for job in jobs]
+    if "again" in states:
+        return jobs[states.index("again")]
+    for i in range(0, len(jobs), 2):
+        if states[i] in ENDED and not states[i + 1]:
+            return jobs[i + 1]
+    new = jobs[states.index(None)] if None in states else None
+    waiting = [job for job, state in zip(jobs, states) if state == "waiting"]
+    first = min(waiting, key=lambda job: latest[job]["due"], default=None)
+    if not first or (new and latest[first]["due"] > now()):
         return new
-    if (delay := due - now()) > 0:
+    if (delay := latest[first]["due"] - now()) > 0:
         sleep(delay)
-    return waiting
+    return first
 
 
-def conversation(question, key, folder, send, budget, calculator, previous):
+def conversation(question, key, folder, send, budget, calculator, previous, allowed):
     # The runner can finish just before the driver logs the outcome.
     saved = folder / (runner._stem(key) + ".json")
     again = previous.get("state") == "again"
+    if (pending := saved.with_suffix(".pending")).exists():
+        runner._recover(pending)
     if saved.exists():
         record = json.loads(saved.read_text())
         fresh = len(record["calls"]) > previous.get("calls", 0)
         again = again and not fresh
-        if record.get("done") or (fresh and record.get("failed")):
+        failed = fresh and record.get("failed") and not stops(record)
+        if record.get("done") or failed:
             return record
     return runner.run(
         [question],
@@ -143,6 +194,7 @@ def conversation(question, key, folder, send, budget, calculator, previous):
         send,
         budget,
         again=again,
+        accept_name=allowed,
         arm=key["arm"],
         calculator=calculator,
     )[0]
@@ -150,18 +202,38 @@ def conversation(question, key, folder, send, budget, calculator, previous):
 
 def check_answers(record, allowed, key):
     for call in record["calls"]:
-        name = call.get("answered_by")
+        # From the reply itself, because one that can't be read has a name too.
+        raw = call.get("raw")
+        raw = raw if isinstance(raw, dict) else {}
+        name = raw.get("modelVersion") or raw.get("model")
         if "raw" in call and name not in allowed:
             raise ValueError(
                 f"{key['model']} {key['home']} {key['arm']} answered by {name!r}"
             )
 
 
-def run(
+def run(schedule, homes, model, out, *args, **options):
+    """Hold the model's conversations until the design is done or somebody is needed."""
+    models = json.loads(schedule.read_bytes())["models"]
+    if model not in models or ".." in Path(model).parts or model[:1] == "/":
+        raise ValueError("Model does not match the schedule")
+    root = out / model
+    root.mkdir(parents=True, exist_ok=True)
+    directory = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _run(schedule, homes, model, root, *args, **options)
+    except BlockingIOError as exc:
+        raise ValueError(f"Another program runs {model}") from exc
+    finally:
+        os.close(directory)
+
+
+def _run(
     schedule,
     homes,
     model,
-    out,
+    root,
     limit,
     probe,
     calculator,
@@ -174,8 +246,6 @@ def run(
     study = json.loads(data)
     pool = questions(homes)
     rows = study["homes"]
-    if model not in study["models"] or ".." in Path(model).parts or model[:1] == "/":
-        raise ValueError("Model does not match the schedule")
     allowed = study["answers"][model]
     if stop_after is not None and stop_after < 0:
         raise ValueError("The number of homes must be nonnegative")
@@ -184,8 +254,6 @@ def run(
     }:
         raise ValueError("Homes do not match the schedule")
     (sample,) = questions(probe).values()
-    root = out / model
-    root.mkdir(parents=True, exist_ok=True)
     path = root / "events.jsonl"
     records = root / "records"
     history = events(path)
@@ -211,6 +279,7 @@ def run(
     probes = 0
     last_probe = {}
     probe_cost = 0
+    begun = now()
 
     def remember(event):
         nonlocal paused, probes, probe_cost, last_probe
@@ -245,32 +314,38 @@ def run(
     charged += sum(cost for _, cost, _ in spending(probe_folder))
     if not math.isfinite(limit) or limit < charged + probe_cost:
         raise ValueError("Dollar limit is below spending or invalid")
-    while True:
+    while any(latest.get(job, {}).get("state") not in ENDED for job in jobs):
         testing = paused is not None
         if testing:
             previous = last_probe if last_probe.get("state") == "again" else {}
             due = max(paused, last_probe.get("time", 0)) + (0 if previous else 900)
             folder = root / "probe" / str(probes + 1)
-            question, arm, budget = sample, "web", limit - spent - probe_cost
-            sleep(max(0, min(due, paused + 86400) - now()))
-            if now() >= paused + 86400:
-                raise ValueError("Model paused for 24 hours")
+            # With search and the calculator, so that both kinds of request are tried.
+            question, arm, budget = sample, ARMS[1], limit - spent - probe_cost
+            # A day of trying, counted again from every start.
+            end = max(paused, begun) + DAY
+            sleep(max(0, min(due, end) - now()))
+            if now() >= end:
+                raise ValueError("Model paused for 24 hours. A new start goes on.")
         else:
-            job = next_job(jobs, latest, now, sleep)
-            if not job:
-                return
-            home, arm = job
+            home, arm = job = next_job(jobs, latest, now, sleep)
             question, folder, budget = pool[home], records, limit - probe_cost
             previous = latest.get(job, {})
         key = dict(model=model, home=question[0].id, arm=arm)
         try:
             record = conversation(
-                question, key, folder, send, budget, calculator, previous
+                question, key, folder, send, budget, calculator, previous, allowed
             )
         except ValueError as exc:
             raise ValueError(f"{model} {key['home']} {arm}: {exc}") from exc
         check_answers(record, allowed, key)
         state, reason = outcome(record, 0 if testing else waits[job])
+        cost = record["spent"]
+        if testing:
+            if state == "done" and not record["answers"]:
+                state, reason = "failed", "no answer"
+            # The company says itself that it didn't answer these.
+            cost = sum(runner._charge(c) for c in record["calls"] if not c.get("retry"))
         stamp = now()
         event = dict(
             key,
@@ -280,7 +355,7 @@ def run(
             probe=testing,
             due=stamp + (3600 if state == "waiting" else 0),
             calls=len(record["calls"]),
-            spent=record["spent"],
+            spent=cost,
         )
         append(path, event)
         if not testing:
@@ -297,8 +372,10 @@ def status(schedule, out):
         root = out / model
         log = events(root / "events.jsonl")[1:]
         costs = list(spending(root / "records"))
-        for folder in (root / "probe").glob("*"):
-            costs.extend(spending(folder))
+        probes = [e for e in log if e["probe"]]
+        if probes:
+            spent = sum(e["spent"] for e in probes if e["state"] != "again")
+            print(model, "probes", len(probes), "dollars", spent)
         for arm in ARMS:
             latest = {e["home"]: e for e in log if not e["probe"] and e["arm"] == arm}
             states = Counter(e["state"] for e in latest.values())
