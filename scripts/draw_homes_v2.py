@@ -21,7 +21,7 @@ import secrets
 import time
 import traceback
 from collections import Counter
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
@@ -48,10 +48,18 @@ from policybench.household_facts_v2 import FACTS, engine_inputs
 from policybench.question_v2 import text
 
 PART_B = "medicare_part_b_premium"
+# Zero in New York and Vermont, where a plan has one price for a family.
+PLAN = "slcsp_age_curve_amount_person_uncapped"
 STATE_TAX = "state_income_tax_before_refundable_credits"
 SETS = "public", "secret"
 WORK = Path("secret", "work")
 DONE = "finished.json"
+# Amounts that grow with another variable of the engine.
+INDEX = {
+    "health_savings_account_deposits": "health_savings_account_ald_person",
+    "health_savings_account_ald": "health_savings_account_ald_person",
+    "SPM_CAPHOUSESUB": "pre_subsidy_rent",
+}
 
 
 def growth(column, year):
@@ -60,9 +68,7 @@ def growth(column, year):
     from policyengine_core.simulations._input_periods import _uprating_index_value
     from policyengine_us.system import system
 
-    if column == "health_savings_account_deposits":
-        column = "health_savings_account_ald_person"
-    var = system.variables[column]
+    var = system.variables[INDEX.get(column, column)]
     if not var.uprating:
         return 1
     index = get_parameter(system.parameters, var.uprating)
@@ -95,11 +101,23 @@ def zip_codes(path):
     return {tract: area for tract, (_, area) in best.items()}
 
 
+def survey_people(path, excluded):
+    """Who lives in the excluded homes, since the file has copies in other places."""
+    with pd.HDFStore(path, mode="r") as store:
+        people = store["person"][["person_household_id", "PERIDNUM"]]
+    homes = people["person_household_id"].map(_id)
+    if missing := excluded - set(homes):
+        raise ValueError(f"{len(missing)} excluded homes aren't in the file.")
+    found = people["PERIDNUM"][homes.isin(excluded)]
+    return {str(v.decode() if isinstance(v, bytes) else v) for v in found}
+
+
 def households(path, year, excluded, rng, zips):
     money = {s.name for s in FACTS if s.kind == "money"}
     money.discard("medical_supplies")  # Always zero, no engine input.
     money.update(ALIASES[k] for k in ALIASES if k in money)
     money.add("spm_unit_pre_subsidy_childcare_expenses")
+    money.update(INDEX)
     with pd.HDFStore(path, mode="r") as store:
         tables = {}
         for entity in ("person", "household", "tax_unit", "spm_unit"):
@@ -169,6 +187,7 @@ def estimates():
 
     return {
         PART_B: lambda h, m: calculate(h, m, PART_B, units(h, "person")),
+        "plan_price": lambda h, m: calculate(h, m, PLAN, units(h, "person")),
         "state_income_tax": lambda h, m: calculate(
             h, m, STATE_TAX, units(h, "tax_unit")
         ),
@@ -244,10 +263,12 @@ def attempt(rows, assumed, seed):
 
 
 def note_error(output):
-    """It can say something about a secret home, like all of that folder."""
-    (output / WORK).mkdir(parents=True, exist_ok=True)
-    with (output / WORK / "errors.txt").open("a") as stream:
-        stream.write(traceback.format_exc() + "\n")
+    """It can say something about a secret home, like all of that folder. On a full
+    disk it's lost, since Python would otherwise print it with the new error."""
+    with suppress(OSError):
+        (output / WORK).mkdir(parents=True, exist_ok=True)
+        with (output / WORK / "errors.txt").open("a") as stream:
+            stream.write(traceback.format_exc() + "\n")
 
 
 def write(path, data):
@@ -310,6 +331,8 @@ def collect(args, assumed, label, excluded, met, texts, common):
             else:
                 try:
                     row = attempt(rows, assumed, seed)
+                except (OSError, MemoryError):
+                    raise  # The computer's fault, so a later start tries it again.
                 except Exception:
                     row = {"id": key, "left_out": "engine error"}
                     note_error(args.output)
@@ -371,7 +394,7 @@ def draw(args, assumed):
         "states": assumed["states"],
     }
     excluded = set(args.exclude.read_text().split())
-    met, texts, result = set(), set(), {}
+    met, texts, result = survey_people(args.file, excluded), set(), {}
     for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
         pool, rng, counts = collect(args, assumed, label, excluded, met, texts, common)
         flags = {

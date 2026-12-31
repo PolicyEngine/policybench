@@ -216,9 +216,11 @@ def problems(h) -> list[str]:
                 )
         # policyengine_us/parameters/gov/ssa/sga/{blind,non_blind}.yaml, 2026.
         limit = 2830 if row.get("is_blind") else 1690
-        for key in (SSI, PERMANENT):
-            if row.get(key) and sum(row.get(k, 0) for k in EARNED) > 12 * limit:
-                errors.append(f"{person} earns too much for {key}.")
+        if row.get(SSI) and sum(row.get(k, 0) for k in EARNED) > 12 * limit:
+            errors.append(f"{person} earns too much for {SSI}.")
+        # What lasts for life also lasts the year that SSI asks for.
+        if row.get(PERMANENT) and not row.get(SSI):
+            errors.append(f"{person} has {PERMANENT} without {SSI}.")
         other = row.get("other_coverage")
         if other == "champva" and row.get("is_veteran"):
             errors.append(f"{person} has veteran status and CHAMPVA other_coverage.")

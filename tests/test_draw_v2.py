@@ -249,6 +249,13 @@ def test_reasons():
         "check": rows(person(employment_income_before_lsr=1200)),
         "tiny earnings": rows(person(**WAGES, self_employment_income_before_lsr=1)),
     }
+    cases["too young for a mortgage"] = rows(person(SPM_TENMORTSTATUS=1, age=25))
+    cases["too young for a mortgage"]["household"]["H_TENURE"] = 1
+    # A plan has one price for a family there, and the estimate is one for a person.
+    cases["plan without a price"] = rows(person(NOW_MRK=1))
+    cases["plan without a price"]["household"].update(
+        state_fips=36, county_fips="36083", place_fips="75484", zip_code="12180"
+    )
     cases["Philadelphia"]["household"]["county_fips"] = "42101"
     cases["excluded place"]["household"]["place_fips"] = "06970"
     for key in UNSUPPORTED:
@@ -526,6 +533,34 @@ def test_metadata_and_lightweight_growth(tmp_path, monkeypatch):
     assert result["spm_unit"][0]["spm_unit_pre_subsidy_childcare_expenses"] == 60
 
 
+def test_every_amount_of_the_file_is_brought_to_2026(tmp_path, monkeypatch):
+    source = tmp_path / "growth.h5"
+    person_ids = dict(person_household_id=1, person_spm_unit_id=1)
+    data = rows(person(SPM_CAPHOUSESUB=100, **person_ids))
+    data["tax_unit"][0]["health_savings_account_ald"] = 100
+    data["spm_unit"][0]["spm_unit_id"] = 1
+    with pd.HDFStore(source, mode="w") as db:
+        for entity, table in data.items():
+            db[entity] = pd.DataFrame([table] if entity == "household" else table)
+    monkeypatch.setattr(script, "growth", lambda col, year: 2)
+    zips = script.zip_codes(write_zips(tmp_path / "zips"))
+    (result,) = script.households(source, 2024, set(), random.Random(2), zips)
+    assert result["tax_unit"][0]["health_savings_account_ald"] == 200
+    assert result["person"][0]["SPM_CAPHOUSESUB"] == 200
+
+
+def test_people_of_excluded_homes(tmp_path):
+    source = tmp_path / "copies.h5"
+    people = [dict(person_household_id=i, PERIDNUM=b"a") for i in (1, 7)]
+    people.append(dict(person_household_id=2, PERIDNUM=b"b"))
+    with pd.HDFStore(source, mode="w") as db:
+        db["person"] = pd.DataFrame(people)
+    assert script.survey_people(source, {"1"}) == {"a"}
+    assert script.survey_people(source, set()) == set()
+    with pytest.raises(ValueError, match="1 excluded homes aren't in the file"):
+        script.survey_people(source, {"1", "3,"})
+
+
 def test_one_state_and_joint_floors():
     pool = {
         1: {"state": "CO", "a": 1, "b": 1},
@@ -537,6 +572,102 @@ def test_one_state_and_joint_floors():
     for seed in range(20):
         result = choose(pool, dict.fromkeys("abcd", 1), 2, 1, random.Random(seed))
         assert set(result) == {2, 3}
+
+
+def test_floors_that_cant_be_met_together(monkeypatch):
+    """Each fits alone. The search ends with an error and not after days."""
+    monkeypatch.setattr("policybench.draw_v2.STEPS", 200)
+    pool = {
+        i: {"state": "CO", "a": i < 30, "b": i >= 30}
+        | {q: i % (3 + n) == 0 for n, q in enumerate("cdefgh")}
+        for i in range(60)
+    }
+    floors = dict.fromkeys("cdefgh", 2) | {"a": 7, "b": 6}
+    with pytest.raises(ValueError, match="larger pool"):
+        choose(pool, floors, 12, 1, random.Random(1))
+
+
+def test_a_plan_that_somebody_bought():
+    """The survey seldom has its price. One person holds it for a family."""
+    data = rows(
+        person(A_MARITL=1, A_SPOUSE=2, NOW_MRK=1),
+        person(2, 36, 4, "SPOUSE", A_MARITL=1, A_SPOUSE=1, NOW_MRK=1),
+        person(3, 6, 5, "DEPENDENT", parent_1_id=1, parent_2_id=2, NOW_MRK=1),
+    )
+    _, people = complete(data)
+    assert [people[i]["coverage"] for i in "123"] == ["marketplace", "member", "member"]
+    assert people["2"]["plan_holder"] == people["3"]["plan_holder"] == "1"
+    assert people["1"]["health_insurance_premiums"] == 15000
+    data["person"][1]["health_insurance_premiums"] = 700
+    _, people = complete(data)
+    assert people["1"]["plan_holder"] == people["3"]["plan_holder"] == "2"
+    assert people["2"]["health_insurance_premiums"] == 700
+    data["household"].update(state_fips=36, county_fips="36083", place_fips="75484")
+    data["person"][1]["health_insurance_premiums"] = 30
+    with pytest.raises(LeftOut) as stopped:
+        record(data, A, random.Random(3))
+    assert stopped.value.reason == "plan without a price"
+
+
+def test_a_plan_of_ones_own_business():
+    own = dict(self_employment_income=30000, NOW_OWNGRP=1, **JOB)
+    _, people = complete(rows(person(**own)))
+    assert people["1"]["coverage"] == "business"
+
+
+@pytest.mark.parametrize("age, most", [(19, 1), (22, 36), (50, 120)])
+def test_disability_payments(age, most):
+    data = rows(person(age=age, social_security_disability=7000))
+    for seed in range(40):
+        people = person_facts(record(data, A, random.Random(seed)))
+        assert people["1"]["is_permanently_and_totally_disabled"]
+        assert people["1"]["meets_ssi_disability_criteria"]
+        assert 1 <= people["1"]["months_receiving_social_security_disability"] <= most
+
+
+@pytest.mark.parametrize("school, level", [(0, "none"), (1, "high"), (None, "high")])
+def test_a_teenager_who_left_school(school, level):
+    data = rows(person(), person(2, 17, 5, "DEPENDENT", parent_1_id=1))
+    data["person"][1]["A_HSCOL"] = school
+    _, people = complete(data)
+    assert level in people["2"]["schooling"]
+
+
+def test_crumbs_that_no_column_has():
+    """The rule for less than $50 holds for amounts of the home and the return too."""
+    data = rows(
+        person(**WAGES, NOW_OWNGRP=1, pre_subsidy_rent=9000, SPM_CAPHOUSESUB=6),
+        person(2, 4, 5, "DEPENDENT", parent_1_id=1),
+    )
+    data["household"].update(H_TENURE=2, household_vehicles_owned=1)
+    data["household"].update(auto_loan_balance=900, auto_loan_interest=3)
+    data["household"]["household_vehicles_value"] = 5000
+    data["tax_unit"][0]["health_savings_account_ald"] = 2
+    spm = data["spm_unit"][0]
+    spm["receives_housing_assistance"] = True
+    spm["spm_unit_pre_subsidy_childcare_expenses"] = 3
+    h, people = complete(data)
+    assert unit_facts(h, "spm_unit")[h.people]["housing_assistance"] == 0
+    assert people["2"]["pre_subsidy_childcare_expenses"] == 0
+    assert people["1"]["auto_loan_balance"] == people["1"]["auto_loan_interest"] == 0
+    assert people["1"]["health_savings_account_deposits"] == 0
+    # The text says that care let the adults work.
+    spm["spm_unit_pre_subsidy_childcare_expenses"] = 3000
+    _, people = complete(data)
+    assert people["2"]["pre_subsidy_childcare_expenses"] == 3000
+    data["person"][0]["employment_income_before_lsr"] = 0
+    _, people = complete(data)
+    assert people["2"]["pre_subsidy_childcare_expenses"] == 0
+
+
+def test_a_car_worth_less_than_its_loan():
+    data = rows()
+    data["household"].update(household_vehicles_owned=1, household_vehicles_value=1500)
+    data["household"].update(auto_loan_balance=24000, auto_loan_interest=900)
+    h, people = complete(data)
+    assert people["1"]["car_loan"] == "used"
+    worth = h.facts["household", (), "household_vehicles_value"]
+    assert "2026" not in worth.source
 
 
 def test_names_and_savings():
@@ -712,6 +843,7 @@ def plant(monkeypatch, homes):
                 yield home
 
     monkeypatch.setattr(script, "households", stream)
+    monkeypatch.setattr(script, "survey_people", lambda path, excluded: set())
     monkeypatch.setattr(script, "estimates", lambda: {})
     monkeypatch.setattr(
         script, "key", lambda h, first: dict.fromkeys(script.asked(h, first), 1)
@@ -763,6 +895,45 @@ def test_copies_of_a_survey_home(tmp_path, monkeypatch):
         assert key["manifest"]["left_out"]["same survey home"] >= 1
     chosen = [int(home["id"]) for key in (public, secret) for home in key["homes"]]
     assert len({(i - 1) // 2 for i in chosen}) == 4
+
+
+def test_copies_of_an_excluded_home(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 8)]
+    homes[6]["person"][0]["PERIDNUM"] = homes[0]["person"][0]["PERIDNUM"]
+    plant(monkeypatch, homes)
+    monkeypatch.setattr(script, "survey_people", lambda path, excluded: {"1-1"})
+    args = arguments(tmp_path)
+    args.exclude.write_text("1\n")
+    script.draw(args, ANY)
+    public, secret = keys(tmp_path)
+    chosen = {home["id"] for key in (public, secret) for home in key["homes"]}
+    assert len(chosen) == 4 and not chosen & {"1", "7"}
+
+
+@pytest.mark.parametrize("error", [OSError, MemoryError])
+def test_a_fault_of_the_computer(tmp_path, monkeypatch, error):
+    """It isn't one of the home, so a later start tries the home again."""
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 7)]
+    plant(monkeypatch, homes)
+    whole, count = script.attempt, []
+
+    def attempt(*args):
+        count.append(1)
+        if len(count) == 2:
+            raise error
+        return whole(*args)
+
+    monkeypatch.setattr(script, "attempt", attempt)
+    with pytest.raises(error):
+        script.draw(arguments(tmp_path), ANY)
+    script.draw(arguments(tmp_path), ANY)
+    for key in keys(tmp_path):
+        assert key["manifest"]["left_out"]["engine error"] == 0
+
+
+def test_an_error_that_cant_be_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "open", Mock(side_effect=OSError(28, "disk full")))
+    script.note_error(tmp_path)
 
 
 def test_goes_on_after_a_stop(tmp_path, monkeypatch):
@@ -969,6 +1140,11 @@ def test_a_partnership_that_sells_a_service():
 def test_the_survey_says_who_has_a_mortgage(status):
     data = rows(person(SPM_TENMORTSTATUS=status))
     data["household"]["H_TENURE"] = 1
+    if status == 2:
+        # The file's imputation has one where the survey says that there's none.
+        data["person"][0]["home_mortgage_interest"] = 900
+        data["tax_unit"][0]["first_home_mortgage_balance"] = 90000
+        data["tax_unit"][0]["first_home_mortgage_origination_year"] = 2016
     h, people = complete(data)
     home, bills = (unit_facts(h, unit) for unit in ("household", "spm_unit"))
     loan = unit_facts(h, "tax_unit")[h.people]
