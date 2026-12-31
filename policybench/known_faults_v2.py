@@ -8,9 +8,10 @@ for each before you take it out.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 from math import ceil
 
-from .answers_v2 import ANSWERS
+from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
 
 BUSINESS = (
@@ -58,19 +59,43 @@ def _ok(h, sim):
     return False
 
 
-def _bought(h, sim):
+# The engine has a premium three times, for different readers.
+PREMIUMS = (
+    "health_insurance_premiums",
+    "health_insurance_premiums_without_medicare_part_b",
+    "other_health_insurance_premiums",
+)
+
+
+def _paid_by_credit(h, sim):
+    """The home as if the premium tax credit paid the whole premium of each plan that
+    somebody bought on the Marketplace, or None without such a plan."""
+    bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
+    if not bought.any():
+        return None
+    other = _simulation(h, sim.tax_benefit_system)
+    for name in PREMIUMS:
+        other.set_input(name, h.year, sim.calculate(name, h.year) * ~bought)
+    return other
+
+
+def _bought(h, sim, other):
     """The most and the least that each return can get of the premium tax credit.
 
     The engine gives what a benchmark plan would bring, whether or not somebody bought
     one. The real credit is never more than the plans cost (26 CFR 1.36B-3(d)(1)). If
-    only some of those who could bought a plan, it is for them alone.
+    only some of those who could bought a plan, it is for them alone. For people who
+    work for themselves the credit grows as the premium that they deduct falls.
     """
     import numpy as np
 
-    credit = sim.calculate("assigned_aca_ptc", h.year)
+    credit = np.maximum(
+        *(s.calculate("assigned_aca_ptc", h.year) for s in (sim, other))
+    )
     could = sim.calculate("is_aca_ptc_eligible", h.year)
+    could |= other.calculate("is_aca_ptc_eligible", h.year)
     bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
-    premiums = sim.calculate("health_insurance_premiums", h.year) * bought
+    premiums = sim.calculate(PREMIUMS[1], h.year) * bought
     most, least = np.zeros_like(credit), np.zeros_like(credit)
     for unit, group in enumerate(units(h, "tax_unit")):
         people = [h.people.index(p) for p in group]
@@ -83,7 +108,9 @@ def _bought(h, sim):
 
 def _oregon(h, sim):
     credit = sim.calculate("assigned_aca_ptc", h.year)
-    for real in _bought(h, sim):
+    other = _paid_by_credit(h, sim)
+    ends = _bought(h, sim, other) if other else (0 * credit,)
+    for real in ends:
         if (real == credit).all():
             continue
         # Reapply the subtraction's cap and credit floors with the real credit.
@@ -98,50 +125,46 @@ def _premiums(h, sim):
     """Whether it matters that the credit pays part of the premium of a bought plan.
 
     That part can't be deducted (26 U.S.C. 280C(g)). How much it is depends on the
-    deduction, so this tries the most that it can be.
+    deduction, so this compares the whole premium with none.
     """
-    credit, _ = _bought(h, sim)
-    if not credit.any():
+    other = _paid_by_credit(h, sim)
+    if not other:
+        return False
+    people = person_facts(h)
+    returns = {p: group for group in units(h, "tax_unit") for p in group}
+    if any(
+        row.get("plan_holder") and returns[row["plan_holder"]] != returns[p]
+        for p, row in people.items()
+        if people.get(row.get("plan_holder"), {}).get("coverage") == "marketplace"
+    ):
+        # Each return's credit then rests on a share of the plan's price, which the
+        # engine doesn't work out (26 CFR 1.36B-3(h)).
+        return True
+    sims = sim, other
+    if not any(s.calculate("assigned_aca_ptc", h.year).any() for s in sims):
         return False
     if h.state in ("AL", "MO"):
         # They also take the credit off the federal tax that can be deducted.
         return True
-    bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
-    premiums = sim.calculate("health_insurance_premiums", h.year).copy()
-    for paid, group in zip(credit, units(h, "tax_unit"), strict=True):
-        for i in map(h.people.index, group):
-            part = min(paid, premiums[i]) if bought[i] else 0
-            premiums[i] -= part
-            paid -= part
-    return _moves(h, sim, {"health_insurance_premiums": premiums})
+    old, new = (s.calculate("is_medicaid_eligible", h.year) for s in sims)
+    return bool((old != new).any()) or _dollars_change(h, sim, other)
+
+
+@cache
+def _wisconsins_law():
+    """The rules without the printed table of standard deductions."""
+    from .engine_situation_v2 import published_system
+
+    law = published_system().clone()
+    p = law.parameters.gov.states.wi.tax.income.deductions.standard.table.applies
+    p.update(period="2026", value=False)
+    return law
 
 
 def _wisconsin(h, sim):
     """Whether the printed table of standard deductions gives another tax than the
     formula in the law (Wis. Stat. 71.05(22))."""
-    import numpy as np
-    from policyengine_us.variables.gov.states.wi.tax.income import (
-        wi_standard_deduction as engine,
-    )
-
-    system, day = sim.tax_benefit_system, f"{h.year}-01-01"
-    status = sim.calculate("filing_status", h.year)
-    income = sim.calculate("wi_agi", h.year)
-    subtractions = sim.calculate("wi_income_subtractions", h.year)
-    printed = engine.wi_standard_deduction_for_income(
-        income + subtractions, subtractions, status, system.parameters, day
-    )
-    exact = engine._wi_standard_deduction_at_income(
-        income,
-        status,
-        system.parameters(day).gov.states.wi.tax.income.deductions.standard,
-    )
-    used = sim.calculate("wi_standard_deduction", h.year)
-    other = _simulation(h, system)
-    # A person whom somebody claims has a limit of their own.
-    changed = np.where(np.isclose(used, printed), exact, used)
-    other.set_input("wi_standard_deduction", h.year, changed)
-    return _tax_changes(h, sim, other, "wi")
+    return _tax_changes(h, sim, _simulation(h, _wisconsins_law()), "wi")
 
 
 def _tax_changes(h, sim, other, state):
@@ -395,15 +418,19 @@ def _childs_plan(h, sim):
 
 
 def _moves(h, sim, taxes):
-    """Whether an answer in dollars changes with these amounts.
-
-    The ends of a range are enough, because the answers move one way as a tax grows.
-    Oregon is the exception. There, up to $1,000 of gifts goes with the standard
-    deduction only, so where the other one overtakes it the total can fall.
-    """
     other = _simulation(h, sim.tax_benefit_system)
     for name, amounts in taxes.items():
         other.set_input(name, h.year, amounts)
+    return _dollars_change(h, sim, other)
+
+
+def _dollars_change(h, sim, other):
+    """Whether an answer in dollars changes from one end of a range to the other.
+
+    The ends are enough, because the answers move one way as a deduction grows. Oregon
+    is the exception. There, up to $1,000 of gifts goes with the standard deduction
+    only, so where the other one overtakes it the total can fall.
+    """
     if h.state == "OR":
         before, after = (
             s.calculate("or_itemized_deductions", h.year)
@@ -420,15 +447,44 @@ def _moves(h, sim, taxes):
     )
 
 
+def _recipient(h, sim):
+    """Whether it matters that cash aid in one month makes a family a recipient in the
+    next. Many states then count less of its pay or allow more savings.
+
+    The text gives the aid from January. For the engine every month is a first one,
+    and where it knows a recipient's rule, it leaves out how long that one lasts (four
+    months in Texas).
+    """
+    first, *_ = _months(h)
+    if not sim.calculate("tanf", first).any():
+        return False
+    from .engine_situation_v2 import december_data, december_system
+
+    def later(data):
+        months = {"receives_tanf": {month: month != first for month in _months(h)}}
+        units = {name: unit | months for name, unit in data["spm_units"].items()}
+        return data | {"spm_units": units}
+
+    if _dollars_change(h, sim, _simulation(h, sim.tax_benefit_system, later)):
+        return True
+    system, names = december_system(), {p: p for p in h.people}
+    old, new = (
+        values(h, names, _simulation(h, system, change), "bool")
+        for change in (december_data, lambda data: later(december_data(data)))
+    )
+    return old != new
+
+
 def _new_yorks_limit(h, sim):
     """Whether New York cuts a high earner's itemized deductions. The amount rests on
     the city's tax too, and the engine leaves that out."""
-    return h.state == "NY" and bool(
-        (
-            sim.calculate("ny_itemizes", h.year)
-            * sim.calculate("ny_itemized_deductions_phase_out_applies", h.year)
-        ).any()
-    )
+    if h.state != "NY":
+        return False
+    # Before the cut they are at least what they can be with the city's tax.
+    before = sim.calculate("ny_itemized_deductions_max", h.year)
+    could = before > sim.calculate("ny_standard_deduction", h.year)
+    cut = sim.calculate("ny_itemized_deductions_phase_out_applies", h.year)
+    return bool((could & cut).any())
 
 
 def _local_tax(h, sim):
@@ -610,6 +666,13 @@ FAULTS = (
         "Families with cash aid get its food part in place of SNAP.",
         "states/mn/dcyf/mfip/mn_mfip.py",
         _mn,
+    ),
+    Fault(
+        "tanf_recipient",
+        (),
+        "Every month of cash aid counts as a family's first.",
+        "variables/gov/hhs/tanf/cash/eligibility/is_tanf_enrolled.py",
+        _recipient,
     ),
     Fault(
         "snap_uneven_cash_aid",
