@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from policybench import claims_facts_v2, household_facts_v2
+from policybench import answers_v2, claims_facts_v2, household_facts_v2
 from policybench.answers_v2 import ANSWERS, asked, values
 from policybench.engine_situation_v2 import situation
 from policybench.fact_spec_v2 import Settled, units
@@ -404,16 +404,12 @@ def test_a_business_moved_with_its_work():
 
 @pytest.mark.parametrize("make", HOMES)
 def test_whole_home(make):
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
-
     h = make()
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    inputs = household_facts_v2.engine_inputs(h)
-    sim = Simulation(situation=situation(h, inputs, system.variables))
-    found = values(h, names, sim)
+    # The mother gets Minnesota's cash aid, which is on the list of known faults.
+    found = answers_v2.key(h, names, strict=make is not mother_and_baby)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))
@@ -440,13 +436,9 @@ def test_whole_home(make):
 def test_wic_after_a_birth(breastfeeding):
     """In December the baby is 11 months old. WIC then helps a mother who
     breastfeeds, and any other has six months."""
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
-
     h = mother_and_baby(breastfeeding)
-    inputs = household_facts_v2.engine_inputs(h)
-    sim = Simulation(situation=situation(h, inputs, system.variables))
-    assert values(h, NAMES_OF_TWO, sim)["maya_wic"] == breastfeeding
+    found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
+    assert found["maya_wic"] == breastfeeding
 
 
 # At $55,000 Maryland would help the child to pay for a plan.
@@ -476,8 +468,6 @@ def test_a_childs_plan(plan, wages):
 def test_hours_in_a_month():
     """Work is spread over the year. In Maryland, 32 hours for 24 weeks are 64 hours
     a month, and below 100 hours cash aid takes off half as much for child care."""
-    from policyengine_us import Simulation
-    from policyengine_us.system import system
 
     def answers(weeks):
         h = whole(
@@ -488,9 +478,7 @@ def test_hours_in_a_month():
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
         )
-        inputs = household_facts_v2.engine_inputs(h)
-        sim = Simulation(situation=situation(h, inputs, system.variables))
-        found = values(h, NAMES_OF_TWO, sim)
+        found = answers_v2.key(h, NAMES_OF_TWO)
         return found["tanf"], found["snap"]
 
     (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
