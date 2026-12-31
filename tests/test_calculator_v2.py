@@ -429,7 +429,31 @@ def test_places_that_are_hard_to_name():
     del data["county"]
     west = dict(state="CA", city="San Francisco", zip_code="94102")
     assert errors(**west) == ["Give the county."]
+    # A city that is its own county, misspelled and without a county.
+    maryland = dict(state="MD", city="Baltmore", zip_code="21201")
+    (message,) = errors(**maryland)
+    assert "Did you mean baltimore?" in message and "county" not in message
     assert "zip_code" not in " ".join(errors(state="Texas"))
+
+
+def test_other_messages_in_the_words_of_the_form():
+    young = deepcopy(PRINTED["carpenter"])
+    young["people"][0]["medicare_part_b_premium"] = 2434.80
+    aunt = deepcopy(PRINTED["parent_and_child"])
+    aunt["people"][1] = dict(name="Ben", age=20, marital_history="never married")
+    aunt["people"][1] |= dict(relation="aunt or uncle")
+    city = PRINTED["carpenter"] | dict(state="VA", county="Richmond city", city="none")
+    taxed = PRINTED["carpenter"] | dict(state="PA", county="Philadelphia")
+    for data, words in (
+        (young, "medicare_part_b_premium is needed at 65"),
+        (aunt, "Ben's relation or age conflicts with claimed."),
+        (city | dict(zip_code="23219"), "city, so city can't be none"),
+        (
+            taxed | dict(city="Philadelphia", zip_code="19102"),
+            "The calculator lacks some of Philadelphia's taxes.",
+        ),
+    ):
+        assert words in " ".join(calculate(data)["error"])
 
 
 def test_whole_numbers():
