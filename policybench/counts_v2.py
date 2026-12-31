@@ -22,6 +22,14 @@ def instruction(request):
     return content if isinstance(content, str) else content[-1].get("text", "")
 
 
+def known(fn, *args):
+    """An unreadable provider field needn't hide the rest of the row."""
+    try:
+        return fn(*args)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
 def total(values):
     values = list(values)
     return None if None in values else sum(values)
@@ -34,21 +42,33 @@ def reasoning(raw):
     return details.get("reasoning_tokens", details.get("thinking_tokens"))
 
 
+def search_errors(raw):
+    for block in raw.get("content") or []:
+        if block.get("type") == "web_search_tool_result":
+            if isinstance(error := block.get("content"), dict):
+                yield error.get("error_code")
+
+
 def refused_searches(raw):
     """Searches that failed or went beyond a limit. They cost nothing, and Claude's
     count toward its limit."""
-    blocks = [b for b in raw.get("content") or [] if isinstance(b, dict)]
-    results = [b for b in blocks if b.get("type") == "web_search_tool_result"]
-    items = [i for i in raw.get("output") or [] if isinstance(i, dict)]
-    return sum(isinstance(b.get("content"), dict) for b in results) + sum(
+    return sum(1 for _ in search_errors(raw)) + sum(
         i.get("type") == "web_search_call" and i.get("status") == "failed"
-        for i in items
+        for i in raw.get("output") or []
     )
 
 
 def searched(call):
-    """The searches of a reply, or None where Claude got results and gives no number."""
-    raw = call["raw"] if isinstance(call["raw"], dict) else {}
+    """A visible search without a disclosed count isn't zero."""
+    raw = call["raw"]
+    for candidate in raw.get("candidates") or []:
+        meta = candidate.get("groundingMetadata") or {}
+        for part in (candidate.get("content") or {}).get("parts") or []:
+            if "toolCall" in part:
+                args = (part["toolCall"] or {}).get("args") or {}
+                queries = args.get("queries") or meta.get("webSearchQueries") or []
+                if not any(q.strip() for q in queries):
+                    return None
     blocks = [b for b in raw.get("content") or [] if isinstance(b, dict)]
     used = any(b.get("type") == "web_search_tool_result" for b in blocks)
     if used and not (raw.get("usage") or {}).get("server_tool_use"):
@@ -103,30 +123,53 @@ def repairs(calls, api, failed):
     return count + int(bool(pending and failed and "error" in calls[-1]))
 
 
+def search_limit(api, calls, limit):
+    used = kept(calls)
+    if api is arms_v2.Anthropic:
+        return most_in_a_turn(used) >= limit
+    return sum(map(searched, used)) >= limit
+
+
+def tool_tokens(raw):
+    return (raw.get("usageMetadata") or {}).get("toolUsePromptTokenCount") or 0
+
+
+def charges(calls):
+    return round(sum(map(run_v2._charge, calls)), 12)
+
+
 def counts(record, order=None):
     calls, log, limits = record["calls"], record["calculations"], record["settings"]
     replies = [c for c in calls if "raw" in c and "error" not in c]
-    causes = Counter(map(study_v2.cause, calls))
-    finishes = Counter(c.get("finish") for c in replies)
+    failed = [c for c in calls if "raw" in c and c.get("error") == "failed"]
+    billed = replies + failed
+    causes = Counter(known(study_v2.cause, c) for c in calls)
+    finishes = Counter(c["finish"] for c in replies if isinstance(c.get("finish"), str))
     prompts = [instruction(c["request"]) for c in calls]
     results = [entry["result"] for entry in log]
     success = sum("error" not in r for r in results)
     beyond = sum(r.get("error") == [arms_v2.EXHAUSTED] for r in results)
-    raw = [c["raw"] if isinstance(c["raw"], dict) else {} for c in replies]
+    raw = [c["raw"] for c in billed]
 
     def read(values):
-        return total(values) if replies else None
+        return known(total, values) if billed else None
 
     def usage(name):
-        return read(c.get("usage", {}).get(name) for c in replies)
+        return read(c.get("usage", {}).get(name) for c in billed)
 
-    searches = read(map(searched, replies))
+    searches = read(map(searched, billed))
+    errors = known(Counter, (code for r in raw for code in search_errors(r)))
     paid, held = [], []
     for c in calls:
-        known = c.get("usage", {}).get("total_cost_usd") is not None
-        (paid if known else held).append(c)
+        usage_data = c.get("usage")
+        if isinstance(usage_data, dict) and isinstance(
+            usage_data.get("total_cost_usd"), (int, float)
+        ):
+            paid.append(c)
+        else:
+            held.append(dict(c, usage={}))
     first = limits["first"]
-    search_limit = None
+    reached = None
     if "contents" in first:
         api = arms_v2.Google
     elif "messages" in first:
@@ -134,13 +177,8 @@ def counts(record, order=None):
     else:
         api = arms_v2.OpenAI
     # Google has no limit, and OpenAI's holds for the conversation.
-    if api is not arms_v2.Google and searches is not None:
-        used = kept(calls)
-        if api is arms_v2.Anthropic:
-            used = most_in_a_turn(used)
-        else:
-            used = sum(map(searched, used))
-        search_limit = used >= limits["searches"]
+    if api is not arms_v2.Google and billed:
+        reached = known(search_limit, api, calls, limits["searches"])
     last = calls[-1] if calls else {}
     ended = None
     if last.get("started") is not None and last.get("seconds") is not None:
@@ -155,17 +193,25 @@ def counts(record, order=None):
         order=order,
         requests=len(calls),
         replies=len(replies),
+        failed_replies=len(failed),
         **{k: causes[k] for k in CAUSES},
         pauses=finishes["pause_turn"],
         searches=searches,
-        refused_searches=sum(map(refused_searches, raw)),
+        refused_searches=known(total, map(refused_searches, raw)),
+        search_limit_errors=errors["max_uses_exceeded"] if errors is not None else None,
+        search_service_errors=(
+            errors["too_many_requests"] + errors["unavailable"]
+            if errors is not None
+            else None
+        ),
         calls=len(log) - beyond,
         calculations=success,
         errors=len(log) - success - beyond,
         beyond=beyond,
-        repairs=repairs(calls, api, record.get("failed")),
+        repairs=known(repairs, calls, api, record.get("failed")),
         closing=limits["close"] in prompts,
         cut_off=sum(finishes[k] for k in cuts),
+        windows=finishes[arms_v2.FULL],
         refusals=finishes["refusal"] + finishes["content_filter"],
         failed=record.get("failed"),
         request_seconds=total(c.get("seconds") for c in calls),
@@ -173,19 +219,16 @@ def counts(record, order=None):
         input_tokens=usage("prompt_tokens"),
         cached_tokens=read(map(cached, raw)),
         # Google's count of what its search read, which isn't in the input.
-        tool_tokens=sum(
-            (r.get("usageMetadata") or {}).get("toolUsePromptTokenCount") or 0
-            for r in raw
-        ),
+        tool_tokens=read(map(tool_tokens, raw)),
         output_tokens=usage("completion_tokens"),
         reasoning_tokens=read(map(reasoning, raw)),
-        dollars=round(sum(map(run_v2._charge, paid)), 12),
+        dollars=known(charges, paid),
         # The most that calls without a known price can have cost.
-        held=round(sum(map(run_v2._charge, held)), 12),
+        held=known(charges, held),
         calculations_limit=success >= limits["calculations"],
         calls_limit=len(log) - beyond >= limits["calls"],
         replies_limit=len(replies) >= limits["requests"],
-        searches_limit=search_limit,
+        searches_limit=reached,
     )
 
 
@@ -215,7 +258,9 @@ def main():
                 if folder not in outcomes:
                     log = study_v2.events(folder.parent / "events.jsonl")
                     outcomes[folder] = {
-                        (e["home"], e["arm"]): e for e in log[1:] if not e["probe"]
+                        (e["home"], e["arm"]): e
+                        for e in log[1:]
+                        if "approval" not in e and not e["probe"]
                     }
                 key = record["home"], record["arm"]
                 if event := outcomes[folder].get(key):

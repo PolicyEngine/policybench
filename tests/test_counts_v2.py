@@ -217,3 +217,84 @@ def test_pair_export(tmp_path, monkeypatch, order):
         (saved,) = csv.DictReader(stream)
     assert saved["started"] == "10" and saved["ended"] == "18.5"
     assert saved["order"] == order
+
+
+def test_failed_usage():
+    failed = reply(GPT, [dict(search(GPT)[0], status="failed")])
+    failed.update(status="failed", error=dict(code="server_error"))
+    row, _ = conversation(GPT, [failed, answer(GPT)])
+    for c in row["calls"]:
+        c["raw"]["usage"]["output_tokens_details"] = dict(reasoning_tokens=3)
+    row["settings"].update(searches=1, requests=2)
+    c = counts_v2.counts(row)
+    assert c["failed_replies"] == c["replies"] == 1
+    assert c["searches"] == c["refused_searches"] == 1
+    assert not c["searches_limit"] and not c["replies_limit"]
+    assert c["input_tokens"] == 200 and c["output_tokens"] == 20
+    assert c["cached_tokens"] == 40 and c["reasoning_tokens"] == 6
+
+
+def test_search_error_codes():
+    row, _ = conversation(CLAUDE, [answer(CLAUDE)])
+    for code in ("max_uses_exceeded", "too_many_requests", "unavailable", "other"):
+        error = dict(type="web_search_tool_result_error", error_code=code)
+        block = dict(type="web_search_tool_result", tool_use_id="s", content=error)
+        row["calls"][0]["raw"]["content"].append(block)
+    c = counts_v2.counts(row)
+    assert c["refused_searches"] == 4
+    assert c["search_limit_errors"] == 1 and c["search_service_errors"] == 2
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_odd_fields(model):
+    row, _ = conversation(model, [answer(model)])
+    raw = row["calls"][0]["raw"]
+    raw["usageMetadata" if model == CHAT else "usage"] = "bad"
+    c = counts_v2.counts(row)
+    assert c["cached_tokens"] is None and c["input_tokens"] == 100
+    assert c["replies"] == 1 and c["dollars"] == row["spent"]
+    if model == GPT:
+        raw["output"] = 123
+        c = counts_v2.counts(row)
+        assert c["refused_searches"] is None and c["repairs"] is None
+        row["calls"][0]["usage"] = "bad"
+        assert counts_v2.counts(row)["input_tokens"] is None
+
+
+def test_unknown_counts():
+    parts = search(CHAT)
+    parts[0]["toolCall"]["args"] = {}
+    row, _ = conversation(CHAT, [reply(CHAT, parts), answer(CHAT)])
+    assert counts_v2.counts(row)["searches"] is None
+    row["calls"] = []
+    assert counts_v2.counts(row)["tool_tokens"] is None
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_full_windows(complete):
+    parts = answer(CLAUDE)["content"] if complete else []
+    last = reply(CLAUDE, parts, "model_context_window_exceeded")
+    row, _ = conversation(CLAUDE, [last])
+    assert counts_v2.counts(row)["windows"] == 1
+
+
+def test_export_with_approval_and_odd_reply(tmp_path, monkeypatch):
+    row, _ = conversation(GPT, [answer(GPT)])
+    folder = tmp_path / "records"
+    folder.mkdir()
+    log = tmp_path / "events.jsonl"
+    study_v2.append(log, {})
+    study_v2.append(log, dict(approval=dict(name="new")))
+    event = dict(home=row["home"], arm=row["arm"], probe=False)
+    study_v2.append(log, dict(event, state="done", reason=None))
+    (folder / "v2-web-b.json").write_text(json.dumps(row))
+    row["calls"][0]["raw"]["output"] = 123
+    (folder / "v2-web-a.json").write_text(json.dumps(row))
+    out = tmp_path / "counts.csv"
+    monkeypatch.setattr(sys, "argv", ["counts", str(tmp_path), "--out", str(out)])
+    counts_v2.main()
+    with out.open() as stream:
+        odd, good = csv.DictReader(stream)
+    assert odd["state"] == good["state"] == "done"
+    assert odd["refused_searches"] == "" and good["refused_searches"] == "0"
+    assert odd["input_tokens"] == good["input_tokens"] == "100"
