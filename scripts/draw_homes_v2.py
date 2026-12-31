@@ -30,7 +30,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.answers_v2 import ANSWERS, Changes, KnownFault, asked, key
+from policybench.answers_v2 import (
+    ANSWERS,
+    Changes,
+    KnownFault,
+    Projected,
+    asked,
+    key,
+)
 from policybench.draw_v2 import (
     ALIASES,
     ASSUMPTIONS,
@@ -209,6 +216,8 @@ def candidate(rows, assumed, seed):
         raise LeftOut("changes", str(error)) from error
     except KnownFault as error:
         raise LeftOut("known fault", str(error)) from error
+    except Projected as error:
+        raise LeftOut("open amount", str(error)) from error
     # Recheck against the final answer in case withholding changed the tax.
     paid = sum(
         h.facts["tax_unit", m, "state_withheld_income_tax"].value

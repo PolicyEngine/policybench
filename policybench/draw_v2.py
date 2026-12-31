@@ -32,6 +32,7 @@ REASONS = (
     *EXCLUDED,
     "changes",
     "known fault",
+    "open amount",
     "same survey home",
     "duplicate text",
     "engine error",

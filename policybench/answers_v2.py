@@ -235,6 +235,10 @@ class KnownFault(ValueError):
     """The year's answers depend on a known fault in the engine."""
 
 
+class Projected(ValueError):
+    """An answer rests on an amount of 2026 that is only projected."""
+
+
 def values(h, names, simulation, kind=None) -> dict[str, float]:
     """Read one simulation, optionally restricted to one kind of answer."""
     variables = simulation.tax_benefit_system.variables
@@ -256,15 +260,47 @@ def values(h, names, simulation, kind=None) -> dict[str, float]:
     }
 
 
-def eligibility(h, names, data) -> dict[str, float]:
+def eligibility(h, names, data, *, steps=0) -> dict[str, float]:
     """Read just the yes or no answers from the December system."""
     from policyengine_us import Simulation
 
     from .engine_situation_v2 import december_data, december_system
 
-    system = december_system()
+    system = december_system(steps=steps)
     december = Simulation(situation=december_data(data), tax_benefit_system=system)
     return values(h, names, december, "bool")
+
+
+# How far an amount may turn out from the last published one, in steps of the engine's
+# projection. Amounts can also fall: New Jersey's for utilities did in October 2026,
+# by 1.2 steps. A jump goes beyond any range: Wisconsin's rose from $553 to $930 that
+# year. So whoever finds an amount puts it on the list.
+STEPS = (-2, 3)
+
+
+def projected(h, names, data, january, found) -> dict[str, tuple[float, float]]:
+    """The answers that move with amounts of 2026 that nobody has published, each with
+    the key's value and another one.
+
+    An answer can rest on a sum that is rounded, so the engine's own projection isn't
+    enough: the two sums can round to one number and the published one to another.
+    """
+    from policyengine_us import Simulation
+
+    from .engine_situation_v2 import published_system
+
+    moves = {}
+    for steps in STEPS:
+        system = published_system(steps=steps)
+        simulation = Simulation(situation=data, tax_benefit_system=system)
+        for base, other in (
+            (january, values(h, names, simulation)),
+            (found, eligibility(h, names, data, steps=steps)),
+        ):
+            for name, value in other.items():
+                if abs(base[name] - value) > 0.5:
+                    moves.setdefault(name, (base[name], value))
+    return moves
 
 
 def key(h, names, *, strict=True) -> dict[str, float]:
@@ -272,7 +308,8 @@ def key(h, names, *, strict=True) -> dict[str, float]:
 
     The engine has one Medicaid and one CHIP answer for the year, by January's rules,
     and the premium tax credit follows it. A home with another one in December is
-    refused, and with `strict` also a home whose answers rest on a known fault.
+    refused, and with `strict` also a home whose answers rest on a known fault or on
+    an amount that is only projected.
     """
     from policyengine_us import Simulation
 
@@ -290,4 +327,8 @@ def key(h, names, *, strict=True) -> dict[str, float]:
     for name, (answer, _, _) in asked(h, names).items():
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:
             raise Changes(name)
+    if strict and (moved := projected(h, names, data, january, found)):
+        raise Projected(
+            ", ".join(f"{name} {a:.2f} or {b:.2f}" for name, (a, b) in moved.items())
+        )
     return found
