@@ -137,7 +137,8 @@ def _premiums(h, sim):
         for p, row in people.items()
         if people.get(row.get("plan_holder"), {}).get("coverage") == "marketplace"
     ):
-        # Two returns share the plan's price as they agree.
+        # Each return's credit then rests on a share of the plan's price, which the
+        # engine doesn't work out (26 CFR 1.36B-3(h)).
         return True
     sims = sim, other
     if not any(s.calculate("assigned_aca_ptc", h.year).any() for s in sims):
