@@ -516,13 +516,17 @@ def test_restart_every_save(model, tmp_path, monkeypatch):
 
     def interrupt(*a):
         save(*a)
+        calls = a[1]["calls"]
+        # Let the replacement for each interrupted request reach send.
+        if len(calls) % 2 == 0 and "raw" not in calls[-1]:
+            return
         raise Stop
 
     monkeypatch.setattr(runner, "_save", interrupt)
-    for _ in range(10):
+    for _ in range(15):
         try:
             (row,) = runner.run(
-                [QUESTION], [model], tmp_path, send, 1000, arm=ARM, calculator=fn
+                [QUESTION], [model], tmp_path, send, 1000, True, arm=ARM, calculator=fn
             )
             break
         except Stop:
@@ -531,7 +535,11 @@ def test_restart_every_save(model, tmp_path, monkeypatch):
         pytest.fail("No progress on restart")
     assert sent == list(map(json.dumps, bodies))
     assert fn.calculate.call_count == 2
-    for key in ("answers", "missing", "done", "spent", "unexplained"):
+    lost = row["calls"][::2]
+    assert len(lost) == 3 and all(c["error"] == "unknown" for c in lost)
+    held = sum(c["reserved"] for c in lost)
+    assert row["spent"] == round(expected["spent"] + held, 12)
+    for key in ("answers", "missing", "done", "unexplained"):
         assert row[key] == expected[key]
     (path,) = tmp_path.iterdir()
     assert ARM in path.name and KEY not in path.read_text()
@@ -655,3 +663,22 @@ def test_arms_share_folder(tmp_path):
     assert run("web")["failed"] == "ValueError"
     assert run("web")["answers"] == run(ARM)["answers"] == ALL
     assert len(list(tmp_path.glob("*.json"))) == 3
+
+
+def test_unsaved_reply(tmp_path):
+    send = Mock(side_effect=[KeyboardInterrupt, answer(GPT)])
+
+    def run(again=False):
+        return runner.run([QUESTION], [GPT], tmp_path, send, 1000, again, arm="web")[0]
+
+    with pytest.raises(KeyboardInterrupt):
+        run()
+    assert run()["failed"] == "unknown"
+    (path,) = tmp_path.iterdir()
+    (lost,) = json.loads(path.read_text())["calls"]
+    assert lost["error"] == "unknown" and lost["retry"] is False
+    assert send.call_count == 1
+    row = run(True)
+    assert row["done"] and len(row["calls"]) == 2
+    paid = runner._charge(row["calls"][1])
+    assert row["spent"] == pytest.approx(lost["reserved"] + paid)

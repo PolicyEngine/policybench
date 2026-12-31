@@ -87,10 +87,9 @@ def outcome(record, waits):
     if not error:
         return "failed", record["failed"]
     if error == "unknown":
-        if (
-            len(calls) > 1
-            and calls[-2].get("error") == error
-            and calls[-2]["request"] == last["request"]
+        if any(
+            c.get("error") == error and c["request"] == last["request"]
+            for c in calls[:-1]
         ):
             return "failed", "time"
         return "again", None
@@ -120,9 +119,11 @@ def next_job(jobs, latest, now, sleep):
 def conversation(question, key, folder, send, budget, calculator, previous):
     # The runner can finish just before the driver logs the outcome.
     saved = folder / (runner._stem(key) + ".json")
+    again = previous.get("state") == "again"
     if saved.exists():
         record = json.loads(saved.read_text())
         fresh = len(record["calls"]) > previous.get("calls", 0)
+        again = again and not fresh
         if record.get("done") or (fresh and record.get("failed")):
             return record
     return runner.run(
@@ -131,7 +132,7 @@ def conversation(question, key, folder, send, budget, calculator, previous):
         folder,
         send,
         budget,
-        again=previous.get("state") == "again",
+        again=again,
         arm=key["arm"],
         calculator=calculator,
     )[0]

@@ -218,3 +218,10 @@ def test_due_before_new(args):
     first, second, third = log(args)[:3]
     assert first["home"] == second["home"] == third["home"]
     assert first["arm"] == third["arm"]
+
+
+def test_separated_timeouts(args):
+    send = Mock(side_effect=[TimeoutError, ConnectionError, answer(GPT), TimeoutError])
+    study.run(**args, send=send, stop_after=1)
+    assert log(args)[-1]["reason"] == "time"
+    assert send.call_count == 4
