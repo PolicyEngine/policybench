@@ -55,7 +55,8 @@ _LABEL = {
     "another person here holds it",
     "works_in_the_business": "worked over 500 hours in each partnership or corporation",
     "tenure": "how the home is owned or rented",
-    # The question has a sentence for each, and one doesn't imply another.
+    # The question has a sentence for each. The engine gets the first with any of the
+    # others.
     "is_disabled": "a condition limits daily activities, only if stated",
     "meets_ssi_disability_criteria": "a condition prevents any substantial work or, "
     "under 18, severely limits everyday activities, for at least a year, only if "

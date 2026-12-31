@@ -730,7 +730,10 @@ def test_which_disability(state_places, state):
         if facts[flags[2]] and not facts[flags[1]]:
             continue
         left_out = _disability_kind(renter(state, 0, **facts), None)
-        assert left_out == (0 < n < (8 if state == "ID" else 7))
+        # The engine takes whoever can't work as disabled too.
+        assert left_out == (0 < n < (8 if state == "ID" else 6))
+    helped = renter(state, 0, is_incapable_of_self_care=True)
+    assert _disability_kind(helped, None)
     blind = _disability_kind(renter(state, 0, is_blind=True), None)
     assert blind == (state in ("HI", "MI"))
     # Arkansas's credit for a dependent asks for a developmental one too.

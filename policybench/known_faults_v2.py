@@ -13,7 +13,7 @@ from math import ceil
 
 from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
-from .health_facts_v2 import mothers
+from .health_facts_v2 import disabled, mothers
 from .retirement_facts_v2 import KIND, TAXABLE
 
 BUSINESS = (
@@ -736,16 +736,16 @@ def _state_line(h, sim):
 
 def _disability_kind(h, sim):
     for person, row in person_facts(h).items():
-        disabled = row["is_disabled"]
+        limited = disabled(row)
         # Each state means one of these, and the engine reads another.
         others = "meets_ssi_disability_criteria", "is_permanently_and_totally_disabled"
-        if any(row[name] != disabled for name in others):
+        if any(row[name] != limited for name in others):
             return True
-        if h.state in ("HI", "MI") and row["is_blind"] and not disabled:
+        if h.state in ("HI", "MI") and row["is_blind"] and not limited:
             return True
         # Idaho and Arkansas ask about developmental disabilities.
         dependent = h.state == "AR" and person in dict(h.dependent_of)
-        if disabled and (h.state == "ID" or dependent):
+        if limited and (h.state == "ID" or dependent):
             return True
     return False
 
@@ -838,6 +838,7 @@ def _ia_relief(h, sim):
     # widowed person can have the late spouse's exclusion.
     signs = "social_security_disability disability_benefits is_disabled is_blind"
     signs += " meets_ssi_disability_criteria va_rated_totally_disabled"
+    signs += " is_incapable_of_self_care"
     return any(
         row["age"] < 55
         and (

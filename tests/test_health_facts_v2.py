@@ -297,8 +297,9 @@ def test_disability(key):
     blind_or_ssi = key in ("is_blind", SSI, PERMANENT)
     care = key == "is_incapable_of_self_care"
     assert sim.calculate("is_ssi_aged_blind_disabled", 2026)[0] == blind_or_ssi
+    # Whoever can't work is exempt, with or without a payment for it.
     snap = sim.calculate("is_snap_work_registration_exempt_non_age", "2026-01")
-    assert snap[0] == (key == "is_disabled" or care)
+    assert snap[0] == (key != "is_blind")
     assert sim.calculate("aged_blind_count", 2026)[0] == (key == "is_blind")
     needy = sim.calculate("is_in_medicaid_medically_needy_category", 2026)
     assert needy[0] == blind_or_ssi
@@ -319,6 +320,8 @@ def test_postpartum():
 @pytest.mark.parametrize("key", health.FLAGS)
 def test_severe_disability(key):
     values = record.engine_inputs(home(row(**{key: True})), (health,))
+    limited = key in ("is_disabled", SSI, PERMANENT, "is_incapable_of_self_care")
+    assert values["person", ("a",), "is_disabled"] is limited
     severe = key in ("is_blind", PERMANENT, "is_incapable_of_self_care")
     assert values["person", ("a",), health.SEVERE] is severe
 

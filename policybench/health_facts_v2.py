@@ -298,12 +298,20 @@ def sentences(h, names) -> list[str]:
     return lines
 
 
+def disabled(row) -> bool:
+    """Whoever can't work, or needs help every day, has a limiting condition too, even
+    if the text doesn't say so in these words."""
+    return any(
+        row[key] for key in ("is_disabled", SSI, PERMANENT, "is_incapable_of_self_care")
+    )
+
+
 def engine_inputs(h) -> dict[Key, Value]:
     people = person_facts(h)
     births, risk = mothers(h), _at_risk(h)
     inputs = {}
     for person, row in people.items():
-        values = {key: row[key] for key in DIRECT}
+        values = {key: row[key] for key in DIRECT} | {"is_disabled": disabled(row)}
         values.update(dict.fromkeys(TRIBE, row["is_tribal_member"]))
         for source, key in SOURCES.items():
             values[key] = row["other_coverage"] == source
