@@ -639,6 +639,15 @@ def test_refusal_and_empty(model):
     assert row["done"] and row["missing"] == KEYS
 
 
+def test_no_candidates():
+    """Google may send the list of replies empty or leave it out."""
+    blocked = {"candidates": [], "promptFeedback": {"blockReason": "SAFETY"}}
+    row, _ = conversation(CHAT, [blocked])
+    assert row["done"] and row["missing"] == KEYS
+    row, _ = conversation(CHAT, [{"candidates": []}, answer(CHAT)])
+    assert row["answers"] == ALL
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_close_at_twenty(model):
     fn = replace(FN, calculate=Mock(return_value={"error": ["x"]}))

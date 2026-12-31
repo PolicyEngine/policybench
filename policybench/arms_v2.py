@@ -319,7 +319,7 @@ class Google:
 
     @staticmethod
     def ending(raw):
-        with suppress(AttributeError, KeyError, TypeError):
+        with suppress(AttributeError, IndexError, KeyError, TypeError):
             return raw["candidates"][0].get("finishReason")
 
     @staticmethod
