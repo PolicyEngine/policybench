@@ -609,10 +609,84 @@ def test_a_plan_that_somebody_bought():
     assert stopped.value.reason == "plan without a price"
 
 
+def test_a_plan_that_the_survey_gives_a_grown_child_too():
+    """He has a return of his own, so he pays for a plan of his own."""
+    data = rows(
+        person(1, 56, NOW_DIR=1, self_employment_income=50000, **JOB),
+        person(2, 30, 5, tax=2, parent_1_id=1, NOW_DIR=1, **WAGES),
+    )
+    _, people = complete(data)
+    for i in "12":
+        assert people[i]["coverage"] == "direct"
+        assert people[i]["health_insurance_premiums"] == 5000
+
+
+def test_a_plan_beside_a_job_plan():
+    spouses = dict(A_MARITL=1, NOW_MRK=1)
+    data = rows(
+        person(A_SPOUSE=2, NOW_OWNGRP=1, **spouses, **WAGES),
+        person(2, 36, 4, "SPOUSE", A_SPOUSE=1, **spouses),
+    )
+    _, people = complete(data)
+    assert [people[i]["coverage"] for i in "12"] == ["job", "marketplace"]
+
+
+@pytest.mark.parametrize("child", [dict(age=6), dict(age=19)])
+def test_a_plan_of_a_child_alone(child):
+    child = dict(role="DEPENDENT", relation=5, parent_1_id=1, NOW_MRK=1) | child
+    data = rows(person(NOW_OWNGRP=1, **WAGES), person(2, **child))
+    with pytest.raises(LeftOut) as stopped:
+        record(data, A, random.Random(3))
+    assert stopped.value.reason == "plan that can't be"
+
+
+def test_a_plan_beside_medicare():
+    """It adds to Medicare, for that person alone, and costs what such plans cost."""
+    spouses = dict(A_MARITL=1, NOW_DIR=1)
+    data = rows(
+        person(1, 74, A_SPOUSE=2, social_security_retirement=26000, **spouses),
+        person(2, 62, 4, "SPOUSE", A_SPOUSE=1, **spouses),
+    )
+    _, people = complete(data)
+    assert [people[i]["coverage"] for i in "12"] == ["direct", "direct"]
+    premiums = [people[i]["health_insurance_premiums"] for i in "12"]
+    assert premiums == [2400, 5000]
+    data["person"][0] |= dict(NOW_DIR=2, NOW_MRK=1)
+    with pytest.raises(LeftOut) as stopped:
+        record(data, A, random.Random(3))
+    assert stopped.value.reason == "plan that can't be"
+
+
+def test_the_price_of_a_bought_plan():
+    """For the three oldest children, and seldom that of the benchmark plan."""
+    children = [
+        person(i, age, 5, "DEPENDENT", parent_1_id=1, NOW_MRK=1)
+        for i, age in ((2, 15), (3, 12), (4, 9), (5, 2))
+    ]
+    data = rows(person(NOW_MRK=1, **WAGES), *children)
+    prices = {str(i): float(10**i) for i in range(1, 6)}
+    a = A | {"plan_price": lambda h, m: prices[m[0]]}
+    people = person_facts(record(data, a, random.Random(3)))
+    assert people["1"]["health_insurance_premiums"] == 11110
+    a |= {"price_range": [0.8, 1.2]}
+    premiums = {
+        person_facts(record(data, a, random.Random(s)))["1"][
+            "health_insurance_premiums"
+        ]
+        for s in range(20)
+    }
+    assert len(premiums) > 15 and 8888 <= min(premiums) < max(premiums) <= 13332
+
+
 def test_a_plan_of_ones_own_business():
     own = dict(self_employment_income=30000, NOW_OWNGRP=1, **JOB)
     _, people = complete(rows(person(**own)))
     assert people["1"]["coverage"] == "business"
+    assert people["1"]["health_insurance_premiums"] == 5000
+    data = rows(person(**own), person(2, 30, 5, tax=2, parent_1_id=1, NOW_GRP=1))
+    with pytest.raises(LeftOut) as stopped:
+        record(data, A, random.Random(3))
+    assert stopped.value.reason == "plan that can't be"
 
 
 @pytest.mark.parametrize("age, most", [(19, 1), (22, 36), (50, 120)])

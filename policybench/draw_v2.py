@@ -44,6 +44,7 @@ REASONS = (
     "too large",
     "too young for a mortgage",
     "plan without a price",
+    "plan that can't be",
     "tax units",
     "tiny earnings",
     "Philadelphia",
@@ -444,10 +445,23 @@ def _fit(f):
 
 def _holder(p, col, h, people, facts):
     """Who bought the plan of a person whom the survey has with a bought one: whoever
-    pays, first the person and then a spouse or parent, or else the first adult."""
+    pays, first the person and then a spouse or parent, or else the first adult.
+
+    Only people of one tax return share a plan, or its price would have to be divided.
+    What somebody on Medicare buys is for that person alone.
+    """
     spouses = [x for pair in h.married_to if p in pair for x in pair if x != p]
     parents = [x for x, child in h.parent_of if child == p]
-    group = [x for x in (p, *spouses, *parents) if people[x].get(col) == 1]
+    (together,) = (group for group in units(h, "tax_unit") if p in group)
+
+    def shares(x):
+        other = any(people[x].get(k) == 1 for k in ("NOW_OWNGRP", "NOW_GRP"))
+        medicare = premium.MEDICARE in facts[x]
+        return x in together and people[x].get(col) == 1 and not (other or medicare)
+
+    group = [p]
+    if premium.MEDICARE not in facts[p]:
+        group += [x for x in (*spouses, *parents) if shares(x)]
     if paying := [x for x in group if facts[x](premium.AFTER)]:
         return paying[0]
     adults = [x for x in group if facts[x]("age") >= 18]
@@ -455,45 +469,10 @@ def _holder(p, col, h, people, facts):
     return p if first == p else _holder(first, col, h, people, facts)
 
 
-def _insurance(h, people, facts, deposits, a, rng):
-    holders = {p for p, r in people.items() if r.get("NOW_OWNGRP") == 1}
-    spouses = dict(h.married_to) | {b: a for a, b in h.married_to}
+def _disability(h, people, facts, a, rng):
+    """Disability, the year after a birth, and who is on Medicare."""
     for p, r in people.items():
         f = facts[p]
-        f.omit(("plan_holder", premium.MEDICARE))
-        relatives = [spouses.get(p), *(x for x, child in h.parent_of if child == p)]
-        if p in holders:
-            alone = any(f(k) for k in work.SELF_EMPLOYED) and not f(premium.EMPLOYER)
-            f["coverage"] = _assume(
-                "job" if f(work.PAY) else "business" if alone else "former",
-                "NOW_OWNGRP and the kind of work",
-            )
-        elif r.get("NOW_GRP") == 1:
-            holder = next((x for x in relatives if x in holders), None)
-            f["coverage"] = _assume(
-                "member" if holder else "outside", "group plan by family links"
-            )
-            if holder:
-                f["plan_holder"] = _assume(
-                    holder, "spouse then parent with own group plan"
-                )
-        elif col := next((c for c in BOUGHT if r.get(c) == 1), None):
-            holder = _holder(p, col, h, people, facts)
-            if holder == p:
-                f["coverage"] = _observed(BOUGHT[col], col)
-            else:
-                f["coverage"] = _assume("member", f"{col} by family links")
-                f["plan_holder"] = _assume(holder, "spouse then parent who pays")
-        for col, kind in zip(
-            ("NOW_CHAMPVA", "NOW_MIL", "NOW_VACARE", "NOW_IHSFLG", "NOW_OTHMT"),
-            ("champva", "tricare", "va", "indian_health_service", "other_means_tested"),
-            strict=True,
-        ):
-            if r.get(col) == 1:
-                f["other_coverage"] = _observed(kind, col)
-                break
-        if r.get("NOW_IHSFLG") == 1:
-            f["is_tribal_member"] = _assume(True, "Indian Health Service")
         disability = f(retirement.DISABILITY)
         if f("age") < 65 and (
             disability or f("disability_benefits") or r.get("SSI_VAL")
@@ -520,9 +499,62 @@ def _insurance(h, people, facts, deposits, a, rng):
         if f("age") >= 65 or months >= 24:
             # Any amount but zero, which would say that the state pays it.
             f[premium.MEDICARE] = _assume(1, "pending engine estimate")
-    members = {f("plan_holder") for f in facts.values() if "plan_holder" in f}
+
+
+def _insurance(h, people, facts, deposits, a, rng):
+    holders = {p for p, r in people.items() if r.get("NOW_OWNGRP") == 1}
+    spouses = dict(h.married_to) | {b: a for a, b in h.married_to}
     for f in facts.values():
-        if f("coverage") in BOUGHT.values() and not f(premium.AFTER):
+        f.omit(("plan_holder", premium.MEDICARE))
+    _disability(h, people, facts, a, rng)
+    claimed = {p for p, _ in h.dependent_of}
+    for p, r in people.items():
+        f = facts[p]
+        relatives = [spouses.get(p), *(x for x, child in h.parent_of if child == p)]
+        if p in holders:
+            alone = any(f(k) for k in work.SELF_EMPLOYED) and not f(premium.EMPLOYER)
+            f["coverage"] = _assume(
+                "job" if f(work.PAY) else "business" if alone else "former",
+                "NOW_OWNGRP and the kind of work",
+            )
+        elif r.get("NOW_GRP") == 1:
+            holder = next((x for x in relatives if x in holders), None)
+            f["coverage"] = _assume(
+                "member" if holder else "outside", "group plan by family links"
+            )
+            if holder:
+                f["plan_holder"] = _assume(
+                    holder, "spouse then parent with own group plan"
+                )
+        elif col := next((c for c in BOUGHT if r.get(c) == 1), None):
+            holder = _holder(p, col, h, people, facts)
+            if holder == p:
+                medicare = premium.MEDICARE in f
+                if f("age") < 18 or p in claimed or (medicare and col == "NOW_MRK"):
+                    raise LeftOut("plan that can't be")
+                f["coverage"] = _observed(BOUGHT[col], col)
+            else:
+                f["coverage"] = _assume("member", f"{col} by family links")
+                f["plan_holder"] = _assume(holder, "spouse then parent who pays")
+        for col, kind in zip(
+            ("NOW_CHAMPVA", "NOW_MIL", "NOW_VACARE", "NOW_IHSFLG", "NOW_OTHMT"),
+            ("champva", "tricare", "va", "indian_health_service", "other_means_tested"),
+            strict=True,
+        ):
+            if r.get(col) == 1:
+                f["other_coverage"] = _observed(kind, col)
+                break
+        if r.get("NOW_IHSFLG") == 1:
+            f["is_tribal_member"] = _assume(True, "Indian Health Service")
+    members = {f("plan_holder") for f in facts.values() if "plan_holder" in f}
+    for group in units(h, "tax_unit"):
+        for p in group:
+            holder = facts[p]("plan_holder") if "plan_holder" in facts[p] else p
+            if facts[holder]("coverage") == "business" and holder not in group:
+                # The owner's return would deduct the premium of somebody else's.
+                raise LeftOut("plan that can't be")
+    for f in facts.values():
+        if f("coverage") in (*BOUGHT.values(), "business") and not f(premium.AFTER):
             f[premium.AFTER] = _assume(1, "pending engine estimate")
     spouses = {x: y for pair in h.married_to for x, y in (pair, pair[::-1])}
     for p, f in facts.items():
@@ -811,11 +843,21 @@ def _record(rows, a, rng):
                 for x in facts
                 if x == p or "plan_holder" in facts[x] and facts[x]("plan_holder") == p
             ]
-            price = sum(_estimate(a["plan_price"], draft, (x,)) for x in covered)
+            # Insurers charge for the three oldest children (45 CFR 147.102(c)(1)).
+            covered.sort(key=lambda x: -facts[x]("age"))
+            children = [x for x in covered if facts[x]("age") < 21]
+            paid_for = [x for x in covered if x not in children[3:]]
+            if premium.MEDICARE in f:
+                price, source = a["medicare_supplement"], "average Medicare supplement"
+            else:
+                price = sum(_estimate(a["plan_price"], draft, (x,)) for x in paid_for)
+                source = "price of the benchmark silver plan"
             if not price:
                 raise LeftOut("plan without a price")
+            # Not to the dollar, since one question asks about the benchmark plan.
             data["person", (p,), premium.AFTER] = _assume(
-                _money(price), "price of the benchmark silver plan"
+                _money(price * rng.uniform(*a["price_range"])),
+                f"{source}, more or less",
             )
     draft = checked()
     estimates = {m: _estimate(a["state_income_tax"], draft, m) for m in taxes}

@@ -233,6 +233,18 @@ def main(folder):
             f"accounts, and 12 years of rent for a property, are {CHOICE}",
         ),
         "state_income_tax": entry({}, "policyengine-us, for each home"),
+        "plan_price": entry({}, "policyengine-us, for each home"),
+        "price_range": entry(
+            [0.8, 1.2],
+            f"what a bought plan costs, over the plan in the source, {CHOICE}",
+        ),
+        "medicare_supplement": entry(
+            2926,
+            "KFF, average premium of a Medigap policy in 2025, $244 a month",
+            "https://www.kff.org/medicare/key-facts-about-medigap-enrollment-and-"
+            "premiums-for-medicare-beneficiaries/",
+            "2026-10-13",
+        ),
         "medicare_part_b_premium": entry({}, "policyengine-us, for each home"),
         "excluded_places": entry(
             [], "none, since answers_v2 leaves out states whose local taxes are missing"

@@ -490,6 +490,8 @@
   "asset_yields": {"source": "interest over accounts and dividends over stocks, worked out from the national file that the homes come from; bonds like accounts, and 12 years of rent for a property, are a choice, not a measurement", "url": null, "date": null, "value": {"bank_account_assets":0.046,"bond_assets":0.046,"stock_assets":0.032,"household_rental_property_equity":0.08333333333333333}},
   "state_income_tax": {"source": "policyengine-us, for each home", "url": null, "date": null, "value": {}},
   "plan_price": {"source": "policyengine-us, for each home", "url": null, "date": null, "value": {}},
+  "price_range": {"source": "what a bought plan costs, over the plan in the source, a choice, not a measurement", "url": null, "date": null, "value": [0.8,1.2]},
+  "medicare_supplement": {"source": "KFF, average premium of a Medigap policy in 2025, $244 a month", "url": "https://www.kff.org/medicare/key-facts-about-medigap-enrollment-and-premiums-for-medicare-beneficiaries/", "date": "2026-10-13", "value": 2926},
   "medicare_part_b_premium": {"source": "policyengine-us, for each home", "url": null, "date": null, "value": {}},
   "excluded_places": {"source": "none, since answers_v2 leaves out states whose local taxes are missing", "url": null, "date": null, "value": []},
   "less_than_half": {"source": "a choice, not a measurement", "url": null, "date": null, "value": 0.5},

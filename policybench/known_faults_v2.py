@@ -424,6 +424,42 @@ def _moves(h, sim, taxes):
     return _dollars_change(h, sim, other)
 
 
+def _shared_plan(h, sim):
+    """Whether SNAP or Medicaid rests on whose part of a plan's premium is whose. The
+    text gives one amount, and the engine counts it as its payer's."""
+    old, disabled = (
+        sim.calculate(name, h.year) for name in ("is_usda_elderly", "is_usda_disabled")
+    )
+    counted = old | disabled
+    direct, *parts = PREMIUMS
+    names = (direct, *parts, "pre_tax_health_insurance_premiums")
+    amounts = {name: sim.calculate(name, h.year).copy() for name in names}
+    moved = False
+    for person, row in person_facts(h).items():
+        if "plan_holder" not in row:
+            continue
+        payer, member = map(h.people.index, (row["plan_holder"], person))
+        if counted[payer] == counted[member]:
+            continue
+        amounts[direct][[payer, member]] = 0  # The parts have it too.
+        for name in names[1:]:
+            moved |= bool(amounts[name][payer])
+            amounts[name][member] += amounts[name][payer]
+            amounts[name][payer] = 0
+    if not moved:
+        return False
+    other = _simulation(h, sim.tax_benefit_system)
+    for name, amount in amounts.items():
+        other.set_input(name, h.year, amount)
+    snap, medicaid = (
+        [s.calculate(name, h.year) for s in (sim, other)]
+        for name in ("snap", "is_medicaid_eligible")
+    )
+    return bool(
+        (abs(snap[0] - snap[1]) > 0.5).any() or (medicaid[0] ^ medicaid[1]).any()
+    )
+
+
 def _dollars_change(h, sim, other):
     """Whether an answer in dollars changes from one end of a range to the other.
 
@@ -680,6 +716,13 @@ FAULTS = (
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
         "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
         _uneven_cash_aid,
+    ),
+    Fault(
+        "shared_plan",
+        (),
+        "SNAP takes all or nothing of the premium of a plan for old and young.",
+        "usda/snap/income/deductions/snap_excess_medical_expense_deduction.py",
+        _shared_plan,
     ),
     Fault(
         "medicaid_uninsured_child",

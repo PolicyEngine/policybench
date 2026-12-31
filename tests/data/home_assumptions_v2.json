@@ -15,6 +15,8 @@
   "savings": {"source": "invented for the tests", "url": null, "date": null, "value": {"self": 4000, "family": 8000, "extra": 500}},
   "pretax": {"source": "invented for the tests", "url": null, "date": null, "value": 0.9},
   "plan_price": {"source": "invented for the tests", "url": null, "date": null, "value": {"default": 5000, "NY": 0}},
+  "price_range": {"source": "invented for the tests", "url": null, "date": null, "value": [1, 1]},
+  "medicare_supplement": {"source": "invented for the tests", "url": null, "date": null, "value": 2400},
   "medicare_part_b_premium": {"source": "invented for the tests", "url": null, "date": null, "value": {"default": 2000}},
   "heating": {"source": "invented for the tests", "url": null, "date": null, "value": {"default": {"ELECTRICITY": 0.6, "NATURAL_GAS": 0.4}, "TX": {"ELECTRICITY": 1}}},
   "cooling": {"source": "invented for the tests", "url": null, "date": null, "value": {"default": 0.6, "TX": 0.9}},

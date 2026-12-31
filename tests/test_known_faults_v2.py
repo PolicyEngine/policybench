@@ -282,6 +282,24 @@ def test_a_plan_for_two_returns():
     checked(h, PREMIUMS)
 
 
+@pytest.mark.parametrize(
+    "payer, member, wages, faults",
+    [(62, 50, 22000, ["shared_plan"]), (50, 62, 22000, ["shared_plan"])]
+    + [(62, 61, 22000, []), (50, 49, 22000, []), (62, 50, 90000, [])],
+)
+def test_a_plan_for_old_and_young(payer, member, wages, faults):
+    """SNAP takes off what people of 60 or older pay for insurance, and the text doesn't
+    say how much of a plan's premium is theirs."""
+    pay = dict(employment_income=wages, pre_subsidy_rent=7200, coverage="job") | JOB
+    pay |= dict(employer_sponsored_insurance_premiums=6000)
+    pay |= dict(pre_tax_health_insurance_premiums=4800, marital_history="married")
+    spouse = dict(age=member, relation="spouse", marital_history="married")
+    spouse |= dict(coverage="member", plan_holder="a")
+    links = dict(married_to=(("a", "b"),))
+    h = whole("TX", RENT | POWER, dict(age=payer) | pay, spouse, **links)
+    checked(h, *faults)
+
+
 def test_new_yorks_limit_that_the_citys_tax_decides(monkeypatch):
     """Without the city's tax, the standard deduction is a little larger."""
     monkeypatch.setitem(PLACES, "NY", NEW_YORK)
