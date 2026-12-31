@@ -1,0 +1,801 @@
+"""Homes for which policyengine-us 2.276.19 can't give right answers.
+
+Each fault is one that a reader found and that the engine's maintainers have on their
+list, or a point where the engine follows another rule than the question states or
+takes an amount that the text doesn't give. When a newer engine is pinned, run one home
+for each before you take it out.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import cache
+from math import ceil
+
+from .answers_v2 import ANSWERS, values
+from .fact_spec_v2 import person_facts, unit_facts, units
+
+BUSINESS = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "partnership_s_corp_income",
+)
+NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
+
+
+@dataclass(frozen=True)
+class Fault:
+    name: str
+    states: tuple[str, ...]
+    reason: str
+    where: str
+    hits: Callable
+
+
+def _simulation(h, system, change=None):
+    from policyengine_us import Simulation
+
+    from .engine_situation_v2 import situation
+    from .household_facts_v2 import engine_inputs
+
+    data = situation(h, engine_inputs(h), system.variables)
+    data = change(data) if change else data
+    return Simulation(situation=data, tax_benefit_system=system)
+
+
+def _months(h):
+    return [f"{h.year}-{month:02}" for month in range(1, 13)]
+
+
+def _ok(h, sim):
+    if not sim.calculate("tanf", h.year).any():
+        return False
+    for period in _months(h):
+        if sim.calculate("tanf", period).any():
+            members = sim.calculate("ok_tanf_is_assistance_unit_member", period)
+            credits = sim.calculate("ok_stc", h.year)
+            for group, credit in zip(units(h, "tax_unit"), credits, strict=True):
+                if credit and any(members[h.people.index(p)] for p in group):
+                    return True
+    return False
+
+
+# The engine has a premium three times, for different readers.
+PREMIUMS = (
+    "health_insurance_premiums",
+    "health_insurance_premiums_without_medicare_part_b",
+    "other_health_insurance_premiums",
+)
+
+
+def _paid_by_credit(h, sim):
+    """The home as if the premium tax credit paid the whole premium of each plan that
+    somebody bought on the Marketplace, or None without such a plan."""
+    bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
+    if not bought.any():
+        return None
+    other = _simulation(h, sim.tax_benefit_system)
+    for name in PREMIUMS:
+        other.set_input(name, h.year, sim.calculate(name, h.year) * ~bought)
+    return other
+
+
+def _bought(h, sim, other):
+    """The most and the least that each return can get of the premium tax credit.
+
+    The engine gives what a benchmark plan would bring, whether or not somebody bought
+    one. The real credit is never more than the plans cost (26 CFR 1.36B-3(d)(1)). If
+    only some of those who could bought a plan, it is for them alone. For people who
+    work for themselves it rests on the premium that they deduct, so both ends count.
+    """
+    import numpy as np
+
+    credit = np.maximum(
+        *(s.calculate("assigned_aca_ptc", h.year) for s in (sim, other))
+    )
+    could, too = (s.calculate("is_aca_ptc_eligible", h.year) for s in (sim, other))
+    could = could | too  # Not in place, because the engine keeps its arrays.
+    bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
+    premiums = sim.calculate(PREMIUMS[1], h.year) * bought
+    most, least = np.zeros_like(credit), np.zeros_like(credit)
+    for unit, group in enumerate(units(h, "tax_unit")):
+        people = [h.people.index(p) for p in group]
+        if any(bought[i] and could[i] for i in people):
+            most[unit] = min(credit[unit], sum(premiums[i] for i in people))
+            if all(bought[i] or not could[i] for i in people):
+                least[unit] = most[unit]
+    return most, least
+
+
+def _oregon(h, sim):
+    credit = sim.calculate("assigned_aca_ptc", h.year)
+    other = _paid_by_credit(h, sim)
+    ends = _bought(h, sim, other) if other else (0 * credit,)
+    for real in ends:
+        if (real == credit).all():
+            continue
+        # Reapply the subtraction's cap and credit floors with the real credit.
+        actual = _simulation(h, sim.tax_benefit_system)
+        actual.set_input("assigned_aca_ptc", h.year, real)
+        if _tax_changes(h, sim, actual, "or"):
+            return True
+    return False
+
+
+def _premiums(h, sim):
+    """Whether it matters that the credit pays part of the premium of a bought plan.
+
+    That part can't be deducted (26 U.S.C. 280C(g)). How much it is depends on the
+    deduction, so this compares the whole premium with none.
+    """
+    other = _paid_by_credit(h, sim)
+    if not other:
+        return False
+    people = person_facts(h)
+    returns = {p: group for group in units(h, "tax_unit") for p in group}
+    if any(
+        row.get("plan_holder") and returns[row["plan_holder"]] != returns[p]
+        for p, row in people.items()
+        if people.get(row.get("plan_holder"), {}).get("coverage") == "marketplace"
+    ):
+        # Each return's credit then rests on a share of the plan's price, which the
+        # engine doesn't work out (26 CFR 1.36B-3(h)).
+        return True
+    sims = sim, other
+    if not any(s.calculate("assigned_aca_ptc", h.year).any() for s in sims):
+        return False
+    if h.state in ("AL", "MO"):
+        # They also take the credit off the federal tax that can be deducted.
+        return True
+    return _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other)
+
+
+@cache
+def _wisconsins_law():
+    """The rules without the printed table of standard deductions."""
+    from .engine_situation_v2 import published_system
+
+    law = published_system().clone()
+    p = law.parameters.gov.states.wi.tax.income.deductions.standard.table.applies
+    p.update(period="2026", value=False)
+    return law
+
+
+def _wisconsin(h, sim):
+    """Whether the printed table of standard deductions gives another tax than the
+    formula in the law (Wis. Stat. 71.05(22))."""
+    return _tax_changes(h, sim, _simulation(h, _wisconsins_law()), "wi")
+
+
+def _tax_changes(h, sim, other, state):
+    for suffix in ("income_tax_before_refundable_credits", "refundable_credits"):
+        name = f"{state}_{suffix}"
+        old, new = (float(s.calculate(name, h.year).sum()) for s in (sim, other))
+        if abs(round(old * 100) - round(new * 100)) > 50:
+            return True
+    return False
+
+
+def _nd(h, sim):
+    # The question gives no split between rent and the landlord's utility bill.
+    return unit_facts(h, "household")[()]["utilities_in_rent"] and bool(
+        sim.calculate("nd_renters_refund", h.year).any()
+    )
+
+
+def _ne(h, sim):
+    people = person_facts(h)
+    eligible = sim.calculate("ne_refundable_ctc_eligible_child", h.year)
+    low = sim.calculate("ne_refundable_ctc_income_eligible", h.year)
+    credit = sim.calculate("ne_refundable_ctc", h.year)
+    for i, group in enumerate(units(h, "tax_unit")):
+        if credit[i] and not low[i]:
+            for p in group:
+                cost = people[p]["pre_subsidy_childcare_expenses"]
+                if eligible[h.people.index(p)] and not cost:
+                    return True
+    return False
+
+
+def _meals(h, sim):
+    people = person_facts(h)
+    schools = [people[p]["schooling"] for p in h.people]
+    if not any(s.startswith("private ") for s in schools):
+        return False
+    from .engine_situation_v2 import december_data, december_system
+
+    # SD, SC and HI change during 2026. Compare the two December answers
+    # after keeping public pupils' actual tiers and restoring private pupils'.
+    dec = _simulation(h, december_system(), december_data)
+    year = h.year
+    income = dec.calculate("school_meal_countable_income", year)[0]
+    fpg = float(dec.calculate("school_meal_fpg", year)[0])
+    category = dec.calculate("is_school_meal_categorically_eligible", year)
+    attending = dec.calculate("is_in_k12_school", year)
+    tiers = [
+        dec.calculate(f"school_meal_child_{meal}_tier", year).decode_to_str()
+        for meal in ("breakfast", "lunch")
+    ]
+    expected = set()
+    for i, school in enumerate(schools):
+        if not attending[i]:
+            continue
+        if not school.startswith("private "):
+            expected.update(t[i] for t in tiers)
+        elif category[i] or income <= ceil(1.30 * fpg):
+            expected.add("FREE")
+        elif income <= ceil(1.85 * fpg):
+            # Hawaii's expanded limit is department-only, its copay rule isn't.
+            expected.add("FREE" if h.state == "HI" else "REDUCED")
+    return any(
+        bool(dec.calculate(name, year).any()) != (tier in expected)
+        for name, tier in (
+            ("free_school_meals", "FREE"),
+            ("reduced_price_school_meals", "REDUCED"),
+        )
+    )
+
+
+def _ga(h, sim):
+    people = person_facts(h)
+    income = sim.calculate("medicaid_income_level", h.year)
+    covered = sim.calculate("is_medicaid_eligible", h.year)
+    for i, p in enumerate(h.people):
+        row = people[p]
+        if covered[i] or income[i] > 1 or not 19 <= row["age"] <= 64:
+            continue
+        # Since October 2025, whoever cares for a child under six qualifies too.
+        if any(
+            people[child]["age"] < 6 for parent, child in h.parent_of if parent == p
+        ):
+            return True
+        hours = row["weekly_hours_worked"] * row["weeks_worked"]
+        school = row["schooling"]
+        # School attendance is full time. College facts give enrollment
+        # bands, so allow for combined work and study in the partial bands.
+        if hours >= 80 * 12 or "school" in school or school == "college full time":
+            return True
+        if school == "college at least half time":
+            return True
+        if school == "college less than half time" and hours >= 40 * 12:
+            return True
+    return False
+
+
+def _tn(h, sim):
+    # The ordinary limits, 142% for ages 1 to 5 and 133% for ages 6 to 18, with the
+    # five points that the income test disregards.
+    income = sim.calculate("medicaid_income_level", h.year)
+    covered = sim.calculate("is_medicaid_eligible", h.year)
+    return any(
+        bool((covered & sim.calculate(name, h.year) & (income > limit)).any())
+        for name, limit in (
+            ("is_young_child_for_medicaid", 1.47),
+            ("is_older_child_for_medicaid", 1.38),
+        )
+    )
+
+
+def _aid(sim, period, income, most, *tests):
+    """Whether a home could get cash aid of up to `most`, which the engine may miss."""
+    passes = sim.calculate(income, period) < most
+    for name, when in tests:
+        passes &= sim.calculate(name, when)
+    return bool(passes.any())
+
+
+def _ny(h, sim):
+    if sim.calculate("in_nyc", h.year).any():
+        return False
+    names = (
+        "pre_subsidy_rent",
+        "real_estate_taxes",
+        "homeowners_association_fees",
+        "mortgage_payments",
+        "homeowners_insurance",
+    )
+    cost = sum(sim.calculate(n, h.year, map_to="spm_unit") for n in names) / 12
+    if not cost.any():
+        return False
+    # No county's schedule gives more than the cost itself.
+    most = _simulation(h, sim.tax_benefit_system)
+    for month in _months(h):
+        most.set_input("ny_tanf_shelter_allowance", month, cost)
+    return _cash_aid(h, most)
+
+
+def _ca(h, sim):
+    import numpy as np
+
+    year = h.year
+    october = sim.tax_benefit_system.parameters(f"{year}-10-01")
+    p = october.gov.states.ca.cdss.tanf.cash.monthly_payment
+    size = sim.calculate("ca_tanf_assistance_unit_size", year)
+    exempt = np.where(sim.calculate("ca_tanf_exempt", year), "exempt", "non_exempt")
+    region = p.region1 if sim.calculate("ca_tanf_region1", year).any() else p.region2
+    most = region[exempt][np.clip(size, 1, p.max_au_size).astype(int)] * 12
+    # The income test for a new case and the test of what a home owns are left out:
+    # their limits rise in July.
+    return _cash_aid(h, sim) or _aid(
+        sim,
+        year,
+        "ca_tanf_countable_income_recipient",
+        most * (size > 0),
+        ("is_demographic_tanf_eligible", f"{year}-01"),
+    )
+
+
+def _hi(h, sim):
+    p = sim.tax_benefit_system.parameters(f"{h.year}-01-01").gov.states.hi.dhs.tanf
+    left = 1 - p.standard_of_assistance.mandatory_work_reduction
+    return any(
+        _aid(
+            sim,
+            month,
+            "hi_tanf_countable_income",
+            sim.calculate("hi_tanf_maximum_benefit", month) / left,
+            ("hi_tanf_eligible", month),
+        )
+        for month in _months(h)
+    )
+
+
+def _mn(h, sim):
+    # Some get the food part alone, which the engine leaves out.
+    return any(sim.calculate("mn_mfip_eligible", month).any() for month in _months(h))
+
+
+def _ar(h, sim):
+    import numpy as np
+    from policyengine_us.variables.gov.states.ar.tax.income import ar_income_tax_helpers
+
+    system = sim.tax_benefit_system
+    rates = system.parameters(f"{h.year}-01-01").gov.states.ar.tax.income.rates.main
+    exact = _simulation(h, system)
+    # Let the engine choose the filing method again and apply the credits.
+    for method in ("joint", "indiv"):
+        base = sim.calculate(f"ar_taxable_income_{method}", h.year).astype(float)
+        tax = np.maximum(0, ar_income_tax_helpers.ar_main_income_tax(base, rates))
+        if method == "joint":
+            low = sim.calculate("ar_low_income_tax_joint", h.year)
+            use_low = [
+                sum(tax[h.people.index(p)] - low[h.people.index(p)] for p in group) > 0
+                for group in units(h, "tax_unit")
+            ]
+            exact.set_input("ar_uses_low_income_tax_tables", h.year, use_low)
+            tax = np.minimum(tax, low)
+        name = f"ar_income_tax_before_non_refundable_credits_{method}"
+        exact.set_input(name, h.year, tax)
+    return _tax_changes(h, sim, exact, "ar")
+
+
+def _cash_aid(h, sim):
+    return bool(sim.calculate("tanf", h.year).any())
+
+
+def _hi_utilities(h, sim):
+    for period in _months(h):
+        kind = sim.calculate("snap_utility_allowance_type", period).decode_to_str()
+        passes = [
+            sim.calculate(name, period).any()
+            for name in (
+                "meets_snap_gross_income_test",
+                "meets_snap_categorical_eligibility",
+            )
+        ]
+        if (kind == "SUA").any() and any(passes):
+            return True
+    return False
+
+
+def _uneven_cash_aid(h, sim):
+    from policyengine_us.variables.gov.hhs.tanf.cash import tanf_if_takes_up
+
+    variables = sim.tax_benefit_system.variables
+    (name,) = (
+        name
+        for name in tanf_if_takes_up.STATE_TANF_VARIABLES
+        if name.startswith(f"{h.state.lower()}_")
+    )
+    if variables[name].definition_period != "month":
+        return False
+    grants = [float(sim.calculate(name, month).sum()) for month in _months(h)]
+    return max(grants) - min(grants) > 0.005
+
+
+def _childs_plan(h, sim):
+    """Whether Medicaid rests on insurance that a child could have and doesn't."""
+    medicaid = sim.calculate("is_medicaid_eligible", h.year)
+    if not medicaid.any() or all(r["age"] > 20 for r in person_facts(h).values()):
+        return False
+    other = _simulation(h, sim.tax_benefit_system)
+    for name in (
+        "takes_up_aca_if_eligible",
+        "takes_up_basic_health_program_if_eligible",
+    ):
+        other.set_input(name, h.year, sim.calculate(name, h.year) & False)
+    return (medicaid != other.calculate("is_medicaid_eligible", h.year)).any()
+
+
+def _moves(h, sim, taxes):
+    other = _simulation(h, sim.tax_benefit_system)
+    for name, amounts in taxes.items():
+        other.set_input(name, h.year, amounts)
+    return _dollars_change(h, sim, other)
+
+
+def _shared_plan(h, sim):
+    """Whether it matters whose part of a plan's premium is whose. The text gives one
+    amount, and the engine counts all of it as its payer's.
+
+    A deduction is only for people of the same return (26 U.S.C. 213(a)). SNAP,
+    Medicaid and some states look at who is 60 or 65, has a disability or can get
+    Medicare, and sometimes at each person's own costs. So this gives the whole
+    premium to one covered person after the other, and leaves out only pairs of one
+    return in which neither is on such a list.
+    """
+    pairs = [
+        (h.people.index(row["plan_holder"]), h.people.index(person))
+        for person, row in person_facts(h).items()
+        if "plan_holder" in row
+    ]
+    if not pairs:
+        return False
+    taken = "pre_tax_health_insurance_premiums"  # Out of pay before tax.
+    now = {name: sim.calculate(name, h.year) for name in (*PREMIUMS, taken)}
+    returns = {
+        h.people.index(p): i for i, g in enumerate(units(h, "tax_unit")) for p in g
+    }
+    lists = [
+        sim.calculate(name, h.year)
+        for name in (
+            "is_usda_elderly",
+            "is_usda_disabled",
+            "is_ssi_aged_blind_disabled",
+            "is_medicare_eligible",
+        )
+    ]
+
+    def moved(payer, member, names):
+        other = _simulation(h, sim.tax_benefit_system)
+        for name in names:
+            amount = now[name].copy()
+            if name == PREMIUMS[0]:
+                # The other two have it as well, and it would hide Medicare's own.
+                amount[[payer, member]] = 0
+            else:
+                amount[member] += amount[payer]
+                amount[payer] = 0
+            other.set_input(name, h.year, amount)
+        return other
+
+    for payer, member in pairs:
+        apart = returns[payer] != returns[member]
+        listed = any(names[payer] or names[member] for names in lists)
+        if not apart and not listed:
+            continue
+        if now[PREMIUMS[1]][payer]:
+            other = moved(payer, member, PREMIUMS)
+            if _medicaid_changes(h, sim, other) or _dollars_change(h, sim, other):
+                return True
+        if not now[taken][payer]:
+            continue
+        if apart and h.state == "NJ":
+            # The only state that taxes this pay and deducts the premium.
+            if sim.calculate("nj_medical_expense_deduction", h.year)[returns[payer]]:
+                return True
+        if listed:
+            # Together with what was paid after tax, since SNAP adds them up.
+            other = moved(payer, member, now)
+            snap = (s.calculate("snap", h.year) for s in (sim, other))
+            if (
+                _medicaid_changes(h, sim, other)
+                or (abs(next(snap) - next(snap)) > 0.5).any()
+            ):
+                return True
+    return False
+
+
+def _medicaid_changes(h, sim, other):
+    old, new = (s.calculate("is_medicaid_eligible", h.year) for s in (sim, other))
+    return bool((old != new).any())
+
+
+def _dollars_change(h, sim, other):
+    """Whether an answer in dollars changes from one end of a range to the other.
+
+    The ends are enough, because the answers move one way as a deduction grows. Oregon
+    is the exception. There, up to $1,000 of gifts goes with the standard deduction
+    only, so where the other one overtakes it the total can fall.
+    """
+    if h.state == "OR":
+        before, after = (
+            s.calculate("or_itemized_deductions", h.year)
+            > s.calculate("or_standard_deduction", h.year)
+            for s in (sim, other)
+        )
+        if (before != after).any():
+            return True
+    return any(
+        (abs(sim.calculate(v, h.year) - other.calculate(v, h.year)) > 0.5).any()
+        for answer in ANSWERS
+        if answer.kind == "money"
+        for v in answer.variables
+    )
+
+
+def _recipient(h, sim):
+    """Whether it matters that cash aid in one month makes a family a recipient in the
+    next. Many states then count less of its pay or allow more savings.
+
+    The text gives the aid from January. For the engine every month is a first one,
+    and where it knows a recipient's rule, it leaves out how long that one lasts (four
+    months in Texas).
+    """
+    first, *_ = _months(h)
+    if not sim.calculate("tanf", first).any():
+        return False
+    from .engine_situation_v2 import december_data, december_system
+
+    def later(data):
+        months = {"receives_tanf": {month: month != first for month in _months(h)}}
+        units = {name: unit | months for name, unit in data["spm_units"].items()}
+        return data | {"spm_units": units}
+
+    if _dollars_change(h, sim, _simulation(h, sim.tax_benefit_system, later)):
+        return True
+    system, names = december_system(), {p: p for p in h.people}
+    old, new = (
+        values(h, names, _simulation(h, system, change), "bool")
+        for change in (december_data, lambda data: later(december_data(data)))
+    )
+    return old != new
+
+
+def _new_yorks_limit(h, sim):
+    """Whether New York cuts a high earner's itemized deductions. The amount rests on
+    the city's tax too, and the engine leaves that out."""
+    if h.state != "NY":
+        return False
+    # Before the cut they are at least what they can be with the city's tax.
+    before = sim.calculate("ny_itemized_deductions_max", h.year)
+    could = before > sim.calculate("ny_standard_deduction", h.year)
+    cut = sim.calculate("ny_itemized_deductions_phase_out_applies", h.year)
+    return bool((could & cut).any())
+
+
+def _local_tax(h, sim):
+    """Whether it matters how much local income tax was paid. The text doesn't say."""
+    import numpy as np
+
+    due = sim.calculate("local_income_tax_before_refundable_credits", h.year)
+    # A refundable credit can make this negative where no tax is due.
+    known = sim.calculate("local_income_tax", h.year)
+    if h.state not in NO_LOCAL_TAX and not due.any() and not known.any():
+        return False
+    if _new_yorks_limit(h, sim):
+        return True
+    income = sim.calculate("market_income", h.year)
+    # Cities tax pay without looking at what was lost on investments.
+    income = income + np.maximum(-sim.calculate("capital_gains", h.year), 0)
+    income = np.array(
+        [
+            sum(max(0, income[h.people.index(p)]) for p in group)
+            for group in units(h, "tax_unit")
+        ]
+    )
+    # A choice, meant to be more than any home pays: New York City's highest rate is
+    # 3.876%. Too much only costs homes.
+    most = 0.06 * income
+    if h.state == "OR":
+        # Portland's region and Multnomah County tax what is above $125,000. Below it
+        # there are Portland's arts tax of $50 a person and Eugene's tax on pay.
+        place = unit_facts(h, "household")[()].get("place_fips")
+        small = 0.005 if place in ("59000", "23850") else 0
+        most = small * income + 0.06 * np.maximum(income - 125_000, 0)
+        # The transit districts around Portland and Eugene tax what the self-employed
+        # earn, at less than 1%.
+        earned = sum(sim.calculate(name, h.year) for name in BUSINESS)
+        most = most + [
+            (50 * len(group) if place == "59000" else 0)
+            + 0.01 * sum(max(0, earned[h.people.index(p)]) for p in group)
+            for group in units(h, "tax_unit")
+        ]
+        # They are deducted together with what workers pay into the state's funds.
+        if most.any():
+            most = most + sim.calculate("employee_state_payroll_tax", h.year)
+    for tax in [0 * known, most] if known.any() else [most]:
+        taxes = {"local_income_tax": tax}
+        if h.state == "AL":
+            # The engine lacks Alabama's own deduction for city, county and
+            # occupational tax (Form 40 booklet 2025, Schedule A, line 8).
+            name = "al_itemized_deductions"
+            taxes[name] = sim.calculate(name, h.year) + tax
+        if _moves(h, sim, taxes):
+            return True
+    return False
+
+
+def _state_funds(h, sim):
+    import numpy as np
+
+    tax = sim.calculate("employee_state_payroll_tax", h.year)
+    if not tax.any():
+        return False
+    if _new_yorks_limit(h, sim):
+        return True
+    for name in ("state_withheld_income_tax", "local_income_tax"):
+        tax = tax + sim.calculate(name, h.year)
+    # Oregon's own form excludes these payments, and the engine reads another
+    # variable for it.
+    name = "state_and_local_sales_or_income_tax"
+    return _moves(h, sim, {name: np.maximum(sim.calculate(name, h.year), tax)})
+
+
+# Paths are relative to policyengine_us/variables/gov unless marked otherwise.
+FAULTS = (
+    Fault(
+        "ok_stc",
+        ("OK",),
+        "The sales tax credit overlooks this year's cash assistance.",
+        "states/ok/tax/income/credits/ok_stc.py",
+        _ok,
+    ),
+    Fault(
+        "or_federal_tax_liability_subtraction",
+        ("OR",),
+        "A hypothetical Marketplace credit reduces the federal tax subtraction.",
+        "states/or/tax/income/subtractions/or_federal_tax_liability_subtraction.py",
+        _oregon,
+    ),
+    Fault(
+        "marketplace_premiums",
+        (),
+        "Premiums count in full where the premium tax credit pays part of them.",
+        "variables/household/expense/health/self_employed_health_insurance_premiums.py",
+        _premiums,
+    ),
+    Fault(
+        "wi_standard_deduction",
+        ("WI",),
+        "The engine follows the printed table, and the question the formula.",
+        "states/wi/tax/income/wi_standard_deduction.py",
+        _wisconsin,
+    ),
+    Fault(
+        "nd_renters_refund",
+        ("ND",),
+        "The refund counts utilities paid through rent.",
+        "states/nd/tax/property/renters_refund/nd_renters_refund.py",
+        _nd,
+    ),
+    Fault(
+        "ne_refundable_ctc",
+        ("NE",),
+        "Paying for one child's care qualifies another child.",
+        "states/ne/tax/income/credits/ctc/refundable/ne_refundable_ctc_eligible_child.py",
+        _ne,
+    ),
+    Fault(
+        "private_school_meals",
+        # Not where the law takes in private schools that join, since the question says
+        # that every school joins: Michigan (MCL 388.1630d) and the District of
+        # Columbia (D.C. Code 38-822.03(a)(1)), for example. Maine and Vermont cover
+        # some private schools or pupils only, Ohio only chartered schools, and the
+        # law of Georgia, New Hampshire and Texas doesn't say.
+        tuple("AR AZ CA CO DE GA HI ME NC NH OH OR RI SC SD TX UT VT WA".split()),
+        "A private pupil gets free meals that the state's law may not give them.",
+        "usda/school_meals/school_meal_tier.py",
+        _meals,
+    ),
+    Fault(
+        "ga_pathways",
+        ("GA",),
+        "An adult who works or studies may qualify for Georgia Pathways.",
+        "hhs/medicaid/eligibility/categories/is_medicaid_1115_mec_adult.py",
+        _ga,
+    ),
+    Fault(
+        "tn_tenncare",
+        ("TN",),
+        "The higher limit is only for a child who loses Medicaid.",
+        "parameters/gov/hhs/medicaid/eligibility/categories/*_child/income_limit.yaml",
+        _tn,
+    ),
+    Fault(
+        "ny_tanf_shelter_allowance",
+        ("NY",),
+        "The city's shelter allowance applies outside New York City.",
+        "states/ny/otda/tanf/ny_tanf_shelter_allowance.py",
+        _ny,
+    ),
+    Fault(
+        "ar_regular_income_tax",
+        ("AR",),
+        "The engine follows the printed tax table, and the question the brackets.",
+        "states/ar/tax/income/ar_income_tax_helpers.py",
+        _ar,
+    ),
+    Fault(
+        "ca_tanf_october",
+        ("CA",),
+        "The increase of cash aid in October 2026 doesn't count.",
+        "states/ca/cdss/tanf/cash/eligibility/ca_tanf_maximum_payment.py",
+        _ca,
+    ),
+    Fault(
+        "hi_tanf_first_months",
+        ("HI",),
+        "Cash aid is cut from the first month, not after two.",
+        "states/hi/dhs/tanf/hi_tanf_maximum_benefit.py",
+        _hi,
+    ),
+    Fault(
+        "hi_snap_heating_cooling",
+        ("HI",),
+        "Heat or cooling selects an allowance of $0 and drops the one for power.",
+        "usda/snap/income/deductions/shelter/snap_utility_allowance_type.py",
+        _hi_utilities,
+    ),
+    Fault(
+        "mn_mfip_food_part",
+        ("MN",),
+        "Families with cash aid get its food part in place of SNAP.",
+        "states/mn/dcyf/mfip/mn_mfip.py",
+        _mn,
+    ),
+    Fault(
+        "tanf_recipient",
+        (),
+        "Every month of cash aid counts as a family's first.",
+        "variables/gov/hhs/tanf/cash/eligibility/is_tanf_enrolled.py",
+        _recipient,
+    ),
+    Fault(
+        "snap_uneven_cash_aid",
+        (),
+        "SNAP takes a twelfth of the year's cash aid and not each month's.",
+        "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
+        _uneven_cash_aid,
+    ),
+    Fault(
+        "shared_plan",
+        (),
+        "A premium counts as its payer's, also what it costs to cover somebody else.",
+        "variables/household/expense/health/"
+        "medical_expense_health_insurance_premiums.py",
+        _shared_plan,
+    ),
+    Fault(
+        "medicaid_uninsured_child",
+        (),
+        "A child counts as insured by a premium credit or program that nobody uses.",
+        "hhs/medicaid/eligibility/categories/adult/"
+        "has_child_coverage_for_medicaid_adult_group.py",
+        _childs_plan,
+    ),
+    Fault(
+        "local_income_tax_deduction",
+        # The text gives Maryland's county tax together with the state's.
+        (*NO_LOCAL_TAX, "DE", "IN", "MO", "NY"),
+        "The local income tax paid could change a deduction, and the text lacks it.",
+        "local/tax/income/local_income_tax.py",
+        _local_tax,
+    ),
+    Fault(
+        "state_fund_deduction",
+        (),
+        # 2025 instructions for Schedule A, line 5a. The engine has Maryland's only.
+        "The deduction for state income tax lacks what workers pay into state funds.",
+        "irs/income/taxable_income/deductions/itemizing/"
+        "state_and_local_sales_or_income_tax.py",
+        _state_funds,
+    ),
+)
+
+
+def found(h, simulation) -> list[str]:
+    return [
+        fault.name
+        for fault in FAULTS
+        if (not fault.states or h.state in fault.states) and fault.hits(h, simulation)
+    ]

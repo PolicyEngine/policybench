@@ -298,7 +298,8 @@ def carpenter():
         "TX",
         POWER | dict(tenure="OWNED_OUTRIGHT", heating_type="ELECTRICITY"),
         dict(age=41, primary_residence_value=310000, real_estate_taxes=4100, **JOB)
-        | dict(self_employment_income=59000, self_employment_activity="a carpenter")
+        # Too much for the premium tax credit, which would pay part of the premium.
+        | dict(self_employment_income=79000, self_employment_activity="a carpenter")
         | dict(coverage="marketplace", health_insurance_premiums=3000),
     )
 
@@ -408,7 +409,8 @@ def test_whole_home(make):
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    found = answers_v2.key(h, names)
+    # The mother gets Minnesota's cash aid, which is on the list of known faults.
+    found = answers_v2.key(h, names, strict=make is not mother_and_baby)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))
@@ -427,7 +429,7 @@ def test_whole_home(make):
         assert found["federal_income_tax"] > 0 and found["state_income_tax"] > 0
         assert found["ruth_medicaid"] == found["snap"] == 0
     else:
-        assert found["self_employment_tax"] == pytest.approx(59000 * 0.9235 * 0.153)
+        assert found["self_employment_tax"] == pytest.approx(79000 * 0.9235 * 0.153)
         assert found["payroll_tax"] == found["state_income_tax"] == 0
 
 
@@ -436,7 +438,8 @@ def test_wic_after_a_birth(breastfeeding):
     """In December the baby is 11 months old. WIC then helps a mother who
     breastfeeds, and any other has six months."""
     h = mother_and_baby(breastfeeding)
-    assert answers_v2.key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
+    found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
+    assert found["maya_wic"] == breastfeeding
 
 
 # At $55,000 Maryland would help the child to pay for a plan.
@@ -476,7 +479,10 @@ def test_hours_in_a_month():
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
         )
-        found = answers_v2.key(h, NAMES_OF_TWO)
+        # From February the state would count less of her pay, as a recipient's.
+        with pytest.raises(answers_v2.KnownFault, match="tanf_recipient"):
+            answers_v2.key(h, NAMES_OF_TWO)
+        found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
         return found["tanf"], found["snap"]
 
     (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
