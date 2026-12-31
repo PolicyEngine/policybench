@@ -18,7 +18,7 @@ class Answer:
     words: str
     variables: tuple[str, ...]
     kind: Literal["money", "bool"] = "money"
-    people: Literal["", "everybody", "under 6", "under 20", "mothers and children"] = ""
+    people: Literal["", "everybody", "under 6", "youth and mothers", "WIC"] = ""
     not_in: tuple[str, ...] = ()
 
 
@@ -37,10 +37,11 @@ LEFT_OUT = {
 ASKED = {
     "everybody": lambda row: True,
     "under 6": lambda row: row["age"] < 6,
-    "under 20": lambda row: row["age"] < 20,
-    "mothers and children": lambda row: (
-        row["age"] < 6 or (row["is_female"] and 12 <= row["age"] <= 55)
+    # Seven states' CHIP takes in mothers for a year after a birth.
+    "youth and mothers": lambda row: (
+        row["age"] < 20 or (row["is_female"] and row["age"] <= 55)
     ),
+    "WIC": lambda row: row["age"] < 6 or (row["is_female"] and 12 <= row["age"] <= 55),
 }
 
 
@@ -132,7 +133,7 @@ ANSWERS = (
         "Is {name} eligible for WIC?",
         ("is_wic_eligible",),
         "bool",
-        "mothers and children",
+        "WIC",
     ),
     Answer(
         "medicaid",
@@ -148,7 +149,7 @@ ANSWERS = (
         "which the family pays the full price doesn't count.",
         ("is_chip_eligible",),
         "bool",
-        "under 20",
+        "youth and mothers",
     ),
     Answer(
         "medicare",
@@ -196,8 +197,12 @@ def asked(h, names) -> dict[str, tuple[Answer, str, str]]:
     return found
 
 
-def values(h, names, simulation) -> dict[str, float]:
-    """The engine's value for each key. Yes is one, and as of December."""
+class Changes(ValueError):
+    """An answer for the year rests on a yes or no that is another in December."""
+
+
+def values(h, names, simulation, kind=None) -> dict[str, float]:
+    """Read one simulation, optionally restricted to one kind of answer."""
     variables = simulation.tax_benefit_system.variables
 
     def value(answer, person):
@@ -210,4 +215,42 @@ def values(h, names, simulation) -> dict[str, float]:
             total += found[h.people.index(person)] if person else found.sum()
         return float(total > 0) if answer.kind == "bool" else float(total)
 
-    return {key: value(a, person) for key, (a, person, _) in asked(h, names).items()}
+    return {
+        key: value(a, person)
+        for key, (a, person, _) in asked(h, names).items()
+        if kind is None or a.kind == kind
+    }
+
+
+def eligibility(h, names, data) -> dict[str, float]:
+    """Read just the yes or no answers from the December system."""
+    from policyengine_us import Simulation
+
+    from .engine_situation_v2 import december_data, december_system
+
+    system = december_system()
+    december = Simulation(situation=december_data(data), tax_benefit_system=system)
+    return values(h, names, december, "bool")
+
+
+def key(h, names) -> dict[str, float]:
+    """Annual amounts under published rules and eligibility under December rules.
+
+    The engine has one Medicaid and one CHIP answer for the year, by January's rules,
+    and the premium tax credit follows it. A home with another one in December is
+    refused.
+    """
+    from policyengine_us import Simulation
+
+    from .engine_situation_v2 import published_system, situation
+    from .household_facts_v2 import engine_inputs
+
+    system = published_system()
+    data = situation(h, engine_inputs(h), system.variables)
+    simulation = Simulation(situation=data, tax_benefit_system=system)
+    january = values(h, names, simulation)
+    found = january | eligibility(h, names, data)
+    for name, (answer, _, _) in asked(h, names).items():
+        if answer.name in ("medicaid", "chip") and found[name] != january[name]:
+            raise Changes(name)
+    return found
