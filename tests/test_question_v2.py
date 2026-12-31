@@ -328,7 +328,7 @@ def test_what_only_some_homes_need(monkeypatch):
         found = words(state, age)
         assert "The home has a kitchen." in found
         assert ("for all of 2025 too." in found) == (state == "IN" and age > 0)
-        assert ("its mother had neither Medicaid" in found) == (age == 0)
+        assert ("its mother had Medicaid if" in found) == (age == 0)
         assert "airline" not in found
     assert "Nobody works for a railroad or an airline." in words("TX", 8, **extra)
     assert "behind a pension" in words("TX", 8, taxable_401k_distributions=900)
@@ -512,12 +512,9 @@ def test_hours_in_a_month():
             dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
             **PARENT,
         )
-        # With more weeks, she gains from itemizing, because it raises Maryland's
-        # credit. What she can deduct rests on a table of sales taxes for 2026 that
-        # the IRS hasn't published.
-        if weeks > 30:
-            with pytest.raises(answers_v2.Projected, match="^state_refundable_credits"):
-                answers_v2.key(h, NAMES_OF_TWO)
+        # From February the state would count less of her pay, as a recipient's.
+        with pytest.raises(answers_v2.KnownFault, match="tanf_recipient"):
+            answers_v2.key(h, NAMES_OF_TWO)
         found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
         return found["tanf"], found["snap"]
 

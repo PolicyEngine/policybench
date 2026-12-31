@@ -505,10 +505,9 @@ def engine_inputs(h) -> dict[Key, Value]:
         inputs["tax_unit", members, "cohabitating_spouses"] = not second.isdisjoint(
             members
         )
-    if h.state == "OH":
-        for members in units(h, "spm_unit"):
-            bill = sum(people[p][CARE] for p in members)
-            inputs["spm_unit", members, OHIO_CARE] = float(bill) / 12
+    for members in units(h, "spm_unit"):
+        bill = sum(people[p][CARE] for p in members)
+        inputs["spm_unit", members, OHIO_CARE] = float(bill) / 12
     for p, f in people.items():
         parents = [a for a, b in h.parent_of if b == p]
         one, two = ([ids[a] for a in parents] + [0, 0])[:2]
