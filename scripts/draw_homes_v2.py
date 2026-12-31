@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from policybench.answers_v2 import ANSWERS, Changes, asked, key
+from policybench.answers_v2 import ANSWERS, Changes, KnownFault, asked, key
 from policybench.draw_v2 import (
     ALIASES,
     ASSUMPTIONS,
@@ -42,7 +42,7 @@ from policybench.draw_v2 import (
     names,
     record,
 )
-from policybench.engine_situation_v2 import situation
+from policybench.engine_situation_v2 import published_system, situation
 from policybench.fact_spec_v2 import units
 from policybench.household_facts_v2 import FACTS, engine_inputs
 from policybench.question_v2 import text
@@ -149,12 +149,13 @@ def households(path, year, excluded, rng, zips):
 
 def simulation(h, estimate=False):
     from policyengine_us import Simulation
-    from policyengine_us.system import system
 
+    system = published_system()
     inputs = engine_inputs(h)
     if estimate:
         inputs = {key: v for key, v in inputs.items() if key[2] != PART_B}
-    return Simulation(situation=situation(h, inputs, system.variables))
+    data = situation(h, inputs, system.variables)
+    return Simulation(situation=data, tax_benefit_system=system)
 
 
 def estimates():
@@ -191,6 +192,8 @@ def candidate(rows, assumed, seed):
         answers = key(h, first, final)
     except Changes as error:
         raise LeftOut("changes", str(error)) from error
+    except KnownFault as error:
+        raise LeftOut("known fault", str(error)) from error
     # Recheck against the final answer in case withholding changed the tax.
     paid = sum(
         h.facts["tax_unit", m, "state_withheld_income_tax"].value

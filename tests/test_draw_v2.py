@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
@@ -254,6 +255,7 @@ def test_reasons():
     later = {
         "itemizes",
         "changes",
+        "known fault",
         "same survey home",
         "duplicate text",
         "engine error",
@@ -659,13 +661,25 @@ def test_simulation_budget_and_itemizing(monkeypatch):
     script.candidate(data, A, 4)
     assert len(calls) == 6
 
-    def changes(*args):
-        raise script.Changes("1_medicaid")
+    for error, reason in [
+        (script.Changes("1_medicaid"), "changes"),
+        (script.KnownFault("tn_tenncare"), "known fault"),
+    ]:
+        monkeypatch.setattr(script, "key", Mock(side_effect=error))
+        with pytest.raises(LeftOut) as caught:
+            script.candidate(data, A, 4)
+        assert caught.value.reason == reason
 
-    monkeypatch.setattr(script, "key", changes)
-    with pytest.raises(LeftOut) as caught:
-        script.candidate(data, A, 4)
-    assert caught.value.reason == "changes"
+
+def test_published_amounts():
+    """One whole home with the engine. The key takes only published amounts."""
+    data = rows(person(age=71))
+    data["household"].update(
+        state_fips=48, county_fips="48453", place_fips="", zip_code="78701"
+    )
+    h, first, answers = script.candidate(data, A, 4)
+    assert list(answers) == list(script.asked(h, first))
+    assert answers["state_income_tax"] == 0
 
 
 def arguments(output, **changes):
