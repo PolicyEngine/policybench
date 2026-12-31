@@ -80,7 +80,7 @@ def december_answers(h):
 
 @pytest.mark.parametrize(
     "state,wages",
-    [("SD", 35000), ("NE", 35000), ("CT", 90000), ("SC", 90000), ("HI", 65000)],
+    [("SD", 35000), ("NE", 37000), ("CT", 90000), ("SC", 90000), ("HI", 65000)],
 )
 def test_school_meals(state, wages):
     h = whole(
