@@ -254,7 +254,8 @@ def key(h, names, simulation=None, *, strict=True) -> dict[str, float]:
     data = situation(h, engine_inputs(h), system.variables)
     if simulation is None:
         simulation = Simulation(situation=data, tax_benefit_system=system)
-    elif simulation.tax_benefit_system is not system:
+    # Each simulation has its own copy of the system, on the same parameters.
+    elif simulation.tax_benefit_system.parameters is not system.parameters:
         raise ValueError("The simulation doesn't stand on the published amounts")
     if strict and (problems := faults(h, simulation)):
         raise KnownFault(", ".join(problems))
