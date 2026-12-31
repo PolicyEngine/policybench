@@ -110,6 +110,8 @@ def test_one_change(spec):
     change = {key: True if spec.kind == "bool" else 1}
     if spec.kind == "enum":
         change[key] = spec.choices[-1]
+    if key == PERMANENT:
+        change["meets_ssi_disability_criteria"] = True
 
     def pair(person):
         return home(person, row(age=0), parent_of=(("a", "b"),))
@@ -141,13 +143,14 @@ def test_parent(wrong):
         ({MONTHS: 13}, MONTHS),
         ({PLAN: True, "coverage": "none"}, PLAN),
         ({PLAN: True, "coverage": "outside"}, PLAN),
-        ({PERMANENT: True, "self_employment_income": 20281}, PERMANENT),
+        ({PERMANENT: True}, PERMANENT),
+        ({SSI: True, "self_employment_income": 20281}, SSI),
         ({"is_breastfeeding": True}, "is_breastfeeding"),
         ({"social_security_disability": 1}, MONTHS),
         ({"social_security_disability": 0, MONTHS: 1}, MONTHS),
         ({SSI: True, "employment_income": 1690 * 12 + 1}, SSI),
         ({SSI: True, "is_blind": True, "employment_income": 2830 * 12 + 1}, SSI),
-        ({PERMANENT: True, "employment_income": 20281}, PERMANENT),
+        ({SSI: True, PERMANENT: True, "employment_income": 20281}, SSI),
         ({"is_veteran": True, "other_coverage": "champva"}, "other_coverage"),
         ({PAYROLL: 1}, PLAN),
         ({PLAN: True, DEPOSITS: 1, "other_coverage": "tricare"}, "other_coverage"),
@@ -289,9 +292,9 @@ def test_separate_returns():
 )
 def test_disability(key):
     # Isolate work registration from disability payments triggered by SSI.
-    person = row(**{key: True})
+    person = row(**{key: True} | ({SSI: True} if key == PERMANENT else {}))
     sim = simulation(home(person), age=35, takes_up_ssi_if_eligible=False)
-    blind_or_ssi = key in ("is_blind", SSI)
+    blind_or_ssi = key in ("is_blind", SSI, PERMANENT)
     care = key == "is_incapable_of_self_care"
     assert sim.calculate("is_ssi_aged_blind_disabled", 2026)[0] == blind_or_ssi
     snap = sim.calculate("is_snap_work_registration_exempt_non_age", "2026-01")
@@ -299,9 +302,7 @@ def test_disability(key):
     assert sim.calculate("aged_blind_count", 2026)[0] == (key == "is_blind")
     needy = sim.calculate("is_in_medicaid_medically_needy_category", 2026)
     assert needy[0] == blind_or_ssi
-    assert sim.calculate("medicaid_work_requirement_eligible", 2026)[0] == (
-        key != PERMANENT
-    )
+    assert sim.calculate("medicaid_work_requirement_eligible", 2026)[0]
     h = home(person, row(), dependent_of=(("a", "b"),))
     dependent = simulation(h, age=35, is_tax_unit_dependent=True)
     assert dependent.calculate("is_irs_qualifying_child", 2026)[0] == (key == PERMANENT)

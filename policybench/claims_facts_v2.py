@@ -107,12 +107,25 @@ ALWAYS = (
         | _all("spm_unit", 0.0, *RELIEF),
     ),
     Settled(
+        "Alaska pays nobody in the home its Permanent Fund dividend.",
+        {("person", "takes_up_ak_permanent_fund_dividend_if_eligible"): False},
+        about=lambda h: h.state == "AK",
+    ),
+    Settled(
         "Nobody got the premium tax credit in advance, and nobody has to pay back a "
         "credit from an earlier year.",
         {
             ("person", "aca_advance_ptc_paid_on_eligible_estimate"): False,
             ("tax_unit", "excess_advance_ptc_repayment"): 0.0,
             ("tax_unit", "recapture_of_investment_credit"): 0.0,
+        },
+    ),
+    Settled(
+        "Apart from what is written here, nothing from an earlier year changes the "
+        "taxes for 2026.",
+        {
+            ("person", "oh_section_179_expense_add_back"): 0.0,
+            ("tax_unit", "va_business_interest_deduction_recovery"): 0.0,
         },
     ),
     Settled(

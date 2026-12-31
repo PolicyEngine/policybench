@@ -19,6 +19,8 @@ from .fact_spec_v2 import (
 )
 
 CARE = "pre_subsidy_childcare_expenses"
+# Ohio's cash aid counts what a family paid only under this name.
+OHIO_CARE = "oh_owf_verified_private_child_care"
 PRIOR = "american_opportunity_credit_claimed_prior_years"
 YEARS = {"divorce_year": "divorced", "spouse_death_year": "widowed"}
 LOCATION = ("county_fips", "place_fips", "zip_code")
@@ -118,6 +120,25 @@ ALWAYS = (
     Settled(
         "Everybody in the home shares its food, and meals are cooked for all.",
         about=lambda h: len(h.people) > 1,
+    ),
+    Settled(
+        "The home has a kitchen.",
+        {("household", "living_arrangements_allow_for_food_preparation"): True},
+    ),
+    # Where that alone would give the baby Medicaid, `newborn` in known_faults_v2 leaves
+    # the home out.
+    Settled(
+        "When a baby here was born, its mother had Medicaid if she qualified for it.",
+        {("person", "mother_had_medicaid_at_birth"): False},
+        lambda h: any(f["age"] == 0 for f in person_facts(h).values()),
+    ),
+    # Indiana gives twice the amount for the first year that anybody can claim a child.
+    Settled(
+        "Everybody born before 2026 lived in this home for all of 2025 too.",
+        {("person", "in_is_first_year_child_other_reason"): False},
+        lambda h: (
+            h.state == "IN" and any(0 < f["age"] < 24 for f in person_facts(h).values())
+        ),
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
     Settled(
@@ -236,6 +257,7 @@ INPUTS = (
     *(("person", k) for k in PERSON),
     *(("household", k) for k in ("county_fips", "place_fips", "zip_code")),
     ("tax_unit", "tax_unit_childcare_expenses"),
+    ("spm_unit", OHIO_CARE),
     ("tax_unit", "cohabitating_spouses"),
 )
 
@@ -483,6 +505,9 @@ def engine_inputs(h) -> dict[Key, Value]:
         inputs["tax_unit", members, "cohabitating_spouses"] = not second.isdisjoint(
             members
         )
+    for members in units(h, "spm_unit"):
+        bill = sum(people[p][CARE] for p in members)
+        inputs["spm_unit", members, OHIO_CARE] = float(bill) / 12
     for p, f in people.items():
         parents = [a for a, b in h.parent_of if b == p]
         one, two = ([ids[a] for a in parents] + [0, 0])[:2]

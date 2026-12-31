@@ -75,6 +75,12 @@ ALWAYS = (
         "insurance for workers if it has any.",
         about=some(PAY),
     ),
+    # Railroads and airlines have an overtime law of their own.
+    Settled(
+        "Nobody works for a railroad or an airline.",
+        {("person", "ga_rla_hourly_component_overtime"): 0.0},
+        some(EXTRA),
+    ),
     Settled(
         "Weeks of work were spread evenly over the year, with the same hours and pay "
         "in each.",
