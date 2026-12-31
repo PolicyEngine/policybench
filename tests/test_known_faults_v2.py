@@ -143,10 +143,13 @@ def test_private_school_meals():
 def test_private_schools_that_the_law_may_leave_out(state):
     """Ohio's law names chartered schools only (R.C. 3313.819), and Georgia's budget
     and New Hampshire's RSA 189:11-a don't say whether they mean private ones."""
-    assert 21640 * 1.30 < 35000 <= 21640 * 1.85  # Reduced without the state's program.
-    sim = checked(renter(state, 35000, PRIVATE), "private_school_meals")
+    # Reduced without the state's program, and too much for food benefits, which
+    # would make the meals free.
+    assert 27320 * 1.30 < 50000 <= 27320 * 1.85
+    sim = checked(renter(state, 50000, PRIVATE, PRIVATE), "private_school_meals")
     assert sim.calculate("free_school_meals", 2026)[0] > 0
-    checked(renter(state, 35000, PUPIL))
+    assert sim.calculate("snap", 2026)[0] == 0
+    checked(renter(state, 50000, PUPIL, PUPIL))
 
 
 def test_december_copay():
