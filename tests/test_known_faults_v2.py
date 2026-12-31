@@ -39,6 +39,8 @@ def places(monkeypatch):
         "DC": ("11001", "50000", "20001"),
         "HI": ("15003", "71550", "96813"),
         "IL": ("17031", "14000", "60601"),
+        "ME": ("23005", "60545", "04101"),
+        "MI": ("26163", "22000", "48201"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -126,6 +128,9 @@ def test_private_school_meals():
     # The District's free breakfast takes in private schools that join.
     sim = checked(renter("DC", 80000, PRIVATE))
     assert sim.calculate("free_school_meals", 2026)[0] > 0
+    # So does Michigan's law, and Maine's only some.
+    checked(renter("MI", 80000, PRIVATE))
+    checked(renter("ME", 80000, PRIVATE), "private_school_meals")
 
 
 def test_december_copay():
@@ -160,6 +165,16 @@ def test_tn_tenncare_before_school(wages, faults):
     checked(renter("TN", wages, dict(age=3, relation="child")), *faults)
 
 
+def test_known_amounts_only():
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    h = renter("CO", 50000)
+    sim = Simulation(situation=situation(h, engine_inputs(h), system.variables))
+    with pytest.raises(ValueError, match="published amounts"):
+        key(h, NAMES, sim)
+
+
 def test_ny_tanf():
     sim = checked(renter("NY", 0, PUPIL), "ny_tanf_shelter_allowance")
     assert sim.calculate("ny_tanf_shelter_allowance", "2026-12")[0] == min(600, 283)
@@ -167,6 +182,13 @@ def test_ny_tanf():
     # the same rent would yield $259, without assuming that's Troy's cap.
     assert min(600, 259) == 259.0000
     checked(renter("NY", 60000, PUPIL))
+
+
+def test_ny_tanf_that_the_city_schedule_denies():
+    # Rent of $1,000 a month, of which the engine counts $283.
+    h = renter("NY", 14000, PUPIL, pre_subsidy_rent=12000)
+    sim = checked(h, "ny_tanf_shelter_allowance")
+    assert sim.calculate("tanf", 2026)[0] == 0
 
 
 def test_ar_regular_income_tax():
@@ -217,6 +239,14 @@ def test_ca_tanf_october():
     checked(renter("CA", 90000, PUPIL))
 
 
+@pytest.mark.parametrize("interest,faults", [(930, ["ca_tanf_october"]), (947, [])])
+def test_ca_tanf_that_only_october_brings(interest, faults):
+    facts = dict(taxable_interest_income=12 * interest, bank_account_assets=500)
+    sim = checked(renter("CA", 0, PUPIL, included=True, **facts), *faults)
+    assert sim.calculate("tanf", 2026)[0] == 0
+    assert sim.calculate("ca_tanf_countable_income_recipient", 2026) == 12 * interest
+
+
 def test_hi_tanf_first_months():
     sim = checked(
         renter("HI", 0, PUPIL), "hi_tanf_first_months", "hi_snap_heating_cooling"
@@ -225,6 +255,14 @@ def test_hi_tanf_first_months():
         sim.calculate("hi_tanf", f"2026-{month}")[0] for month in ("01", "12")
     )
     assert january == december > 0
+
+
+@pytest.mark.parametrize(
+    "wages,faults", [(26400, ["hi_tanf_first_months"]), (32000, [])]
+)
+def test_hi_tanf_that_ends_with_the_cut(wages, faults):
+    sim = checked(renter("HI", wages, PUPIL, included=True), *faults)
+    assert sim.calculate("tanf", 2026)[0] == 0
 
 
 def test_hi_snap_heating_cooling():
@@ -238,6 +276,12 @@ def test_mn_mfip_food_part():
     sim = checked(renter("MN", 0, PUPIL), *names)
     assert sim.calculate("tanf", 2026)[0] > 0 < sim.calculate("snap", 2026)[0]
     checked(renter("MN", 90000, PUPIL))
+
+
+@pytest.mark.parametrize("wages", [21000, 26000])
+def test_mn_mfip_of_food_alone(wages):
+    sim = checked(renter("MN", wages, PUPIL, included=True), "mn_mfip_food_part")
+    assert sim.calculate("tanf", 2026)[0] == 0 < sim.calculate("snap", 2026)[0]
 
 
 def test_snap_uneven_cash_aid():

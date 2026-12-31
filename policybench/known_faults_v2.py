@@ -31,11 +31,14 @@ def _simulation(h, system):
     return Simulation(situation=data, tax_benefit_system=system)
 
 
+def _months(h):
+    return [f"{h.year}-{month:02}" for month in range(1, 13)]
+
+
 def _ok(h, sim):
     if not sim.calculate("tanf", h.year).any():
         return False
-    for month in range(1, 13):
-        period = f"{h.year}-{month:02}"
+    for period in _months(h):
         if sim.calculate("tanf", period).any():
             members = sim.calculate("ok_tanf_is_assistance_unit_member", period)
             credits = sim.calculate("ok_stc", h.year)
@@ -161,10 +164,73 @@ def _tn(h, sim):
     )
 
 
+def _aid(sim, period, income, most, *tests):
+    """Whether a home gets cash aid of up to `most`, even if the engine has none."""
+    passes = sim.calculate(income, period) < most
+    for name, when in tests:
+        passes &= sim.calculate(name, when)
+    return bool(passes.any())
+
+
 def _ny(h, sim):
-    if sim.calculate("in_nyc", h.year).any() or not sim.calculate("tanf", h.year).any():
+    if sim.calculate("in_nyc", h.year).any():
         return False
-    return bool(sim.calculate("ny_tanf_shelter_allowance", h.year).any())
+    names = (
+        "pre_subsidy_rent",
+        "real_estate_taxes",
+        "homeowners_association_fees",
+        "mortgage_payments",
+        "homeowners_insurance",
+    )
+    cost = sum(sim.calculate(n, h.year, map_to="spm_unit") for n in names) / 12
+    if not cost.any():
+        return False
+    # No county's schedule gives more than the cost itself.
+    most = _simulation(h, sim.tax_benefit_system)
+    for month in _months(h):
+        most.set_input("ny_tanf_shelter_allowance", month, cost)
+    return _cash_aid(h, most)
+
+
+def _ca(h, sim):
+    import numpy as np
+
+    year = h.year
+    october = sim.tax_benefit_system.parameters(f"{year}-10-01")
+    p = october.gov.states.ca.cdss.tanf.cash.monthly_payment
+    size = sim.calculate("ca_tanf_assistance_unit_size", year)
+    exempt = np.where(sim.calculate("ca_tanf_exempt", year), "exempt", "non_exempt")
+    region = p.region1 if sim.calculate("ca_tanf_region1", year).any() else p.region2
+    most = region[exempt][np.clip(size, 1, p.max_au_size).astype(int)] * 12
+    # The income test for a new case is left out: its limit rises in July.
+    return _cash_aid(h, sim) or _aid(
+        sim,
+        year,
+        "ca_tanf_countable_income_recipient",
+        most * (size > 0),
+        ("is_demographic_tanf_eligible", f"{year}-01"),
+        ("ca_tanf_resources_eligible", year),
+    )
+
+
+def _hi(h, sim):
+    p = sim.tax_benefit_system.parameters(f"{h.year}-01-01").gov.states.hi.dhs.tanf
+    left = 1 - p.standard_of_assistance.mandatory_work_reduction
+    return any(
+        _aid(
+            sim,
+            month,
+            "hi_tanf_countable_income",
+            sim.calculate("hi_tanf_maximum_benefit", month) / left,
+            ("hi_tanf_eligible", month),
+        )
+        for month in _months(h)
+    )
+
+
+def _mn(h, sim):
+    # Some get the food part alone, which the engine leaves out.
+    return any(sim.calculate("mn_mfip_eligible", month).any() for month in _months(h))
 
 
 def _ar(h, sim):
@@ -196,8 +262,7 @@ def _cash_aid(h, sim):
 
 
 def _hi_utilities(h, sim):
-    for month in range(1, 13):
-        period = f"{h.year}-{month:02}"
+    for period in _months(h):
         kind = sim.calculate("snap_utility_allowance_type", period).decode_to_str()
         passes = [
             sim.calculate(name, period).any()
@@ -220,14 +285,10 @@ def _uneven_cash_aid(h, sim):
         for name in tanf_if_takes_up.STATE_TANF_VARIABLES
         if name.startswith(f"{h.state.lower()}_")
     )
-    if variables[name].definition_period != "month" or not _cash_aid(h, sim):
+    if variables[name].definition_period != "month":
         return False
-    grants = [
-        float(sim.calculate(name, f"{h.year}-{month:02}").sum())
-        for month in range(1, 13)
-    ]
-    uneven = max(grants) - min(grants) > 0.005
-    return uneven and bool(sim.calculate("snap", h.year).any())
+    grants = [float(sim.calculate(name, month).sum()) for month in _months(h)]
+    return max(grants) - min(grants) > 0.005
 
 
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
@@ -267,7 +328,7 @@ FAULTS = (
         # Columbia (D.C. Code 38-822.03(a)(1)), for example. Maine and Vermont cover
         # some private schools or pupils only.
         tuple("AR AZ CA CO DE HI ME NC OR RI SC SD UT VT WA".split()),
-        "A private pupil gets a meal benefit reserved for public schools.",
+        "A private pupil gets free meals that the state's law may not give them.",
         "usda/school_meals/school_meal_tier.py",
         _meals,
     ),
@@ -304,14 +365,14 @@ FAULTS = (
         ("CA",),
         "The increase of cash aid in October 2026 doesn't count.",
         "states/ca/cdss/tanf/cash/eligibility/ca_tanf_maximum_payment.py",
-        _cash_aid,
+        _ca,
     ),
     Fault(
         "hi_tanf_first_months",
         ("HI",),
         "Cash aid is cut from the first month, not after two.",
         "states/hi/dhs/tanf/hi_tanf_maximum_benefit.py",
-        _cash_aid,
+        _hi,
     ),
     Fault(
         "hi_snap_heating_cooling",
@@ -325,7 +386,7 @@ FAULTS = (
         ("MN",),
         "Families with cash aid get its food part in place of SNAP.",
         "states/mn/dcyf/mfip/mn_mfip.py",
-        _cash_aid,
+        _mn,
     ),
     Fault(
         "snap_uneven_cash_aid",
