@@ -25,6 +25,15 @@ TABLE = (
     "With actual_state_and_local_sales_tax and major_purchase_sales_tax zero, "
     "this is the engine's optional table calculation."
 )
+# From the states' own lists for 2025 or 2026: Alabama's Schedule OC, Ohio's Schedule of
+# Credits, New Mexico's PIT-CR, Oklahoma's Schedule 511-C, Michigan's MI-1040 lines 18
+# and 19, Kentucky's Form 740 line 31. North Dakota and New Hampshire have none.
+LISTED = (
+    "The engine doesn't work these out. Each one on the state's list needs a cost, a "
+    "gift, an investment, a certificate or a status that the text doesn't mention."
+)
+STATUS = "The text gives nobody this status, and what isn't written isn't the case."
+AT_HOME = "Everybody lives in the home all year, and meals are cooked there."
 COVERED = {
     "aca_take_up_draw": "Engine sampling instead of takes_up_aca_if_eligible.",
     "county": "The question gives the county and sets county_fips.",
@@ -50,6 +59,66 @@ COVERED = {
     ),
     "or_federal_pension_subtraction": (
         "Every workplace pension is private (taxable_private_pension_income)."
+    ),
+    "mother_had_medicaid_at_birth": "Nobody got such benefits before 2026.",
+    "retirement_benefits_from_ss_exempt_employment": (
+        "Every job is covered by Social Security."
+    ),
+    "taxable_federal_pension_income": "Every workplace pension is private.",
+    "ct_amt": (
+        "Only beside a federal alternative minimum tax, where known_faults_v2 leaves "
+        "the home out."
+    ),
+    **dict.fromkeys(("is_deaf", "is_migratory_child", "is_runaway_child"), STATUS),
+    **dict.fromkeys(
+        (
+            "ca_in_medical_care_facility",
+            "in_out_of_home_care_facility",
+            "living_arrangements_allow_for_food_preparation",
+            "mi_ssp_living_arrangement",
+        ),
+        AT_HOME,
+    ),
+    **dict.fromkeys(
+        (
+            "al_non_refundable_credits",
+            "al_refundable_credits",
+            "ky_refundable_credits",
+            "mi_non_refundable_credits",
+            "nd_refundable_credits",
+            "nh_refundable_credits",
+            "nm_non_refundable_credits",
+            "oh_refundable_credits",
+            "ok_other_adjustments",
+        ),
+        LISTED,
+    ),
+    **dict.fromkeys(
+        (
+            "al_other_federal_payment_credits",
+            "ct_chet_contributions",
+            "ct_chet_eligible_carryforward",
+            "ct_funeral_honor_guard_compensation",
+            "ct_licensed_family_child_care_homes",
+            "ct_section_179_expense_add_back",
+            "fdpir",
+            "ga_rla_hourly_component_overtime",
+            "ks_personal_property_taxes",
+            "life_insurance_benefits",
+            "mi_qualifying_moving_expense_adjustment",
+            "military_basic_pay",
+            "mn_personal_property_taxes",
+            "non_public_school_tuition",
+            "oh_bonus_depreciation_add_back",
+            "oh_section_179_expense_add_back",
+            "savers_credit_relevant_able_distributions",
+            "va_529_plan_carryforward",
+            "va_business_interest_deduction_recovery",
+            "va_disallowed_business_interest",
+            "va_national_guard_pay",
+            "va_utility_interconnect_upgrade_expenses",
+        ),
+        ABSENT,
     ),
     **dict.fromkeys(
         (
@@ -99,6 +168,26 @@ COVERED = {
         ),
         ABSENT,
     ),
+}
+
+
+# Settled as none, unless one of these facts has a value that starts so. Then the input
+# means something that the text doesn't say, and the home can't be used.
+BUSINESS = (
+    "self_employment_income",
+    "sstb_self_employment_income",
+    "partnership_income",
+)
+UNLESS = {
+    "cost_of_attending_college": (("schooling",), "college"),
+    "net_premium_tax_credit": (("coverage",), "marketplace"),
+    "nyc_unincorporated_business_credit": (BUSINESS, ""),
+    "oh_educator_expense_deduction_person": (("educator_expense",), ""),
+    "spm_unit_pre_subsidy_childcare_expenses": (
+        ("pre_subsidy_childcare_expenses",),
+        "",
+    ),
+    "va_educator_expenses": (("educator_expense",), ""),
 }
 
 
@@ -414,6 +503,12 @@ def covered(h, name) -> bool:
         place = h.facts.get(("household", (), "place_fips"))
         return h.state in ONE_RATE or (
             h.state in official and place is not None and place.value != "none"
+        )
+    if name in UNLESS:
+        facts, start = UNLESS[name]
+        return not any(
+            key in facts and fact.value and str(fact.value).startswith(start)
+            for (_, _, key), fact in h.facts.items()
         )
     return name in COVERED or name.endswith(ADJUSTMENTS)
 

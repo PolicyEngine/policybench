@@ -299,6 +299,10 @@ def _uneven_cash_aid(h, sim):
     return max(grants) - min(grants) > 0.005
 
 
+def _amt(h, sim):
+    return bool(sim.calculate("alternative_minimum_tax", h.year).any())
+
+
 def _childs_plan(h, sim):
     """Whether Medicaid rests on insurance that a child could have and doesn't."""
     medicaid = sim.calculate("is_medicaid_eligible", h.year)
@@ -385,6 +389,13 @@ FAULTS = (
         "The engine follows the printed tax table, and the question the brackets.",
         "states/ar/tax/income/ar_income_tax_helpers.py",
         _ar,
+    ),
+    Fault(
+        "ct_amt",
+        ("CT",),
+        "The state's own minimum tax beside a federal one isn't worked out.",
+        "states/ct/tax/income/amt/ct_amt.py",
+        _amt,
     ),
     Fault(
         "ca_tanf_october",

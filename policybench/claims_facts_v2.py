@@ -107,6 +107,11 @@ ALWAYS = (
         | _all("spm_unit", 0.0, *RELIEF),
     ),
     Settled(
+        "Alaska pays nobody in the home its Permanent Fund dividend.",
+        {("person", "takes_up_ak_permanent_fund_dividend_if_eligible"): False},
+        about=lambda h: h.state == "AK",
+    ),
+    Settled(
         "Nobody got the premium tax credit in advance, and nobody has to pay back a "
         "credit from an earlier year.",
         {

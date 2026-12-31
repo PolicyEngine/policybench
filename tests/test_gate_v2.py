@@ -6,6 +6,8 @@ import sys
 import pytest
 
 from policybench import answers_v2, gate_v2, household_facts_v2
+from policybench.family_facts_v2 import CARE
+from policybench.household_facts_v2 import Fact
 from tests.test_question_v2 import (
     JOB,
     NAMES_OF_TWO,
@@ -123,6 +125,46 @@ def test_settled_inputs_are_not_tried(monkeypatch):
 
 def test_nothing_unsaid():
     assert findings(couple_on_medicare()) == {}
+
+
+@pytest.mark.parametrize(
+    "state, place",
+    [
+        ("AK", ("02020", "03000", "99501")),
+        ("AL", ("01073", "07000", "35203")),
+        ("CT", ("09003", "37000", "06103")),
+        ("OH", ("39049", "18000", "43215")),
+        ("VA", ("51760", "67000", "23219")),
+    ],
+)
+def test_nothing_unsaid_elsewhere(monkeypatch, state, place):
+    monkeypatch.setitem(PLACES, state, place)
+    wages = dict(employment_income=40000) | JOB
+    h = whole(state, RENT | POWER, dict(age=32, pre_subsidy_rent=12000) | wages)
+    assert findings(h) == {}
+
+
+@pytest.mark.parametrize(
+    "state, name, fact, value",
+    [
+        ("AL", "net_premium_tax_credit", "coverage", "marketplace"),
+        ("NY", "nyc_unincorporated_business_credit", "partnership_income", 9),
+        ("OH", "cost_of_attending_college", "schooling", "college full time"),
+        ("OH", "oh_educator_expense_deduction_person", "educator_expense", 9),
+        ("TX", "spm_unit_pre_subsidy_childcare_expenses", CARE, 9),
+    ],
+)
+def test_settled_unless_a_fact_says_more(state, name, fact, value):
+    def home(value):
+        facts = {
+            ("household", (), "county_fips"): Fact("36061", "assumed"),
+            ("person", ("a",), fact): Fact(value, "assumed"),
+        }
+        return household_facts_v2.Household("x", state, 2026, ("a",), facts)
+
+    none = "none" if isinstance(value, str) else 0
+    assert gate_v2.covered(home(none), name)
+    assert not gate_v2.covered(home(value), name)
 
 
 def test_a_carpenter():

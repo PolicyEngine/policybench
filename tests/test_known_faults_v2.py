@@ -324,3 +324,12 @@ def test_medicaid_by_a_plan_that_a_child_lacks(state, wages, plan):
     )
     sim = checked(h, *([] if plan else ["medicaid_uninsured_child"]))
     assert sim.calculate("is_medicaid_eligible", 2026)[0]
+
+
+def test_ct_amt(monkeypatch):
+    """The federal minimum tax leaves less out than the ordinary tax. With a large gain
+    its exemption is gone, and wages of $100,000 owe more by it."""
+    monkeypatch.setitem(PLACES, "CT", ("09003", "37000", "06103"))
+    checked(renter("CT", 100000))
+    sim = checked(renter("CT", 100000, long_term_capital_gains=1000000), "ct_amt")
+    assert sim.calculate("ct_amt", 2026)[0] == 0
