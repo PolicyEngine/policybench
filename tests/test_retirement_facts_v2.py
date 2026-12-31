@@ -35,6 +35,15 @@ def check(h):
     return record.check(h, (topic,))
 
 
+@pytest.mark.parametrize(
+    "age,amount,count", [(40, 9, 1), (59, 9, 1), (60, 9, 0), (40, 0, 0)]
+)
+def test_early_withdrawal(age, amount, count):
+    h = home(row(age=age, taxable_ira_distributions=amount))
+    settled = [r.sentence for r in topic.ALWAYS if r.about(h)]
+    assert sum("early withdrawals" in line for line in settled) == count
+
+
 def test_pension():
     h = home(
         row(

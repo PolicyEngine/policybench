@@ -70,6 +70,11 @@ FACTS = (
     *(FactSpec(k, "person", "bool", "yes or no", "year") for k in FLAGS),
     FactSpec(KIND, "person", "enum", "payment", "year", choices=tuple(PAYMENTS)),
 )
+TAXABLE = (
+    "taxable_ira_distributions",
+    "taxable_401k_distributions",
+    "taxable_403b_distributions",
+)
 OUT = (
     "taxable_ira_distributions",
     "tax_exempt_ira_distributions",
@@ -98,6 +103,16 @@ ALWAYS = (
         "Money taken out of an account was kept, and none of it moved to another "
         "account.",
         about=some(*OUT),
+    ),
+    # The tax would also lower what Oregon takes, for one, and California has its own.
+    Settled(
+        "Whoever took money out before age 59 and a half did so for a reason that "
+        "frees it from the additional tax on early withdrawals.",
+        {("tax_unit", "qualified_retirement_penalty"): 0.0},
+        lambda h: any(
+            row.get("age", 0) < 60 and any(row.get(key) for key in TAXABLE)
+            for row in person_facts(h).values()
+        ),
     ),
     Settled(
         "",
