@@ -77,13 +77,14 @@ def test_causes():
         "RemoteProtocolError": "connection",
         "ConnectionResetError": "connection",
         "DecodingError": "unreadable",
+        "Timeout: HTTP 504": "time",
     }
     for detail, cause in causes.items():
         assert study_v2.cause(dict(error="unknown", detail=detail)) == cause
     for error, cause in {
         "ConnectTimeout": "connection",
         "ConnectionRefusedError": "connection",
-        "HTTP 408": "server",
+        "HTTP 409": "server",
         "HTTP 529": "server",
         "HTTP 429": "rate",
         "HTTP 400": "other",

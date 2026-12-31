@@ -167,7 +167,7 @@ def test_a_request_that_a_company_refuses_twice(args):
 
 def test_a_question_that_is_too_long(args):
     error = http(400)
-    error.response._content = b"This model's maximum context length is 9 tokens."
+    error.response._content = b"prompt is too long: 9 tokens"
     study.run(**args, send=Mock(side_effect=[error, answer(GPT)]), stop_after=1)
     assert [e["reason"] for e in log(args)] == [arms.FULL, None]
 

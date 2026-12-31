@@ -107,7 +107,7 @@ def cause(call):
         return "unreadable" if detail.endswith("DecodingError") else "connection"
     if error == "HTTP 429":
         return "rate"
-    if error in ("HTTP 408", "HTTP 409") or error.startswith("HTTP 5"):
+    if error == "HTTP 409" or error.startswith("HTTP 5"):
         return "server"
     if error.endswith(("ConnectError", "ConnectionRefusedError", "Timeout")):
         return "connection"
