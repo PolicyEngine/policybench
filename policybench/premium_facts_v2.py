@@ -67,8 +67,19 @@ FACTS: tuple[FactSpec, ...] = (
     # Only for somebody on Medicare, after any help from the state.
     FactSpec(MEDICARE, "person", "money", "USD", "year", 0, cents=True),
 )
-# A plan is health insurance. Nobody has any for long-term care.
-ALWAYS = (Settled("", {("person", "long_term_health_insurance_premiums"): 0.0}),)
+# The text names each plan that somebody bought. A plan at full price that it doesn't
+# name would count as a child's coverage, which a parent needs for Medicaid.
+ALWAYS = (
+    Settled(
+        "",
+        {
+            ("tax_unit", "takes_up_unsubsidized_aca_marketplace"): False,
+            ("tax_unit", "takes_up_ca_premium_subsidy_if_eligible"): False,
+            ("tax_unit", "takes_up_co_premium_assistance_if_eligible"): False,
+            ("person", "long_term_health_insurance_premiums"): 0.0,
+        },
+    ),
+)
 RESIDUAL = "other_health_insurance_premiums"
 COMPONENT = "health_insurance_premiums_without_medicare_part_b"
 INPUTS = tuple(

@@ -49,8 +49,7 @@ ANSWERS = (
         "federal_income_tax",
         "Federal income tax after nonrefundable credits and before refundable credits. "
         "Include the alternative minimum tax and the net investment income tax. Leave "
-        "out self-employment tax, Additional Medicare Tax and the additional tax on "
-        "early withdrawals from retirement accounts.",
+        "out self-employment tax and Additional Medicare Tax.",
         ("income_tax_before_refundable_credits",),
     ),
     Answer(
@@ -76,8 +75,7 @@ ANSWERS = (
         "State income tax after nonrefundable credits and before refundable credits. "
         "Include surtaxes, minimum taxes, state taxes on capital gains and any other "
         "tax due with the return. Leave out local taxes, payroll taxes, tax on "
-        "purchases, the additional tax on early withdrawals from retirement accounts "
-        "and penalties.",
+        "purchases and penalties.",
         ("state_income_tax_before_refundable_credits",),
     ),
     Answer(

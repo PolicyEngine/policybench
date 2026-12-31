@@ -108,7 +108,7 @@ ALWAYS = (
             ("person", "current_pregnancies"): 0,
             ("person", "medicaid_community_engagement_six_month_average_income"): 0.0,
             ("person", "medicaid_community_engagement_community_service_hours"): 0.0,
-            # `_waits` leaves out whoever's hours at college could decide.
+            # `_faces_work_rule` leaves out whoever's hours at college could decide.
             (
                 "person",
                 "medicaid_community_engagement_less_than_half_time_education_hours",

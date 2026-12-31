@@ -59,12 +59,7 @@ ALWAYS = (
             "takes_up_snap_if_eligible",
             "takes_up_tanf_if_eligible",
         )
-        | _all(
-            "tax_unit",
-            True,
-            "takes_up_aca_if_eligible",
-            "takes_up_unsubsidized_aca_marketplace",
-        ),
+        | _all("tax_unit", True, "takes_up_aca_if_eligible"),
     ),
     Settled(
         "Whoever gets cash under Temporary Assistance for Needy Families does the work "

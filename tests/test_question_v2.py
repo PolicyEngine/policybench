@@ -441,6 +441,28 @@ def test_wic_after_a_birth(breastfeeding):
     assert found["maya_wic"] == breastfeeding
 
 
+@pytest.mark.parametrize("plan", [None, "marketplace"])
+def test_a_childs_plan(plan):
+    """Medicaid takes a parent only if the child has insurance, which in Maryland goes
+    for children below 21. Nobody has a plan that the text doesn't name."""
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    bought = dict(coverage=plan, health_insurance_premiums=4800) if plan else {}
+    h = whole(
+        "MD",
+        {},
+        dict(age=44, employment_income=18000, **JOB),
+        dict(age=20, relation="child", employment_income=85000, **JOB) | bought,
+        parent_of=(("a", "b"),),
+    )
+    inputs = household_facts_v2.engine_inputs(h)
+    sim = Simulation(situation=situation(h, inputs, system.variables))
+    found = values(h, NAMES_OF_TWO, sim)
+    assert found["maya_medicaid"] == bool(plan)
+    assert (found["premium_tax_credit"] == 0) == bool(plan)
+
+
 def test_hours_in_a_month():
     """Work is spread over the year. In Maryland, 32 hours for 24 weeks are 64 hours
     a month, and below 100 hours cash aid takes off half as much for child care."""
