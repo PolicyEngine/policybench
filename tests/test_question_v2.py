@@ -448,8 +448,11 @@ def test_whole_home(make):
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    # The mother gets Minnesota's cash aid, which is on the list of known faults.
-    found = answers_v2.key(h, names, strict=make is not mother_and_baby)
+    faults = {mother_and_baby: "minnesota", owners_and_student: "state_line"}
+    if make in faults:
+        with pytest.raises(answers_v2.KnownFault, match=faults[make]):
+            answers_v2.key(h, names)
+    found = answers_v2.key(h, names, strict=make not in faults)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))

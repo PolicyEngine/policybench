@@ -4,13 +4,15 @@ gov.hhs.chip.child.income_limit.OR,the state ended the separate program for chil
 gov.hhs.chip.fcep.income_limit,a share of the poverty guideline that the state sets
 gov.hhs.head_start.housing_cost_adjustment.income_share_threshold,"set by a federal rule, without an index"
 gov.hhs.medicaid.eligibility.categories.infant.income_limit,a share of the poverty guideline that the state sets
+gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income.couple.MI,not read: the engine takes the county's
 gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income.fpg_rate.ND,"looked up on December 30, 2026: https://www.nd.gov/dhs/policymanuals/51005/Archived%20Documents/2026/26.6/510_05_85_40.htm"
+gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income.individual.MI,not read: the engine takes the county's
 gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income.ssi_rate.KS,"looked up on December 30, 2026: https://www.medicaid.gov/medicaid/spa/downloads/KS-25-0019.pdf"
 gov.hhs.medicaid.eligibility.categories.older_child.income_limit,a share of the poverty guideline that the state sets
 gov.hhs.medicaid.eligibility.categories.parent.income_limit,a share of the poverty guideline that the state sets
 gov.hhs.medicaid.eligibility.categories.pregnant.income_limit,a share of the poverty guideline that the state sets
 gov.hhs.medicaid.eligibility.categories.pregnant.postpartum_coverage,days that the state sets
-gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DC,"looked up on December 31, 2026: https://dhcf.dc.gov/service/aged-blind-and-disabled-abd-individuals"
+gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DC,"May 2026 slides, $6,000 for a couple: https://dhcf.dc.gov/sites/default/files/dc/sites/dhcf/page_content/attachments/Biweekly%20DHCF%20Eligibility%20Meeting%20050626.pdf"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.DE,"a limit that the state sets, without an index"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.couple.IL,"looked up on December 31, 2026: https://ilaging.illinois.gov/content/dam/soi/en/web/aging/ship/documents/medicaidincomeassetlimits.pdf"
 gov.hhs.medicaid.eligibility.categories.senior_or_disabled.assets.limit.individual.DC,"looked up on December 31, 2026: https://dhcf.dc.gov/service/aged-blind-and-disabled-abd-individuals"
