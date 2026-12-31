@@ -29,9 +29,9 @@ STATE_LINES = {
     # K-91, 502SU tt and Virginia's code 118.
     "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD", "VA"),
     # Form 40, Colorado's pension subtraction, and R.S. 47:44.1(B), where the engine
-    # takes a blind person's exemption for granted. South Carolina, Vermont and
-    # Virginia ask for a retirement plan or a total disability.
-    "disability_benefits": ("AL", "CO", "LA", "SC", "VA", "VT"),
+    # takes a blind person's exemption for granted. South Carolina, Vermont,
+    # Virginia and Wisconsin ask for a retirement plan or a total disability.
+    "disability_benefits": ("AL", "CO", "LA", "SC", "VA", "VT", "WI"),
     # Colorado's Disability Assistance Credit goes to whoever can't work and gets the
     # full benefit of any plan for it. ID Form 39R 20 takes off premiums.
     "social_security_disability": ("CO",),
@@ -47,8 +47,10 @@ STATE_LINES = {
     "traditional_ira_contributions": ("AR",),  # AR1000ADJ 3
     "health_savings_account_deposits": ("AR",),  # AR1000ADJ 5
     "student_loan_interest": ("AR",),  # AR1000ADJ 6
-    # AR1075, Kentucky education credit and G.L. c. 62, s. 3(B)(a)(11).
-    "qualified_tuition_expenses": ("AR", "KY", "MA"),
+    # AR1075, Kentucky education credit, G.L. c. 62, s. 3(B)(a)(11) and Schedule SB 8.
+    "qualified_tuition_expenses": ("AR", "KY", "MA", "WI"),
+    # Wisconsin's credit leaves out a second home in another state.
+    "second_residence_mortgage_interest": ("WI",),
     # G.L. c. 62, s. 3(B)(a)(13). Vermont's credit follows a federal floor of 2026.
     "charitable_non_cash_donations": ("MA", "VT"),
     "charitable_cash_donations": ("VT",),
@@ -1050,6 +1052,48 @@ def _vt_veterans(h, sim):
     return len(veterans) > 1 or bool(set(veterans) & set(dict(h.dependent_of)))
 
 
+def _wa_gains(h, sim):
+    # RCW 82.87.080: only gifts to charities run in Washington. RCW 82.87.040: a tax on
+    # each person, also on what a fund pays out.
+    names = "long_term_capital_gains", "non_sch_d_capital_gains"
+    gains = sum(row[n] for row in person_facts(h).values() for n in names)
+    return gains > 290000
+
+
+def _wi_homestead(h, sim):
+    # Schedule H asks about scholarships, cash aid, depreciation, heat and who can't
+    # work, and gives the credit by a table.
+    return bool(sim.calculate("wi_homestead_eligible", h.year).any())
+
+
+def _wi_survivor(h, sim):
+    # Section 71.07(6e): such an owner gets the whole property tax back.
+    owns = h.facts["household", (), "tenure"].value.startswith("OWNED")
+    return owns and any(r[KIND] == "survivor" for r in person_facts(h).values())
+
+
+def _wv_owners(h, sim):
+    # Form HEPTC-1 counts SSI and everybody's income in the home. Owners who are 65 or
+    # can't work can have another credit, and veterans one in place of it.
+    people = person_facts(h)
+    if not any(row["real_estate_taxes"] for row in people.values()):
+        return False
+    credit = sim.calculate("wv_homestead_excess_property_tax_credit", h.year).any()
+    return (
+        bool(credit)
+        or len(units(h, "tax_unit")) > 1
+        or any(row["age"] >= 65 or disabled(row) for row in people.values())
+        or any(row["va_rated_totally_disabled"] for row in people.values())
+        or any(row[KIND] == "survivor" for row in people.values())
+    )
+
+
+def _wv_widowed(h, sim):
+    # Section 11-21-16(c) gives $2,000 for two years after a death.
+    rows = person_facts(h).values()
+    return any(row.get("spouse_death_year", 0) >= h.year - 2 for row in rows)
+
+
 def _state_fault(states, hits, reason):
     where = f"states/{states.lower()}/tax/" if len(states) == 2 else "states/"
     return Fault(hits.__name__[1:], tuple(states.split()), reason, where, hits)
@@ -1321,6 +1365,11 @@ FAULTS = (
     _state_fault("VA", _va_itemizers, "The state's own itemized deductions differ."),
     _state_fault("VT", _vt_care, "The credit follows an older federal law."),
     _state_fault("VT", _vt_veterans, "Whose credit it is isn't clear."),
+    _state_fault("WA", _wa_gains, "Gifts and a fund's gains count otherwise."),
+    _state_fault("WI", _wi_homestead, "The credit asks for more facts."),
+    _state_fault("WI", _wi_survivor, "The credit for the property tax is missing."),
+    _state_fault("WV", _wv_owners, "Credits for owners ask for more facts."),
+    _state_fault("WV", _wv_widowed, "An exemption is missing."),
 )
 
 

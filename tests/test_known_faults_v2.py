@@ -742,6 +742,8 @@ def state_places(monkeypatch):
         "SC": ("45079", "16000", "29201"),
         "UT": ("49035", "67000", "84101"),
         "VA": ("51760", "67000", "23219"),
+        "WA": ("53033", "63000", "98104"),
+        "WV": ("54039", "14600", "25301"),
     }.items():
         monkeypatch.setitem(PLACES, state, place)
 
@@ -795,6 +797,8 @@ def test_states_of_the_rules():
     assert states["disability_kind"] == "AR DE GA HI ID MD MI"
     assert states["early_withdrawal"] == "AR ME MI"
     assert states["id_relatives"] == "ID"
+    second = known_faults_v2.STATE_LINES["second_residence_mortgage_interest"]
+    assert second == ("WI",)
 
 
 def test_state_id_relatives(state_places):
@@ -1019,6 +1023,7 @@ def test_state_mi_cash_aid():
 
 
 DIVORCED = dict(marital_history="divorced", divorce_year=2020)
+INTEREST = dict(taxable_interest_income=100, bank_account_assets=5000)
 COLLEGE = dict(
     schooling="college full time",
     pursues_degree=True,
@@ -1061,13 +1066,15 @@ COLLEGE = dict(
         ("LA", "pre_subsidy_childcare_expenses", {}),
         ("SC", "non_sch_d_capital_gains", dict(stock_assets=5000)),
         ("SC", "disability_benefits", {}),
+        ("WI", "disability_benefits", {}),
+        ("WI", "qualified_tuition_expenses", COLLEGE),
         ("VA", "disability_benefits", {}),
         ("VA", "educator_expense", {}),
         ("VT", "disability_benefits", {}),
         ("VT", "charitable_cash_donations", {}),
         ("VT", "charitable_non_cash_donations", {}),
-        ("VT", "us_govt_interest_person", dict(bond_assets=5000)),
-        ("UT", "us_govt_interest_person", dict(bond_assets=5000)),
+        ("VT", "us_govt_interest_person", INTEREST),
+        ("UT", "us_govt_interest_person", INTEREST),
         ("UT", "salt_refund_income", {}),
     ],
 )
@@ -1107,6 +1114,7 @@ class Amounts:
 PENSION = dict(taxable_private_pension_income=20000)
 CARE = PUPIL | dict(pre_subsidy_childcare_expenses=3000)
 OWNER = CARPENTER | JOB
+STOCK = dict(stock_assets=900000)
 TAXED = dict(ut_income_tax_before_refundable_credits=500)
 LOW = dict(adjusted_gross_income=30000, earned_income=20000, va_taxable_income=1)
 ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
@@ -1172,6 +1180,11 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
         ),
         ("VT", "vt_care", {}, dict(capped_cdcc=600), True),
         ("VT", "vt_care", {}, {}, False),
+        ("WI", "wi_homestead", {}, dict(wi_homestead_eligible=True), True),
+        ("WI", "wi_homestead", {}, {}, False),
+        ("WA", "wa_gains", STOCK | dict(long_term_capital_gains=290001), {}, True),
+        ("WA", "wa_gains", STOCK | dict(non_sch_d_capital_gains=290001), {}, True),
+        ("WA", "wa_gains", STOCK | dict(long_term_capital_gains=290000), {}, False),
     ],
 )
 def test_state_rules_by_hand(state_places, state, rule, facts, amounts, hit):
@@ -1199,6 +1212,24 @@ def test_state_rules_of_several_people(state_places):
     saver = dict(traditional_401k_contributions=3000, ira_active_participant=True)
     credit = Amounts(dict(sc_two_wage_earner_credit=9))
     assert known_faults_v2._sc_two_earners(renter("SC", 30000, **saver), credit)
+    survivor = dict(veterans_benefits=9000, veterans_benefits_kind="survivor")
+    widowed = dict(marital_history="widowed", spouse_death_year=2020)
+    credit = Amounts(dict(wv_homestead_excess_property_tax_credit=9))
+    for more, wisconsin, virginia in (
+        ({}, False, False),
+        (survivor | widowed, True, True),
+        (dict(age=65, medicare_part_b_premium=2434.80), False, True),
+        (dict(is_disabled=True), False, True),
+    ):
+        h = whole("WI", OWN, owner | more)
+        assert known_faults_v2._wi_survivor(h, None) == wisconsin
+        h = whole("WV", OWN, owner | more)
+        assert known_faults_v2._wv_owners(h, Amounts({})) == virginia
+        assert known_faults_v2._wv_owners(h, credit)
+    assert not known_faults_v2._wv_owners(renter("WV", 0, **SENIOR), credit)
+    for year, hit in ((2024, True), (2023, False)):
+        h = renter("WV", 0, **widowed | dict(spouse_death_year=year))
+        assert known_faults_v2._wv_widowed(h, None) == hit
     utilities = renter("UT", 0, included=True)
     assert known_faults_v2._ut_renters(utilities, Amounts(dict(ut_renters_credit=9)))
 
@@ -1211,6 +1242,7 @@ def test_state_rules_of_several_people(state_places):
         ("UT", 60000, SENIOR, "ut_health_credit"),
         ("VA", 30000, SENIOR | dict(age=66), "va_premiums"),
         ("VT", 60000, {}, "vt_care"),
+        ("WI", 12000, {}, "wi_homestead"),
     ],
 )
 def test_state_rules_with_the_engine(state_places, state, wages, facts, faults):
