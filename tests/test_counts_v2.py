@@ -357,6 +357,12 @@ def test_full_windows(complete):
     assert counts_v2.counts(row)["windows"] == 1
 
 
+def test_endings():
+    replies = [reply(CHAT, [], "NEW"), reply(CHAT, [], "NEW"), answer(CHAT)]
+    row, _ = conversation(CHAT, replies)
+    assert counts_v2.counts(row)["endings"] == "NEW:2 STOP:1"
+
+
 def test_export_with_approval_and_odd_reply(tmp_path, monkeypatch):
     row, _ = conversation(GPT, [answer(GPT)])
     folder = tmp_path / "records"

@@ -260,6 +260,8 @@ def counts(record, order=None):
         repairs=known(repairs, calls, api, record.get("failed")),
         closing=limits["close"] in prompts,
         cut_off=sum(finishes[k] for k in arms_v2.CUTS),
+        # All of them in the company's words, so that a new one is noticed.
+        endings=" ".join(sorted(f"{k}:{n}" for k, n in finishes.items())),
         windows=finishes[arms_v2.FULL],
         refusals=finishes["refusal"] + finishes["content_filter"],
         failed=record.get("failed"),
