@@ -1192,7 +1192,7 @@ def test_amounts_that_other_facts_rule_out():
     long = WAGES | dict(weekly_hours_worked_before_lsr=45, fsla_overtime_premium=2158)
     _, people = complete(rows(person(**long)))
     assert people["1"]["fsla_overtime_premium"] == 2158
-    # Tips aren't in the rate for overtime, and the hours count a business too.
+    # The rate for overtime holds some tips, and the hours count a business too.
     driver = {work.TIPS: 700, work.CODE: work.TIPPED["taxi driver"]}
     barista = {work.TIPS: 700, work.CODE: work.TIPPED["barista"]}
     for other in (driver, barista, dict(self_employment_income_before_lsr=3000)):

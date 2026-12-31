@@ -76,6 +76,26 @@ def test_overtime(hours, extra):
     assert line in work.sentences(h, NAMES)
 
 
+def test_long_weeks_without_overtime():
+    """The text says so, or a reader could work an amount out."""
+    line = "Wages include extra pay for overtime only where an amount is given."
+
+    def said(**facts):
+        h = home(JOB | facts)
+        assert not check(h)
+        return line in [rule.sentence for rule in work.ALWAYS if rule.about(h)]
+
+    assert said(weekly_hours_worked=41)
+    assert not said(weekly_hours_worked=40)
+    assert not said(weekly_hours_worked=45, fsla_overtime_premium=2632)
+
+
+def test_overtime_without_pay():
+    h = home(LONG)
+    facts = {k: v for k, v in h.facts.items() if k[2] != work.PAY}
+    assert f"a is missing {work.PAY}." in check(replace(h, facts=facts))
+
+
 def test_out_of_work():
     h = home(dict(PAID, weeks_unemployed=26), dict(workers_compensation=800))
     assert not check(h)
@@ -135,7 +155,9 @@ def test_tools():
 @pytest.mark.parametrize("key", [spec.name for spec in work.FACTS])
 def test_change(key):
     row = dict(JOB, **PAID) if key == work.SCHOOL else dict(JOB, **TIPS, **PAID)
-    row.update(weeks_worked=36, weekly_hours_worked=45, weeks_unemployed=15)
+    if key == work.EXTRA:
+        row = LONG | PAID | {work.EXTRA: 2631}
+    row.update(weeks_worked=36, weeks_unemployed=15)
     changes = {
         work.HOURLY: True,
         work.JOB: "barista",
@@ -152,7 +174,8 @@ def test_change(key):
 )
 def test_amounts(amounts):
     row = dict(amounts, weekly_hours_worked=45, weeks_worked=36, weeks_unemployed=16)
-    row[work.PAY] += row[work.TIPS] + row[work.EXTRA]
+    row[work.PAY] += row[work.TIPS]
+    row[work.EXTRA] = 0 if row[work.TIPS] else round(work.half_pay(row))
     if row[work.TIPS]:
         row.update({work.JOB: "bartender", work.SCHOOL: 0})
     if row[work.SCHOOL]:

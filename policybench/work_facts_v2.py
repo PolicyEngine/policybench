@@ -81,6 +81,14 @@ ALWAYS = (
         {("person", "ga_rla_hourly_component_overtime"): 0.0},
         some(EXTRA),
     ),
+    # Below $684 a week the law asks for overtime pay in most jobs (29 CFR 541.600).
+    Settled(
+        "Wages include extra pay for overtime only where an amount is given.",
+        about=lambda h: any(
+            row[PAY] and row[HOURS] > 40 and not row[EXTRA]
+            for row in person_facts(h).values()
+        ),
+    ),
     Settled(
         "Weeks of work were spread evenly over the year, with the same hours and pay "
         "in each.",
@@ -317,7 +325,8 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has {EXTRA} with {HOURS} at or below 40.")
         elif extra and exempt:
             errors.append(f"{person} has {EXTRA} as a teacher or taxi driver.")
-        # Tips aren't in the rate, and the hours count a business too.
+        # The text doesn't say how much of the tips counts in the rate (29 CFR 531.60),
+        # and the hours count a business too.
         elif extra and (own or row.get(TIPS)):
             errors.append(f"{person} has {EXTRA} beside {TIPS} or a business.")
         elif extra and abs(extra - half_pay(row)) > 1:
@@ -333,7 +342,7 @@ def half_pay(row):
     """The extra half pay for overtime that a year's pay holds, by 29 CFR 778.107 and
     778.109: half of the hourly rate for each hour above 40 in a week."""
     hours = row[HOURS]
-    return row[PAY] * (hours - 40) / (3 * hours - 40)
+    return row.get(PAY, 0) * (hours - 40) / (3 * hours - 40)
 
 
 def _span(n, unit):
