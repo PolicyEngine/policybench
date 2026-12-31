@@ -57,9 +57,9 @@ class Calculator:
     description: str
     schema: dict
     calculate: Callable[[dict], dict]
-    # What it calculates with, so that a saved run can't go on with another one.
-    version: str
     timeout: float = 60
+    # What it calculates with, so that a saved run can't go on with another one.
+    version: str = field(kw_only=True)
 
 
 @dataclass
@@ -352,7 +352,9 @@ def setup(req, arm, calculator):
         raise ValueError("Unknown arm")
     if arm == "web+calculator" and (not calculator or calculator.name != "calculate"):
         raise ValueError("A calculator named calculate is required")
-    if arm == "web+calculator" and not calculator.version:
+    if arm == "web+calculator" and not (
+        isinstance(calculator.version, str) and calculator.version.strip()
+    ):
         raise ValueError("The calculator needs a version")
     return api, api.user([], text + "\n\n" + notice(arm)), limit
 
@@ -500,13 +502,18 @@ def attempt(api, mid, call, send):
             detail=runner._safe(scrub(exc.response.text)),
             retry=code in (408, 409, 429) or 500 <= code < 600,
         )
-    except (TimeoutError, httpx.TimeoutException):
-        call.update(error="unknown", retry=False)
+    except (
+        ConnectionError,
+        httpx.ConnectError,
+        httpx.ConnectTimeout,
+        httpx.PoolTimeout,
+    ) as exc:
+        call.update(error=type(exc).__name__, retry=True)  # It was never sent.
+    except (TimeoutError, httpx.RequestError, json.JSONDecodeError) as exc:
+        # The provider may have answered it, for money.
+        call.update(error="unknown", detail=type(exc).__name__, retry=False)
     except Exception as exc:
-        call.update(
-            error=type(exc).__name__,
-            retry=isinstance(exc, (ConnectionError, httpx.ConnectError)),
-        )
+        call.update(error=type(exc).__name__, retry=False)
     call["seconds"] = time.monotonic() - start
 
 
@@ -553,10 +560,18 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             amount = reserve(record)
             if amount > remaining:
                 raise ValueError("Dollar limit would be exceeded")
-            calls.append(dict(request=body, started=time.time(), reserved=amount))
+            calls.append(
+                dict(
+                    request=body,
+                    started=time.time(),
+                    reserved=amount,
+                    attempt=retries + 1,
+                )
+            )
             save()
         call = calls[step]
-        if call["request"] != body:
+        # A provider reads the bytes, so another order of the keys counts too.
+        if json.dumps(call["request"]) != json.dumps(body):
             raise ValueError("Saved and current requests differ")
         if fresh:
             attempt(api, mid, call, send)
@@ -567,7 +582,7 @@ def drive(question, record, send, remaining, save, again, accept_name, calculato
             if fresh:
                 save()
             remaining -= runner._charge(call)
-            retries += 1
+            retries = call["attempt"]
             if not fresh and (
                 step + 1 < len(calls)
                 or again

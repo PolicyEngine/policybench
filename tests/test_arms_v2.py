@@ -20,7 +20,11 @@ MODELS = [CLAUDE, GPT, CHAT]
 ARM = "web+calculator"
 KEY = "fake-provider-key-123456789"
 FN = arms.Calculator(
-    "calculate", "Invented", {"type": "object"}, lambda a: {"n": 1}, "engine 1"
+    "calculate",
+    "Invented",
+    {"type": "object"},
+    lambda a: {"n": 1},
+    version="engine 1",
 )
 DOMAINS = ["policybench.org", "github.com", "githubusercontent.com"]
 NO = {"error": ["No calculations are left."], "calculations_left": 0}
@@ -682,3 +686,89 @@ def test_unsaved_reply(tmp_path):
     assert row["done"] and len(row["calls"]) == 2
     paid = runner._charge(row["calls"][1])
     assert row["spent"] == pytest.approx(lost["reserved"] + paid)
+
+
+@pytest.mark.parametrize("error", ["ConnectError", "ConnectTimeout", "PoolTimeout"])
+def test_unsent_requests_go_again(tmp_path, monkeypatch, error):
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    send = Mock(side_effect=[getattr(httpx, error)("x"), answer(GPT)])
+    (row,) = runner.run([QUESTION], [GPT], tmp_path, send, 1000, arm="web")
+    assert row["answers"] == ALL
+    assert row["calls"][0]["error"] == error
+
+
+@pytest.mark.parametrize(
+    "error", ["ReadError", "WriteError", "RemoteProtocolError", "ReadTimeout"]
+)
+def test_a_lost_reply_may_have_cost_money(tmp_path, error):
+    send = Mock(side_effect=[getattr(httpx, error)("x"), answer(GPT)])
+
+    def run(again=False):
+        return runner.run([QUESTION], [GPT], tmp_path, send, 1000, again, arm="web")[0]
+
+    assert run()["failed"] == run()["failed"] == "unknown"
+    assert send.call_count == 1
+    row = run(True)
+    assert row["answers"] == ALL
+    lost, paid = row["calls"]
+    assert lost["detail"] == error
+    assert row["spent"] == pytest.approx(lost["reserved"] + runner._charge(paid))
+
+
+def test_restart_keeps_the_count_of_tries(tmp_path, monkeypatch):
+    class Stop(BaseException):
+        pass
+
+    monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
+    monkeypatch.setattr(v1, "MAX_ATTEMPTS", 2)
+    busy = httpx.HTTPStatusError(
+        "",
+        request=httpx.Request("POST", "https://x.test"),
+        response=httpx.Response(429),
+    )
+    send = Mock(side_effect=[busy, busy, busy, answer(GPT)])
+    save = runner._save
+
+    def run():
+        return runner.run([QUESTION], [GPT], tmp_path, send, 1000, arm="web")[0]
+
+    def interrupt(*a):
+        save(*a)
+        calls = a[1]["calls"]
+        if len(calls) == 3 and "error" in calls[-1]:
+            raise Stop
+
+    assert run()["failed"] == "HTTP 429"
+    monkeypatch.setattr(runner, "_save", interrupt)
+    with pytest.raises(Stop):
+        run()
+    monkeypatch.setattr(runner, "_save", save)
+    row = run()
+    assert row["answers"] == ALL
+    assert [c["attempt"] for c in row["calls"]] == [1, 2, 1, 2]
+
+
+def test_a_version_is_named_text():
+    with pytest.raises(TypeError):
+        arms.Calculator("calculate", "Invented", {}, FN.calculate, 0.02)
+    for version in ("", " ", 0.02, None):
+        with pytest.raises(ValueError, match="version"):
+            conversation(GPT, [], replace(FN, version=version))
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_a_form_in_another_order(model, tmp_path):
+    first = {"a": {"type": "string"}, "b": {"type": "string"}}
+    send = Mock(side_effect=[reply(model, [call(model, 1)]), KeyboardInterrupt])
+
+    def run(properties):
+        fn = replace(FN, schema=dict(type="object", properties=properties))
+        return runner.run(
+            [QUESTION], [model], tmp_path, send, 1000, arm=ARM, calculator=fn
+        )
+
+    with pytest.raises(KeyboardInterrupt):
+        run(first)
+    with pytest.raises(ValueError, match="requests differ"):
+        run(dict(reversed(first.items())))
+    assert send.call_count == 2
