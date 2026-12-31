@@ -515,7 +515,10 @@ def _simulation(home, trials, variables, missing, system):
             result = super()._run_formula(variable, population, period)
             key = variable.name, str(period)
             if key in estimates:
-                result = result.copy()
+                if np.ndim(result):
+                    result = result.copy()
+                else:  # A formula can give one number for everybody.
+                    result = np.full(population.count, result, variable.dtype)
                 indices, values = estimates[key]
                 result[indices] = values
             return result
