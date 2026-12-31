@@ -50,13 +50,13 @@ def test_light_import():
 def test_one_month_in_a_branch(monkeypatch):
     def answers(h, names, sim):
         branch = sim.get_branch("one_month")
-        branch.calculate("is_snap_work_registration_noncompliant", "2026-03")
+        branch.calculate("ssi_resource_deeming_waiver", "2026-03")
         branch.calculate("employment_income_before_lsr", h.year)
         return {}
 
     monkeypatch.setattr(answers_v2, "values", answers)
     found = gate_v2.reads(parent_and_child(), NAMES_OF_TWO)
-    assert set(found) == {"is_snap_work_registration_noncompliant"}
+    assert set(found) == {"ssi_resource_deeming_waiver"}
 
 
 def test_registers():

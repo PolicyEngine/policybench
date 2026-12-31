@@ -489,11 +489,12 @@ def covered(h, name) -> bool:
     if state in household_facts_v2.STATES and state != h.state:
         return True
     county = h.facts.get(("household", (), "county_fips"))
-    if state == "in_smc":
-        return county is not None and county.value != "06081"
-    if state == "in_nyc":
-        boroughs = {"36005", "36047", "36061", "36081", "36085"}
-        return county is not None and county.value not in boroughs
+    counties = {
+        "in_smc": {"06081"},
+        "in_nyc": {"36005", "36047", "36061", "36081", "36085"},
+    }.get(state)
+    if counties and county is not None and county.value not in counties:
+        return True
     if name in ("combined_sales_tax_rate", "block_geoid"):
         # A known block can select the outside-place rate without a place.
         # Elsewhere the engine has no local rates and takes the state's rate alone.
