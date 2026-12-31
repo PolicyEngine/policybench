@@ -21,8 +21,10 @@ DESCRIPTION = (
     "them. If something in the arguments doesn't fit, it returns `error` with what to "
     "change instead."
 )
-# What decides an answer, beside the engine itself.
+# What decides an answer or what the models read, beside the engine itself. The known
+# faults do neither, since the calculator answers for those homes too.
 HERE = Path(__file__).parent
+CORE = "policyengine-core"
 FILES = [
     *sorted(HERE.glob("*_facts_v2.py")),
     *sorted(HERE.glob("amounts_*_v2.csv")),
@@ -30,12 +32,12 @@ FILES = [
     HERE / name
     for name in (
         "answers_v2.py",
+        "calculator_tool_v2.py",
         "calculator_v2.py",
         "census_places_v2.csv",
         "census_places_v2.py",
         "engine_situation_v2.py",
         "fact_spec_v2.py",
-        "known_faults_v2.py",
     )
 ]
 # An invented home for the first calculation, which also loads the engine.
@@ -49,11 +51,12 @@ FIRST = {
 
 
 def identity() -> str:
-    """The engine's release and a fingerprint of our files."""
+    """The releases of the engine and its core, and a fingerprint of our files."""
     digest = hashlib.sha256()
     for path in FILES:
         digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
-    return f"policyengine-us {version('policyengine-us')}, {digest.hexdigest()[:16]}"
+    engine = [f"{name} {version(name)}" for name in ("policyengine-us", CORE)]
+    return ", ".join([*engine, digest.hexdigest()[:16]])
 
 
 @cache

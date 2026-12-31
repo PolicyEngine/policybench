@@ -187,6 +187,19 @@ def test_an_account_that_goes_out_twice(args):
     assert send.call_count == len(replies)
 
 
+def test_an_outage_between_the_test_and_the_refusal(args, monkeypatch):
+    """With two attempts, half an hour can pass between them."""
+    monkeypatch.setattr(v1, "MAX_ATTEMPTS", 2)
+    good = answer(GPT)
+    send = Mock(side_effect=[http(401), good, http(503), http(401), good, good, good])
+    for _ in range(2):
+        with pytest.raises(ValueError, match="HTTP 401"):
+            study.run(**args, send=send, stop_after=1)
+    study.run(**args, send=send, stop_after=1)
+    states = "stopped done stopped done done done".split()
+    assert [e["state"] for e in log(args)] == states
+
+
 def test_a_good_test_an_hour_ago(args):
     """The driver sleeps until a conversation is due. The account can fail again."""
     good, down = answer(GPT), http(503)
@@ -496,3 +509,71 @@ def test_provider_failure_pause(args):
         **args, send=Mock(side_effect=[ConnectionRefusedError] + [answer(GPT)] * 3)
     )
     assert log(args)[3]["probe"]
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_later_approval(args, model):
+    args["model"] = model
+    before = args["schedule"].read_bytes()
+    raw = answer(model)
+    raw["modelVersion" if "modelVersion" in raw else "model"] = "new"
+    path = args["out"] / "approved"
+    entry = dict(model=model, name="new", date="2026-12-01", page="https://example.org")
+    path.write_text(json.dumps([entry]))
+    for _ in range(2):
+        study.run(**args, approved=path, send=Mock(return_value=raw))
+    assert args["schedule"].read_bytes() == before
+    assert [e["approval"] for e in log(args) if "approval" in e] == [entry]
+    study.status(args["schedule"], args["out"])
+    with pytest.raises(ValueError, match="approval"):
+        study.run(**args, send=Mock())
+    path.write_text(json.dumps([dict(entry, page=" ")]))
+    with pytest.raises(ValueError, match="approval"):
+        study.run(**args, approved=path, send=Mock())
+
+
+def test_restart_after_logged_probe(args, monkeypatch):
+    send = Mock(
+        side_effect=[http(401), answer(GPT), answer(GPT), http(401), answer(GPT)]
+    )
+    with pytest.raises(ValueError, match="401"):
+        study.run(**args, send=send, stop_after=1)
+    with monkeypatch.context() as patch:
+        patch.setattr(study, "next_job", Mock(side_effect=InterruptedError))
+        with pytest.raises(InterruptedError):
+            study.run(**args, send=send, stop_after=1)
+    study.run(**args, send=send, stop_after=1)
+    assert [e["probe"] for e in log(args)] == [False, True, True, False, False]
+    assert log(args)[3]["reason"] == "request"
+    assert args["now"]() == 0
+
+
+def test_a_stop_beyond_the_first_homes(args):
+    """With fewer homes, the start tests once and not before each conversation."""
+    send = Mock(side_effect=[http(503)] * 2 + [http(401)] + [answer(GPT)] * 3)
+    with pytest.raises(ValueError, match="401"):
+        study.run(**args, send=send)
+    study.run(**args, send=send, stop_after=1)
+    assert [e["probe"] for e in log(args)[3:]] == [True, False, False]
+
+
+def test_paid_probe_failure(args):
+    failed = dict(reply(GPT, []), status="failed", error=dict(code="server_error"))
+    send = Mock(side_effect=[http(401), failed] + [answer(GPT)] * 3)
+    with pytest.raises(ValueError, match="401"):
+        study.run(**args, send=send, stop_after=1)
+    study.run(**args, send=send, stop_after=1)
+    assert log(args)[1]["spent"] == log(args)[2]["spent"] > 0
+
+
+def test_reserve_forecasts(args, capsys):
+    study.run(**args, send=Mock(return_value=answer(GPT)), stop_after=1)
+    for path in (args["out"] / GPT / "records").glob("*.json"):
+        row = json.loads(path.read_text())
+        row["calls"] = [dict(reserved=2), dict(usage=dict(total_cost_usd=3))]
+        path.write_text(json.dumps(row))
+    study.status(args["schedule"], args["out"])
+    lines = capsys.readouterr().out.splitlines()
+    assert "per_home_with_reserves" in lines[0]
+    assert "remaining_without_reserves" in lines[0]
+    assert any(line.endswith("5 2 5.0 5.0 3.0 3.0") for line in lines)

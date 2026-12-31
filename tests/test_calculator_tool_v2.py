@@ -6,6 +6,7 @@ import subprocess
 import sys
 from unittest.mock import Mock
 
+import httpx
 import pytest
 
 from policybench import arms_v2, calculator_v2
@@ -27,10 +28,11 @@ def test_fingerprint(monkeypatch, tmp_path):
         for node in ast.walk(ast.parse((tool.HERE / f"{module}.py").read_text())):
             if isinstance(node, ast.ImportFrom) and node.level == 1:
                 todo += [node.module] if node.module else [a.name for a in node.names]
-    assert {f"{module}.py" for module in seen} <= names
+    seen.remove("known_faults_v2")  # It leaves homes out and changes no answer.
+    assert {f"{module}.py" for module in seen} | {"calculator_tool_v2.py"} <= names
     before = tool.identity()
     assert before == tool.CALCULATOR.version
-    assert before.startswith("policyengine-us ")
+    assert before.startswith("policyengine-us ") and ", policyengine-core " in before
     changed = tmp_path / "answers_v2.py"
     changed.write_text("# another rule")
     files = [changed if p.name == changed.name else p for p in tool.FILES]
@@ -43,7 +45,7 @@ def test_a_calculator_that_does_not_answer(monkeypatch, tmp_path):
     homes = tmp_path / "homes.json"
     homes.write_text(json.dumps([runner.to_entry(*QUESTION)]))
     monkeypatch.setattr(tool, "calculate", lambda home: {"error": ["No."]})
-    monkeypatch.setattr(runner, "_send", pytest.fail)
+    monkeypatch.setattr(httpx, "post", pytest.fail)
     tool.calculator.cache_clear()
     args = ["--homes", str(homes), "--models", MODELS[0], "--arm", "web+calculator"]
     args += ["--calculator", "policybench.calculator_tool_v2:CALCULATOR"]

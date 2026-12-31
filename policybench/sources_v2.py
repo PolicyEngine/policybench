@@ -1,9 +1,13 @@
 """Find our pages in the sources a provider disclosed."""
 
+import re
 from urllib.parse import unquote, urlsplit
 
 WORDS = ("policyengine", "policy-engine", "policybench", "theaxiomfoundation")
 SITES = ("axiom.org", "axiom-foundation.org")
+DOMAIN = re.compile(
+    r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.I | re.A
+)
 
 
 def ours(url):
@@ -41,7 +45,9 @@ def openai(raw):
         else:
             for part in item.get("content") or []:
                 for note in part.get("annotations") or []:
-                    if note.get("type") == "url_citation":
+                    if note.get("type") == "url_citation" or (
+                        "type" not in note and "url" in note
+                    ):
                         yield note.get("url")
 
 
@@ -82,7 +88,12 @@ def google(raw):
                 if host == "vertexaisearch.cloud.google.com":
                     # Its title is the domain of the page behind the link.
                     title = web.get("title")
-                    yield RedirectTitle(title) if isinstance(title, str) else None
+                    if (
+                        isinstance(title, str)
+                        and len(title) <= 253
+                        and DOMAIN.fullmatch(title)
+                    ):
+                        yield RedirectTitle(title)
                 else:
                     yield uri
 
