@@ -205,7 +205,7 @@ def named(h, values):
 @cache
 def expected(make):
     h = make()
-    return answers.key(h, names(h))
+    return answers.key(h, names(h), strict=False)
 
 
 def compare(make, data):
@@ -270,7 +270,6 @@ def extra_homes():
             workers_compensation=300,
             salt_refund_income=200,
             educator_expense=100,
-            unreimbursed_business_employee_expenses=200,
             traditional_ira_contributions=200,
             roth_ira_contributions=200,
             traditional_401k_contributions=200,
@@ -376,6 +375,7 @@ def extra_homes():
         dict(
             age=40,
             employment_income=60000,
+            unreimbursed_business_employee_expenses=200,
             s_corp_income=6000,
             s_corp_shareholder_medicare_wages=60000,
             partnership_activity="printing",
@@ -508,7 +508,7 @@ def test_calculation_errors(monkeypatch):
         (RuntimeError("private detail"), "calculation failed"),
     ]:
 
-        def fail(*args):
+        def fail(*args, **kwargs):
             raise error
 
         monkeypatch.setattr(answers, "key", fail)
@@ -517,7 +517,8 @@ def test_calculation_errors(monkeypatch):
 
 
 def test_left_out(monkeypatch):
-    def fake(h, labels):
+    def fake(h, labels, strict):
+        assert not strict
         return dict.fromkeys(answers.asked(h, labels), 0)
 
     monkeypatch.setattr(answers, "key", fake)

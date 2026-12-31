@@ -338,7 +338,8 @@ def _notes(h, names):
 def calculate(arguments) -> dict:
     try:
         h, names, notes = read(arguments)
-        values = answers.key(h, names)
+        # The home that a model enters may be another than the one it read about.
+        values = answers.key(h, names, strict=False)
         asked = answers.asked(h, names)
         result = {}
         for a in answers.ANSWERS:
