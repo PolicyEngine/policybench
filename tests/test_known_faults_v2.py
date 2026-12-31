@@ -213,7 +213,16 @@ def test_light_import():
 
 
 def test_actual_marketplace_coverage():
-    checked(renter("OR", 40000, coverage="marketplace", health_insurance_premiums=3600))
+    plan = dict(coverage="marketplace", health_insurance_premiums=6000)
+    checked(renter("OR", 40000, **plan))
+    # Only one of two returns has a plan.
+    h = whole(
+        "OR",
+        RENT | POWER,
+        dict(age=45, employment_income=36000, pre_subsidy_rent=10800) | JOB,
+        dict(age=38, relation="sibling", employment_income=79000) | JOB | plan,
+    )
+    checked(h, "or_federal_tax_liability_subtraction")
 
 
 def test_public_sibling_keeps_free_but_private_pupil_gets_reduced():
@@ -242,6 +251,16 @@ def test_ca_tanf_that_only_october_brings(interest, faults):
     sim = checked(renter("CA", 0, PUPIL, included=True, **facts), *faults)
     assert sim.calculate("tanf", 2026)[0] == 0
     assert sim.calculate("ca_tanf_countable_income_recipient", 2026) == 12 * interest
+
+
+def test_ca_tanf_that_a_car_delays():
+    """The limit for a car rises in July, and the engine takes January's."""
+    car = dict(household_vehicles_owned=1, household_vehicles_value=46100)
+    links = dict(parent_of=(("a", "b"),), dependent_of=(("b", "a"),))
+    parent = dict(age=35, pre_subsidy_rent=7200)
+    h = whole("CA", RENT | POWER | car, parent, PUPIL, **links)
+    sim = checked(h, "ca_tanf_october")
+    assert sim.calculate("tanf", 2026)[0] == 0
 
 
 def test_hi_tanf_first_months():
@@ -288,3 +307,20 @@ def test_snap_uneven_cash_aid():
     counted = [sim.calculate("snap_unearned_income", month)[0] for month in months]
     assert grants[0] < counted[0] == counted[1] < grants[1]
     checked(renter("IL", 90000, PUPIL))
+
+
+@pytest.mark.parametrize("state, wages", [("MD", 32878), ("MN", 30000)])
+@pytest.mark.parametrize("plan", [None, "marketplace"])
+def test_medicaid_by_a_plan_that_a_child_lacks(state, wages, plan):
+    """The credit in Maryland and the Basic Health Program in Minnesota count as the
+    child's insurance, although the text says that the child has none."""
+    bought = dict(coverage=plan, health_insurance_premiums=4800) if plan else {}
+    h = whole(
+        state,
+        RENT | POWER,
+        dict(age=44, employment_income=18000, pre_subsidy_rent=7200) | JOB,
+        dict(age=20, relation="child", employment_income=wages) | JOB | bought,
+        parent_of=(("a", "b"),),
+    )
+    sim = checked(h, *([] if plan else ["medicaid_uninsured_child"]))
+    assert sim.calculate("is_medicaid_eligible", 2026)[0]

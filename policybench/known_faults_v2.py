@@ -52,14 +52,19 @@ def _ok(h, sim):
 
 
 def _oregon(h, sim):
-    if any(row["coverage"] == "marketplace" for row in person_facts(h).values()):
-        return False
     ptc = sim.calculate("assigned_aca_ptc", h.year)
-    if not ptc.any():
+    could = sim.calculate("is_aca_ptc_eligible", h.year)
+    bought = sim.calculate("has_marketplace_health_coverage_at_interview", h.year)
+    # A return has the credit only if everybody on it who could bought a plan.
+    real = [
+        all(bought[i] or not could[i] for i in map(h.people.index, group))
+        for group in units(h, "tax_unit")
+    ]
+    if not (ptc * [not kept for kept in real]).any():
         return False
     # Reapply the subtraction's cap and credit floors without the hypothetical PTC.
     actual = _simulation(h, sim.tax_benefit_system)
-    actual.set_input("assigned_aca_ptc", h.year, ptc * 0)
+    actual.set_input("assigned_aca_ptc", h.year, ptc * real)
     return _tax_changes(h, sim, actual, "or")
 
 
@@ -168,7 +173,7 @@ def _tn(h, sim):
 
 
 def _aid(sim, period, income, most, *tests):
-    """Whether a home gets cash aid of up to `most`, even if the engine has none."""
+    """Whether a home could get cash aid of up to `most`, which the engine may miss."""
     passes = sim.calculate(income, period) < most
     for name, when in tests:
         passes &= sim.calculate(name, when)
@@ -205,14 +210,14 @@ def _ca(h, sim):
     exempt = np.where(sim.calculate("ca_tanf_exempt", year), "exempt", "non_exempt")
     region = p.region1 if sim.calculate("ca_tanf_region1", year).any() else p.region2
     most = region[exempt][np.clip(size, 1, p.max_au_size).astype(int)] * 12
-    # The income test for a new case is left out: its limit rises in July.
+    # The income test for a new case and the test of what a home owns are left out:
+    # their limits rise in July.
     return _cash_aid(h, sim) or _aid(
         sim,
         year,
         "ca_tanf_countable_income_recipient",
         most * (size > 0),
         ("is_demographic_tanf_eligible", f"{year}-01"),
-        ("ca_tanf_resources_eligible", year),
     )
 
 
@@ -292,6 +297,20 @@ def _uneven_cash_aid(h, sim):
         return False
     grants = [float(sim.calculate(name, month).sum()) for month in _months(h)]
     return max(grants) - min(grants) > 0.005
+
+
+def _childs_plan(h, sim):
+    """Whether Medicaid rests on insurance that a child could have and doesn't."""
+    medicaid = sim.calculate("is_medicaid_eligible", h.year)
+    if not medicaid.any() or all(r["age"] > 20 for r in person_facts(h).values()):
+        return False
+    other = _simulation(h, sim.tax_benefit_system)
+    for name in (
+        "takes_up_aca_if_eligible",
+        "takes_up_basic_health_program_if_eligible",
+    ):
+        other.set_input(name, h.year, sim.calculate(name, h.year) & False)
+    return (medicaid != other.calculate("is_medicaid_eligible", h.year)).any()
 
 
 def _itemizes(h, sim):
@@ -401,6 +420,14 @@ FAULTS = (
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
         "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
         _uneven_cash_aid,
+    ),
+    Fault(
+        "medicaid_uninsured_child",
+        (),
+        "A child counts as insured by a premium credit or program that nobody uses.",
+        "hhs/medicaid/eligibility/categories/adult/"
+        "has_child_coverage_for_medicaid_adult_group.py",
+        _childs_plan,
     ),
     Fault(
         "local_income_tax_deduction",
