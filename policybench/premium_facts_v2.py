@@ -67,17 +67,32 @@ FACTS: tuple[FactSpec, ...] = (
     # Only for somebody on Medicare, after any help from the state.
     FactSpec(MEDICARE, "person", "money", "USD", "year", 0, cents=True),
 )
-# The text names each plan that somebody bought. A plan at full price that it doesn't
-# name would count as a child's coverage, which a parent needs for Medicaid.
+# States' own help with Marketplace premiums, which no question asks about.
+STATE_HELP = (
+    "assigned_ca_premium_subsidy",
+    "assigned_co_premium_assistance",
+    "assigned_ct_covered_connecticut",
+    "assigned_ct_temporary_premium_assistance",
+    "assigned_ma_connector_care",
+    "assigned_md_premium_assistance",
+    "assigned_nj_njhps",
+    "assigned_nm_premium_assistance",
+    "assigned_nm_puente_health_premium_assistance",
+    "assigned_ri_rimap",
+    "assigned_vt_premium_assistance",
+    "assigned_wa_cascade_care_savings",
+)
+# The text names each plan that somebody bought. A plan at full price or with a state's
+# help that it doesn't name would count as a child's coverage, which a parent needs for
+# Medicaid.
 ALWAYS = (
     Settled(
         "",
         {
             ("tax_unit", "takes_up_unsubsidized_aca_marketplace"): False,
-            ("tax_unit", "takes_up_ca_premium_subsidy_if_eligible"): False,
-            ("tax_unit", "takes_up_co_premium_assistance_if_eligible"): False,
             ("person", "long_term_health_insurance_premiums"): 0.0,
-        },
+        }
+        | {("tax_unit", name): 0.0 for name in STATE_HELP},
     ),
 )
 RESIDUAL = "other_health_insurance_premiums"
