@@ -320,7 +320,7 @@ def test_postpartum():
 @pytest.mark.parametrize("key", health.FLAGS)
 def test_severe_disability(key):
     values = record.engine_inputs(home(row(**{key: True})), (health,))
-    limited = key in ("is_disabled", SSI, PERMANENT, "is_incapable_of_self_care")
+    limited = key in ("is_disabled", SSI, PERMANENT)
     assert values["person", ("a",), "is_disabled"] is limited
     severe = key in ("is_blind", PERMANENT, "is_incapable_of_self_care")
     assert values["person", ("a",), health.SEVERE] is severe

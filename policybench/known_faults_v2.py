@@ -13,6 +13,7 @@ from math import ceil
 
 from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
+from .family_facts_v2 import YOUNGER
 from .health_facts_v2 import disabled, mothers
 from .retirement_facts_v2 import KIND, TAXABLE
 from .spending_facts_v2 import COUNT, PROPERTY, VALUE
@@ -26,12 +27,13 @@ NO_LOCAL_TAX = next(a.not_in for a in ANSWERS if a.name == "local_income_tax")
 
 STATE_LINES = {
     # AR1000ADJ 17, N-11 A-6, 1299-C 5740, IN Sch 6 861, IA Sch 1 19ee,
-    # K-91, 502SU tt and Virginia's code 118.
-    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD", "VA"),
+    # K-91, 502SU tt, ORC 5747.01(A)(31), Schedule UE and Virginia's code 118.
+    "educator_expense": ("AR", "HI", "IL", "IN", "IA", "KS", "MD", "OH", "PA", "VA"),
+    "unreimbursed_business_employee_expenses": ("PA",),
     # Form 40, Colorado's pension subtraction, and R.S. 47:44.1(B), where the engine
-    # takes a blind person's exemption for granted. South Carolina, Vermont,
-    # Virginia and Wisconsin ask for a retirement plan or a total disability.
-    "disability_benefits": ("AL", "CO", "LA", "SC", "VA", "VT", "WI"),
+    # takes a blind person's exemption for granted. Ohio, South Carolina,
+    # Vermont, Virginia and Wisconsin ask for more about the plan or the disability.
+    "disability_benefits": ("AL", "CO", "LA", "OH", "SC", "VA", "VT", "WI"),
     # Colorado's Disability Assistance Credit goes to whoever can't work and gets the
     # full benefit of any plan for it. ID Form 39R 20 takes off premiums.
     "social_security_disability": ("CO",),
@@ -45,8 +47,10 @@ STATE_LINES = {
     "alimony_income": ("CA",),  # Schedule CA, agreements of 2019 to 2025
     "alimony_expense": ("AR", "CA"),  # AR1000ADJ 12 and Schedule CA
     "traditional_ira_contributions": ("AR",),  # AR1000ADJ 3
-    "health_savings_account_deposits": ("AR",),  # AR1000ADJ 5
-    "student_loan_interest": ("AR",),  # AR1000ADJ 6
+    # AR1000ADJ 5 and 6, and Pennsylvania's Schedule O 6 and 7.
+    "health_savings_account_deposits": ("AR", "PA"),
+    "student_loan_interest": ("AR", "PA"),
+    "miscellaneous_income": ("PA",),  # A prize for skill is in no class of income.
     # AR1075, Kentucky education credit, G.L. c. 62, s. 3(B)(a)(11) and Schedule SB 8.
     "qualified_tuition_expenses": ("AR", "KY", "MA", "WI"),
     # Wisconsin's credit leaves out a second home in another state.
@@ -57,8 +61,16 @@ STATE_LINES = {
     # Utah's exemption from tax and Vermont's minimum tax, 32 V.S.A. 5822(a)(6).
     "us_govt_interest_person": ("UT", "VT"),
     "salt_refund_income": ("UT",),
-    "taxable_401k_distributions": ("MI",),  # MCL 206.30(8)
-    "taxable_403b_distributions": ("MI",),
+    # MCL 206.30(8), ORC 5747.055 and 61 Pa. Code 101.6: only after somebody retired.
+    "taxable_401k_distributions": ("MI", "OH", "PA"),
+    "taxable_403b_distributions": ("MI", "OH", "PA"),
+    "taxable_ira_distributions": ("OH",),
+    # Ohio's lower rate for business income asks who runs or owns 20% of it.
+    "rental_income": ("OH",),
+    "s_corp_shareholder_medicare_wages": ("OH",),
+    "partnership_self_employment_net_earnings": ("OH",),
+    # Oregon's lower rate asks for the hours of employees.
+    "w2_wages_from_qualified_business": ("OR",),
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B).
     "pre_subsidy_childcare_expenses": ("DC", "LA"),
 }
@@ -745,6 +757,21 @@ WITH_A_LIMIT = (
 )
 
 
+def _working_disabled(h, sim):
+    """This group of Medicaid asks for an inability to work by Social Security's rules,
+    and the engine takes any disability."""
+    groups = sim.calculate("medicaid_category", h.year).decode_to_str()
+    return any(
+        group == "WORKING_DISABLED_BUY_IN"
+        and not (
+            row["meets_ssi_disability_criteria"]
+            or row["is_blind"]
+            or row["social_security_disability"]
+        )
+        for group, row in zip(groups, person_facts(h).values(), strict=True)
+    )
+
+
 def _uncounted_property(h, sim):
     """SSI counts other real estate and every vehicle but one (20 CFR 416.1201 and
     416.1218), and so can SNAP (7 CFR 273.8). The engine counts neither, and the text
@@ -784,7 +811,7 @@ def _state_line(h, sim):
 
 def _disability_kind(h, sim):
     for person, row in person_facts(h).items():
-        limited = disabled(row)
+        limited = disabled(row) or row["is_incapable_of_self_care"]
         # Each state means one of these, and the engine reads another.
         others = "meets_ssi_disability_criteria", "is_permanently_and_totally_disabled"
         if any(row[name] != limited for name in others):
@@ -842,6 +869,12 @@ def _dc_federal_deductions(h, sim):
     # D.C. Law 26-189 allows these from 2026.
     names = (*DEDUCTIONS, "additional_senior_deduction")
     return any((sim.calculate(name, h.year) > 0).any() for name in names)
+
+
+def _dc_savings(h, sim):
+    # The higher limit is for people of 60 or with payments for a disability.
+    saved = sim.calculate("snap_assets", h.year) > 3000
+    return bool(saved.any()) and _cash_aid(h, sim)
 
 
 def _wilmington_professionals(h, sim):
@@ -939,6 +972,8 @@ def _ma_circuit_breaker(h, sim):
         for row in person_facts(h).values()
         for name in more.split()
     )
+    # The state's tax office counts SNAP, and the law's words don't.
+    other = other or bool(sim.calculate("snap", h.year).any())
     return other and sim.calculate("ma_senior_circuit_breaker", h.year).any()
 
 
@@ -1092,6 +1127,121 @@ def _wv_widowed(h, sim):
     # Section 11-21-16(c) gives $2,000 for two years after a death.
     rows = person_facts(h).values()
     return any(row.get("spouse_death_year", 0) >= h.year - 2 for row in rows)
+
+
+def _ok_claims(h, sim):
+    # Forms 538-H and 538-S want an inability to work and count more kinds of income.
+    names = "non_sch_d_capital_gains survivor_benefits salt_refund_income rental_income"
+    other = any(
+        disabled(row) or row["social_security_disability"]
+        for row in person_facts(h).values()
+    ) or any(row[n] for row in person_facts(h).values() for n in names.split())
+    return other and bool((sim.calculate("ok_gross_income", h.year) <= 50000).any())
+
+
+def _ok_shares(h, sim):
+    # The form shares out credits by another income than the statute.
+    names = *TAXABLE, "taxable_private_pension_income"
+    names += "social_security_retirement", "social_security_disability"
+    names += "social_security_survivors", "social_security_dependents"
+    if not any(row[n] for row in person_facts(h).values() for n in names):
+        return False
+    credits = "ok_eitc", "ok_child_care_child_tax_credit"
+    return any(sim.calculate(name, h.year).any() for name in credits)
+
+
+def _ok_tax_limit(h, sim):
+    # Schedule 511-D doesn't say which taxes the federal limit cuts.
+    parts = "real_estate_taxes", "state_and_local_sales_or_income_tax"
+    own, other = (sim.calculate(n, h.year, map_to="tax_unit") for n in parts)
+    over = own + other > sim.calculate("salt_cap", h.year)
+    itemizes = sim.calculate("tax_unit_itemizes", h.year)
+    return bool((itemizes & over & (own > 0)).any())
+
+
+def _or_medical(h, sim):
+    # ORS 316.693: medical costs and premiums come off from age 66.
+    older = any(row["age"] >= 66 for row in person_facts(h).values())
+    return older and bool(
+        (sim.calculate("or_income_tax_before_credits", h.year) > 0).any()
+    )
+
+
+def _or_retirement(h, sim):
+    # ORS 316.157 counts money from accounts, gifts and life insurance.
+    older = [row for row in person_facts(h).values() if row["age"] >= 62]
+    return any(row[n] for row in older for n in TAXABLE) or (
+        bool(older) and bool(sim.calculate("or_retirement_credit", h.year).any())
+    )
+
+
+def _or_disability(h, sim):
+    # ORS 316.099 and 316.752 ask about school services and a severe disability.
+    has = any(
+        disabled(row) or row["social_security_disability"]
+        for row in person_facts(h).values()
+    )
+    return has and bool(
+        (sim.calculate("or_income_tax_before_credits", h.year) > 0).any()
+    )
+
+
+def _or_students_care(h, sim):
+    # ORS 315.264(5) and (6) have rules of their own for parents who study.
+    rows = person_facts(h).values()
+    return any(row["pre_subsidy_childcare_expenses"] for row in rows) and any(
+        row["schooling"].startswith("college") for row in rows
+    )
+
+
+def _or_young_child(h, sim):
+    # The worksheet rounds the share that is lost.
+    income = sim.calculate("adjusted_gross_income", h.year)
+    band = (income > 27250) & (income < 32250)
+    return bool((band & (sim.calculate("or_ctc", h.year) > 0)).any())
+
+
+def _pa_rebate(h, sim):
+    # PA-1000: one claim for a home, more for low incomes and some cities, other ideas
+    # of income, disability and widowed people, and no month with cash aid.
+    income = sim.calculate("pa_property_tax_or_rent_rebate_income", h.year)
+    return bool((income <= 50080).any()) and any(
+        row["age"] >= 65
+        or (row["age"] >= 50 and row["marital_history"] == "widowed")
+        or disabled(row)
+        or row["social_security_disability"]
+        or row["va_rated_totally_disabled"]
+        for row in person_facts(h).values()
+    )
+
+
+def _pa_forgiveness(h, sim):
+    # Schedule SP counts premiums and deposits from pay, and only children and
+    # grandchildren, of any age.
+    people, claimed = person_facts(h), dict(h.dependent_of)
+    names = "pre_tax_health_insurance_premiums child_support_received"
+    names += " health_savings_account_payroll_contributions"
+    other = any(
+        people[p]["relation"] not in YOUNGER or people[p]["age"] > 18 for p in claimed
+    )
+    if not other and not any(row[n] for row in people.values() for n in names.split()):
+        return False
+    children = 9500 * len(claimed)
+    income = sim.calculate("adjusted_gross_income", h.year)
+    return bool((income <= 13000 + 2250 + children).any())
+
+
+def _pa_pension(h, sim):
+    names = "taxable_private_pension_income", "taxable_ira_distributions"
+    rows = person_facts(h).values()
+    return any(row["age"] < 60 and any(row[n] for n in names) for row in rows)
+
+
+def _pa_care(h, sim):
+    # Schedule DC cuts the credit by the income that Pennsylvania taxes.
+    low = sim.calculate("adjusted_gross_income", h.year) <= 43000
+    high = sim.calculate("pa_total_taxable_income", h.year) > 43000
+    return bool((low & high & (sim.calculate("pa_cdcc", h.year) > 0)).any())
 
 
 def _state_fault(states, hits, reason):
@@ -1292,6 +1442,13 @@ FAULTS = (
         _louisiana,
     ),
     Fault(
+        "working_disabled",
+        (),
+        "Medicaid for working people asks for another kind of disability.",
+        "hhs/medicaid/eligibility/categories/is_working_disabled_buy_in_for_medicaid.py",
+        _working_disabled,
+    ),
+    Fault(
         "uncounted_property",
         (),
         "Aid may count a second vehicle or other real estate, and the engine doesn't.",
@@ -1328,7 +1485,7 @@ FAULTS = (
         "The state return handles this income or expense differently.",
     ),
     _state_fault(
-        "AR DE GA HI ID MD MI",
+        "AR DE GA HI ID MD MI MO",
         _disability_kind,
         "The state asks about a different kind of disability.",
     ),
@@ -1336,6 +1493,7 @@ FAULTS = (
     _state_fault("AZ", _az_household_credits, "Household credit limits differ."),
     _state_fault("CA", _ca_return, "Minimum tax, mortgage caps or care rates differ."),
     _state_fault("DC", _dc_federal_deductions, "Federal deductions are missing."),
+    _state_fault("DC", _dc_savings, "Cash aid may have a lower limit on savings."),
     _state_fault("DE", _wilmington_professionals, "City tax misses business income."),
     _state_fault("GA", _ga_high_deductible_plan, "Plan premiums may be deductible."),
     _state_fault("IA", _ia_relief, "Deductions or retirement exclusions differ."),
@@ -1352,6 +1510,22 @@ FAULTS = (
         "AR ME MI", _early_withdrawal, "Pension relief starts at another age."
     ),
     _state_fault("MI", _mi_cash_aid, "Cash aid affects the property tax credit."),
+    _state_fault("OK", _ok_claims, "Claims ask for more about income or disability."),
+    _state_fault(
+        "OK", _ok_shares, "The form and the statute share credits differently."
+    ),
+    _state_fault(
+        "OK", _ok_tax_limit, "Which taxes the federal limit cuts isn't clear."
+    ),
+    _state_fault("OR", _or_medical, "A deduction for medical costs is missing."),
+    _state_fault("OR", _or_retirement, "The credit counts other income."),
+    _state_fault("OR", _or_disability, "The credits ask for another disability."),
+    _state_fault("OR", _or_students_care, "Students have a credit of their own."),
+    _state_fault("OR", _or_young_child, "The form rounds the credit."),
+    _state_fault("PA", _pa_rebate, "The rebate has more conditions and parts."),
+    _state_fault("PA", _pa_forgiveness, "Income and children count differently."),
+    _state_fault("PA", _pa_pension, "Payments after retiring early may be exempt."),
+    _state_fault("PA", _pa_care, "The credit has a lower limit for some."),
     _state_fault("RI", _ri_property_credit, "The credit has other limits for 2026."),
     _state_fault("RI", _ri_pension_age, "Relief depends on a birthday."),
     _state_fault("SC", _sc_business_rate, "Business profit may be taxed at 3%."),

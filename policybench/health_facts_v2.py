@@ -299,11 +299,10 @@ def sentences(h, names) -> list[str]:
 
 
 def disabled(row) -> bool:
-    """Whoever can't work, or needs help every day, has a limiting condition too, even
-    if the text doesn't say so in these words."""
-    return any(
-        row[key] for key in ("is_disabled", SSI, PERMANENT, "is_incapable_of_self_care")
-    )
+    """Whoever can't work has a limiting condition too, even if the text doesn't say so
+    in these words. Needing help every day is another matter: some states' programs take
+    the engine's flag for an inability to work."""
+    return any(row[key] for key in ("is_disabled", SSI, PERMANENT))
 
 
 def engine_inputs(h) -> dict[Key, Value]:
