@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from dataclasses import replace
 
+import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -325,6 +326,25 @@ def test_hours(hours, weeks):
     assert sim.calculate("weekly_hours_worked", 2026)[0] == hours
     monthly = sim.calculate("monthly_hours_worked", 2026)[0]
     assert monthly == pytest.approx(hours * weeks / 12)
+
+
+@pytest.mark.parametrize("hours,count", [(37, 0), (37.0, 0), (37.5, 1), (8.2, 1)])
+def test_whole_hours(hours, count):
+    row = dict(JOB, weekly_hours_worked=hours, weeks_worked=39)
+    assert len(check(home(row))) == count
+
+
+def test_hours_near_a_threshold():
+    """However many hours and weeks, the engine's rounding never moves somebody across
+    80 hours a month (SNAP and Medicaid) or 100 (Maryland's cash aid)."""
+    hours, weeks = np.arange(1, 169)[:, None], np.arange(1, 53, dtype=np.int32)
+    # As in engine_inputs, SNAP's average week and monthly_hours_worked.
+    average = (hours * weeks / 52).astype(np.float32)
+    snap = (hours.astype(np.float32) * weeks / 52).astype(np.float32)
+    for week in (average, snap):
+        for limit in (80, 100):
+            meets = hours * weeks >= limit * 12
+            assert (((week * 52 / 12) >= limit) == meets).all()
 
 
 def test_itemizer():

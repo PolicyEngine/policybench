@@ -1,0 +1,61 @@
+{
+  "blinding": "tools",
+  "cost_usd": 0.36497539999999995,
+  "duration_ms": 62599,
+  "judge_account_declared": "claude setup-token login (token sha256 6a6daf56361b), agent-secret pb-judge",
+  "judge_auth": {
+    "account": null,
+    "method": "oauth_token",
+    "org": null
+  },
+  "judge_cli_version": "2.1.284 (Claude Code)",
+  "judge_effort": "xhigh",
+  "judge_model_reported": [
+    "claude-haiku-4-5-20251001",
+    "claude-opus-5-5"
+  ],
+  "judge_model_requested": "claude-opus-5-5",
+  "judge_runner": "scripts/run_reference_adversary_claude.sh",
+  "judged_at_utc": "2026-12-22T19:22:38.672284+00:00",
+  "output_file": "stage1.json",
+  "output_sha256": "93c27d011ad6cb969e283bc0fc40815d1d9cd10ffb52ec13061aefbdfb8947ed",
+  "prompt_file": "stage1_prompt.md",
+  "prompt_sha256": "3b3409d228a44ffb29adc8922d9e240ac55ebcc202fc9db562e3d4400965f447",
+  "session_id": "f41ac9dc-8147-4058-8aec-bba3b51926d8",
+  "stage": 1,
+  "tool_policy": {
+    "allowed_tools": [
+      "WebSearch",
+      "WebFetch"
+    ],
+    "blocked_domains": [
+      "policybench.org",
+      "www.policybench.org",
+      "policyengine.org",
+      "www.policyengine.org",
+      "github.com",
+      "raw.githubusercontent.com"
+    ],
+    "enforcement": "--tools and --disallowedTools WebFetch(domain:...) rules, then a transcript audit"
+  },
+  "web_activity": {
+    "denied_fetches": [],
+    "fetches": [
+      "https://www.law.cornell.edu/uscode/text/42/426",
+      "https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-406/subpart-B/section-406.12",
+      "https://www.law.cornell.edu/cfr/text/42/406.12",
+      "https://www.ssa.gov/oact/cola/sga.html",
+      "https://www.law.cornell.edu/uscode/text/42/1395o",
+      "https://www.law.cornell.edu/uscode/text/42/426-1",
+      "https://www.ssa.gov/redbook/newfor2026.htm",
+      "https://www.medicare.gov/basics/get-started-with-medicare/other-paths",
+      "https://www.ssa.gov/OACT/cola/sga.html",
+      "https://www.ssa.gov/news/en/cola/factsheets/2026.html",
+      "https://www.law.cornell.edu/uscode/text/42/423"
+    ],
+    "searches": [
+      "SSA 2026 substantial gainful activity monthly amount non-blind $1,690",
+      "medicare.gov who is eligible for Medicare under 65 Social Security disability benefits 24 months"
+    ]
+  }
+}

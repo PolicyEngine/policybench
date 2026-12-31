@@ -3,7 +3,7 @@
 import pytest
 
 from policybench.answers_v2 import Changes, eligibility, key, values
-from policybench.engine_situation_v2 import december_system, situation
+from policybench.engine_situation_v2 import december_system, published_system, situation
 from policybench.household_facts_v2 import engine_inputs
 from tests.test_question_v2 import (
     HOMES,
@@ -54,9 +54,9 @@ def test_parameters():
         prefix + "pregnant.postpartum_coverage.WI",
     } <= changed["hhs"]
     for date in ("2026-01-01", "2026-07-01"):
-        assert snapshot(engine, date) == snapshot(system, "2026-12-01")
+        assert snapshot(engine, date) == snapshot(published_system(), "2026-12-01")
     for date in ("2025-12-31", "2027-01-01"):
-        assert snapshot(engine, date) == snapshot(system, date)
+        assert snapshot(engine, date) == snapshot(published_system(), date)
 
 
 @pytest.fixture(autouse=True)
@@ -129,10 +129,80 @@ def test_medicaid_that_changes():
 @pytest.mark.parametrize("make", HOMES)
 def test_annual_amounts(make):
     from policyengine_us import Simulation
-    from policyengine_us.system import system
 
     h = make()
-    ordinary = Simulation(situation=situation(h, engine_inputs(h), system.variables))
+    system = published_system()
+    ordinary = Simulation(
+        situation=situation(h, engine_inputs(h), system.variables),
+        tax_benefit_system=system,
+    )
     expected = values(h, NAMES, ordinary, "money")
-    found = key(h, NAMES)
+    found = key(h, NAMES, strict=False)
     assert {name: found[name] for name in expected} == expected
+
+
+def test_published_parameters():
+    from policyengine_core.parameters import Parameter
+    from policyengine_us.system import system
+
+    def amounts(engine, date):
+        gov = engine.parameters(date).gov
+        utility = gov.usda.snap.income.deductions.utility.standard.main
+        base = gov.states.mi.tax.income.credits.home_heating.standard.base
+        return utility.GA, utility.VA, base.amounts[0]
+
+    projected = amounts(system, "2026-10-01")
+    published = published_system()
+    assert published is published_system()
+    assert amounts(system, "2026-10-01") == projected
+    stated = (405, 375, 604)
+    assert all(a != b for a, b in zip(projected, stated, strict=True))
+    assert amounts(system, "2025-12-31") == stated
+    for date in ("2026-01-01", "2026-10-01", "2026-12-31"):
+        assert amounts(published, date) == stated
+
+    def federal(engine, date):
+        gov = engine.parameters(date).gov
+        return (
+            gov.irs.payroll.social_security.cap,
+            gov.hhs.fpg.first_person.CONTIGUOUS_US,
+            gov.usda.snap.max_allotment.main.CONTIGUOUS_US["1"],
+        )
+
+    for date, maximum in (("2026-09-30", 298), ("2026-10-01", 306)):
+        expected = (184_500, 15_960, maximum)
+        assert federal(published, date) == federal(system, date) == expected
+
+    def brackets(engine):
+        return {
+            p.name: p("2026-01-01")
+            for p in engine.parameters.gov.irs.income.bracket.get_descendants()
+            if isinstance(p, Parameter)
+        }
+
+    assert brackets(published) == brackets(system)
+
+
+def test_published_snap(monkeypatch):
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    monkeypatch.setitem(PLACES, "GA", ("13121", "04000", "30303"))
+    for wages in (18_000, 60_000):
+        h = whole(
+            "GA",
+            RENT | POWER,
+            dict(age=36, is_female=True, employment_income=wages, pre_subsidy_rent=8400)
+            | dict(weekly_hours_worked=24, weeks_worked=52),
+        )
+        data = situation(h, engine_inputs(h), system.variables)
+        ordinary = values(h, NAMES, Simulation(situation=data))
+        found = key(h, NAMES)
+        if wages == 18_000:
+            # After the earnings and standard deductions, subtract shelter
+            # above half of income. Round 30% of net income up to a dollar.
+            # October net is 983 - (700 + utility - 491.50).
+            assert ordinary["snap"] == 9 * 183 + 3 * (306 - 107)
+            assert found["snap"] == 9 * 183 + 3 * (306 - 111)
+        else:
+            assert found == ordinary

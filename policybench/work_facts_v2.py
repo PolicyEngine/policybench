@@ -81,7 +81,7 @@ ALWAYS = (
         about=some(WEEKS),
     ),
     Settled(
-        "Weeks spent looking for a job were spread evenly over the year.",
+        "Every month had the same share of the weeks spent looking for a job.",
         about=some(LOOKING),
     ),
     Settled(
@@ -250,6 +250,10 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs {HOURS} for {PAY if pay else WEEKS}.")
         if (pay or hours) and not weeks:
             errors.append(f"{person} needs {WEEKS} for {PAY if pay else HOURS}.")
+        # The engine rounds, and takes 8.2 and 26.8 hours for less than 35. It adds
+        # whole hours exactly.
+        if hours % 1:
+            errors.append(f"{person} has {HOURS} that aren't whole.")
         shareholder = row.get("s_corp_shareholder_medicare_wages", 0)
         business = row.get(WORKS) or any(row.get(key) for key in SELF_EMPLOYED)
         if weeks and SELF_EMPLOYED[0] in row and not (pay or business):

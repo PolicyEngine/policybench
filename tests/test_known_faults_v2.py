@@ -1,0 +1,293 @@
+"""Compare the pinned engine with the v2 rules on invented, checked homes."""
+
+import subprocess
+import sys
+
+import pytest
+
+from policybench.answers_v2 import KnownFault, key
+from policybench.engine_situation_v2 import published_system, situation
+from policybench.household_facts_v2 import engine_inputs
+from policybench.known_faults_v2 import found
+from tests.test_question_v2 import (
+    JOB,
+    NAMES,
+    PLACES,
+    POWER,
+    RENT,
+    SCHOOL,
+    parent_and_child,
+    whole,
+)
+
+PUPIL = dict(age=8, relation="child", schooling=SCHOOL)
+PRIVATE = PUPIL | dict(schooling="private elementary or middle school")
+
+
+@pytest.fixture(autouse=True)
+def places(monkeypatch):
+    for state, place in {
+        "OK": ("40109", "55000", "73102"),
+        "OR": ("41051", "59000", "97205"),
+        "ND": ("38017", "25700", "58102"),
+        "NE": ("31055", "37000", "68102"),
+        "GA": ("13121", "04000", "30303"),
+        "TN": ("47157", "48000", "38103"),
+        "AR": ("05119", "41000", "72201"),
+        "SD": ("46099", "59020", "57104"),
+        "CA": ("06037", "44000", "90012"),
+        "DC": ("11001", "50000", "20001"),
+        "HI": ("15003", "71550", "96813"),
+        "IL": ("17031", "14000", "60601"),
+        "ME": ("23005", "60545", "04101"),
+        "MI": ("26163", "22000", "48201"),
+    }.items():
+        monkeypatch.setitem(PLACES, state, place)
+
+
+def renter(state, wages, *children, included=False, **facts):
+    adult = dict(age=35, pre_subsidy_rent=7200) | facts
+    if wages:
+        adult.update(employment_income=wages, **JOB)
+    ids = "bc"[: len(children)]
+    return whole(
+        state,
+        RENT | (dict(utilities_in_rent=True) if included else POWER),
+        adult,
+        *children,
+        parent_of=tuple(("a", p) for p in ids),
+        dependent_of=tuple((p, "a") for p in ids),
+    )
+
+
+def checked(h, *faults):
+    from policyengine_us import Simulation
+
+    system = published_system()
+    data = situation(h, engine_inputs(h), system.variables)
+    sim = Simulation(situation=data, tax_benefit_system=system)
+    assert found(h, sim) == list(faults)
+    return sim
+
+
+def test_ok_stc():
+    h = renter("OK", 0, PUPIL)
+    sim = checked(h, "ok_stc")
+    assert sim.calculate("tanf", 2026)[0] == 2700.0000
+    assert sim.calculate("ok_stc", 2026)[0] == 2 * 40.0000
+    assert 40.0000 * 2 * (sim.calculate("tanf", 2026)[0] == 0) == 0.0000
+    with pytest.raises(KnownFault, match="ok_stc"):
+        key(h, NAMES, sim)
+    checked(renter("OK", 40000, PUPIL))
+
+
+def test_oregon():
+    sim = checked(renter("OR", 40000), "or_federal_tax_liability_subtraction")
+    credit = sim.calculate("assigned_aca_ptc", 2026)[0]
+    federal = 12400 * 0.10 + (40000 - 16100 - 12400) * 0.12
+    assert federal == 2620.0000  # No Marketplace policy on the real return.
+    assert sim.calculate("income_tax_before_refundable_credits", 2026)[0] == federal
+    subtraction = sim.calculate("or_federal_tax_liability_subtraction", 2026)[0]
+    assert subtraction == pytest.approx(federal - credit, abs=0.001)
+    assert credit > 0
+    checked(renter("OR", 100000))
+
+
+def test_nd_renters_refund():
+    facts = dict(
+        age=70,
+        pre_subsidy_rent=6000,
+        social_security_retirement=24000,
+        medicare_part_b_premium=0,
+    )
+    sim = checked(renter("ND", 0, included=True, **facts), "nd_renters_refund")
+    assert sim.calculate("nd_renters_refund", 2026)[0] == 6000 * 0.20 - 24000 * 0.04
+    # One possible split of the same bill, with $50 per month for power.
+    assert (6000 - 12 * 50) * 0.20 - 24000 * 0.04 == 120.0000
+    checked(renter("ND", 0, **facts))
+
+
+def test_ne_refundable_ctc():
+    first = dict(age=3, relation="child", pre_subsidy_childcare_expenses=2400)
+    second = dict(age=2, relation="child")
+    sim = checked(renter("NE", 60000, first, second), "ne_refundable_ctc")
+    assert sim.calculate("ne_refundable_ctc", 2026)[0] == 2 * 2000.0000
+    paid = sum(c.get("pre_subsidy_childcare_expenses", 0) > 0 for c in (first, second))
+    assert paid * 2000 == 2000.0000
+    checked(renter("NE", 60000, first, first | dict(age=2)))
+
+
+def test_private_school_meals():
+    sim = checked(renter("CO", 80000, PRIVATE), "private_school_meals")
+    assert sim.calculate("free_school_meals", 2026)[0] > 0
+    assert sim.calculate("school_meal_countable_income", 2026)[0] > 21640 * 1.85
+    # A public sibling preserves the yes, unless a reduced-price yes is lost.
+    checked(renter("CO", 80000, PRIVATE, PUPIL))
+    checked(renter("CO", 20000, PRIVATE))
+    checked(parent_and_child())
+    # The District's free breakfast takes in private schools that join.
+    sim = checked(renter("DC", 80000, PRIVATE))
+    assert sim.calculate("free_school_meals", 2026)[0] > 0
+    # So does Michigan's law, and Maine's only some.
+    checked(renter("MI", 80000, PRIVATE))
+    checked(renter("ME", 80000, PRIVATE), "private_school_meals")
+
+
+def test_december_copay():
+    from tests.test_december_v2 import december_answers
+
+    h = renter("SD", 35000, PRIVATE)
+    checked(h, "private_school_meals")
+    answers = december_answers(h)
+    assert answers["free_school_meals"] and not answers["reduced_price_school_meals"]
+    assert 21640 * 1.30 < 35000 <= 21640 * 1.85  # Reduced only for private pupils.
+    checked(renter("SD", 35000, PUPIL))
+
+
+def test_ga_pathways():
+    sim = checked(renter("GA", 14000), "ga_pathways")
+    assert not sim.calculate("is_medicaid_eligible", 2026)[0]
+    assert 14000 <= 15960 and JOB["weekly_hours_worked"] * 52 / 12 >= 80
+    checked(renter("GA", 25000))
+
+
+def test_tn_tenncare():
+    sim = checked(renter("TN", 38000, PUPIL), "tn_tenncare")
+    assert sim.calculate("is_medicaid_eligible", 2026)[1]
+    assert 21640 * (1.33 + 0.05) < 38000 <= 21640 * 2.16
+    checked(renter("TN", 24000, PUPIL))
+
+
+@pytest.mark.parametrize("wages,faults", [(31000, []), (33000, ["tn_tenncare"])])
+def test_tn_tenncare_before_school(wages, faults):
+    # Medicaid.gov has 142% for ages 1 to 5.
+    assert 31000 < 21640 * (1.42 + 0.05) < 33000
+    checked(renter("TN", wages, dict(age=3, relation="child")), *faults)
+
+
+def test_known_amounts_only():
+    from policyengine_us import Simulation
+    from policyengine_us.system import system
+
+    h = renter("CO", 50000)
+    sim = Simulation(situation=situation(h, engine_inputs(h), system.variables))
+    with pytest.raises(ValueError, match="published amounts"):
+        key(h, NAMES, sim)
+
+
+def test_ny_tanf():
+    sim = checked(renter("NY", 0, PUPIL), "ny_tanf_shelter_allowance")
+    assert sim.calculate("ny_tanf_shelter_allowance", "2026-12")[0] == min(600, 283)
+    # The county schedule is missing. At the low end cited in maximum.yaml
+    # the same rent would yield $259, without assuming that's Troy's cap.
+    assert min(600, 259) == 259.0000
+    checked(renter("NY", 60000, PUPIL))
+
+
+def test_ny_tanf_that_the_city_schedule_denies():
+    # Rent of $1,000 a month, of which the engine counts $283.
+    h = renter("NY", 14000, PUPIL, pre_subsidy_rent=12000)
+    sim = checked(h, "ny_tanf_shelter_allowance")
+    assert sim.calculate("tanf", 2026)[0] == 0
+
+
+def test_ar_regular_income_tax():
+    sim = checked(renter("AR", 50000), "ar_regular_income_tax")
+    tax = sim.calculate("ar_income_tax_before_refundable_credits", 2026)[0]
+    assert tax == 1363
+    lower = 5600 * 0.02 + 4800 * 0.03 + 10400 * 0.034
+    assert lower + (50000 - 2470 - 26400) * 0.037 - 29 == pytest.approx(
+        1362.41, abs=0.001
+    )
+    # The middle of the table's row.
+    checked(renter("AR", 50020))
+
+
+def test_light_import():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, policybench.known_faults_v2\n"
+            "assert 'policyengine_us' not in sys.modules",
+        ],
+        check=True,
+    )
+
+
+def test_actual_marketplace_coverage():
+    checked(renter("OR", 40000, coverage="marketplace", health_insurance_premiums=3600))
+
+
+def test_public_sibling_keeps_free_but_private_pupil_gets_reduced():
+    h = renter("CO", 49000, PRIVATE, PUPIL)
+    sim = checked(h, "private_school_meals")
+    assert sim.calculate("free_school_meals", 2026)[0] > 0
+    assert sim.calculate("reduced_price_school_meals", 2026)[0] == 0
+    assert 27320 * 1.30 < 49000 <= 27320 * 1.85
+
+
+def test_ca_tanf_october():
+    h = renter("CA", 0, PUPIL)
+    sim = checked(h, "ca_tanf_october")
+    payment = published_system().parameters.gov.states.ca.cdss.tanf.cash.monthly_payment
+    before, after = (
+        payment(f"2026-{month}-01").region1.non_exempt["2"] for month in ("09", "10")
+    )
+    assert (before, after) == (930, 947)
+    assert sim.calculate("tanf", 2026)[0] == 12 * before != 9 * before + 3 * after
+    checked(renter("CA", 90000, PUPIL))
+
+
+@pytest.mark.parametrize("interest,faults", [(930, ["ca_tanf_october"]), (947, [])])
+def test_ca_tanf_that_only_october_brings(interest, faults):
+    facts = dict(taxable_interest_income=12 * interest, bank_account_assets=500)
+    sim = checked(renter("CA", 0, PUPIL, included=True, **facts), *faults)
+    assert sim.calculate("tanf", 2026)[0] == 0
+    assert sim.calculate("ca_tanf_countable_income_recipient", 2026) == 12 * interest
+
+
+def test_hi_tanf_first_months():
+    sim = checked(
+        renter("HI", 0, PUPIL), "hi_tanf_first_months", "hi_snap_heating_cooling"
+    )
+    january, december = (
+        sim.calculate("hi_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    )
+    assert january == december > 0
+
+
+@pytest.mark.parametrize(
+    "wages,faults", [(26400, ["hi_tanf_first_months"]), (32000, [])]
+)
+def test_hi_tanf_that_ends_with_the_cut(wages, faults):
+    sim = checked(renter("HI", wages, PUPIL, included=True), *faults)
+    assert sim.calculate("tanf", 2026)[0] == 0
+
+
+def test_hi_snap_heating_cooling():
+    sim = checked(renter("HI", 36000, PUPIL), "hi_snap_heating_cooling")
+    assert sim.calculate("snap_utility_allowance", "2026-12")[0] == 0
+    checked(renter("HI", 150000, PUPIL))
+
+
+def test_mn_mfip_food_part():
+    names = "mn_mfip_food_part", "snap_uneven_cash_aid"
+    sim = checked(renter("MN", 0, PUPIL), *names)
+    assert sim.calculate("tanf", 2026)[0] > 0 < sim.calculate("snap", 2026)[0]
+    checked(renter("MN", 90000, PUPIL))
+
+
+@pytest.mark.parametrize("wages", [21000, 26000])
+def test_mn_mfip_of_food_alone(wages):
+    sim = checked(renter("MN", wages, PUPIL, included=True), "mn_mfip_food_part")
+    assert sim.calculate("tanf", 2026)[0] == 0 < sim.calculate("snap", 2026)[0]
+
+
+def test_snap_uneven_cash_aid():
+    sim = checked(renter("IL", 0, PUPIL), "snap_uneven_cash_aid")
+    months = "2026-09", "2026-10"
+    grants = [sim.calculate("il_tanf", month)[0] for month in months]
+    counted = [sim.calculate("snap_unearned_income", month)[0] for month in months]
+    assert grants[0] < counted[0] == counted[1] < grants[1]
+    checked(renter("IL", 90000, PUPIL))

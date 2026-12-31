@@ -201,6 +201,10 @@ class Changes(ValueError):
     """An answer for the year rests on a yes or no that is another in December."""
 
 
+class KnownFault(ValueError):
+    """The year's answers depend on a known fault in the engine."""
+
+
 def values(h, names, simulation, kind=None) -> dict[str, float]:
     """Read one simulation, optionally restricted to one kind of answer."""
     variables = simulation.tax_benefit_system.variables
@@ -232,21 +236,29 @@ def eligibility(h, names, data) -> dict[str, float]:
     return values(h, names, december, "bool")
 
 
-def key(h, names, simulation=None) -> dict[str, float]:
-    """Annual amounts under ordinary rules and eligibility under December rules.
+def key(h, names, simulation=None, *, strict=True) -> dict[str, float]:
+    """Annual amounts under published rules and eligibility under December rules.
 
     The engine has one Medicaid and one CHIP answer for the year, by January's rules,
     and the premium tax credit follows it. A home with another one in December is
-    refused.
+    refused, and with `strict` also a home whose answers rest on a known fault.
+    A `simulation` must stand on `published_system()`.
     """
     from policyengine_us import Simulation
-    from policyengine_us.system import system
 
-    from .engine_situation_v2 import situation
+    from .engine_situation_v2 import published_system, situation
     from .household_facts_v2 import engine_inputs
+    from .known_faults_v2 import found as faults
 
+    system = published_system()
     data = situation(h, engine_inputs(h), system.variables)
-    january = values(h, names, simulation or Simulation(situation=data))
+    if simulation is None:
+        simulation = Simulation(situation=data, tax_benefit_system=system)
+    elif simulation.tax_benefit_system is not system:
+        raise ValueError("The simulation doesn't stand on the published amounts")
+    if strict and (problems := faults(h, simulation)):
+        raise KnownFault(", ".join(problems))
+    january = values(h, names, simulation)
     found = january | eligibility(h, names, data)
     for name, (answer, _, _) in asked(h, names).items():
         if answer.name in ("medicaid", "chip") and found[name] != january[name]:

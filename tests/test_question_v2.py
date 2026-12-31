@@ -215,6 +215,7 @@ PLACES = {
     "NY": ("36083", "75484", "12180"),
     "TX": ("48453", "05000", "78701"),
     "MN": ("27053", "43000", "55401"),
+    "MD": ("24510", "04000", "21201"),
 }
 
 
@@ -407,7 +408,8 @@ def test_whole_home(make):
     names = {p: NAMES[p] for p in h.people}
     lines = re.split(r"(?<=\.) ", text(h, names).split("What to give")[0])
     assert len(lines) == len(set(lines))
-    found = answers_v2.key(h, names)
+    # The mother gets Minnesota's cash aid, which is on the list of known faults.
+    found = answers_v2.key(h, names, strict=make is not mother_and_baby)
     assert all(value >= 0 for value in found.values())
     if make is parent_and_child:
         assert found["payroll_tax"] == pytest.approx(41600 * (0.0765 + 0.0044))
@@ -435,4 +437,28 @@ def test_wic_after_a_birth(breastfeeding):
     """In December the baby is 11 months old. WIC then helps a mother who
     breastfeeds, and any other has six months."""
     h = mother_and_baby(breastfeeding)
-    assert answers_v2.key(h, NAMES_OF_TWO)["maya_wic"] == breastfeeding
+    found = answers_v2.key(h, NAMES_OF_TWO, strict=False)
+    assert found["maya_wic"] == breastfeeding
+
+
+def test_hours_in_a_month():
+    """Work is spread over the year. In Maryland, 32 hours for 24 weeks are 64 hours
+    a month, and below 100 hours cash aid takes off half as much for child care."""
+
+    def answers(weeks):
+        h = whole(
+            "MD",
+            {},  # Without costs of the home, SNAP stays below its maximum.
+            dict(age=25, employment_income=8400)
+            | dict(weekly_hours_worked=32, weeks_worked=weeks),
+            dict(age=4, relation="child", pre_subsidy_childcare_expenses=2400),
+            **PARENT,
+        )
+        found = answers_v2.key(h, NAMES_OF_TWO)
+        return found["tanf"], found["snap"]
+
+    (tanf, snap), (more_tanf, less_snap) = answers(24), answers(38)
+    # Child care of 200.00 a month counts in full or up to 100.00.
+    assert more_tanf - tanf == pytest.approx(12 * 100)
+    # SNAP falls by 30 percent of the cash aid.
+    assert snap - less_snap == pytest.approx(12 * 30, abs=12)

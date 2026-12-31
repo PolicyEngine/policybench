@@ -171,9 +171,9 @@ WORKER = dict(age=35, weekly_hours_worked=20, weeks_worked=50)
         ("NE", dict(age=35), 1),
         ("MT", dict(WORKER, weeks_worked=47), 1),
         ("MT", dict(WORKER, weeks_worked=48), 0),
-        ("MT", dict(age=35, employment_income=6959), 1),
-        ("MT", dict(age=35, employment_income=6960), 0),
-        ("MT", {"age": 35, "employment_income": 7000, PLAN: True, PAYROLL: 41}, 1),
+        # Pay that would do, though deductions could take the return below it.
+        ("MT", dict(age=35, employment_income=6960), 1),
+        ("NE", dict(WORKER, weekly_hours_worked=12, employment_income=60000), 1),
         ("IA", dict(WORKER, weekly_hours_worked=19), 1),
         ("IA", WORKER, 0),
         ("NE", dict(age=35, schooling="college at least half time"), 0),
