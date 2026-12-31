@@ -812,6 +812,7 @@ def _state_line(h, sim):
 def _disability_kind(h, sim):
     for person, row in person_facts(h).items():
         limited = disabled(row) or row["is_incapable_of_self_care"]
+        limited = limited or row["social_security_disability"] > 0
         # Each state means one of these, and the engine reads another.
         others = "meets_ssi_disability_criteria", "is_permanently_and_totally_disabled"
         if any(row[name] != limited for name in others):
@@ -1002,6 +1003,7 @@ def _ri_pension_age(h, sim):
     # Only whoever was born by January 1, 1960, and the text gives no birthday.
     names = *TAXABLE, "taxable_private_pension_income", "social_security_retirement"
     names += "social_security_survivors", "social_security_disability"
+    names += ("social_security_dependents",)
     return any(
         row["age"] == 66 and any(row[name] for name in names)
         for row in person_facts(h).values()
@@ -1028,9 +1030,12 @@ def _sc_home_insurance(h, sim):
 
 
 def _sc_two_earners(h, sim):
+    # The engine leaves a partner's earnings out.
+    partner = "partnership_self_employment_net_earnings"
+    if h.married_to and any(row[partner] for row in person_facts(h).values()):
+        return True
     names = "traditional_401k_contributions pre_tax_health_insurance_premiums"
     names += " health_savings_account_payroll_contributions"
-    names += " partnership_self_employment_net_earnings"
     other = any(row[n] for row in person_facts(h).values() for n in names.split())
     return other and bool(sim.calculate("sc_two_wage_earner_credit", h.year).any())
 
@@ -1050,8 +1055,17 @@ def _ut_at_home_parent(h, sim):
 def _ut_renters(h, sim):
     # Sections 59-2a-101 and 59-2a-205 count less of a rent with utilities, and income
     # that the engine doesn't.
+    rows = person_facts(h).values()
+    # Widowed people can claim at any age, and the engine wants 67 of them too.
+    if any(
+        row["marital_history"] == "widowed"
+        and row["age"] < 67
+        and row["pre_subsidy_rent"]
+        for row in rows
+    ):
+        return True
     other = unit_facts(h, "household")[()]["utilities_in_rent"] or any(
-        row["survivor_benefits"] for row in person_facts(h).values()
+        row["survivor_benefits"] for row in rows
     )
     return bool(other) and bool(sim.calculate("ut_renters_credit", h.year).any())
 
@@ -1091,14 +1105,16 @@ def _wa_gains(h, sim):
     # RCW 82.87.080: only gifts to charities run in Washington. RCW 82.87.040: a tax on
     # each person, also on what a fund pays out.
     names = "long_term_capital_gains", "non_sch_d_capital_gains"
-    gains = sum(row[n] for row in person_facts(h).values() for n in names)
+    gains = sum(max(row[n], 0) for row in person_facts(h).values() for n in names)
     return gains > 290000
 
 
 def _wi_homestead(h, sim):
     # Schedule H asks about scholarships, cash aid, depreciation, heat and who can't
     # work, and gives the credit by a table.
-    return bool(sim.calculate("wi_homestead_eligible", h.year).any())
+    eligible = bool(sim.calculate("wi_homestead_eligible", h.year).any())
+    rows = person_facts(h).values()
+    return eligible or any(row["social_security_disability"] for row in rows)
 
 
 def _wi_survivor(h, sim):
@@ -1123,6 +1139,15 @@ def _wv_owners(h, sim):
     )
 
 
+def _wv_family_credit(h, sim):
+    # Its table gives the higher share up to each limit, the engine only below it.
+    parts = "agi", "fpg"
+    name = "wv_low_income_family_tax_credit_{}"
+    income, limit = (sim.calculate(name.format(p), h.year) for p in parts)
+    over = income - limit
+    return bool(((over >= 0) & (over <= 2700) & (over % 150 < 0.01)).any())
+
+
 def _wv_widowed(h, sim):
     # Section 11-21-16(c) gives $2,000 for two years after a death.
     rows = person_facts(h).values()
@@ -1136,7 +1161,10 @@ def _ok_claims(h, sim):
         disabled(row) or row["social_security_disability"]
         for row in person_facts(h).values()
     ) or any(row[n] for row in person_facts(h).values() for n in names.split())
-    return other and bool((sim.calculate("ok_gross_income", h.year) <= 50000).any())
+    # The state itself pays the relief to whoever gets its supplement all year.
+    other = other or bool(sim.calculate("ok_ssp", h.year).any())
+    incomes = "ok_gross_income", "ok_stc_gross_income"
+    return other and any((sim.calculate(n, h.year) <= 50000).any() for n in incomes)
 
 
 def _ok_shares(h, sim):
@@ -1196,7 +1224,7 @@ def _or_students_care(h, sim):
 
 def _or_young_child(h, sim):
     # The worksheet rounds the share that is lost.
-    income = sim.calculate("adjusted_gross_income", h.year)
+    income = sim.calculate("or_ctc_qualifying_income", h.year)
     band = (income > 27250) & (income < 32250)
     return bool((band & (sim.calculate("or_ctc", h.year) > 0)).any())
 
@@ -1204,14 +1232,16 @@ def _or_young_child(h, sim):
 def _pa_rebate(h, sim):
     # PA-1000: one claim for a home, more for low incomes and some cities, other ideas
     # of income, disability and widowed people, and no month with cash aid.
+    rows = person_facts(h).values()
     income = sim.calculate("pa_property_tax_or_rent_rebate_income", h.year)
+    income = income - sum(row["salt_refund_income"] for row in rows)
     return bool((income <= 50080).any()) and any(
         row["age"] >= 65
         or (row["age"] >= 50 and row["marital_history"] == "widowed")
         or disabled(row)
         or row["social_security_disability"]
         or row["va_rated_totally_disabled"]
-        for row in person_facts(h).values()
+        for row in rows
     )
 
 
@@ -1227,12 +1257,13 @@ def _pa_forgiveness(h, sim):
     if not other and not any(row[n] for row in people.values() for n in names.split()):
         return False
     children = 9500 * len(claimed)
-    income = sim.calculate("adjusted_gross_income", h.year)
+    income = sim.calculate("pa_eligibility_income", h.year)
     return bool((income <= 13000 + 2250 + children).any())
 
 
 def _pa_pension(h, sim):
     names = "taxable_private_pension_income", "taxable_ira_distributions"
+    names += ("tax_exempt_ira_distributions",)
     rows = person_facts(h).values()
     return any(row["age"] < 60 and any(row[n] for n in names) for row in rows)
 
@@ -1543,6 +1574,7 @@ FAULTS = (
     _state_fault("WI", _wi_homestead, "The credit asks for more facts."),
     _state_fault("WI", _wi_survivor, "The credit for the property tax is missing."),
     _state_fault("WV", _wv_owners, "Credits for owners ask for more facts."),
+    _state_fault("WV", _wv_family_credit, "The share at a limit is one step too low."),
     _state_fault("WV", _wv_widowed, "An exemption is missing."),
 )
 

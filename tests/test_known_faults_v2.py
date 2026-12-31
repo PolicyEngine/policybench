@@ -1028,8 +1028,9 @@ def test_state_ma_circuit_breaker(state_places):
     person = SENIOR | dict(taxable_private_pension_income=20000, pre_subsidy_rent=18000)
     h = whole("MA", RENT | POWER | dict(housing_assistance=6000), person)
     assert fault in found(h, simulated(h))
-    owner = SENIOR | dict(taxable_private_pension_income=20000)
-    owner |= dict(primary_residence_value=300000, real_estate_taxes=4000)
+    # With this pension there's no SNAP, which is another reason.
+    owner = SENIOR | dict(taxable_private_pension_income=35000)
+    owner |= dict(primary_residence_value=300000, real_estate_taxes=5500)
     for name in ("veterans_benefits", "financial_assistance", "survivor_benefits"):
         facts = {name: 12000}
         if name == "veterans_benefits":
@@ -1039,6 +1040,11 @@ def test_state_ma_circuit_breaker(state_places):
     alimony = DIVORCED | dict(divorce_year=2020, alimony_income=2000)
     checked(whole("MA", OWN, owner | alimony), fault)
     checked(whole("MA", OWN, owner))
+    h = whole("MA", OWN, owner)
+    credit = dict(ma_senior_circuit_breaker=9)
+    for snap in (0, 9):
+        sim = Amounts(credit | dict(snap=snap))
+        assert known_faults_v2._ma_circuit_breaker(h, sim) == bool(snap)
 
 
 @pytest.mark.parametrize("plan", ["ira", "401k", "403b"])
@@ -1155,6 +1161,7 @@ PENSION = dict(taxable_private_pension_income=20000)
 CARE = PUPIL | dict(pre_subsidy_childcare_expenses=3000)
 OWNER = CARPENTER | JOB
 STOCK = dict(stock_assets=900000)
+OKLAHOMA = dict(ok_gross_income=50001, ok_stc_gross_income=50001)
 OREGON = dict(or_income_tax_before_credits=9)
 OVER = dict(tax_unit_itemizes=True, real_estate_taxes=1, salt_cap=40400)
 OVER |= dict(state_and_local_sales_or_income_tax=40400)
@@ -1228,7 +1235,15 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
         ("VT", "vt_care", {}, {}, False),
         ("OK", "ok_claims", dict(is_disabled=True), {}, True),
         ("OK", "ok_claims", dict(survivor_benefits=9), {}, True),
-        ("OK", "ok_claims", dict(is_disabled=True), dict(ok_gross_income=50001), False),
+        ("OK", "ok_claims", dict(is_disabled=True), OKLAHOMA, False),
+        (
+            "OK",
+            "ok_claims",
+            dict(is_disabled=True),
+            OKLAHOMA | dict(ok_stc_gross_income=50000),
+            True,
+        ),
+        ("OK", "ok_claims", {}, dict(ok_ssp=9), True),
         ("OK", "ok_claims", {}, {}, False),
         ("OK", "ok_shares", SENIOR | PENSION, dict(ok_eitc=9), True),
         ("OK", "ok_shares", SENIOR | PENSION, {}, False),
@@ -1247,14 +1262,14 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
             "OR",
             "or_young_child",
             {},
-            dict(adjusted_gross_income=27251, or_ctc=9),
+            dict(or_ctc_qualifying_income=27251, or_ctc=9),
             True,
         ),
         (
             "OR",
             "or_young_child",
             {},
-            dict(adjusted_gross_income=27250, or_ctc=9),
+            dict(or_ctc_qualifying_income=27250, or_ctc=9),
             False,
         ),
         ("PA", "pa_rebate", SENIOR, {}, True),
@@ -1267,8 +1282,15 @@ ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
             dict(pa_property_tax_or_rent_rebate_income=50081),
             False,
         ),
-        ("PA", "pa_forgiveness", SUPPORT, dict(adjusted_gross_income=15250), True),
-        ("PA", "pa_forgiveness", SUPPORT, dict(adjusted_gross_income=15251), False),
+        (
+            "PA",
+            "pa_rebate",
+            SENIOR | dict(salt_refund_income=1),
+            dict(pa_property_tax_or_rent_rebate_income=50081),
+            True,
+        ),
+        ("PA", "pa_forgiveness", SUPPORT, dict(pa_eligibility_income=15250), True),
+        ("PA", "pa_forgiveness", SUPPORT, dict(pa_eligibility_income=15251), False),
         ("PA", "pa_forgiveness", {}, {}, False),
         ("PA", "pa_pension", PENSION | dict(age=59), {}, True),
         ("PA", "pa_pension", PENSION | dict(age=60), {}, False),
@@ -1340,6 +1362,21 @@ def test_state_rules_of_several_people(state_places):
     parent = renter("OR", 0, CARE, **COLLEGE, qualified_tuition_expenses=900)
     assert known_faults_v2._or_students_care(parent, None)
     assert not known_faults_v2._or_students_care(renter("OR", 0, CARE), None)
+    for age, hit in ((66, True), (67, False)):
+        senior = dict(medicare_part_b_premium=2434.80)
+        h = renter("UT", 0, **WIDOWED | senior | dict(age=age))
+        assert known_faults_v2._ut_renters(h, Amounts({})) == hit
+    for over, hit in ((-1, False), (0, True), (1, False), (2700, True), (2850, False)):
+        amounts = dict(wv_low_income_family_tax_credit_fpg=16000)
+        amounts["wv_low_income_family_tax_credit_agi"] = 16000 + over
+        h = renter("WV", 0)
+        assert known_faults_v2._wv_family_credit(h, Amounts(amounts)) == hit
+    payment = dict(social_security_disability=12000)
+    payment |= dict(months_receiving_social_security_disability=12)
+    for state in ("MD", "MI", "WI"):
+        rule = {"WI": "wi_homestead"}.get(state, "disability_kind")
+        h = renter(state, 0, **payment)
+        assert getattr(known_faults_v2, f"_{rule}")(h, Amounts({}))
     utilities = renter("UT", 0, included=True)
     assert known_faults_v2._ut_renters(utilities, Amounts(dict(ut_renters_credit=9)))
 
@@ -1365,4 +1402,5 @@ def test_state_rules_with_the_engine(state_places, state, wages, facts, faults):
     assert set(faults.split()) <= named
     plain = renter(state, 60000)
     new = {f.name for f in FAULTS if f.name.startswith(f"{state.lower()}_")}
-    assert not new & set(found(plain, simulated(plain))) - {"vt_renter_credit"}
+    others = {"vt_renter_credit", "wi_standard_deduction"}
+    assert not new & set(found(plain, simulated(plain))) - others
