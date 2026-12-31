@@ -629,7 +629,7 @@ def test_before_simulation(monkeypatch):
     for key in ("social_security_dependents", "social_security_survivors"):
         with pytest.raises(LeftOut, match="spouse"):
             script.candidate(rows(person(age=70, **{key: 100})), A, 1)
-    for income in (WAGES, {"taxable_interest_income": 1}):
+    for income in (WAGES, {"taxable_interest_income": 100}):
         child = person(2, 17, 5, "DEPENDENT", parent_1_id=1, **income)
         with pytest.raises(LeftOut, match="claimed"):
             script.candidate(rows(person(age=70), child), A, 1)
