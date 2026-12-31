@@ -413,6 +413,61 @@ def test_locations():
     assert location["zip_code"] == "01742"
 
 
+def test_places_that_are_hard_to_name():
+    data = PRINTED["carpenter"].copy()
+
+    def errors(**change):
+        return calculate(data | change)["error"]
+
+    # Written with a combining dot in the Census's file.
+    alaska = dict(state="AK", county="North Slope Borough", zip_code="99723")
+    for city in ("Utqia\u0121vik", "Utqiag\u0307vik"):
+        h, _, _ = read(data | alaska | dict(city=city))
+        assert unit_facts(h, "household")[()]["place_fips"] == "81920"
+    assert "mean austin?" in " ".join(errors(city="Austinn"))
+    del data["county"]
+    west = dict(state="CA", city="San Francisco", zip_code="94102")
+    assert errors(**west) == ["Give the county."]
+    assert "zip_code" not in " ".join(errors(state="Texas"))
+
+
+def test_whole_numbers():
+    data = deepcopy(PRINTED["carpenter"])
+    original = read(data)
+    data["people"][0]["age"] = float(data["people"][0]["age"])
+    assert read(data) == original
+
+
+def test_words_of_the_form():
+    """The form names each fact as the question does, and errors as the form does."""
+    person = schema()["properties"]["people"]["items"]["properties"]
+    for key, words in {
+        "is_disabled": "limits daily activities",
+        "meets_ssi_disability_criteria": "severely limits everyday activities",
+        "is_incapable_of_self_care": "washing, dressing or eating",
+        "months_receiving_social_security_disability": "before 2026)",
+        "other_medical_expenses": "this person's own medical care",
+        "survivor_benefits": "life insurance",
+        "disability_benefits": "employer's disability insurance",
+        "long_term_capital_gains": "negative for a loss",
+    }.items():
+        assert words in person[key]["description"]
+    data = deepcopy(PRINTED["parent_and_child"])
+    data["people"][1]["relation"] = "spouse"
+    message = " ".join(calculate(data)["error"])
+    assert "married" in message
+    for word in ("married_to", "dependent_of", "parent_of", "_fips"):
+        assert word not in message
+
+
+def test_a_result_that_is_no_number(monkeypatch):
+    def fake(h, labels, strict):
+        return dict.fromkeys(answers.asked(h, labels), float("nan"))
+
+    monkeypatch.setattr(answers, "key", fake)
+    assert "calculation failed" in calculate(PRINTED["carpenter"])["error"][0]
+
+
 def test_return_members():
     data = deepcopy(PRINTED["two_returns"])
     returns = data["home"]["returns"]
@@ -420,8 +475,13 @@ def test_return_members():
     returns[0]["state_withheld_income_tax"] = 200
     h, _, _ = read(data)
     assert unit_facts(h, "tax_unit")[(h.people[1],)]["state_withheld_income_tax"] == 200
-    returns.pop()
-    assert "List every return" in str(calculate(data)["error"])
+    missing = ", ".join(returns.pop()["members"])
+    message = f"In home.returns there is none for {missing}."
+    assert message in str(calculate(data)["error"])
+    assert (
+        "even if they don't file"
+        in schema()["properties"]["home"]["properties"]["returns"]["description"]
+    )
 
 
 def test_defaults():

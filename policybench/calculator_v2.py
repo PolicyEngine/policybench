@@ -1,8 +1,10 @@
 """Read the facts of one home and report its 2026 taxes and benefits."""
 
+import math
 import re
 from dataclasses import replace
 from difflib import get_close_matches
+from unicodedata import normalize
 
 from us import states
 
@@ -11,6 +13,7 @@ from . import census_places_v2 as places
 from . import family_facts_v2 as family
 from . import household_facts_v2 as records
 from .fact_spec_v2 import units
+from .health_facts_v2 import MONTHS
 from .household_facts_v2 import Fact, Household
 from .investment_facts_v2 import TEXT
 from .premium_facts_v2 import MEDICARE
@@ -47,13 +50,42 @@ _LABEL = {
     "fsla_overtime_premium": "extra half pay for overtime",
     "sstb_self_employment_income": "net earnings from independent service work",
     "salt_refund_income": "refund of state and local taxes",
-    "coverage": "private plan source (member if another person here holds it)",
+    "coverage": "private plan source: former for a past employer, direct from an "
+    "insurance company, outside for a job of somebody who lives elsewhere, member if "
+    "another person here holds it",
     "works_in_the_business": "worked over 500 hours in each partnership or corporation",
     "tenure": "how the home is owned or rented",
+    # The question has a sentence for each, and one doesn't imply another.
+    "is_disabled": "a condition limits daily activities, only if stated",
+    "meets_ssi_disability_criteria": "a condition prevents any substantial work or, "
+    "under 18, severely limits everyday activities, for at least a year, only if "
+    "stated",
+    "is_permanently_and_totally_disabled": "no substantial work because of a "
+    "condition expected to last for life, only if stated",
+    "is_incapable_of_self_care": "needs help washing, dressing or eating, only if "
+    "stated",
+    "months_receiving_social_security_disability": "months of Social Security "
+    "disability payments before January 2026",
+    "other_medical_expenses": "cost of this person's own medical care, whoever paid",
+    "medical_supplies": "cost of this person's own medical supplies, whoever paid",
+    "over_the_counter_health_expenses": "cost of this person's own medicine without "
+    "a prescription, whoever paid",
+    "survivor_benefits": "regular payments of life insurance after a relative died",
+    "disability_benefits": "payments from an employer's disability insurance",
+    "long_term_capital_gains": "long-term capital gains, negative for a loss",
+    "short_term_capital_gains": "short-term capital gains, negative for a loss",
+    "partnership_self_employment_net_earnings": "the part of partnership income that "
+    "was for this person's work in it",
+    "bottled_gas_expense": "propane",
 }
+RETURNS = (
+    "Everybody whom nobody claims has a return here, with a spouse and the people they "
+    "claim, even if they don't file."
+)
 _LINKS = {
     "married": "Spouses",
-    "parents": "Parent then child, omit links implied by relation",
+    "parents": "Parent then child. Leave out only the first person's links to a "
+    "child, stepchild or parent of their own",
     "claimed": "Dependent then the person claiming them",
 }
 
@@ -68,6 +100,7 @@ def _field(s):
     }.get(s.kind, "string")
     who = {"person": "Person", "tax_unit": "Return"}.get(s.entity, "Home")
     unit = "name" if s.name == "plan_holder" else s.unit
+    period = "before 2026" if s.name == MONTHS else s.period
     label = _LABEL.get(s.name, s.name.replace("_", " "))
     when = _WHEN.get(s.name)
     need = "Required " + when if when else "Optional"
@@ -75,7 +108,7 @@ def _field(s):
         need = "Required"
     if s.name == "relation":
         need = "Required after the first person"
-    field = dict(type=kind, description=f"{who}: {label} ({unit}, {s.period}). {need}.")
+    field = dict(type=kind, description=f"{who}: {label} ({unit}, {period}). {need}.")
     if s.choices:
         field["enum"] = list(s.choices)
     for key in ("minimum", "maximum"):
@@ -115,13 +148,15 @@ def schema() -> dict:
         type="array",
         items=_object({"members": members, **bare}, "members"),
         minItems=1,
-        description="With several returns, list each with its members, including "
-        "dependents, and put its facts here. With one, put them directly in home.",
+        description=f"{RETURNS} With several, list each with its members and put its "
+        "facts here. With one, put them directly in home.",
     )
     fields = dict(
         state=dict(type="string", description="Two-letter US state abbreviation."),
         county=dict(
-            type="string", description="County name unless city is its own county."
+            type="string",
+            description="County as the question names it, left out only if it "
+            "names none.",
         ),
         city=dict(type="string", description="Place name or none outside all places."),
         zip_code=_field(records.SPECS["zip_code"]),
@@ -142,46 +177,71 @@ def schema() -> dict:
     )
 
 
+# What a record calls its parts, and what the form does.
+_WORDS = {
+    "The engine": "The calculator",
+    "The home's county_fips needs its city's place_fips": "This county is a city, so "
+    "city can't be none",
+    "county_fips": "county",
+    "place_fips": "city",
+    "married_to": "married",
+    "dependent_of": "claimed",
+    "parent_of": "parents",
+    " conflicts with being on Medicare": " is needed at 65 or after 24 months of "
+    "disability payments before 2026, and only then",
+}
+
+
 class _Invalid(ValueError):
     """All problems found while reading the arguments."""
 
 
 def _unknown(path, value, choices):
-    match = get_close_matches(str(value), choices, n=1)
+    match = get_close_matches(str(value), choices, n=1) or get_close_matches(
+        str(value).casefold(), choices, n=1
+    )
     hint = f" Did you mean {match[0]}?" if match else ""
     return f"Unknown {path} {value!r}.{hint}"
+
+
+def _key(name):
+    return normalize("NFC", name).casefold()
 
 
 def _location(data, errors):
     state = data.get("state")
     if not isinstance(state, str) or state.upper() not in records.STATES:
         errors.append(f"Replace state {state!r} with a two-letter US abbreviation.")
-        return "XX", {}
+        return "XX", dict(zip_code=data.get("zip_code"))
     region = getattr(states, state.upper())
     county, city = {}, {"none": "none"}
     for code, label in places.names().items():
         if code.startswith(region.fips):
             if len(code) == 5:
-                county[label.casefold()] = code
+                county[_key(label)] = code
             else:
-                city[label.casefold()] = code[2:]
+                city[_key(label)] = code[2:]
     town = data.get("city")
-    place = city.get(town.casefold()) if isinstance(town, str) else None
+    place = city.get(_key(town)) if isinstance(town, str) else None
     if not place:
-        errors.append(_unknown("city", town, city))
+        near = _key(town) if isinstance(town, str) else town
+        errors.append(_unknown("city", near, city))
     area = data.get("county")
     code = None
     if isinstance(area, str):
-        key = area.casefold()
+        key = _key(area)
         bare = key.removesuffix(" county")
         code = county.get(key) or county.get(bare) or county.get(bare + " county")
     elif "county" not in data and place:
-        code = county.get(town.casefold() + " city")
+        code = county.get(_key(town) + " city")
         if not code:
             code = county.get(region.name.casefold())
-    if not code:
+    if not code and area is None:
+        errors.append("Give the county.")
+    elif not code:
         options = set(county) | {k.removesuffix(" county") for k in county}
-        errors.append(_unknown("county", area, sorted(options)))
+        near = _key(area) if isinstance(area, str) else area
+        errors.append(_unknown("county", near, sorted(options)))
     return state.upper(), dict(
         county_fips=code, place_fips=place, zip_code=data.get("zip_code")
     )
@@ -283,8 +343,9 @@ def read(arguments) -> tuple[Household, dict[str, str], list[str]]:
             if group in returns or group not in groups:
                 errors.append(f"Check return members {members} against family links.")
             returns[group] = row
-        if set(groups) - returns.keys():
-            errors.append("List every return once in home.returns with its members.")
+        if missing := [g for g in groups if g not in returns]:
+            who = "; ".join(", ".join(map(names.get, g)) for g in missing)
+            errors.append(f"{RETURNS} In home.returns there is none for {who}.")
 
     complete = True
     for s in records.FACTS:
@@ -299,6 +360,8 @@ def read(arguments) -> tuple[Household, dict[str, str], list[str]]:
             if s.name in _WHEN and s.name not in row:
                 continue
             value = row.get(s.name, _zero(s))
+            if s.kind in ("count", "year") and type(value) is float:
+                value = int(value) if value.is_integer() else value
             if s.name in ("age", "relation", "marital_history") and s.name not in row:
                 errors.append(f"Give {names[group[0]]}'s {s.name}.")
                 complete = False
@@ -318,9 +381,8 @@ def read(arguments) -> tuple[Household, dict[str, str], list[str]]:
     h = replace(h, facts=facts)
     if complete:
         for message in records.check(h):
-            message = message.replace("The engine", "The calculator")
-            message = message.replace("county_fips", "county")
-            message = message.replace("place_fips", "city")
+            for old, new in _WORDS.items():
+                message = message.replace(old, new)
             errors.append(re.sub(r"p\d{8,}", lambda m: names[m[0]], message))
     if errors:
         raise _Invalid(*errors)
@@ -340,6 +402,8 @@ def calculate(arguments) -> dict:
         h, names, notes = read(arguments)
         # The home that a model enters may be another than the one it read about.
         values = answers.key(h, names, strict=False)
+        if not all(map(math.isfinite, values.values())):
+            raise ValueError("Not a number")
         asked = answers.asked(h, names)
         result = {}
         for a in answers.ANSWERS:
