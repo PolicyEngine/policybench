@@ -44,6 +44,8 @@ def places(monkeypatch):
         "MI": ("26163", "22000", "48201"),
         "AL": ("01073", "07000", "35203"),
         "IN": ("18097", "36003", "46204"),
+        "LA": ("22071", "55000", "70112"),
+        "VT": ("50007", "10675", "05401"),
         "NH": ("33013", "14200", "03301"),
         "OH": ("39049", "18000", "43215"),
         "WI": ("55025", "48000", "53703"),
@@ -414,15 +416,67 @@ def test_ny_tanf_that_the_city_schedule_denies():
 
 
 def test_ar_regular_income_tax():
-    sim = checked(renter("AR", 50000), "ar_regular_income_tax")
+    sim = checked(renter("AR", 50070), "ar_regular_income_tax")
     tax = sim.calculate("ar_income_tax_before_refundable_credits", 2026)[0]
-    assert tax == 1363
-    lower = 5600 * 0.02 + 4800 * 0.03 + 10400 * 0.034
-    assert lower + (50000 - 2470 - 26400) * 0.037 - 29 == pytest.approx(
-        1362.41, abs=0.001
+    assert tax == 1352
+    # The state's bounds for 2026 are $5,800, $11,500, $16,500 and $27,200.
+    lower = 5700 * 0.02 + 5000 * 0.03 + 10700 * 0.034
+    assert lower + (50070 - 2540 - 27200) * 0.037 - 29 == pytest.approx(
+        1351.01, abs=0.001
     )
     # The middle of the table's row.
-    checked(renter("AR", 50020))
+    checked(renter("AR", 50090))
+
+
+@pytest.mark.parametrize(
+    "income, faults", [(78000, ["mn_homeowner_refund"]), (150000, [])]
+)
+def test_minnesotas_homeowners(income, faults):
+    """The table for 2026 gives (5,000 - 1,560) x 0.68 = $2,339 at an income of $78,000
+    and the engine's $2,167."""
+    own = dict(tenure="OWNED_OUTRIGHT", heating_type="ELECTRICITY")
+    row = dict(age=50, primary_residence_value=310000, real_estate_taxes=5000) | JOB
+    h = whole("MN", POWER | own, row | dict(employment_income=income))
+    checked(h, *faults)
+
+
+def test_maines_cash_aid():
+    names = found(renter("ME", 0, PUPIL), simulated(renter("ME", 0, PUPIL)))
+    assert "me_tanf" in names
+    checked(renter("ME", 60000, PUPIL))
+
+
+def test_two_shared_plans(monkeypatch):
+    """Two together can move what neither moves alone, so nobody looks further."""
+    monkeypatch.setitem(NAMES, "d", "Noor")
+    links = dict(married_to=(("a", "b"),))
+    links |= dict(dependent_of=(("c", "a"), ("d", "a")))
+    links |= dict(parent_of=tuple((p, child) for p in "ab" for child in "cd"))
+    married = dict(marital_history="married")
+    job = dict(coverage="job", employer_sponsored_insurance_premiums=6000) | JOB
+    job |= dict(pre_tax_health_insurance_premiums=600) | married
+    payers = [
+        dict(age=62, employment_income=90000, pre_subsidy_rent=7200) | job,
+        dict(age=61, employment_income=90000, relation="spouse") | job,
+    ]
+    children = [PUPIL | dict(coverage="member", plan_holder=p) for p in "ab"]
+    checked(whole("TX", RENT | POWER, *payers, *children, **links), "shared_plan")
+
+
+def test_vermont_renters():
+    checked(renter("VT", 30000), "vt_renter_credit")
+    checked(renter("VT", 90000), "vt_renter_credit")
+
+
+@pytest.mark.parametrize(
+    "age, savings, faults",
+    [(35, 3000, []), (35, 3001, ["la_snap_savings"])]
+    + [(61, 4500, []), (61, 4501, ["la_snap_savings"])],
+)
+def test_louisiana_savings(age, savings, faults):
+    h = renter("LA", 12000, age=age, bank_account_assets=savings)
+    assert checked(h, *faults).calculate("snap", 2026)[0] > 0
+    checked(renter("LA", 60000, age=age, bank_account_assets=savings))
 
 
 def test_light_import():

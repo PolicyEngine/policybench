@@ -47,6 +47,7 @@ include = ["policybench*"]
 
 [tool.setuptools.package-data]
 policybench = [
+    "amounts_2026_v2.csv",
     "benchmark_specs.json",
     "census_places_v2.csv",
     "home_assumptions_v2.json",

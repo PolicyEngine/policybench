@@ -460,6 +460,13 @@ def _shared_plan(h, sim):
         )
     ]
 
+    def listed(*people):
+        return any(names[person] for names in lists for person in people)
+
+    if len({payer for payer, member in pairs if listed(payer, member)}) > 1:
+        # One plan alone can change nothing where two together do.
+        return True
+
     def moved(payer, member, names):
         other = _simulation(h, sim.tax_benefit_system)
         for name in names:
@@ -475,8 +482,8 @@ def _shared_plan(h, sim):
 
     for payer, member in pairs:
         apart = returns[payer] != returns[member]
-        listed = any(names[payer] or names[member] for names in lists)
-        if not apart and not listed:
+        matters = listed(payer, member)
+        if not apart and not matters:
             continue
         if now[PREMIUMS[1]][payer]:
             other = moved(payer, member, PREMIUMS)
@@ -488,7 +495,7 @@ def _shared_plan(h, sim):
             # The only state that taxes this pay and deducts the premium.
             if sim.calculate("nj_medical_expense_deduction", h.year)[returns[payer]]:
                 return True
-        if listed:
+        if matters:
             # Together with what was paid after tax, since SNAP adds them up.
             other = moved(payer, member, now)
             snap = (s.calculate("snap", h.year) for s in (sim, other))
@@ -653,6 +660,40 @@ def _state_funds(h, sim):
     return _moves(h, sim, {name: np.maximum(sim.calculate(name, h.year), tax)})
 
 
+def _vermont(h, sim):
+    return h.facts["household", (), "tenure"].value == "RENTED"
+
+
+def _minnesota(h, sim):
+    """Whether an owner could get the refund, which ends at an income of $147,110."""
+    income = sim.calculate("mn_homestead_credit_refund_household_income", h.year)
+    paid = sim.calculate("real_estate_taxes", h.year, map_to="tax_unit")
+    return bool(((income < 147110) & (paid > 0)).any())
+
+
+def _maine(h, sim):
+    """Whether a home could get cash aid by the chart of October 2026, which is less
+    than a tenth above the engine's."""
+    return any(
+        _aid(
+            sim,
+            month,
+            "me_tanf_countable_income",
+            sim.calculate("me_tanf_standard_of_need", month) * 1.1,
+            ("me_tanf_resources_eligible", month),
+            ("is_demographic_tanf_eligible", month),
+        )
+        for month in _months(h)
+    )
+
+
+def _louisiana(h, sim):
+    special = sim.calculate("has_usda_elderly_disabled", h.year).any()
+    limit = 4500 if special else 3000
+    saved = sim.calculate("snap_assets", h.year)[0]
+    return saved > limit and bool(sim.calculate("snap", h.year).any())
+
+
 # Paths are relative to policyengine_us/variables/gov unless marked otherwise.
 FAULTS = (
     Fault(
@@ -809,6 +850,41 @@ FAULTS = (
         "hhs/medicaid/eligibility/categories/adult/"
         "has_child_coverage_for_medicaid_adult_group.py",
         _childs_plan,
+    ),
+    Fault(
+        "vt_renter_credit",
+        ("VT",),
+        # 32 V.S.A. 6061 and Act 169 of 2026, section 16(b): 12.5% and $3,250.
+        "The rate, maximum and income limits are those for rent paid in 2025.",
+        "states/vt/tax/income/credits/renter/vt_renter_credit.py",
+        _vermont,
+    ),
+    Fault(
+        "mn_homeowner_refund",
+        ("MN",),
+        # The state's booklet M1PR for 2026, page 23, and Minnesota Statutes 290A.04,
+        # subdivision 5: refunds go by the state's table.
+        "The refund for homeowners goes by the table of 2025.",
+        "states/mn/tax/property/homestead_credit_refund/mn_homestead_credit_refund.py",
+        _minnesota,
+    ),
+    Fault(
+        "me_tanf",
+        ("ME",),
+        # 10-144 C.M.R. chapter 331 as amended for October 2025 and for October 2026.
+        "The payments and the standard of need are those of October 2024.",
+        "states/me/dhhs/tanf/me_tanf.py",
+        _maine,
+    ),
+    Fault(
+        "la_snap_savings",
+        ("LA",),
+        # The federal chart of November 18, 2026 has it, without a first day. For homes
+        # with somebody elderly or disabled it was $4,500 until October by federal law.
+        "The state has a limit on savings again: $3,000, or $4,750 if somebody is "
+        "elderly or disabled.",
+        "parameters/gov/hhs/tanf/non_cash/asset_limit.yaml",
+        _louisiana,
     ),
     Fault(
         "local_income_tax_deduction",

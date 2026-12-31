@@ -1,7 +1,10 @@
 """A household record as a policyengine-us situation."""
 
+import csv
 from functools import cache
 from itertools import pairwise
+from math import isfinite
+from pathlib import Path
 
 from .fact_spec_v2 import units
 
@@ -51,11 +54,120 @@ def situation(h, inputs, variables) -> dict:
 
 
 @cache
-def published_system():
-    """Use file values on their effective dates, before US and Core uprating."""
+def looked_up():
+    """Amounts for 2026 that a state or an agency has published and that this engine's
+    files lack: {parameter: (first day, amount)}. Each holds to the end of 2026."""
+    path = Path(__file__).with_name("amounts_2026_v2.csv")
+    with path.open(encoding="utf-8", newline="") as file:
+        return {
+            row["parameter"]: (row["start"], float(row["amount"]))
+            for row in csv.DictReader(file)
+        }
+
+
+# Amounts for 2026 that nobody has confirmed, although the engine leaves them as they
+# were: the first day and one step.
+# - Michigan's limit: the engine has $1,949.99 and rounds it to $1,900.
+# - Medicaid's limits for the medically needy. New Hampshire's rise every year.
+#   Michigan's differ by county, and the engine has one for all.
+# - Utilities: the engine's step for the other states.
+# - Iowa's standard deduction for medical costs, which the state raises now and then.
+# - Colorado's rebate and the bounds of Utah's credit for renters: by law they follow
+#   prices each year. The steps are Colorado's last and half of Utah's since 2023.
+_COLORADO = "gov.states.co.tax.property.ptc_rebate"
+_NEEDY = "gov.hhs.medicaid.eligibility.categories.medically_needy.limit.income"
+_SNAP = "gov.usda.snap.income.deductions"
+_UTAH = "gov.states.ut.tax.property.homeowner_renter_relief"
+UNPROJECTED = (
+    {
+        "gov.states.mi.tax.income.credits.homestead_property_tax.cap": (
+            "2026-01-01",
+            2000 / 1900,
+        ),
+        f"{_SNAP}.excess_medical_expense.standard.IA": ("2026-10-01", 1.1),
+        f"{_UTAH}.income_limit": ("2026-01-01", 1.04),
+    }
+    | {
+        f"{_NEEDY}.{size}.{state}": ("2026-01-01", step)
+        for size in ("individual", "couple")
+        for state, step in (("MI", 1.05), ("NH", 1.03))
+    }
+    | {
+        f"{_SNAP}.utility.{name}.{size}": ("2026-10-01", 1.0353)
+        for name in (
+            "limited.by_household_size.amount.TN",
+            "single.by_household_size.electricity.HI",
+            "single.by_household_size.gas_and_fuel.HI",
+            "single.by_household_size.water.HI",
+        )
+        for size in range(1, 11)
+    }
+    | {
+        f"{_COLORADO}.{name}": ("2026-01-01", 19094 / 18704)
+        for name in (
+            "heat.flat_amount",
+            "heat.maximum",
+            "income_limit.individual",
+            "income_limit.spouses",
+            "phase_out.threshold.individual",
+            "phase_out.threshold.spouses",
+            "property_tax.flat_amount",
+            "property_tax.maximum",
+        )
+    }
+    | {
+        f"{_UTAH}.{name}": ("2026-01-01", 1.04)
+        for name in (
+            *(f"maximum[{i}].amount" for i in range(7)),
+            *(f"maximum[{i}].threshold" for i in range(1, 8)),
+            *(f"renter.rate[{i}].threshold" for i in range(1, 8)),
+        )
+    }
+)
+
+
+def moved(file, engine, steps):
+    """The file's amount, moved by the engine's rise since then, `steps` times.
+
+    One step is what the engine projects. A yes or no, and a bound that is infinite in
+    one of the two, can't move. It is the file's or the engine's.
+    """
+    numbers = all(
+        isinstance(v, int | float) and not isinstance(v, bool) for v in (file, engine)
+    )
+    if not numbers or not isfinite(engine - file):
+        return engine if steps > 0 else file
+    value = file + steps * (engine - file)
+    return max(value, 0) if file >= 0 else value
+
+
+@cache
+def in_files():
+    """The engine's amounts as its files have them, before any projection."""
     from policyengine_core.parameters import Parameter, ParameterNode
+    from policyengine_us.system import COUNTRY_DIR
+
+    source = ParameterNode("", directory_path=COUNTRY_DIR / "parameters")
+    found = source.get_descendants()
+    return [p for p in found if isinstance(p, Parameter) and p.values_list]
+
+
+def published_system(*, steps=0):
+    """Use file values on their effective dates, before US and Core uprating.
+
+    Amounts that somebody has looked up replace both. With `steps`, every other amount
+    that the engine projects for 2026, and those in `UNPROJECTED`, move away from the
+    file's. Nobody knows what
+    will be published, so an answer that differs between such systems isn't settled.
+    """
+    return _published(steps)
+
+
+@cache
+def _published(steps):
+    from policyengine_core.parameters import Parameter
     from policyengine_core.periods import instant
-    from policyengine_us.system import COUNTRY_DIR, system
+    from policyengine_us.system import system
 
     published = system.clone()
     # Both trees include the individual thresholds, rates and amounts of scales.
@@ -64,10 +176,7 @@ def published_system():
         for p in published.parameters.get_descendants()
         if isinstance(p, Parameter)
     }
-    source = ParameterNode("", directory_path=COUNTRY_DIR / "parameters")
-    for p in source.get_descendants():
-        if not isinstance(p, Parameter) or not p.values_list:
-            continue
+    for p in in_files():
         # National totals, which are no law. The engine builds more series on them.
         if p.name.startswith("calibration."):
             continue
@@ -84,13 +193,24 @@ def published_system():
         for start, end in pairwise(sorted(dates)):
             if start < p.values_list[-1].instant_str:
                 continue
-            value = p(start)
-            if value != target(start):
+            value, projection = p(start), target(start)
+            if value != projection:
                 target.update(
                     start=instant(start),
                     stop=instant(end).offset(-1, "day"),
-                    value=value,
+                    value=moved(value, projection, steps),
                 )
+    for name, (start, step) in UNPROJECTED.items():
+        file = targets[name](start)
+        targets[name].update(
+            start=instant(start),
+            stop=instant("2026-12-31"),
+            value=moved(file, file * step, steps),
+        )
+    for name, (start, amount) in looked_up().items():
+        targets[name].update(
+            start=instant(start), stop=instant("2026-12-31"), value=amount
+        )
     return published
 
 
@@ -106,12 +226,16 @@ def december_data(data) -> dict:
     return data | {"spm_units": units}
 
 
-@cache
-def december_system():
+def december_system(*, steps=0):
     """Give annual and monthly eligibility formulas the same December rules."""
+    return _december(steps)
+
+
+@cache
+def _december(steps):
     from policyengine_core.parameters import Parameter
 
-    december = published_system().clone()
+    december = published_system(steps=steps).clone()
     for p in december.parameters.get_descendants():
         if not isinstance(p, Parameter):
             continue
