@@ -287,20 +287,56 @@ def test_a_plan_for_two_returns(monkeypatch):
     alone = son | dict(coverage="none")
     del alone["plan_holder"]
     checked(whole("ID", RENT | POWER, mother | bought, alone, **parents))
+    # New Jersey taxes the pay that goes into a job's plan, and deducts the premium.
+    monkeypatch.setitem(PLACES, "NJ", ("34013", "51000", "07102"))
+    job = dict(coverage="job", employer_sponsored_insurance_premiums=6000)
+    job |= dict(pre_tax_health_insurance_premiums=9000)
+    checked(whole("NJ", RENT | POWER, mother | job, son, **parents), "shared_plan")
+    checked(whole("TX", RENT | POWER, mother | job, son, **parents))
+
+
+@pytest.mark.parametrize("disability, faults", [(True, ["shared_plan"]), (False, [])])
+def test_a_plan_for_somebody_with_a_disability(monkeypatch, disability, faults):
+    """New York's Medicaid takes off what a disabled person pays for insurance, also
+    where nobody gets a benefit that SNAP looks at."""
+    monkeypatch.setitem(PLACES, "NY", ("36083", "75484", "12180"))
+    mother = dict(age=50, employment_income=90000, pre_subsidy_rent=12000) | JOB
+    mother |= dict(coverage="direct", health_insurance_premiums=6000)
+    son = dict(age=24, relation="child", coverage="member", plan_holder="a")
+    son |= dict(disability_benefits=23000, meets_ssi_disability_criteria=disability)
+    links = dict(parent_of=(("a", "b"),))
+    checked(whole("NY", RENT | POWER, mother, son, **links), *faults)
+
+
+@pytest.mark.parametrize("age, faults", [(60, ["shared_plan"]), (68, [])])
+def test_a_plan_for_somebody_not_yet_on_medicare(age, faults):
+    """Ohio deducts what somebody on Medicare pays only above 7.5% of income."""
+    payer = dict(age=68, taxable_private_pension_income=60000, pre_subsidy_rent=12000)
+    payer |= dict(coverage="direct", health_insurance_premiums=9000)
+    payer |= dict(medicare_part_b_premium=2434.80, marital_history="married")
+    spouse = dict(age=age, relation="spouse", marital_history="married")
+    spouse |= dict(coverage="member", plan_holder="a")
+    if age > 64:
+        spouse |= dict(medicare_part_b_premium=2434.80)
+    links = dict(married_to=(("a", "b"),))
+    checked(whole("OH", RENT | POWER, payer, spouse, **links), *faults)
 
 
 @pytest.mark.parametrize(
     "payer, member, wages, faults",
-    [(62, 50, 22000, ["shared_plan"]), (50, 62, 22000, ["shared_plan"])]
+    [(62, 50, 22000, ["shared_plan"]), (50, 66, 22000, ["shared_plan"])]
     + [(62, 61, 22000, []), (50, 49, 22000, []), (62, 50, 90000, [])],
 )
 def test_a_plan_for_old_and_young(payer, member, wages, faults):
-    """SNAP takes off what people of 60 or older pay for insurance."""
+    """SNAP takes off what people of 60 or older pay for insurance, if they get it.
+    A spouse of 62 without a job doesn't."""
     pay = dict(employment_income=wages, pre_subsidy_rent=7200, coverage="job") | JOB
     pay |= dict(employer_sponsored_insurance_premiums=6000)
     pay |= dict(pre_tax_health_insurance_premiums=4800, marital_history="married")
     spouse = dict(age=member, relation="spouse", marital_history="married")
     spouse |= dict(coverage="member", plan_holder="a")
+    if member > 64:
+        spouse |= dict(medicare_part_b_premium=2434.80)
     links = dict(married_to=(("a", "b"),))
     h = whole("TX", RENT | POWER, dict(age=payer) | pay, spouse, **links)
     checked(h, *faults)
@@ -483,10 +519,10 @@ def test_tanf_after_the_first_month():
     applicant's."""
     faults = "tanf_recipient", "snap_uneven_cash_aid"
     sim = checked(renter("TX", 3000, PUPIL), *faults)
-    january, december = (
-        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "12")
+    january, september = (
+        sim.calculate("tx_tanf", f"2026-{month}")[0] for month in ("01", "09")
     )
-    assert january == december > 0
+    assert january == september > 0
     # Without pay the two rules are one, and without the aid nobody is a recipient.
     checked(renter("TX", 0, PUPIL), "snap_uneven_cash_aid")
     checked(renter("TX", 90000, PUPIL))
