@@ -10,8 +10,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from math import ceil
 
-from .answers_v2 import ANSWERS
+from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
+from .health_facts_v2 import mothers
 
 BUSINESS = (
     "self_employment_income",
@@ -416,12 +417,53 @@ def _moves(h, sim, taxes):
         )
         if (before != after).any():
             return True
+    return _dollars_change(h, sim, other)
+
+
+def _dollars_change(h, sim, other):
     return any(
         (abs(sim.calculate(v, h.year) - other.calculate(v, h.year)) > 0.5).any()
         for answer in ANSWERS
         if answer.kind == "money"
         for v in answer.variables
     )
+
+
+def _newborn(h, sim):
+    eligible = sim.calculate("is_medicaid_eligible", h.year)
+    return any(
+        eligible[h.people.index(mother)] and not eligible[h.people.index(baby)]
+        for mother, babies in mothers(h).items()
+        for baby in babies
+    )
+
+
+def _recipient(h, sim):
+    """Whether it matters that cash aid in one month makes a family a recipient in the
+    next. Many states then count less of its pay or allow more savings.
+
+    The text gives the aid from January. For the engine every month is a first one,
+    and where it knows a recipient's rule, it leaves out how long that one lasts (four
+    months in Texas).
+    """
+    first, *_ = _months(h)
+    if not sim.calculate("tanf", first).any():
+        return False
+    from .engine_situation_v2 import december_data, december_system
+
+    def later(data):
+        months = {"receives_tanf": {month: month != first for month in _months(h)}}
+        units = {name: unit | months for name, unit in data["spm_units"].items()}
+        return data | {"spm_units": units}
+
+    if _dollars_change(h, sim, _simulation(h, sim.tax_benefit_system, later)):
+        return True
+    system, names = december_system(), {p: p for p in h.people}
+    old, new = (
+        values(h, names, _simulation(h, system, change), "bool")
+        for change in (december_data, lambda data: later(december_data(data)))
+    )
+    return old != new
 
 
 def _new_yorks_limit(h, sim):
@@ -632,6 +674,21 @@ FAULTS = (
         "Families with cash aid get its food part in place of SNAP.",
         "states/mn/dcyf/mfip/mn_mfip.py",
         _mn,
+    ),
+    Fault(
+        "newborn",
+        (),
+        "The text says that a mother had Medicaid at a birth if she qualified, and "
+        "that gives her baby Medicaid whatever the income.",
+        "variables/gov/hhs/medicaid/eligibility/categories/deemed_newborn/",
+        _newborn,
+    ),
+    Fault(
+        "tanf_recipient",
+        (),
+        "Every month of cash aid counts as a family's first.",
+        "variables/gov/hhs/tanf/cash/eligibility/is_tanf_enrolled.py",
+        _recipient,
     ),
     Fault(
         "snap_uneven_cash_aid",

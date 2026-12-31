@@ -35,8 +35,9 @@ KINDS = {
         *("a house painter", "a plumber", "a tailor"),
     ),
     "sstb_self_employment_activity": (
-        *("a dentist", "a financial adviser", "a lawyer", "a veterinarian"),
-        *("an accountant", "an actor"),
+        # Some states have credits for health workers in the country.
+        *("a financial adviser", "a lawyer", "a musician", "an accountant"),
+        "an actor",
     ),
     "partnership_activity": (
         *("car repair", "construction", "furniture making", "landscaping"),
@@ -111,8 +112,9 @@ ALWAYS = (
         some(INTEREST),
     ),
     Settled(
-        "What was sold was shares of large companies, bought through a broker after "
-        "2015 and not received from an employer.",
+        # Oklahoma, for example, doesn't tax gains on its own companies.
+        "What was sold was shares of large companies with headquarters in other "
+        "states, bought through a broker after 2015 and not received from an employer.",
         {
             ("person", "ia_employee_owner_stock_capital_gain"): 0.0,
             ("person", "collectibles_gain_or_loss"): 0.0,

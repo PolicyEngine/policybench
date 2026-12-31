@@ -123,7 +123,7 @@ def test_one_change(key):
     change = {
         WORKS: False,
         "self_employment_activity": "a tailor",
-        "sstb_self_employment_activity": "a dentist",
+        "sstb_self_employment_activity": "a musician",
         "partnership_activity": "printing",
         "miscellaneous_income_source": "an award for a short story",
     }
