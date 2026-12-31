@@ -22,18 +22,27 @@ class Answer:
     not_in: tuple[str, ...] = ()
 
 
-# What some states pay back on a separate form and the engine doesn't have.
+# What some states pay back and the engine doesn't have, or that hangs on a fact that the
+# question doesn't give.
 LEFT_OUT = {
     "CT": "the rebate for older or disabled renters",
     "GA": "the refund in 2026 of income tax for 2024",
     "IA": "the rent reimbursement for older or disabled renters",
     "KS": "the homestead and property tax relief refunds",
-    "MD": "the tax credits for homeowners and renters with low incomes",
-    "ME": "the one-time affordability payment",
+    # Its amount goes by the stars of the child care center.
+    "LA": "the school readiness credit",
+    "MD": "the property tax credits for homeowners and renters with low incomes",
+    "ME": "the one-time affordability payment and the credit for student loan payments",
+    # It goes by the home's taxable value and by a veteran's rating.
+    "MI": (
+        "the special way to work out the homestead credit for veterans and blind people"
+    ),
     # It compares with the tax due in 2027, which the question doesn't give, and the
     # engine has no formula for it.
     "MN": "the special refund for a large rise in property tax",
     "MT": "the refund for homeowners who missed the homestead tax rate",
+    # The question doesn't give the college's share of a bill.
+    "NE": "the credit for community college property tax",
     "NH": "the relief from property tax for homeowners with low incomes",
     "NJ": "ANCHOR, Stay NJ and the Senior Freeze",
     "NY": "the STAR credit and the energy rebate check",
@@ -44,7 +53,10 @@ LEFT_OUT = {
         "for the widows and widowers of veterans"
     ),
     "WA": "the grant for property tax to widows and widowers of veterans",
-    "WV": "the credit for property tax on vehicles",
+    "WV": (
+        "the credits for property tax on vehicles and for the property tax of disabled "
+        "veterans"
+    ),
     "WY": "the property tax refund",
 }
 # Whom a question about a person is asked about. The others can't get the benefit in any
@@ -98,9 +110,10 @@ ANSWERS = (
         "state_refundable_credits",
         "Refundable state tax credits. Include what the state pays back on a separate "
         "form for property tax, rent, sales tax or heating, or to people with low "
-        "earnings. Leave out relief that only lowers a property tax bill, even if it "
-        "is paid out later, refunds after a disaster, and what counties and cities "
-        "other than Washington, DC, pay.",
+        "earnings. Leave out three things: relief that is meant to come off a property "
+        "tax bill, even if the home got it as a refund because the bill was already "
+        "paid; refunds after a disaster; and any credit, rebate or other payment of a "
+        "county or city other than Washington, DC, even if the state pays it out.",
         ("state_refundable_credits", "state_property_tax_refunds"),
     ),
     Answer(
