@@ -264,13 +264,15 @@ def test_money_by_the_published_rules_and_yes_or_no_by_december(monkeypatch):
     read = []
 
     def answers(h, names, sim, kind):
-        read.append((kind, sim.tax_benefit_system))
+        # California raises its cash aid in October.
+        aid = sim.tax_benefit_system.parameters.gov.states.ca.cdss.tanf.cash
+        january = aid.monthly_payment("2026-01-01")
+        read.append((kind, january.region1.non_exempt["2"]))
         return {}
 
     monkeypatch.setattr(answers_v2, "values", answers)
     gate_v2.reads(parent_and_child(), NAMES_OF_TWO)
-    systems = gate_v2.published_system(), gate_v2.december_system()
-    assert read == list(zip(("money", "bool"), systems, strict=True))
+    assert read == [("money", 930), ("bool", 947)]
 
 
 def test_a_carpenter():
@@ -341,7 +343,7 @@ def test_king_county(monkeypatch):
     assert gate_v2.covered(seattle, rate)
     # The state's file for the county outside its cities. The county's mean is higher.
     assert gate_v2.outside_rate(outside) == (pytest.approx(0.103),)
-    assert gate_v2.outside_rate(worker()) == (0.05, 0.10)
+    assert gate_v2.outside_rate(worker()) == (0.05, 0.10, 0.13)
     assert any(name == rate for name, _, _ in findings(outside))
     assert all(name != rate for name, _, _ in findings(seattle))
 
