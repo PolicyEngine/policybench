@@ -109,6 +109,8 @@ ALWAYS = (
             ("person", "wa_pte_retired_due_to_disability"): False,
             ("person", "railroad_benefits"): 0.0,
             ("person", "gi_cash_assistance"): 0.0,
+            # The answers leave it out.
+            ("tax_unit", "qualified_retirement_penalty"): 0.0,
             ("tax_unit", WISCONSIN + "spouse_claim_status"): "NOT_CLAIMED",
             ("tax_unit", WISCONSIN + "retirement_income_exclusion_claimed"): False,
         },
