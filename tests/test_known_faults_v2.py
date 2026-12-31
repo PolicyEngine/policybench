@@ -1551,6 +1551,76 @@ def test_more_care(more_places):
     assert not hits("state_line", renter("NM", 30000, PUPIL))
 
 
+def hit(name, h, sim):
+    """`hits` for a fault of every state."""
+    from policybench.known_faults_v2 import FAULTS
+
+    return next(f for f in FAULTS if f.name == name).hits(h, sim)
+
+
+@pytest.mark.parametrize(
+    "facts, benefit, counts",
+    [
+        (PARTNER | dict(partnership_income=100), "snap", False),
+        (PARTNER | dict(s_corp_income=100), "ssi", False),
+        (PARTNER | dict(partnership_income=100), "tanf", False),
+        (PARTNER | dict(partnership_income=100), "is_wic_eligible", False),
+        (PARTNER | dict(partnership_income=100), "is_head_start_eligible", False),
+        (LAWYER | dict(sstb_self_employment_income=100), "is_wic_eligible", False),
+        (LAWYER | dict(sstb_self_employment_income=100), "snap", True),
+        (dict(workers_compensation=100), "tanf", False),
+        (dict(workers_compensation=100), "snap", True),
+        (dict(taxable_ira_distributions=100), "tanf", False),
+        (dict(taxable_ira_distributions=100), "is_early_head_start_eligible", False),
+        (dict(taxable_ira_distributions=100), "ssi", True),
+        (INTEREST, "tanf", True),
+        ({}, "tanf", True),
+    ],
+)
+def test_uncounted_income(facts, benefit, counts):
+    h = renter("TX", 18000, PUPIL, **facts)
+    assert hit("uncounted_income", h, Amounts({benefit: True})) != counts
+    assert not hit("uncounted_income", h, Amounts({}))
+
+
+@pytest.mark.parametrize("state, counts", [("MA", False), ("TX", True)])
+def test_uncounted_child_support(state_places, state, counts):
+    h = renter(state, 9000, PUPIL, child_support_received=900)
+    assert hit("uncounted_income", h, Amounts(dict(tanf=9))) != counts
+
+
+def test_partners_care_credit():
+    partner = PARTNER | dict(partnership_income=9000)
+    earned = dict(partnership_self_employment_net_earnings=9000)
+    works = partner | earned | dict(works_in_the_business=True)
+    for facts, child, wrong in (
+        (works, CARE, True),
+        (partner, CARE, False),
+        (works, PUPIL, False),
+        ({}, CARE, False),
+    ):
+        h = renter("TX", 18000, child, **facts)
+        assert hit("partners_care_credit", h, None) == wrong
+
+
+def test_large_mortgage():
+    h = renter("TX", 18000)
+    name = "non_deductible_mortgage_interest_tax_unit"
+    assert hit("large_mortgage", h, Amounts({name: 5}))
+    assert not hit("large_mortgage", h, Amounts({}))
+
+
+@pytest.mark.parametrize("second, wrong", [(4800, True), (60000, False), (0, False)])
+def test_mo_couple(second, wrong):
+    """$60,000 and $4,800 make 92.59 and 7.41 percent of the income."""
+    one = dict(age=40, marital_history="married")
+    first = one | JOB | dict(employment_income=60000, pre_subsidy_rent=7200)
+    other = one | dict(relation="spouse")
+    other |= dict(employment_income=second) | JOB if second else {}
+    h = whole("MO", RENT | POWER, first, other, married_to=(("a", "b"),))
+    assert hits("mo_couple", h, simulated(h)) == wrong
+
+
 def test_a_loss():
     h = with_income(renter("OH", 30000), "a", "rental_income", -100)
     assert hits("state_line", h)

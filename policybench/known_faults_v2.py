@@ -15,7 +15,7 @@ from .answers_v2 import ANSWERS, values
 from .fact_spec_v2 import person_facts, unit_facts, units
 from .family_facts_v2 import YOUNGER
 from .health_facts_v2 import disabled, mothers
-from .retirement_facts_v2 import KIND, TAXABLE
+from .retirement_facts_v2 import KIND, OUT, TAXABLE
 from .spending_facts_v2 import COUNT, PROPERTY, VALUE
 
 BUSINESS = (
@@ -76,7 +76,8 @@ STATE_LINES = {
     # Ohio's lower rate for business income asks who runs or owns 20% of it.
     "rental_income": ("OH",),
     "s_corp_shareholder_medicare_wages": ("OH",),
-    "partnership_self_employment_net_earnings": ("OH",),
+    # Delaware's and West Virginia's lines for earned income leave a partner's out.
+    "partnership_self_employment_net_earnings": ("DE", "OH", "WV"),
     # NY Tax Law 612(c)(39). Oregon's lower rate asks for the hours of employees.
     "w2_wages_from_qualified_business": ("NY", "OR"),
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B). New Mexico's
@@ -443,6 +444,67 @@ def _hi_utilities(h, sim):
             )
         ]
         if (kind == "SUA").any() and any(passes):
+            return True
+    return False
+
+
+def _uncounted_income(h, sim):
+    """The lists of income for these benefits lack some kinds. More income could only
+    lower a benefit, so a zero stays right."""
+    rows = person_facts(h).values()
+
+    def has(*names):
+        return any(row[name] > 0 for row in rows for name in names)
+
+    def gets(*names):
+        return any(sim.calculate(name, h.year).any() for name in names)
+
+    owner = has("partnership_income", "s_corp_income")
+    if owner and gets("snap", "ssi", "tanf"):
+        return True
+    # Most states share one list for cash aid, and Massachusetts has a shorter one.
+    other = ["workers_compensation", "disability_benefits", "survivor_benefits", *OUT]
+    if h.state == "MA":
+        other += ["child_support_received", "rental_income", "alimony_income"]
+    if has(*other) and gets("tanf"):
+        return True
+    # 45 CFR 1305.2 counts business income and pensions, 7 CFR 246.7(d) every profit.
+    business = owner or has("sstb_self_employment_income")
+    if (business or has("rental_income", *OUT)) and gets(
+        "is_head_start_eligible", "is_early_head_start_eligible"
+    ):
+        return True
+    return business and any(
+        sim.calculate("is_wic_eligible", month).any() for month in _months(h)
+    )
+
+
+def _partners_care(h, sim):
+    # 26 U.S.C. 21(d) limits the costs to what each spouse earns.
+    names = "partnership_self_employment_net_earnings", "pre_subsidy_childcare_expenses"
+    rows = person_facts(h).values()
+    return all(any(row[name] > 0 for row in rows) for name in names)
+
+
+def _large_mortgage(h, sim):
+    # Publication 936 rounds the share of the interest that counts to three places.
+    name = "non_deductible_mortgage_interest_tax_unit"
+    return bool((sim.calculate(name, h.year) > 0).any())
+
+
+def _mo_couple(h, sim):
+    # MO-1040 line 7 rounds each spouse's share of the income to a whole percent, and
+    # RSMo 143.031 doesn't.
+    import numpy as np
+
+    own = np.asarray(sim.calculate("mo_taxable_income", h.year), dtype=float)
+    p = sim.tax_benefit_system.parameters(f"{h.year}-01-01").gov.states.mo.tax.income
+    for couple in h.married_to:
+        pair = own[[h.people.index(person) for person in couple]]
+        if not pair.all():
+            continue
+        rounded = np.round(pair / pair.sum() * 100) / 100 * pair.sum()
+        if abs(p.rates.calc(rounded).sum() - p.rates.calc(pair).sum()) > 0.5:
             return True
     return False
 
@@ -1594,6 +1656,27 @@ FAULTS = (
         _recipient,
     ),
     Fault(
+        "uncounted_income",
+        (),
+        "The benefit's list of income leaves out a kind that this home has.",
+        "parameters/gov/hhs/tanf/cash/income/sources/unearned.yaml",
+        _uncounted_income,
+    ),
+    Fault(
+        "partners_care_credit",
+        (),
+        "The credit for care doesn't see that a partner works.",
+        "variables/gov/irs/income/adjusted_earnings.py",
+        _partners_care,
+    ),
+    Fault(
+        "large_mortgage",
+        (),
+        "The worksheet rounds the share of the interest that counts.",
+        "variables/household/expense/tax_unit/mortgage_interest_structure.py",
+        _large_mortgage,
+    ),
+    Fault(
         "snap_uneven_cash_aid",
         (),
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
@@ -1749,6 +1832,7 @@ FAULTS = (
     _state_fault("MT", _mt_elderly_credit, "The credit asks for more facts."),
     _state_fault("MO", _mo_investment_tax, "A federal tax comes off that shouldn't."),
     _state_fault("MO", _mo_city_tax, "The city taxes less than the whole pay."),
+    _state_fault("MO", _mo_couple, "The form rounds each spouse's share of income."),
     _state_fault("MO", _mo_property_credit, "The credit comes from a printed table."),
     _state_fault("OK", _ok_claims, "Claims ask for more about income or disability."),
     _state_fault(
