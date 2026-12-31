@@ -299,6 +299,20 @@ def _uneven_cash_aid(h, sim):
     return max(grants) - min(grants) > 0.005
 
 
+def _childs_plan(h, sim):
+    """Whether Medicaid rests on insurance that a child could have and doesn't."""
+    medicaid = sim.calculate("is_medicaid_eligible", h.year)
+    if not medicaid.any() or all(r["age"] > 20 for r in person_facts(h).values()):
+        return False
+    other = _simulation(h, sim.tax_benefit_system)
+    for name in (
+        "takes_up_aca_if_eligible",
+        "takes_up_basic_health_program_if_eligible",
+    ):
+        other.set_input(name, h.year, sim.calculate(name, h.year) & False)
+    return (medicaid != other.calculate("is_medicaid_eligible", h.year)).any()
+
+
 def _itemizes(h, sim):
     return bool(sim.calculate("tax_unit_itemizes", h.year).any())
 
@@ -406,6 +420,14 @@ FAULTS = (
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
         "parameters/gov/usda/snap/income/sources/unearned_spm_unit.yaml",
         _uneven_cash_aid,
+    ),
+    Fault(
+        "medicaid_uninsured_child",
+        (),
+        "A child counts as insured by a premium credit or program that nobody uses.",
+        "hhs/medicaid/eligibility/categories/adult/"
+        "has_child_coverage_for_medicaid_adult_group.py",
+        _childs_plan,
     ),
     Fault(
         "local_income_tax_deduction",

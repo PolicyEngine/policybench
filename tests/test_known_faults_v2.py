@@ -307,3 +307,20 @@ def test_snap_uneven_cash_aid():
     counted = [sim.calculate("snap_unearned_income", month)[0] for month in months]
     assert grants[0] < counted[0] == counted[1] < grants[1]
     checked(renter("IL", 90000, PUPIL))
+
+
+@pytest.mark.parametrize("state, wages", [("MD", 32878), ("MN", 30000)])
+@pytest.mark.parametrize("plan", [None, "marketplace"])
+def test_medicaid_by_a_plan_that_a_child_lacks(state, wages, plan):
+    """The credit in Maryland and the Basic Health Program in Minnesota count as the
+    child's insurance, although the text says that the child has none."""
+    bought = dict(coverage=plan, health_insurance_premiums=4800) if plan else {}
+    h = whole(
+        state,
+        RENT | POWER,
+        dict(age=44, employment_income=18000, pre_subsidy_rent=7200) | JOB,
+        dict(age=20, relation="child", employment_income=wages) | JOB | bought,
+        parent_of=(("a", "b"),),
+    )
+    sim = checked(h, *([] if plan else ["medicaid_uninsured_child"]))
+    assert sim.calculate("is_medicaid_eligible", 2026)[0]
