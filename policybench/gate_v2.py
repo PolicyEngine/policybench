@@ -356,6 +356,10 @@ def moves(h, names):
     trials = [None]
     untried = []
     for name, v in variables.items():
+        # The text settles these. Some can't take every value either: Indiana's local
+        # tax has no rate for the other 3,000 counties.
+        if covered(h, name):
+            continue
         choices = others(v)
         if not choices:
             untried.append(name)

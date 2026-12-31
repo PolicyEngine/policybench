@@ -7,7 +7,9 @@ import pytest
 
 from policybench import answers_v2, gate_v2, household_facts_v2
 from tests.test_question_v2 import (
+    JOB,
     NAMES_OF_TWO,
+    PLACES,
     POWER,
     RENT,
     carpenter,
@@ -108,6 +110,15 @@ def findings(h):
         (m.trial.name, m.trial.member, m.trial.value): tuple(m.changes)
         for m in gate_v2.unsaid(h, names)
     }
+
+
+def test_settled_inputs_are_not_tried(monkeypatch):
+    monkeypatch.setitem(PLACES, "IN", ("18097", "36003", "46204"))
+    facts = dict(age=32, pre_subsidy_rent=12000, employment_income=16000) | JOB
+    h = whole("IN", RENT | POWER, facts)
+    assert "county" in gate_v2.reads(h, {"a": "Maya"})
+    found, _ = gate_v2.moves(h, {"a": "Maya"})
+    assert "county" not in {m.trial.name for m in found}
 
 
 def test_nothing_unsaid():
