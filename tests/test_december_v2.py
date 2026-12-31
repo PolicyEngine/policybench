@@ -154,7 +154,8 @@ def test_medicaid_that_changes():
         "MO",
         RENT | POWER,
         dict(age=70, social_security_retirement=11500, bank_account_assets=6150)
-        | dict(medicare_part_b_premium=0, pre_subsidy_rent=6000),
+        # A higher rent would bring a tax credit that keeps the home out.
+        | dict(medicare_part_b_premium=0, pre_subsidy_rent=2),
     )
     with pytest.raises(Changes, match="maya_medicaid"):
         key(h, NAMES)

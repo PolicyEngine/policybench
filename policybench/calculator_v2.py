@@ -3,6 +3,7 @@
 import math
 import re
 from dataclasses import replace
+from decimal import Decimal
 from difflib import get_close_matches
 from unicodedata import normalize
 
@@ -12,13 +13,13 @@ from . import answers_v2 as answers
 from . import census_places_v2 as places
 from . import family_facts_v2 as family
 from . import household_facts_v2 as records
-from .fact_spec_v2 import units
+from .fact_spec_v2 import unit_facts, units
 from .health_facts_v2 import MONTHS
 from .household_facts_v2 import Fact, Household
 from .investment_facts_v2 import TEXT
 from .premium_facts_v2 import MEDICARE
 
-__all__ = ["schema", "read", "calculate"]
+__all__ = ["schema", "read", "calculate", "arguments"]
 
 _WHEN = {
     **{k: f"if {v}" for k, v in family.YEARS.items()},
@@ -55,7 +56,8 @@ _LABEL = {
     "another person here holds it",
     "works_in_the_business": "worked over 500 hours in each partnership or corporation",
     "tenure": "how the home is owned or rented",
-    # The question has a sentence for each, and one doesn't imply another.
+    # The question has a sentence for each. The engine gets the first with any of the
+    # others.
     "is_disabled": "a condition limits daily activities, only if stated",
     "meets_ssi_disability_criteria": "a condition prevents any substantial work or, "
     "under 18, severely limits everyday activities, for at least a year, only if "
@@ -401,6 +403,45 @@ def _notes(h, names):
         for topic in records.TOPICS
         if (lines := topic.sentences(h, names))
     ]
+
+
+def arguments(h, names):
+    """Enter a drawn home in the calculator's form, in question order."""
+    location = unit_facts(h, "household")[()]
+    county, place = location["county_fips"], location["place_fips"]
+    people = {p: {"name": names[p]} for p in h.people}
+    home = {}
+    groups = units(h, "tax_unit")
+    returns = {g: {"members": [names[p] for p in g]} for g in groups}
+    if len(groups) > 1:
+        home["returns"] = list(returns.values())
+    for (entity, group, key), fact in h.facts.items():
+        if key in ("county_fips", "place_fips", "zip_code"):
+            continue
+        row = home
+        if entity == "person":
+            row = people[group[0]]
+        elif entity == "tax_unit" and len(groups) > 1:
+            row = returns[group]
+        value = fact.value
+        if key == "plan_holder":
+            value = names[value]
+        row[key] = float(value) if isinstance(value, Decimal) else value
+
+    def pairs(links):
+        return [[names[a], names[b]] for a, b in links]
+
+    return dict(
+        state=h.state,
+        county=places.names()[county],
+        city=places.names().get(county[:2] + place, "none"),
+        zip_code=location["zip_code"],
+        people=list(people.values()),
+        married=pairs(h.married_to),
+        parents=pairs(h.parent_of),
+        claimed=pairs(h.dependent_of),
+        home=home,
+    )
 
 
 def calculate(arguments) -> dict:

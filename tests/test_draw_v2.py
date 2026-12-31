@@ -18,6 +18,7 @@ import pytest
 from policybench import work_facts_v2 as work
 from policybench.draw_v2 import (
     ASSUMPTIONS,
+    INCOME,
     REASONS,
     LeftOut,
     choose,
@@ -26,7 +27,7 @@ from policybench.draw_v2 import (
     record,
 )
 from policybench.fact_spec_v2 import person_facts, unit_facts
-from policybench.household_facts_v2 import Fact, Household, check, engine_inputs
+from policybench.household_facts_v2 import FACTS, Fact, Household, check, engine_inputs
 from policybench.question_v2 import text
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/draw_homes_v2.py"
@@ -1357,3 +1358,198 @@ def test_every_state_has_real_shares():
         tables = {k: A[k] for k in ("state_income_tax", "medicare_part_b_premium")}
         for seed in range(5):
             assert record(data, real | tables, random.Random(seed)).state == state
+
+
+@pytest.mark.parametrize(
+    "benefit,young,old,low,high",
+    [
+        ("tanf", 0, 17, 0, 12984),
+        ("chip", 0, 18, 28132, 86560),
+        ("head_start", 3, 5, 0, 28132),
+        ("reduced_price_school_meals", 5, 18, 28132, 40034),
+    ],
+)
+def test_rare_bounds(benefit, young, old, low, high):
+    def fits(age, pay, **plan):
+        adult = person(employment_income=99999, employment_income_before_lsr=pay)
+        return benefit in script.possible(rows(adult, person(2, age=age, **plan)))
+
+    assert fits(young, low)
+    assert fits(old, high - 1)
+    assert not fits(young - 1, low)
+    assert not fits(old + 1, low)
+    assert not fits(old, high)
+    if low:
+        assert not fits(young, low - 1)
+    if benefit == "chip":
+        for plan in ("NOW_GRP", "NOW_OWNGRP", "NOW_DIR", "NOW_MRK"):
+            assert not fits(young, low, **{plan: 1})
+
+
+def test_rare_income():
+    amounts = {f.name for f in FACTS if f.entity == "person" and f.kind == "money"}
+    assert amounts.issuperset(INCOME)
+    adult = person(employment_income=28000, rental_income=-500, NOW_DIR=1)
+    child = person(2, age=5, child_support_received=132)
+    assert script.possible(rows(adult, child)) == {"chip", "reduced_price_school_meals"}
+
+
+def test_rare_choice():
+    pool = {
+        i: {"state": "CO" if i < 10 else "TX", "a": i % 2, "b": i % 3}
+        for i in range(20)
+    }
+    picked = choose(pool, {"a": 3, "b": 4}, 6, 2, random.Random(8))
+    assert picked == [19, 14, 17, 16, 9, 13]
+    extra = {17, 18, 19}
+    pool[19]["chip"] = True
+    for seed in range(10):
+        rng = random.Random(seed)
+        assert extra.isdisjoint(choose(pool, {"a": 2}, 6, 2, rng, extra))
+        picked = choose(pool, {"chip": 1, "b": 2}, 6, 2, rng, extra)
+        assert len(set(picked)) == 6 and extra.intersection(picked) == {19}
+
+
+def test_rare_real_floors():
+    from time import monotonic
+
+    real = load_assumptions()
+    floors = real["floors"]
+    shares = {
+        "payroll_tax": 77,
+        "federal_income_tax": 71,
+        "state_income_tax": 58,
+        "medicare": 24,
+        "medicaid": 23,
+        "snap": 21,
+        "federal_refundable_credits": 18,
+        "self_employment_tax": 17,
+        "state_refundable_credits": 14,
+        "free_school_meals": 9,
+        "local_income_tax": 7,
+        "premium_tax_credit": 6,
+        "ssi": 6,
+        "wic": 5,
+        "early_head_start": 4,
+    }
+    rng = random.Random(42)
+    pool = {i: {"state": i % 50} for i in range(600)}
+    for q, share in shares.items():
+        for i in rng.sample(range(600), share * 6):
+            pool[i][q] = True
+    for q in script.RARE:
+        for _ in range(2 * floors[q]):
+            pool[len(pool)] = {"state": rng.randrange(50), q: True}
+    extra = set(pool) - set(range(600))
+    for i in sorted(extra):
+        for q, share in shares.items():
+            if rng.randrange(100) < share:
+                pool[i][q] = True
+    start = monotonic()
+    picked = choose(pool, floors, 120, real["states"], rng, extra)
+    assert monotonic() - start < 10
+    assert len(set(picked)) == 120
+    assert len({pool[i]["state"] for i in picked}) >= 25
+    for q, n in floors.items():
+        assert sum(q in pool[i] for i in picked) >= n
+    # With enough plain homes for each floor, nobody needs an extra one.
+    for q in script.RARE:
+        for i in rng.sample(range(600), floors[q]):
+            pool[i][q] = True
+    assert extra.isdisjoint(choose(pool, floors, 120, real["states"], rng, extra))
+
+
+def test_rare_phases(tmp_path, monkeypatch):
+    homes = [
+        rows(
+            person(age=35 if i <= 3 else 8, employment_income=22000 if i >= 8 else 0),
+            i=i,
+        )
+        for i in range(1, 13)
+    ]
+    plant(monkeypatch, homes)
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: 5)
+    tried = []
+
+    def attempt(home, assumed, seed):
+        i = home["household"]["household_id"]
+        tried.append((seed, i))
+        if i == 4:
+            return {"id": str(i), "left_out": "check"}
+        return {
+            "id": str(i),
+            "home": {"state": "CO"},
+            "text": str(i),
+            "nameless": str(i),
+            "answers": {},
+            "left_out": None,
+            "nonzero": [] if i in (2, 3, 5) else ["chip" if i >= 8 else "tanf"],
+        }
+
+    monkeypatch.setattr(script, "attempt", attempt)
+    assumed = A | {"floors": {"tanf": 1, "chip": 1}, "states": 1}
+    whole = tmp_path / "whole"
+    script.draw(arguments(whole), assumed)
+    assert [i for seed, i in tried if seed == 1] == [1, 2, 4, 5, 6, 8, 9]
+    done = json.loads((whole / script.WORK / script.DONE).read_text())
+    for label, key in zip(script.SETS, keys(whole), strict=True):
+        counts = done["phases"][label]
+        assert counts == {
+            "tried": 2,
+            "pool": 2,
+            "extra_tried": 5 if label == "public" else 6,
+            "extra_pool": 4 if label == "public" else 5,
+        }
+        assert counts.items() <= key["manifest"].items()
+        assert key["manifest"]["left_out"]["check"] == 1
+        picked = {"tanf": 0, "chip": 1} if label == "public" else {"tanf": 1, "chip": 1}
+        assert key["manifest"]["extra_nonzero"] == picked
+        assert key["manifest"]["extra_picked"] == sum(picked.values())
+        log = (whole / script.WORK / f"{label}.jsonl").read_text().splitlines()
+        assert len(log) == 1 + counts["tried"] + counts["extra_tried"]
+
+    def stop(home, assumed, seed):
+        if seed == 1 and home["household"]["household_id"] == 9:
+            raise KeyboardInterrupt
+        return attempt(home, assumed, seed)
+
+    for size in (2, 5):
+        args = arguments(tmp_path / str(size))
+        monkeypatch.setattr(script, "attempt", stop)
+        with pytest.raises(KeyboardInterrupt):
+            script.draw(args, assumed)
+        monkeypatch.setattr(script, "attempt", attempt)
+        args.pool = size
+        script.draw(args, assumed)
+        if size == 5:
+            whole = tmp_path / "larger"
+            script.draw(arguments(whole, pool=size), assumed)
+        assert keys(args.output) == keys(whole)
+
+
+def test_rare_full_pool(tmp_path, monkeypatch):
+    plant(monkeypatch, [rows(person(age=30 + i), i=i) for i in range(1, 7)])
+    monkeypatch.setattr(script, "possible", pytest.fail)
+    script.draw(arguments(tmp_path), A | {"floors": {"tanf": 1}, "states": 1})
+    for key in keys(tmp_path):
+        assert key["manifest"]["extra_tried"] == key["manifest"]["extra_pool"] == 0
+
+
+def test_rare_overlapping_extras():
+    pool = {i: {"state": "CO"} for i in range(6)}
+    pool[4]["chip"] = True
+    pool[5].update(chip=True, tanf=True)
+    for seed in range(10):
+        picked = choose(pool, {"chip": 1, "tanf": 1}, 3, 1, random.Random(seed), {4, 5})
+        assert set(picked) & {4, 5} == {5}
+
+
+def test_rare_extras_that_only_a_swap_spares():
+    """Q covers b and c once it stands for E. Only then can P stand for D. One pass
+    left D in at three of these orders."""
+    hits = {"D": "gab", "E": "hc", "X": "ghz", "Y": "z", "Z": "z", "P": "a", "Q": "bc"}
+    pool = {i: {"state": "CO"} | dict.fromkeys(q, True) for i, q in hits.items()}
+    floors = dict.fromkeys("ghabcz", 1)
+    for seed in range(200):
+        picked = choose(pool, floors, 3, 0, random.Random(seed), set("DEXYZ"))
+        assert set(picked) != {"D", "Q", "X"}
