@@ -110,6 +110,8 @@ def test_one_change(spec):
     change = {key: True if spec.kind == "bool" else 1}
     if spec.kind == "enum":
         change[key] = spec.choices[-1]
+    if key == PERMANENT:
+        change["meets_ssi_disability_criteria"] = True
 
     def pair(person):
         return home(person, row(age=0), parent_of=(("a", "b"),))
