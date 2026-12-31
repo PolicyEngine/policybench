@@ -1,0 +1,37 @@
+{
+  "citations": [
+    {
+      "pinpoint": "\u00a7 426(b)(1)-(2)(A)",
+      "pre_freeze": true,
+      "published": "current codification (in force since 1972 amendments)",
+      "quote": "Every individual who\u2014(1) has not attained age 65, and (2)(A) is entitled to, and has for 24 calendar months been entitled to",
+      "source": "42 U.S. Code \u00a7 426 (Social Security Act \u00a7 226), Entitlement to hospital insurance benefits",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "\u00a7 426(a)(1)-(2)(A)",
+      "pre_freeze": true,
+      "published": "current codification",
+      "quote": "Every individual who\u2014(1) has attained age 65, and (2)(A) is entitled to monthly insurance benefits under section 402",
+      "source": "42 U.S. Code \u00a7 426 (Social Security Act \u00a7 226), Entitlement to hospital insurance benefits",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "\u00a7 1395o(a)(1)-(2)",
+      "pre_freeze": true,
+      "published": "current codification",
+      "quote": "Every individual who\u2014(1) is entitled to hospital insurance benefits under part A ... (2) has attained age 65 and is a resident of the United States",
+      "source": "42 U.S. Code \u00a7 1395o (Social Security Act \u00a7 1836), Eligibility for Part B",
+      "url": "https://www.law.cornell.edu/uscode/text/42/1395o"
+    }
+  ],
+  "confidence": "high",
+  "consensus_value": 1,
+  "engine_step_at_issue": "",
+  "independent_answer": 0,
+  "reference_value": 0,
+  "stage1_error": "",
+  "suggested_adjudication": "affirmed",
+  "summary": "Under 42 U.S.C. 426, a person can get Medicare by turning 65 or, if under 65, by having been entitled to SSDI (or equivalent) disability benefits for 24 months. ALS and ESRD are separate routes under \u00a7426(h) and \u00a7426-1. Head is 26 and has no listed disability benefits, ALS or ESRD. Head's $41,200 in wages also rules out SSDI entitlement. A disability flag alone does not confer Medicare eligibility, so Head is not eligible. The engine's output of 0 matches this, and stage 1 independently reached 0. The engine narrative only mentions the age test, but that omission does not change the result on these facts. The consensus answer of 1 rests on the incorrect premise that being disabled is enough.",
+  "verdict": "reference_holds"
+}

@@ -1,7 +1,5 @@
 """Employment, earnings and hours worked."""
 
-from calendar import month_name
-
 from .fact_spec_v2 import (
     EARNED,
     SELF_EMPLOYED,
@@ -34,7 +32,7 @@ SCHOOL = "educator_expense"
 REFUND = "salt_refund_income"
 INJURY = "workers_compensation"
 MONEY = (PAY, TIPS, EXTRA, BENEFIT, INJURY, REFUND, TOOLS, SCHOOL)
-CONDITIONAL = {TIPS: (JOB,), BENEFIT: (START, MONTHS)}
+CONDITIONAL = {TIPS: (JOB,)}
 # Some of the occupations in Treasury's table of those that got tips before 2025, with
 # their codes, from www.federalregister.gov/d/2026-07104.
 TIPPED = {
@@ -61,8 +59,6 @@ FACTS: tuple[FactSpec, ...] = (
     FactSpec(HOURS, "person", "hours", "hours", "week", 0, 168),
     FactSpec(WEEKS, "person", "count", "weeks", "year", 0, 52),
     FactSpec(LOOKING, "person", "count", "weeks", "year", 0, 52),
-    FactSpec(START, "person", "count", "month", "year", 1, 12),
-    FactSpec(MONTHS, "person", "count", "months", "year", 1, 12),
     FactSpec(TAX, "tax_unit", "money", "USD", "year", 0),
 )
 ALWAYS = (
@@ -72,6 +68,21 @@ ALWAYS = (
         "school for a teacher and a private company for everybody else.",
         {("person", "employer_headcount"): 100},
         some(PAY),
+    ),
+    # Some public schools have a pension in place of Social Security.
+    Settled(
+        "Every job is covered by Social Security, by Medicare and by the state's "
+        "insurance for workers if it has any.",
+        about=some(PAY),
+    ),
+    Settled(
+        "Weeks of work were spread evenly over the year, with the same hours and pay "
+        "in each.",
+        about=some(WEEKS),
+    ),
+    Settled(
+        "Every month had the same share of the weeks spent looking for a job.",
+        about=some(LOOKING),
     ),
     Settled(
         "Nobody works in child care or home care.",
@@ -193,7 +204,9 @@ def _claimed(h, person, row, taxed) -> list[str]:
     child = (h.people[0] in couple and row.get("relation") in YOUNGER) or any(
         (p, person) in h.parent_of for p in couple
     )
-    child &= age < 19 or (age < 24 and row.get("schooling") == "college full time")
+    school = row.get("schooling", "none")
+    student = school == "college full time" or "school" in school
+    child &= age < 19 or (age < 24 and student)
     limit = 0 if taxed or h.state == "AL" else 16_000 if child else 5_000
     if row.get(PAY, 0) > limit:
         errors.append(f"{person} is claimed by somebody and has too high {PAY}.")
@@ -237,6 +250,10 @@ def problems(h) -> list[str]:
             errors.append(f"{person} needs {HOURS} for {PAY if pay else WEEKS}.")
         if (pay or hours) and not weeks:
             errors.append(f"{person} needs {WEEKS} for {PAY if pay else HOURS}.")
+        # The engine rounds, and takes 8.2 and 26.8 hours for less than 35. It adds
+        # whole hours exactly.
+        if hours % 1:
+            errors.append(f"{person} has {HOURS} that aren't whole.")
         shareholder = row.get("s_corp_shareholder_medicare_wages", 0)
         business = row.get(WORKS) or any(row.get(key) for key in SELF_EMPLOYED)
         if weeks and SELF_EMPLOYED[0] in row and not (pay or business):
@@ -252,8 +269,18 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has job coverage without {PAY}.")
         if row.get("coverage") == "business" and not (business or shareholder):
             errors.append(f"{person} has business coverage without a business.")
-        if row.get("age", 15) < 15 and (pay or business or weeks):
+        age = row.get("age", 16)
+        if age < 15 and (pay or business or weeks):
             errors.append(f"{person} is too young for {PAY if pay else WEEKS}.")
+        # 29 CFR 570.35: 18 hours in a week with school and 40 in one without.
+        elif age < 16 and hours > (18 if weeks > 10 else 40):
+            errors.append(f"{person} is too young for {HOURS}.")
+        # Most states let people serve alcohol from 18 or 21.
+        if row.get(JOB) == "bartender" and row.get("age", 21) < 21:
+            errors.append(f"{person} is too young for a bartender.")
+        # The text gives each person one employer.
+        if row.get(SCHOOL) and row.get(TIPS):
+            errors.append(f"{person} teaches and has {TIPS}.")
         if sum(row.get(key, 0) for key in TAKEN) > pay:
             errors.append(f"{person} has more taken out of pay than {PAY}.")
         if (
@@ -268,8 +295,6 @@ def problems(h) -> list[str]:
             errors.append(f"{person} has {EXTRA} with {HOURS} at or below 40.")
         if row.get(BENEFIT) and not looking:
             errors.append(f"{person} has {BENEFIT} without {LOOKING}.")
-        if row.get(START, 0) + row.get(MONTHS, 0) > 13:
-            errors.append(f"{person} has {MONTHS} running past December.")
     return errors
 
 
@@ -305,9 +330,8 @@ def sentences(h, names) -> list[str]:
             )
         if amount := row[BENEFIT]:
             lines.append(
-                f"{name} received ${amount:,} in unemployment payments after any "
-                f"repayments over {_span(row[MONTHS], 'month')} starting in "
-                f"{month_name[row[START]]}."
+                f"{name} received ${amount:,} in unemployment payments and had to pay "
+                "none of it back."
             )
         if amount := row[INJURY]:
             lines.append(f"{name} received ${amount:,} in workers' compensation.")
@@ -360,10 +384,12 @@ def engine_inputs(h) -> dict[Key, Value]:
         values |= {
             HOURLY: row[HOURLY],
             WEEKS: row[WEEKS],
-            LAST: values[HOURS],
+            # The average of all weeks, for Medicaid's hours in a month.
+            LAST: values[HOURS] * row[WEEKS] / 52,
             CODE: TIPPED.get(row.get(JOB), 0),
-            START: row.get(START, 0),
-            MONTHS: row.get(MONTHS, 0),
+            # Like all income, in equal parts each month. SNAP takes a twelfth of it.
+            START: 1 if row[BENEFIT] else 0,
+            MONTHS: 12 if row[BENEFIT] else 0,
             # Reported zero otherwise falls back to a state calculation.
             MODELED: 0.0,
             RESIDENT: county == PHILADELPHIA,

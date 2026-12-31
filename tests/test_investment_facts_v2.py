@@ -68,8 +68,7 @@ def test_saver():
     assert not check(h)
     assert sentences(h, NAMES) == [
         "Ada received $1,500 in interest apart from state and local bonds.",
-        "Of that interest, $500 came from United States savings bonds or "
-        "Treasury securities.",
+        "Of that interest, $500 came from United States Treasury notes.",
     ]
 
 
@@ -90,6 +89,20 @@ def test_businesses():
     assert values["person", ("b",), "passive_partnership_s_corp_income"] == 450
 
 
+def test_sentences_that_close_a_gap():
+    def settled(**changes):
+        h = home(row(**changes))
+        return " ".join(r.sentence for r in topic.ALWAYS if r.about(h))
+
+    assert "paid or withheld state or city" not in settled(rental_income=9)
+    assert "paid or withheld state or city" in settled(
+        partnership_income=9, partnership_activity="printing"
+    )
+    assert "bought through a broker" in settled(long_term_capital_gains=9)
+    assert "borrowed money to invest" in settled(qualified_dividend_income=9)
+    assert not settled()
+
+
 def test_prize():
     h = home(row(miscellaneous_income=20, miscellaneous_income_source="a prize"))
     assert not check(h)
@@ -99,7 +112,9 @@ def test_prize():
 @pytest.mark.parametrize("key", [spec.name for spec in topic.FACTS])
 def test_one_change(key):
     base = {**dict.fromkeys(AMOUNTS, 10), **WORDS, OTHER: 30, PARTNER: 20, WORKS: True}
-    base.update({WAGES: 20, PROPERTY: 20, INTEREST: 20})
+    base.update({WAGES: 0, PROPERTY: 0, INTEREST: 20})
+    if key in (WAGES, PROPERTY):  # Those of one business only.
+        base = row(partnership_income=20, partnership_activity="construction")
     if key == WORKS:
         base[EARNINGS] = 0
     change = {
@@ -198,6 +213,18 @@ def test_problem(key, changes):
     errors = check(home(row(**changes)))
     assert len(errors) == 1 and errors[0].startswith(("a ", "person ('a',) "))
     assert key in errors[0]
+
+
+@pytest.mark.parametrize("key", [WAGES, PROPERTY])
+@pytest.mark.parametrize("other", ["self_employment_income", COMPANY, "rental_income"])
+def test_two_businesses_and_one_amount(key, other):
+    words = {"partnership_activity": "printing"}
+    if other == "self_employment_income":
+        words["self_employment_activity"] = "a carpenter"
+    person = row(**words, **{PARTNER: 10000, other: 400000})
+    assert not check(home(person))
+    errors = check(home(person | {key: 160000}))
+    assert errors == [f"a has {key} for more than one business."]
 
 
 def test_the_word_decides_what_the_work_is():

@@ -121,6 +121,35 @@ ALWAYS = (
     ),
     Settled("Nobody's age, health or schooling changes during 2026."),
     Settled(
+        "Every school serves breakfast and lunch under the federal school meal "
+        "programs, and joins any program of its state for free meals. None has chosen "
+        "the federal option to serve free meals to all its pupils.",
+        about=lambda h: any(
+            "school" in f.get("schooling", "") for f in person_facts(h).values()
+        ),
+    ),
+    Settled(
+        "Where a program asks whether a high school student of 18 will finish before "
+        "turning 19, the answer is yes.",
+        _all(
+            **{
+                f"{program}_before_19": True
+                for program in (
+                    "co_tanf_expected_to_finish_school",
+                    "ia_fip_expects_to_complete_school",
+                    "mo_tanf_expected_to_complete_secondary_school",
+                    "nd_tanf_expected_to_finish_school",
+                    "ri_works_expects_to_finish_secondary_school",
+                    "wi_cts_graduates",
+                )
+            }
+        ),
+        lambda h: any(
+            f.get("age") == 18 and f.get("schooling", "").endswith("high school")
+            for f in person_facts(h).values()
+        ),
+    ),
+    Settled(
         "Everybody is a citizen of the United States and has a Social Security number "
         "that is valid for work.",
         _all(
@@ -174,6 +203,7 @@ ALWAYS = (
 PERSON = (
     "age",
     "monthly_age",
+    "birth_year",
     "head_start_age_at_public_school_cutoff",
     "is_female",
     "person_id",
@@ -210,7 +240,17 @@ INPUTS = (
 )
 
 
-NYC = ("36005", "36047", "36061", "36081", "36085")
+# Counties without a home outside of the Census Bureau's places, because a city or a
+# joint government covers the whole county.
+COVERED = (
+    *("02020", "02110", "02220", "02230", "02275", "02282", "06075", "08014", "08031"),
+    *("11001", "12031", "13021", "13053", "13059", "13101", "13215", "13239", "13245"),
+    *("13307", "18097", "20071", "20209", "21067", "21111", "22071", "30023", "30093"),
+    *("32510", "36005", "36047", "36061", "36081", "36085", "42101", "47037", "47127"),
+    *("47169", "51013"),
+)
+OLDER = ("parent", "grandparent")
+YOUNGER = ("child", "stepchild", "grandchild")
 
 
 def _place(home):
@@ -239,8 +279,8 @@ def problems(h) -> list[str]:
             errors.append("The home's place_fips has no name of its own.")
         elif inside != "none" and code[2:] not in lies_in:
             errors.append("The home's place_fips isn't in its county_fips.")
-        # No home of a county that is one city, such as Baltimore, is outside the city.
-        elif inside == "none" and (county.endswith(" city") or code in NYC):
+        # Baltimore and the independent cities of Virginia have the word in their name.
+        elif inside == "none" and (county.endswith(" city") or code in COVERED):
             errors.append("The home's county_fips needs its city's place_fips.")
         if not re.fullmatch("[0-9]{5}", home["zip_code"]):
             errors.append("The home's zip_code isn't five digits.")
@@ -250,7 +290,18 @@ def problems(h) -> list[str]:
         row.get("age") == 0 for row in person_facts(h).values()
     ):
         errors.append(f"The home has a baby of age 0 in {h.state}.")
+    # Massachusetts pays cash to whoever raises a child of no kin. The text rules out
+    # cash aid that isn't asked about, but for people who are old or disabled.
+    claimed = {child for child, _ in h.dependent_of}
+    for p, row in person_facts(h).items():
+        distant = row.get("relation") in ("unrelated", "partner", "cousin")
+        if h.state == "MA" and p in claimed and distant and row.get("age", 0) < 18:
+            errors.append(f"{p} is a child of no kin in MA.")
     head = h.people[0]
+    ages = {p: row.get("age", 0) for p, row in person_facts(h).items()}
+    for parent, child in h.parent_of:
+        if ages[parent] <= ages[child]:
+            errors.append(f"{parent} is too young for parent_of {child}.")
     if h.year != 2026:
         errors.append("The home needs year 2026.")
     spouses = dict(h.married_to) | {b: a for a, b in h.married_to}
@@ -262,6 +313,27 @@ def problems(h) -> list[str]:
         history = f.get("marital_history")
         school = f.get("schooling", "none")
         age = f.get("age", 0)
+        if (relation in OLDER and age <= ages[head]) or (
+            relation in YOUNGER and age >= ages[head]
+        ):
+            errors.append(f"{p}'s relation conflicts with age.")
+        if age >= 18 and school.endswith("middle school"):
+            errors.append(f"{p} is too old for {school}.")
+        # Both programs have a rule for the month of the eighteenth birthday, which
+        # the text doesn't give.
+        works = any(
+            f.get(key)
+            for key in (
+                "employment_income",
+                "self_employment_income",
+                "sstb_self_employment_income",
+            )
+        )
+        if age == 18 and (
+            (h.state == "RI" and not school.endswith("high school"))
+            or (h.state == "MI" and works and "school" in school)
+        ):
+            errors.append(f"{p} is 18, which {h.state}'s TANF has a rule for.")
         if (p == head) != (relation == "self"):
             errors.append(f"{p} has the wrong relation to the first person.")
         if (relation == "spouse") != (spouses.get(p) == head):
@@ -295,13 +367,14 @@ def problems(h) -> list[str]:
             or (older and age < 24)
         ):
             errors.append(f"{p}'s relation or age conflicts with dependent_of.")
-        # The engine can't tell a widow's grandchild from her child, who alone can give
-        # her a surviving spouse's tax return.
-        kept = [child for child, filer in h.dependent_of if filer == p]
-        if (
-            h.year - f.get("spouse_death_year", 0) in (1, 2)
-            and kept
-            and not any((p, child) in h.parent_of for child in kept)
+        # Her own child, whom she supports, can give a widow a surviving spouse's tax
+        # return, also a grown one with too much income to be claimed. The engine can't
+        # tell a grandchild from a child, and the text doesn't say who supports a child
+        # whom nobody claims.
+        kept = {child for child, filer in h.dependent_of if filer == p}
+        own = {child for parent, child in h.parent_of if parent == p}
+        if h.year - f.get("spouse_death_year", 0) in (1, 2) and (
+            own - kept or (kept and not own)
         ):
             errors.append(f"{p}'s spouse_death_year conflicts with dependent_of.")
         if p in payers and payers - {p, spouses.get(p)}:
@@ -328,14 +401,17 @@ def problems(h) -> list[str]:
 def sentences(h, names) -> list[str]:
     home = unit_facts(h, "household")[()]
     county, place = _place(home)
-    where = f"in {place}" if place else "outside any city or town"
     first = h.people[0]
     head = names[first]
     state = getattr(states, h.state).name
     alone = county in (state, f"{place} city")
     area = state if alone else f"in {county}, {state}"
+    code = f"with ZIP code {home['zip_code']}"
+    # Many states have towns that the Census Bureau doesn't count as places.
     lines = [
-        f"The home is {where}, {area}, with ZIP code {home['zip_code']}.",
+        f"The home is in {place}, {area}, {code}."
+        if place
+        else f"The home is {area}, {code}, in none of the Census Bureau's places.",
         f"{head} runs the home.",
     ]
     people = person_facts(h)
@@ -366,6 +442,8 @@ def sentences(h, names) -> list[str]:
         if school != "none":
             if school == "college at least half time":
                 school += " but less than full time"
+            elif "school" in school:
+                school += " full time"
             lines.append(f"{name} attends {school}.")
         for k, (words, *_) in FLAGS.items():
             if f.get(k):
@@ -425,6 +503,8 @@ def engine_inputs(h) -> dict[Key, Value]:
             # A baby born on January 1 is eleven months old in December.
             "age": float(f["age"]) or 11 / 12,
             "monthly_age": float(f["age"]) or 11 / 12,
+            # From eleven months the engine would take the year before.
+            "birth_year": h.year - f["age"],
             # Nobody's age changes, so it's the same when a school year starts.
             "head_start_age_at_public_school_cutoff": float(f["age"]),
             "is_female": f["is_female"],

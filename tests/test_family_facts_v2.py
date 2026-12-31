@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -83,8 +84,8 @@ def test_student():
     h = home(STUDENT | {PRIOR: 1, "educational_assistance": 750}, location=ALBANY)
     assert not check(h)
     assert sentences(h, NAMES) == [
-        "The home is outside any city or town, in Albany County, New York, with ZIP "
-        "code 12009.",
+        "The home is in Albany County, New York, with ZIP code 12009, in none of the "
+        "Census Bureau's places.",
         OWNER,
         "Iris is a woman of 22.",
         "Iris has never married.",
@@ -115,7 +116,7 @@ def test_parent():
         "Owen is a boy of 9.",
         "Owen is Iris's child.",
         "Owen has never married.",
-        "Owen attends public elementary or middle school.",
+        "Owen attends public elementary or middle school full time.",
         "Care for Owen cost $3,000 so the adults could work.",
         "Iris claims Owen as a dependent.",
     ]
@@ -278,6 +279,18 @@ def test_college_required_only_for_students(key):
             ),
             "spouse_death_year",
         ),
+        # Her own child, whom she doesn't claim, may live on her money or on its own.
+        (
+            home(
+                row(age=60, history="widowed", spouse_death_year=2025),
+                row("child", 26),
+                parent_of=PAIR,
+            ),
+            "spouse_death_year",
+        ),
+        (home(row(), row("parent", 38), parent_of=(("b", "a"),)), "too young"),
+        (home(row(), row("grandparent", 30)), "conflicts with age"),
+        (home(row(), row("grandchild", 40)), "conflicts with age"),
         (home(row(), location=NY | dict(county_fips="36001")), "county_fips"),
         (
             home(row(), row("sibling"), row("cousin", 9), dependent_of=(("c", "b"),)),
@@ -313,7 +326,17 @@ def test_relatives(relation, words, related):
 def test_baby():
     h = home(row(), row("child", 0), **LINKS)
     assert inputs(h)["person", ("b",), "age"] == 11 / 12
+    assert inputs(h)["person", ("b",), "birth_year"] == 2026
     assert "Owen is a boy born on January 1, 2026." in sentences(h, NAMES)
+
+
+@pytest.mark.parametrize(
+    "schooling,there", [("public high school", True), ("none", False)]
+)
+def test_meals_at_school(schooling, there):
+    h = home(row(), row("child", 16, schooling=schooling), **LINKS)
+    settled = " ".join(rule.sentence for rule in family.ALWAYS if rule.about(h))
+    assert ("Every school serves" in settled) == there
 
 
 @pytest.mark.parametrize("state,count", [("WI", 1), ("MA", 1), ("MN", 0)])
@@ -323,6 +346,65 @@ def test_babies_and_tanf(state, count):
     assert sum("age 0" in error for error in check(h)) == count
 
 
+@pytest.mark.parametrize(
+    "state,relation,age,count",
+    [
+        ("MA", "unrelated", 9, 1),
+        ("MA", "cousin", 17, 1),
+        ("MA", "unrelated", 18, 0),
+        ("MA", "sibling", 9, 0),
+        ("CT", "unrelated", 9, 0),
+    ],
+)
+def test_a_child_of_no_kin(state, relation, age, count):
+    h = home(row(), row(relation, age), dependent_of=(("b", "a"),))
+    h = replace(h, state=state)
+    assert sum("no kin" in error for error in check(h)) == count
+
+
+@pytest.mark.parametrize(
+    "state,school,pay,count",
+    [
+        ("RI", "none", 0, 1),
+        ("RI", "public high school", 9000, 0),
+        ("MI", "public high school", 9000, 1),
+        ("MI", "public high school", 0, 0),
+        ("MI", "none", 9000, 0),
+        ("OH", "none", 9000, 0),
+    ],
+)
+def test_turning_18_and_tanf(state, school, pay, count):
+    h = home(row(), row("child", 18, schooling=school), **LINKS)
+    facts = {**h.facts, ("person", ("b",), "employment_income"): Fact(pay, "assumed")}
+    h = Household(h.id, state, h.year, h.people, facts, h.parent_of)
+    assert sum("is 18" in error for error in family.problems(h)) == count
+
+
+def test_independent_work_at_18_in_michigan():
+    """Michigan's TANF counts it, and the student isn't anybody's dependent here."""
+    h = home(row(), row("child", 18, schooling="public high school"), **LINKS)
+    key = ("person", ("b",), "sstb_self_employment_income")
+    h = replace(
+        h, state="MI", dependent_of=(), facts=h.facts | {key: Fact(9600, "assumed")}
+    )
+    assert any("is 18" in error for error in family.problems(h))
+
+
+@pytest.mark.parametrize("age,count", [(17, 0), (18, 1)])
+def test_too_old_for_middle_school(age, count):
+    school = "public elementary or middle school"
+    h = home(row(), row("child", age, schooling=school), **LINKS)
+    assert sum("too old" in error for error in family.problems(h)) == count
+
+
+@pytest.mark.parametrize("age,count", [(17, 0), (18, 1), (19, 0)])
+def test_finishing_high_school(age, count):
+    h = home(row(), row("child", age, schooling="public high school"), **LINKS)
+    settled = [rule.sentence for rule in family.ALWAYS if rule.about(h)]
+    assert sum("before turning 19" in line for line in settled) == count
+    assert inputs(h)["person", ("b",), "nd_tanf_expected_to_finish_school_before_19"]
+
+
 def test_census_places():
     names = family.census_names()
     assert names["36061"] == "New York County"
@@ -330,6 +412,9 @@ def test_census_places():
     assert {code[:2] for code in names} == {
         getattr(family.states, state).fips for state in record.STATES
     }
+    assert names["0236400"] == "Juneau"
+    assert not [name for name in names.values() if name.endswith(" and")]
+    assert set(family.COVERED) <= names.keys()
     places = [(code[:2], name) for code, name in names.items() if len(code) == 7]
     assert len(set(places)) == len(places) > 30_000
 
@@ -350,8 +435,7 @@ def test_cities(state, county, place, where):
     assert not check(h)
     assert sentences(h, NAMES)[0] == f"The home is {where}, with ZIP code 20001."
     wrong = dict(h.facts) | {("household", (), "place_fips"): Fact("none", "assumed")}
-    alone = state in ("MD", "MO")
-    assert bool(check(Household(h.id, state, h.year, h.people, wrong))) == alone
+    assert check(Household(h.id, state, h.year, h.people, wrong))
 
 
 @pytest.mark.parametrize(

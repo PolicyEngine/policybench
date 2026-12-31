@@ -105,6 +105,9 @@ ALWAYS = (
         | {("person", "current_pregnancies"): 0},
     ),
 )
+# They ask new applicants for Medicaid to work from 2026, a year before the country. The
+# text doesn't say who applies when.
+EARLY = ("IA", "MT", "NE")
 DIRECT = (*(k for k in FLAGS if k != "is_tribal_member"), MONTHS)
 SOURCES = {
     k: f"has_{k}_coverage_at_interview"
@@ -150,6 +153,26 @@ def _at_risk(h):
     ]
 
 
+def _faces_work_rule(h, person) -> bool:
+    """Whether a new applicant's Medicaid could depend on hours or an exemption."""
+    people = person_facts(h)
+    row = people[person]
+    if h.state not in EARLY or not 19 <= row.get("age", 0) < 65:
+        return False
+    # 80 hours a month. An income of 80 hours at the minimum wage, $6,960 a year, is
+    # enough too. It is the household's income for Medicaid, which wages don't show.
+    works = row.get("weekly_hours_worked", 0) * row.get("weeks_worked", 0) >= 80 * 12
+    student = row.get("schooling") in (
+        "college full time",
+        "college at least half time",
+    )
+    exempt = row.get("is_blind") or row.get(SSI) or row.get(MONTHS, 0) >= 24
+    unit = next(members for members in units(h, "tax_unit") if person in members)
+    claimed = {child for child, _ in h.dependent_of}
+    child = any(p in claimed and people[p].get("age", 99) <= 13 for p in unit)
+    return not (works or student or exempt or child and person not in claimed)
+
+
 def problems(h) -> list[str]:
     errors = missing(h, FACTS)
     people = person_facts(h)
@@ -158,6 +181,8 @@ def problems(h) -> list[str]:
     if len(set(babies)) != len(babies):
         errors.append("Two women are parents of the same baby.")
     for person, row in people.items():
+        if _faces_work_rule(h, person):
+            errors.append(f"{person} may face {h.state}'s work rule for Medicaid.")
         age = row.get("age")
         if row.get("is_female") is False or (age is not None and not 12 <= age <= 55):
             for key, active in (
@@ -202,6 +227,17 @@ def problems(h) -> list[str]:
                 cap += 1000
             if total > cap:
                 errors.append(f"{person} exceeds the {PLAN} contribution limit.")
+    # Spouses share the limit if either has a plan for a family, 26 USC 223(b)(5).
+    holders = {row.get("plan_holder") for row in people.values()}
+    for pair in h.married_to:
+        rows = [people[p] for p in pair]
+        cap = 8750 + sum(1000 for row in rows if row.get("age", 55) >= 55)
+        total = sum(row.get(PAYROLL, 0) + row.get(DEPOSITS, 0) for row in rows)
+        family = any(people[p].get(PLAN) and p in holders for p in pair)
+        if family and total > cap:
+            errors.append(
+                f"{pair[0]} and {pair[1]} exceed the limit of a family {PLAN}."
+            )
     return errors
 
 

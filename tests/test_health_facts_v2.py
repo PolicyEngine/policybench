@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -161,6 +162,42 @@ def test_contradiction(change, key):
     assert len(errors) == 1 and errors[0].startswith("a ") and key in errors[0]
 
 
+WORKER = dict(age=35, weekly_hours_worked=20, weeks_worked=50)
+
+
+@pytest.mark.parametrize(
+    "state,facts,count",
+    [
+        ("NE", dict(age=35), 1),
+        ("MT", dict(WORKER, weeks_worked=47), 1),
+        ("MT", dict(WORKER, weeks_worked=48), 0),
+        # Pay that would do, though deductions could take the return below it.
+        ("MT", dict(age=35, employment_income=6960), 1),
+        ("NE", dict(WORKER, weekly_hours_worked=12, employment_income=60000), 1),
+        ("IA", dict(WORKER, weekly_hours_worked=19), 1),
+        ("IA", WORKER, 0),
+        ("NE", dict(age=35, schooling="college at least half time"), 0),
+        ("NE", dict(age=35, schooling="college less than half time"), 1),
+        ("NE", {"age": 35, SSI: True}, 0),
+        ("NE", dict(age=18), 0),
+        ("NE", dict(age=65), 0),
+        ("KS", dict(age=35), 0),
+    ],
+)
+def test_medicaid_for_new_applicants(state, facts, count):
+    h = replace(home(row(**facts)), state=state)
+    assert sum("work rule" in error for error in health.problems(h)) == count
+
+
+@pytest.mark.parametrize(
+    "age,claimed,count", [(13, True, 0), (14, True, 1), (9, False, 1)]
+)
+def test_a_child_and_the_work_rule(age, claimed, count):
+    links = dict(dependent_of=(("b", "a"),)) if claimed else {}
+    h = replace(home(row(age=35), row(age=age), **links), state="NE")
+    assert sum("work rule" in error for error in health.problems(h)) == count
+
+
 def test_breastfeeding_needs_a_small_child():
     parent = row(is_breastfeeding=True)
     for age, count in [(0, 0), (4, 0), (5, 1)]:
@@ -295,6 +332,17 @@ def test_tribe():
     ):
         assert values["person", ("a",), key] is True
         assert values["person", ("b",), key] is False
+
+
+@pytest.mark.parametrize("second,count", [(0, 0), (1, 1)])
+def test_spouses_share_a_familys_limit(second, count):
+    h = home(
+        row(age=54, **{PLAN: True, DEPOSITS: 8750}),
+        row(age=55, **{PLAN: True, PAYROLL: 1000 + second}),
+        row(age=9, plan_holder="a"),
+        married_to=(("a", "b"),),
+    )
+    assert sum("limit of a family" in error for error in health.problems(h)) == count
 
 
 def test_limits():

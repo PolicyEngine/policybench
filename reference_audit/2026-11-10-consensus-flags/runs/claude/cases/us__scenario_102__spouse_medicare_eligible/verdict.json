@@ -1,0 +1,45 @@
+{
+  "citations": [
+    {
+      "pinpoint": "subsection (b)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "Every individual who\u2014(1) has not attained age 65, and (2)(A) is entitled to, and has for 24 calendar months been entitled to",
+      "source": "42 U.S.C. 426 (Social Security Act sec. 226), Entitlement to hospital insurance benefits",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "subsection (a)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "Every individual who\u2014(1) has attained age 65, and (2)(A) is entitled to monthly insurance benefits under section 402",
+      "source": "42 U.S.C. 426 (Social Security Act sec. 226), Entitlement to hospital insurance benefits",
+      "url": "https://www.law.cornell.edu/uscode/text/42/426"
+    },
+    {
+      "pinpoint": "subsection (a)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "is entitled to hospital insurance benefits under part A, or has attained age 65 and is a resident of the United States",
+      "source": "42 U.S.C. 1395o (Social Security Act sec. 1836), Eligible individuals for Part B",
+      "url": "https://www.law.cornell.edu/uscode/text/42/1395o"
+    },
+    {
+      "pinpoint": "subsection (d)(1)(A)",
+      "pre_freeze": true,
+      "published": "in force; current codification",
+      "quote": "inability to engage in any substantial gainful activity by reason of any medically determinable physical or mental impairment",
+      "source": "42 U.S.C. 423 (Social Security Act sec. 223), Disability insurance benefit payments",
+      "url": "https://www.law.cornell.edu/uscode/text/42/423"
+    }
+  ],
+  "confidence": "high",
+  "consensus_value": 1,
+  "engine_step_at_issue": "",
+  "independent_answer": 0,
+  "reference_value": 0,
+  "stage1_error": "",
+  "suggested_adjudication": "affirmed",
+  "summary": "Under 42 U.S.C. 426, a person qualifies for Medicare Part A only if they are 65 or older, have been entitled to Social Security disability benefits for 24 calendar months, or have ESRD or ALS. Under 42 U.S.C. 1395o, Part B requires Part A entitlement or age 65 or older. The spouse is 26 and is flagged as disabled, but the prompt lists no SSDI receipt, and the spouse's $46,000 in wages is far above the 2026 SGA amount, so the spouse is not eligible. The engine's value of 0 matches the law. The consensus answer of 1 rests on an assumed rule that \"disabled\" alone gives Medicare eligibility, and the statute contains no such rule.",
+  "verdict": "reference_holds"
+}
