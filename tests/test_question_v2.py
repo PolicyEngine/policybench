@@ -149,7 +149,7 @@ def test_alaska(monkeypatch):
     for state, says in ("AK", True), ("TX", False):
         adult = dict(age=34, employment_income=40000, pre_subsidy_rent=12000) | JOB
         h = whole(state, RENT | POWER, adult)
-        assert ("Permanent Fund" in text(h, NAMES_OF_TWO)) is says
+        assert ("Permanent Fund" in text(h, {"a": "Maya"})) is says
 
 
 def test_relief():
