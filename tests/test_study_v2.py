@@ -187,6 +187,35 @@ def test_an_account_that_goes_out_twice(args):
     assert send.call_count == len(replies)
 
 
+def test_a_good_test_an_hour_ago(args):
+    """The driver sleeps until a conversation is due. The account can fail again."""
+    good, down = answer(GPT), http(503)
+    replies = [good, http(401), good, down, down, down, good, http(401)]
+    send = Mock(side_effect=replies)
+    for _ in range(2):
+        with pytest.raises(ValueError, match="HTTP 401"):
+            study.run(**args, send=send)
+    states = "done stopped done waiting waiting waiting done stopped".split()
+    assert [e["state"] for e in log(args)] == states
+    assert send.call_count == len(replies)
+
+
+def test_a_good_test_of_an_earlier_start(args, monkeypatch):
+    """It was saved, and the program ended before it was logged."""
+    send = Mock(side_effect=[http(401), answer(GPT), http(401)])
+    with pytest.raises(ValueError, match="HTTP 401"):
+        study.run(**args, send=send, stop_after=1)
+    with monkeypatch.context() as patch:
+        patch.setattr(study, "append", Mock(side_effect=InterruptedError))
+        with pytest.raises(InterruptedError):
+            study.run(**args, send=send, stop_after=1)
+    args["sleep"](7200)
+    with pytest.raises(ValueError, match="HTTP 401"):
+        study.run(**args, send=send, stop_after=1)
+    assert [e["state"] for e in log(args)] == ["stopped", "done", "stopped"]
+    assert send.call_count == 3
+
+
 def test_a_question_that_is_too_long(args):
     error = http(400)
     error.response._content = b"prompt is too long: 9 tokens"

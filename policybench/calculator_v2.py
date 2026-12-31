@@ -437,5 +437,7 @@ def calculate(arguments) -> dict:
     except answers.Changes:
         message = "Medicaid or CHIP eligibility changes from January to December."
         return {"error": [message + " This home cannot be calculated for the year."]}
+    except TimeoutError:
+        raise  # The runner's time limit, which has words of its own.
     except Exception:
         return {"error": ["The calculation failed. Check the home and try again."]}
