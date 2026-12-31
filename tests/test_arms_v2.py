@@ -426,15 +426,18 @@ def test_failed_requests_are_no_replies(monkeypatch):
 def test_another_calculator(tmp_path):
     """A saved run doesn't go on with a calculator that may answer otherwise."""
 
-    def run(send, version):
+    def run(send, version, question=QUESTION):
         fn = replace(FN, version=version)
         return runner.run(
-            [QUESTION], [GPT], tmp_path, send, 1000, arm=ARM, calculator=fn
+            [question], [GPT], tmp_path, send, 1000, arm=ARM, calculator=fn
         )
 
     run(Mock(side_effect=[ValueError()]), "engine 1")
     with pytest.raises(ValueError, match="saved settings differs"):
         run(pytest.fail, "engine 2")
+    other = replace(QUESTION[0], id="another"), *QUESTION[1:]
+    with pytest.raises(ValueError, match="saved calculator differs"):
+        run(pytest.fail, "engine 2", other)
     with pytest.raises(ValueError, match="needs a version"):
         run(pytest.fail, "")
 
@@ -709,14 +712,14 @@ def test_a_question_that_is_too_long(tmp_path, monkeypatch):
         assert row["spent"] == 0 and not row["includes_reserves"]
 
 
-@pytest.mark.parametrize("code, sent", [("server_error", 2), ("invalid_prompt", 3)])
+@pytest.mark.parametrize("code, sent", [("server_error", 2), ("invalid_prompt", 1)])
 def test_a_reply_that_says_it_failed(monkeypatch, code, sent):
-    """A failure that passes goes again like HTTP 500. Any other is an empty answer."""
+    """Only a passing failure goes again like HTTP 500."""
     monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
     failed = dict(status="failed", error=dict(code=code, message="x"), output=[])
     failed |= dict(model=GPT, usage=None)
     row = runner.ask(QUESTION, GPT, Mock(side_effect=[failed, answer(GPT)]), "web")
-    assert row["answers"] == ALL and row["done"]
+    assert row["answers"] == (ALL if code == "server_error" else {}) and row["done"]
     send = Mock(return_value=failed)
     row = runner.ask(QUESTION, GPT, send, "web")
     assert send.call_count == sent
@@ -982,3 +985,16 @@ def test_a_form_in_another_order(model, tmp_path):
     with pytest.raises(ValueError, match="requests differ"):
         run(dict(reversed(first.items())))
     assert send.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "code, finish",
+    [("invalid_prompt", "refusal"), ("context_length_exceeded", arms.FULL)],
+)
+def test_terminal_failure(code, finish):
+    partial = {k: ALL[k] for k in KEYS[1:]}
+    failed = dict(reply(GPT, []), status="failed", error=dict(code=code))
+    row, _ = conversation(GPT, [reply(GPT, text(GPT, partial)), failed])
+    assert row["answers"] == partial
+    assert row["calls"][-1]["finish"] == finish
+    assert row.get("failed") == (arms.FULL if finish == arms.FULL else None)
