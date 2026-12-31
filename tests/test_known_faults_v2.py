@@ -1546,6 +1546,11 @@ def test_more_lines(more_places, state, facts):
     assert not hits("state_line", renter(state, wages))
 
 
+def test_more_care(more_places):
+    assert hits("state_line", renter("NM", 30000, CARE))
+    assert not hits("state_line", renter("NM", 30000, PUPIL))
+
+
 def test_a_loss():
     h = with_income(renter("OH", 30000), "a", "rental_income", -100)
     assert hits("state_line", h)
@@ -1725,7 +1730,6 @@ def test_nyc_business(monkeypatch):
         ("NY", "ny_yonkers", dict(ny_yonkers_income_tax=-9)),
         ("MT", "mt_elderly_credit", dict(mt_elderly_homeowner_or_renter_credit=9)),
         ("MO", "mo_investment_tax", dict(net_investment_income_tax=9)),
-        ("NM", "nm_care", dict(nm_cdcc=9)),
     ],
 )
 def test_one_amount(more_places, state, name, amounts):

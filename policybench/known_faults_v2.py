@@ -79,8 +79,9 @@ STATE_LINES = {
     "partnership_self_employment_net_earnings": ("OH",),
     # NY Tax Law 612(c)(39). Oregon's lower rate asks for the hours of employees.
     "w2_wages_from_qualified_business": ("NY", "OR"),
-    # DC child care credits and Louisiana's credit order, R.S. 47:1675(B).
-    "pre_subsidy_childcare_expenses": ("DC", "LA"),
+    # DC child care credits and Louisiana's credit order, R.S. 47:1675(B). New Mexico's
+    # credit goes by days, and the engine doesn't see that a partner works.
+    "pre_subsidy_childcare_expenses": ("DC", "LA", "NM"),
     "housing_assistance": ("NM",),  # The rebate counts the full rent.
     "tip_income": ("NY",),  # Tax Law 612(c)(48)
     # Missouri's business deduction and New York's separate S election.
@@ -1179,11 +1180,6 @@ def _mo_city_tax(h, sim):
     )
 
 
-def _nm_care(h, sim):
-    # The credit goes by the days of each child in care.
-    return bool(sim.calculate("nm_cdcc", h.year).any())
-
-
 def _ri_property_credit(h, sim):
     # RI-1040H for 2026 has other limits and shares of income, wants Social Security for
     # a disability, takes one claim from a home and leaves utilities out of the rent.
@@ -1753,7 +1749,6 @@ FAULTS = (
     _state_fault("MT", _mt_elderly_credit, "The credit asks for more facts."),
     _state_fault("MO", _mo_investment_tax, "A federal tax comes off that shouldn't."),
     _state_fault("MO", _mo_city_tax, "The city taxes less than the whole pay."),
-    _state_fault("NM", _nm_care, "The credit goes by days in care."),
     _state_fault("MO", _mo_property_credit, "The credit comes from a printed table."),
     _state_fault("OK", _ok_claims, "Claims ask for more about income or disability."),
     _state_fault(
