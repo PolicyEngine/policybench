@@ -42,13 +42,22 @@ def test_nothing_usable(reply):
     assert unexplained(reply, KEYS) == []
 
 
+@pytest.mark.parametrize("value", [-3, 36.0, 10**15 - 1, 10**15, 10**300])
+def test_a_number_is_final(value):
+    assert missing({"snap": GOOD | {"value": value}}, ["snap"]) == []
+
+
 @pytest.mark.parametrize("words", [None, "", " ", "…", "\u200b", 3])
 def test_a_number_counts_without_an_explanation(words):
     reply = dict.fromkeys(KEYS, GOOD) | {"snap": {"explanation": words, "value": -2.5}}
     assert missing(reply, KEYS) == []
     assert unexplained(reply, KEYS) == ["snap"]
+    # Any word or digit passes. Nothing judges what it says.
+    reply["snap"]["explanation"] = "N/A"
+    assert unexplained(reply, KEYS) == []
 
 
 def test_again():
     words = again(["snap", "maya_wic"])
     assert "`snap`, `maya_wic`" in words and "federal_income_tax" not in words
+    assert "with only what is missing" in words
