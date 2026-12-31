@@ -551,8 +551,8 @@ def test_schema():
 
     def keywords(node):
         yield from node
-        yield from keywords(node.get("items", {}))
-        for child in node.get("properties", {}).values():
+        inner = [node["items"]] if "items" in node else []
+        for child in [*inner, *node.get("properties", {}).values()]:
             yield from keywords(child)
 
     assert set(keywords(spec)) <= set(known.split())
