@@ -57,7 +57,7 @@ def test_keys():
     assert keys[13:] == [
         "maya_wic",
         *("maya_medicaid", "june_medicaid", "ruth_medicaid"),
-        "june_chip",
+        *("maya_chip", "june_chip"),
         *("maya_medicare", "june_medicare", "ruth_medicare"),
     ]
     assert "local_income_tax" in keys
@@ -69,8 +69,8 @@ def test_keys():
         (5, "wic", True),
         (11, "wic", False),
         (12, "wic", True),
-        (19, "chip", True),
-        (20, "chip", False),
+        (55, "chip", True),
+        (56, "chip", False),
     ):
         assert (f"june_{name}" in asked(home(34, age), names)) == there
     with pytest.raises(ValueError, match="have the name June"):
@@ -307,7 +307,8 @@ def carpenter():
         "TX",
         POWER | dict(tenure="OWNED_OUTRIGHT", heating_type="ELECTRICITY"),
         dict(age=41, primary_residence_value=310000, real_estate_taxes=4100, **JOB)
-        | dict(self_employment_income=59000, self_employment_activity="a carpenter")
+        # Too much for the premium tax credit, which would pay part of the premium.
+        | dict(self_employment_income=79000, self_employment_activity="a carpenter")
         | dict(coverage="marketplace", health_insurance_premiums=3000),
     )
 
@@ -461,7 +462,7 @@ def test_whole_home(make):
         assert found["federal_income_tax"] > 0 and found["state_income_tax"] > 0
         assert found["ruth_medicaid"] == found["snap"] == 0
     else:
-        assert found["self_employment_tax"] == pytest.approx(59000 * 0.9235 * 0.153)
+        assert found["self_employment_tax"] == pytest.approx(79000 * 0.9235 * 0.153)
         assert found["payroll_tax"] == found["state_income_tax"] == 0
 
 
