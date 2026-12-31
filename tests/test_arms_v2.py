@@ -725,11 +725,12 @@ def test_a_reply_that_says_it_failed(monkeypatch, code, sent):
 
 def test_what_a_failed_reply_used(monkeypatch):
     monkeypatch.setattr(v1, "RETRY_BASE_DELAY", 0)
-    failed = dict(answer(GPT), status="failed", error=dict(code="server_error"))
-    send = Mock(side_effect=[failed, answer(GPT)])
+    failed = reply(GPT, search(GPT)) | dict(error=dict(code="server_error"))
+    send = Mock(side_effect=[failed | {"status": "failed"}, answer(GPT)])
     row = runner.ask(QUESTION, GPT, send, "web")
     first, second = (c["usage"]["total_cost_usd"] for c in row["calls"])
-    assert first == second > 0 and row["spent"] == pytest.approx(2 * first)
+    assert first == pytest.approx(second + 0.010) and second > 0
+    assert row["spent"] == pytest.approx(first + second)
     assert not row["includes_reserves"]
 
 
@@ -746,7 +747,7 @@ def test_a_price_that_doubled(arm):
     assert row["spent"] == pytest.approx(0.4 + 1.0)
     if arm == "web":
         tokens = row["settings"]["window"]
-        assert row["calls"][0]["reserved"] > tokens * 4 / 1e6
+        assert row["calls"][0]["reserved"] > tokens * 4 / 1e6 + 200 * 0.014
 
 
 def test_an_empty_replys_searches_dont_count():
@@ -835,8 +836,9 @@ def test_google_names_an_earlier_query():
     assert [c["usage"]["searches"] for c in row["calls"]] == [1, 1]
 
 
-def test_invalid_json():
-    broken = dict(call(GPT, 1), arguments="{")
+@pytest.mark.parametrize("arguments", ["{", '{"a": ' + "[" * 100_000])
+def test_invalid_json(arguments):
+    broken = dict(call(GPT, 1), arguments=arguments)
     row, _ = conversation(GPT, [reply(GPT, [broken], "max_output_tokens"), answer(GPT)])
     assert row["calculations"][0]["result"] == {
         "error": ["The arguments aren't a JSON object."],

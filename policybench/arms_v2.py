@@ -8,7 +8,7 @@ import signal
 import threading
 import time
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Callable
@@ -224,7 +224,7 @@ class OpenAI:
                     found = json.loads(args)
                     json.dumps(found, allow_nan=False)
                     args = found
-                except (ValueError, TypeError):
+                except (RecursionError, ValueError, TypeError):
                     pass
                 turn.calls.append((item["call_id"], item["name"], args))
         return turn
@@ -520,8 +520,10 @@ def attempt(api, mid, call, send):
                 raise httpx.DecodingError("No JSON") from exc
         if runner.passing_failure(call["raw"]):
             call.update(error="failed", detail=call["raw"]["error"], retry=True)
-            # What it says it used, if it does.
-            call["usage"] = account(api, mid, call["raw"], Turn([], "failed"))
+            # What it says it used, if it does, with the searches that it made.
+            with suppress(AttributeError, KeyError, TypeError, ValueError):
+                turn = api.parse(call["raw"], set())
+                call["usage"] = account(api, mid, call["raw"], turn)
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         detail = runner._safe(scrub(exc.response.text))
