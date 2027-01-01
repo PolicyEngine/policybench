@@ -12,8 +12,10 @@ from .engine_situation_v2 import (
     published_system,
     situation,
 )
+from .fact_spec_v2 import EARNED
 from .family_facts_v2 import CARE
 from .spending_facts_v2 import PROPERTY
+from .work_facts_v2 import JOB
 
 ESTIMATES = {
     "county": "County of residence from FIPS or the first county in the state.",
@@ -46,6 +48,7 @@ AT_HOME = "Everybody lives in the home all year, and no home is a facility."
 RECIPIENT = (
     "known_faults_v2 leaves out homes where a recipient of cash aid has other rules."
 )
+EARLIER_YEAR = "The text says that nothing from an earlier year changes the taxes."
 CARE_IS_PAID = (
     "The text says what each child's care cost, and that nobody helps to pay for it."
 )
@@ -67,8 +70,9 @@ COVERED = {
     "medicaid_tax_dependent_exception_non_custodial_parent": (
         "Every dependent lives with the filer (lives_with_claiming_taxpayer)."
     ),
-    "ny_yonkers_nonresident_earnings": (
-        "All jobs are in the home locality identified by place_fips."
+    **dict.fromkeys(
+        ("de_wilmington_nonresident_earnings", "ny_yonkers_nonresident_earnings"),
+        "All jobs are in the home locality identified by place_fips.",
     ),
     "self_employed_health_insurance_employer_plan_eligible": (
         "The text says who has a job's plan, and that no employer offers another."
@@ -76,19 +80,72 @@ COVERED = {
     "or_federal_pension_subtraction": (
         "Every workplace pension is private (taxable_private_pension_income)."
     ),
-    "taxable_federal_pension_income": "Every workplace pension is private.",
+    **dict.fromkeys(
+        ("csrs_retirement_pay", "taxable_federal_pension_income"),
+        "Every workplace pension is private.",
+    ),
+    **dict.fromkeys(
+        ("roth_401k_contributions_desired", "traditional_401k_contributions_desired"),
+        "The text gives what was paid in, and the engine then takes that.",
+    ),
+    "state_or_federal_salary": (
+        "Every employer is a private company, or for a teacher a local public school."
+    ),
+    "eitc_passive_income_also_in_earned_income": (
+        "Who has earnings from a partnership works there (works_in_the_business)."
+    ),
+    **dict.fromkeys(
+        (
+            # Oklahoma lets a family take the earnings of the year before for its EITC,
+            # and counts the EITC paid in the year as income for two other credits.
+            "ok_gross_income_federal_eitc_received",
+            "ok_gross_income_state_eitc_received",
+            "pre_tax_contributions_last_year",
+            "self_employment_income_last_year",
+        ),
+        EARLIER_YEAR,
+    ),
+    "me_affordability_payment_subtraction_reported": (
+        "The text says that nobody got a benefit that it doesn't list, so none of this "
+        "payment is in the federal income."
+    ),
+    **dict.fromkeys(
+        (
+            "al_ssp_care_setting",
+            "al_ssp_living_arrangement",
+            "ky_ssp_category",
+            "nc_sa_care_setting",
+            "or_ssp_category",
+            "wi_ssi_e_certified",
+        ),
+        "Nobody is approved for care or services for which the state adds more to SSI.",
+    ),
+    "nm_business_sale_net_capital_gain": (
+        "What was sold was shares on a stock exchange, and no business."
+    ),
+    "wi_school_property_tax_credit_marital_status": (
+        "The text says who is married, and every couple lives and files together. The "
+        "engine takes everybody else for unmarried."
+    ),
     "ct_amt": (
         "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
         "where known_faults_v2 leaves the home out."
     ),
     **dict.fromkeys(
         (
+            "ct_ssp_has_therapeutic_diet",
             "fl_tca_has_verified_pregnancy_work_restriction",
             "is_deaf",
             "is_deceased",
             "is_migratory_child",
             "is_runaway_child",
+            # Vermont helps with the care of older children under a court's supervision.
+            "is_under_court_supervision",
+            "md_tca_child_support_noncooperation",
             "oh_has_taken_oh_lump_sum_credits",
+            "ok_ssp_is_excluded",
+            # Somebody whom the state has put outside the family's case.
+            "ri_works_is_excluded_from_assistance_unit",
             # For a child who left a hospital or a home with less SSI.
             "ssi_resource_deeming_waiver",
         ),
@@ -97,6 +154,10 @@ COVERED = {
     **dict.fromkeys(
         ("separate_filer_itemizes", "separate_filer_spouse_exemption_eligible"),
         "Spouses file together, and nobody has one outside the home.",
+    ),
+    "hi_required_to_itemize": (
+        "Spouses file together, everybody is a citizen, and no return is for a part of "
+        "the year."
     ),
     # These only set what a state pays for a child's care, or a fee that it allows.
     **dict.fromkeys(
@@ -107,6 +168,7 @@ COVERED = {
             "co_ccap_aggregate_childcare_for_eligible_children",
             "co_ccap_child_has_authorized_care",
             "co_quality_rating_of_child_care_facility",
+            "meets_ccdf_activity_test",
             "tx_ccs_care_schedule",
             "tx_ccs_provider_full_day_charge",
         ),
@@ -132,24 +194,49 @@ COVERED = {
     ),
     **dict.fromkeys(
         (
+            "ak_resides_in_assisted_living_home",
+            "ak_ssp_excluded_institutional_setting",
             "ca_in_medical_care_facility",
+            "ct_ssp_resides_in_boarding_home",
+            "dc_ossp_in_adult_foster_care",
+            "de_ssp_living_arrangement",
+            "fl_oss_community_care_type",
+            "fl_oss_program_track",
+            "ga_ssp_in_nursing_home_or_institutionalized_hospice",
+            "hi_oss_care_facility_type",
             "ia_ssa_care_additional_deductions",
             "ia_ssa_care_initial_partial_month",
             "ia_ssa_care_partial_month_days",
+            "ia_ssa_rcf_daily_rate",
             "in_out_of_home_care_facility",
+            "in_resides_in_licensed_residential_facility",
+            "in_resides_in_unlicensed_residential_facility",
+            "is_in_adult_residential_care",
+            "md_paa_living_arrangement",
+            "me_ssp_living_arrangement",
             "mi_ssp_living_arrangement",
+            "mt_ssp_payment_category",
             "nc_sa_partial_month_days",
+            "ne_aabd_alternate_living_arrangement",
+            "nj_ssp_care_setting",
+            "nv_oss_care_setting",
+            "ny_ssp_care_setting",
+            "oh_rss_certified",
             "oh_rss_partial_month_days",
             "or_ssp_partial_month_days",
+            "pa_ssp_care_home",
+            "ri_ssp_certified_residential_care",
             "sd_ssp_care_died_or_transferred",
             "sd_ssp_care_joint_entry",
             "sd_ssp_care_partial_month_days",
+            "sd_ssp_care_setting",
             "sd_ssp_care_single_entry",
             "va_ag_allowable_income_exclusions",
             "va_ag_certified",
             "va_ag_facility_rate",
             "va_ag_is_joint_initial_month",
             "va_ag_partial_month_days",
+            "vt_aabd_care_setting",
         ),
         AT_HOME,
     ),
@@ -175,6 +262,7 @@ COVERED = {
             "al_other_federal_payment_credits",
             "az_charitable_credit_contributions_paid_after_year_end",
             "az_families_tax_rebate_subtraction_reported",
+            "boarder_income",
             "ct_chet_contributions",
             "ct_chet_eligible_carryforward",
             "ct_funeral_honor_guard_compensation",
@@ -191,6 +279,7 @@ COVERED = {
             "non_public_school_tuition",
             "ny_safety_net_assistance_received",
             "oh_owf_verified_private_adult_care",
+            "roomer_income",
             "savers_credit_relevant_able_distributions",
             "ssi_resource_deeming_excluded_military_resources",
             "va_529_plan_carryforward",
@@ -270,9 +359,50 @@ REPORTED = (
     "ms_tanf_reported_real_estate_equity",
     "nd_tanf_reported_real_estate_equity",
     "nm_works_countable_non_liquid_resources",
+    "wv_works_countable_real_estate_equity",
+    "wy_power_countable_real_estate_equity",
+    "wy_power_nonexempt_parcel_equities",
 )
+# These go by how ill somebody is, or by who gives care at home. Who needs help every
+# day could have a claim to more.
+HELP = "is_incapable_of_self_care"
+IMPAIRED = (
+    *("is_blind", "is_disabled", HELP, "is_permanently_and_totally_disabled"),
+    "meets_ssi_disability_criteria",
+)
+HELPED = ("ia_ssa_category", "il_aabd_is_bedfast")
+# What these add goes by who else lives in the home and who pays for what. The text
+# settles it for somebody who lives alone.
+ALONE = {
+    "ct_ssp_lives_with_others",
+    "ia_ssa_category",
+    "ma_state_living_arrangement",
+    "nh_ssp_has_essential_person",
+    "vt_aabd_ep_level",
+}
+ACCOUNTS = ("bank_account_assets", "bond_assets", "stock_assets")
+# The record gives these for the year, and for some homes the engine asks for the year
+# before too. The text says that nobody got cash aid then, and that nothing from an
+# earlier year changes the taxes. Hawaii would look there for weeks of work that count
+# for its insurance against illness. Nothing else goes by last year's age.
+YEAR_BEFORE = {
+    "age",
+    "health_savings_account_payroll_contributions",
+    "pre_tax_health_insurance_premiums",
+    "receives_tanf",
+    "roth_401k_contributions",
+    "traditional_401k_contributions",
+    "weeks_worked",
+}
 UNLESS = {
     **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
+    **dict.fromkeys(HELPED, ((HELP,), "")),
+    # A dollar a month for whoever has Medicare and full Medicaid and still has too much
+    # for the state's help with Medicare's premium. Without care that Medicaid approves,
+    # only disabled people who work can have all of it.
+    "ia_ssa_smme_coverage_eligible": (EARNED, ""),
+    # Aid to the Blind goes to people in their own homes.
+    "mo_ssp_living_arrangement": (("is_blind",), ""),
     # Only from April, and only for a month without the state's help for child care.
     "nd_tanf_work_child_care_expenses": ((CARE,), ""),
     "cost_of_attending_college": (("schooling",), "college"),
@@ -300,6 +430,13 @@ UNTRIED = {
     "ia_fip_birth_date": "FIP falls back to annual age, fixed by the text.",
     "ia_fip_qualified_entry_date": "Citizens have no FIP immigration waiting period.",
     "il_tanf_lpr_admission_date": "Everybody is a citizen.",
+    "mt_tanf_immigration_screen_date": "Everybody is a citizen.",
+    "mt_tanf_qualified_status_date": "Everybody is a citizen.",
+    "mt_tanf_us_entry_date": "Everybody is a citizen.",
+    "ri_pregnancy_end_date": (
+        "Nobody is pregnant, and under_12_months_postpartum is set for each baby's "
+        "mother, which is enough for the state's longer Medicaid."
+    ),
     "block_geoid": "Only picks the rate that combined_sales_tax_rate tries.",
     "tax_unit_id": "A label for the tax unit already specified by its members.",
     "medicaid_claiming_tax_unit_id": "The dependent's claimant is already specified.",
@@ -317,6 +454,9 @@ UNTRIED = {
 
 SNAPSHOT = "medicaid_ltss_couple_countable_resources_at_first_institutionalization"
 LATE = {
+    "ia_ssa_dependent_countable_income": (
+        "Counts only for a certified dependent, which a trial of ia_ssa_category shows."
+    ),
     "has_long_distance_medical_travel_for_medicaid_ce": (
         "No grant of a medical travel hardship exception is described."
     ),
@@ -648,6 +788,8 @@ def outside_rate(h):
     """
     from policyengine_us.tools.local_sales_tax_rates import locality_sales_tax_rates
 
+    if h.state == "HI":  # The state takes 4 percent and a county at most 0.5.
+        return (0.05,)
     outside = locality_sales_tax_rates(h.year).outside_places
     county = h.facts["household", (), "county_fips"].value
     return (float(outside[county]),) if county in outside.index else (0.05, 0.10, 0.15)
@@ -677,6 +819,7 @@ def covered(h, name) -> bool:
             h.state in official and place is not None and place.value != "none"
         )
     if (name, h.state) in (
+        ("ia_fip_reported_caretaker_role", "IA"),
         ("in_out_of_home_care_facility", "CA"),
         ("mi_ssp_living_arrangement", "MI"),
         ("mo_tanf_is_non_parent_caretaker", "MO"),
@@ -688,15 +831,57 @@ def covered(h, name) -> bool:
             for (_, who, key), fact in h.facts.items()
             if key == "age" and fact.value < 19
         }
-        # Whom the text calls a stepchild is that of the first person.
+        # Whom the text calls a stepchild is that of the first person. Iowa's engine
+        # takes that one for a parent.
         step = {
             (h.people[0], who[0])
             for (_, who, key), fact in h.facts.items()
             if key == "relation" and fact.value == "stepchild"
         }
+        if step and h.state == "IA":
+            return False
         return minors <= {child for _, child in set(h.parent_of) - step}
+    if name == "business_is_sstb":
+        # Health, law, the arts and some other services. The text names the work of
+        # everybody in business. Tips from a job in such a business, the employer's
+        # too, can't be deducted (26 U.S.C. 224(d)(2)). Restaurants, hotels and taxis
+        # aren't any (26 CFR 1.199A-5(b)), and a bartender could work at a theater.
+        return all(
+            any(word in fact.value for word in ("hotel", "pizza", "restaurant", "taxi"))
+            for (_, _, key), fact in h.facts.items()
+            if key == JOB
+        )
+    if name == "ri_works_is_case_head":
+        # Meant for parents who are minors themselves. The engine takes anybody whom the
+        # input names. Nobody is pregnant.
+        parents = {parent for parent, _ in h.parent_of}
+        return all(
+            fact.value >= 20
+            for (_, who, key), fact in h.facts.items()
+            if key == "age" and who[0] in parents
+        )
+    if name == "wy_power_reported_cash_assets":
+        # Less can count than the accounts hold, such as pay from the same month. Up to
+        # the limit that matters only beside other land, which is tried for itself.
+        limit = system.parameters(f"{h.year}-01-01").gov.states.wy.dfs.power.resources
+        return limit.limit >= sum(
+            fact.value for (_, _, key), fact in h.facts.items() if key in ACCOUNTS
+        )
     if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
         return True  # Counts only beyond what the text gives for each child.
+    if name in YEAR_BEFORE:
+        return any(key[2] == name for key in household_facts_v2.engine_inputs(h))
+    if name == "ia_fip_receives_state_supplementary_assistance":
+        # Iowa adds to the SSI of people who are old, blind or disabled.
+        return not any(
+            fact.value >= 65 if key == "age" else fact.value and key in IMPAIRED
+            for (_, _, key), fact in h.facts.items()
+        )
+    if name in ALONE:
+        if len(h.people) > 1:
+            return False
+        if name not in UNLESS:
+            return True
     if name in UNLESS:
         facts, start = UNLESS[name]
         return not any(

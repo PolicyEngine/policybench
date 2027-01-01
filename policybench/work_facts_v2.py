@@ -64,8 +64,8 @@ FACTS: tuple[FactSpec, ...] = (
 ALWAYS = (
     Settled(
         "Everybody who works for somebody else has one employer during the year, with "
-        "100 workers, in the same city, town or rural area as the home. It is a public "
-        "school for a teacher and a private company for everybody else.",
+        "100 workers, in the same city, town or rural area as the home. It is a local "
+        "public school for a teacher and a private company for everybody else.",
         {("person", "employer_headcount"): 100},
         some(PAY),
     ),

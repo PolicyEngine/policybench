@@ -921,6 +921,19 @@ HOMES = {
             | PART_B
         ],
     ),
+    # With the deduction for $9,000 in tips the tax would be $1,080 less.
+    "TX tips and music": (
+        "tips_beside_a_service",
+        {FEDERAL: 4112.18},
+        "TX",
+        HOME,
+        [
+            adult(35, 12000, tip_income=9000, sstb_self_employment_income=10000)
+            | dict(tipped_occupation="waiter in a restaurant")
+            | dict(sstb_self_employment_activity="a musician")
+            | pay(45000)
+        ],
+    ),
     "NM life insurance": (
         LINE,
         {REFUND: 94},
@@ -1604,6 +1617,22 @@ def test_homes_that_the_engine_gets_wrong(name):
 
 # Homes much like these whose answers are right, so the same rules have to keep them.
 KEPT = {
+    "TX tips and a husband's music": (
+        "tips_beside_a_service",
+        "TX",
+        HOME,
+        [
+            TWO
+            | adult(35, 12000, tip_income=9000)
+            | dict(tipped_occupation="waiter in a restaurant")
+            | pay(45000),
+            MATE
+            | dict(age=36, sstb_self_employment_income=10000)
+            | dict(sstb_self_employment_activity="a musician")
+            | JOB,
+        ],
+        PAIR,
+    ),
     "NE small deductions": (
         CHOICE,
         "NE",
