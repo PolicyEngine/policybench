@@ -1427,6 +1427,12 @@ KEPT = {
         withheld(3000, OWN),
         [dict(age=45) | pay(60000) | owner(800000, 16000)],
     ),
+    "MD usual withholding": (
+        "sales_tax_choice",
+        "MD",
+        loan(350000, 30000, state_withheld_income_tax=8500),
+        [dict(age=45) | pay(120000) | owner(450000, 5000, 20000)],
+    ),
     "MI smaller home": (
         "mi_homestead",
         "MI",

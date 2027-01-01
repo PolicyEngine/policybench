@@ -2624,6 +2624,11 @@ def test_shared_rent(monkeypatch, state_places):
     assert not hits("shared_rent", family("MI", "sibling", 40), None)
     monkeypatch.setattr(known_faults_v2, "_dollars_change", lambda *_: False)
     assert not hits("shared_rent", h, None)
+    # Two lodgers of 17 share it as well.
+    young = dict(age=17, pre_subsidy_rent=7200, employment_income=9000) | JOB
+    h = whole("MI", RENT | POWER, young, dict(age=17, relation="unrelated"))
+    assert not hits("shared_rent", h, None)
+    assert seen[-1] == {"a": 3600, "b": 3600}
 
 
 def test_cash_aid_beside_ssi():

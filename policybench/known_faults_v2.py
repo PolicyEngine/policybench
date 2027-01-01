@@ -1324,7 +1324,8 @@ def _ma_student_loans(h, sim):
 def _shared_rent(h, sim):
     """Every adult pays a fair share of what the home costs, and a deduction or credit
     goes by what each one paid (such as line 14 of Massachusetts's Form 1). The engine
-    takes whoever owes the rent for the only one who pays it, so this shares it out."""
+    takes whoever owes the rent for the only one who pays it. Equal shares are one
+    reading of the text, so a home stays only if they give the same answers."""
     people = person_facts(h)
     if len(units(h, "tax_unit")) < 2:
         return False
@@ -1334,7 +1335,7 @@ def _shared_rent(h, sim):
     rent = sum(row["pre_subsidy_rent"] for row in people.values())
     if not rent:
         return False
-    adults = [p for p, row in people.items() if row["age"] >= 18]
+    adults = [p for p, row in people.items() if row["age"] >= 18] or h.people
     shares = {("person", (p,), "pre_subsidy_rent"): rent / len(adults) for p in adults}
     return _dollars_change(h, sim, _changed(h, sim, shares))
 
