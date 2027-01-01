@@ -22,6 +22,7 @@ from tests.test_question_v2 import (
 TAX = "state_income_tax_before_refundable_credits"
 FEDERAL = "income_tax_before_refundable_credits"
 REFUND = "state_refundable_credits"
+CITY = "local_income_tax_before_refundable_credits"
 PLACE = {
     "AL": ("01073", "07000", "35203"),
     "AR": ("05119", "41000", "72201"),
@@ -1355,6 +1356,133 @@ HOMES = {
     ),
     "ME mother with a son": ("shared_rent", {REFUND: 155}, "ME", HOME, *AT_HIS_MOTHERS),
     "HI mother with a son": ("shared_rent", {REFUND: 220}, "HI", HOME, *AT_HIS_MOTHERS),
+    "VA sales tax": (
+        "sales_tax_choice",
+        {FEDERAL: 2120.80, TAX: 867.78},
+        "VA",
+        loan(350000, 30000, state_withheld_income_tax=760),
+        [dict(age=45) | pay(45000) | owner(450000, 4500, 20000)],
+    ),
+    "MD little income": (
+        CHOICE,
+        {FEDERAL: 190, TAX: 489, CITY: 364.80},
+        "MD",
+        loan(130000, 12000),
+        [dict(age=62, taxable_ira_distributions=18000) | owner(300000, 3500, 6800)],
+    ),
+    "MD city tax alone": (
+        "sales_tax_choice",
+        {TAX: 0, CITY: 313.60},
+        "MD",
+        loan(280000, 24000),
+        [
+            dict(age=66, taxable_ira_distributions=32500, bank_account_assets=40000)
+            | dict(taxable_interest_income=500)
+            | PART_B
+            | owner(400000, 4500, 14500)
+        ],
+    ),
+    "MD refund and disability insurance": (
+        "md_amounts",
+        {TAX: 3175.13},
+        "MD",
+        withheld(3000),
+        [
+            adult(40, 12000, salt_refund_income=2400) | TWO | pay(80000),
+            MATE | dict(age=40, disability_benefits=1500),
+        ],
+        PAIR,
+    ),
+    "MD refund and a 401(k)": (
+        "md_amounts",
+        {TAX: 3175.13},
+        "MD",
+        withheld(3000),
+        [
+            adult(40, 12000, salt_refund_income=2400) | TWO | pay(80000),
+            MATE
+            | dict(age=40, traditional_401k_contributions=3500)
+            | dict(ira_active_participant=True)
+            | little(5000, 10, 50),
+        ],
+        PAIR,
+    ),
+    "MD blind child": (
+        "disability_kind",
+        {REFUND: 0},
+        "MD",
+        HOME,
+        [adult(bank_account_assets=10000) | pay(15000), CHILD | dict(is_blind=True)],
+        PARENT,
+    ),
+    "MA mother whom her son claims": (
+        "shared_rent",
+        {TAX: 2310},
+        "MA",
+        HOME,
+        [
+            adult(45, 12000) | pay(60000),
+            dict(age=70, relation="parent", social_security_retirement=15000) | PART_B,
+        ],
+        dict(parent_of=(("b", "a"),), dependent_of=(("b", "a"),)),
+    ),
+    "CO pupil of 19": (
+        "somebodys_child",
+        {REFUND: 166},
+        "CO",
+        HOME,
+        [
+            adult(45) | pay(50000),
+            dict(age=19, relation="child", schooling="public high school")
+            | little(9000, 15, 52),
+        ],
+        dict(parent_of=(("a", "b"),)),
+    ),
+    "disabled student with pay": (
+        "ssi_income",
+        {"ssi": 8238},
+        "TX",
+        HOME,
+        [
+            adult(50) | pay(60000),
+            dict(age=20, relation="child", meets_ssi_disability_criteria=True)
+            | STUDENT
+            | dict(schooling="college at least half time")
+            | little(8400, 10, 52),
+        ],
+        dict(parent_of=(("a", "b"),)),
+    ),
+    "student mother at a grandmother of 62": (
+        "students_food",
+        {"snap": 0},
+        "NM",
+        HOME,
+        [
+            adult(62, 37200) | pay(60000),
+            dict(age=27, relation="child", bank_account_assets=2000) | STUDENT,
+            CHILD | dict(relation="grandchild"),
+        ],
+        THREE | dict(dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "food benefits from October": (
+        "meals_through_medicaid",
+        {"reduced_price_school_meals": 0},
+        "KY",
+        HOME,
+        [
+            adult(30, 24000) | pay(32000),
+            CHILD | dict(pre_subsidy_childcare_expenses=3600),
+            dict(age=35, relation="partner") | pay(22000),
+        ],
+        PARENT,
+    ),
+    "grandchild whom nobody claims": (
+        "child_without_a_parent",
+        {"is_medicaid_eligible": 1},
+        "TX",
+        HOME,
+        [adult(50), CHILD | dict(relation="grandchild")],
+    ),
     # Texas pays the reduced price itself, and Kansas doesn't.
     "pupils and child support": (
         "meals_through_medicaid",
@@ -1520,6 +1648,16 @@ KEPT = {
         "CA",
         withheld(4000),
         [adult(45, 24000) | pay(90000), dict(age=40, relation="sibling") | pay(95000)],
+    ),
+    "MA parent with a student": (
+        "shared_rent",
+        "MA",
+        withheld(2500),
+        [
+            adult(45, 24000) | pay(60000),
+            dict(age=19, relation="child") | STUDENT,
+        ],
+        PARENT,
     ),
     "a family with cash aid": (
         "cash_aid_income",

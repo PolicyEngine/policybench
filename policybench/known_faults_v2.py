@@ -38,7 +38,8 @@ STATE_LINES = {
     # Form 40, Colorado's pension subtraction, and R.S. 47:44.1(B), where the engine
     # takes a blind person's exemption for granted. Ohio, South Carolina,
     # Vermont, Virginia and Wisconsin ask for more about the plan or the disability, and
-    # so do New Jersey (NJ-2440), New York, Iowa and Indiana.
+    # so do New Jersey (NJ-2440), New York, Iowa, Indiana and Arkansas, whose exemption
+    # is for employers' plans.
     "disability_benefits": tuple("AL AR CO IA IN LA NJ NY OH SC VA VT WI".split()),
     # Colorado's Disability Assistance Credit goes to whoever can't work and gets the
     # full benefit of any plan for it. ID Form 39R 20 takes off premiums.
@@ -75,7 +76,8 @@ STATE_LINES = {
     "charitable_cash_donations": ("VT",),
     # Utah's exemption from tax and Vermont's minimum tax, 32 V.S.A. 5822(a)(6). The
     # engine takes it off twice in Georgia and Delaware. In Maryland it gives half to
-    # each spouse and lacks the cut above $100,000, or $150,000 for couples.
+    # each spouse and lacks the extra subtraction above $100,000, or $150,000 for
+    # couples (Worksheet 13C).
     "us_govt_interest_person": ("DE", "GA", "MD", "UT", "VT"),
     "salt_refund_income": ("HI", "UT"),
     # MCL 206.30(8), ORC 5747.055, 61 Pa. Code 101.6 and Hawaii's N-11 13: only after
@@ -515,6 +517,12 @@ PENSIONS = (
     "financial_assistance",
 )
 SAVINGS = "bank_account_assets", "stock_assets", "bond_assets"
+# What comes off pay before income tax.
+BEFORE_TAX = (
+    "traditional_401k_contributions",
+    "pre_tax_health_insurance_premiums",
+    "health_savings_account_payroll_contributions",
+)
 # They cover few or no adults but the parents of children.
 FEW_ADULTS = "AL FL GA KS MS SC TN TX WY".split()
 SCHOOL = "high school"
@@ -678,11 +686,14 @@ def _ssi_income(h, sim):
             own = own or people[p]["meets_ssi_disability_criteria"]
             if p != person and not (own and row["age"] >= 18):
                 others.add(p)
-    # A brother or sister who has eight hours of class a week counts as a child until 22
-    # (20 CFR 416.1861), and the engine asks for full time.
-    if others and any(
-        18 <= row["age"] < 22 and row["schooling"] == "college at least half time"
-        for row in people.values()
+    # Somebody who has eight hours of class a week is a student until 22, as a brother
+    # or sister or with pay (20 CFR 416.1861, 416.1112(c)(3)). The engine asks for full
+    # time.
+    if any(
+        18 <= row["age"] < 22
+        and row["schooling"] == "college at least half time"
+        and (others or p in can_get)
+        for p, row in people.items()
     ):
         return True
     # What counted for SNAP or cash aid isn't counted again (20 CFR 416.1161(a)(2)-(3)).
@@ -839,6 +850,14 @@ def _all_tax(sim, year):
     return sum(sim.calculate(name, year) for name in names)
 
 
+def _owed(sim, year):
+    """The state's and the local income tax, one of which can be zero by itself."""
+    return sum(
+        sim.calculate(f"{place}_income_tax_before_refundable_credits", year)
+        for place in ("state", "local")
+    )
+
+
 def _with_sales_tax(h, sim, itemizes):
     """All tax of whoever itemizes with sales tax. Without tax withheld the engine
     deducts sales tax, and the state has nothing to add back."""
@@ -847,9 +866,10 @@ def _with_sales_tax(h, sim, itemizes):
     none = 0 * sim.calculate("state_withheld_income_tax", h.year)
     other.set_input("state_withheld_income_tax", h.year, none)
     tax = _all_tax(other, h.year)
-    if h.state in ("DC", "MD"):
-        # There the engine drops the sales tax. No rate is above 14 percent.
-        tax = tax - 0.14 * sim.calculate("state_and_local_sales_tax", h.year)
+    if h.state in ("DC", "MD", "VA"):
+        # There the engine drops the sales tax from the state's deductions. No rate is
+        # above 15 percent.
+        tax = tax - 0.15 * sim.calculate("state_and_local_sales_tax", h.year)
     return tax
 
 
@@ -860,12 +880,12 @@ def _deductions(h, sim):
     import numpy as np
 
     itemized = sim.calculate("itemized_taxable_income_deductions", h.year)
-    owes = sim.calculate("state_income_tax_before_refundable_credits", h.year)
+    owes = _owed(sim, h.year)
     choice = sim.calculate("tax_unit_itemizes", h.year)
-    # The most that the state's tax can fall. Its rate is below 14 percent, and Missouri
-    # adds what workers pay into Social Security and Medicare to the deductions.
+    # The most that this tax can fall. The rates are below 15 percent together, and
+    # Missouri also deducts what workers pay into Social Security and Medicare.
     wages = sim.calculate("adjusted_gross_income", h.year)
-    most = np.where(choice, owes, np.minimum(owes, 0.14 * (itemized + 0.08 * wages)))
+    most = np.where(choice, owes, np.minimum(owes, 0.15 * (itemized + 0.08 * wages)))
     with_it = sim.calculate("tax_liability_if_itemizing", h.year)
     without = sim.calculate("tax_liability_if_not_itemizing", h.year)
     if not ((itemized > 0) & (most > abs(with_it - without))).any():
@@ -882,16 +902,11 @@ def _deductions(h, sim):
 
 
 def _sales_tax(h, sim):
-    """Whether a home that itemizes may deduct sales tax. Most states take off income
+    """Whether a home that itemizes may deduct sales tax. Some states take off income
     tax only, and the engine takes what was withheld or chooses by the federal tax."""
-    sales, withheld, owes = (
-        sim.calculate(name, h.year)
-        for name in (
-            "state_and_local_sales_tax",
-            "state_withheld_income_tax",
-            "state_income_tax_before_refundable_credits",
-        )
-    )
+    sales = sim.calculate("state_and_local_sales_tax", h.year)
+    withheld = sim.calculate("state_withheld_income_tax", h.year)
+    owes = _owed(sim, h.year)
     some = sim.calculate("tax_unit_itemizes", h.year) & (sales > 0) & (owes > 0)
     if (some & (withheld < sales)).any():
         return True
@@ -922,7 +937,18 @@ def _child_without_a_parent(h, sim):
     follows Medicaid. The engine takes whoever claims the child for a parent."""
     people = person_facts(h)
     with_one = {child for _, child in h.parent_of}
-    return any(_child_age(people[p]) and p not in with_one for p, *_ in _claims(h))
+    claimed = {p for p, *_ in _claims(h)}
+    # Whoever raises a young relative without a claim may be a caretaker too.
+    kin = "grandchild", "sibling", "niece or nephew", "cousin"
+    return any(
+        p not in with_one
+        and (
+            _child_age(row)
+            if p in claimed
+            else row["age"] < 19 and row["relation"] in kin
+        )
+        for p, row in people.items()
+    )
 
 
 def _parents_apart(h, sim):
@@ -985,7 +1011,7 @@ def _somebodys_child(h, sim):
         with_one.add(h.people[0])
     credits = sim.calculate("eitc", h.year)
     # These have a credit of their own that starts at about 18.
-    if h.state in "CA IL MD ME NJ NM".split():
+    if h.state in "CA CO IL MD ME NJ NM".split():
         income = sim.calculate("adjusted_gross_income", h.year)
         credits = credits + ((income > 0) & (income < 35_000))
     return any(
@@ -1045,10 +1071,12 @@ def _meals_through_medicaid(h, sim):
         for kind in ("free", "reduced_price")
     )
     # Utah pays the reduced price of lunch only, so some get free lunch and cheaper
-    # breakfast.
+    # breakfast. SNAP that starts within the year makes meals free from then on only.
+    months = sim.calculate("school_meal_categorical_eligibility_months", h.year)
+    late = ((months > 0) & (months < 12)).any()
     return bool(
-        (lowest < 1.305 and (reduced or not free))
-        or (lowest < 1.855 and not free | reduced)
+        (lowest < 1.305 and (reduced or late or not free))
+        or (lowest < 1.855 and not reduced and (late or not free))
     )
 
 
@@ -1080,6 +1108,8 @@ def _students_food(h, sim):
     claimed = {p for p, *_ in _claims(h)}
     parents = {parent for parent, child in h.parent_of if people[child]["age"] < 12}
     pay = sum(row[n] for row in people.values() for n in (WAGES, *PROFITS))
+    pay -= sum(row["child_support_expense"] for row in people.values())
+    no_limit = any(row["age"] >= 60 or disabled(row) for row in people.values())
     return (
         min(row["age"] for row in people.values()) < 12
         and any(
@@ -1090,9 +1120,10 @@ def _students_food(h, sim):
             for p, row in people.items()
         )
         # No state's limit is above 200 percent of the poverty line, and homes with
-        # somebody old or disabled have none.
+        # somebody old or disabled have none (7 CFR 273.9(a)).
         and (
-            pay <= 2.1 * float(sim.calculate("spm_unit_fpg", h.year).max())
+            no_limit
+            or pay <= 2.1 * float(sim.calculate("spm_unit_fpg", h.year).max())
             or bool(sim.calculate("snap", h.year).any())
         )
     )
@@ -1284,6 +1315,7 @@ def _md_amounts(h, sim):
         "rental_income",
         "miscellaneous_income",
         "unemployment_compensation",
+        "disability_benefits",
     )
     care = sum(row["pre_subsidy_childcare_expenses"] for row in people.values())
     for pair in h.married_to:
@@ -1294,7 +1326,7 @@ def _md_amounts(h, sim):
         split += sum(max(0, row[n]) for row in rows for n in (*PROFITS, PARTNERS)) // 12
         # Maryland takes off Social Security and much of a pension.
         if split > 0 and any(
-            sum(row[n] for n in taxed) < 1200 + split
+            sum(row[n] for n in taxed) - sum(row[n] for n in BEFORE_TAX) < 1200 + split
             and _any([row], *taxed, *PENSIONS, *TAXABLE)
             for row in rows
         ):
@@ -1325,27 +1357,38 @@ def _shared_rent(h, sim):
     """Every adult pays a fair share of what the home costs, and a deduction or credit
     goes by what each one paid (such as line 14 of Massachusetts's Form 1). The engine
     takes whoever owes the rent for the only one who pays it. Equal shares are one
-    reading of the text, so a home stays only if they give the same answers."""
+    reading of the text, so a home stays only if they give the same answers. What a
+    claimed person pays then counts for nobody."""
     people = person_facts(h)
-    if len(units(h, "tax_unit")) < 2:
-        return False
+    claimed = {p for p, *_ in _claims(h)}
+    adults = [p for p, row in people.items() if row["age"] >= 18] or h.people
+    several = len(units(h, "tax_unit")) > 1
     # Colorado's rebate goes by who pays for the heat, too.
-    if h.state == "CO" and sim.calculate("co_ptc_rebate_eligible", h.year).any():
+    rebate = "co_ptc_rebate_eligible"
+    if several and h.state == "CO" and sim.calculate(rebate, h.year).any():
         return True
     rent = sum(row["pre_subsidy_rent"] for row in people.values())
-    if not rent:
+    if not rent or not (several or claimed & set(adults)):
         return False
-    adults = [p for p, row in people.items() if row["age"] >= 18] or h.people
-    shares = {("person", (p,), "pre_subsidy_rent"): rent / len(adults) for p in adults}
-    return _dollars_change(h, sim, _changed(h, sim, shares))
+    share = rent / len(adults)
+    shares = {
+        ("person", (p,), "pre_subsidy_rent"): 0 if p in claimed else share
+        for p in adults
+    }
+    other = _changed(h, sim, shares)
+    return any(
+        (abs(sim.calculate(name, h.year) - other.calculate(name, h.year)) > 0.5).any()
+        for name in (
+            "state_income_tax_before_refundable_credits",
+            "state_refundable_credits",
+        )
+    )
 
 
 def _nm_rebate(h, sim):
     # Whether pay that comes off before tax counts isn't clear (NMSA 7-2-2(L)).
-    names = "traditional_401k_contributions", "pre_tax_health_insurance_premiums"
-    names = *names, "health_savings_account_payroll_contributions"
     low = sim.calculate("adjusted_gross_income", h.year) < 36_000
-    return _has(h, *names) and bool(low.any())
+    return _has(h, *BEFORE_TAX) and bool(low.any())
 
 
 def _az_subtractions(h, sim):
@@ -1740,7 +1783,9 @@ def _disability_kind(h, sim):
         if limited and (h.state == "ID" or dependent):
             return True
         # Maryland's child credit takes the definition of its Education Article, 10-751.
-        if limited and h.state == "MD" and 6 <= row["age"] < 17:
+        # It has blindness too.
+        unable = limited or row["is_blind"]
+        if unable and h.state == "MD" and 6 <= row["age"] < 17:
             return True
     return False
 
