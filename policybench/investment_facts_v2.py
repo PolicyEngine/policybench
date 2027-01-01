@@ -186,9 +186,10 @@ ALWAYS = (
         some(PARTNER, COMPANY),
     ),
     Settled(
+        # Revenue Procedure 2019-38 asks for the hours of several years.
         "People who rent out property choose the tenants and set the rent. They have "
-        "hired others to run it, who worked on it for more than 250 hours in the year "
-        "and wrote down when. The property has books of its own.",
+        "hired others to run it, who work on it for more than 250 hours every year and "
+        "write down when. The property has books of its own.",
         about=some(RENT),
     ),
     # Homes that are left out. The engine leaves a farm's profit out of SNAP, and what

@@ -364,7 +364,7 @@ def test_what_makes_a_rental_a_business():
     shared = RENT | POWER | dict(household_rental_property_equity=90000)
     h = whole("TX", shared, dict(age=40, pre_subsidy_rent=7200, rental_income=9000))
     words = question_v2.text(h, {"a": "Ann"})
-    for fact in ("more than 250 hours", "wrote down when", "books of its own"):
+    for fact in ("250 hours every year", "write down when", "books of its own"):
         assert fact in words
 
 
