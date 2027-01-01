@@ -71,9 +71,10 @@ LINES = {
     "owns more than two percent.",
     WORKS: "{n} worked more than 500 hours in each listed partnership or corporation.",
     RENT: "{n} {result} renting out property.",
-    WAGES: "{n}'s share of the wages that this business paid to workers was {a}.",
-    PROPERTY: "{n}'s share of the original cost of this business's equipment and "
-    "buildings was {a}.",
+    WAGES: "{n}'s share of the wages that this business paid to its employees was {a}.",
+    # Counts for ten years or longer (26 U.S.C. 199A(b)(6)).
+    PROPERTY: "{n}'s share of what this business paid for its equipment and buildings, "
+    "without the land, was {a}. It bought all of them after 2017 and still uses them.",
     MISC: "{n} received {a} from {miscellaneous_income_source}, which had nothing to "
     "do with work.",
 }
@@ -186,10 +187,14 @@ ALWAYS = (
         some(PARTNER, COMPANY),
     ),
     Settled(
-        # Revenue Procedure 2019-38 asks for the hours of several years.
-        "People who rent out property choose the tenants and set the rent. They have "
-        "hired others to run it, who work on it for more than 250 hours every year and "
-        "write down when. The property has books of its own.",
+        # What Revenue Procedure 2019-38 asks for, in sections 3.03 and 3.05.
+        "People who rent out property rent it all year to another family as its home. "
+        "They choose the tenants, set the rent and pay the taxes, insurance and "
+        "repairs. They have hired others to run it, who spend more than 250 hours "
+        "every year finding tenants, collecting rent and making repairs, and keep a "
+        "log of each job with its date, its hours and who did it. The property has "
+        "books of its own. The owners' tax return includes the statement that treats "
+        "the rental as a business for the deduction on business income.",
         about=some(RENT),
     ),
     # Homes that are left out. The engine leaves a farm's profit out of SNAP, and what

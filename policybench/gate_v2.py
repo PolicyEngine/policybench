@@ -117,7 +117,6 @@ COVERED = {
         (
             "business_is_qualified",
             "business_is_sstb",
-            "partnership_s_corp_income_would_be_qualified",
             "self_employment_income_would_be_qualified",
             "sstb_self_employment_income_would_be_qualified",
         ),
@@ -125,8 +124,8 @@ COVERED = {
         "services don't qualify in full.",
     ),
     "rental_income_would_be_qualified": (
-        "The text gives the hours of work, the log and the separate books that make "
-        "a rental a business (Rev. Proc. 2019-38, section 3.03)."
+        "The text gives the hours, the log, the books, the statement and the tenants "
+        "that make a rental a business (Rev. Proc. 2019-38, sections 3.03 and 3.05)."
     ),
     **dict.fromkeys(
         ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
@@ -269,6 +268,10 @@ COVERED = {
 }
 
 
+# What a partnership pays somebody for work isn't business income (26 CFR
+# 1.199A-3(b)(2)(ii)(I)), and a partner's share of the profit is. The text doesn't say
+# which of them a partner got for work.
+FOR_WORK = ("partnership_self_employment_net_earnings",)
 # Settled as none, unless one of these facts has a value that starts so. Then the input
 # could mean something that the text doesn't say, and it's tried like the others.
 BUSINESS = (
@@ -288,6 +291,7 @@ REPORTED = (
     "nm_works_countable_non_liquid_resources",
 )
 UNLESS = {
+    "partnership_s_corp_income_would_be_qualified": (FOR_WORK, ""),
     **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
     # Only from April, and only for a month without the state's help for child care.
     "nd_tanf_work_child_care_expenses": ((CARE,), ""),

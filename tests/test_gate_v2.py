@@ -364,8 +364,35 @@ def test_what_makes_a_rental_a_business():
     shared = RENT | POWER | dict(household_rental_property_equity=90000)
     h = whole("TX", shared, dict(age=40, pre_subsidy_rent=7200, rental_income=9000))
     words = question_v2.text(h, {"a": "Ann"})
-    for fact in ("250 hours every year", "write down when", "books of its own"):
+    for fact in (
+        "to another family as its home",
+        "pay the taxes, insurance and repairs",
+        "more than 250 hours every year",
+        "a log of each job with its date, its hours and who did it",
+        "books of its own",
+        "treats the rental as a business",
+    ):
         assert fact in words
+    assert findings(h) == {}
+
+
+def test_what_counts_as_a_partners_property():
+    """It counts for at least ten years after the purchase (26 U.S.C. 199A(b)(6))."""
+    row = dict(partnership_income=275000, partnership_activity="printing")
+    row |= dict(age=40, pre_subsidy_rent=18000)
+    h = whole("TX", RENT | POWER, row | {"unadjusted_basis_qualified_property": 200000})
+    words = question_v2.text(h, {"a": "Ann"})
+    assert "was $200,000. It bought all of them after 2017 and still uses them" in words
+
+
+def test_what_a_partner_got_for_work():
+    """Pay for work isn't business income, and a share of the profit is."""
+    row = dict(partnership_income=57000, partnership_activity="construction")
+    row |= dict(partnership_self_employment_net_earnings=21000)
+    row |= dict(age=40, pre_subsidy_rent=12000, works_in_the_business=True)
+    h = whole("TX", RENT | POWER, JOB | row)
+    name = "partnership_s_corp_income_would_be_qualified"
+    assert {found for found, _, _ in findings(h)} == {name}
 
 
 @pytest.mark.parametrize(
