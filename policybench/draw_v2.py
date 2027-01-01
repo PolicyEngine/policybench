@@ -1,7 +1,9 @@
 """Turn survey rows into v2 records. Randomness comes from random.Random."""
 
 import json
+import math
 from collections import Counter, defaultdict
+from contextlib import suppress
 from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -36,6 +38,7 @@ REASONS = (
     "same survey home",
     "duplicate text",
     "engine error",
+    "unsaid input",
     "spm units",
     "not a citizen",
     "foster child",
@@ -56,7 +59,8 @@ REASONS = (
 
 
 BOUGHT = {"NOW_MRK": "marketplace", "NOW_DIR": "direct"}
-# How many steps the choice of homes may take. The real floors need a few hundred.
+# How many homes may change places before the choice gives up. The real floors mostly
+# need a few hundred at most, and sometimes a new order or two.
 STEPS = 20_000
 
 
@@ -246,25 +250,39 @@ RARE = {
     "chip": (range(19), 1.3, 4),
     "head_start": (range(3, 6), 0, 1.3),
     "reduced_price_school_meals": (range(5, 19), 1.3, 1.85),
+    # Here the person's own income counts, and the home's only in part.
+    "ssi": (range(130), 0, math.inf),
 }
+
+
+def _income(people):
+    return sum(
+        max(0, r.get(ALIASES.get(k, k), r.get(k, 0))) for r in people for k in INCOME
+    )
+
+
+def _may_get(q, row):
+    if q == "chip":
+        return all(row.get(k) != 1 for k in ("NOW_GRP", "NOW_OWNGRP", *BOUGHT))
+    if q == "ssi":
+        # The same signs as in _disability.
+        signs = "meets_ssi_disability_criteria", "is_blind", "SSI_VAL"
+        signs = *signs, "social_security_disability", "disability_benefits"
+        unable = any(row.get(k) for k in signs)
+        # About the full benefit for one person.
+        return (row["age"] >= 65 or unable) and _income([row]) < 12_000
+    return True
 
 
 def possible(rows):
     people = rows["person"]
-    income = sum(
-        max(0, r.get(ALIASES.get(k, k), r.get(k, 0))) for r in people for k in INCOME
-    )
     # HHS, January 2026. One guideline for all states for this first look.
-    ratio = income / (15_960 + 5_680 * (len(people) - 1))
-    plans = ("NOW_GRP", "NOW_OWNGRP", *BOUGHT)
+    ratio = _income(people) / (15_960 + 5_680 * (len(people) - 1))
     return {
         q
         for q, (ages, low, high) in RARE.items()
         if low <= ratio < high
-        and any(
-            r.get("age") in ages and (q != "chip" or all(r.get(k) != 1 for k in plans))
-            for r in people
-        )
+        and any(r.get("age") in ages and _may_get(q, r) for r in people)
     }
 
 
@@ -967,18 +985,29 @@ def names(h, rng):
 def choose(answers, floors, size, states, rng, extra=frozenset()):
     """Map home ID to state and question values. Return selected IDs.
 
-    Branch on the tightest unmet requirement. Homes with the same remaining
-    answers and state are interchangeable. Shuffle before grouping for fair
-    tie breaking and take the unused tail in that same random order.
+    One pass through the shuffled homes takes whatever helps a floor. If that isn't
+    enough, homes change places one by one: one with something that is short comes in,
+    and the one that is missed least goes. What is left over fills up in random order.
+    Extras only come in where the search finds no set without them.
     """
+    if extra:
+        others = {i: row for i, row in answers.items() if i not in extra}
+        with suppress(ValueError):
+            return choose(others, floors, size, states, rng)
     pool = sorted(answers)
     rng.shuffle(pool)
     pool.sort(key=extra.__contains__)
     if size < 0 or len(pool) < size:
         raise ValueError(f"size short by {abs(len(pool) - size)}")
+    floors = {q: n for q, n in floors.items() if n > 0}
     hits = {i: frozenset(q for q in floors if answers[i].get(q)) for i in pool}
     state = {i: answers[i]["state"] for i in pool}
-    best = None
+    there = Counter(q for i in pool for q in hits[i])
+    gaps = {q: n - min(size, there[q]) for q, n in floors.items()}
+    gaps["states"] = states - min(size, len(set(state.values())))
+    gap = max(gaps, key=gaps.get)
+    if gaps[gap] > 0:
+        raise ValueError(f"{gap} short by {gaps[gap]}")
 
     def finish(result):
         # A later home can cover a gap that an earlier extra filled, and so can one
@@ -1002,9 +1031,8 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
                     break
         return result if result == before else finish(result)
 
-    # A large national pool usually meets every floor in one pass through
-    # the shuffled homes. Only search for trade-offs if the size binds.
-    need = Counter({q: n for q, n in floors.items() if n > 0})
+    # A large national pool usually meets every floor in one pass.
+    need = Counter(floors)
     seen, picked = set(), []
     for i in pool:
         if len(picked) == size or (not need and len(seen) >= states):
@@ -1021,55 +1049,35 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
         used = set(picked)
         return finish(picked + [i for i in pool if i not in used][: size - len(picked)])
 
-    steps = 0
+    for step in range(STEPS):
+        if step % 1_000 == 0:  # A new order.
+            rng.shuffle(pool)
+            pool.sort(key=extra.__contains__)
+            result, others = pool[:size], pool[size:]
+            counts = Counter(q for i in result for q in hits[i])
+            homes = Counter(state[i] for i in result)
+        short = [q for q, n in floors.items() if counts[q] < n]
+        if short:
+            q = rng.choice(short)
+            helps = [i for i in others if q in hits[i]]
+        elif len(homes) < states:
+            helps = [i for i in others if state[i] not in homes]
+        else:
+            return finish(result)
+        # Extras only where no other home helps, and if that leads nowhere, like all.
+        last = extra if step < STEPS / 2 else ()
+        new = rng.choice([i for i in helps if i not in last] or helps)
 
-    def search(remaining, need, seen, slots):
-        nonlocal best, steps
-        steps += 1
-        if steps > STEPS:
-            raise ValueError("No set found that meets every floor. Use a larger pool.")
-        missing = max(0, states - len(seen))
-        if not need and not missing:
-            return remaining[:slots]
-        counts = Counter(q for i in remaining for q in hits[i] if q in need)
-        available = len({state[i] for i in remaining} - seen)
-        gaps = {q: n - min(slots, counts[q]) for q, n in need.items()}
-        if missing:
-            gaps["states"] = missing - min(slots, available)
-        gap = max(gaps, key=gaps.get)
-        if gaps[gap] > 0:
-            if best is None or gaps[gap] < best[1]:
-                best = gap, gaps[gap]
-            return None
-        candidates = [
-            i
-            for i in remaining
-            if (state[i] not in seen if gap == "states" else gap in hits[i])
-        ]
-        candidates.sort(
-            key=lambda i: (
-                i not in extra,
-                len(hits[i] & need.keys()) + int(missing > 0 and state[i] not in seen),
-            ),
-            reverse=True,
-        )
-        tried = set()
-        for i in candidates:
-            signature = (hits[i], state[i] if missing else None)
-            if signature in tried:
-                continue
-            tried.add(signature)
-            left = {
-                q: n - (q in hits[i]) for q, n in need.items() if n > (q in hits[i])
-            }
-            tail = search(
-                [j for j in remaining if j != i], left, seen | {state[i]}, slots - 1
-            )
-            if tail is not None:
-                return [i, *tail]
-        return None
+        def missed(i):
+            alone = homes[state[i]] == 1 and state[i] != state[new]
+            lost = sum(counts[q] + (q in hits[new]) <= floors[q] for q in hits[i])
+            return lost + (alone and len(homes) <= states), i not in last, rng.random()
 
-    result = search(pool, {q: v for q, v in floors.items() if v > 0}, set(), size)
-    if result is None:
-        raise ValueError(f"{best[0]} short by {best[1]}")
-    return finish(result)
+        old = min(result, key=missed)
+        result[result.index(old)] = new
+        others[others.index(new)] = old
+        counts.update(hits[new])
+        counts.subtract(hits[old])
+        homes.update([state[new]])
+        homes -= Counter([state[old]])
+    raise ValueError("No set found that meets every floor. Use a larger pool.")

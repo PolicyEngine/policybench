@@ -34,7 +34,8 @@ TABLE = (
 )
 # From the states' own lists for 2025 or 2026: Alabama's Schedule OC, Ohio's Schedule of
 # Credits, New Mexico's PIT-CR, Oklahoma's Schedule 511-C, Michigan's MI-1040 lines 18
-# and 19, Kentucky's Form 740 line 31. North Dakota and New Hampshire have none. The
+# and 19, Kentucky's Form 740 line 31, Mississippi's Form 80-105 line 26, for the tax
+# that a partnership or corporation paid. North Dakota and New Hampshire have none. The
 # real homes are drawn only after a second look at every state's list.
 LISTED = (
     "The engine doesn't work these out. Each one on the state's list needs a cost, a "
@@ -44,6 +45,9 @@ STATUS = "The text gives nobody this status, and what isn't written isn't the ca
 AT_HOME = "Everybody lives in the home all year, and no home is a facility."
 RECIPIENT = (
     "known_faults_v2 leaves out homes where a recipient of cash aid has other rules."
+)
+CARE_IS_PAID = (
+    "The text says what each child's care cost, and that nobody helps to pay for it."
 )
 YEARLY = "Without an entry for a month the engine takes the fact for the year."
 COVERED = {
@@ -81,10 +85,32 @@ COVERED = {
         (
             "fl_tca_has_verified_pregnancy_work_restriction",
             "is_deaf",
+            "is_deceased",
             "is_migratory_child",
             "is_runaway_child",
+            "oh_has_taken_oh_lump_sum_credits",
+            # For a child who left a hospital or a home with less SSI.
+            "ssi_resource_deeming_waiver",
         ),
         STATUS,
+    ),
+    **dict.fromkeys(
+        ("separate_filer_itemizes", "separate_filer_spouse_exemption_eligible"),
+        "Spouses file together, and nobody has one outside the home.",
+    ),
+    # These only set what a state pays for a child's care, or a fee that it allows.
+    **dict.fromkeys(
+        (
+            "childcare_attending_days_per_month",
+            "childcare_days_per_week",
+            "childcare_hours_per_day",
+            "co_ccap_aggregate_childcare_for_eligible_children",
+            "co_ccap_child_has_authorized_care",
+            "co_quality_rating_of_child_care_facility",
+            "tx_ccs_care_schedule",
+            "tx_ccs_provider_full_day_charge",
+        ),
+        CARE_IS_PAID,
     ),
     **dict.fromkeys(
         ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
@@ -120,6 +146,8 @@ COVERED = {
             "sd_ssp_care_partial_month_days",
             "sd_ssp_care_single_entry",
             "va_ag_allowable_income_exclusions",
+            "va_ag_certified",
+            "va_ag_facility_rate",
             "va_ag_is_joint_initial_month",
             "va_ag_partial_month_days",
         ),
@@ -131,6 +159,7 @@ COVERED = {
             "al_refundable_credits",
             "ky_refundable_credits",
             "mi_non_refundable_credits",
+            "ms_refundable_credits",
             "nd_refundable_credits",
             "nh_refundable_credits",
             "nj_non_refundable_credits",
@@ -142,6 +171,7 @@ COVERED = {
     ),
     **dict.fromkeys(
         (
+            "after_school_expenses",
             "al_other_federal_payment_credits",
             "az_charitable_credit_contributions_paid_after_year_end",
             "az_families_tax_rebate_subtraction_reported",
@@ -159,8 +189,10 @@ COVERED = {
             "military_basic_pay",
             "mn_personal_property_taxes",
             "non_public_school_tuition",
+            "ny_safety_net_assistance_received",
             "oh_owf_verified_private_adult_care",
             "savers_credit_relevant_able_distributions",
+            "ssi_resource_deeming_excluded_military_resources",
             "va_529_plan_carryforward",
             "va_national_guard_pay",
             "va_utility_interconnect_upgrade_expenses",
@@ -244,6 +276,14 @@ UNLESS = {
     # Only from April, and only for a month without the state's help for child care.
     "nd_tanf_work_child_care_expenses": ((CARE,), ""),
     "cost_of_attending_college": (("schooling",), "college"),
+    # A credit for money given to foster care charities that the state approved.
+    "ms_charitable_contributions_to_qualifying_foster_care_organizations": (
+        ("charitable_cash_donations",),
+        "",
+    ),
+    # The text calls a stepchild that, and everybody else's parents are their own.
+    "mo_tanf_parent_1_is_biological_or_adoptive": (("relation",), "stepchild"),
+    "mo_tanf_parent_2_is_biological_or_adoptive": (("relation",), "stepchild"),
     "net_premium_tax_credit": (("coverage",), "marketplace"),
     # Renting out property of one's own is no business there (Adm. Code 11-502(d)).
     "nyc_unincorporated_business_credit": (BUSINESS, ""),
@@ -466,7 +506,10 @@ def others(v):
         if v.unit == "/1":
             return (0, 0.25, 0.75, 1)
         if v.name == "head_start_compulsory_school_age":
-            return (4, 5, 7)
+            # No state requires school before the age of five, except of children in
+            # Iowa's state preschool, and the text puts nobody in one (National Center
+            # for Education Statistics, State Education Practices, table 5.1).
+            return (5, 7)
         if v.unit not in (None, "currency-USD"):
             return (1, 3)
         # What somebody owns is one amount, also where it's asked by the month.
@@ -636,14 +679,24 @@ def covered(h, name) -> bool:
     if (name, h.state) in (
         ("in_out_of_home_care_facility", "CA"),
         ("mi_ssp_living_arrangement", "MI"),
+        ("mo_tanf_is_non_parent_caretaker", "MO"),
     ):
-        # The state adds more, or less, to the SSI of a child whom another takes in.
+        # The state adds more, or less, to the SSI of a child whom another takes in, or
+        # has other rules of cash aid for whoever does that.
         minors = {
             who[0]
             for (_, who, key), fact in h.facts.items()
-            if key == "age" and fact.value < 18
+            if key == "age" and fact.value < 19
         }
-        return minors <= {child for _, child in h.parent_of}
+        # Whom the text calls a stepchild is that of the first person.
+        step = {
+            (h.people[0], who[0])
+            for (_, who, key), fact in h.facts.items()
+            if key == "relation" and fact.value == "stepchild"
+        }
+        return minors <= {child for _, child in set(h.parent_of) - step}
+    if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
+        return True  # Counts only beyond what the text gives for each child.
     if name in UNLESS:
         facts, start = UNLESS[name]
         return not any(
@@ -657,12 +710,6 @@ def unsaid(h, names):
     """The moves by inputs that the text leaves open. A home with any can't be used."""
     found, untried = moves(h, names)
     for name in untried:
-        if name in UNTRIED or name in LATE:
-            continue
-        # Texas pays no more than the care costs.
-        schedules = ("childcare_attending_days_per_month", "tx_ccs_care_schedule")
-        care = any(f.value for (_, _, key), f in h.facts.items() if key == CARE)
-        if h.state == "TX" and not care and name in schedules:
-            continue
-        found.append(Move(Trial(name, "", None), {}))
+        if name not in UNTRIED and name not in LATE:
+            found.append(Move(Trial(name, "", None), {}))
     return [m for m in found if not covered(h, m.trial.name)]

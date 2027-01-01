@@ -205,7 +205,12 @@ ALWAYS = (
             dependent_care_employer_benefits=0.0,
             dependent_care_employer_benefits_forfeited_or_carried_forward=0.0,
         )
-        | {("spm_unit", "child_care_subsidies"): 0.0},
+        | {
+            ("spm_unit", "child_care_subsidies"): 0.0,
+            # What a provider in Colorado's program may not charge, and the engine
+            # takes it off every bill.
+            ("spm_unit", "regular_child_care_charges_providers_absorb"): 0.0,
+        },
         some(CARE),
     ),
     Settled(
