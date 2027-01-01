@@ -534,3 +534,11 @@ def test_hours_in_a_month():
     assert more_tanf - tanf == pytest.approx(12 * 100)
     # SNAP falls by 30 percent of the cash aid.
     assert snap - less_snap == pytest.approx(12 * 30, abs=12)
+
+
+@pytest.mark.parametrize("age, said", [(17, False), (18, True)])
+def test_a_home_with_more_grown_people_is_one_economic_unit(age, said):
+    adult = dict(age=45, employment_income=30000, pre_subsidy_rent=7200) | JOB
+    h = whole("TX", RENT | POWER, adult, dict(age=age, relation="child"), **PARENT)
+    names = {p: NAMES[p] for p in h.people}
+    assert ("one economic unit" in text(h, names)) == said
