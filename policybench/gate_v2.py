@@ -510,8 +510,9 @@ def others(v):
         if v.unit == "/1":
             return (0, 0.25, 0.75, 1)
         if v.name == "head_start_compulsory_school_age":
-            # No state requires school before the age of five (National Center for
-            # Education Statistics, State Education Practices, table 5.1).
+            # No state requires school before the age of five, except of children in
+            # Iowa's state preschool, and the text puts nobody in one (National Center
+            # for Education Statistics, State Education Practices, table 5.1).
             return (5, 7)
         if v.unit not in (None, "currency-USD"):
             return (1, 3)
@@ -691,7 +692,13 @@ def covered(h, name) -> bool:
             for (_, who, key), fact in h.facts.items()
             if key == "age" and fact.value < 19
         }
-        return minors <= {child for _, child in h.parent_of}
+        # Whom the text calls a stepchild is that of the first person.
+        step = {
+            (h.people[0], who[0])
+            for (_, who, key), fact in h.facts.items()
+            if key == "relation" and fact.value == "stepchild"
+        }
+        return minors <= {child for _, child in set(h.parent_of) - step}
     if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
         return True  # Counts only beyond what the text gives for each child.
     if name in UNLESS:

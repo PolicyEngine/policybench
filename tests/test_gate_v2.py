@@ -257,6 +257,26 @@ def test_nothing_unsaid_about_child_care(monkeypatch, state, place, pay):
     assert findings(h) == {}
 
 
+def test_colorado_takes_nothing_off_a_high_bill(monkeypatch):
+    """A provider in the state's program can't charge more than the county's rate. This
+    family isn't in it, and SNAP takes off all that it pays."""
+    from policyengine_us import Simulation
+
+    pueblo = "08101", "62000", "81003"
+    h = poor_family(monkeypatch, "CO", pueblo, 24000, 24000)
+
+    def paid(home):
+        sim = Simulation(situation=home, tax_benefit_system=gate_v2.published_system())
+        return sim.calculate("childcare_expenses", 2026)[0]
+
+    home = gate_v2._home(h)
+    assert paid(home) == 24000
+    for unit in home["spm_units"].values():
+        del unit["regular_child_care_charges_providers_absorb"]
+    assert paid(home) < 24000
+    assert findings(h) == {}
+
+
 def test_ohio_counts_what_care_costs(monkeypatch):
     from policyengine_us import Simulation
 
@@ -350,12 +370,19 @@ def test_a_child_with_another_relative(state, name):
         ("person", (p,), "age"): Fact(n, "assumed") for p, n in (("a", 62), ("b", 9))
     }
 
-    def home(state, *pairs):
-        people = ("a", "b")
-        return household_facts_v2.Household("x", state, 2026, people, ages, pairs)
+    def home(state, *pairs, **relation):
+        facts = ages | {
+            ("person", (p,), "relation"): Fact(r, "assumed")
+            for p, r in relation.items()
+        }
+        people = "a", "b", "c"
+        return household_facts_v2.Household("x", state, 2026, people, facts, pairs)
 
     assert not gate_v2.covered(home(state), name)
     assert gate_v2.covered(home(state, ("a", "b")), name)
+    # A stepfather isn't the child's parent, and a mother beside him is.
+    assert not gate_v2.covered(home(state, ("a", "b"), b="stepchild"), name)
+    assert gate_v2.covered(home(state, ("a", "b"), ("c", "b"), b="stepchild"), name)
     assert gate_v2.covered(home("TX"), name)
 
 

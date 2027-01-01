@@ -59,8 +59,8 @@ REASONS = (
 
 
 BOUGHT = {"NOW_MRK": "marketplace", "NOW_DIR": "direct"}
-# How many homes may change places before the choice gives up. The real floors need
-# less than a hundred.
+# How many homes may change places before the choice gives up. The real floors mostly
+# need a few hundred at most, and sometimes a new order or two.
 STEPS = 20_000
 
 
@@ -265,7 +265,10 @@ def _may_get(q, row):
     if q == "chip":
         return all(row.get(k) != 1 for k in ("NOW_GRP", "NOW_OWNGRP", *BOUGHT))
     if q == "ssi":
-        unable = row.get("meets_ssi_disability_criteria") or row.get("is_blind")
+        # The same signs as in _disability.
+        signs = "meets_ssi_disability_criteria", "is_blind", "SSI_VAL"
+        signs = *signs, "social_security_disability", "disability_benefits"
+        unable = any(row.get(k) for k in signs)
         # About the full benefit for one person.
         return (row["age"] >= 65 or unable) and _income([row]) < 12_000
     return True
@@ -1061,10 +1064,9 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
             helps = [i for i in others if state[i] not in homes]
         else:
             return finish(result)
-        # Extras only where they are needed, and if that leads nowhere, like all others.
+        # Extras only where no other home helps, and if that leads nowhere, like all.
         last = extra if step < STEPS / 2 else ()
-        plain = [i for i in helps if i not in last]
-        new = rng.choice(plain if plain and rng.random() < 0.9 else helps)
+        new = rng.choice([i for i in helps if i not in last] or helps)
 
         def missed(i):
             alone = homes[state[i]] == 1 and state[i] != state[new]

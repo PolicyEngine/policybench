@@ -630,7 +630,7 @@ def test_a_small_set_with_real_floors():
         pool = {
             i: {"state": rng.randrange(50)}
             | {q: rng.randrange(100) < often.get(q, 5) for q in floors}
-            for i in range(700)
+            for i in range(400)
         }
         picked = choose(pool, floors, 60, real["states"], rng)
         assert len(set(picked)) == 60
@@ -1036,6 +1036,8 @@ def test_homes_that_the_gate_refuses(tmp_path, monkeypatch):
     chosen = {int(home["id"]) for key in (public, secret) for home in key["homes"]}
     assert chosen == {2, 4, 6, 8}
     assert sum(k["manifest"]["left_out"]["unsaid input"] for k in (public, secret)) > 0
+    for path in (tmp_path / "public").iterdir():
+        assert "block_geoid" not in path.read_text()
 
 
 def test_same_but_for_the_names(monkeypatch):
@@ -1491,6 +1493,9 @@ def test_rare_bounds(benefit, young, old, low, high):
         (dict(age=64), 0, False),
         (dict(age=9, meets_ssi_disability_criteria=True), 0, True),
         (dict(age=30, is_blind=True), 0, True),
+        (dict(age=30, SSI_VAL=9000), 0, True),
+        (dict(age=30, social_security_disability=9000), 0, True),
+        (dict(age=30, social_security_disability=9000), 9000, False),
     ],
 )
 def test_rare_ssi(facts, pay, fits):
