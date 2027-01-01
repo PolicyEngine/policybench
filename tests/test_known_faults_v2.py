@@ -3,6 +3,7 @@
 import re
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2275,6 +2276,20 @@ def test_the_first_person_as_somebodys_child(first, relation, other, wrong):
 GRANDMOTHER = dict(parent_of=(("a", "b"), ("b", "c")))
 
 
+LIMITED = dict(is_disabled=True)
+
+
+def couple(state, first, second):
+    married = dict(marital_history="married")
+    return whole(
+        state,
+        RENT | POWER,
+        dict(pre_subsidy_rent=7200) | first | married,
+        dict(relation="spouse") | second | married,
+        married_to=(("a", "b"),),
+    )
+
+
 def three(state, claimer, *incomes, child=PUPIL, **mother):
     """A grandmother, her daughter and the daughter's child."""
     first, second = (
@@ -2307,10 +2322,58 @@ def test_a_claim_beside_a_parent(claimer, incomes, wrong):
     assert hit("claim_beside_a_parent", h, sim) == wrong
 
 
+@pytest.mark.parametrize("income, wrong", [(0, False), (9000, True)])
+def test_a_partners_claim(income, wrong):
+    """Whoever is no kin can claim the child only of a parent who files no return."""
+    h = whole(
+        "TX",
+        RENT | POWER,
+        dict(age=35, pre_subsidy_rent=7200, employment_income=60000) | JOB,
+        dict(age=34, relation="partner", employment_income=income)
+        | (JOB if income else {}),
+        PUPIL | dict(relation="unrelated"),
+        parent_of=(("b", "c"),),
+        dependent_of=(("c", "a"),),
+    )
+    sim = SimpleNamespace(calculate=lambda *_: np.array([60000, income]))
+    assert hit("claim_beside_a_parent", h, sim) == wrong
+
+
 def test_parents_apart():
-    assert hits("parents_apart", three("TN", "a", 40000, 20000))
-    assert not hits("parents_apart", three("TN", "b", 40000, 20000))
-    assert not hits("parents_apart", three("OH", "a", 40000, 20000))
+    assert hit("parents_apart", three("TN", "a", 40000, 20000), None)
+    assert not hit("parents_apart", three("TN", "b", 40000, 20000), None)
+    assert not hit("parents_apart", three("OH", "a", 40000, 20000), None)
+    # Somebody claims mother and child.
+    for state, wrong in (("TN", True), ("OH", False)):
+        h = three(state, "a", 40000, 0)
+        h = replace(h, dependent_of=(("b", "a"), ("c", "a")))
+        assert hit("parents_apart", h, None) == wrong
+    # Whoever has Medicare can't be in the group for adults.
+    pay = dict(social_security_disability=15000)
+    pay |= dict(months_receiving_social_security_disability=36)
+    mother = PERMANENT | pay | dict(medicare_part_b_premium=0)
+    assert hit("parents_apart", three("OH", "a", 40000, 0, **mother), None)
+    assert not hit("parents_apart", three("OH", "b", 40000, 0, **mother), None)
+
+
+@pytest.mark.parametrize("state", ["CA", "MD"])
+@pytest.mark.parametrize(
+    "age, income, wrong",
+    [(18, 9000, True), (18, 0, False), (18, 35000, False), (30, 9000, False)],
+)
+def test_a_states_credit_for_somebodys_child(state, age, income, wrong):
+    h = family(state, "child", age, own=True, claimed=False)
+    amounts = dict(eitc=[0, 0], adjusted_gross_income=[50000, income])
+    sim = SimpleNamespace(calculate=lambda name, _: np.array(amounts[name]))
+    assert hit("somebodys_child", h, sim) == wrong
+
+
+@pytest.mark.parametrize("facts, wrong", [(PERMANENT, False), (LIMITED, True)])
+def test_a_grown_child_with_a_condition(monkeypatch, facts, wrong):
+    monkeypatch.setitem(PLACES, "KY", ("21111", "48006", "40202"))
+    assert hits("claimed_relatives", family("KY", "child", 30, own=True, **facts)) == (
+        wrong
+    )
 
 
 @pytest.mark.parametrize(
@@ -2321,6 +2384,9 @@ def test_parents_apart():
         (1.31, 0, 1, False),
         (1.85, 0, 0, True),
         (1.86, 0, 0, False),
+        # Utah pays for lunch, and breakfast costs the reduced price.
+        (1.30, 1, 1, True),
+        (1.31, 1, 1, False),
     ],
 )
 def test_meals_through_medicaid(level, free, reduced, wrong):
@@ -2356,10 +2422,15 @@ def test_a_students_food():
     for hours, wrong in ((19, True), (20, False)):
         work = dict(weekly_hours_worked=hours, weeks_worked=52)
         h = three("TX", "b", 20000, 9000, **student | work)
-        assert hit("students_food", h, Amounts(dict(snap=9))) == wrong
-    assert not hit("students_food", h, Amounts({}))
+        assert hit("students_food", h, Amounts(dict(spm_unit_fpg=14000))) == wrong
+    # The engine's own zero can be wrong, but not with twice the pay of the limit.
+    h = three("TX", "b", 20000, 9000, **student | dict(weekly_hours_worked=9))
+    for line, wrong in ((13810, True), (13800, False)):
+        assert hit("students_food", h, Amounts(dict(spm_unit_fpg=line))) == wrong
     alone = renter("TX", 0, PUPIL, **student)
-    assert not hit("students_food", alone, Amounts(dict(snap=9)))
+    brother = renter("TX", 0, PUPIL, dict(age=19, relation="child") | student)
+    for h in (alone, brother):
+        assert not hit("students_food", h, Amounts(dict(spm_unit_fpg=14000)))
 
 
 def test_a_disabled_widow():
@@ -2381,10 +2452,13 @@ def test_a_disabled_widow():
         (dict(tax_unit_itemizes=False), False),
         (dict(state_income_tax_before_refundable_credits=0), False),
         (dict(state_and_local_sales_tax=0), False),
+        (dict(state_withheld_income_tax=31400, real_estate_taxes=9000), False),
+        (dict(state_withheld_income_tax=31500, real_estate_taxes=9000), True),
     ],
 )
 def test_sales_tax_choice(amounts, wrong):
     usual = dict(tax_unit_itemizes=True, state_and_local_sales_tax=1000)
+    usual |= dict(salt_cap=40400)
     usual |= dict(state_income_tax_before_refundable_credits=900)
     sim = Amounts(usual | amounts)
     assert hit("sales_tax_choice", renter("NE", 60000), sim) == wrong
@@ -2413,6 +2487,18 @@ def test_deductions_choice(monkeypatch, federal, state, wrong):
     assert len(chosen) == 1
 
 
+@pytest.mark.parametrize("more, wrong", [(139, True), (141, False)])
+def test_deductions_with_sales_tax(monkeypatch, more, wrong):
+    """The state's tax after itemizing may lack up to 14 percent of the sales tax."""
+    usual = dict(itemized_taxable_income_deductions=9000, tax_unit_itemizes=False)
+    usual |= dict(state_income_tax_before_refundable_credits=900)
+    usual |= dict(state_and_local_sales_tax=1000, income_tax=900)
+    now, then = Amounts(usual), Amounts(dict(income_tax=900 + more))
+    now.tax_benefit_system, then.set_input = None, lambda *_: None
+    monkeypatch.setattr(known_faults_v2, "_simulation", lambda *_: then)
+    assert hit("deductions_choice", renter("NE", 60000), now) == wrong
+
+
 def test_more_states_with_limits(state_places, more_places):
     for cost, wrong in ((3000, False), (3001, True)):
         care = dict(pre_subsidy_childcare_expenses=cost, cdcc_relevant_expenses=3000)
@@ -2422,6 +2508,16 @@ def test_more_states_with_limits(state_places, more_places):
     for age, wrong in ((80, False), (81, True)):
         fund = SENIOR | dict(age=age, non_sch_d_capital_gains=900, stock_assets=9000)
         assert hits("mi_investments", renter("MI", 0, **fund)) == wrong
+    # A couple has one limit, whoever of them has the income.
+    for age, wrong in ((80, False), (81, True)):
+        fund = dict(non_sch_d_capital_gains=900, stock_assets=9000)
+        h = couple("MI", SENIOR | dict(age=age), SENIOR | dict(age=79) | fund)
+        assert hits("mi_investments", h) == wrong
+    for loss, wrong in ((-900, True), (0, False)):
+        gain = dict(age=35, long_term_capital_gains=9000, stock_assets=90000)
+        other = dict(age=35, short_term_capital_gains=loss, stock_assets=9000)
+        h = couple("AZ", gain | dict(employment_income=60000) | JOB, other)
+        assert hits("az_subtractions", h, Amounts({})) == wrong
     for pension, wrong in ((1499, True), (1500, False)):
         facts = SENIOR | dict(taxable_private_pension_income=pension)
         assert hits("ar_retired", renter("AR", 0, **facts)) == wrong
@@ -2437,6 +2533,27 @@ def test_more_states_with_limits(state_places, more_places):
         )
         monkey = renter("OH", 9000, PUPIL)
         assert known_faults_v2._nc_children(monkey, sim) == wrong
+
+
+@pytest.mark.parametrize(
+    "first, second, wrong",
+    [
+        (dict(salt_refund_income=2400), {}, False),
+        ({}, dict(salt_refund_income=2400), True),
+        (dict(salt_refund_income=2400), dict(workers_compensation=12000), False),
+        (dict(salt_refund_income=2400), JOB | dict(employment_income=3599), True),
+        (dict(salt_refund_income=2400), JOB | dict(employment_income=3600), False),
+        (dict(salt_refund_income=900), dict(taxable_private_pension_income=90), True),
+        ({}, JOB | dict(employment_income=900), False),
+        (CARPENTER, JOB | dict(employment_income=1449), True),
+        (CARPENTER, JOB | dict(employment_income=1450), False),
+    ],
+)
+def test_md_amounts(first, second, wrong):
+    """Below $1,200 and what the engine splits, it can take the wrong spouse's money."""
+    worker = dict(age=40, employment_income=80000) | JOB
+    h = couple("MD", worker | first, dict(age=40) | second)
+    assert hits("md_amounts", h, Amounts({})) == wrong
 
 
 @pytest.mark.parametrize("credit, wrong", [(0, True), (900, False)])
@@ -2458,3 +2575,30 @@ def test_mi_homestead(monkeypatch, credit, wrong):
             del facts["medicare_part_b_premium"]
         sim = Amounts(dict(mi_household_resources=resources))
         assert hits("mi_homestead", renter("MI", 0, **facts), sim) == hit
+
+
+def test_shared_rent(monkeypatch, state_places):
+    """The rent is shared out among the adults, and an answer that moves is in doubt."""
+    seen = []
+
+    def changed(h, sim, facts):
+        seen.append({key[1][0]: value for key, value in facts.items()})
+        return "the other"
+
+    monkeypatch.setattr(known_faults_v2, "_changed", changed)
+    monkeypatch.setattr(known_faults_v2, "_dollars_change", lambda *_: True)
+    h = family("MI", "sibling", 40, claimed=False)
+    assert hits("shared_rent", h, None)
+    assert seen == [{"a": 3600, "b": 3600}]
+    # One return has all of the rent.
+    assert not hits("shared_rent", family("MI", "sibling", 40), None)
+    monkeypatch.setattr(known_faults_v2, "_dollars_change", lambda *_: False)
+    assert not hits("shared_rent", h, None)
+
+
+def test_cash_aid_beside_ssi():
+    """Whoever gets SSI is no part of the family that gets cash aid."""
+    h = renter("OH", 0, PUPIL, PERMANENT | dict(age=10, relation="child"))
+    for ssi, wrong in ((9, True), (0, False)):
+        amounts = dict(tanf=9, ssi=ssi)
+        assert hit("cash_aid_income", h, Amounts(amounts)) == wrong

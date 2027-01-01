@@ -1,8 +1,8 @@
 """Homes for which the pinned engine gives a wrong answer, or one of several right ones.
 
-Each row names the rule that leaves the home out and the engine's amounts. When an
-amount changes with a newer engine, look whether the fault is repaired and the rule can
-go.
+Each row names the rule that leaves the home out and, for most, the engine's amounts.
+When an amount changes with a newer engine, look whether the fault is repaired and the
+rule can go.
 """
 
 import pytest
@@ -35,12 +35,14 @@ PLACE = {
     "HI": ("15003", "71550", "96813"),
     "IA": ("19153", "21000", "50309"),
     "ID": ("16001", "08830", "83702"),
+    "IL": ("17031", "14000", "60601"),
     "IN": ("18097", "36003", "46204"),
     "KS": ("20177", "71000", "66603"),
     "KY": ("21111", "48006", "40202"),
     "LA": ("22071", "55000", "70112"),
     "MA": ("25025", "07000", "02108"),
     "MD": ("24510", "04000", "21201"),
+    "ME": ("23005", "60545", "04101"),
     "MI": ("26163", "22000", "48201"),
     "MO": ("29019", "15670", "65201"),
     "MS": ("28049", "36000", "39201"),
@@ -89,6 +91,14 @@ THREE = dict(parent_of=(("a", "b"), ("b", "c")))
 PARTNERS = dict(parent_of=(("a", "c"), ("b", "c")), dependent_of=(("c", "a"),))
 
 
+INSURED = CANT_WORK | dict(
+    social_security_disability=8000,
+    months_receiving_social_security_disability=36,
+    **PART_B,
+)
+PARTNERSHIP = dict(partnership_activity="printing")
+
+
 def loan(owed, paid, **more):
     return (
         POWER
@@ -135,6 +145,13 @@ def adult(age=35, rent=7200, *more, **facts):
 
 
 CHOICE = "deductions_choice"
+AT_HIS_MOTHERS = (
+    [
+        adult(45, 14400) | pay(90000),
+        dict(age=70, relation="parent", social_security_retirement=15000) | PART_B,
+    ],
+    dict(parent_of=(("b", "a"),)),
+)
 LINE = "state_line"
 # The rule, the engine's amounts, the state, the shared facts, the people and the links.
 HOMES = {
@@ -814,7 +831,7 @@ HOMES = {
         ],
     ),
     "CO mother with a son": (
-        "shared_rebate",
+        "shared_rent",
         {REFUND: 0},
         "CO",
         OWN,
@@ -1071,10 +1088,278 @@ HOMES = {
         ],
         THREE | dict(dependent_of=(("c", "a"),)),
     ),
+    "mother and a child with SSI": (
+        "cash_aid_income",
+        {"tanf": 7680},
+        "OH",
+        HOME,
+        [adult(30), CHILD | CANT_WORK, CHILD | dict(age=10)],
+        dict(parent_of=(("a", "b"), ("a", "c")), dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "father with SSI": (
+        "cash_aid_income",
+        {"tanf": 0},
+        "OH",
+        HOME,
+        [adult(45) | TWO | INSURED, MATE | dict(age=40), CHILD],
+        PAIR | PARTNERS,
+    ),
+    "SSI beside SNAP and a second condition": (
+        "ssi_income",
+        {"ssi": 9384},
+        "TX",
+        HOME,
+        [
+            adult(45, is_disabled=True) | TWO | pay(24000),
+            MATE | dict(age=45) | CANT_WORK,
+            CHILD,
+        ],
+        PAIR | PARTNERS,
+    ),
+    "SSI beside an older father's pay": (
+        "ssi_income",
+        {},
+        "TX",
+        HOME,
+        [adult(66) | PART_B | pay(30000), CHILD | CANT_WORK, CHILD],
+        dict(parent_of=(("a", "b"), ("a", "c")), dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "SSI beside a brother at college": (
+        "ssi_income",
+        {"ssi": 606},
+        "TX",
+        HOME,
+        [
+            adult(45) | pay(48000),
+            CHILD | CANT_WORK,
+            dict(age=19, relation="child")
+            | STUDENT
+            | dict(schooling="college at least half time"),
+        ],
+        dict(parent_of=(("a", "b"), ("a", "c")), dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "student mother whom her sister claims": (
+        "students_food",
+        {"snap": 0},
+        "OK",
+        HOME,
+        [
+            adult(30) | pay(29000),
+            dict(age=28, relation="sibling", bank_account_assets=1500) | STUDENT,
+            CHILD | dict(relation="niece or nephew"),
+        ],
+        dict(parent_of=(("b", "c"),), dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "mother whom her partner claims": (
+        "parents_apart",
+        {"is_medicaid_eligible": 0},
+        "TX",
+        HOME,
+        [adult() | pay(40000), dict(age=34, relation="partner"), CHILD],
+        dict(parent_of=(("a", "c"), ("b", "c")), dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "father of 67": (
+        "parents_apart",
+        {},
+        "OH",
+        HOME,
+        [
+            adult(45) | pay(45000),
+            dict(age=67, relation="partner", social_security_retirement=14000) | PART_B,
+            CHILD,
+        ],
+        PARTNERS,
+    ),
+    "mother with Medicare": (
+        "parents_apart",
+        {},
+        "OH",
+        HOME,
+        [
+            adult(40) | pay(40000),
+            dict(age=38, relation="partner")
+            | INSURED
+            | dict(social_security_disability=15000),
+            CHILD,
+        ],
+        PARTNERS,
+    ),
+    "partner's child": (
+        "claim_beside_a_parent",
+        {FEDERAL: 5940},
+        "OH",
+        HOME,
+        [
+            adult() | pay(60000),
+            dict(age=34, relation="partner") | pay(30000),
+            CHILD | dict(relation="unrelated"),
+        ],
+        dict(parent_of=(("b", "c"),), dependent_of=(("c", "a"),)),
+    ),
+    "lunch and breakfast in Utah": (
+        "meals_through_medicaid",
+        {"reduced_price_school_meals": 0},
+        "UT",
+        HOME,
+        [
+            adult(30) | pay(25000),
+            CHILD,
+            dict(age=35, relation="partner") | little(15000, 20, 52),
+        ],
+        PARENT,
+    ),
+    "MO above the limit for taxes": (
+        "sales_tax_choice",
+        {TAX: 0},
+        "MO",
+        withheld(26000, OWN),
+        [
+            dict(age=45, charitable_cash_donations=40000)
+            | pay(620000)
+            | owner(900000, 9000)
+        ],
+    ),
+    "MD standard deduction": (
+        CHOICE,
+        {FEDERAL: 1660, TAX: 1154},
+        "MD",
+        loan(130000, 12000),
+        [dict(age=62, taxable_ira_distributions=32000) | owner(300000, 3500, 7200)],
+    ),
+    "MI couple of 82 and 79": (
+        "mi_investments",
+        {TAX: 0},
+        "MI",
+        HOME,
+        [
+            adult(82, taxable_ira_distributions=60000, social_security_retirement=18000)
+            | TWO
+            | PART_B,
+            MATE
+            | dict(age=79, qualified_dividend_income=24000, stock_assets=800000)
+            | dict(social_security_retirement=12000)
+            | PART_B,
+        ],
+        PAIR,
+    ),
+    "MD refund and compensation": (
+        "md_amounts",
+        {TAX: 3175.13},
+        "MD",
+        withheld(3000),
+        [
+            adult(40, 12000, salt_refund_income=2400) | TWO | pay(80000),
+            MATE | dict(age=40, workers_compensation=12000) | little(1500, 10, 10),
+        ],
+        PAIR,
+    ),
+    "MD refund alone": (
+        "md_amounts",
+        {TAX: 3061.13},
+        "MD",
+        withheld(3000),
+        [
+            adult(40, 12000) | TWO | pay(80000),
+            MATE | dict(age=40, salt_refund_income=2400),
+        ],
+        PAIR,
+    ),
+    "MD refund and partnership": (
+        "md_amounts",
+        {TAX: 3153.75},
+        "MD",
+        withheld(3000),
+        [
+            adult(40, 12000, salt_refund_income=1500) | TWO | pay(80000),
+            MATE | dict(age=40, partnership_income=1500) | PARTNERSHIP,
+        ],
+        PAIR,
+    ),
+    "MD child with a disability": (
+        "disability_kind",
+        {REFUND: 500},
+        "MD",
+        HOME,
+        [adult() | pay(15000), CHILD | CANT_WORK],
+        PARENT,
+    ),
+    "MD grown son at home": (
+        "somebodys_child",
+        {REFUND: 599},
+        "MD",
+        HOME,
+        [adult(45) | pay(50000), dict(age=18, relation="child") | little(9000, 15, 52)],
+        dict(parent_of=(("a", "b"),)),
+    ),
+    "IL grown son at home": (
+        "somebodys_child",
+        {REFUND: 132.80},
+        "IL",
+        HOME,
+        [adult(45) | pay(50000), dict(age=18, relation="child") | little(9000, 15, 52)],
+        dict(parent_of=(("a", "b"),)),
+    ),
+    "DC partner": (
+        LINE,
+        {TAX: 4350},
+        "DC",
+        HOME,
+        [adult(45, 12000, partnership_income=15000) | PARTNERSHIP | pay(70000)],
+    ),
+    "AR unrelated": (
+        "claimed_relatives",
+        {TAX: 960},
+        "AR",
+        HOME,
+        [adult() | pay(39990), dict(age=30, relation="unrelated")],
+        KIN,
+    ),
+    "KY son with a condition": (
+        "claimed_relatives",
+        {TAX: 0},
+        "KY",
+        HOME,
+        [adult(50) | pay(21500), dict(age=30, relation="child", is_disabled=True)],
+        PARENT,
+    ),
+    "VT son with a condition": (
+        "claimed_relatives",
+        {REFUND: 252.32},
+        "VT",
+        OWN,
+        [
+            dict(age=50) | little(10000, 15, 50) | owner(200000, 2500),
+            dict(age=30, relation="child", is_disabled=True),
+        ],
+        PARENT,
+    ),
+    "AZ gain and loss of two spouses": (
+        "az_subtractions",
+        {TAX: 726.25},
+        "AZ",
+        HOME,
+        [
+            adult(35, 12000, long_term_capital_gains=15000, stock_assets=90000)
+            | TWO
+            | pay(60000),
+            MATE | dict(age=35, short_term_capital_gains=-10000, stock_assets=20000),
+        ],
+        PAIR,
+    ),
+    "MA sisters": (
+        "shared_rent",
+        {TAX: 4160},
+        "MA",
+        HOME,
+        [adult(45, 24000) | pay(60000), dict(age=40, relation="sibling") | pay(40000)],
+    ),
+    "ME mother with a son": ("shared_rent", {REFUND: 0}, "ME", HOME, *AT_HIS_MOTHERS),
+    "HI mother with a son": ("shared_rent", {REFUND: 0}, "HI", HOME, *AT_HIS_MOTHERS),
+    # Texas pays the reduced price itself, and Kansas doesn't.
     "pupils and child support": (
         "meals_through_medicaid",
         {"free_school_meals": 0},
-        "TX",
+        "KS",
         HOME,
         [
             adult(38, child_support_received=12000)
@@ -1223,6 +1508,19 @@ KEPT = {
             CHILD | dict(relation="grandchild"),
         ],
         THREE | dict(dependent_of=(("c", "a"),)),
+    ),
+    "CA brothers with good pay": (
+        "shared_rent",
+        "CA",
+        withheld(4000),
+        [adult(45, 24000) | pay(90000), dict(age=40, relation="sibling") | pay(95000)],
+    ),
+    "a family with cash aid": (
+        "cash_aid_income",
+        "TX",
+        HOME,
+        [adult(30), CHILD],
+        PARENT,
     ),
     "a pupil with Medicaid": (
         "meals_through_medicaid",
