@@ -948,24 +948,25 @@ def _child_without_a_parent(h, sim):
     people = person_facts(h)
     with_one = {child for _, child in h.parent_of}
     claimed = {p for p, *_ in _claims(h)}
-    # Whoever raises a young relative without a claim may be a caretaker too.
-    kin = "grandchild", "sibling", "niece or nephew", "cousin"
+    # Whoever raises a young relative without a claim may be a caretaker too. Relations
+    # are to the first person, so that one is the relative of an older one.
+    young = "grandchild", "sibling", "niece or nephew", "cousin"
+    kin = {p for p, row in people.items() if row["relation"] in young}
+    older = "grandparent", "sibling", "aunt or uncle", "cousin"
+    if any(row["relation"] in older for row in people.values()):
+        kin.add(h.people[0])
     return any(
         p not in with_one
-        and (
-            _child_age(row)
-            if p in claimed
-            else row["age"] < 19 and row["relation"] in kin
-        )
+        and (_child_age(row) if p in claimed else row["age"] < 19 and p in kin)
         for p, row in people.items()
     )
 
 
 def _parents_apart(h, sim):
-    """A parent gets Medicaid also if somebody else claims the child, or the parent too
-    (42 CFR 435.110). That matters in states that don't cover every adult. It matters
-    everywhere for a parent of 65 or with Medicare, whom the group for adults leaves out
-    (42 CFR 435.119(b))."""
+    """A parent gets Medicaid also without a claim to the child, or if somebody claims
+    the parent (42 CFR 435.110). That matters in states that don't cover every adult. It
+    matters everywhere for a parent of 65 or with Medicare, whom the group for adults
+    leaves out (42 CFR 435.119(b))."""
     people = person_facts(h)
     returns = {p: unit for unit in units(h, "tax_unit") for p in unit}
     claimed = {p for p, *_ in _claims(h)}
@@ -1023,7 +1024,12 @@ def _somebodys_child(h, sim):
     # These have a credit of their own that starts at about 18.
     if h.state in "CA CO IL MD ME NJ NM".split():
         income = sim.calculate("adjusted_gross_income", h.year)
-        credits = credits + ((income > 0) & (income < 35_000))
+        # A loss or money put into an IRA can bring the income of a worker to zero.
+        works = [
+            any(people[p][n] > 0 for p in unit for n in EARNED)
+            for unit in units(h, "tax_unit")
+        ]
+        credits = credits + ((income < 35_000) & ((income > 0) | works))
     return any(
         credit > 0
         and unit[0] not in married
@@ -1119,7 +1125,10 @@ def _students_food(h, sim):
     parents = {parent for parent, child in h.parent_of if people[child]["age"] < 12}
     pay = sum(row[n] for row in people.values() for n in (WAGES, *PROFITS))
     pay -= sum(row["child_support_expense"] for row in people.values())
+    # Benefits for a disability or a veteran's rating count as a disability, too (7 CFR
+    # 271.2).
     no_limit = any(row["age"] >= 60 or disabled(row) for row in people.values())
+    no_limit |= bool(sim.calculate("is_usda_disabled", h.year).any())
     return (
         min(row["age"] for row in people.values()) < 12
         and any(
@@ -1367,8 +1376,8 @@ def _shared_rent(h, sim):
     """Every adult pays a fair share of what the home costs, and a deduction or credit
     goes by what each one paid (such as line 14 of Massachusetts's Form 1). The engine
     takes whoever owes the rent for the only one who pays it. Equal shares are one
-    reading of the text, so a home stays only if they give the same answers. What a
-    claimed person pays then counts for nobody."""
+    reading of the text, so a home stays only if they give the same state taxes and
+    credits. What a claimed person pays then counts for nobody."""
     people = person_facts(h)
     claimed = {p for p, *_ in _claims(h)}
     adults = [p for p, row in people.items() if row["age"] >= 18] or h.people
@@ -1391,6 +1400,8 @@ def _shared_rent(h, sim):
         for name in (
             "state_income_tax_before_refundable_credits",
             "state_refundable_credits",
+            # Some states pay renters on a separate form.
+            "state_property_tax_refunds",
         )
     )
 
@@ -2711,7 +2722,7 @@ FAULTS = (
     Fault(
         "parents_apart",
         (),
-        "Medicaid misses that somebody raises a child whom another return claims.",
+        "Medicaid can miss a parent without a claim to the child, or a claimed one.",
         "hhs/medicaid/eligibility/categories/parent/"
         "is_medicaid_caretaker_of_dependent_child.py",
         _parents_apart,

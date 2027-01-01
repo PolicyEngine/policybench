@@ -98,6 +98,7 @@ INSURED = CANT_WORK | dict(
     **PART_B,
 )
 PARTNERSHIP = dict(partnership_activity="printing")
+PENSIONER = PART_B | dict(social_security_retirement=11500, bank_account_assets=15000)
 
 
 def loan(owed, paid, **more):
@@ -1478,6 +1479,52 @@ HOMES = {
             CHILD | dict(relation="grandchild"),
         ],
         THREE | dict(dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "student mother at a veteran's": (
+        "students_food",
+        {"snap": 0},
+        "NM",
+        HOME,
+        [
+            adult(55, 37200, is_veteran=True, va_rated_totally_disabled=True)
+            | pay(60000),
+            dict(age=27, relation="child", bank_account_assets=2000) | STUDENT,
+            CHILD | dict(relation="grandchild"),
+        ],
+        THREE | dict(dependent_of=(("b", "a"), ("c", "a"))),
+    ),
+    "UT two with a refund for the rent": (
+        "shared_rent",
+        {"state_property_tax_refunds": 420},
+        "UT",
+        HOME,
+        [
+            adult(72, 6000, **PENSIONER),
+            dict(age=68, relation="unrelated") | PENSIONER,
+        ],
+    ),
+    "CO pupil who puts all pay into an IRA": (
+        "somebodys_child",
+        {"co_eitc": 99.45},
+        "CO",
+        HOME,
+        [
+            adult(45) | pay(50000),
+            dict(age=19, relation="child", schooling="public high school")
+            | little(5200, 10, 52)
+            | dict(traditional_ira_contributions=5200),
+        ],
+        PARENT,
+    ),
+    "a pupil first and a grandmother": (
+        "child_without_a_parent",
+        {"is_medicaid_eligible": 1},
+        "TX",
+        HOME,
+        [
+            dict(age=16, schooling="public high school"),
+            adult(50, relation="grandparent"),
+        ],
     ),
     "food benefits from October": (
         "meals_through_medicaid",

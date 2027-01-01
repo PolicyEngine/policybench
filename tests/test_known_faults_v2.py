@@ -2258,6 +2258,20 @@ def test_a_child_without_a_parent():
     ):
         h = family("TX", relation, age, claimed=False)
         assert hit("child_without_a_parent", h, None) == wrong
+    # Relations are to the first person, here the young one.
+    for age, relation, wrong in (
+        (16, "grandparent", True),
+        (18, "cousin", True),
+        (19, "grandparent", False),
+        (16, "unrelated", False),
+    ):
+        pupil = dict(age=age, schooling="public high school")
+        other = dict(age=50, relation=relation, pre_subsidy_rent=7200)
+        h = whole("TX", RENT | POWER, pupil, other)
+        assert hit("child_without_a_parent", h, None) == wrong
+    mother = dict(age=50, relation="parent", pre_subsidy_rent=7200)
+    h = whole("TX", RENT | POWER, pupil, mother, parent_of=(("b", "a"),))
+    assert not hit("child_without_a_parent", h, None)
 
 
 @pytest.mark.parametrize(
@@ -2400,11 +2414,19 @@ def test_parents_apart():
 
 @pytest.mark.parametrize("state", ["CA", "CO", "MD"])
 @pytest.mark.parametrize(
-    "age, income, wrong",
-    [(18, 9000, True), (18, 0, False), (18, 35000, False), (30, 9000, False)],
+    "age, income, wages, wrong",
+    [
+        (18, 9000, 0, True),
+        (18, 0, 0, False),
+        (18, 0, 5200, True),
+        (18, -400, 2600, True),
+        (18, 35000, 0, False),
+        (30, 9000, 0, False),
+    ],
 )
-def test_a_states_credit_for_somebodys_child(state, age, income, wrong):
-    h = family(state, "child", age, own=True, claimed=False)
+def test_a_states_credit_for_somebodys_child(state, age, income, wages, wrong):
+    work = dict(employment_income=wages) | JOB if wages else {}
+    h = family(state, "child", age, own=True, claimed=False, **work)
     amounts = dict(eitc=[0, 0], adjusted_gross_income=[50000, income])
     sim = SimpleNamespace(calculate=lambda name, _: np.array(amounts[name]))
     assert hit("somebodys_child", h, sim) == wrong
@@ -2480,6 +2502,9 @@ def test_a_students_food():
     rows = dict(h.facts)
     rows["person", ("a",), "age"] = replace(rows["person", ("a",), "age"], value=60)
     assert hit("students_food", replace(h, facts=rows), Amounts({}))
+    # Nor have homes with a veteran who is rated totally disabled.
+    rated = Amounts(dict(is_usda_disabled=True, spm_unit_fpg=13800))
+    assert hit("students_food", h, rated)
     alone = renter("TX", 0, PUPIL, **student)
     brother = renter("TX", 0, PUPIL, dict(age=19, relation="child") | student)
     for h in (alone, brother):
@@ -2672,14 +2697,18 @@ def test_mi_homestead(monkeypatch, credit, wrong):
 
 
 @pytest.mark.parametrize("credit, wrong", [(0, False), (9, True)])
-def test_shared_rent(monkeypatch, state_places, credit, wrong):
+@pytest.mark.parametrize(
+    "name", ["state_refundable_credits", "state_property_tax_refunds"]
+)
+def test_shared_rent(monkeypatch, state_places, name, credit, wrong):
     """The rent is shared out among the adults, and an answer that moves is in doubt."""
     seen = []
 
     def changed(h, sim, facts):
         seen.append({key[1][0]: value for key, value in facts.items()})
-        tax = dict(state_income_tax_before_refundable_credits=0)
-        return Amounts(tax | dict(state_refundable_credits=credit))
+        names = "state_refundable_credits", "state_property_tax_refunds"
+        names = *names, "state_income_tax_before_refundable_credits"
+        return Amounts(dict.fromkeys(names, 0) | {name: credit})
 
     monkeypatch.setattr(known_faults_v2, "_changed", changed)
     young = dict(age=17, pre_subsidy_rent=7200, employment_income=9000) | JOB
