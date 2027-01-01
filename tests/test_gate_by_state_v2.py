@@ -101,16 +101,20 @@ def older(state):
 
 
 def partner(state):
-    """Somebody who has a share of a partnership and works there."""
+    """Somebody who has a share of a partnership and doesn't work there."""
     return whole(
         state,
         RENT | POWER,
         dict(age=35, pre_subsidy_rent=11000, bank_account_assets=2000)
-        | dict(partnership_income=14000, partnership_activity="printing")
-        | dict(partnership_self_employment_net_earnings=14000)
-        | dict(works_in_the_business=True)
-        | JOB,
+        | dict(employment_income=9000, weekly_hours_worked=10, weeks_worked=52)
+        | dict(partnership_income=6000, partnership_activity="printing"),
     )
+
+
+def saver(state):
+    """Somebody who lives on interest."""
+    money = dict(taxable_interest_income=30000, bank_account_assets=700000)
+    return whole(state, RENT | POWER, dict(age=40, pre_subsidy_rent=12000) | money)
 
 
 def named(h):
@@ -157,7 +161,8 @@ OK_EITC = "ok_gross_income_federal_eitc_received", "ok_gross_income_state_eitc_r
         ),
         (worker, "MT", DATES, CITIZENS),
         (worker, "RI", ("ri_pregnancy_end_date",), UNWRITTEN),
-        (worker, "VA", ("state_or_federal_salary",), "a private company for everybody"),
+        (saver, "VA", ("state_or_federal_salary",), UNWRITTEN),
+        (saver, "VT", ("csrs_retirement_pay",), UNWRITTEN),
         (family, "IA", ("ia_fip_reported_caretaker_role",), HOME),
         (
             family,
@@ -172,8 +177,7 @@ OK_EITC = "ok_gross_income_federal_eitc_received", "ok_gross_income_state_eitc_r
         (family, "WV", ("wv_works_countable_real_estate_equity",), UNWRITTEN),
         (family, "WY", ("wy_power_reported_cash_assets",), "worth the same all year"),
         (older, "OK", OK_EITC, YEARS),
-        (older, "PA", ("csrs_retirement_pay",), "pension"),
-        (partner, "CA", ("eitc_passive_income_also_in_earned_income",), "500 hours"),
+        (partner, "CA", ("eitc_passive_income_also_in_earned_income",), UNWRITTEN),
     ],
 )
 def test_entries_that_the_question_gives(monkeypatch, make, state, names, words):
@@ -216,18 +220,32 @@ def test_inputs_that_the_record_sets(monkeypatch, make, state, name, words):
     assert found(h) == {name}
 
 
-@pytest.mark.parametrize("state", ["DE", "NY"])
-def test_cash_aid_in_the_year_before(monkeypatch, state):
-    """These states ask about the last months, and the question says: none."""
+@pytest.mark.parametrize(
+    "state, words",
+    [
+        ("DE", "nobody got any benefit that is asked about below before 2026"),
+        ("HI", YEARS),
+        ("NY", "nobody got any benefit that is asked about below before 2026"),
+    ],
+)
+def test_what_a_state_asks_about_the_year_before(monkeypatch, state, words):
     h = older(state)
-    words = "nobody got any benefit that is asked about below before 2026"
     assert words in question_v2.text(h, named(h))
-    assert ("spm_unit", h.people, "receives_tanf") in household_facts_v2.engine_inputs(
-        h
-    )
     assert found(h) == set()
-    without(monkeypatch, "receives_tanf")
+    without(monkeypatch, *gate_v2.YEAR_BEFORE)
     assert found(h)
+
+
+def test_the_year_before_only_beside_the_year(monkeypatch):
+    """What the record itself leaves out is still found."""
+    h, inputs = worker("DE"), household_facts_v2.engine_inputs
+    assert all(gate_v2.covered(h, name) for name in gate_v2.YEAR_BEFORE)
+
+    def incomplete(h):
+        return {k: v for k, v in inputs(h).items() if k[2] != "receives_tanf"}
+
+    monkeypatch.setattr(household_facts_v2, "engine_inputs", incomplete)
+    assert "receives_tanf" in found(h)
 
 
 @pytest.mark.parametrize(

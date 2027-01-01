@@ -370,6 +370,19 @@ ALONE = {
     "nh_ssp_has_essential_person",
     "vt_aabd_ep_level",
 }
+# The record gives these for the year, and for some homes the engine asks for the year
+# before too. The text says that nobody got cash aid then, and that nothing from an
+# earlier year changes the taxes. Hawaii would look there for weeks of work that count
+# for its insurance against illness. Nothing else goes by last year's age.
+YEAR_BEFORE = {
+    "age",
+    "health_savings_account_payroll_contributions",
+    "pre_tax_health_insurance_premiums",
+    "receives_tanf",
+    "roth_401k_contributions",
+    "traditional_401k_contributions",
+    "weeks_worked",
+}
 UNLESS = {
     **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
     **dict.fromkeys(HELPED, ((HELP,), "")),
@@ -815,10 +828,8 @@ def covered(h, name) -> bool:
         return minors <= {child for _, child in set(h.parent_of) - step}
     if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
         return True  # Counts only beyond what the text gives for each child.
-    if name in ("age", "receives_tanf"):
-        # The record gives both for the year. The text says that nobody got cash aid
-        # before it, and nothing goes by the age of the year before.
-        return True
+    if name in YEAR_BEFORE:
+        return any(key[2] == name for key in household_facts_v2.engine_inputs(h))
     if name == "ia_fip_receives_state_supplementary_assistance":
         # Iowa adds to the SSI of people who are old, blind or disabled.
         return not any(
