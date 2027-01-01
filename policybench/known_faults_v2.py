@@ -519,7 +519,8 @@ SSI_INCOME = (*OWNED, *OUT, "child_support_received", "miscellaneous_income")
 
 
 def _has(h, *names):
-    return any(row[name] > 0 for row in person_facts(h).values() for name in names)
+    rows = person_facts(h).values()
+    return any(row.get(name, 0) > 0 for row in rows for name in names)
 
 
 def _cut(person, row, names, half=False):
@@ -806,11 +807,19 @@ def _deductions(h, sim):
     """Whether the other choice between the standard and the itemized deductions leaves
     a lower tax, federal and state together. Many states tie theirs to the federal one,
     and the engine looks at the federal tax alone, except in Colorado and Maryland."""
-    could = sim.calculate("itemized_taxable_income_deductions", h.year) > 0
-    owes = sim.calculate("state_income_tax_before_refundable_credits", h.year) > 0
-    if not (could & owes).any():
-        return False
+    import numpy as np
+
+    itemized = sim.calculate("itemized_taxable_income_deductions", h.year)
+    owes = sim.calculate("state_income_tax_before_refundable_credits", h.year)
     choice = sim.calculate("tax_unit_itemizes", h.year)
+    # The most that the state's tax can fall. Its rate is below 14 percent, and Missouri
+    # adds what workers pay into Social Security and Medicare to the deductions.
+    wages = sim.calculate("adjusted_gross_income", h.year)
+    most = np.where(choice, owes, np.minimum(owes, 0.14 * (itemized + 0.08 * wages)))
+    with_it = sim.calculate("tax_liability_if_itemizing", h.year)
+    without = sim.calculate("tax_liability_if_not_itemizing", h.year)
+    if not ((itemized > 0) & (most > abs(with_it - without))).any():
+        return False
     other = _simulation(h, sim.tax_benefit_system)
     other.set_input("tax_unit_itemizes", h.year, ~choice)
     now, then = (
@@ -1087,8 +1096,10 @@ def _ga_returns(h, sim):
 
 def _nc_children(h, sim):
     # G.S. 105-153.5(a1): for children for whom the federal credit is allowed.
+    # Without tax and without earnings it comes to nothing.
     credit = sum(
-        sim.calculate(name, h.year) for name in ("refundable_ctc", "non_refundable_ctc")
+        sim.calculate(name, h.year)
+        for name in ("refundable_ctc", "income_tax_before_credits")
     )
     taxed = sim.calculate("adjusted_gross_income", h.year) > sim.calculate(
         "nc_standard_or_itemized_deductions", h.year

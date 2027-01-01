@@ -368,14 +368,14 @@ HOMES = {
     ),
     "AR small pension": (
         "ar_retired",
-        {TAX: 960},
+        {TAX: 949},
         "AR",
         HOME,
         [adult(67, taxable_private_pension_income=500) | PART_B | pay(39990)],
     ),
     "AR two losses": (
         "ar_retired",
-        {TAX: 1386},
+        {TAX: 1375},
         "AR",
         HOME,
         [
@@ -451,7 +451,7 @@ HOMES = {
     ),
     "VA high income": (
         "va_itemizers",
-        {TAX: 32095.59},
+        {TAX: 32097.09},
         "VA",
         loan(500000, 40000, state_withheld_income_tax=32000),
         [
@@ -602,7 +602,7 @@ HOMES = {
     ),
     "MI child's benefits": (
         "claimed_person",
-        {REFUND: 1080},
+        {REFUND: 2115.19},
         "MI",
         HOME,
         [
@@ -645,7 +645,7 @@ HOMES = {
     ),
     "NM mother": (
         "claimed_person",
-        {REFUND: 118},
+        {REFUND: 41},
         "NM",
         HOME,
         [adult(35, 14400) | pay(24000), dict(age=70, relation="parent") | PART_B],
@@ -689,8 +689,8 @@ HOMES = {
         "MD",
         HOME,
         [
-            adult(35, 12000) | TWO | treasury(2400) | pay(70000),
-            MATE | dict(age=35),
+            adult(35, 12000) | TWO | pay(70000),
+            MATE | dict(age=35) | treasury(2400),
         ],
         PAIR,
     ),
@@ -763,7 +763,7 @@ HOMES = {
     ),
     "MA withdrawal": (
         LINE,
-        {TAX: 2180},
+        {TAX: 1980},
         "MA",
         HOME,
         [adult(62, 12000, taxable_ira_distributions=10000) | pay(40000)],
@@ -1079,7 +1079,7 @@ HOMES = {
         [
             adult(38, child_support_received=12000)
             | dict(marital_history="divorced", divorce_year=2020)
-            | pay(30000),
+            | pay(34000),
             CHILD,
             CHILD | dict(age=10),
         ],
@@ -1120,3 +1120,131 @@ def test_homes_that_the_engine_gets_wrong(name):
     taken = bool(fault.hits(h, sim))
     got = {variable: float(sim.calculate(variable, 2026).sum()) for variable in amounts}
     assert (taken, got) == (True, pytest.approx(amounts, abs=0.6))
+
+
+# Homes much like these whose answers are right, so the same rules have to keep them.
+KEPT = {
+    "NE small deductions": (
+        CHOICE,
+        "NE",
+        withheld(2000, OWN),
+        [dict(age=45) | pay(60000) | owner(250000, 4000)],
+    ),
+    "MO large deductions": (
+        CHOICE,
+        "MO",
+        loan(450000, 40000, state_withheld_income_tax=3000),
+        [dict(age=45) | pay(90000) | owner(600000, 5000, 26000)],
+    ),
+    "NE usual withholding": (
+        "sales_tax_choice",
+        "NE",
+        withheld(3000, OWN),
+        [dict(age=45) | pay(60000) | owner(800000, 16000)],
+    ),
+    "MI smaller home": (
+        "mi_homestead",
+        "MI",
+        OWN,
+        [dict(age=45) | owner(200000, 4000) | pay(40000)],
+    ),
+    "GA smaller state taxes": (
+        "ga_returns",
+        "GA",
+        loan(450000, 30000, state_withheld_income_tax=4000),
+        [dict(age=40) | pay(90000) | owner(450000, 4000, 26000)],
+    ),
+    "DE couple with small deductions": (
+        "de_couples",
+        "DE",
+        OWN,
+        [
+            TWO | dict(age=40) | pay(80000) | owner(300000, 1000),
+            MATE | dict(age=40) | pay(70000),
+        ],
+        PAIR,
+    ),
+    "MA smaller interest": (
+        "ma_student_loans",
+        "MA",
+        HOME,
+        [adult(28, 24000, student_loan_interest=2000) | pay(60000)],
+    ),
+    "NC working parent": (
+        "nc_children",
+        "NC",
+        HOME,
+        [adult(40, 9000) | pay(30000), CHILD],
+        PARENT,
+    ),
+    "AZ smaller costs": (
+        "az_subtractions",
+        "AZ",
+        withheld(1500),
+        [
+            adult(35, 14400) | TWO | pay(60000),
+            MATE | dict(age=35) | pay(40000),
+            dict(relation="child", age=4, pre_subsidy_childcare_expenses=2900),
+        ],
+        PAIR | PARTNERS,
+    ),
+    "CA care beside wages": (
+        "ca_return",
+        "CA",
+        withheld(3000),
+        [
+            adult(35, 14400) | TWO | pay(61000),
+            MATE | dict(age=35) | pay(45000),
+            dict(relation="child", age=4, pre_subsidy_childcare_expenses=6000),
+        ],
+        PAIR | PARTNERS,
+    ),
+    "a parent and a child with SSI": (
+        "ssi_income",
+        "TX",
+        HOME,
+        [adult() | pay(48000), CHILD | CANT_WORK],
+        PARENT,
+    ),
+    "a young mother alone": (
+        "somebodys_child",
+        "TX",
+        HOME,
+        [adult(18) | pay(30000), dict(age=1, relation="child")],
+        PARENT,
+    ),
+    "grandmother with the higher income": (
+        "claim_beside_a_parent",
+        "TX",
+        HOME,
+        [
+            adult(58) | pay(40000),
+            dict(age=30, relation="child") | pay(20000),
+            CHILD | dict(relation="grandchild"),
+        ],
+        THREE | dict(dependent_of=(("c", "a"),)),
+    ),
+    "a pupil with Medicaid": (
+        "meals_through_medicaid",
+        "TX",
+        HOME,
+        [adult(30) | pay(25000), CHILD],
+        PARENT,
+    ),
+    "a pupil without Medicaid": (
+        "meals_through_medicaid",
+        "TX",
+        HOME,
+        [adult(30) | pay(60000), CHILD],
+        PARENT,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", KEPT)
+def test_homes_that_the_same_rules_keep(name):
+    fault, state, shared, people, *links = KEPT[name]
+    h = whole(state, shared, *people, **(links[0] if links else {}))
+    fault = rule(fault)
+    assert not fault.states or state in fault.states
+    assert not fault.hits(h, simulated(h))

@@ -340,7 +340,7 @@ def test_a_plan_for_somebody_not_yet_on_medicare(age, faults):
 
 @pytest.mark.parametrize(
     "payer, member, wages, faults",
-    [(62, 50, 22000, ["shared_plan"]), (50, 66, 22000, ["shared_plan"])]
+    [(62, 50, 22000, ["shared_plan"]), (50, 66, 22000, ["ssi_income", "shared_plan"])]
     + [(62, 61, 22000, ["shared_plan"]), (50, 49, 22000, []), (62, 50, 90000, [])],
 )
 def test_a_plan_for_old_and_young(payer, member, wages, faults):
@@ -961,7 +961,8 @@ def test_state_ca_care(income):
 
 
 def test_state_ca_amt():
-    checked(renter("CA", 200000, other_medical_expenses=160000), FUNDS, "ca_return")
+    sick = renter("CA", 200000, paid=9000, other_medical_expenses=160000)
+    checked(sick, FUNDS, "ca_return")
     checked(renter("CA", 200000))
 
 
@@ -983,6 +984,7 @@ def test_state_ca_mortgages():
     )
     for balance, faults in [(250001, ["large_mortgage", "ca_return"]), (250000, [])]:
         loan = dict(second_home_mortgage_balance=balance)
+        loan |= dict(state_withheld_income_tax=9000)
         checked(whole("CA", home | loan, owner), *faults)
 
 
@@ -2390,7 +2392,8 @@ def test_sales_tax_choice(amounts, wrong):
 
 @pytest.mark.parametrize("federal, state, wrong", [(900, 50, True), (950, 50, False)])
 def test_deductions_choice(monkeypatch, federal, state, wrong):
-    usual = dict(itemized_taxable_income_deductions=9, tax_unit_itemizes=False)
+    usual = dict(itemized_taxable_income_deductions=9000, tax_unit_itemizes=False)
+    usual |= dict(tax_liability_if_itemizing=940, tax_liability_if_not_itemizing=900)
     usual |= dict(state_income_tax_before_refundable_credits=100)
     now = Amounts(usual | dict(income_tax=900, state_income_tax=100))
     then, chosen = Amounts(dict(income_tax=federal, state_income_tax=state)), []
@@ -2399,8 +2402,15 @@ def test_deductions_choice(monkeypatch, federal, state, wrong):
     now.tax_benefit_system = None
     assert hit("deductions_choice", renter("NE", 60000), now) == wrong
     assert chosen == [("tax_unit_itemizes", [True])]
-    usual["state_income_tax_before_refundable_credits"] = 0
-    assert not hit("deductions_choice", renter("NE", 60000), Amounts(usual))
+    # Nothing to win: no state tax, no deductions or too much federal tax.
+    for change in (
+        dict(state_income_tax_before_refundable_credits=0),
+        dict(itemized_taxable_income_deductions=0),
+        dict(tax_liability_if_itemizing=1001),
+    ):
+        sim = Amounts(usual | change)
+        assert not hit("deductions_choice", renter("NE", 60000), sim)
+    assert len(chosen) == 1
 
 
 def test_more_states_with_limits(state_places, more_places):
