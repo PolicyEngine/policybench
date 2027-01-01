@@ -1514,7 +1514,7 @@ HOMES = {
             | little(5200, 10, 52)
             | dict(traditional_ira_contributions=5200),
         ],
-        PARENT,
+        dict(parent_of=(("a", "b"),)),
     ),
     "a pupil first and a grandmother": (
         "child_without_a_parent",
