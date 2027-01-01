@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from policybench import answers_v2, gate_v2, household_facts_v2
+from policybench import answers_v2, gate_v2, household_facts_v2, question_v2
 from policybench.family_facts_v2 import CARE, OHIO_CARE
 from policybench.household_facts_v2 import Fact
 from policybench.spending_facts_v2 import PROPERTY
@@ -353,12 +353,19 @@ def test_money_by_the_published_rules_and_yes_or_no_by_december(monkeypatch):
 
 
 def test_a_carpenter():
-    """Whether his work counts as a trade in the sense of section 199A."""
-    tax = ("federal_income_tax",)
-    assert findings(carpenter()) == {
-        ("business_is_qualified", "a", False): tax,
-        ("self_employment_income_would_be_qualified", "a", False): tax,
-    }
+    """The text says what he does, and the law says that it counts as a trade (26
+    U.S.C. 199A(d))."""
+    assert findings(carpenter()) == {}
+
+
+def test_what_makes_a_rental_a_business():
+    """The gate takes that as settled only as long as the text says it (Rev. Proc.
+    2019-38, section 3.03)."""
+    shared = RENT | POWER | dict(household_rental_property_equity=90000)
+    h = whole("TX", shared, dict(age=40, pre_subsidy_rent=7200, rental_income=9000))
+    words = question_v2.text(h, {"a": "Ann"})
+    for fact in ("more than 250 hours", "wrote down when", "books of its own"):
+        assert fact in words
 
 
 @pytest.mark.parametrize(

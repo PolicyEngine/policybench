@@ -112,6 +112,22 @@ COVERED = {
         ),
         CARE_IS_PAID,
     ),
+    # The text gives the facts and not how the law counts them.
+    **dict.fromkeys(
+        (
+            "business_is_qualified",
+            "business_is_sstb",
+            "partnership_s_corp_income_would_be_qualified",
+            "self_employment_income_would_be_qualified",
+            "sstb_self_employment_income_would_be_qualified",
+        ),
+        "The text says what each business does, and 26 CFR 1.199A-5(b)(2) says which "
+        "services don't qualify in full.",
+    ),
+    "rental_income_would_be_qualified": (
+        "The text gives the hours of work, the log and the separate books that make "
+        "a rental a business (Rev. Proc. 2019-38, section 3.03)."
+    ),
     **dict.fromkeys(
         ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
     ),
