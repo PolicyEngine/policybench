@@ -15,6 +15,7 @@ from .engine_situation_v2 import (
 from .fact_spec_v2 import EARNED
 from .family_facts_v2 import CARE
 from .spending_facts_v2 import PROPERTY
+from .work_facts_v2 import JOB
 
 ESTIMATES = {
     "county": "County of residence from FIPS or the first county in the state.",
@@ -118,6 +119,9 @@ COVERED = {
             "wi_ssi_e_certified",
         ),
         "Nobody is approved for care or services for which the state adds more to SSI.",
+    ),
+    "nm_business_sale_net_capital_gain": (
+        "What was sold was shares on a stock exchange, and no business."
     ),
     "ct_amt": (
         "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
@@ -360,12 +364,7 @@ IMPAIRED = (
     *("is_blind", "is_disabled", HELP, "is_permanently_and_totally_disabled"),
     "meets_ssi_disability_criteria",
 )
-HELPED = (
-    "ia_ssa_category",
-    "il_aabd_is_bedfast",
-    "nh_ssp_has_essential_person",
-    "vt_aabd_ep_level",
-)
+HELPED = ("ia_ssa_category", "il_aabd_is_bedfast")
 # What these add goes by who else lives in the home and who pays for what. The text
 # settles it for somebody who lives alone.
 ALONE = {
@@ -836,8 +835,19 @@ def covered(h, name) -> bool:
         if step and h.state == "IA":
             return False
         return minors <= {child for _, child in set(h.parent_of) - step}
+    if name == "business_is_sstb":
+        # Health, law, the arts and some other services. The text names the work of
+        # everybody in business. Tips from a job in such a business, the employer's
+        # too, can't be deducted (26 U.S.C. 224(d)(2)). Restaurants, hotels and taxis
+        # aren't any (26 CFR 1.199A-5(b)), and a bartender could work at a theater.
+        return all(
+            any(word in fact.value for word in ("hotel", "pizza", "restaurant", "taxi"))
+            for (_, _, key), fact in h.facts.items()
+            if key == JOB
+        )
     if name == "ri_works_is_case_head":
-        # Asks only for parents who are minors themselves. Nobody is pregnant.
+        # Meant for parents who are minors themselves. The engine takes anybody whom the
+        # input names. Nobody is pregnant.
         parents = {parent for parent, _ in h.parent_of}
         return all(
             fact.value >= 20
@@ -845,8 +855,8 @@ def covered(h, name) -> bool:
             if key == "age" and who[0] in parents
         )
     if name == "wy_power_reported_cash_assets":
-        # Less can count than the accounts hold, such as pay from the same month. That
-        # matters only for somebody who has more than the limit.
+        # Less can count than the accounts hold, such as pay from the same month. Up to
+        # the limit that matters only beside other land, which is tried for itself.
         limit = system.parameters(f"{h.year}-01-01").gov.states.wy.dfs.power.resources
         return limit.limit >= sum(
             fact.value for (_, _, key), fact in h.facts.items() if key in ACCOUNTS

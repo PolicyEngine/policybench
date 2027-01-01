@@ -125,6 +125,16 @@ def partner(state):
     )
 
 
+def gainer(state):
+    """Somebody who sold shares."""
+    money = dict(employment_income=40000, long_term_capital_gains=14000) | JOB
+    return whole(
+        state,
+        RENT | POWER,
+        dict(age=40, pre_subsidy_rent=12000, stock_assets=50000) | money,
+    )
+
+
 def saver(state):
     """Somebody who lives on interest."""
     money = dict(taxable_interest_income=30000, bank_account_assets=700000)
@@ -187,6 +197,12 @@ OK_EITC = "ok_gross_income_federal_eitc_received", "ok_gross_income_state_eitc_r
         ),
         (family, "MA", ("boarder_income", "roomer_income"), UNWRITTEN),
         (family, "MD", ("md_tca_child_support_noncooperation",), UNWRITTEN),
+        (
+            gainer,
+            "NM",
+            ("nm_business_sale_net_capital_gain",),
+            "What was sold was shares",
+        ),
         (family, "OK", ("self_employment_income_last_year",), YEARS),
         (family, "RI", ("ri_works_is_excluded_from_assistance_unit",), UNWRITTEN),
         (family, "WV", ("wv_works_countable_real_estate_equity",), UNWRITTEN),
@@ -276,7 +292,7 @@ def test_the_year_before_only_beside_the_year(monkeypatch):
         # Nor which part of other land the state wouldn't count.
         (family, "WV", {LAND: 60000}, "wv_works_countable_real_estate_equity"),
         (family, "WY", {LAND: 60000}, "wy_power_nonexempt_parcel_equities"),
-        # Nor how much of the accounts is pay from the same month.
+        # Nor whether the state counts all that the accounts hold.
         (family, "WY", dict(savings=5100), "wy_power_reported_cash_assets"),
     ],
 )
