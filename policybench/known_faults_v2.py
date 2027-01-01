@@ -848,8 +848,10 @@ def _claims(h):
         yield person, claimer, any((p, person) in h.parent_of for p in near)
 
 
-def _student(row):
-    return row["age"] < 24 and row["schooling"] == "college full time"
+def _child_age(row):
+    """Whether somebody is of an age, or unable to work, to be a qualifying child."""
+    school = row["schooling"] == "college full time" or "school" in row["schooling"]
+    return row["age"] < 19 or (row["age"] < 24 and school) or disabled(row)
 
 
 def _child_without_a_parent(h, sim):
@@ -857,10 +859,7 @@ def _child_without_a_parent(h, sim):
     the engine takes whoever claims the child for a parent."""
     people = person_facts(h)
     with_one = {child for _, child in h.parent_of}
-    return any(
-        (people[p]["age"] < 19 or _student(people[p])) and p not in with_one
-        for p, *_ in _claims(h)
-    )
+    return any(_child_age(people[p]) and p not in with_one for p, *_ in _claims(h))
 
 
 def _parents_apart(h, sim):
@@ -895,11 +894,20 @@ def _somebodys_child(h, sim):
     people = person_facts(h)
     married = {p for pair in h.married_to for p in pair}
     with_one = {child for _, child in h.parent_of}
+    # Relations are to the first person, whom an older brother or aunt can have raised.
+    with_one |= {
+        p
+        for p, row in people.items()
+        if row["relation"] in ("grandchild", "sibling", "niece or nephew")
+    }
+    kin = "grandparent", "sibling", "aunt or uncle"
+    if any(row["relation"] in kin for row in people.values()):
+        with_one.add(h.people[0])
     return any(
         credit > 0
         and unit[0] not in married
-        and (unit[0] in with_one or row["relation"] in ("grandchild", "sibling"))
-        and (row["age"] < 19 or _student(row) or disabled(row))
+        and unit[0] in with_one
+        and _child_age(row)
         for unit, credit in zip(
             units(h, "tax_unit"), sim.calculate("eitc", h.year), strict=True
         )
@@ -1010,10 +1018,7 @@ def _claimed_relatives(h, sim):
     32 V.S.A. 5828b."""
     people = person_facts(h)
     return any(
-        not own
-        or h.state in ("KY", "VT")
-        and people[p]["age"] > 18
-        and not _student(people[p])
+        not own or h.state in ("KY", "VT") and not _child_age(people[p])
         for p, _, own in _claims(h)
     )
 
@@ -1064,10 +1069,13 @@ def _la_medical(h, sim):
 def _ga_returns(h, sim):
     """State taxes above $10,000 are added back (O.C.G.A. 48-7-27), and the exclusion
     for retirement income has other kinds and limits for some incomes."""
+    import numpy as np
+
     itemizes = sim.calculate("tax_unit_itemizes", h.year)
-    taxes = sim.calculate("real_estate_taxes", h.year, map_to="tax_unit") + sum(
-        sim.calculate(name, h.year)
-        for name in ("state_withheld_income_tax", "state_and_local_sales_tax")
+    taxes = sim.calculate("real_estate_taxes", h.year, map_to="tax_unit")
+    taxes = taxes + np.maximum(
+        sim.calculate("state_withheld_income_tax", h.year),
+        sim.calculate("state_and_local_sales_tax", h.year),
     )
     others = *OWNED, "miscellaneous_income", "unemployment_compensation"
     others = *others, "salt_refund_income", "disability_benefits"
@@ -1111,11 +1119,14 @@ def _mi_homestead(h, sim):
     name = "mi_homestead_property_tax_credit"
     credit = sim.calculate(name, h.year)
     heating = sim.calculate("mi_home_heating_credit", h.year)
+    some = (credit + heating > 0).any()
+    if some and sim.calculate("ssi", h.year).any():
+        return True
+    # The credit for older people starts at a lower share of an income up to $21,000.
+    low = (sim.calculate("mi_household_resources", h.year) < 21_000).any()
     rows = person_facts(h).values()
-    if (credit + heating > 0).any() and (
-        sim.calculate("ssi", h.year).any()
-        or any(r["marital_history"] == "widowed" and r["age"] < 65 for r in rows)
-    ):
+    widowed = any(r["marital_history"] == "widowed" and r["age"] < 65 for r in rows)
+    if widowed and (some or low):
         return True
     value = sim.calculate("assessed_property_value", h.year)
     if not value.any():
@@ -1211,11 +1222,9 @@ def _az_subtractions(h, sim):
     """Costs for care above the federal limit come off, and whether the limit of the
     federal credit holds isn't clear (A.R.S. 43-1022(34)). Nor is it clear whether a
     short-term loss comes off the gain first (43-1022(22))."""
-    care = sorted(
-        row["pre_subsidy_childcare_expenses"] for row in person_facts(h).values()
-    )
-    limit = 3000 if sum(cost > 0 for cost in care) < 2 else 6000
-    return sum(care) > limit or any(
+    care = sim.calculate("pre_subsidy_childcare_expenses", h.year, map_to="tax_unit")
+    counted = sim.calculate("cdcc_relevant_expenses", h.year)
+    return bool((care > counted + 0.5).any()) or any(
         row["long_term_capital_gains"] > 0 > row["short_term_capital_gains"]
         for row in person_facts(h).values()
     )

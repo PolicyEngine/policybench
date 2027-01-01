@@ -2212,6 +2212,7 @@ def test_a_child_without_a_parent():
     for age, facts, wrong in (
         (18, {}, True),
         (19, {}, False),
+        (30, dict(is_disabled=True), True),
         (23, COLLEGE | dict(qualified_tuition_expenses=900), True),
     ):
         h = family("TX", "sibling", age, **facts)
@@ -2257,10 +2258,16 @@ def test_somebodys_child(age, facts, credit, wrong):
     assert hit("somebodys_child", h, sim) == wrong
 
 
-def test_an_older_filer_with_the_credit():
-    h = family("TX", "child", 18, own=True, claimed=False)
+@pytest.mark.parametrize(
+    "first, relation, other, wrong",
+    [(45, "child", 18, False), (18, "sibling", 30, True), (25, "sibling", 30, False)],
+)
+def test_the_first_person_as_somebodys_child(first, relation, other, wrong):
+    parent = dict(parent_of=(("a", "b"),)) if relation == "child" else {}
+    adult = dict(age=first, pre_subsidy_rent=7200, employment_income=9000) | JOB
+    h = whole("TX", RENT | POWER, adult, dict(age=other, relation=relation), **parent)
     sim = SimpleNamespace(calculate=lambda *_: np.array([9, 0]))
-    assert not hit("somebodys_child", h, sim)
+    assert hit("somebodys_child", h, sim) == wrong
 
 
 GRANDMOTHER = dict(parent_of=(("a", "b"), ("b", "c")))
@@ -2397,10 +2404,9 @@ def test_deductions_choice(monkeypatch, federal, state, wrong):
 
 
 def test_more_states_with_limits(state_places, more_places):
-    child = dict(age=8, relation="child")
     for cost, wrong in ((3000, False), (3001, True)):
-        h = renter("AZ", 60000, child | dict(pre_subsidy_childcare_expenses=cost))
-        assert hits("az_subtractions", h) == wrong
+        care = dict(pre_subsidy_childcare_expenses=cost, cdcc_relevant_expenses=3000)
+        assert hits("az_subtractions", renter("AZ", 60000), Amounts(care)) == wrong
     for age, wrong in ((86, False), (87, True), (88, False)):
         assert hits("va_birthday", renter("VA", 0, **SENIOR | dict(age=age))) == wrong
     for age, wrong in ((80, False), (81, True)):
@@ -2436,3 +2442,9 @@ def test_mi_homestead(monkeypatch, credit, wrong):
     monkeypatch.setattr(known_faults_v2, "_simulation", lambda *_: other)
     assert hits("mi_homestead", renter("MI", 30000), sim) == wrong
     assert not hits("mi_homestead", renter("MI", 30000), Amounts({}))
+    for age, resources, hit in ((60, 20999, True), (60, 21000, False), (65, 9, False)):
+        facts = WIDOWED | dict(age=age, medicare_part_b_premium=0)
+        if age < 65:
+            del facts["medicare_part_b_premium"]
+        sim = Amounts(dict(mi_household_resources=resources))
+        assert hits("mi_homestead", renter("MI", 0, **facts), sim) == hit
