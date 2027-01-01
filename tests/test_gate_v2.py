@@ -370,7 +370,8 @@ def test_what_makes_a_rental_a_business():
         "more than 250 hours every year",
         "a log of each job with its date, its hours and who did it",
         "books of its own",
-        "treats the rental as a business",
+        "If the owners file a tax return, it includes the statement that the rental "
+        "meets the IRS's safe harbor",
     ):
         assert fact in words
     assert findings(h) == {}
@@ -382,7 +383,10 @@ def test_what_counts_as_a_partners_property():
     row |= dict(age=40, pre_subsidy_rent=18000)
     h = whole("TX", RENT | POWER, row | {"unadjusted_basis_qualified_property": 200000})
     words = question_v2.text(h, {"a": "Ann"})
-    assert "was $200,000. It bought all of them after 2017 and still uses them" in words
+    assert (
+        "was $200,000. It bought all of them after 2017, still uses them and writes"
+        in words
+    )
 
 
 def test_what_a_partner_got_for_work():

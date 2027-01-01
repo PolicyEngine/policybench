@@ -116,7 +116,6 @@ COVERED = {
     **dict.fromkeys(
         (
             "business_is_qualified",
-            "business_is_sstb",
             "self_employment_income_would_be_qualified",
             "sstb_self_employment_income_would_be_qualified",
         ),
