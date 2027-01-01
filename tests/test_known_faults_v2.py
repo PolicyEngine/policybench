@@ -1882,6 +1882,33 @@ def test_ssi_of_a_child_and_its_parents(parent, child, wrong):
     assert hit("ssi_income", h, Amounts({})) == wrong
 
 
+@pytest.mark.parametrize(
+    "age, sick, changes",
+    [
+        (20, True, [{("c", "miscellaneous_income"): 1}]),
+        # Nothing is set aside for a grown child or beside a healthy one.
+        (22, True, None),
+        (20, False, None),
+    ],
+)
+def test_ssi_beside_a_sister_with_a_prize(monkeypatch, age, sick, changes):
+    child = PUPIL | (PERMANENT if sick else {})
+    sister = PRIZE | dict(age=age, relation="child", schooling="none")
+    mother = dict(age=45, pre_subsidy_rent=7200, employment_income=51000) | JOB
+    h = whole(
+        "TX",
+        RENT | POWER,
+        mother,
+        child,
+        sister,
+        parent_of=(("a", "b"), ("a", "c")),
+        dependent_of=(("b", "a"),),
+    )
+    monkeypatch.setattr(known_faults_v2, "_ssi_or_like_it", lambda *_: True)
+    found = asked_again(monkeypatch, "ssi_income", h, Amounts({}), Amounts({}))
+    assert found == (bool(changes), changes or [])
+
+
 @pytest.mark.parametrize("with_it, without, wrong", [(0, 1, True), (1, 1, False)])
 def test_wic_and_a_grant_for_tuition(monkeypatch, with_it, without, wrong):
     student = COLLEGE | dict(educational_assistance=900, qualified_tuition_expenses=900)

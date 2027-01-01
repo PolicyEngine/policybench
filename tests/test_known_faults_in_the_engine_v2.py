@@ -1438,6 +1438,21 @@ HOMES = {
         ],
         dict(parent_of=(("a", "b"),)),
     ),
+    "SSI beside a sister's prize": (
+        "ssi_income",
+        {"ssi": 2088},
+        "TX",
+        HOME,
+        [
+            adult(45) | pay(51000),
+            CHILD | CANT_WORK,
+            dict(age=20, relation="child", miscellaneous_income=6000)
+            | PRIZE
+            | STUDENT
+            | little(9000, 20, 52),
+        ],
+        dict(parent_of=(("a", "b"), ("a", "c")), dependent_of=(("b", "a"),)),
+    ),
     "disabled student with pay": (
         "ssi_income",
         {"ssi": 8238},
@@ -1523,8 +1538,7 @@ def rule(name):
     return next(f for f in known_faults_v2.FAULTS if f.name == name)
 
 
-@pytest.mark.parametrize("name", HOMES)
-def test_homes_that_the_engine_gets_wrong(name):
+def gets_wrong(name):
     fault, amounts, state, shared, people, *links = HOMES[name]
     h = whole(state, shared, *people, **(links[0] if links else {}))
     sim = simulated(h)
@@ -1533,6 +1547,12 @@ def test_homes_that_the_engine_gets_wrong(name):
     taken = bool(fault.hits(h, sim))
     got = {variable: float(sim.calculate(variable, 2026).sum()) for variable in amounts}
     assert (taken, got) == (True, pytest.approx(amounts, abs=0.6))
+
+
+# The other half is in test_known_faults_in_the_engine_2_v2.py.
+@pytest.mark.parametrize("name", [*HOMES][::2])
+def test_homes_that_the_engine_gets_wrong(name):
+    gets_wrong(name)
 
 
 # Homes much like these whose answers are right, so the same rules have to keep them.
@@ -1683,8 +1703,7 @@ KEPT = {
 }
 
 
-@pytest.mark.parametrize("name", KEPT)
-def test_homes_that_the_same_rules_keep(name):
+def keeps(name):
     fault, state, shared, people, *links = KEPT[name]
     h = whole(state, shared, *people, **(links[0] if links else {}))
     fault = rule(fault)

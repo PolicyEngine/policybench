@@ -646,7 +646,8 @@ def _ssi_or_like_it(sim, year):
 
 
 def _ssi_income(h, sim):
-    """Medicaid for people who are old, blind or disabled follows SSI."""
+    """What SSI counts as income, also where it decides on Medicaid for somebody who is
+    old, blind or disabled."""
     people = person_facts(h)
     spouses = dict([*h.married_to, *(pair[::-1] for pair in h.married_to)])
     every = WAGES, *PROFITS, *PENSIONS, *CASH_AID_INCOME
@@ -677,10 +678,19 @@ def _ssi_income(h, sim):
                     return True
                 if people[p]["child_support_expense"] or people[p]["alimony_expense"]:
                     return True
-        for p in near | {spouses[p] for p in near if p in spouses}:
+        near |= {spouses[p] for p in near if p in spouses}
+        # A part of a parent's or spouse's income is set aside for the other children.
+        # What they have themselves lowers it (20 CFR 416.1163(b), 416.1165(b)).
+        children = {
+            child
+            for parent, child in h.parent_of
+            if parent in near and near != {person} and people[child]["age"] < 22
+        }
+        for p in near | children:
             _lower(facts, _cut(p, people[p], SSI_INCOME))
             # 92.35 percent of a profit counts (POMS SI 00820.210).
             _lower(facts, _cut(p, people[p], PROFITS, half=True))
+        for p in near:
             # A spouse who is old, blind or disabled too shares a couple's benefit.
             own = people[p]["age"] >= 65 or people[p]["is_blind"]
             own = own or people[p]["meets_ssi_disability_criteria"]
@@ -1081,7 +1091,7 @@ def _meals_through_medicaid(h, sim):
 
 
 def _head_start_family(h, sim):
-    """Head Start goes by the parents and whom they support (45 CFR 1301.20), and the
+    """Head Start goes by the parents and whom they support (45 CFR 1305.2), and the
     engine by the whole home."""
     people = person_facts(h)
     limit = 1.3 * float(sim.calculate("spm_unit_fpg", h.year).max())
@@ -2701,7 +2711,7 @@ FAULTS = (
     Fault(
         "parents_apart",
         (),
-        "A parent whose child somebody else claims has no Medicaid.",
+        "Medicaid misses that somebody raises a child whom another return claims.",
         "hhs/medicaid/eligibility/categories/parent/"
         "is_medicaid_caretaker_of_dependent_child.py",
         _parents_apart,
