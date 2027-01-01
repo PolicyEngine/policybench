@@ -67,8 +67,9 @@ COVERED = {
     "medicaid_tax_dependent_exception_non_custodial_parent": (
         "Every dependent lives with the filer (lives_with_claiming_taxpayer)."
     ),
-    "ny_yonkers_nonresident_earnings": (
-        "All jobs are in the home locality identified by place_fips."
+    **dict.fromkeys(
+        ("de_wilmington_nonresident_earnings", "ny_yonkers_nonresident_earnings"),
+        "All jobs are in the home locality identified by place_fips.",
     ),
     "self_employed_health_insurance_employer_plan_eligible": (
         "The text says who has a job's plan, and that no employer offers another."
@@ -77,6 +78,13 @@ COVERED = {
         "Every workplace pension is private (taxable_private_pension_income)."
     ),
     "taxable_federal_pension_income": "Every workplace pension is private.",
+    "me_affordability_payment_subtraction_reported": (
+        "The text says that nobody got a benefit that it doesn't list, so none of this "
+        "payment is in the federal income."
+    ),
+    "wy_power_reported_cash_assets": (
+        "What people have in accounts is the same all year (bank_account_assets)."
+    ),
     "ct_amt": (
         "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
         "where known_faults_v2 leaves the home out."
@@ -97,6 +105,10 @@ COVERED = {
     **dict.fromkeys(
         ("separate_filer_itemizes", "separate_filer_spouse_exemption_eligible"),
         "Spouses file together, and nobody has one outside the home.",
+    ),
+    "hi_required_to_itemize": (
+        "Spouses file together, everybody is a citizen, and no return is for a part of "
+        "the year."
     ),
     # These only set what a state pays for a child's care, or a fee that it allows.
     **dict.fromkeys(
@@ -137,6 +149,7 @@ COVERED = {
             "ia_ssa_care_initial_partial_month",
             "ia_ssa_care_partial_month_days",
             "in_out_of_home_care_facility",
+            "me_ssp_living_arrangement",
             "mi_ssp_living_arrangement",
             "nc_sa_partial_month_days",
             "oh_rss_partial_month_days",
@@ -270,6 +283,8 @@ REPORTED = (
     "ms_tanf_reported_real_estate_equity",
     "nd_tanf_reported_real_estate_equity",
     "nm_works_countable_non_liquid_resources",
+    "wy_power_countable_real_estate_equity",
+    "wy_power_nonexempt_parcel_equities",
 )
 UNLESS = {
     **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
@@ -300,6 +315,13 @@ UNTRIED = {
     "ia_fip_birth_date": "FIP falls back to annual age, fixed by the text.",
     "ia_fip_qualified_entry_date": "Citizens have no FIP immigration waiting period.",
     "il_tanf_lpr_admission_date": "Everybody is a citizen.",
+    "mt_tanf_immigration_screen_date": "Everybody is a citizen.",
+    "mt_tanf_qualified_status_date": "Everybody is a citizen.",
+    "mt_tanf_us_entry_date": "Everybody is a citizen.",
+    "ri_pregnancy_end_date": (
+        "Nobody is pregnant, and under_12_months_postpartum is set for each baby's "
+        "mother, which is enough for the state's longer Medicaid."
+    ),
     "block_geoid": "Only picks the rate that combined_sales_tax_rate tries.",
     "tax_unit_id": "A label for the tax unit already specified by its members.",
     "medicaid_claiming_tax_unit_id": "The dependent's claimant is already specified.",
@@ -697,6 +719,8 @@ def covered(h, name) -> bool:
         return minors <= {child for _, child in set(h.parent_of) - step}
     if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
         return True  # Counts only beyond what the text gives for each child.
+    if name == "receives_tanf":
+        return True  # Only months of 2025 aren't set, and the text says: none then.
     if name in UNLESS:
         facts, start = UNLESS[name]
         return not any(
