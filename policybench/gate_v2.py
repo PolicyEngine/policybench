@@ -719,8 +719,6 @@ def covered(h, name) -> bool:
         return minors <= {child for _, child in set(h.parent_of) - step}
     if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
         return True  # Counts only beyond what the text gives for each child.
-    if name == "receives_tanf":
-        return True  # Only months of 2025 aren't set, and the text says: none then.
     if name in UNLESS:
         facts, start = UNLESS[name]
         return not any(
