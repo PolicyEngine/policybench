@@ -662,7 +662,10 @@ def test_ca_tanf_october():
     checked(renter("CA", 90000, PUPIL))
 
 
-@pytest.mark.parametrize("interest,faults", [(930, ["ca_tanf_october"]), (947, [])])
+@pytest.mark.parametrize(
+    "interest, faults",
+    [(930, ["ca_tanf_october", "cash_aid_income"]), (947, ["cash_aid_income"])],
+)
 def test_ca_tanf_that_only_october_brings(interest, faults):
     facts = dict(taxable_interest_income=12 * interest, bank_account_assets=500)
     sim = checked(renter("CA", 0, PUPIL, included=True, **facts), *faults)
@@ -1616,6 +1619,12 @@ def test_uncounted_income(facts, amounts, wrong):
     assert not hit("uncounted_income", h, Amounts({}))
 
 
+@pytest.mark.parametrize("state", ["OR", "TX"])
+def test_oregons_businesses(state):
+    h = renter(state, 0, **CARPENTER | JOB)
+    assert hit("uncounted_income", h, Amounts(dict(snap=9))) == (state == "OR")
+
+
 @pytest.mark.parametrize("hours, wrong", [(15, True), (19, False)])
 def test_a_partners_work(hours, wrong):
     """SNAP asks for 80 hours in a month, or for enough pay."""
@@ -1624,50 +1633,98 @@ def test_a_partners_work(hours, wrong):
     assert hit("uncounted_income", h, Amounts({})) == wrong
 
 
-SUPPORTED = dict(child_support_received=900)
 AT_WORK = dict(employment_income=2000, weekly_hours_worked=10, weeks_worked=20)
 TEEN = dict(age=16, relation="child", schooling="public high school")
+POVERTY = dict(spm_unit_fpg=21640)
+
+
+def asked_again(monkeypatch, name, h, sim, other):
+    """Whether the rule takes the home, and the homes that it gives the engine again."""
+    seen = []
+
+    def simulation(changed, system):
+        seen.append(changed)
+        return other
+
+    monkeypatch.setattr(known_faults_v2, "_simulation", simulation)
+    sim.tax_benefit_system = None
+    wrong = hit(name, h, sim)
+    for changed in seen:
+        assert engine_inputs(changed)
+    changes = [
+        {
+            (key[1][0], key[2]): fact.value
+            for key, fact in changed.facts.items()
+            if fact != h.facts[key]
+        }
+        for changed in seen
+    ]
+    return wrong, changes
 
 
 @pytest.mark.parametrize(
-    "state, wages, child, facts, asked",
+    "state, wages, child, facts, paid, changes",
     [
-        ("TX", 9000, PUPIL, SUPPORTED, True),
-        ("TX", 9000, PUPIL, SHARE, True),
-        ("TX", 9000, PUPIL, dict(workers_compensation=100), True),
-        ("TX", 9000, PUPIL, {}, False),
-        ("LA", 9000, PUPIL, {}, True),
-        ("TX", 9000, TEEN, {}, False),
-        ("TX", 9000, TEEN | AT_WORK, {}, True),
+        # Where the engine pays, one income in doubt is enough.
+        ("TX", 9000, PUPIL, dict(child_support_received=900), True, []),
+        ("TX", 9000, PUPIL, SHARE, True, []),
+        ("TX", 9000, PUPIL, {}, True, None),
+        ("LA", 9000, PUPIL, {}, True, []),
+        ("TX", 9000, TEEN | AT_WORK, {}, True, []),
+        # Where it doesn't, it's asked again without that income.
+        (
+            "TX",
+            9000,
+            PUPIL,
+            dict(child_support_received=900, workers_compensation=9),
+            False,
+            [{("a", "child_support_received"): 1, ("a", "workers_compensation"): 1}],
+        ),
+        (
+            "TX",
+            9000,
+            PUPIL,
+            CARPENTER,
+            False,
+            [{("a", "self_employment_income"): 1500}],
+        ),
+        ("TX", 9000, TEEN | AT_WORK, {}, False, [{("b", "employment_income"): 1}]),
+        ("AL", 9000, PUPIL, {}, False, [{("a", "employment_income"): 1}]),
+        ("TX", 9000, PUPIL, {}, False, None),
+        ("LA", 9000, PUPIL, {}, False, None),
+        # Too much pay for cash aid in any state.
+        ("TX", 45000, PUPIL, dict(child_support_received=900), False, None),
+        ("AL", 45000, PUPIL, {}, False, None),
     ],
 )
-def test_cash_aid_income(state_places, monkeypatch, state, wages, child, facts, asked):
-    """Only the run without the income in doubt decides."""
+def test_cash_aid_income(
+    state_places, monkeypatch, state, wages, child, facts, paid, changes
+):
     h = renter(state, wages, child, **facts)
-    for without in (True, False):
-        other = Amounts(dict(tanf=9 if without else 0))
-        monkeypatch.setattr(known_faults_v2, "_without", lambda *_, o=other: o)
-        assert hit("cash_aid_income", h, None) == (asked and without)
+    for again in (True, False):
+        sim = Amounts(POVERTY | dict(tanf=9 * paid))
+        other = Amounts(dict(tanf=9 * again))
+        found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+        if changes is None:
+            assert found == (False, [])
+        else:
+            assert found == (paid or again, changes)
 
 
-def test_without():
-    child = TEEN | AT_WORK
-    h = renter("TX", 9000, child, child_support_received=900, workers_compensation=9)
-    seen = []
-
-    def simulation(home, system):
-        seen.append(home)
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(known_faults_v2, "_simulation", simulation)
-        sim = SimpleNamespace(tax_benefit_system=None)
-        known_faults_v2._without(h, sim, ["child_support_received"], ["b"])
-    changed = {k for k, fact in seen[0].facts.items() if fact != h.facts[k]}
-    assert changed == {
-        ("person", ("a",), "child_support_received"),
-        ("person", ("b",), "employment_income"),
-    }
-    assert engine_inputs(seen[0])
+def test_cash_aid_for_a_family_in_a_shared_home(monkeypatch):
+    """A grandmother's pay doesn't count for her daughter's child. It does for hers."""
+    older = dict(age=50, employment_income=30000, pre_subsidy_rent=7200) | JOB
+    younger = dict(age=24, relation="child")
+    child = PUPIL | dict(age=5, relation="grandchild")
+    for parents, changes in (
+        ((("a", "b"), ("b", "c")), [{("a", "employment_income"): 1}]),
+        ((("a", "b"), ("a", "c")), []),
+    ):
+        third = child if changes else PUPIL
+        h = whole("TX", RENT | POWER, older, younger, third, parent_of=parents)
+        sim, other = Amounts(POVERTY), Amounts(dict(tanf=9))
+        found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+        assert found == (bool(changes), changes)
 
 
 def test_cash_aid_income_in_the_engine(state_places):
@@ -1681,20 +1738,56 @@ def test_cash_aid_income_in_the_engine(state_places):
     assert not hit("cash_aid_income", h, simulated(h))
 
 
+PRIZE = dict(
+    miscellaneous_income=500, miscellaneous_income_source="an award for a short story"
+)
+RETIRED = SENIOR | dict(social_security_retirement=6000)
+
+
 def test_ssi_income():
     """A prize isn't in the engine's list, and it counts (20 CFR 416.1121(f))."""
-    prize = dict(miscellaneous_income=500)
-    prize |= dict(miscellaneous_income_source="an award for a short story")
-    pension = SENIOR | dict(social_security_retirement=6000)
     for facts, wrong in (
-        (pension | prize, True),
-        (pension, False),
-        (pension | prize | dict(taxable_private_pension_income=60000), False),
+        (RETIRED | PRIZE, True),
+        (RETIRED, False),
+        (RETIRED | PRIZE | dict(taxable_private_pension_income=60000), False),
     ):
         h = renter("TX", 0, **facts)
         assert hit("ssi_income", h, simulated(h)) == wrong
-    h = renter("TX", 0, **prize)
-    assert not hit("ssi_income", h, None)
+
+
+@pytest.mark.parametrize(
+    "wages, child, facts, changes",
+    [
+        (0, PUPIL, PRIZE, None),
+        (0, PUPIL, PERMANENT | PRIZE, [{("a", "miscellaneous_income"): 1}]),
+        (9000, PUPIL, dict(is_blind=True), [{("a", "employment_income"): 4500}]),
+        (9000, PUPIL | PERMANENT, {}, None),
+        (
+            9000,
+            PUPIL | PERMANENT,
+            dict(child_support_expense=900),
+            [{("a", "employment_income"): 4500}],
+        ),
+        (
+            0,
+            PUPIL | PERMANENT,
+            dict(child_support_received=900),
+            [{("a", "child_support_received"): 1}],
+        ),
+        (0, PUPIL | PERMANENT, OWNER, [{("a", "self_employment_income"): 1500}]),
+    ],
+)
+def test_ssi_income_of_the_people_who_count(monkeypatch, wages, child, facts, changes):
+    h = renter("TX", wages, child, **facts)
+    monkeypatch.setattr(known_faults_v2, "_ssi_or_like_it", lambda *_: True)
+    found = asked_again(monkeypatch, "ssi_income", h, Amounts({}), Amounts({}))
+    assert found == (bool(changes), changes or [])
+
+
+def test_a_disabled_partner():
+    """California and Illinois ask for work, and the engine doesn't see a partner's."""
+    h = renter("TX", 0, is_disabled=True, **JOB, **WORKING_PARTNER)
+    assert hit("ssi_income", h, None)
 
 
 @pytest.mark.parametrize("grant, wrong", [(1000, False), (1001, True)])
@@ -1704,7 +1797,7 @@ def test_taxable_scholarship(grant, wrong):
     assert hit("taxable_scholarship", h, None) == wrong
 
 
-@pytest.mark.parametrize("state", ["ND", "OH"])
+@pytest.mark.parametrize("state", ["DE", "ND", "OH", "WV"])
 def test_a_partners_line(state_places, state):
     assert hits("state_line", renter(state, 18000, **WORKING_PARTNER))
     assert not hits("state_line", renter(state, 18000))

@@ -469,21 +469,31 @@ CASH_AID_INCOME = (
     "miscellaneous_income",
     *GAINS,
 )
-# Pay of which more is left out in the first months (CO, LA, NV), 40 percent off every
-# business (AL), unemployment benefits that come off the grant (TN), and payments for a
-# disability.
+# Unemployment benefits that come off the grant, and payments for a disability.
 CASH_AID_IN_A_STATE = {
-    "AL": EARNED[1:3],
-    "CO": EARNED[:3],
     "IL": ("social_security_disability", "veterans_benefits"),
-    "LA": EARNED[:3],
-    "NV": EARNED[:3],
     "RI": ("veterans_benefits",),
     "TN": ("unemployment_compensation",),
     "WY": ("veterans_benefits",),
 }
-# SSI's list lacks profit and prizes. Child support is the child's income (POMS SI
-# 00830.420), and money from an account that SSI counts as property is none.
+# These leave out more or less of the wages than the engine: for the first months, for
+# new families, in a new job or in the state's work program. Where the engine's zero can
+# be wrong for it, the value is true.
+CASH_AID_WAGES = dict(AL=True, CO=False, KS=False, LA=False, NV=True, VA=False)
+WAGES, *PROFITS = EARNED[:3]
+PENSIONS = (
+    "unemployment_compensation",
+    "social_security_retirement",
+    "social_security_disability",
+    "social_security_survivors",
+    "social_security_dependents",
+    "taxable_private_pension_income",
+    "tax_exempt_private_pension_income",
+    "veterans_benefits",
+)
+# SSI's list lacks prizes and the profit of partners and shareholders. Child support is
+# the child's income (POMS SI 00830.420), and money from an account that SSI counts as
+# property is none.
 SSI_INCOME = (*OWNED, *OUT, "child_support_received", "miscellaneous_income")
 
 
@@ -491,33 +501,69 @@ def _has(h, *names):
     return any(row[name] > 0 for row in person_facts(h).values() for name in names)
 
 
-def _without(h, sim, names, pupils=()):
-    """The home without these kinds of income and without these people's wages."""
-    facts = {
-        key: replace(fact, value=0)
-        if key[2] in names or (key[2] == EARNED[0] and key[1][0] in pupils)
-        else fact
-        for key, fact in h.facts.items()
+def _cut(person, row, names, half=False):
+    """These incomes of one person cut in half or to a dollar. A dollar stays, because
+    Georgia asks who gets such a benefit."""
+    return {
+        ("person", (person,), name): row[name] / 2 if half else min(row[name], 1)
+        for name in names
+        if row[name] > 0
     }
-    return _simulation(replace(h, facts=facts), sim.tax_benefit_system)
+
+
+def _changed(h, sim, facts):
+    facts = {key: replace(h.facts[key], value=value) for key, value in facts.items()}
+    return _simulation(replace(h, facts={**h.facts, **facts}), sim.tax_benefit_system)
+
+
+def _families(h):
+    """The parents in every family with a child of up to 18. Many states pay cash aid to
+    the family, and the engine takes the whole home for it."""
+    families = []
+    for child, row in person_facts(h).items():
+        if row["age"] <= 18:
+            parents = {parent for parent, other in h.parent_of if other == child}
+            for family in [f for f in families if f & parents]:
+                families.remove(family)
+                parents |= family
+            families.append(parents)
+    return families
 
 
 def _cash_aid_income(h, sim):
-    """The engine's zero can be wrong too, so it's asked for the home without the income
-    that is in doubt."""
+    """Whether cash aid rests on an income in doubt. The engine's zero can be wrong too,
+    so a family with little pay is asked for again without that income."""
     people = person_facts(h)
-    if min(row["age"] for row in people.values()) > 18:
-        return False
     names = *CASH_AID_INCOME, *CASH_AID_IN_A_STATE.get(h.state, ())
-    # Most states leave out what a pupil earns.
-    pupils = [
-        person
-        for person, row in people.items()
-        if row["age"] < 20 and row["schooling"] != "none" and row[EARNED[0]] > 0
-    ]
-    if not (pupils or _has(h, *names)):
+    doubts = {}
+    for person, row in people.items():
+        doubts |= _cut(person, row, names)
+        # Many states take a flat share off a business, 50 percent at most.
+        doubts |= _cut(person, row, PROFITS, half=True)
+        # Most states leave out what a pupil earns.
+        if row["age"] < 20 and row["schooling"] != "none":
+            doubts |= _cut(person, row, [WAGES])
+        elif CASH_AID_WAGES.get(h.state):
+            doubts |= _cut(person, row, [WAGES, *PROFITS])
+    paid = h.state in CASH_AID_WAGES and _has(h, WAGES)
+    families = _families(h)
+    adults = {person for person, row in people.items() if row["age"] > 18}
+    apart = [(family, adults - family) for family in families]
+    if not families or not (doubts or paid or any(others for _, others in apart)):
         return False
-    return bool(_without(h, sim, names, pupils).calculate("tanf", h.year).any())
+    if sim.calculate("tanf", h.year).any():
+        return True
+    # No state takes in a new family with more pay than this.
+    limit = 2 * float(sim.calculate("spm_unit_fpg", h.year).max())
+    for family, others in apart:
+        pay = sum(people[p][n] for p in family for n in (WAGES, *PROFITS, *OWNED))
+        facts = dict(doubts)
+        for person in others:
+            facts |= _cut(person, people[person], (WAGES, *PROFITS, *names, *PENSIONS))
+        if facts and pay <= limit:
+            if _changed(h, sim, facts).calculate("tanf", h.year).any():
+                return True
+    return False
 
 
 def _ssi_or_like_it(sim, year):
@@ -527,18 +573,35 @@ def _ssi_or_like_it(sim, year):
 
 def _ssi_income(h, sim):
     """Medicaid for people who are old, blind or disabled follows SSI."""
-    rows = [
-        row
-        for row in person_facts(h).values()
-        if row["age"] >= 65 or row["is_blind"] or disabled(row)
-    ]
-    if not rows or not _has(h, *SSI_INCOME):
+    people = person_facts(h)
+    spouses = dict([*h.married_to, *(pair[::-1] for pair in h.married_to)])
+    facts = {}
+    for person, row in people.items():
+        if not (row["age"] >= 65 or row["is_blind"] or disabled(row)):
+            continue
+        # California and Illinois ask whether a disabled person works.
+        if row[PARTNERS] > 0:
+            return True
+        # What a blind person pays to work comes off (20 CFR 416.1112(c)(8)).
+        if row["is_blind"]:
+            facts |= _cut(person, row, [WAGES], half=True)
+        near = {person}
+        if row["age"] < 18:
+            near |= {parent for parent, child in h.parent_of if child == person}
+        for p in near | {spouses[p] for p in near if p in spouses}:
+            facts |= _cut(p, people[p], SSI_INCOME)
+            # 92.35 percent of a profit counts (POMS SI 00820.210).
+            facts |= _cut(p, people[p], PROFITS, half=True)
+            # So does a parent's pay without the child support that comes out of it.
+            if p != person and people[p]["child_support_expense"] > 0:
+                facts |= _cut(p, people[p], [WAGES], half=True)
+    if not facts:
         return False
-    # California and Illinois ask whether a disabled person works.
+    other = _changed(h, sim, facts)
     return (
-        any(row[PARTNERS] > 0 for row in rows)
-        or _ssi_or_like_it(sim, h.year)
-        or _ssi_or_like_it(_without(h, sim, SSI_INCOME), h.year)
+        _ssi_or_like_it(sim, h.year)
+        or _ssi_or_like_it(other, h.year)
+        or _medicaid_changes(h, sim, other)
     )
 
 
@@ -547,9 +610,11 @@ def _uncounted_income(h, sim):
     right."""
     owner = _has(h, *OWNED)
     fund = _has(h, GAINS[2])
-    if (owner or fund) and sim.calculate("snap", h.year).any():
+    # Oregon takes half off a business only if it has costs (OAR 461-145-0930(4)).
+    oregon = h.state == "OR" and _has(h, *PROFITS)
+    if (owner or fund or oregon) and sim.calculate("snap", h.year).any():
         return True
-    # But SNAP doesn't see that a partner works enough (7 CFR 273.7(b)(1)(vii)).
+    # But SNAP doesn't see what a partner earns (7 CFR 273.7(b)(1)(vii)).
     if any(
         row[PARTNERS] > 0 and row["weekly_hours_worked"] * row["weeks_worked"] < 960
         for row in person_facts(h).values()
